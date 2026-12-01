@@ -2,7 +2,8 @@
  * Responsibility: Runs the browser tests in tests/e2e against a production
  *   build served on a local port.
  * Layer: Config. Test runner only; the app and its build never load it.
- * Dependencies: @playwright/test, scripts/serve-dist.mjs, tests/csp-report.ts.
+ * Dependencies: @playwright/test, scripts/serve-dist.mjs, tests/csp-report.ts,
+ *   tests/fixtures/install-e2e.json.
  */
 import { defineConfig, devices } from "@playwright/test";
 
@@ -18,10 +19,12 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: BASE_URL, trace: "retain-on-failure" },
   webServer: {
-    // Production build that still offers the demo the specs sign in to,
-    // served with the Cloudflare headers in public/_headers. The teardown
-    // fails the run on any Content-Security-Policy violation.
-    command: `VITE_ALLOW_DEMO=true npm run build && node scripts/serve-dist.mjs --report-csp --port ${PORT}`,
+    // Production build served as an install that offers the demo the specs
+    // sign in to (tests/fixtures/install-e2e.json), with the Cloudflare
+    // headers in public/_headers. VITE_ALLOW_DEMO offers it too until
+    // start-up reads /config.json. The teardown fails the run on any
+    // Content-Security-Policy violation.
+    command: `VITE_ALLOW_DEMO=true npm run build && node scripts/serve-dist.mjs --report-csp --install tests/fixtures/install-e2e.json --port ${PORT}`,
     timeout: 240000,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,

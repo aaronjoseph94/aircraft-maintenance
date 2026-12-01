@@ -4,13 +4,16 @@
  *   the page, and the install notice never asks a user already in the
  *   workspace to sign in.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:http, node:fs, node:path.
+ * Dependencies: @playwright/test, node:http, node:fs, node:path,
+ *   tests/fixtures/install-e2e.json.
  *
  * The spec serves the build itself, so it can switch to a "next build":
  * the same files with one more byte in the worker script. The browser
  * installs any changed worker as a new version, which waits because the app
  * asks before activating it (registerType "prompt"). Playwright's routing
  * cannot stand in, since it never sees the browser's worker update check.
+ * It stands in for the Worker's /config.json too, with the install
+ * Playwright's web server serves.
  */
 import { createServer, type Server } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -20,6 +23,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const DIST = resolve("dist");
 const WORKER_PATH = "/sw.js";
+const CONFIG_PATH = "/config.json";
+const INSTALL_FILE = resolve("tests/fixtures/install-e2e.json");
 const UPDATE_TEXT = "A new version is ready. Save any open form first.";
 const VIEWPORTS = [
   { name: "phone", width: 390, height: 844 },
@@ -41,8 +46,11 @@ const CONTENT_TYPES: Record<string, string> = {
 let server: Server;
 let origin = "";
 let nextBuild = false;
+let installConfig = "";
 
 test.beforeAll(async () => {
+  // Read up front, so a moved fixture fails the spec instead of a 404.
+  installConfig = await readFile(INSTALL_FILE, "utf8");
   server = createServer((request, response) => {
     void serveFile(new URL(request.url ?? "/", "http://local").pathname).then(
       ({ status, type, body }) => {
@@ -132,10 +140,12 @@ async function publishNextBuild(page: Page) {
 }
 
 // The single-page-app fallback mirrors scripts/serve-dist.mjs: a path with
-// no file extension opens the app shell.
+// no file extension opens the app shell. /config.json is the Worker's, not a
+// file in dist/.
 async function serveFile(path: string) {
   const file = extname(path) ? normalize(path) : "/index.html";
   const type = CONTENT_TYPES[extname(file)] ?? "application/octet-stream";
+  if (file === CONFIG_PATH) return { status: 200, type, body: installConfig };
   try {
     const body = await readFile(join(DIST, file));
     if (file !== WORKER_PATH || !nextBuild) return { status: 200, type, body };
