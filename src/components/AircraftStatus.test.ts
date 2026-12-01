@@ -61,7 +61,7 @@ describe("status display", () => {
   it("summarizes an aircraft with setup gaps as setup incomplete, naming them", () => {
     workspace.state = { snapshot: demoSnapshot() };
     const html = renderToStaticMarkup(
-      h(AircraftStatusSummary, { aircraftUuid: N206, registration: "N206MA" }),
+      h(AircraftStatusSummary, { aircraftUuid: N206, registration: "N206DF" }),
     );
     expect(html).toContain(">Setup incomplete<");
     expect(html).toContain("<li>Components missing</li>");

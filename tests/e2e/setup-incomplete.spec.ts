@@ -21,8 +21,8 @@ for (const viewport of VIEWPORTS) {
     page,
   }) => {
     await openDemo(page, viewport);
-    // N182MA is left mid-setup: no components and no reviewed AD.
-    const card = page.getByRole("article", { name: "N182MA", exact: true });
+    // N182DF is left mid-setup: no components and no reviewed AD.
+    const card = page.getByRole("article", { name: "N182DF", exact: true });
     await expect(card).toContainText("Setup incomplete");
     await expect(card).not.toContainText("Airworthy");
     await expect(card).toContainText("Components missing");
@@ -32,7 +32,7 @@ for (const viewport of VIEWPORTS) {
     await card
       .getByRole("button", { name: "View aircraft", exact: true })
       .click();
-    const notes = page.getByRole("list", { name: "N182MA status notes" });
+    const notes = page.getByRole("list", { name: "N182DF status notes" });
     await expect(notes).toContainText("Components missing");
     await expect(notes).toContainText("ADs not reviewed");
     await expect(page.locator(".dash-detail-pill")).toHaveText(
@@ -42,7 +42,7 @@ for (const viewport of VIEWPORTS) {
     await page.getByRole("button", { name: "Close dialog" }).click();
 
     await page.goto("/aircraft");
-    const chips = page.getByLabel("N182MA setup", { exact: true });
+    const chips = page.getByLabel("N182DF setup", { exact: true });
     await expect(chips).toContainText("Components missing");
     await expect(
       page.locator(".ds-pill", { hasText: "Setup incomplete" }).first(),
@@ -59,10 +59,10 @@ for (const viewport of VIEWPORTS) {
 
 test("the set-up demo aircraft read as before", async ({ page }) => {
   await openDemo(page, VIEWPORTS[1]);
-  const n208 = page.getByRole("article", { name: "N208MA", exact: true });
+  const n208 = page.getByRole("article", { name: "N208DF", exact: true });
   await expect(n208).toContainText("Airworthy");
   await expect(n208).not.toContainText("Setup incomplete");
-  const n206 = page.getByRole("article", { name: "N206MA", exact: true });
+  const n206 = page.getByRole("article", { name: "N206DF", exact: true });
   await expect(n206).toContainText("Due soon");
   await expect(n206).not.toContainText("Setup incomplete");
 });
@@ -74,7 +74,7 @@ async function openDemo(page: Page, size: { width: number; height: number }) {
   );
   await page.goto("/");
   await expect(
-    page.getByRole("article", { name: "N208MA", exact: true }),
+    page.getByRole("article", { name: "N208DF", exact: true }),
   ).toBeVisible();
 }
 

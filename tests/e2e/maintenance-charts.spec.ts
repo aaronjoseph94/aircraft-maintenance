@@ -39,7 +39,7 @@ test("Inspections shows how many listed schedules hold each status", async ({
   );
 
   await page.getByLabel("Aircraft", { exact: true }).selectOption({
-    label: "N208MA",
+    label: "N208DF",
   });
   await expect(chart).toContainText("1schedule");
   await expect(legend.nth(2)).toHaveText(/^Scheduled1\s*100%$/);
@@ -70,7 +70,7 @@ test("Planning charts the items due in each of the next twelve months", async ({
   expect(await inspectionsDue(page)).toBe(2);
 
   await page.getByLabel("Aircraft", { exact: true }).selectOption({
-    label: "N206MA",
+    label: "N206DF",
   });
   expect(await inspectionsDue(page)).toBe(1);
   await page.getByLabel("Item type", { exact: true }).selectOption({

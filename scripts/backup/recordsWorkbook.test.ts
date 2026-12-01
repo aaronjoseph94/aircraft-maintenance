@@ -340,9 +340,9 @@ describe("records workbook", () => {
   it("shows tail numbers, names and programs instead of IDs", () => {
     const aircraft = rows("Aircraft");
     expect(aircraft.map((r) => text(r.cells["Tail number"].value))).toEqual([
-      "N182MA",
-      "N206MA",
-      "N208MA",
+      "N182DF",
+      "N206DF",
+      "N208DF",
     ]);
     expect(text(aircraft[0].cells["Flight Program"].value)).toBe(
       "Charter division",
@@ -354,7 +354,7 @@ describe("records workbook", () => {
     const people = rows("People and access");
     const sam = people.find((p) => text(p.cells.Name.value) === "Sam Rivera")!;
     expect(text(sam.cells["Groups, permissions and aircraft"].value)).toBe(
-      "Demo Flight Operations: Aircraft owners (aircraft owner) · read · N206MA",
+      "Demo Flight Operations: Aircraft owners (aircraft owner) · read · N206DF",
     );
     const morgan = people.find(
       (p) => text(p.cells.Name.value) === "Morgan Patel",
@@ -425,14 +425,14 @@ describe("records workbook", () => {
     const aircraft = Object.fromEntries(
       rows("Aircraft").map((r) => [text(r.cells["Tail number"].value), r]),
     );
-    expect(text(aircraft.N208MA.cells.Status.value)).toBe("Grounded");
-    expect(fill(aircraft.N208MA.cells.Status)).toBe(RED);
-    expect(text(aircraft.N208MA.cells.Why.value)).toContain("overdue");
-    expect(text(aircraft.N206MA.cells.Status.value)).toBe("Due soon");
-    expect(fill(aircraft.N206MA.cells["Tail number"])).toBe(AMBER);
-    expect(text(aircraft.N182MA.cells.Status.value)).toBe("Airworthy");
-    expect(fill(aircraft.N182MA.cells.Status)).toBe(GREEN);
-    expect(fill(aircraft.N182MA.cells["Tail number"])).toBeUndefined();
+    expect(text(aircraft.N208DF.cells.Status.value)).toBe("Grounded");
+    expect(fill(aircraft.N208DF.cells.Status)).toBe(RED);
+    expect(text(aircraft.N208DF.cells.Why.value)).toContain("overdue");
+    expect(text(aircraft.N206DF.cells.Status.value)).toBe("Due soon");
+    expect(fill(aircraft.N206DF.cells["Tail number"])).toBe(AMBER);
+    expect(text(aircraft.N182DF.cells.Status.value)).toBe("Airworthy");
+    expect(fill(aircraft.N182DF.cells.Status)).toBe(GREEN);
+    expect(fill(aircraft.N182DF.cells["Tail number"])).toBeUndefined();
 
     const due = rows("Due list");
     const levels = due.map((r) => fill(r.cells.Status));
@@ -451,7 +451,7 @@ describe("records workbook", () => {
       for (const c of Object.values(r.cells)) expect(fill(c)).toBe(RED);
     const hundred = due.find(
       (r) =>
-        text(r.cells.Aircraft.value) === "N206MA" &&
+        text(r.cells.Aircraft.value) === "N206DF" &&
         text(r.cells.Item.value) === "100-hour inspection",
     )!;
     expect(text(hundred.cells.Status.value)).toBe("Due soon");
@@ -693,7 +693,7 @@ describe("records workbook", () => {
     );
     expect(listed[1][2]).toContain("\nName:\n");
     expect(listed[1][2]).not.toContain("Account number");
-    expect(listed[2][2]).toContain("\nAircraft: N206MA\n");
+    expect(listed[2][2]).toContain("\nAircraft: N206DF\n");
     expect(listed[2][2]).toContain("\n  Number: 2024-DEMO-03\n");
     expect(listed[2][2]).not.toContain("Tasks");
     expect(listed[3][2]).toMatch(/^Number: WO-2026-0007\n.*\nDate opened:\n/s);
@@ -801,7 +801,7 @@ describe("records workbook", () => {
         files,
         "aircraft",
         (d) => (d.meter = "flightTimeLog"),
-        (d) => d.registration === "N206MA",
+        (d) => d.registration === "N206DF",
       );
       return files;
     };
@@ -839,7 +839,7 @@ describe("records workbook", () => {
     const adRow = (number: string) =>
       due.find(
         (r) =>
-          text(r.cells.Aircraft.value) === "N206MA" &&
+          text(r.cells.Aircraft.value) === "N206DF" &&
           text(r.cells.Item.value) === `AD ${number}`,
       )!;
     const unknown = adRow("2024-DEMO-03");

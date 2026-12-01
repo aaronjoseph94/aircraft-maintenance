@@ -83,7 +83,7 @@ test("records recurring compliance, persists it, exports a PDF, and flags due wo
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save compliance PDF" }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^AD-Compliance-N206MA.*\.pdf$/);
+  expect(download.suggestedFilename()).toMatch(/^AD-Compliance-N206DF.*\.pdf$/);
   await download.saveAs(test.info().outputPath(download.suggestedFilename()));
   await editAD(page, "2026-01-01");
   dialog = page.getByRole("dialog");
@@ -210,14 +210,14 @@ test("prefills FAA search from aircraft profiles, supports overrides and resets 
 }) => {
   await page.getByRole("button", { name: "Search FAA ADs & Import" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("N206MA model", { exact: true })).toHaveValue(
+  await expect(dialog.getByLabel("N206DF model", { exact: true })).toHaveValue(
     "206 Stationair",
   );
   await expect(
-    dialog.getByLabel("N206MA manufacturer", { exact: true }),
+    dialog.getByLabel("N206DF manufacturer", { exact: true }),
   ).toHaveValue("Cessna");
   await expect(
-    dialog.getByLabel("Filter by manufacturer for N206MA"),
+    dialog.getByLabel("Filter by manufacturer for N206DF"),
   ).not.toBeChecked();
   await expect(
     dialog.getByLabel("Final-rule ADs", { exact: true }),
@@ -225,9 +225,9 @@ test("prefills FAA search from aircraft profiles, supports overrides and resets 
   await expect(
     dialog.getByLabel("Emergency ADs", { exact: true }),
   ).toBeChecked();
-  await dialog.getByLabel("N206MA model", { exact: true }).fill("U206");
+  await dialog.getByLabel("N206DF model", { exact: true }).fill("U206");
   await dialog.getByRole("button", { name: "Reset from profiles" }).click();
-  await expect(dialog.getByLabel("N206MA model", { exact: true })).toHaveValue(
+  await expect(dialog.getByLabel("N206DF model", { exact: true })).toHaveValue(
     "206 Stationair",
   );
   await expect(
@@ -391,7 +391,7 @@ async function openFirstRegisterGroup(page: Page) {
   await page.locator(".ad-register-group > summary").first().click();
 }
 
-// The demo already holds a reviewed AD on N206MA, so the edit button is
+// The demo already holds a reviewed AD on N206DF, so the edit button is
 // found on this AD's own row.
 async function editAD(page: Page, number: string) {
   await page

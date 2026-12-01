@@ -200,7 +200,7 @@ test("keeps one commit per aircraft when the Save step is left and reopened", as
   await expect(
     page.getByRole("button", { name: /^Save \d+ inspections/ }),
   ).toHaveCount(0);
-  await expect(page.getByText("Setup saved for N206MA")).toBeVisible({
+  await expect(page.getByText("Setup saved for N206DF")).toBeVisible({
     timeout: 60_000,
   });
   await expect(progress.getByText("Saved", { exact: true })).toHaveCount(

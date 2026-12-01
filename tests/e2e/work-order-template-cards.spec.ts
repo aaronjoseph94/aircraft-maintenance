@@ -43,7 +43,7 @@ test("copies job card templates into an order, permits execution only on copies 
   const source = page
     .getByRole("row")
     .filter({ hasText: "100-hour inspection" })
-    .filter({ hasText: "N206MA" });
+    .filter({ hasText: "N206DF" });
   const templates = page.getByRole("dialog", {
     name: "Linked job card templates",
     exact: true,
@@ -109,7 +109,7 @@ test("copies job card templates into an order, permits execution only on copies 
   );
   await expect(text).toHaveValue(/Work performed: Seal inspected/);
   await expect(text).toHaveValue(/Work signed by: Alex Morgan/);
-  await expect(text).toHaveValue(/N206MA/);
+  await expect(text).toHaveValue(/N206DF/);
   await expect(text).toHaveValue(/Next due:/);
   await expectInspectionTemplate(logbook, text);
   await expectComponentTemplate(logbook, text);

@@ -19,7 +19,7 @@
    "operationalStatus": "unknown",
    "program": "Demo Flight Operations",
    "programUuid": "demo-program",
-   "registration": "N206MA",
+   "registration": "N206DF",
    "serial": "DEMO-demo-206",
    "uuid": "demo-206",
    "version": 0
@@ -42,7 +42,7 @@
    "operationalStatus": "unknown",
    "program": "Demo Flight Operations",
    "programUuid": "demo-program",
-   "registration": "N208MA",
+   "registration": "N208DF",
    "serial": "DEMO-demo-208",
    "uuid": "demo-208",
    "version": 0
@@ -65,7 +65,7 @@
    "operationalStatus": "unknown",
    "program": "Demo Flight Operations",
    "programUuid": "demo-program",
-   "registration": "N182MA",
+   "registration": "N182DF",
    "serial": "DEMO-demo-182",
    "uuid": "demo-182",
    "version": 0
@@ -289,7 +289,7 @@
    "origin": "KAAA",
    "otherInformation": "",
    "pilotText": "Demo pilot",
-   "registration": "N206MA",
+   "registration": "N206DF",
    "route": "DCT",
    "sourceHash": "0000000000000000000000000000000000000000000000000000000000000000",
    "sourceName": "Demo plan",
@@ -520,7 +520,7 @@
  "partsRequests": [
   {
    "aircraftModel": "206",
-   "aircraftRegistration": "N206MA",
+   "aircraftRegistration": "N206DF",
    "aircraftSerial": "1",
    "aircraftUuid": "demo-206",
    "aircraftYear": "",
@@ -705,7 +705,7 @@
     "make": "Cessna",
     "meter": "hobbs",
     "model": "206",
-    "registration": "N206MA",
+    "registration": "N206DF",
     "serial": "1",
     "tach": 0,
     "totalSeconds": 0

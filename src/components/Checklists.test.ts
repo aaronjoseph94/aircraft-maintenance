@@ -370,7 +370,7 @@ describe("Checklists", () => {
     ];
     s.checklists[1].document.payload.metadata.name = "";
     const html = render(h(Checklists));
-    expect(html).toContain("N208MA · 2 sections");
+    expect(html).toContain("N208DF · 2 sections");
     expect(html).toContain("<strong>x.fmd</strong>");
     (ui.stubs.get("SearchField")!.onChange as (v: string) => void)(" n208 ");
     expect(render()).not.toContain("Cessna 206</strong>");
@@ -380,7 +380,7 @@ describe("Checklists", () => {
     (ui.stubs.get("OpsSelect")!.onChange as (v: string) => void)("demo-206");
     const filtered = render();
     expect(filtered).toContain("Flight Program library ·");
-    expect(filtered).not.toContain("N208MA ·");
+    expect(filtered).not.toContain("N208DF ·");
   });
 
   it("drafts a new checklist for the program library or a matching aircraft", () => {
@@ -403,7 +403,7 @@ describe("Checklists", () => {
     render(h(Checklists));
     const input = ui.inputs.find((i) => i.type === "file")!;
     const doc = documentFixture();
-    doc.payload.metadata = { name: "", tailNumber: "n208ma" };
+    doc.payload.metadata = { name: "", tailNumber: "n208df" };
     ui.imported = doc;
     const target = {
       value: "C:\\fakepath\\Caravan.FMD",

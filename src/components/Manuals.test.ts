@@ -419,7 +419,7 @@ describe("ReferenceLibrary", () => {
     render(h(ReferenceLibrary, {}));
     const html = click("Edit reference");
     expect(html).toContain(
-      '<option value="demo-206" selected="">N206MA</option>',
+      '<option value="demo-206" selected="">N206DF</option>',
     );
     expect(html).toContain("PDF: 206.pdf · 40 pages.");
     const save = ui.forms.get("Save reference")!.onSubmit as (

@@ -83,7 +83,7 @@ function draft(): GuidedDraft {
       uuid: crypto.randomUUID(),
       version: 1,
       aircraftUuid: "demo-206",
-      registration: "N206MA",
+      registration: "N206DF",
       departureAt: now,
       origin: "A",
       destination: "B",

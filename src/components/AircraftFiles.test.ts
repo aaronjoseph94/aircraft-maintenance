@@ -59,7 +59,7 @@ describe("AircraftForm337", () => {
       (m) => m[1],
     );
     expect(names).toEqual(["copy-3.pdf", "copy-2.pdf", "copy-1.pdf"]);
-    expect(html).toContain('aria-label="N182MA Form 337 copies"');
+    expect(html).toContain('aria-label="N182DF Form 337 copies"');
   });
 
   it("shows a switch counting archived copies, without listing them", () => {

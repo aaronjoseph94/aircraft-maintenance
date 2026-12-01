@@ -120,7 +120,7 @@ test("resets the ending readings typed for one aircraft when the pilot switches 
     sessionStorage.setItem("angel-one-demo", "true"),
   );
   await page.goto("/flights");
-  const dialog = await openFlight(page, "N206MA");
+  const dialog = await openFlight(page, "N206DF");
   await dialog
     .getByLabel("Flight date & time")
     .fill(localDateTime(Date.now() - HOUR_MS));
@@ -129,7 +129,7 @@ test("resets the ending readings typed for one aircraft when the pilot switches 
   await dialog.getByLabel("Origin", { exact: true }).fill("SWITCHED");
   const strip = dialog.locator(".flight-delta strong");
   await expect(strip).toHaveText("1.0 h");
-  await selectAircraft(dialog, "N182MA");
+  await selectAircraft(dialog, "N182DF");
   await expect(dialog.getByLabel("Starting Hobbs (hours)")).toHaveValue(
     "1650.4",
   );
@@ -143,7 +143,7 @@ test("resets the ending readings typed for one aircraft when the pilot switches 
   await expect(dialog.getByLabel("Origin", { exact: true })).toHaveValue(
     "SWITCHED",
   );
-  // Nothing typed for N206MA can be saved against N182MA.
+  // Nothing typed for N206DF can be saved against N182DF.
   await dialog
     .getByRole("button", { name: "Save flight", exact: true })
     .click();

@@ -158,7 +158,7 @@ beforeEach(() => {
   };
   element = h(AircraftEngineTrends, {
     aircraftUuid: "demo-206",
-    registration: "N206MA",
+    registration: "N206DF",
   });
 });
 
@@ -208,7 +208,7 @@ describe("AircraftEngineTrends", () => {
       '<button type="button" class="button">Engine trends</button>',
     );
     const html = await open();
-    expect(html).toContain("Engine trends · N206MA");
+    expect(html).toContain("Engine trends · N206DF");
     expect(calls).toEqual([["load", "demo-206"]]);
     ui.states.clear();
     ui.workspace.online = false;

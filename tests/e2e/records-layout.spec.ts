@@ -16,7 +16,7 @@ test("flight log filters by status, links pending entries to Sync center and sta
   await demo(page);
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
   await expect(page.getByText("No flights in this view")).toBeVisible();
-  // One hour on from N206MA's 2,341.2 Hobbs.
+  // One hour on from N206DF's 2,341.2 Hobbs.
   await logFlight(page, "2342.2", "2026-01-01T10:00");
   const filters = page.getByRole("group", { name: "Flight status" });
   await expect(
@@ -62,7 +62,7 @@ test("flight log filters by status, links pending entries to Sync center and sta
   await page.goto("/flights");
   await expect(page.locator("table")).toHaveCount(0);
   await expect(
-    page.locator("article").filter({ hasText: "N206MA" }),
+    page.locator("article").filter({ hasText: "N206DF" }),
   ).toHaveCount(2);
   await expect(
     page.getByRole("button", { name: "Correct", exact: true }),
@@ -104,11 +104,11 @@ test("discrepancy counts, resolved filter and history filter follow recorded dat
     exact: true,
   });
   await expect(reason).toBeVisible();
-  // The demo's one open report is on N208MA.
+  // The demo's one open report is on N208DF.
   const aircraft = page.getByLabel("Aircraft", { exact: true });
-  await aircraft.selectOption({ label: "N206MA" });
+  await aircraft.selectOption({ label: "N206DF" });
   await expect(reason).toHaveCount(0);
-  await aircraft.selectOption({ label: "N208MA" });
+  await aircraft.selectOption({ label: "N208DF" });
   await expect(reason).toBeVisible();
 });
 

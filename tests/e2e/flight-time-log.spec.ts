@@ -19,7 +19,7 @@ test("configures Flight time log and records a flight without Hobbs or tach read
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "N206MA" });
+    .filter({ hasText: "N206DF" });
   await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const meter = dialog.getByLabel("Default maintenance time source");
@@ -46,7 +46,7 @@ test("configures Flight time log and records a flight without Hobbs or tach read
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
   const aircraft = dialog.getByLabel("Aircraft", { exact: true });
-  const option = aircraft.locator("option").filter({ hasText: "N206MA" });
+  const option = aircraft.locator("option").filter({ hasText: "N206DF" });
   await aircraft.selectOption((await option.getAttribute("value"))!);
   await expect(
     dialog.getByLabel("Starting Flight time log (hours)"),

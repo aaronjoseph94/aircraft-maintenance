@@ -17,7 +17,7 @@ test("selects requirement tracking and excludes hidden limits when saving", asyn
   await page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "N206MA" })
+    .filter({ hasText: "N206DF" })
     .getByRole("button", { name: "Add component", exact: true })
     .click();
   const dialog = page.getByRole("dialog");

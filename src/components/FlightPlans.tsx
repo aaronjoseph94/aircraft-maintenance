@@ -1145,7 +1145,7 @@ function uploadReport(error: unknown, stage: string, file: File) {
   );
 }
 
-// Registrations compare without case, dashes or spaces: "N-206MA" is N206MA.
+// Registrations compare without case, dashes or spaces: "N-206DF" is N206DF.
 function sameRegistration(a: string, b: string) {
   const normalized = (r: string) => r.replace(/[^a-z0-9]/gi, "").toUpperCase();
   return normalized(a) === normalized(b);

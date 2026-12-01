@@ -59,7 +59,7 @@ for (const viewport of VIEWPORTS) {
 
     // Starting a new flight on the grounded aircraft is still blocked.
     const preflight = await openPreflight(page);
-    await expect(preflight).toContainText("N206MA is grounded.");
+    await expect(preflight).toContainText("N206DF is grounded.");
     // The demo user is an administrator: only a recorded override releases it.
     await expect(
       preflight.getByLabel("Administrator dispatch override reason"),

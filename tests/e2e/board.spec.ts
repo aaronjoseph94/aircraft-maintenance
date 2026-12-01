@@ -41,7 +41,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
     page.getByText("Off-site backups run only on the production deployment."),
   ).toBeVisible();
   // The aircraft list shows status and spend totals, never descriptions.
-  await expect(page.getByText("N208MA", { exact: true })).toBeVisible();
+  await expect(page.getByText("N208DF", { exact: true })).toBeVisible();
   await expect(page.getByText("1 open discrepancy")).toBeVisible();
   await expect(page.getByText("Left landing light")).toHaveCount(0);
 
@@ -74,7 +74,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
     "Fleet status",
     "Due in the next 30 days",
     "Off-site backup",
-    "N206MA",
+    "N206DF",
   ])
     expect(text).toContain(phrase);
   expect(text).not.toContain("Left landing light");

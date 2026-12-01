@@ -194,7 +194,7 @@ function fleet(): Snapshot {
       recordedAt: Date.parse(completionDate),
       createdBy: "demo-admin",
       aircraft: {
-        ...{ registration: "N206MA", make: "Cessna", model: "206" },
+        ...{ registration: "N206DF", make: "Cessna", model: "206" },
         ...{ serial: "1", totalSeconds: 0, hobbs: 0, tach: 0 },
         ...{ meter: "hobbs", cycles: 0 },
       },

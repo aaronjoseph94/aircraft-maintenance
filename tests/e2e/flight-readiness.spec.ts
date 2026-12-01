@@ -19,9 +19,9 @@ for (const size of SIZES) {
   }) => {
     await page.setViewportSize(size);
     await openDemo(page);
-    const n208 = page.getByRole("article", { name: "N208MA" });
+    const n208 = page.getByRole("article", { name: "N208DF" });
     await expect(n208.locator(".readiness")).toHaveText("OK to fly");
-    const n206 = page.getByRole("article", { name: "N206MA" });
+    const n206 = page.getByRole("article", { name: "N206DF" });
     await expect(n206.locator(".readiness")).toHaveText(
       "OK to fly 100-hour inspection due soon",
       { useInnerText: true },
@@ -33,7 +33,7 @@ for (const size of SIZES) {
       useInnerText: true,
     });
     await n206.getByRole("button", { name: /View aircraft/ }).click();
-    const detail = page.getByRole("dialog", { name: "N206MA" });
+    const detail = page.getByRole("dialog", { name: "N206DF" });
     await expect(detail.locator(".readiness")).toContainText("Not OK to fly");
     await expect(detail.locator(".readiness")).toContainText(DEFECT);
   });

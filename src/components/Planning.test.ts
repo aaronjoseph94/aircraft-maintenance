@@ -59,7 +59,7 @@ describe("statusTone", () => {
 describe("forecastCsvRows", () => {
   it("exports the status words the screen shows, not status codes", () => {
     const status = (extra: Partial<ForecastItem>) =>
-      forecastCsvRows([item("a", extra)], () => "N206MA")[0].Status;
+      forecastCsvRows([item("a", extra)], () => "N206DF")[0].Status;
     expect(status({ status: "due-soon" })).toBe("Due soon");
     expect(status({ status: "Due now" })).toBe("Due now");
     expect(status({ status: "unknown", projection: due(0, true) })).toBe(

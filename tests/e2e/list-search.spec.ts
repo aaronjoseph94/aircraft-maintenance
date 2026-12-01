@@ -47,10 +47,10 @@ test("flight log searches, filters by aircraft and shows 50 flights at a time", 
   await search.fill("");
 
   const aircraft = page.getByLabel("Aircraft", { exact: true });
-  await aircraft.selectOption({ label: "N208MA" });
+  await aircraft.selectOption({ label: "N208DF" });
   await expect(pager).toHaveText("Showing 50 of 60 flights");
   await expect(statusChoice(page, "All flights")).toContainText("60");
-  // Every tenth flight is even, so on N208MA, and held for review.
+  // Every tenth flight is even, so on N208DF, and held for review.
   await expect(statusChoice(page, "Needs review")).toContainText("12");
   await statusChoice(page, "Needs review").click();
   await expect(rows).toHaveCount(12);
@@ -125,7 +125,7 @@ async function demo(page: Page) {
 
 /**
  * Stores `count` flights, one a day from 1 Jan 2026, in every snapshot on
- * the device: odd ones on N206MA by the administrator, even ones on N208MA
+ * the device: odd ones on N206DF by the administrator, even ones on N208DF
  * by Jordan Lee, origin KF001 onwards, every tenth to KPAE and held for
  * review, and flight 7 remarked "Ferry".
  */

@@ -23,7 +23,7 @@ const olderCloseout = () => ({
   recordedAt: 1_700_000_000_000,
   aircraft: {
     ...readings,
-    registration: "N206MA",
+    registration: "N206DF",
     make: "Cessna",
     model: "206",
     serial: "1",

@@ -29,7 +29,7 @@ const h = (hours: number) => Math.round(hours * 3600);
 const START = "2026-10-03T09:00:00Z";
 const LATER = "2026-10-03T11:00:00Z";
 
-// N206MA: Hobbs meter, Hobbs 2341.2, tach 2261.2, 2,194 landings, version 0.
+// N206DF: Hobbs meter, Hobbs 2341.2, tach 2261.2, 2,194 landings, version 0.
 const n206 = (changes: Partial<Aircraft> = {}): Aircraft => ({
   ...demoSnapshot().aircraft[0],
   ...changes,

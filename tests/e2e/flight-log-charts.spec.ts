@@ -34,10 +34,10 @@ test("flight log charts hours and flights by week for the flights in view", asyn
   await expect(hourRows.first()).toHaveText("Aug 240.0 h");
   await expect(flights.locator("tbody tr").last()).toHaveText("Nov 92");
 
-  // The charts follow the aircraft filter: N208MA flew only the 2.0 h leg.
+  // The charts follow the aircraft filter: N208DF flew only the 2.0 h leg.
   await page
     .getByLabel("Aircraft", { exact: true })
-    .selectOption({ label: "N208MA" });
+    .selectOption({ label: "N208DF" });
   await expect(hourRows.last()).toHaveText("Nov 92.0 h");
   await expect(flights.locator("tbody tr").last()).toHaveText("Nov 91");
 
@@ -75,8 +75,8 @@ async function demo(page: Page) {
 
 /**
  * Stores three flights in every snapshot on the device, at local noon so
- * the week does not depend on the time zone: 1.0 h on N206MA on 3 Nov 2026,
- * 1.5 h on N206MA on 10 Nov and 2.0 h on N208MA on 11 Nov.
+ * the week does not depend on the time zone: 1.0 h on N206DF on 3 Nov 2026,
+ * 1.5 h on N206DF on 10 Nov and 2.0 h on N208DF on 11 Nov.
  */
 async function storeFlights(page: Page) {
   await page.evaluate(async (hour) => {

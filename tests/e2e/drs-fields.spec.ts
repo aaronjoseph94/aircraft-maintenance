@@ -18,7 +18,7 @@ test("searches DRS suggestions, saves custom profile values and uses the FAA mod
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "N206MA" });
+    .filter({ hasText: "N206DF" });
   await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const make = dialog.getByLabel("Make", { exact: true });
@@ -46,10 +46,10 @@ test("searches DRS suggestions, saves custom profile values and uses the FAA mod
   await page.goto("/airworthiness");
   await page.getByLabel("Aircraft", { exact: true }).selectOption("demo-206");
   await page.getByRole("button", { name: "Search FAA ADs & Import" }).click();
-  const searchModel = dialog.getByLabel("N206MA model", { exact: true });
+  const searchModel = dialog.getByLabel("N206DF model", { exact: true });
   await expect(searchModel).toHaveValue("441");
   await expect(
-    dialog.getByLabel("N206MA manufacturer", { exact: true }),
+    dialog.getByLabel("N206DF manufacturer", { exact: true }),
   ).toHaveValue("Custom Air Works");
   await searchModel.fill("Unlisted Model 123");
   await dialog
@@ -70,7 +70,7 @@ test("Escape in the make field closes its list first, then the aircraft dialog",
   await page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "N206MA" })
+    .filter({ hasText: "N206DF" })
     .getByRole("button", { name: "Edit aircraft", exact: true })
     .click();
   const dialog = page.getByRole("dialog");

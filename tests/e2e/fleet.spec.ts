@@ -152,7 +152,7 @@ test("program directory and aircraft total-time setup persist through editing an
     page
       .getByRole("list", { name: "Aircraft", exact: true })
       .getByRole("listitem")
-      .filter({ hasText: "N206MA" }),
+      .filter({ hasText: "N206DF" }),
   ).toBeVisible();
   await page
     .getByLabel("Active Flight Program", { exact: true })

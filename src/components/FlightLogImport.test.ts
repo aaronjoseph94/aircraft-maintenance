@@ -127,7 +127,7 @@ describe("FlightLogImportButton", () => {
     const lines = LOGBOOK.trimEnd().split("\n").slice(0, 11);
     const older = [
       ...lines,
-      "2020-03-02,N206MA,KPAO,KSQL,,14:30,14:38,15:35,15:42,1.2,1.2,0,1,1,0,0,1,100.0,101.2,,,Old leg",
+      "2020-03-02,N206DF,KPAO,KSQL,,14:30,14:38,15:35,15:42,1.2,1.2,0,1,1,0,0,1,100.0,101.2,,,Old leg",
     ].join("\n");
     const flightsInRange = vi.fn(async () => ({
       flights: [loggedFlight("2020-03-02", 1.2)],
@@ -175,7 +175,7 @@ describe("FlightLogImportButton", () => {
   });
 });
 
-// A flight already logged on N206MA from KPAO to KSQL at local noon.
+// A flight already logged on N206DF from KPAO to KSQL at local noon.
 function loggedFlight(date: string, hobbsHours: number) {
   const [year, month, day] = date.split("-").map(Number);
   return {

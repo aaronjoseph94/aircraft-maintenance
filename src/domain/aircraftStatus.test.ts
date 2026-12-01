@@ -33,7 +33,7 @@ const today = localDate();
 const N206 = "demo-206";
 function setup() {
   const s = demoSnapshot();
-  // Start from a clean, airworthy N206MA.
+  // Start from a clean, airworthy N206DF.
   s.inspections = s.inspections.filter((i) => i.aircraftUuid !== N206);
   return s;
 }
@@ -182,7 +182,7 @@ describe("aircraft status", () => {
     });
     // The dispatch gate follows the aircraft status.
     expect(() => dispatchGate(s, N206, undefined, today)).toThrow(
-      "N206MA is grounded: Pump S/N SN1: Life limit due now.",
+      "N206DF is grounded: Pump S/N SN1: Life limit due now.",
     );
     expect(
       dispatchGate(s, N206, "Ferry flight to repair shop", today, 7),
@@ -374,7 +374,7 @@ describe("aircraft status", () => {
 
 describe("shown aircraft status", () => {
   // A component due in 500 h and an applicable AD due in a year: nothing
-  // near, so a set-up N206MA without the demo's due-soon 100-hour reads
+  // near, so a set-up N206DF without the demo's due-soon 100-hour reads
   // airworthy.
   function setUpN206() {
     const s = setup();
@@ -501,7 +501,7 @@ describe("dispatch gate", () => {
   });
   it("blocks grounded aircraft with the reasons", () => {
     expect(() => dispatchGate(grounded(), N206, undefined, today)).toThrow(
-      "N206MA is grounded: Open discrepancy: Alternator inoperative.",
+      "N206DF is grounded: Open discrepancy: Alternator inoperative.",
     );
   });
   it("lets an administrator override with a reason of at least 10 characters", () => {

@@ -31,7 +31,7 @@ const unlinkedFlight: FlightInput = {
   discrepancy: "",
 };
 
-// Version 2 of an N206MA checklist, and an N206MA flight that ran it.
+// Version 2 of an N206DF checklist, and an N206DF flight that ran it.
 function linkedFlight(checklistVersion = 2) {
   const s = demoSnapshot();
   const checklist = {

@@ -41,11 +41,11 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
   await expectStats(page, { "Aircraft affected": 1, "Insufficient data": 2 });
   const week = page.getByRole("list", { name: /^Week of / });
   await expect(week.getByRole("listitem")).toHaveCount(1);
-  await expect(week).toContainText("N182MA · Inspection");
+  await expect(week).toContainText("N182DF · Inspection");
   const due = (await week.textContent())!.match(ISO_DATE)![0];
   await filter(page, "Horizon", "Next 90 days");
   await expectStats(page, { "Next 90 days": 2, "Aircraft affected": 2 });
-  await filter(page, "Aircraft", "N206MA");
+  await filter(page, "Aircraft", "N206DF");
   await expectStats(page, { "Next 90 days": 1, "Insufficient data": 1 });
   await filter(page, "Item type", "Airworthiness directives");
   await expectStats(page, { "Next 90 days": 0, "Insufficient data": 0 });
@@ -54,7 +54,7 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
   ).toBeVisible();
   await expect(exportButton(page)).toBeDisabled();
   await filter(page, "Item type", "All items");
-  await filter(page, "Aircraft", "N182MA");
+  await filter(page, "Aircraft", "N182DF");
   const csv = await exportCsv(page);
   expect(csv.name).toMatch(/^maintenance-forecast-\d{4}-\d{2}-\d{2}\.csv$/);
   // OD-8: the Status column carries the words the screen shows, not the
@@ -62,7 +62,7 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
   expect(csv.lines).toEqual([
     UTF8_BOM + csvLine(CSV_HEADER),
     csvLine([
-      "N182MA",
+      "N182DF",
       "Inspection",
       "Annual inspection",
       "Calendar inspection",

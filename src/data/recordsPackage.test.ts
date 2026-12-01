@@ -116,7 +116,7 @@ describe("exportRecordsPackage", () => {
       now: NOW,
       onProgress: (m) => messages.push(m),
     });
-    expect(result.name).toBe("N206MA-records-2026-06-15.zip");
+    expect(result.name).toBe("N206DF-records-2026-06-15.zip");
     expect(result.blob.type).toBe("application/zip");
     expect(result.skipped).toEqual([]);
     const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));

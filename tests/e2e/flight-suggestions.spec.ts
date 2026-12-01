@@ -44,7 +44,7 @@ for (const size of SIZES) {
       "KMYL",
     );
     await expect(
-      form.getByText(/filled from N206MA's last flight/),
+      form.getByText(/filled from N206DF's last flight/),
     ).toBeVisible();
     // Readings and the date are the new flight's own.
     await expect(
@@ -52,7 +52,7 @@ for (const size of SIZES) {
     ).toHaveValue("");
     await expect(form.getByLabel("Flight date & time")).toHaveValue(time);
 
-    await selectAircraft(form, "N208MA");
+    await selectAircraft(form, "N208DF");
     await expect(form.getByRole("button", REPEAT)).toHaveCount(0);
   });
 }
@@ -63,7 +63,7 @@ test("asks before Escape discards a form filled from the last flight", async ({
   await openDemo(page);
   await logFirstFlight(await openFlightForm(page));
   await page
-    .getByRole("article", { name: "N206MA" })
+    .getByRole("article", { name: "N206DF" })
     .getByRole("button", { name: "Log flight", exact: true })
     .click();
   const form = page.getByRole("dialog");
@@ -111,11 +111,11 @@ async function openDemo(page: Page) {
 
 async function openFlightForm(page: Page) {
   await page
-    .getByRole("article", { name: "N206MA" })
+    .getByRole("article", { name: "N206DF" })
     .getByRole("button", { name: "Log flight", exact: true })
     .click();
   const form = page.getByRole("dialog");
-  await selectAircraft(form, "N206MA");
+  await selectAircraft(form, "N206DF");
   return form;
 }
 

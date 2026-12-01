@@ -64,13 +64,13 @@ test("offers the paper check with an aircraft choice in the flight log", async (
     .click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Paper check" });
   await dialog.getByLabel("Aircraft", { exact: true }).selectOption({
-    label: "N182MA",
+    label: "N182DF",
   });
   await dialog.getByLabel("Month", { exact: true }).fill(MONTH);
   const csv = await saved(page, () =>
     dialog.getByRole("button", { name: "Save CSV", exact: true }).click(),
   );
-  expect(csv.name).toBe("N182MA-paper-check-2026-03.csv");
+  expect(csv.name).toBe("N182DF-paper-check-2026-03.csv");
 });
 
 /** Runs `trigger` and returns the download it causes: name, path and text. */

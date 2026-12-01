@@ -190,8 +190,8 @@ test("names the file and dates each page footer by today's local date", () => {
   vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
   const s = demoSnapshot();
   const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
-  expect(filename).toBe("AD-Compliance-N206MA-2026-06-15.pdf");
-  expect(pdf.output()).toContain("N206MA | AD Compliance Report | 2026-06-15");
+  expect(filename).toBe("AD-Compliance-N206DF-2026-06-15.pdf");
+  expect(pdf.output()).toContain("N206DF | AD Compliance Report | 2026-06-15");
   expect(pdf.output()).toContain("(Page 1 of 1) Tj");
 });
 

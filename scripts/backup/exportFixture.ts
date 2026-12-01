@@ -5,7 +5,7 @@
  * Dependencies: node:crypto, fflate, src/data/demo, convex/collections
  *   (encoding), src/domain stored-record schemas.
  *
- * Demo Flight Operations with N206MA, N208MA and N182MA (later transferred to a
+ * Demo Flight Operations with N206DF, N208DF and N182DF (later transferred to a
  * second program): its people, flights, discrepancies, work orders, ADs,
  * components, stock and change history. Every document is shaped like its
  * convex/schema.ts table; payloads are checked against the app's own schemas
@@ -82,7 +82,7 @@ export function fixtureExport(now = Date.now()) {
     return row;
   };
 
-  // Programs. N182MA moved from Demo Flight Operations to Charter division.
+  // Programs. N182DF moved from Demo Flight Operations to Charter division.
   const P1 = uuid("program:mission"),
     P2 = uuid("program:coastal");
   const programName = demo.programs![0].name;
@@ -108,7 +108,7 @@ export function fixtureExport(now = Date.now()) {
   // Aircraft from the demo fleet, with flights leading to their totals.
   const A = Object.fromEntries(
     demo.aircraft.map((a) => [a.registration, uuid(`aircraft:${a.uuid}`)]),
-  ) as Record<"N206MA" | "N208MA" | "N182MA", string>;
+  ) as Record<"N206DF" | "N208DF" | "N182DF", string>;
 
   // People (demo admin, pilot and owner, plus maintenance staff).
   const group = (seed: string) => convexId(`groups:${seed}`);
@@ -211,7 +211,7 @@ export function fixtureExport(now = Date.now()) {
     programUuid: P1,
     owner: true,
     name: "Aircraft owners",
-    aircraftIds: [A.N206MA],
+    aircraftIds: [A.N206DF],
     permissions: ["read"],
   });
   groupDoc(G.coastalAdmins, {
@@ -224,7 +224,7 @@ export function fixtureExport(now = Date.now()) {
   groupDoc(G.coastalPilots, {
     programUuid: P2,
     name: "Coastal pilots",
-    aircraftIds: [A.N182MA],
+    aircraftIds: [A.N182DF],
     permissions: ["read", "flight", "discrepancy"],
   });
   for (const [userId, groupId] of [
@@ -237,17 +237,17 @@ export function fixtureExport(now = Date.now()) {
   // Flights: three accepted per aircraft ending at the demo totals, one held
   // for review and one rejected.
   const legs: Record<string, [string, string][]> = {
-    N206MA: [
+    N206DF: [
       ["KFDK", "KAVL"],
       ["KAVL", "KTYS"],
       ["KTYS", "KFDK"],
     ],
-    N208MA: [
+    N208DF: [
       ["KFDK", "KMEM"],
       ["KMEM", "KBNA"],
       ["KBNA", "KFDK"],
     ],
-    N182MA: [
+    N182DF: [
       ["KSAV", "KCHS"],
       ["KCHS", "KMYR"],
       ["KMYR", "KSAV"],
@@ -260,8 +260,8 @@ export function fixtureExport(now = Date.now()) {
     const flown = durations.reduce((a, b) => a + b, 0);
     let hobbs = h(total - flown);
     const tachOffset = h(80);
-    const program = d.registration === "N182MA" ? P2 : P1;
-    const pilot = d.registration === "N182MA" ? U.taylor : U.jordan;
+    const program = d.registration === "N182DF" ? P2 : P1;
+    const pilot = d.registration === "N182DF" ? U.taylor : U.jordan;
     let latest = "";
     durations.forEach((hours, i) => {
       const start = iso(-12 + i * 4, 13 + i);
@@ -310,13 +310,13 @@ export function fixtureExport(now = Date.now()) {
       make: d.make,
       model: d.model,
       serial:
-        d.registration === "N206MA"
+        d.registration === "N206DF"
           ? "U20605512"
-          : d.registration === "N208MA"
+          : d.registration === "N208DF"
             ? "20800377"
             : "18265844",
-      ...(d.registration === "N208MA" ? { turbine: true } : {}),
-      program: d.registration === "N182MA" ? "Charter division" : programName,
+      ...(d.registration === "N208DF" ? { turbine: true } : {}),
+      program: d.registration === "N182DF" ? "Charter division" : programName,
       programUuid: program,
       meter: "hobbs",
       adjustmentSeconds: 0,
@@ -334,8 +334,8 @@ export function fixtureExport(now = Date.now()) {
     });
   }
   const held = add("flights", {
-    uuid: uuid("flight:N208MA:held"),
-    aircraftUuid: A.N208MA,
+    uuid: uuid("flight:N208DF:held"),
+    aircraftUuid: A.N208DF,
     authorId: U.jordan,
     pilotId: U.jordan,
     startTime: iso(-1, 9),
@@ -357,8 +357,8 @@ export function fixtureExport(now = Date.now()) {
     discrepancy: "Left landing light flickers on taxi.",
   });
   add("flights", {
-    uuid: uuid("flight:N182MA:rejected"),
-    aircraftUuid: A.N182MA,
+    uuid: uuid("flight:N182DF:rejected"),
+    aircraftUuid: A.N182DF,
     authorId: U.taylor,
     pilotId: U.taylor,
     startTime: iso(-4, 14),
@@ -387,7 +387,7 @@ export function fixtureExport(now = Date.now()) {
   };
   add("discrepancies", {
     uuid: D.landingLight,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     flightUuid: held.uuid,
     description: demo.discrepancies[0].description,
     status: "open",
@@ -396,7 +396,7 @@ export function fixtureExport(now = Date.now()) {
   });
   add("discrepancies", {
     uuid: D.noseGear,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     description: "Nose gear shimmy damper leaking hydraulic fluid.",
     status: "open",
     authorId: U.casey,
@@ -405,7 +405,7 @@ export function fixtureExport(now = Date.now()) {
   });
   add("discrepancies", {
     uuid: D.fuelCap,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     description: "Right fuel cap gasket worn; cap does not seal fully.",
     status: "resolved",
     authorId: U.jordan,
@@ -416,7 +416,7 @@ export function fixtureExport(now = Date.now()) {
   });
   add("discrepancies", {
     uuid: D.readingLight,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     description: "Cabin reading light inoperative.",
     status: "open",
     authorId: U.taylor,
@@ -435,7 +435,7 @@ export function fixtureExport(now = Date.now()) {
   });
   add("discrepancies", {
     uuid: D.pitotHeat,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     description: "Pitot heat ammeter reads low.",
     status: "open",
     authorId: U.jordan,
@@ -472,7 +472,7 @@ export function fixtureExport(now = Date.now()) {
   inspection({
     uuid: I.hundred206,
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reference: "100-hour inspection",
     description: "Airframe and engine inspection",
     intervalSeconds: h(100),
@@ -483,7 +483,7 @@ export function fixtureExport(now = Date.now()) {
   inspection({
     uuid: I.annual206,
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reference: "Annual inspection",
     description: "Calendar inspection",
     dueDate: date(84),
@@ -491,7 +491,7 @@ export function fixtureExport(now = Date.now()) {
   inspection({
     uuid: I.hundred208,
     programUuid: P1,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     reference: "100-hour inspection",
     description: "Airframe and engine inspection",
     intervalSeconds: h(100),
@@ -501,7 +501,7 @@ export function fixtureExport(now = Date.now()) {
   inspection({
     uuid: I.pitot208,
     programUuid: P1,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     reference: "Altimeter, static and transponder checks (91.411, 91.413)",
     description: "24-calendar-month checks",
     dueDate: date(-6),
@@ -509,7 +509,7 @@ export function fixtureExport(now = Date.now()) {
   inspection({
     uuid: I.annual182,
     programUuid: P2,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     reference: "Annual inspection",
     description: "Calendar inspection",
     dueDate: date(60),
@@ -650,7 +650,7 @@ export function fixtureExport(now = Date.now()) {
   component({
     uuid: C.engine,
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     componentType: "Engine",
     manufacturer: "Continental",
     model: "IO-520-F",
@@ -667,7 +667,7 @@ export function fixtureExport(now = Date.now()) {
   component({
     uuid: C.elt,
     programUuid: P1,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     componentType: "ELT battery",
     manufacturer: "Artex",
     partNumber: "452-0133",
@@ -683,7 +683,7 @@ export function fixtureExport(now = Date.now()) {
   component({
     uuid: C.prop,
     programUuid: P2,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     componentType: "Propeller",
     manufacturer: "McCauley",
     partNumber: "2A34C203",
@@ -729,7 +729,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: uuid("requirement:engine-tbo"),
     programUuid: P1,
     componentUuid: C.engine,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     requirementType: "Overhaul Requirement",
     description: "Time between overhauls (TBO) 1,700 h",
     timeBasis: "TSO",
@@ -739,7 +739,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: uuid("requirement:elt-life"),
     programUuid: P1,
     componentUuid: C.elt,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     requirementType: "Life Limits",
     description: "Replace ELT battery (91.207(c))",
     dueDate: date(-3),
@@ -748,7 +748,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: uuid("requirement:prop-tbo"),
     programUuid: P2,
     componentUuid: C.prop,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     requirementType: "Overhaul Requirement",
     description: "Propeller overhaul 2,000 h or 72 months",
     timeBasis: "TSO",
@@ -761,7 +761,7 @@ export function fixtureExport(now = Date.now()) {
     programUuid: P1,
     kind: "componentMovement",
     componentUuid: C.engine,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     action: "BASELINE",
     date: date(-400),
     timeSinceNew: h(3100),
@@ -809,7 +809,7 @@ export function fixtureExport(now = Date.now()) {
   const adStabilizer = ad({
     uuid: uuid("ad:stabilizer"),
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     applicability: "Applicable",
     source: {
       number: "2024-DEMO-03",
@@ -854,7 +854,7 @@ export function fixtureExport(now = Date.now()) {
   ad({
     uuid: uuid("ad:seat-rail"),
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     applicability: "Applicable",
     source: {
       number: "2025-DEMO-12",
@@ -880,7 +880,7 @@ export function fixtureExport(now = Date.now()) {
   ad({
     uuid: uuid("ad:fuel-quantity"),
     programUuid: P1,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     applicability: "Previously Complied With (PCW)",
     reason: "Complied with at manufacture per the aircraft records.",
     source: {
@@ -894,7 +894,7 @@ export function fixtureExport(now = Date.now()) {
   ad({
     uuid: uuid("ad:control-cable"),
     programUuid: P2,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     applicability: "Applicable",
     source: {
       number: "2025-DEMO-07",
@@ -923,13 +923,13 @@ export function fixtureExport(now = Date.now()) {
     hundred: uuid("work-order:206-100"),
     pitot: uuid("work-order:208-pitot"),
   };
-  const aircraftSnapshot = (reg: "N206MA" | "N208MA", hours: number) => {
+  const aircraftSnapshot = (reg: "N206DF" | "N208DF", hours: number) => {
     const d = demo.aircraft.find((a) => a.registration === reg)!;
     return {
       registration: reg,
       make: d.make,
       model: d.model,
-      serial: reg === "N206MA" ? "U20605512" : "20800377",
+      serial: reg === "N206DF" ? "U20605512" : "20800377",
       totalSeconds: h(hours),
       hobbs: h(hours),
       tach: h(hours - 80),
@@ -960,7 +960,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: W.hundred,
     version: 6,
     number: "WO-2026-0007",
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     dateOpened: date(-75),
     supervisor: "Casey Nguyen",
     scope: "100-hour inspection and spark plug rotation.",
@@ -970,13 +970,13 @@ export function fixtureExport(now = Date.now()) {
     releaseOutcome: "Aircraft approved for return to service.",
     recordedAt: at(-75),
     createdBy: U.casey,
-    aircraft: aircraftSnapshot("N206MA", 2249.6),
+    aircraft: aircraftSnapshot("N206DF", 2249.6),
     componentReadings: [],
     tasks: hundredTasks,
     closeout: {
       recordedAt: at(-60),
       aircraft: {
-        ...aircraftSnapshot("N206MA", 2250),
+        ...aircraftSnapshot("N206DF", 2250),
         totalSeconds: h(2250),
       },
       completedBy: {
@@ -1005,7 +1005,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: W.pitot,
     version: 2,
     number: "WO-2026-0011",
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     dateOpened: date(-3),
     supervisor: "Casey Nguyen",
     scope: "Overdue altimeter and transponder checks; nose gear shimmy damper.",
@@ -1015,7 +1015,7 @@ export function fixtureExport(now = Date.now()) {
     releaseOutcome: "",
     recordedAt: at(-3),
     createdBy: U.casey,
-    aircraft: aircraftSnapshot("N208MA", 4218.6),
+    aircraft: aircraftSnapshot("N208DF", 4218.6),
     componentReadings: [],
     tasks: [
       {
@@ -1052,7 +1052,7 @@ export function fixtureExport(now = Date.now()) {
   };
   card({
     uuid: uuid("card:206-100"),
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     cardNumber: "TC-2026-0031",
     title: "100-hour inspection",
     workOrderUuid: W.hundred,
@@ -1101,7 +1101,7 @@ export function fixtureExport(now = Date.now()) {
   });
   card({
     uuid: uuid("card:206-plugs"),
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     cardNumber: "TC-2026-0032",
     title: "Rotate and gap spark plugs",
     workOrderUuid: W.hundred,
@@ -1120,7 +1120,7 @@ export function fixtureExport(now = Date.now()) {
   });
   card({
     uuid: uuid("card:208-pitot"),
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     cardNumber: "TC-2026-0040",
     title: "Altimeter, static and transponder checks",
     workOrderUuid: W.pitot,
@@ -1139,7 +1139,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: uuid("cost:206-100"),
     programUuid: P1,
     kind: "workOrder",
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     workOrderUuid: W.hundred,
     labor: [
       {
@@ -1179,7 +1179,7 @@ export function fixtureExport(now = Date.now()) {
     uuid: uuid("cost:208-pitot"),
     programUuid: P1,
     kind: "workOrder",
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     workOrderUuid: W.pitot,
     labor: [
       {
@@ -1283,7 +1283,7 @@ export function fixtureExport(now = Date.now()) {
         quantity: 2,
         unitCents: 6800,
         kind: "supply",
-        aircraftUuid: A.N208MA,
+        aircraftUuid: A.N208DF,
         workOrderUuid: W.pitot,
       },
     ],
@@ -1420,10 +1420,10 @@ export function fixtureExport(now = Date.now()) {
     userId: U.casey,
     createdAt: at(-14),
   });
-  add("aircraftPhotos", { aircraftUuid: A.N206MA, storageId: photo });
+  add("aircraftPhotos", { aircraftUuid: A.N206DF, storageId: photo });
   add("manuals", {
     uuid: MANUAL,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     title: "Model 206 service manual",
     documentNumber: "D2060-13",
     revision: "13",
@@ -1471,11 +1471,11 @@ export function fixtureExport(now = Date.now()) {
       },
       `${action}:${entityUuid}:${days}:${hour}`,
     );
-  audit(-80, U.alex, "aircraft.created", A.N182MA, {
+  audit(-80, U.alex, "aircraft.created", A.N182DF, {
     programUuid: P1,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     after: {
-      registration: "N182MA",
+      registration: "N182DF",
       make: "Cessna",
       model: "182 Skylane",
       programUuid: P1,
@@ -1491,14 +1491,14 @@ export function fixtureExport(now = Date.now()) {
   });
   const beforeTransfer = audit(-45, U.casey, "inspection.save", I.annual182, {
     programUuid: P1,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     reason: "Annual completed; next due recorded.",
     before: { dueDate: date(-50), version: 1 },
     after: { dueDate: date(60), version: 2 },
   });
   audit(-40, U.casey, "ad.comply", adStabilizer.uuid, {
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reason: "Recurring inspection complied with.",
     after: {
       taskUuid: task,
@@ -1515,9 +1515,9 @@ export function fixtureExport(now = Date.now()) {
   audit(-23, U.alex, "user.password_reset", U.morgan, {
     reason: "Account closed.",
   });
-  audit(-20, U.alex, "program.transferred", A.N182MA, {
+  audit(-20, U.alex, "program.transferred", A.N182DF, {
     programUuid: P2,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     reason: "Aircraft moved to Charter division.",
     before: { programUuid: P1 },
     after: { programUuid: P2 },
@@ -1540,7 +1540,7 @@ export function fixtureExport(now = Date.now()) {
   });
   audit(-14, U.casey, "manual.upload", MANUAL, {
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     after: {
       title: "Model 206 service manual",
       storageId: manualFile,
@@ -1551,7 +1551,7 @@ export function fixtureExport(now = Date.now()) {
   });
   audit(-60, U.casey, "workOrder.save", W.hundred, {
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reason: "Close-out",
     before: { status: "in-progress", completionDate: "" },
     after: {
@@ -1567,14 +1567,14 @@ export function fixtureExport(now = Date.now()) {
     uuid("card:206-100"),
     {
       programUuid: P1,
-      aircraftUuid: A.N206MA,
+      aircraftUuid: A.N206DF,
       after: { kind: "inspection", at: at(-60, 16) },
     },
     16,
   );
   audit(-8, U.casey, "discrepancy.deferred", D.pitotHeat, {
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reason: "Deferred under 91.213(d) pending parts.",
     after: { type: "91.213d", expiresOn: date(2) },
   });
@@ -1586,7 +1586,7 @@ export function fixtureExport(now = Date.now()) {
   });
   audit(-5, U.casey, "discrepancy.resolved", D.fuelCap, {
     programUuid: P1,
-    aircraftUuid: A.N208MA,
+    aircraftUuid: A.N208DF,
     reason: "Gasket replaced.",
     before: { status: "open" },
     after: {
@@ -1596,21 +1596,21 @@ export function fixtureExport(now = Date.now()) {
       resolvedAt: at(-5, 11),
     },
   });
-  audit(-4, "system", "flight.resequenced", uuid("flight:N206MA:2"), {
+  audit(-4, "system", "flight.resequenced", uuid("flight:N206DF:2"), {
     programUuid: P1,
-    aircraftUuid: A.N206MA,
+    aircraftUuid: A.N206DF,
     reason: "Counters recalculated after a backdated flight.",
     before: { hobbsOff: h(2339.8) },
     after: { hobbsOff: h(2339.9) },
   });
   audit(-3, U.casey, "workOrder.save", W.pitot, {
     programUuid: P1,
-    aircraftUuid: A.N208MA,
-    after: { number: "WO-2026-0011", status: "open", aircraftUuid: A.N208MA },
+    aircraftUuid: A.N208DF,
+    after: { number: "WO-2026-0011", status: "open", aircraftUuid: A.N208DF },
   });
   audit(-2, U.taylor, "discrepancy.deferred", D.readingLight, {
     programUuid: P2,
-    aircraftUuid: A.N182MA,
+    aircraftUuid: A.N182DF,
     reason: "MEL 33-20-01 category C.",
     after: {
       type: "mel",
@@ -1626,7 +1626,7 @@ export function fixtureExport(now = Date.now()) {
     D.noseGear,
     {
       programUuid: P1,
-      aircraftUuid: A.N208MA,
+      aircraftUuid: A.N208DF,
       after: {
         description: "Nose gear shimmy damper leaking hydraulic fluid.",
         grounding: true,
@@ -1641,7 +1641,7 @@ export function fixtureExport(now = Date.now()) {
     D.landingLight,
     {
       programUuid: P1,
-      aircraftUuid: A.N208MA,
+      aircraftUuid: A.N208DF,
       after: { description: demo.discrepancies[0].description },
     },
     12,
@@ -1653,7 +1653,7 @@ export function fixtureExport(now = Date.now()) {
     held.uuid as string,
     {
       programUuid: P1,
-      aircraftUuid: A.N208MA,
+      aircraftUuid: A.N208DF,
       reason: "Held for review: backdated or duplicate-time flight.",
     },
     12,

@@ -11,7 +11,7 @@ const VIEWPORTS = [
   { name: "phone", width: 390, height: 844 },
   { name: "desktop", width: 1440, height: 900 },
 ];
-const DEMO_FLEET = ["N206MA", "N208MA", "N182MA"];
+const DEMO_FLEET = ["N206DF", "N208DF", "N182DF"];
 const PICTURE = "/branding/aircraft.webp";
 // The picture's proportions (640 x 250), which its width and height keep.
 const PICTURE_RATIO = 2.56;

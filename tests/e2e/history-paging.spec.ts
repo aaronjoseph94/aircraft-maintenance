@@ -47,7 +47,7 @@ test("the Flight log loads older flights, filtered by aircraft on the server", a
 
   await page
     .getByLabel("Aircraft", { exact: true })
-    .selectOption({ label: "N208MA" });
+    .selectOption({ label: "N208DF" });
   await expect(flightRow(page, "KOLB")).toHaveCount(0);
   await page.getByRole("button", { name: "Load older" }).click();
   await expect(flightRow(page, "KOLB")).toBeVisible();
@@ -67,7 +67,7 @@ test("the Flight log loads older flights, filtered by aircraft on the server", a
   await context.setOffline(true);
   await page
     .getByLabel("Aircraft", { exact: true })
-    .selectOption({ label: "N206MA" });
+    .selectOption({ label: "N206DF" });
   const offline = historyPager(page);
   await expect(
     offline.getByRole("button", { name: "Load older" }),
@@ -334,14 +334,14 @@ async function editStoredReport(page: Page, resolution: string) {
   }, resolution);
 }
 
-// Exports N206MA's records package and returns its flights.csv.
+// Exports N206DF's records package and returns its flights.csv.
 async function exportPackage(page: Page): Promise<string> {
   await page
     .getByRole("article")
-    .filter({ hasText: "N206MA" })
+    .filter({ hasText: "N206DF" })
     .getByRole("button", { name: /View aircraft/i })
     .click();
-  const detail = page.getByRole("dialog", { name: "N206MA" });
+  const detail = page.getByRole("dialog", { name: "N206DF" });
   const downloading = page.waitForEvent("download");
   await detail
     .getByRole("button", { name: "Export records package", exact: true })
@@ -464,7 +464,7 @@ function completedOrder(number: string, completedAt: number) {
     recordedAt: completedAt,
     createdBy: "demo-admin",
     aircraft: {
-      ...{ registration: "N206MA", make: "Cessna", model: "206" },
+      ...{ registration: "N206DF", make: "Cessna", model: "206" },
       ...{ serial: "1", totalSeconds: 0, hobbs: 0, tach: 0 },
       ...{ meter: "hobbs", cycles: 0 },
     },
@@ -480,7 +480,7 @@ function olderPlan() {
     uuid: crypto.randomUUID(),
     version: 1,
     aircraftUuid: N206,
-    registration: "N206MA",
+    registration: "N206DF",
     departureAt: new Date(daysAgo(AGE_DAYS)).toISOString(),
     origin: "KOLD",
     destination: "KBFI",

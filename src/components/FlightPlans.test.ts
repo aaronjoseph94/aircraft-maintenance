@@ -166,7 +166,7 @@ describe("FlightPlans", () => {
   });
 
   it("picks the one aircraft whose registration matches the PDF", () => {
-    const draft = { ...plan(3), registration: "n-206 ma", sourceHash: "" };
+    const draft = { ...plan(3), registration: "n-206 df", sourceHash: "" };
     const selected = (aircraft: Snapshot["aircraft"]) =>
       render({ draft }, { aircraft }).match(
         /<option value="([^"]*)" selected="">/g,
@@ -188,7 +188,7 @@ describe("FlightPlans", () => {
     const html = render({ copying: { ...plan(1), registration: "N999XX" } });
     expect(html).toMatch(/name="date"[^>]*value=""/);
     expect(html).toContain(
-      `value="${base.aircraft[0].uuid}" selected="">N206MA</option>`,
+      `value="${base.aircraft[0].uuid}" selected="">N206DF</option>`,
     );
   });
 

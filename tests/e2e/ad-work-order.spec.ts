@@ -72,7 +72,7 @@ test("adds scheduled AD actions from the register and details without duplicates
     .selectOption({ label: "AD 2026-10-28: Inspect forward fittings" });
   await dialog
     .getByLabel("Open work order")
-    .selectOption({ label: "WO-AD-ACTIONS · N206MA" });
+    .selectOption({ label: "WO-AD-ACTIONS · N206DF" });
   await dialog.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(dialog.getByRole("status")).toContainText("Item added");
   await dialog
@@ -106,7 +106,7 @@ test("adds scheduled AD actions from the register and details without duplicates
   dialog = page.getByRole("dialog").last();
   await dialog
     .getByLabel("Open work order")
-    .selectOption({ label: "WO-AD-ACTIONS · N206MA" });
+    .selectOption({ label: "WO-AD-ACTIONS · N206DF" });
   await dialog.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(dialog.getByRole("status")).toContainText("Item added");
   await page.goto("/work-orders");

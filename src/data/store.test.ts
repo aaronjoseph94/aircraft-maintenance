@@ -303,7 +303,7 @@ it("replaces a failed entry with an edited one under a new request id, keeping t
   const failed = {
     operation: discrepancy("demo-program", aircraftUuid),
     queuedAt: 1,
-    error: "N206MA is grounded: Annual inspection overdue.",
+    error: "N206DF is grounded: Annual inspection overdue.",
   };
   await persistOperation(namespace, failed);
   workspace.setState({ queue: await readQueue(namespace), connected: false });
@@ -473,19 +473,19 @@ it("gates flights on grounded aircraft locally and shows the server's grounded r
     },
   };
   const submit = vi.fn(async () => {
-    throw new ConvexError("N206MA is grounded: Annual inspection overdue.");
+    throw new ConvexError("N206DF is grounded: Annual inspection overdue.");
   });
   const workspace = await liveWorkspace(namespace, submit);
   workspace.setState({ snapshot: { ...snapshot } });
   await expect(workspace.getState().enqueue(flight)).rejects.toThrow(
-    "N206MA is grounded: Open discrepancy: Alternator inoperative",
+    "N206DF is grounded: Open discrepancy: Alternator inoperative",
   );
   expect(await readQueue(namespace)).toEqual([]);
   // Grounded only at sync time: the server rejection is held for attention.
   await persistOperation(namespace, { operation: flight, queuedAt: 1 });
   await workspace.getState().flush();
   expect((await readQueue(namespace))[0].error).toBe(
-    "N206MA is grounded: Annual inspection overdue.",
+    "N206DF is grounded: Annual inspection overdue.",
   );
   vi.unstubAllGlobals();
 });
@@ -969,7 +969,7 @@ it("queues the end of a flight the aircraft was grounded after it began", async 
   ]);
   const later = demoFlight(a.uuid, 0.5, a.currentHobbs + 7200, a.version);
   await expect(workspace.getState().enqueue(later)).rejects.toThrow(
-    "N206MA is grounded",
+    "N206DF is grounded",
   );
   vi.unstubAllGlobals();
 });

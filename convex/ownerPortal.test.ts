@@ -43,7 +43,7 @@ function completedOrder(): WorkOrder {
     recordedAt: 1,
     createdBy: "someone",
     aircraft: {
-      registration: "N206MA",
+      registration: "N206DF",
       make: "Cessna",
       model: "206",
       serial: "1",

@@ -38,7 +38,7 @@ for (const viewport of VIEWPORTS) {
       await openDemo(page, "/");
       await page
         .locator("article")
-        .filter({ has: page.getByRole("heading", { name: "N206MA" }) })
+        .filter({ has: page.getByRole("heading", { name: "N206DF" }) })
         .getByRole("button", { name: /View aircraft/ })
         .click();
       const schedules = page.getByRole("region", {

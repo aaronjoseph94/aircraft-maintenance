@@ -112,7 +112,7 @@ test("mobile navigation, favorites and discrepancy resolution work", async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(PHONE.width);
   await page
-    .getByRole("button", { name: "Favorite N206MA", exact: true })
+    .getByRole("button", { name: "Favorite N206DF", exact: true })
     .click();
   await page.getByRole("button", { name: "Favorites", exact: true }).click();
   await expect(page.locator(".dash-card")).toHaveCount(1);
@@ -171,7 +171,7 @@ test("administration creates aircraft, groups and user access in demo", async ({
     .click();
   await page.getByRole("button", { name: "Add group", exact: true }).click();
   await page.getByLabel("Group name").fill("Maintenance crew");
-  await page.getByRole("dialog").getByLabel("N206MA").check();
+  await page.getByRole("dialog").getByLabel("N206DF").check();
   await page.getByLabel("Resolve discrepancies online").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(

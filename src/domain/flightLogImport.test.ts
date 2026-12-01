@@ -53,7 +53,7 @@ describe("logbook parsing", () => {
     expect(format).toBe("foreflight");
     expect(rows.map((r) => r.row)).toEqual([12, 13, 14, 15, 16, 17, 18]);
     expect(rows[0]).toMatchObject({
-      registration: "N206MA",
+      registration: "N206DF",
       date: "2026-09-14",
       timeOut: "14:30",
       from: "KPAO",
@@ -77,7 +77,7 @@ describe("logbook parsing", () => {
     expect(format).toBe("garmin-pilot");
     expect(rows[0]).toMatchObject({
       row: 2,
-      registration: "N206MA",
+      registration: "N206DF",
       date: "2026-09-20",
       from: "KPAO",
       to: "KMRY",
@@ -98,7 +98,7 @@ describe("logbook parsing", () => {
   });
   it("accepts at most 20,000 flights", () => {
     const file = (records: number) =>
-      "Date,Aircraft ID\n" + "2026-09-14,N206MA\n".repeat(records);
+      "Date,Aircraft ID\n" + "2026-09-14,N206DF\n".repeat(records);
     expect(parseLogbook(file(20_000)).rows).toHaveLength(20_000);
     expect(() => parseLogbook(file(20_001))).toThrow(
       "Use at most 20,000 records per CSV file.",
@@ -158,7 +158,7 @@ describe("logbook import planning", () => {
     const later = (seconds: number) => ({
       ...row,
       row: 9,
-      registration: "n-206ma",
+      registration: "n-206df",
       totalSeconds: row.totalSeconds! + seconds,
     });
     const plan = (seconds: number) =>

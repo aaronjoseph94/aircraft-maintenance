@@ -6,7 +6,7 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
- * N206MA reads 2,341.2 hours. A 100-hour repeat last done at 2,250 leaves
+ * N206DF reads 2,341.2 hours. A 100-hour repeat last done at 2,250 leaves
  * 8.8 hours (9% of the interval, due soon); a 50-hour repeat last done at
  * 2,280 is 11.2 hours overdue. The demo's own 100-hour inspections set only
  * a due value, so their interval is unknown.
@@ -50,7 +50,7 @@ for (const [size, viewport] of [
     await expect(outlook.getByRole("meter")).toHaveCount(2);
 
     await page
-      .getByRole("article", { name: "N206MA" })
+      .getByRole("article", { name: "N206DF" })
       .getByRole("button", { name: /View aircraft/ })
       .click();
     const schedules = page.getByRole("region", {

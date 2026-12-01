@@ -420,7 +420,7 @@ it.each([
 
 const REASON = "Checked against the paper log";
 
-// N206MA flew at 11:00; a flight at 09:00 synced later and is held for review.
+// N206DF flew at 11:00; a flight at 09:00 synced later and is held for review.
 function heldFlight(s: Snapshot) {
   const opening = s.aircraft[0];
   const input: FlightInput = {

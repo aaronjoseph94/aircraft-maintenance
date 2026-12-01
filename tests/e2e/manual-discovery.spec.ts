@@ -139,7 +139,7 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
   const inspection = page
     .getByRole("row")
     .filter({ hasText: "Phase 2 inspection" });
-  await expect(inspection).toContainText("N206MA");
+  await expect(inspection).toContainText("N206DF");
   await expect(inspection.getByRole("link")).toContainText("PDF page 1");
   await page.reload();
   await expect(inspection).toBeVisible();

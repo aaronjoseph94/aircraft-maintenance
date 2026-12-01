@@ -86,7 +86,7 @@ for (const rangeOil of [false, true])
     await expect(
       page.getByLabel("Guided aircraft", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Resume .*N206MA/ }).click();
+    await page.getByRole("button", { name: /Resume .*N206DF/ }).click();
     await expect(
       guided.getByLabel("Fuel starting level (US gal)", { exact: true }),
     ).toHaveValue("30");

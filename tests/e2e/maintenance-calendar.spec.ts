@@ -5,7 +5,7 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
- * The demo's annuals fall due 24 days (N182MA) and 84 days (N206MA) from
+ * The demo's annuals fall due 24 days (N182DF) and 84 days (N206DF) from
  * today; its two 100-hour inspections have no flights to project from. The
  * spec adds a calendar inspection last done two years ago, so it is overdue.
  */
@@ -30,23 +30,23 @@ test("lays the month out as a grid with overdue items on today (desktop)", async
   );
 
   const today = page.locator('td[aria-current="date"]');
-  const overdue = today.getByRole("link", { name: /N206MA · OLD-ANNUAL/ });
+  const overdue = today.getByRole("link", { name: /N206DF · OLD-ANNUAL/ });
   await expect(overdue).toContainText("Overdue");
 
   const undated = page.getByRole("complementary", {
     name: "Due by hours, no date",
   });
   await expect(undated.getByRole("link")).toHaveCount(2);
-  await expect(undated).toContainText("N208MA · 100-hour inspection");
+  await expect(undated).toContainText("N208DF · 100-hour inspection");
 
   const annual = inDays(84);
   await showMonth(page, annual);
   await expect(
     page.getByRole("list", { name: dayLabel(annual) }).getByRole("link"),
-  ).toHaveText("N206MA · Annual inspection");
+  ).toHaveText("N206DF · Annual inspection");
 
   await page.getByLabel("Aircraft", { exact: true }).selectOption({
-    label: "N182MA",
+    label: "N182DF",
   });
   await expect(page.getByRole("list", { name: dayLabel(annual) })).toHaveCount(
     0,
@@ -72,7 +72,7 @@ test("becomes an agenda by day on phones", async ({ page }) => {
   ).toBeVisible();
   await expect(
     agenda.getByRole("list", { name: dayLabel(soon) }).getByRole("link"),
-  ).toHaveText("N182MA · Annual inspection");
+  ).toHaveText("N182DF · Annual inspection");
   await page.getByRole("button", { name: "Next month" }).click();
   await page.getByRole("button", { name: "Next month" }).click();
   await page.getByRole("button", { name: "Next month" }).click();

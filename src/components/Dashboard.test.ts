@@ -65,7 +65,7 @@ const shift = (days: number) => {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
-/** N182MA (1,650.4 h on the Hobbs) with only the given inspections. */
+/** N182DF (1,650.4 h on the Hobbs) with only the given inspections. */
 function render(...inspections: Partial<Inspection>[]) {
   snapshot.inspections = inspections.map((i, n) => ({
     uuid: `insp-${n}`,
@@ -75,7 +75,7 @@ function render(...inspections: Partial<Inspection>[]) {
     ...i,
   }));
   const html = page();
-  const card = html.slice(html.indexOf(">N182MA</h3>"));
+  const card = html.slice(html.indexOf(">N182DF</h3>"));
   const timeline = card.slice(
     card.indexOf("dash-timeline"),
     card.indexOf("</article>"),
@@ -169,7 +169,7 @@ it("picks the most urgent of several inspections with the same status", () => {
   expect(scheduled.card).toContain("SOONER 200 days remaining");
 });
 it("marks cycles by their count, with the singular for one left", () => {
-  // N182MA has 1,142 cycles.
+  // N182DF has 1,142 cycles.
   const { card } = render({
     reference: "Cycles",
     lastCycles: 1,
@@ -222,8 +222,8 @@ it("words an expired deferral as expired, apart from one still in force", () => 
     },
   ];
   const { outlook } = render();
-  expect(outlook).toMatch(/Deferral expired N182MA · LATE Expired/);
-  expect(outlook).toMatch(/Deferred discrepancy N182MA · VALID Deferred/);
+  expect(outlook).toMatch(/Deferral expired N182DF · LATE Expired/);
+  expect(outlook).toMatch(/Deferred discrepancy N182DF · VALID Deferred/);
   expect(page()).toMatch(/dash-tone-danger">Expired</);
 });
 it("keeps an inspection it cannot compute unverified instead of failing", () => {
@@ -257,17 +257,17 @@ describe("component service limits", () => {
 describe("aircraft cards", () => {
   it("filters by registration, make, model or program text and by favorites", () => {
     hooks.states = ["n206"];
-    expect(registrations()).toEqual(["N206MA"]);
+    expect(registrations()).toEqual(["N206DF"]);
     hooks.states = ["skylane"];
-    expect(registrations()).toEqual(["N182MA"]);
+    expect(registrations()).toEqual(["N182DF"]);
     snapshot.aircraft[1].make = "Textron";
     hooks.states = ["cessna"];
-    expect(registrations()).toEqual(["N206MA", "N182MA"]);
+    expect(registrations()).toEqual(["N206DF", "N182DF"]);
     hooks.states = ["textron 208"];
-    expect(registrations()).toEqual(["N208MA"]);
+    expect(registrations()).toEqual(["N208DF"]);
     favorites = ["demo-208"];
     hooks.states = ["", true];
-    expect(registrations()).toEqual(["N208MA"]);
+    expect(registrations()).toEqual(["N208DF"]);
     hooks.states = ["no such aircraft"];
     expect(page()).toContain("No aircraft match");
   });
@@ -286,7 +286,7 @@ describe("an aircraft without a meter reading", () => {
   const card = () => {
     const html = page();
     return html
-      .slice(html.indexOf(">N208MA</h3>"))
+      .slice(html.indexOf(">N208DF</h3>"))
       .split("</article>")[0]
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ");
@@ -351,7 +351,7 @@ function asPilot(s: Snapshot): Snapshot {
   };
 }
 
-/** A component on N206MA at 100 h since new, with one time limit. `early`
+/** A component on N206DF at 100 h since new, with one time limit. `early`
  * installs it that many seconds past the aircraft's readings. */
 function lifeLimit(uuid: string, dueSeconds: number, early = 0) {
   const a = snapshot.aircraft[0];

@@ -37,7 +37,7 @@ describe("demoSnapshot", () => {
 
     const second = demoSnapshot();
 
-    expect(second.aircraft[0].registration).toBe("N206MA");
+    expect(second.aircraft[0].registration).toBe("N206DF");
     expect(second.user).toBe(second.members[0]);
     expect(second.user.isAdmin).toBe(true);
   });
@@ -66,7 +66,7 @@ describe("demoSnapshot", () => {
 });
 
 describe("withDemoRole", () => {
-  it("switches to the N206MA owner, adding them once", () => {
+  it("switches to the N206DF owner, adding them once", () => {
     const owner = withDemoRole(withDemoRole(demoSnapshot(), "owner"), "owner");
 
     expect(owner.user.id).toBe(DEMO_OWNER_ID);
@@ -127,7 +127,7 @@ describe("withDemoRole", () => {
 });
 
 describe("the demo workspace", () => {
-  it("reads N206MA due soon, N208MA airworthy and N182MA setup incomplete", () => {
+  it("reads N206DF due soon, N208DF airworthy and N182DF setup incomplete", () => {
     const s = demoWorkspace();
     expect(s.aircraft.map((a) => shownAircraftStatus(s, a.uuid).level)).toEqual(
       ["due-soon", "airworthy", "setup-incomplete"],

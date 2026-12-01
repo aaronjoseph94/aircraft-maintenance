@@ -142,7 +142,7 @@ test("imports recommended components as incomplete setups and completes a verifi
     .click();
   const group = page
     .locator("details.component-group")
-    .filter({ has: page.locator("summary", { hasText: "N206MA" }) });
+    .filter({ has: page.locator("summary", { hasText: "N206DF" }) });
   const record = group.getByRole("row").filter({ hasText: "Template engine" });
   await expect(record).toBeVisible();
   await expect(

@@ -66,7 +66,7 @@ it("the demo finds a group an edit before the fix widened, and records the expli
       savedBy: { id: "demo-admin", name: "Alex Morgan" },
       aircraftBefore: [
         {
-          registration: "N206MA",
+          registration: "N206DF",
           programName: "Second program",
           transferredAway: true,
         },

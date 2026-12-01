@@ -45,7 +45,7 @@ test("a group whose aircraft left the program stays restricted until aircraft or
   await expect(dialog.getByRole("status")).toContainText(
     "No aircraft in this program.",
   );
-  for (const registration of ["N208MA", "N182MA"])
+  for (const registration of ["N208DF", "N182DF"])
     await expect(
       dialog.getByRole("checkbox", { name: registration, exact: true }),
     ).not.toBeChecked();
@@ -61,7 +61,7 @@ test("a group whose aircraft left the program stays restricted until aircraft or
 
   // Choosing an aircraft restricts the group to it.
   await row.getByRole("button", { name: "Edit group", exact: true }).click();
-  await dialog.getByRole("checkbox", { name: "N208MA", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "N208DF", exact: true }).check();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(row.locator(".adm-group-meta")).toContainText("1 aircraft");
@@ -72,7 +72,7 @@ test("a group whose aircraft left the program stays restricted until aircraft or
     .getByRole("radio", { name: "All aircraft in this program" })
     .check();
   await expect(
-    dialog.getByRole("checkbox", { name: "N208MA", exact: true }),
+    dialog.getByRole("checkbox", { name: "N208DF", exact: true }),
   ).toBeDisabled();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).not.toBeVisible();
@@ -108,7 +108,7 @@ test("a new permission group needs an explicit aircraft access choice (#34)", as
   // Checking an aircraft chooses selected aircraft.
   await page.getByRole("button", { name: "Add group", exact: true }).click();
   await dialog.getByLabel("Group name").fill("N182 crew");
-  await dialog.getByRole("checkbox", { name: "N182MA", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "N182DF", exact: true }).check();
   await expect(
     dialog.getByRole("radio", { name: "Only selected aircraft" }),
   ).toBeChecked();
@@ -167,7 +167,7 @@ test("Administration lists groups an edit before the #34 fix opened to all aircr
        ${groupSavedSource("2026-10-01T12:00:00Z", "undefined", '{ ...crew, id: "n206-crew", aircraftIds: ["demo-206"] }')});`,
   );
   await transferN206ToSecondProgram(page);
-  // Before the fix, renaming the group then dropped N206MA and saved it empty.
+  // Before the fix, renaming the group then dropped N206DF and saved it empty.
   await seed(
     page,
     `const crew = ${CREW_SOURCE};
@@ -191,7 +191,7 @@ test("Administration lists groups an edit before the #34 fix opened to all aircr
   await expect(items.nth(0)).toContainText("N206 crew");
   await expect(items.nth(0)).toContainText("Opened to all aircraft");
   await expect(items.nth(0)).toContainText(
-    "Limited to N206MA (now in Second program) until Alex Morgan saved it with no aircraft on Oct 20, 2026.",
+    "Limited to N206DF (now in Second program) until Alex Morgan saved it with no aircraft on Oct 20, 2026.",
   );
   await expect(items.nth(0)).toContainText("Members: Jordan Lee");
   await expect(items.nth(1)).toContainText("Line crew");
@@ -234,7 +234,7 @@ test("Administration lists groups an edit before the #34 fix opened to all aircr
   await remaining
     .getByRole("button", { name: "Edit group", exact: true })
     .click();
-  await dialog.getByRole("checkbox", { name: "N208MA", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "N208DF", exact: true }).check();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(remaining).toHaveCount(0);
@@ -297,13 +297,13 @@ async function groupsTab(page: Page) {
     .click();
 }
 
-/** Moves N206MA to the seeded Second program, out of the N206 crew's reach. */
+/** Moves N206DF to the seeded Second program, out of the N206 crew's reach. */
 async function transferN206ToSecondProgram(page: Page) {
   await page.goto("/programs");
   const transfer = page.locator("section[aria-labelledby=ops-transfer-title]");
   await transfer
     .getByLabel("Record to transfer")
-    .selectOption({ label: "N206MA" });
+    .selectOption({ label: "N206DF" });
   await transfer
     .getByLabel("Destination Flight Program")
     .selectOption({ label: "Second program" });

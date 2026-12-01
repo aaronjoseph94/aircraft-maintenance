@@ -252,9 +252,9 @@ describe("listing", () => {
     };
     pages.older = [archived, { ...recent, scope: "Stale page copy" }];
     expect(render()).not.toContain("Load older");
-    ui.states.set("WorkOrders", [null, "N206MA", true]);
+    ui.states.set("WorkOrders", [null, "N206DF", true]);
     const html = render();
-    expect(pages.list).toEqual({ kind: "workOrders", aircraftUuid: "N206MA" });
+    expect(pages.list).toEqual({ kind: "workOrders", aircraftUuid: "N206DF" });
     ui.states.set("WorkOrders", [null, "", true]);
     const all = render();
     expect(all.match(/WO-\d{4}-\d{4}/g)).toEqual([

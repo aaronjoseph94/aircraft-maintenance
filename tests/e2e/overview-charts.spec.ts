@@ -22,7 +22,7 @@ test("charts the hours of an accepted flight and the fleet's readiness", async (
   ).toBeVisible();
   await expect(page.getByRole("figure", { name: WEEKLY })).toHaveCount(0);
 
-  // N206MA starts at 2,341.2 h on the Hobbs: a 1.3 hour flight, today.
+  // N206DF starts at 2,341.2 h on the Hobbs: a 1.3 hour flight, today.
   await page.getByRole("button", { name: "Log a flight", exact: true }).click();
   await page.getByLabel("Ending Hobbs *", { exact: true }).fill("2342.5");
   await page.getByRole("button", { name: "Save flight", exact: true }).click();
@@ -35,10 +35,10 @@ test("charts the hours of an accepted flight and the fleet's readiness", async (
   const thisWeek = weekly.getByRole("row").last();
   await expect(thisWeek).toContainText("1.3 h");
   await expect(
-    weekly.getByRole("columnheader", { name: "N206MA" }),
+    weekly.getByRole("columnheader", { name: "N206DF" }),
   ).toHaveCount(1);
   await expect(
-    page.getByRole("article", { name: "N206MA" }).getByText("This week"),
+    page.getByRole("article", { name: "N206DF" }).getByText("This week"),
   ).toBeVisible();
 
   const readiness = page.getByRole("figure", { name: READINESS });
@@ -54,13 +54,13 @@ test("charts the hours of an accepted flight and the fleet's readiness", async (
   await expect(readiness.locator(".recharts-pie-sector")).toHaveCount(3);
 
   await page
-    .getByRole("article", { name: "N206MA" })
+    .getByRole("article", { name: "N206DF" })
     .getByRole("button", { name: /View aircraft/ })
     .click();
   const monthly = page
-    .getByRole("dialog", { name: "N206MA" })
+    .getByRole("dialog", { name: "N206DF" })
     .getByRole("figure", {
-      name: "N206MA hours flown by month, last 6 months",
+      name: "N206DF hours flown by month, last 6 months",
     });
   await expect(monthly.locator(".recharts-surface")).toBeVisible();
   await expect(monthly.getByRole("row").last()).toContainText("1.3 h");

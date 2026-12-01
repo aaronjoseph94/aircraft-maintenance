@@ -199,7 +199,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   await expect(
     page.locator(".rec-entry").getByText("Needs attention", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/N206MA is grounded/)).toBeVisible();
+  await expect(page.getByText(/N206DF is grounded/)).toBeVisible();
   await page.getByRole("button", { name: "Edit and retry" }).click();
   const retry = page.getByRole("dialog", { name: "Edit and retry flight" });
   await expect(retry.getByLabel("Ending Hobbs *", { exact: true })).toHaveValue(

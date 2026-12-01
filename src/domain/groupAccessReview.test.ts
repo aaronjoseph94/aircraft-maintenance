@@ -249,7 +249,7 @@ describe("groupAccessFinding", () => {
 });
 
 describe("groupAccessReports", () => {
-  // N206 crew was limited to N206MA, which moved to a second program; an
+  // N206 crew was limited to N206DF, which moved to a second program; an
   // edit before the fix then emptied its list.
   function widenedAfterTransfer() {
     const s = demoSnapshot();
@@ -290,14 +290,14 @@ describe("groupAccessReports", () => {
       aircraftBefore: [
         {
           uuid: "demo-206",
-          registration: "N206MA",
+          registration: "N206DF",
           programUuid: "second",
           programName: "Second program",
           transferredAway: true,
         },
         {
           uuid: "demo-208",
-          registration: "N208MA",
+          registration: "N208DF",
           programUuid: "demo-program",
           programName: "Demo Flight Operations",
           transferredAway: false,
@@ -314,7 +314,7 @@ describe("groupAccessReports", () => {
       ],
     });
     expect(groupAccessSummary(report, () => "Nov 3, 2026")).toBe(
-      "Limited to N206MA (now in Second program), N208MA and an aircraft no longer in Angel One until Alex Morgan saved it with no aircraft on Nov 3, 2026.",
+      "Limited to N206DF (now in Second program), N208DF and an aircraft no longer in Angel One until Alex Morgan saved it with no aircraft on Nov 3, 2026.",
     );
   });
 

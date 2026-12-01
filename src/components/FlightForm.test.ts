@@ -167,7 +167,7 @@ it("shows grounding reasons, requires an administrator override and disables sav
     createdAt: 0,
   });
   const html = render("preflight", false);
-  expect(html).toContain("N206MA is grounded.");
+  expect(html).toContain("N206DF is grounded.");
   expect(html).toContain("Open discrepancy: Alternator inoperative");
   expect(html).toContain("Administrator dispatch override reason");
   // Administrators stay enabled with a required override field.
@@ -206,8 +206,8 @@ it("lets a pilot end a flight the aircraft was grounded after it began, to be he
   snapshot.discrepancies.push(report(Date.parse(startTime) + 60_000));
   const end = () => form({ phase: "end", prefill: { startTime } });
   const html = end();
-  expect(html).toContain("N206MA was grounded during this flight.");
-  expect(html).not.toContain("N206MA is grounded.");
+  expect(html).toContain("N206DF was grounded during this flight.");
+  expect(html).not.toContain("N206DF is grounded.");
   expect(html).toContain("<form><fieldset>");
   await submit!(flightData());
   expect(enqueue).toHaveBeenCalledWith(

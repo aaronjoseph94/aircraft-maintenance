@@ -44,7 +44,7 @@ describe("workOrderMatches", () => {
     number: "WO-0042",
     supervisor: "Dana Ruiz",
     scope: "Annual inspection",
-    aircraft: { registration: "N206MA" },
+    aircraft: { registration: "N206DF" },
     tasks: [{ description: "Replace left brake lining" }],
   };
 
@@ -71,7 +71,7 @@ describe("taskCardMatches", () => {
     workOrderUuid: "wo-1",
   };
 
-  it.each(["jc-12", "flap", "81322", "N208MA", "WO-0007"])(
+  it.each(["jc-12", "flap", "81322", "N208DF", "WO-0007"])(
     "matches %s",
     (search) => expect(taskCardMatches(s, card, search)).toBe(true),
   );
@@ -144,7 +144,7 @@ describe("alertMatches", () => {
     link: "/inspections",
   };
 
-  it.each(["100-hour", "4.2 hours", "n206ma"])("matches %s", (search) =>
+  it.each(["100-hour", "4.2 hours", "n206df"])("matches %s", (search) =>
     expect(alertMatches(DEMO, alert, search)).toBe(true),
   );
 

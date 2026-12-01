@@ -22,14 +22,14 @@ test.beforeEach(async ({ page }) => {
   );
   await page.goto("/");
   await expect(
-    page.getByRole("article", { name: "N208MA", exact: true }),
+    page.getByRole("article", { name: "N208DF", exact: true }),
   ).toBeVisible();
 });
 
 test("the Dashboard and Alerts open with an aircraft whose meter has no reading", async ({
   page,
 }) => {
-  const card = page.getByRole("article", { name: "N208MA", exact: true });
+  const card = page.getByRole("article", { name: "N208DF", exact: true });
   await storeWithoutReading(page, {
     uuids: [N208],
     ads: [unreadAD("AD-UNREAD"), unreadAD("AD-UNREAD-LATE", "2020-01-01")],
@@ -51,7 +51,7 @@ test("the Dashboard and Alerts open with an aircraft whose meter has no reading"
       exact: true,
     });
   await expect(markRead("AD AD-UNREAD-LATE overdue")).toBeVisible();
-  await expect(markRead("N208MA is grounded")).toBeVisible();
+  await expect(markRead("N208DF is grounded")).toBeVisible();
   await expect(markRead(/^Mark read: AD AD-UNREAD /)).toHaveCount(0);
 });
 
@@ -66,28 +66,28 @@ test("flight plans, Inspections, the status sheet and the owner portal open with
   });
   await page.goto("/flight-plans");
   await expect(
-    page.getByRole("region", { name: "N206MA flight plans", exact: true }),
+    page.getByRole("region", { name: "N206DF flight plans", exact: true }),
   ).toContainText("Projected total Not recorded");
 
   await page.goto("/inspections");
   await expect(
-    page.getByRole("row").filter({ hasText: "N206MA" }).first(),
+    page.getByRole("row").filter({ hasText: "N206DF" }).first(),
   ).toContainText("Unknown");
 
   await page.goto("/");
   await page
-    .getByRole("article", { name: "N208MA", exact: true })
+    .getByRole("article", { name: "N208DF", exact: true })
     .getByRole("button", { name: "View aircraft", exact: true })
     .click();
   const downloading = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Export status sheet", exact: true })
     .click();
-  expect((await downloading).suggestedFilename()).toMatch(/^N208MA-status-/);
+  expect((await downloading).suggestedFilename()).toMatch(/^N208DF-status-/);
 
   await page.goto("/");
   await page.getByRole("button", { name: "Preview owner portal" }).click();
-  const owned = page.getByRole("region", { name: "N206MA", exact: true });
+  const owned = page.getByRole("region", { name: "N206DF", exact: true });
   await expect(owned).toContainText("Not recorded");
   await expect(owned).toContainText("Review");
 });
@@ -98,7 +98,7 @@ function queuedPlan(aircraftUuid: string): FlightPlan {
     uuid: crypto.randomUUID(),
     version: 1,
     aircraftUuid,
-    registration: "N206MA",
+    registration: "N206DF",
     departureAt: "2026-12-01T08:00:00.000Z",
     origin: "KAAA",
     destination: "KBBB",
@@ -122,7 +122,7 @@ function queuedPlan(aircraftUuid: string): FlightPlan {
   });
 }
 
-/** An applicable AD on N208MA with an hours limit, and a due date if given. */
+/** An applicable AD on N208DF with an hours limit, and a due date if given. */
 function unreadAD(number: string, dueDate?: string): AD {
   const r = blankAD(N208);
   const action = (uuid: string, fields: object) => ({

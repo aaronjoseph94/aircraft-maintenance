@@ -68,7 +68,7 @@ it("heads and footers every page and refuses an unknown aircraft", () => {
   const output = pdf.output();
   const pages = pdf.getNumberOfPages();
   expect(output).toContain("(Generated 2026-06-15 09:30 UTC) Tj");
-  expect(output).toContain(`(N206MA | Page ${pages} of ${pages}) Tj`);
+  expect(output).toContain(`(N206DF | Page ${pages} of ${pages}) Tj`);
   expect(output).toContain("not a maintenance release.) Tj");
   expect(() => aircraftStatusReport(demoSnapshot(), "x")).toThrow(
     "Aircraft not found.",

@@ -55,9 +55,9 @@ it("heads and footers every page and names the tracking meter in the flight tabl
   const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
   const output = pdf.output();
   const pages = pdf.getNumberOfPages();
-  expect(output).toContain("(N206MA | PAPER CHECK | March 2026) Tj");
+  expect(output).toContain("(N206DF | PAPER CHECK | March 2026) Tj");
   expect(output).toContain("(Generated 2026-04-02 09:30 UTC) Tj");
-  expect(output).toContain(`(N206MA | Page ${pages} of ${pages}) Tj`);
+  expect(output).toContain(`(N206DF | Page ${pages} of ${pages}) Tj`);
   expect(output).toContain("the signed paper record governs.) Tj");
   expect(output).toContain("(FLIGHTS) Tj");
   expect(output).toContain("(Hobbs start) Tj");
@@ -101,8 +101,8 @@ it("writes the CSV with a Section column, the meter's columns and a totals recor
 });
 
 it("names the file after the aircraft and month", () => {
-  expect(paperCheckFileName("N206MA", "2026-03", "pdf")).toBe(
-    "N206MA-paper-check-2026-03.pdf",
+  expect(paperCheckFileName("N206DF", "2026-03", "pdf")).toBe(
+    "N206DF-paper-check-2026-03.pdf",
   );
   expect(paperCheckFileName("N/A 1", "2026-03", "csv")).toBe(
     "N_A_1-paper-check-2026-03.csv",

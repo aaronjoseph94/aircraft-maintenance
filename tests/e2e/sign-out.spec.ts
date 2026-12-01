@@ -19,7 +19,7 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
 }) => {
   await openDemo(page);
   await page
-    .getByRole("button", { name: "Favorite N206MA", exact: true })
+    .getByRole("button", { name: "Favorite N206DF", exact: true })
     .click();
   await page.evaluate(() => localStorage.setItem("angelone-theme", "dark"));
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
@@ -88,14 +88,14 @@ async function openDemo(page: Page) {
   await expect(home).toBeVisible();
 }
 
-/** Logs a one-hour flight on N206MA and attaches a logbook page photo. */
+/** Logs a one-hour flight on N206DF and attaches a logbook page photo. */
 async function logFlightWithPhoto(page: Page) {
   await page
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
   const aircraft = dialog.getByLabel("Aircraft", { exact: true });
-  const option = aircraft.locator("option").filter({ hasText: "N206MA" });
+  const option = aircraft.locator("option").filter({ hasText: "N206DF" });
   await aircraft.selectOption(await option.getAttribute("value"));
   await dialog
     .getByLabel("Flight date & time")

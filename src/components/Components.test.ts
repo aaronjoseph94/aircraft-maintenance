@@ -191,12 +191,12 @@ describe("the component list", () => {
     const groups = [
       ...page().matchAll(/<table[^>]* aria-label="([^"]+) components"/g),
     ];
-    expect(groups.map((m) => m[1])).toEqual(["Inventory", "N206MA", "N208MA"]);
+    expect(groups.map((m) => m[1])).toEqual(["Inventory", "N206DF", "N208DF"]);
   });
 
   it("searches registration and ATA chapter", () => {
-    expect(page("n208")).toContain('aria-label="N208MA components"');
-    expect(page("n208")).not.toContain('aria-label="N206MA components"');
+    expect(page("n208")).toContain('aria-label="N208DF components"');
+    expect(page("n208")).not.toContain('aria-label="N206DF components"');
     expect(page("ata 72")).toContain("SN-engine");
     expect(page("ata 72")).not.toContain("SN-pump");
   });

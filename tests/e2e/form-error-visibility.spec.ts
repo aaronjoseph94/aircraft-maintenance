@@ -88,7 +88,7 @@ async function openDemo(page: Page, path: string) {
 }
 
 async function fillAircraft(dialog: Locator, page: Page) {
-  await dialog.getByLabel("Registration", { exact: true }).fill("N206MA");
+  await dialog.getByLabel("Registration", { exact: true }).fill("N206DF");
   await dialog.getByLabel(/^Make/).first().fill("Cessna");
   await page.keyboard.press("Tab");
   await dialog

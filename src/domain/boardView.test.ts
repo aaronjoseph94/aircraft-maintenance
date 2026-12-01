@@ -63,7 +63,7 @@ function completedWorkOrder(uuid: string): WorkOrder {
     supervisor: "Chief inspector",
     releaseOutcome: "Internal release note",
     aircraft: {
-      registration: "N206MA",
+      registration: "N206DF",
       make: "Cessna",
       model: "206",
       serial: "1",

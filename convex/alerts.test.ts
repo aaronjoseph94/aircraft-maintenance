@@ -203,13 +203,13 @@ it("emails one digest per opted-in member, scoped to their program, without rese
   expect(ours.from).toBe("Angel One <alerts@example.test>");
   // The overdue item also grounds the aircraft, adding its summary alert.
   expect(ours.subject).toBe("Demo Flight Operations: 2 maintenance alerts");
-  expect(ours.html).toContain("Annual N206MA");
+  expect(ours.html).toContain("Annual N206DF");
   expect(ours.html).toContain('href="https://app.example.test/inspections"');
-  expect(ours.html).not.toContain("N208MA");
-  expect(ours.text).toContain("Annual N206MA");
+  expect(ours.html).not.toContain("N208DF");
+  expect(ours.text).toContain("Annual N206DF");
   const theirs = bodies.find((b) => b.to[0] === "other@example.test")!;
-  expect(theirs.html).toContain("N208MA");
-  expect(theirs.html).not.toContain("N206MA");
+  expect(theirs.html).toContain("N208DF");
+  expect(theirs.html).not.toContain("N206DF");
   // Two alerts (overdue item + grounded summary) for each of two recipients.
   expect(await deliveries(t)).toHaveLength(4);
 
@@ -353,7 +353,7 @@ it("warns system administrators when no off-site backup is recorded, and nobody 
   expect(member.subject).toBe("Demo Flight Operations: 2 maintenance alerts");
   expect(member.text.startsWith(`Off-site backups: ${warning}\n`)).toBe(true);
   expect(member.html).toMatch(/^<p><strong>Off-site backups:<\/strong> No /);
-  expect(member.html).toContain("Annual N206MA");
+  expect(member.html).toContain("Annual N206DF");
   // ...or on its own when they have no maintenance alerts.
   const optedIn = sent.get("sys-opted-in@example.test");
   expect(optedIn.subject).toBe("Off-site backup warning");

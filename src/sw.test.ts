@@ -69,13 +69,13 @@ describe("an urgent push message", () => {
   it("shows one card per program that replaces the last and still sounds", async () => {
     await push({
       json: () => ({
-        title: "N206MA grounded",
+        title: "N206DF grounded",
         body: "Annual inspection overdue",
         url: "/alerts?aircraft=a1",
         tag: PROGRAM_TAG,
       }),
     });
-    expect(showNotification).toHaveBeenCalledWith("N206MA grounded", {
+    expect(showNotification).toHaveBeenCalledWith("N206DF grounded", {
       body: "Annual inspection overdue",
       icon: "/icon-192.png",
       badge: "/icon-192.png",

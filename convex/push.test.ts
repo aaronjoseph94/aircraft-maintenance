@@ -121,7 +121,7 @@ it("pushes each member's new urgent alerts to their devices once, encrypted", as
   expect(init?.body).toBeInstanceOf(Uint8Array);
   // The message text never travels in the clear.
   expect(new TextDecoder().decode(init?.body as Uint8Array)).not.toContain(
-    "N206MA",
+    "N206DF",
   );
   const rows = await deliveries(t);
   expect(rows).toHaveLength(2);

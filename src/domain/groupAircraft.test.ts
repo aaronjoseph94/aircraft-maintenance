@@ -19,7 +19,7 @@ import {
 } from "./groupAircraft";
 import { Rejection } from "./rejection";
 
-// N206 crew is limited to N206MA, then N206MA moves to another program.
+// N206 crew is limited to N206DF, then N206DF moves to another program.
 function restrictedGroupAfterTransfer() {
   const s = demoSnapshot();
   s.programs = [

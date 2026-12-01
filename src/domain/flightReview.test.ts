@@ -27,7 +27,7 @@ const h = (hours: number) => Math.round(hours * 3600);
 const PLAN = "5f0c7f39-6c55-4d2b-9a43-1f0d6a2c8e11";
 const REASON = "Checked against the paper log";
 
-// N206MA flew at 11:00 (accepted); a flight at 09:00 came in later and is
+// N206DF flew at 11:00 (accepted); a flight at 09:00 came in later and is
 // held for review, with the starting readings it was submitted against.
 function fixture() {
   const s = demoSnapshot();
@@ -569,7 +569,7 @@ function plan(): FlightPlan {
     uuid: PLAN,
     version: 1,
     aircraftUuid: "demo-206",
-    registration: "N206MA",
+    registration: "N206DF",
     departureAt: "2026-10-03T09:00:00Z",
     origin: "AAA",
     destination: "BBB",

@@ -533,7 +533,7 @@ function issuedRequest(uuid: string, source: object, stockUuid: string) {
     programUuid: "demo-program",
     aircraftUuid: demoSnapshot().aircraft[0].uuid,
     sourceLabel: "Work order",
-    aircraftRegistration: "N206MA",
+    aircraftRegistration: "N206DF",
     aircraftSerial: "1",
     aircraftModel: "206",
     number: "PR-1",

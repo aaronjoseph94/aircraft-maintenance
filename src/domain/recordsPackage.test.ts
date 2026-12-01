@@ -123,7 +123,7 @@ describe("buildRecordsPackage", () => {
     const s = demoSnapshot();
     const pkg = build(s);
     expect(pkg.aircraft).toEqual({
-      registration: "N206MA",
+      registration: "N206DF",
       makeModel: "Cessna 206 Stationair",
       serial: "DEMO-demo-206",
       program: "Demo Flight Operations",
@@ -763,8 +763,8 @@ describe("planPackageFiles", () => {
 
 describe("recordsReadme and recordsPackageName", () => {
   it("names the package after the registration and the day", () => {
-    expect(recordsPackageName("N206MA", "2026-06-15")).toBe(
-      "N206MA-records-2026-06-15.zip",
+    expect(recordsPackageName("N206DF", "2026-06-15")).toBe(
+      "N206DF-records-2026-06-15.zip",
     );
     expect(recordsPackageName("C-GABC/2", "2026-06-15")).toBe(
       "C-GABC_2-records-2026-06-15.zip",
@@ -781,7 +781,7 @@ describe("recordsReadme and recordsPackageName", () => {
       [],
     );
     expect(text).toContain(
-      "Aircraft: N206MA - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
+      "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
     );
     expect(text).toContain("14 CFR 91.417(c)");
     expect(text).toContain("signed entries in the aircraft's logbooks remain");

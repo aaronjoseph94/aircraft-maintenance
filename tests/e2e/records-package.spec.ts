@@ -25,7 +25,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   );
   await page.goto("/");
   await openAircraft(page);
-  const detail = page.getByRole("dialog", { name: "N206MA" });
+  const detail = page.getByRole("dialog", { name: "N206DF" });
   // A Form 337 copy on file travels with the package.
   const copies = detail.getByRole("region", { name: "Form 337 copies" });
   await copies
@@ -38,7 +38,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   await detail.getByRole("button", EXPORT).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(
-    /^N206MA-records-\d{4}-\d{2}-\d{2}\.zip$/,
+    /^N206DF-records-\d{4}-\d{2}-\d{2}\.zip$/,
   );
   await expect(detail.getByRole("status").last()).toHaveText(
     "Records package saved.",
@@ -67,7 +67,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(copy).toBeTruthy();
   expect(files[copy!].length).toBe((await readFile(FORM_337)).length);
   const readme = strFromU8(files["README.txt"]);
-  expect(readme).toContain("Aircraft: N206MA - Cessna 206 Stationair");
+  expect(readme).toContain("Aircraft: N206DF - Cessna 206 Stationair");
   expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
     /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan/,
@@ -95,7 +95,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   }).promise;
   const text = await pdfText(doc);
   for (const phrase of [
-    "N206MA | AIRCRAFT RECORDS PACKAGE",
+    "N206DF | AIRCRAFT RECORDS PACKAGE",
     "AIRCRAFT OVERVIEW",
     "INSPECTION SCHEDULES",
     "FLIGHTS",
@@ -137,13 +137,13 @@ test("maintenance users export a complete records package for one aircraft", asy
   await expect(page.getByRole("button", EXPORT)).toBeVisible();
   const second = page.waitForEvent("download");
   await page.getByRole("button", EXPORT).click();
-  expect((await second).suggestedFilename()).toMatch(/^N208MA-records-/);
+  expect((await second).suggestedFilename()).toMatch(/^N208DF-records-/);
 });
 
 async function openAircraft(page: Page) {
   await page
     .getByRole("article")
-    .filter({ hasText: "N206MA" })
+    .filter({ hasText: "N206DF" })
     .getByRole("button", { name: /View aircraft/i })
     .click();
 }

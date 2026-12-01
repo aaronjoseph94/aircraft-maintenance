@@ -90,10 +90,10 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   await page.goto("/");
   await page
     .getByRole("article")
-    .filter({ hasText: "N206MA" })
+    .filter({ hasText: "N206DF" })
     .getByRole("button", { name: /View aircraft/i })
     .click();
-  const detail = page.getByRole("dialog", { name: "N206MA" });
+  const detail = page.getByRole("dialog", { name: "N206DF" });
   const copies = detail.getByRole("region", { name: "Form 337 copies" });
   await expect(copies).toContainText("No Form 337 copies on file.");
   // The shared attachment validation applies: PDF, JPEG, PNG or WebP only.
@@ -109,7 +109,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   await expect(copies.getByRole("status")).toHaveText(
     "icao-flight-plan.pdf uploaded.",
   );
-  const list = copies.getByRole("list", { name: "N206MA Form 337 copies" });
+  const list = copies.getByRole("list", { name: "N206DF Form 337 copies" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list).toContainText("icao-flight-plan.pdf");
   await expect(
@@ -124,7 +124,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   const openDetail = () =>
     page
       .getByRole("article")
-      .filter({ hasText: "N206MA" })
+      .filter({ hasText: "N206DF" })
       .getByRole("button", { name: /View aircraft/i })
       .click();
   const ownerPreview = async (check: () => Promise<void>) => {
@@ -171,7 +171,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   // Archived copies are hidden until shown, then listed read-only with who
   // archived them, when and why; they can still be opened.
   const archived = copies.getByRole("list", {
-    name: "N206MA archived Form 337 copies",
+    name: "N206DF archived Form 337 copies",
   });
   await expect(archived).toHaveCount(0);
   await copies

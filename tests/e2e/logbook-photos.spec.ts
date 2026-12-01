@@ -33,7 +33,7 @@ test("offers a photo after a flight saves, shows it on the row and archives it w
   await page.reload();
   await row.getByRole("button", THUMBNAIL).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Logbook page — N206MA");
+  await expect(dialog).toContainText("Logbook page — N206DF");
   await expect(dialog.getByRole("img", { name: "icon-192.png" })).toBeVisible();
   await dialog
     .getByRole("button", { name: "Archive photo", exact: true })
@@ -90,7 +90,7 @@ async function logFlight(
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
-  await selectAircraft(dialog, "N206MA");
+  await selectAircraft(dialog, "N206DF");
   await dialog
     .getByLabel("Flight date & time")
     .fill(localDateTime(Date.now() - HOUR_MS));

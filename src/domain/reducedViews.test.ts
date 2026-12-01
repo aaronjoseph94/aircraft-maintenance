@@ -21,7 +21,7 @@ const OWNED = "demo-206";
 const SEED = withDemoRole(withDemoRole(demoSnapshot(), "owner"), "board");
 
 // The demo program seen by a member of the given groups: the sample owner
-// group names N206MA, the sample board group reads the fleet.
+// group names N206DF, the sample board group reads the fleet.
 function memberOf(groupIds: string[], edit: (s: Snapshot) => void = () => {}) {
   const s = structuredClone(SEED);
   s.user = { ...s.user, groupIds };

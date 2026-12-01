@@ -27,7 +27,7 @@ import { applyADCommand } from "./airworthiness";
 import { Rejection } from "./rejection";
 
 const HOUR_SECONDS = 3600;
-// N206MA in the demo: 2341.2 h total, 1894 cycles, 2194 landings.
+// N206DF in the demo: 2341.2 h total, 1894 cycles, 2194 landings.
 const AIRCRAFT = "demo-206";
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 

@@ -39,7 +39,7 @@ const addDays = (n: number) =>
 
 function setup() {
   const s = demoSnapshot();
-  // Only the record under test may affect N206MA.
+  // Only the record under test may affect N206DF.
   s.inspections = s.inspections.filter((i) => i.aircraftUuid !== N206);
   s.discrepancies = s.discrepancies.filter((d) => d.aircraftUuid !== N206);
   s.airworthiness = [];

@@ -47,10 +47,10 @@ describe("the fleet lines", () => {
         grounding: l.grounding,
       })),
     ).toEqual([
-      line("N206MA", "grounded", 4, 4, 2, 1),
-      line("N208MA", "grounded", 3, 0, 1, 0),
-      // N182MA has no components and no reviewed AD in dueFleet.
-      line("N182MA", "setup-incomplete", 0, 0, 0, 0),
+      line("N206DF", "grounded", 4, 4, 2, 1),
+      line("N208DF", "grounded", 3, 0, 1, 0),
+      // N182DF has no components and no reviewed AD in dueFleet.
+      line("N182DF", "setup-incomplete", 0, 0, 0, 0),
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("the due list", () => {
       ["ad-soon", "due-soon", undefined],
     ]);
     expect(upcoming.find((i) => i.uuid === "i-late")?.registration).toBe(
-      "N206MA",
+      "N206DF",
     );
   });
 
@@ -182,7 +182,7 @@ function deferral(): NonNullable<Discrepancy["deferral"]> {
   };
 }
 
-// A calendar-only limit on N206MA's pump with no warning period, so it
+// A calendar-only limit on N206DF's pump with no warning period, so it
 // stays "ok" until its date.
 function calendarLimit(uuid: string, dueDate: string) {
   return requirementSchema.parse({

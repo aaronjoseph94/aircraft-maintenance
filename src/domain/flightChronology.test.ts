@@ -59,7 +59,7 @@ function saveAircraft(
     now,
   ).aircraft!;
 }
-// N206MA: Hobbs 2341.2, 2,194 landings; one accepted flight this morning.
+// N206DF: Hobbs 2341.2, 2,194 landings; one accepted flight this morning.
 function flown() {
   const s = demoSnapshot();
   const opening = s.aircraft[0];

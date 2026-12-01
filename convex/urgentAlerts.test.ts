@@ -60,10 +60,10 @@ it("emails new urgent alerts at once to opted-in members, and never the same ale
   const [email] = sentEmails(request);
   expect(email.to).toEqual(["admin@example.test"]);
   expect(email.subject).toBe(SUBJECT);
-  expect(email.text).toContain("Inspection overdue: Annual N206MA");
-  expect(email.text).toContain("N206MA is grounded");
+  expect(email.text).toContain("Inspection overdue: Annual N206DF");
+  expect(email.text).toContain("N206DF is grounded");
   expect(email.text).toContain("https://app.example.test/inspections");
-  expect(email.text).not.toContain("N208MA");
+  expect(email.text).not.toContain("N208DF");
   const rows = await deliveries(t);
   expect(rows).toHaveLength(2);
   expect(rows.every((r) => r.channel === "immediate")).toBe(true);
@@ -323,12 +323,12 @@ it("emails an aircraft grounded by a synced problem report at once, and lists it
   await world.t.finishAllScheduledFunctions(vi.runAllTimers);
   const [urgent] = sentEmails(request);
   expect(urgent.subject).toBe("Demo Flight Operations: 1 urgent alert");
-  expect(urgent.text).toContain("N206MA is grounded");
+  expect(urgent.text).toContain("N206DF is grounded");
   expect(urgent.text).toContain("Open discrepancy: " + REPORT);
   await world.t.action(internal.alerts.sendDigests, {});
   const [, digest] = sentEmails(request);
   expect(digest.subject).toBe("Demo Flight Operations: 1 maintenance alert");
-  expect(digest.text).toContain("N206MA is grounded");
+  expect(digest.text).toContain("N206DF is grounded");
 });
 
 it("emails the administrators at once when a member's open problem reports pile up", async () => {
@@ -435,7 +435,7 @@ it("judges calendar limits on the records time zone's date, not the UTC date", a
   // Midnight in New York.
   vi.setSystemTime(new Date("2026-11-11T05:00:00Z"));
   expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
-  expect(sentEmails(request)[2].text).toContain("N206MA is grounded");
+  expect(sentEmails(request)[2].text).toContain("N206DF is grounded");
   // A deployment further west sets RECORDS_TIME_ZONE.
   const west = await seedAlertProgram();
   await west.t.run(async (ctx) => {
@@ -492,7 +492,7 @@ it("lists an alert in the digest again when it cleared and came back", async () 
   expect(await sendDigests()).toMatchObject({ sent: 0 });
   await ground(world, true);
   expect(await sendDigests()).toMatchObject({ sent: 1 });
-  expect(sentEmails(request)[1].text).toContain("N206MA is grounded");
+  expect(sentEmails(request)[1].text).toContain("N206DF is grounded");
 });
 
 it("keeps a claim while its alert lasts, whatever a check running beside it saw", async () => {

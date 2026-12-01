@@ -44,9 +44,9 @@ export function demoSnapshot(): Snapshot {
     groupIds: [],
   };
   const aircraft = [
-    demoAircraft("demo-206", "N206MA", "206 Stationair", 2341.2, 1894),
-    demoAircraft("demo-208", "N208MA", "208 Caravan", 4218.6, 3201),
-    demoAircraft("demo-182", "N182MA", "182 Skylane", 1650.4, 1142),
+    demoAircraft("demo-206", "N206DF", "206 Stationair", 2341.2, 1894),
+    demoAircraft("demo-208", "N208DF", "208 Caravan", 4218.6, 3201),
+    demoAircraft("demo-182", "N182DF", "182 Skylane", 1650.4, 1142),
   ];
   return {
     activeProgramUuid: DEMO_PROGRAM_UUID,
@@ -66,8 +66,8 @@ export function demoSnapshot(): Snapshot {
 
 /**
  * Builds the workspace the demo app opens with: {@link demoSnapshot} with
- * the setup of N206MA and N208MA complete (an installed engine and a
- * reviewed AD each), so they read Due soon and Airworthy, while N182MA stays
+ * the setup of N206DF and N208DF complete (an installed engine and a
+ * reviewed AD each), so they read Due soon and Airworthy, while N182DF stays
  * mid-setup and reads "Setup incomplete". Tests that seed from demoSnapshot()
  * keep a workspace with no components or ADs.
  *
@@ -252,8 +252,8 @@ function demoReport(authorId: string, now: number): Discrepancy {
   };
 }
 
-// N206MA and N208MA have their setup complete (an installed engine and an
-// AD review each); N182MA is left mid-setup so the demo shows "Setup
+// N206DF and N208DF have their setup complete (an installed engine and an
+// AD review each); N182DF is left mid-setup so the demo shows "Setup
 // incomplete" once. The engines carry no limits, so nothing falls due.
 function demoComponents(aircraft: Aircraft[]): Component[] {
   const engines: Record<string, [string, string]> = {

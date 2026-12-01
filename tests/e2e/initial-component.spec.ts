@@ -17,10 +17,10 @@ test("adds an already installed component from its aircraft without a work order
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "N206MA" });
+    .filter({ hasText: "N206DF" });
   await row.getByRole("button", { name: "Add component", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("N206MA");
+  await expect(dialog).toContainText("N206DF");
   await expect(dialog.getByLabel("Aircraft", { exact: true })).toBeDisabled();
   await dialog
     .getByLabel("Component type", { exact: true })
@@ -44,7 +44,7 @@ test("adds an already installed component from its aircraft without a work order
   // Locate the group by its summary: role-based row locators skip hidden
   // rows, so a group found through its row cannot be reopened once collapsed.
   const aircraftGroup = page.locator("details.component-group").filter({
-    has: page.locator("summary", { hasText: "N206MA" }),
+    has: page.locator("summary", { hasText: "N206DF" }),
   });
   await expect(
     aircraftGroup.getByRole("row").filter({ hasText: "SETUP-PN" }),

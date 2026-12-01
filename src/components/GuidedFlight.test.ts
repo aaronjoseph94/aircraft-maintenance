@@ -164,7 +164,7 @@ beforeEach(() => {
 
 it("keeps the draft per user and Flight Program", () => {
   stored = { [`${KEY}:enabled`]: "true", [KEY]: JSON.stringify(draft("I")) };
-  expect(render({}, {})).toContain("N206MA · KAAA → KBBB");
+  expect(render({}, {})).toContain("N206DF · KAAA → KBBB");
   stored = {
     [`${KEY}:enabled`]: "true",
     [KEY.replace("demo-program", "other")]: JSON.stringify(draft("I")),

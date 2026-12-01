@@ -415,8 +415,8 @@ describe("preview", () => {
   it("offers matching aircraft with maintenance access", () => {
     openLibrary();
     const html = click("Preview / apply to aircraft");
-    expect(html).toContain('<option value="demo-206">N206MA</option>');
-    expect(html).not.toContain("N208MA");
+    expect(html).toContain('<option value="demo-206">N206DF</option>');
+    expect(html).not.toContain("N208DF");
     expect(html).not.toContain("No aircraft with maintenance access");
     s.user = { ...s.user, isAdmin: false, groupIds: [] };
     expect(render()).toContain(

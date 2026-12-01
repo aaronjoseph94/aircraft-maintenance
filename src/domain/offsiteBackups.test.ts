@@ -88,7 +88,7 @@ describe("off-site backup freshness", () => {
 describe("off-site backup warning in the alert email", () => {
   const alert = {
     key: "k",
-    title: "Annual N206MA",
+    title: "Annual N206DF",
     detail: "Overdue",
     severity: "danger" as const,
     link: "/inspections" as const,
@@ -112,7 +112,7 @@ describe("off-site backup warning in the alert email", () => {
       '<a href="https://app.example.test/settings#system">',
     );
     expect(email.html.indexOf("Off-site backups")).toBeLessThan(
-      email.html.indexOf("Annual N206MA"),
+      email.html.indexOf("Annual N206DF"),
     );
     expect(email.text.split("\n").slice(0, 3)).toEqual([
       'Off-site backups: No <b>backup</b> & "more" Bcc: x',

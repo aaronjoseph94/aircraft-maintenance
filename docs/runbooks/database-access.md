@@ -36,7 +36,7 @@ Every sanctioned edit is followed by one change-log entry, written with the inte
 npx convex run --prod audit:recordManualEntry '{
   "actorEmail": "you@example.org",
   "reason": "Issue #NN: AD 2026-01-01 due hours saved against the wrong aircraft",
-  "description": "Moved the airworthiness document for AD 2026-01-01 from N206MA to N441MA in the dashboard.",
+  "description": "Moved the airworthiness document for AD 2026-01-01 from N206DF to N441DF in the dashboard.",
   "entityUuid": "<uuid of the record changed>",
   "aircraftUuid": "<aircraft uuid, if any>",
   "before": { "aircraftUuid": "<old value>" },

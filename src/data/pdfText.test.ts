@@ -20,7 +20,7 @@ function pageStreaming(chunks: object[], failure?: Error) {
 
 it("joins chunks in order, merges styles and keeps the first language", async () => {
   const { stream, page } = pageStreaming([
-    { items: [{ str: "N101AO" }], styles: { f1: { fontFamily: "serif" } } },
+    { items: [{ str: "N101DX" }], styles: { f1: { fontFamily: "serif" } } },
     { items: [{ str: "Hobbs" }, { str: "2,441.2" }], styles: {}, lang: "en" },
     {
       items: [{ str: "h" }],
@@ -30,7 +30,7 @@ it("joins chunks in order, merges styles and keeps the first language", async ()
   ]);
   expect(await readPdfText(page)).toEqual({
     items: [
-      { str: "N101AO" },
+      { str: "N101DX" },
       { str: "Hobbs" },
       { str: "2,441.2" },
       { str: "h" },

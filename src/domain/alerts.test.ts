@@ -38,7 +38,7 @@ import { totalSeconds, type Snapshot } from "./model";
 const today = "2026-10-30";
 const plus = (days: number) =>
   new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
-// Aircraft N206MA (demo-206) reads 2341.2 h with 1894 cycles.
+// Aircraft N206DF (demo-206) reads 2341.2 h with 1894 cycles.
 function fleet(): Snapshot {
   return { ...demoSnapshot(), inspections: [] };
 }
@@ -79,7 +79,7 @@ describe("inspection alerts", () => {
         link: "/inspections",
       },
     ]);
-    expect(overdue[0].detail).toContain("N206MA");
+    expect(overdue[0].detail).toContain("N206DF");
   });
   it("flags hour limits within 10 hours and at the limit", () => {
     expect(kinds(at({ dueSeconds: (2351.2 + 0.1) * 3600 }))).toEqual([]);
@@ -541,7 +541,7 @@ describe("expiring-date alerts", () => {
       kind: "date-expiring",
       severity: "warning",
       title: `Hull policy expires on ${plus(10)}`,
-      detail: "Insurance · N206MA · 10 days remaining.",
+      detail: "Insurance · N206DF · 10 days remaining.",
       aircraftUuid: "demo-206",
       dueDate: plus(10),
       link: "/settings",
@@ -700,7 +700,7 @@ describe("grounded aircraft alerts", () => {
     const [alert] = grounded(plus(-1));
     expect(alert).toMatchObject({
       severity: "danger",
-      title: "N206MA is grounded",
+      title: "N206DF is grounded",
       aircraftUuid: "demo-206",
       link: "/",
     });
@@ -732,28 +732,28 @@ describe("on the due fleet", () => {
     expect(onC.map((x) => `${x.kind} ${x.title}`)).toStrictEqual([
       "ad-overdue AD AD-UNREAD-LATE overdue",
       "inspection-overdue Inspection overdue: i-calendar-unread",
-      "aircraft-grounded N182MA is grounded",
+      "aircraft-grounded N182DF is grounded",
       "ad-review AD AD-UNREAD: Counter unavailable",
     ]);
   });
 });
 
 const DUE_FLEET_ALERTS = [
-  "danger | ad-b | AD AD-B overdue | N208MA · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-b|ad-b/monthly-2020-01-01|2020-01-01|||",
-  "danger | ad-na-review | AD AD-NA-REVIEW overdue | N206MA · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-na-review|ad-na-review/monthly-2020-01-01|2020-01-01|||",
-  "danger | ad-overdue | AD AD-OVERDUE overdue | N206MA · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-overdue|ad-overdue/monthly-2020-01-01|2020-01-01|||",
-  "danger | i-other | Inspection overdue: i-other | N208MA · i-other description · due 2026-01-01 | 2026-01-01 | inspection-overdue|i-other|2026-01-01|||",
-  "danger | i-late | Inspection overdue: i-late | N206MA · i-late description · due 2026-10-01 | 2026-10-01 | inspection-overdue|i-late|2026-10-01|||",
-  "danger | r-b | Component due now: Type b-pump | N208MA · P/N PN-b-pump S/N SN-b-pump · Life Limits: r-b limit |  | component-past-due|r-b||360000||",
-  "danger | r-now | Component due now: Type pump | N206MA · P/N PN-pump S/N SN-pump · Life Limits: r-now limit |  | component-past-due|r-now||360000||",
-  "danger | i-zero | Inspection overdue: i-zero | N206MA · i-zero description · 0 h remaining |  | inspection-overdue|i-zero||8428320||",
-  "danger | demo-206 | N206MA is grounded | i-late overdue; i-zero overdue; Type pump S/N SN-pump: r-now limit due now and 1 more |  | aircraft-grounded|demo-206|ccc3e606",
-  "danger | demo-208 | N208MA is grounded | i-other overdue; Type b-pump S/N SN-b-pump: r-b limit due now; AD AD-B overdue |  | aircraft-grounded|demo-208|1d9eefcc",
-  "warning | r-today | Component due soon: Type pump | N206MA · P/N PN-pump S/N SN-pump · Life Limits: r-today limit · due 2026-10-30 | 2026-10-30 | component-due-soon|r-today|2026-10-30|||",
-  "warning | i-today | Inspection due soon: i-today | N206MA · i-today description · due 2026-10-30 | 2026-10-30 | inspection-due-soon|i-today|2026-10-30|||",
-  "warning | ad-soon | AD AD-SOON due soon | N206MA · Inspect · due at 2351.2 h |  | ad-due-soon|ad-soon|ad-soon/hourly-2351.2||2351.2||",
-  "warning | i-cycles | Inspection due soon: i-cycles | N206MA · i-cycles description · 5 cycles remaining |  | inspection-due-soon|i-cycles|||1899|",
-  "info | ad-counter | AD AD-COUNTER: Counter unavailable | N206MA · Subject |  | ad-review|ad-counter|Counter unavailable",
-  "info | ad-review | AD AD-REVIEW: Needs review | N206MA · Subject |  | ad-review|ad-review|Needs review",
-  "info | ad-unset | AD AD-UNSET: Due not set | N206MA · Subject |  | ad-review|ad-unset|Due not set",
+  "danger | ad-b | AD AD-B overdue | N208DF · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-b|ad-b/monthly-2020-01-01|2020-01-01|||",
+  "danger | ad-na-review | AD AD-NA-REVIEW overdue | N206DF · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-na-review|ad-na-review/monthly-2020-01-01|2020-01-01|||",
+  "danger | ad-overdue | AD AD-OVERDUE overdue | N206DF · Inspect · due 2020-01-01 | 2020-01-01 | ad-overdue|ad-overdue|ad-overdue/monthly-2020-01-01|2020-01-01|||",
+  "danger | i-other | Inspection overdue: i-other | N208DF · i-other description · due 2026-01-01 | 2026-01-01 | inspection-overdue|i-other|2026-01-01|||",
+  "danger | i-late | Inspection overdue: i-late | N206DF · i-late description · due 2026-10-01 | 2026-10-01 | inspection-overdue|i-late|2026-10-01|||",
+  "danger | r-b | Component due now: Type b-pump | N208DF · P/N PN-b-pump S/N SN-b-pump · Life Limits: r-b limit |  | component-past-due|r-b||360000||",
+  "danger | r-now | Component due now: Type pump | N206DF · P/N PN-pump S/N SN-pump · Life Limits: r-now limit |  | component-past-due|r-now||360000||",
+  "danger | i-zero | Inspection overdue: i-zero | N206DF · i-zero description · 0 h remaining |  | inspection-overdue|i-zero||8428320||",
+  "danger | demo-206 | N206DF is grounded | i-late overdue; i-zero overdue; Type pump S/N SN-pump: r-now limit due now and 1 more |  | aircraft-grounded|demo-206|ccc3e606",
+  "danger | demo-208 | N208DF is grounded | i-other overdue; Type b-pump S/N SN-b-pump: r-b limit due now; AD AD-B overdue |  | aircraft-grounded|demo-208|1d9eefcc",
+  "warning | r-today | Component due soon: Type pump | N206DF · P/N PN-pump S/N SN-pump · Life Limits: r-today limit · due 2026-10-30 | 2026-10-30 | component-due-soon|r-today|2026-10-30|||",
+  "warning | i-today | Inspection due soon: i-today | N206DF · i-today description · due 2026-10-30 | 2026-10-30 | inspection-due-soon|i-today|2026-10-30|||",
+  "warning | ad-soon | AD AD-SOON due soon | N206DF · Inspect · due at 2351.2 h |  | ad-due-soon|ad-soon|ad-soon/hourly-2351.2||2351.2||",
+  "warning | i-cycles | Inspection due soon: i-cycles | N206DF · i-cycles description · 5 cycles remaining |  | inspection-due-soon|i-cycles|||1899|",
+  "info | ad-counter | AD AD-COUNTER: Counter unavailable | N206DF · Subject |  | ad-review|ad-counter|Counter unavailable",
+  "info | ad-review | AD AD-REVIEW: Needs review | N206DF · Subject |  | ad-review|ad-review|Needs review",
+  "info | ad-unset | AD AD-UNSET: Due not set | N206DF · Subject |  | ad-review|ad-unset|Due not set",
 ];

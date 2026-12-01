@@ -142,7 +142,7 @@ describe("dispatch gate at submission", () => {
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConvexError);
     expect((error as ConvexError<string>).data).toContain(
-      "N206MA is grounded: Open discrepancy: Alternator inoperative",
+      "N206DF is grounded: Open discrepancy: Alternator inoperative",
     );
     expect(await t.run((ctx) => ctx.db.query("flights").collect())).toEqual([]);
   });
@@ -249,7 +249,7 @@ describe("a flight grounded after it began", () => {
     });
     await expect(
       pilot.mutation(api.operations.submit, { operation: flight(ids.pilot) }),
-    ).rejects.toThrow("N206MA is grounded");
+    ).rejects.toThrow("N206DF is grounded");
     expect(await t.run((ctx) => ctx.db.query("flights").collect())).toEqual([]);
   });
 });

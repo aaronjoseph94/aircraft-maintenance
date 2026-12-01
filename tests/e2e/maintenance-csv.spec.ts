@@ -179,14 +179,14 @@ test("imports reviewed inspection, component requirement and linked draft task w
   const taskForm = dialog.getByRole("region", { name: "CSV task form" });
   await taskForm
     .getByLabel("Saved parent record")
-    .selectOption({ label: "N206MA · CSV test phase" });
+    .selectOption({ label: "N206DF · CSV test phase" });
   await taskForm.getByRole("checkbox", { name: /I checked/ }).check();
   await taskForm.getByRole("button", { name: "Save draft task" }).click();
   await expect(taskForm).not.toBeVisible();
   await createJobCard.click();
   await taskForm
     .getByLabel("Saved parent record")
-    .selectOption({ label: "N206MA · CSV test phase" });
+    .selectOption({ label: "N206DF · CSV test phase" });
   await expect(taskForm).toContainText("already been imported");
   await page.goto("/task-cards");
   await page.reload();

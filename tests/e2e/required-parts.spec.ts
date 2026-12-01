@@ -31,7 +31,7 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
   const row = page
     .getByRole("row")
     .filter({ hasText: "100-hour inspection" })
-    .filter({ hasText: "N206MA" });
+    .filter({ hasText: "N206DF" });
   await row
     .getByRole("button", { name: "Parts / repair requests", exact: true })
     .click();
@@ -97,14 +97,14 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
 });
 
 /**
- * The parts fixture with FILTER-1 required by N206MA's 100-hour inspection,
+ * The parts fixture with FILTER-1 required by N206DF's 100-hour inspection,
  * a recurring AD task, and an open work order performing both.
  */
 function recurringPartsFixture(): Snapshot {
   const fixture = partsFixture();
   const inspection = fixture.inspections[0];
   inspection.requiredParts = [neededPart];
-  // Due at 2,350 hours, within ten of N206MA's 2,341.2: due soon, so the
+  // Due at 2,350 hours, within ten of N206DF's 2,341.2: due soon, so the
   // outlook forecasts its parts.
   inspection.intervalSeconds = 100 * HOUR_SECONDS;
   inspection.lastSeconds = 2250 * HOUR_SECONDS;
