@@ -6,7 +6,7 @@
  *
  * Events have the shapes @sentry/react 11 builds; the extra fields stand for
  * what other code, replay or a later SDK could add. Most free-text inputs are
- * the leak probes of the module's privacy review.
+ * the leak probes of the module's two privacy reviews.
  */
 import type { Breadcrumb, ErrorEvent } from "@sentry/react";
 import { describe, expect, it } from "vitest";
@@ -61,11 +61,13 @@ describe("scrubEvent", () => {
     expect(scrubEvent(workOrderRenderError())).toMatchObject({
       release: "8f3a1c2",
       environment: "production",
+      sdk: { name: "sentry.javascript.react", version: "11.10.0" },
       exception: {
         values: [
           { type: "Rejection" },
           {
             type: "TypeError",
+            value: "Cannot read properties of undefined (reading '[value]'",
             mechanism: MECHANISM,
             stacktrace: { frames: [SCRUBBED_FRAME] },
           },
@@ -88,38 +90,124 @@ describe("scrubEvent", () => {
     );
   });
 
-  it("scrubs a reported message, plain or parameterized", () => {
+  it("drops values of the wrong type and null entries instead of throwing", () => {
+    expect(scrubEvent(MALFORMED_EVENT)).toEqual(MALFORMED_EVENT_SCRUBBED);
+  });
+
+  it("replaces a reported message and its parameters", () => {
     expect(
       scrubEvent({
         type: undefined,
-        message: "Sync failed for pilot@example.org",
-      }),
-    ).toEqual({ type: undefined, message: "Sync failed for [email]" });
-    expect(
-      scrubEvent({
-        type: undefined,
+        message: "Sync failed for Jordan Lee on N206DF",
         logentry: {
-          message: "Sync failed for %s on N206DF",
-          params: ["pilot@example.org"],
+          message: "Sync failed for %s on %s",
+          params: ["Jordan Lee", "N206DF"],
         },
       }),
     ).toEqual({
       type: undefined,
-      logentry: { message: "Sync failed for %s on [tail]" },
+      message: "[text]",
+      logentry: { message: "[text]", params: ["[text]", "[text]"] },
     });
   });
 
   it.each(REFUSALS)(
     "replaces a ConvexError's refusal, keeping the function: %s",
     (refusal) => {
-      const value = convexFailure(refusal);
-
-      expect(errorValue("ConvexError", value)).toBe(`${CONVEX_CALL} [refusal]`);
+      expect(errorValue("ConvexError", convexFailure(refusal))).toBe(
+        `${CONVEX_CALL} [refusal]`,
+      );
     },
   );
 
   it.each(REFUSALS)("replaces a Rejection's text: %s", (refusal) => {
     expect(errorValue("Rejection", refusal)).toBe("[refusal]");
+  });
+
+  it.each([
+    ["Error", "Could not open the logbook of Jordan Lee"],
+    [
+      "Error",
+      "N206DF is grounded: Open discrepancy: Left main gear shimmy reported by Dana Whitfield.",
+    ],
+    [
+      "UnhandledRejection",
+      "Non-Error promise rejection captured with value: Dana Whitfield shimmy",
+    ],
+    ["AggregateError", "2 syncs failed for Dana Whitfield"],
+    ["ZodError", '[{"path":["tail"],"message":"N206DF is taken"}]'],
+  ])("replaces the whole value of a %s: %s", (type, value) => {
+    expect(errorValue(type, value)).toBe("[text]");
+  });
+
+  it.each([
+    [
+      "Error",
+      "[CONVEX Q(aircraft:status)] [Request ID: 8f3a1c2b9d4e5f60] Server Error\n  Called by client",
+      "[CONVEX Q(aircraft:status)] [Request ID: 8f3a1c2b9d4e5f60] [refusal]",
+    ],
+    [
+      "ConvexError",
+      "[CONVEX A(manuals:finishUpload)] [Request ID: 0a1b2c3d4e5f6071] Server Error\nUncaught ConvexError: The manual for N206DF is too large.\n  Called by client",
+      "[CONVEX A(manuals:finishUpload)] [Request ID: 0a1b2c3d4e5f6071] [refusal]",
+    ],
+    [
+      "Error",
+      "[CONVEX ?(aircraft:status)] Server Error for Jordan Lee",
+      "[CONVEX ?(aircraft:status)] [refusal]",
+    ],
+  ])(
+    "keeps only the Convex function and request id of a %s: %j",
+    (type, value, scrubbed) => {
+      expect(errorValue(type, value)).toBe(scrubbed);
+    },
+  );
+
+  it.each([
+    [
+      "TypeError",
+      "Cannot create property 'x' on string 'Left main gear shimmy reported by Dana Whitfield'",
+      "Cannot create property '[value]'",
+    ],
+    [
+      "InvalidCharacterError",
+      "Failed to execute 'add' on 'DOMTokenList': The token provided ('Dana Whitfield') contains HTML space characters, which are not valid in tokens.",
+      "Failed to execute '[value]') contains HTML space characters, which are not valid in tokens.",
+    ],
+    [
+      "InvalidCharacterError",
+      "Failed to execute 'createElement' on 'Document': The tag name provided ('Dana Whitfield') is not a valid name.",
+      "Failed to execute '[value]') is not a valid name.",
+    ],
+    [
+      "SyntaxError",
+      "Failed to execute 'querySelector' on 'Document': '#N206DF 1' is not a valid selector.",
+      "Failed to execute '[value]' is not a valid selector.",
+    ],
+    [
+      "TypeError",
+      "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
+      "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
+    ],
+    [
+      "TypeError",
+      `Failed to fetch http://ops.example.org/aircraft/${AIRCRAFT_UUID}?pilot=dana`,
+      "Failed to fetch http://ops.example.org/aircraft/:id",
+    ],
+    [
+      "QuotaExceededError",
+      "The quota has been exceeded.",
+      "The quota has been exceeded.",
+    ],
+  ])(
+    "keeps an engine %s message with its values replaced: %j",
+    (type, value, scrubbed) => {
+      expect(errorValue(type, value)).toBe(scrubbed);
+    },
+  );
+
+  it("keeps the links between a cause, a group and their members", () => {
+    expect(scrubEvent(LINKED_ERRORS)).toEqual(LINKED_ERRORS_SCRUBBED);
   });
 
   it.each([
@@ -150,18 +238,6 @@ describe("scrubEvent", () => {
     },
   );
 
-  it("drops values of the wrong type instead of throwing", () => {
-    const malformed: ErrorEvent = JSON.parse(
-      '{"message":42,"transaction":7,"exception":{"values":[{"type":"TypeError","value":null}]},"breadcrumbs":[{"category":"console","message":5,"data":null}]}',
-    );
-
-    expect(scrubEvent(malformed)).toEqual({
-      type: undefined,
-      exception: { values: [{ type: "TypeError" }] },
-      breadcrumbs: [{ category: "console" }],
-    });
-  });
-
   it("changes nothing on a second pass, as breadcrumbs get one", () => {
     expect(scrubEvent(scrubbedRenderError())).toEqual(scrubbedRenderError());
   });
@@ -169,7 +245,7 @@ describe("scrubEvent", () => {
 
 describe("scrubBreadcrumb", () => {
   it.each(["ui.click", "ui.keypress"])(
-    "keeps a %s selector's attribute names and component, not text",
+    "keeps a %s selector's tags, ids, classes and component, not its attributes",
     (category) => {
       const crumb: Breadcrumb = {
         category,
@@ -182,11 +258,59 @@ describe("scrubBreadcrumb", () => {
 
       expect(scrubBreadcrumb(crumb)).toEqual({
         category,
-        message: "li#aircraft-[id]-row > button[title]",
+        message: "li#aircraft-[id]-row > button",
         data: { "ui.component_name": "SignOffButton" },
       });
     },
   );
+
+  it.each([
+    [
+      'button[aria-label="Clear initial limit on AD 2020-12-34: Inspect bolt [AN3 3/8"] torque per Dana Whitfield"]',
+      "button",
+    ],
+    ['span[title="See ["Fig 3"] Left main gear shimmy, Jordan Lee"]', "span"],
+    [
+      'button.btn[aria-label="Close work order WO-1042 for N206DF"][type="button"]',
+      "button.btn",
+    ],
+    ['button[aria-label="Close"] > dana whitfield"]', "button"],
+    ['button[title="Note "a > li.dana-whitfield[x="1"]"]', "button"],
+    [
+      `div.card > form[name="squawk"] > textarea#notes-${AIRCRAFT_UUID}[name="notes"]`,
+      "div.card > form > textarea#notes-[id]",
+    ],
+    ["<unknown>", undefined],
+    [`div#${"a".repeat(257)}`, undefined],
+    [`${"div > ".repeat(5)}button`, "div > div > div > div > div"],
+  ])("reduces the click target %j to %j", (selector, reduced) => {
+    expect(
+      scrubBreadcrumb({ category: "ui.click", message: selector }),
+    ).toEqual({ category: "ui.click", message: reduced });
+  });
+
+  it.each([
+    ["unescaped attributes", `button${'[a="'.repeat(250_000)}`],
+    ["closed attributes", `button${'[aria-label="Close"]'.repeat(50_000)}`],
+    ["an unclosed value", `button[aria-label="${"x".repeat(1_000_000)}`],
+    ["nested elements", `${"div.card > ".repeat(90_000)}button`],
+    ["a long id", `div#${"a".repeat(1_000_000)}`],
+  ])("reduces a 1 MB selector of %s in linear time", (_shape, selector) => {
+    const started = performance.now();
+
+    scrubBreadcrumb({ category: "ui.click", message: selector });
+
+    expect(performance.now() - started).toBeLessThan(SELECTOR_BUDGET_MS);
+  });
+
+  it("drops typing breadcrumbs", () => {
+    expect(
+      scrubBreadcrumb({
+        category: "ui.input",
+        message: 'input[name="description"]',
+      }),
+    ).toBeNull();
+  });
 
   it("keeps an xhr request's method and status, not its query or sizes", () => {
     const crumb: Breadcrumb = {
@@ -211,42 +335,83 @@ describe("scrubBreadcrumb", () => {
     });
   });
 
-  it("keeps only the addresses in any other breadcrumb's data", () => {
+  it("keeps a data: URL's media type only", () => {
+    expect(
+      scrubBreadcrumb({
+        category: "fetch",
+        data: { method: "GET", url: "data:text/plain,Dana Whitfield shimmy" },
+      }),
+    ).toEqual({
+      category: "fetch",
+      data: { method: "GET", url: "data:text/plain" },
+    });
+  });
+
+  it.each([
+    ["custom.Jordan Lee", "custom"],
+    ["ui.slowClickDetected", "custom"],
+  ])(
+    "renames the category %j to %j and keeps only its addresses",
+    (category, renamed) => {
+      const crumb: Breadcrumb = {
+        category,
+        message: 'button[aria-label="Close work order WO-1042 for N206DF"]',
+        data: {
+          url: `https://ops.example.org/work-orders/${WORK_ORDER_ID}?tab=parts`,
+          node: { tagName: "button", textContent: "Close N206DF" },
+          clickCount: 1,
+        },
+      };
+
+      expect(scrubBreadcrumb(crumb)).toEqual({
+        category: renamed,
+        message: "[text]",
+        data: { url: "https://ops.example.org/work-orders/:id" },
+      });
+    },
+  );
+
+  it.each([
+    ...REFUSALS.map(convexFailure),
+    "Error: N206DF is grounded: Open discrepancy: Left main gear shimmy reported by Dana Whitfield.",
+    "%c[CONVEX Q(aircraft:status)] [LOG] color:rgb(0, 145, 255) 'Status for Jordan Lee'",
+  ])("keeps only the level of a console line: %s", (line) => {
     const crumb: Breadcrumb = {
-      category: "ui.slowClickDetected",
-      message: 'button[aria-label="Close work order WO-1042 for N206DF"]',
+      timestamp: 1764590400.3,
+      category: "console",
+      level: "error",
+      message: line,
       data: {
-        url: `https://ops.example.org/work-orders/${WORK_ORDER_ID}?tab=parts`,
-        route: "/work-orders/$id",
-        node: { tagName: "button", textContent: "Close N206DF" },
-        clickCount: 1,
+        arguments: [line],
+        logger: "console",
+        url: "https://ops.example.org/fleet",
       },
     };
 
     expect(scrubBreadcrumb(crumb)).toEqual({
-      category: "ui.slowClickDetected",
-      message: 'button[aria-label="[text]"]',
-      data: { url: "https://ops.example.org/work-orders/:id" },
+      timestamp: 1764590400.3,
+      category: "console",
+      level: "error",
     });
   });
 
-  it.each(REFUSALS)(
-    "replaces the refusal in the Convex client's console line: %s",
-    (refusal) => {
-      const line = convexFailure(refusal);
-      const crumb: Breadcrumb = {
-        category: "console",
-        level: "error",
-        message: line,
-        data: { arguments: [line], logger: "console" },
-      };
-
-      expect(scrubBreadcrumb(crumb)).toEqual({
-        category: "console",
-        level: "error",
-        message: `${CONVEX_CALL} Server Error\nUncaught ConvexError: [refusal]`,
-        data: { logger: "console" },
-      });
+  it.each([
+    [
+      "ConvexError: [CONVEX Q(aircraft:status)] [Request ID: 8f3a1c2b9d4e5f60] [refusal]",
+      "ConvexError: [CONVEX Q(aircraft:status)] [Request ID: 8f3a1c2b9d4e5f60] [refusal]",
+    ],
+    [
+      "TypeError: Cannot read properties of undefined (reading 'hobbs')",
+      "TypeError: Cannot read properties of undefined (reading '[value]')",
+    ],
+    ["Error: Could not open the logbook of Jordan Lee", "Error: [text]"],
+    ["Opened the logbook of Jordan Lee", "[text]"],
+  ])(
+    "scrubs an earlier event's description %j as its value",
+    (description, scrubbed) => {
+      expect(
+        scrubBreadcrumb({ category: "sentry.event", message: description }),
+      ).toEqual({ category: "sentry.event", message: scrubbed });
     },
   );
 });
@@ -286,17 +451,26 @@ describe("scrubText", () => {
     [`Long ${WORK_ORDER_ID}a8s4d7`, `Long ${WORK_ORDER_ID}a8s4d7`],
     [
       "Cannot read properties of undefined (reading 'hobbs')",
-      "Cannot read properties of undefined (reading 'hobbs')",
+      "Cannot read properties of undefined (reading '[value]')",
     ],
-    ['Description "Left main gear shimmy" is', 'Description "[text]" is'],
-    ['Set "x" here', 'Set "[text]" here'],
+    [
+      `can't access property "x", y is undefined`,
+      `can't access property "[value]", y is undefined`,
+    ],
+    ["Can’t find variable: hobbs", "Can’t find variable: hobbs"],
+    ['Description "Left main gear shimmy" is', 'Description "[value]" is'],
+    ['Set "x" here', 'Set "[value]" here'],
     [
       "Add vendor “Hangar Supply Co.” using Quick add",
-      "Add vendor “[text]” using Quick add",
+      "Add vendor “[value]” using Quick add",
     ],
     [
       `Failed to load https://ops.example.org/aircraft/${AIRCRAFT_UUID}?search=left+main+gear`,
       "Failed to load https://ops.example.org/aircraft/:id",
+    ],
+    [
+      "Failed to load /search?q=Jordan%20Lee&tail=N206DF",
+      "Failed to load /search",
     ],
     [
       `Download failed: ${FILE_LINK}`,
@@ -307,7 +481,6 @@ describe("scrubText", () => {
       "Failed to fetch /files/v1/v1.k1.[token].[token]",
     ],
     [FILE_TOKEN, "v1.k1.[token].[token]"],
-    ["Rejection: N206DF is grounded by Dana Whitfield", "Rejection: [refusal]"],
   ])("scrubs %j", (text, scrubbed) => {
     expect(scrubText(text)).toBe(scrubbed);
   });
@@ -315,37 +488,41 @@ describe("scrubText", () => {
   it.each([
     [
       'The inspection "Torque 3/8" bolts, per Jordan Lee" on N206DF is linked…',
-      'The inspection "[text]',
+      'The inspection "[value]',
     ],
     [
       "Add vendor “The “Hangar” Shop of Jordan Lee” using Quick add…",
-      "Add vendor “[text]” using Quick add…",
+      "Add vendor “[value]” using Quick add…",
     ],
     [
       '{"note":"Replaced 3/8\\" bolt for Jordan Lee","aircraft":"N206DF"}',
-      '{"[text]',
+      '{"[value]',
     ],
-    ['Add vendor “Jordan Lee Aviation" using Quick add', "Add vendor “[text]"],
-    ['Squawk “Jordan said "loose” on taxi" again', "Squawk “[text]” again"],
-    ["Remark ‘Jordan’s bolt’ noted", "Remark ‘[text]’ noted"],
-    ["Note «Jordan Lee» filed", "Note «[text]» filed"],
+    ['Add vendor “Jordan Lee Aviation" using Quick add', "Add vendor “[value]"],
+    ['Squawk “Jordan said "loose” on taxi" again', "Squawk “[value]” again"],
+    ["Remark ‘Jordan’s bolt’ noted", "Remark ‘[value]’ noted"],
+    ["Remark ‘Dana’s left main gear shimmy noted", "Remark ‘[value]"],
+    ["Note «Jordan Lee» filed", "Note «[value]» filed"],
+    ["Vendor „Jordan Lee“ added", "Vendor „[value]"],
+    ["Vendor ‹Jordan Lee› added", "Vendor ‹[value]› added"],
+    ["Vendor 「Jordan Lee」 added", "Vendor 「[value]」 added"],
     [
       "Event `ErrorEvent` captured as exception with message `Uncaught Error: page 3 of Jordan Lee logbook`",
-      "Event `[text]`",
+      "Event `[value]`",
     ],
   ])(
-    "scrubs from the first opening quote to the last closing one: %j",
+    "replaces from the first opening quote to the last closing one: %j",
     (text, scrubbed) => {
       expect(scrubText(text)).toBe(scrubbed);
     },
   );
 
-  it("removes quoted text of any length, and the quoted text after it", () => {
+  it("replaces quoted text of any length, and the quoted text after it", () => {
     const description = "Left main gear shimmies on taxi. ".repeat(8);
 
     expect(
       scrubText(`Card “${description}”, "", "${description}", "short note"`),
-    ).toBe("Card “[text]”");
+    ).toBe("Card “[value]”");
   });
 
   it("scrubs a 40,000-character token in linear time", () => {
@@ -374,6 +551,7 @@ describe("scrubPath", () => {
       "https://jordan:hunter2@ops.example.org/fleet",
       "https://ops.example.org/fleet",
     ],
+    ["data:application/pdf;base64,JVBERi0xLjQK", "data:application/pdf"],
     [FILE_LINK, "https://x.convex.site/files/v1/:id"],
     [ASSET, ASSET],
     [`/a/${"b".repeat(64)}/c/${"d".repeat(65)}`, `/a/${"b".repeat(64)}/c/:id`],
@@ -385,6 +563,8 @@ describe("scrubPath", () => {
 // The 40,000-character token took 0.9 s with the old email rule, whose time
 // grew with the square of the length; a linear scrub takes a few ms.
 const LINEAR_TIME_BUDGET_MS = 250;
+// The old attribute regex took 42 s on the 1 MB "[a=" input.
+const SELECTOR_BUDGET_MS = 100;
 
 const SCRUBBED_FRAME = {
   filename: ASSET,
@@ -481,18 +661,8 @@ const SCRUBBED_BREADCRUMBS: Breadcrumb[] = [
       status_code: 403,
     },
   },
-  {
-    timestamp: 1764590397.4,
-    category: "ui.click",
-    message: "button.btn[aria-label][type]",
-  },
-  {
-    timestamp: 1764590400.3,
-    category: "console",
-    level: "warning",
-    message: "Sync failed for [email]",
-    data: { logger: "console" },
-  },
+  { timestamp: 1764590397.4, category: "ui.click", message: "button.btn" },
+  { timestamp: 1764590400.3, category: "console", level: "warning" },
   {
     timestamp: 1764590401,
     category: "sentry.event",
@@ -574,7 +744,7 @@ const SCRUBBED_RENDER_ERROR: ErrorEvent = {
       { type: "Rejection", value: "[refusal]" },
       {
         type: "TypeError",
-        value: `Cannot read properties of undefined (reading 'hobbs') for [tail] "[text]"`,
+        value: "Cannot read properties of undefined (reading '[value]'",
         mechanism: MECHANISM,
         stacktrace: { frames: [SCRUBBED_FRAME] },
       },
@@ -590,10 +760,16 @@ const SCRUBBED_RENDER_ERROR: ErrorEvent = {
 const EVENT_WITH_UNKNOWN_FIELDS: ErrorEvent = withUnknown(
   {
     ...EVENT_BASICS,
+    sdk: {
+      name: "sentry.javascript.react",
+      version: "11.10.0",
+      integrations: ["Breadcrumbs"],
+      packages: [{ name: "npm:@sentry/react", version: "11.10.0" }],
+      settings: { infer_ip: "never" },
+    },
     fingerprint: ["{{ default }}", "N206DF", "pilot@example.org"],
     server_name: "jordan-lee-ipad",
     modules: { "jordan-lee": "1.0.0" },
-    logentry: { message: "Sync failed", params: ["pilot@example.org"] },
     request: withUnknown(
       { url: "https://ops.example.org/fleet", query_string: "pilot=jordan" },
       { env: { REMOTE_USER: "jordan" } },
@@ -636,7 +812,7 @@ const EVENT_WITH_UNKNOWN_FIELDS: ErrorEvent = withUnknown(
     },
     breadcrumbs: [
       withUnknown(
-        { timestamp: 1764590391.2, category: "navigation" },
+        { timestamp: 1764590391.2, category: "custom.Jordan Lee" },
         { origin: "Jordan Lee" },
       ),
     ],
@@ -646,7 +822,6 @@ const EVENT_WITH_UNKNOWN_FIELDS: ErrorEvent = withUnknown(
 
 const EVENT_WITHOUT_UNKNOWN_FIELDS: ErrorEvent = {
   ...EVENT_BASICS,
-  logentry: { message: "Sync failed" },
   request: { url: "https://ops.example.org/fleet" },
   exception: {
     values: [
@@ -662,7 +837,102 @@ const EVENT_WITHOUT_UNKNOWN_FIELDS: ErrorEvent = {
     device: { family: "iPad" },
     react: { componentStack: COMPONENT_STACK },
   },
-  breadcrumbs: [{ timestamp: 1764590391.2, category: "navigation" }],
+  breadcrumbs: [{ timestamp: 1764590391.2, category: "custom" }],
+};
+
+// Built from JSON, as the SDK's types forbid these shapes.
+const MALFORMED_EVENT: ErrorEvent = JSON.parse(
+  JSON.stringify({
+    message: 42,
+    transaction: 7,
+    sdk: { name: "sentry.javascript.react", version: 11, note: "Jordan Lee" },
+    tags: { installId: { pilot: "Jordan Lee" } },
+    contexts: { browser: { name: { pilot: "Jordan Lee" }, version: "18.1" } },
+    request: { url: ["/fleet"], headers: { "User-Agent": 42 } },
+    exception: {
+      values: [
+        null,
+        {
+          type: "TypeError",
+          value: null,
+          mechanism: { type: { pilot: "Jordan Lee" }, handled: "yes" },
+          stacktrace: { frames: [null, { function: { x: 1 }, colno: 4 }] },
+        },
+      ],
+    },
+    breadcrumbs: [
+      null,
+      { category: "console", message: 5, data: null, level: 3, timestamp: "t" },
+    ],
+    debug_meta: { images: [null, { type: "sourcemap", code_file: 42 }] },
+  }),
+);
+
+const MALFORMED_EVENT_SCRUBBED: ErrorEvent = {
+  type: undefined,
+  sdk: { name: "sentry.javascript.react" },
+  tags: {},
+  contexts: { browser: { version: "18.1" } },
+  request: {},
+  exception: {
+    values: [{ type: "TypeError", stacktrace: { frames: [{ colno: 4 }] } }],
+  },
+  breadcrumbs: [{ category: "console" }],
+  debug_meta: { images: [] },
+};
+
+// A rejected Promise.any: the group, its member and the member's cause, as
+// the SDK's LinkedErrors integration lists them.
+const LINKED_ERRORS: ErrorEvent = {
+  type: undefined,
+  exception: {
+    values: [
+      {
+        type: "Error",
+        value: "Lookup failed for Jordan Lee",
+        mechanism: {
+          type: "chained",
+          source: "cause",
+          exception_id: 2,
+          parent_id: 1,
+        },
+      },
+      {
+        type: "TypeError",
+        value: "Cannot read properties of null (reading 'tail')",
+        mechanism: {
+          type: "chained",
+          source: "errors[0]",
+          exception_id: 1,
+          parent_id: 0,
+        },
+      },
+      {
+        type: "AggregateError",
+        value: "2 syncs failed for Dana Whitfield",
+        mechanism: {
+          type: "onunhandledrejection",
+          handled: false,
+          is_exception_group: true,
+          exception_id: 0,
+        },
+      },
+    ],
+  },
+};
+
+const LINKED_ERRORS_SCRUBBED: ErrorEvent = {
+  type: undefined,
+  exception: {
+    values: [
+      { ...LINKED_ERRORS.exception?.values?.[0], value: "[text]" },
+      {
+        ...LINKED_ERRORS.exception?.values?.[1],
+        value: "Cannot read properties of null (reading '[value]')",
+      },
+      { ...LINKED_ERRORS.exception?.values?.[2], value: "[text]" },
+    ],
+  },
 };
 
 function workOrderRenderError(): ErrorEvent {

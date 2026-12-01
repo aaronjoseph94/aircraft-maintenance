@@ -5,9 +5,9 @@
  * Dependencies: @sentry/react (types only).
  *
  * Every install reports to the vendor, a processor of its customers' data, so
- * a field passes only when a keep-list names it. Refusal text is record data
- * and never passes; other free text is scrubbed by shape and from its first
- * quote mark on, so only unquoted text no rule recognises gets through.
+ * free text is denied by default: only an engine or DOM error's message is
+ * kept, with its quoted values replaced. A field passes only when a keep-list
+ * names it and its value has the expected type.
  */
 import type {
   Breadcrumb,
@@ -15,36 +15,97 @@ import type {
   ErrorEvent,
   Exception,
   RequestEventData,
+  SdkInfo,
   StackFrame,
 } from "@sentry/react";
 
 type DebugImage = NonNullable<
   NonNullable<ErrorEvent["debug_meta"]>["images"]
 >[number];
+type LogEntry = NonNullable<ErrorEvent["logentry"]>;
+type Mechanism = NonNullable<Exception["mechanism"]>;
+type Kind = "string" | "number" | "boolean";
+type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
 
-interface QuoteMarks {
+interface QuoteKind {
   open: string;
   close: string;
 }
 
-// The Convex client logs and throws a refused call as "[CONVEX M(path)] …
-// Uncaught ConvexError: <refusal>", and an error named Rejection prints as
-// "Rejection: <refusal>"; everything after the colon is the refusal.
-const REFUSAL = /\b(ConvexError|Rejection):[\s\S]*/;
-const REFUSAL_TYPES = ["Rejection", "ConvexError"];
+const TEXT = "[text]";
+const REFUSAL = "[refusal]";
+const VALUE = "[value]";
+const CUSTOM_CATEGORY = "custom";
+
+// Errors the JavaScript engine or the DOM raises write their own message; an
+// app's or a library's error message is free text.
+const ENGINE_ERRORS = new Set([
+  "TypeError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "URIError",
+  "EvalError",
+  "InternalError",
+  "ChunkLoadError",
+  "DOMException",
+  "AbortError",
+  "ConstraintError",
+  "DataCloneError",
+  "DataError",
+  "EncodingError",
+  "HierarchyRequestError",
+  "IndexSizeError",
+  "InvalidAccessError",
+  "InvalidCharacterError",
+  "InvalidModificationError",
+  "InvalidStateError",
+  "NamespaceError",
+  "NetworkError",
+  "NoModificationAllowedError",
+  "NotAllowedError",
+  "NotFoundError",
+  "NotReadableError",
+  "NotSupportedError",
+  "OperationError",
+  "QuotaExceededError",
+  "ReadOnlyError",
+  "SecurityError",
+  "TimeoutError",
+  "TransactionInactiveError",
+  "UnknownError",
+  "VersionError",
+  "WrongDocumentError",
+]);
+const REFUSAL_TYPES = new Set(["Rejection", "ConvexError"]);
+// How the Convex client starts a failed call's message: the function and the
+// request id, which name no record.
 const CONVEX_CALL =
-  /^\[CONVEX [A-Z?]\([^)\s]*\)\](?: \[Request ID: [^\]\s]*\])?/;
-const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`()<>“”‘’«»]+/;
-// Refusals quote record text in straight or curly quotes, iPad Smart
-// Punctuation curls the double and single quotes people type, and the SDK
-// quotes an event's message in backticks.
-const QUOTE_MARKS: readonly QuoteMarks[] = [
+  /^\[CONVEX [A-Za-z?]\([^)\s]*\)\](?: \[Request ID: [^\]\s]*\])?/;
+// The SDK describes an earlier event in its breadcrumb as "<type>: <value>".
+const EVENT_DESCRIPTION = /^([\w$.]+): ([\s\S]*)$/;
+
+const URL_IN_TEXT = /(\bhttps?:\/\/[^\s"'`()<>]+)/;
+const RELATIVE_URL = /(^|[\s(])(\/[^\s"'`()<>?#]*)[?#][^\s"'`()<>]*/;
+// Engines quote values in straight single or double quotes and the SDK in
+// backticks; the rest are the quotes people type, iPad Smart Punctuation's
+// among them.
+const QUOTE_KINDS: readonly QuoteKind[] = [
   { open: '"', close: '"' },
+  { open: "'", close: "'" },
+  { open: "`", close: "`" },
   { open: "“", close: "”" },
   { open: "‘", close: "’" },
+  { open: "„", close: "“" },
   { open: "«", close: "»" },
-  { open: "`", close: "`" },
+  { open: "‹", close: "›" },
+  { open: "「", close: "」" },
 ];
+const QUOTE_CHARS = new Set(
+  QUOTE_KINDS.flatMap(({ open, close }) => [open, close]),
+);
+const APOSTROPHES = new Set(["'", "’"]);
+const WORD_CHAR = /[\p{L}\p{N}]/u;
 // RFC 5321 caps a local part at 64 characters; the cap also keeps the scan
 // linear on a long token. ":" takes a URL's "user:password@" along.
 const EMAIL =
@@ -61,87 +122,120 @@ const NUMBER = /\d+/;
 const US_REGISTRATION =
   /(^|[^A-Za-z\d])N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}(?![A-Za-z\d])/i;
 const USERINFO = /^([a-z][\w+.-]*:\/\/)[^/?#]*@/i;
-const SELECTOR_ATTRIBUTE = /\[([\w-]+)=".*?"\]/s;
+const DATA_URL = /^data:[^,;]*/i;
 // A file link carries its signed token, with the file's name inside, as one
 // path segment (convex/fileTokens.ts); no route or asset name is this long.
 const LONGEST_NAMED_SEGMENT = 64;
 const ID_SHAPES = [UUID, CONVEX_ID, US_REGISTRATION, NUMBER];
 
-const EVENT_KEYS = [
-  "event_id",
-  "timestamp",
-  "level",
-  "platform",
-  "environment",
-  "release",
-  "dist",
-  "sdk",
-] as const;
-const MECHANISM_KEYS = [
-  "handled",
-  "synthetic",
-  "source",
-  "is_exception_group",
-  "exception_id",
-  "parent_id",
-] as const;
-const FRAME_KEYS = ["function", "lineno", "colno", "in_app"] as const;
-const BREADCRUMB_KEYS = [
-  "timestamp",
-  "type",
-  "category",
-  "level",
-  "event_id",
-] as const;
-const CONTEXT_KEYS = new Map<string, readonly string[]>([
-  ["browser", ["name", "version"]],
-  ["os", ["name", "version", "build", "kernel_version"]],
-  ["device", ["family", "model", "brand", "arch"]],
-  ["react", ["componentStack"]],
+// The SDK joins a click target's elements with " > " and writes each
+// attribute as [name="value"] without escaping the value.
+const ELEMENT_SEPARATOR = " > ";
+const ELEMENT_HEAD = /[A-Za-z][^\s[\]">]*/;
+const ATTRIBUTE_NAME = /[\w-]+/;
+// htmlTreeAsString describes at most five elements (MAX_TRAVERSE_HEIGHT).
+const MOST_ELEMENTS = 5;
+// The app's tags, ids and classes are far shorter. A longer run is not one
+// of them, and scrubbing it would stall the click that recorded it.
+const LONGEST_ELEMENT_HEAD = 256;
+
+const EVENT_FIELDS: Fields<ErrorEvent> = [
+  ["event_id", "string"],
+  ["timestamp", "number"],
+  ["level", "string"],
+  ["platform", "string"],
+  ["environment", "string"],
+  ["release", "string"],
+  ["dist", "string"],
+];
+const SDK_FIELDS: Fields<SdkInfo> = [
+  ["name", "string"],
+  ["version", "string"],
+];
+const MECHANISM_FIELDS: Fields<Mechanism> = [
+  ["handled", "boolean"],
+  ["synthetic", "boolean"],
+  ["source", "string"],
+  ["is_exception_group", "boolean"],
+  ["exception_id", "number"],
+  ["parent_id", "number"],
+];
+const FRAME_FIELDS: Fields<StackFrame> = [
+  ["function", "string"],
+  ["lineno", "number"],
+  ["colno", "number"],
+  ["in_app", "boolean"],
+];
+const BREADCRUMB_FIELDS: Fields<Breadcrumb> = [
+  ["timestamp", "number"],
+  ["type", "string"],
+  ["level", "string"],
+  ["event_id", "string"],
+];
+const CONTEXT_FIELDS = new Map([
+  ["browser", strings("name", "version")],
+  ["os", strings("name", "version", "build", "kernel_version")],
+  ["device", strings("family", "model", "brand", "arch")],
+  ["react", strings("componentStack")],
 ]);
-const TAG_KEYS = ["installId"];
+const TAG_FIELDS = strings("installId");
 const ADDRESS_KEYS = ["url", "from", "to"];
-const KEPT_DATA = new Map<string | undefined, readonly string[]>([
-  ["ui.click", ["ui.component_name"]],
-  ["ui.keypress", ["ui.component_name"]],
-  ["console", ["logger"]],
-  ["fetch", ["url", "method", "status_code"]],
-  ["xhr", ["url", "method", "status_code"]],
+const REQUEST_FIELDS: Fields<Record<string, unknown>> = [
+  ...strings("url", "method"),
+  ["status_code", "number"],
+];
+const BREADCRUMB_DATA = new Map([
+  ["ui.click", strings("ui.component_name")],
+  ["ui.keypress", strings("ui.component_name")],
+  ["console", []],
+  ["fetch", REQUEST_FIELDS],
+  ["xhr", REQUEST_FIELDS],
 ]);
+// The categories the browser SDK writes, and ui.keypress for older SDKs.
+const SDK_CATEGORIES = new Set([
+  "ui.click",
+  "ui.input",
+  "ui.keypress",
+  "console",
+  "fetch",
+  "xhr",
+  "navigation",
+  "sentry.event",
+  "sentry.transaction",
+]);
+const SELECTOR_CATEGORIES = new Set(["ui.click", "ui.keypress"]);
 
 /**
- * Replaces what can identify a person, an aircraft or a record in free text.
+ * Scrubs an engine or DOM error's message, the one free text an event keeps.
  *
- * @param text - A message, an exception value or a breadcrumb's text.
- * @returns The text with: everything after `ConvexError:` or `Rejection:` as
- *   `[refusal]`; URLs through {@link scrubPath}; the first opening quote mark
- *   to the last closing one, or to the end if one is left open, as `[text]`;
- *   emails as `[email]`; UUIDs and Convex ids as `[id]`; 40 or more base64
- *   characters as `[token]`; US registration marks as `[tail]`. Straight
- *   single quotes are not quote marks, so "(reading 'hobbs')" stays.
+ * @param text - The message of a TypeError, a DOMException or the like.
+ * @returns The text with everything from the first opening quote mark to the
+ *   last closing one, or to the end if one is left open, as `[value]`; URLs
+ *   through {@link scrubPath}; emails as `[email]`; UUIDs and Convex ids as
+ *   `[id]`; 40 or more base64 characters as `[token]`; US registration marks
+ *   as `[tail]`. An apostrophe between letters (can't) is not a quote mark.
  */
 export function scrubText(text: string): string {
-  const shortened = text
-    .replace(REFUSAL, "$1: [refusal]")
-    .replace(everywhere(URL_IN_TEXT), (url) => scrubPath(url));
-  return withoutQuotedText(shortened)
-    .replace(everywhere(EMAIL), "[email]")
-    .replace(everywhere(UUID), "[id]")
-    .replace(everywhere(CONVEX_ID), "[id]")
-    .replace(everywhere(TOKEN), "[token]")
-    .replace(everywhere(US_REGISTRATION), "$1[tail]");
+  return withoutQuotedText(text)
+    .split(URL_IN_TEXT)
+    .map((part, index) =>
+      index % 2 === 1 ? scrubPath(part) : scrubWords(part),
+    )
+    .join("");
 }
 
 /**
  * Reduces a URL or a path to its route.
  *
  * @param url - An absolute URL or a path.
- * @returns The URL without its `user:password@`, query and fragment, each
- *   path segment that holds an email, or is a UUID, a Convex id, a US
- *   registration mark, a number or longer than 64 characters (a signed file
- *   link's token), replaced by `:id`.
+ * @returns A `data:` URL's media type only; otherwise the URL without its
+ *   `user:password@`, query and fragment, each path segment that holds an
+ *   email, or is a UUID, a Convex id, a US registration mark, a number or
+ *   longer than 64 characters (a signed file link's token), as `:id`.
  */
 export function scrubPath(url: string): string {
+  const dataUrl = DATA_URL.exec(url);
+  if (dataUrl) return dataUrl[0];
   const [path] = url.replace(USERINFO, "$1").split(/[?#]/, 1);
   return path
     .split("/")
@@ -150,65 +244,71 @@ export function scrubPath(url: string): string {
 }
 
 /**
- * Prepares an error event for the vendor's Sentry: what diagnosis needs
- * stays, personal data and record text go. Scrubbing twice changes nothing.
+ * Prepares an error event for the vendor's Sentry; scrubbing twice changes
+ * nothing.
  *
  * @param event - The event as the SDK hands it to `beforeSend`.
- * @returns A new event with only the fields the keep-lists above name, the
- *   request's URL and `User-Agent` and source-map `debug_meta`; any other
- *   field, or a value of the wrong type, is dropped. Free text passes through
- *   {@link scrubText}, URLs and file names through {@link scrubPath},
- *   breadcrumbs through {@link scrubBreadcrumb}. A Rejection's or
- *   ConvexError's value is `[refusal]`, after any `[CONVEX X(path)]
- *   [Request ID: …]` it starts with.
+ * @returns A new event of keep-listed fields with values of the expected
+ *   type. Message and logentry are `[text]`. An engine or DOM error's value
+ *   goes through {@link scrubText}; any other is a leading `[CONVEX X(path)]
+ *   [Request ID: …]` then `[refusal]`, or else `[refusal]` (Rejection,
+ *   ConvexError) or `[text]`. Breadcrumbs go through {@link scrubBreadcrumb}.
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const { message, logentry, transaction, request, contexts, tags } = event;
-  const errors = event.exception?.values;
-  const images = event.debug_meta?.images;
   const scrubbed: ErrorEvent = {
     type: undefined,
-    ...copyDefined(event, EVENT_KEYS),
+    ...copyFields(event, EVENT_FIELDS),
   };
-  if (typeof message === "string") scrubbed.message = scrubText(message);
-  if (typeof logentry?.message === "string")
-    scrubbed.logentry = { message: scrubText(logentry.message) };
+  if (typeof message === "string") scrubbed.message = TEXT;
+  if (isRecord(logentry)) scrubbed.logentry = scrubLogEntry(logentry);
   if (typeof transaction === "string")
     scrubbed.transaction = scrubPath(transaction);
-  if (request) scrubbed.request = scrubRequest(request);
-  if (Array.isArray(errors))
-    scrubbed.exception = { values: errors.map(scrubException) };
-  if (contexts) scrubbed.contexts = scrubContexts(contexts);
-  if (tags) scrubbed.tags = copyDefined(tags, TAG_KEYS);
-  if (Array.isArray(event.breadcrumbs))
-    scrubbed.breadcrumbs = event.breadcrumbs
+  if (isRecord(event.sdk)) scrubbed.sdk = copyFields(event.sdk, SDK_FIELDS);
+  if (isRecord(request)) scrubbed.request = scrubRequest(request);
+  if (isRecord(contexts)) scrubbed.contexts = scrubContexts(contexts);
+  if (isRecord(tags)) scrubbed.tags = copyFields(tags, TAG_FIELDS);
+  const errors = records(event.exception?.values);
+  if (errors) scrubbed.exception = { values: errors.map(scrubException) };
+  const breadcrumbs = records(event.breadcrumbs);
+  if (breadcrumbs)
+    scrubbed.breadcrumbs = breadcrumbs
       .map(scrubBreadcrumb)
       .filter((breadcrumb) => breadcrumb !== null);
-  if (Array.isArray(images))
-    scrubbed.debug_meta = { images: scrubImages(images) };
+  const images = records(event.debug_meta?.images);
+  if (images) scrubbed.debug_meta = { images: images.flatMap(scrubImage) };
   return scrubbed;
 }
 
 /**
  * Prepares a breadcrumb for an error report.
  *
- * @param breadcrumb - As the SDK hands it to `beforeBreadcrumb`, or as an
- *   event carries it.
- * @returns `null` for `ui.input`. Otherwise a new breadcrumb with only its
- *   timestamp, type, category, level and event id, its message through
- *   {@link scrubText} (each `[attr="…"]` first becomes `[attr]` for
- *   `ui.click` and `ui.keypress`), and the data keys `KEPT_DATA` names for
- *   its category, else `url`, `from` and `to`, each through {@link scrubPath}.
+ * @param breadcrumb - As `beforeBreadcrumb` gets it, or as an event holds it.
+ * @returns `null` for `ui.input`; otherwise a new breadcrumb of keep-listed,
+ *   typed fields, its category `custom` unless the SDK writes it. A click
+ *   keeps its target's tags, ids and classes, a console line no message, an
+ *   earlier event's description its scrubbed value; other messages are
+ *   `[text]`. Data keeps the keys `BREADCRUMB_DATA` names, or else `url`,
+ *   `from` and `to`; each address goes through {@link scrubPath}.
  */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
-  const { category, message, data } = breadcrumb;
+  const category = categoryOf(breadcrumb.category);
   // Sentry's typing breadcrumb names the field being filled in, never the
   // value; dropping it keeps form details out of the trail.
   if (category === "ui.input") return null;
-  const scrubbed: Breadcrumb = copyDefined(breadcrumb, BREADCRUMB_KEYS);
-  if (typeof message === "string")
-    scrubbed.message = scrubMessage(category, message);
-  if (isRecord(data)) scrubbed.data = keepData(category, data);
+  const scrubbed: Breadcrumb = {
+    ...copyFields(breadcrumb, BREADCRUMB_FIELDS),
+    category,
+  };
+  const message =
+    typeof breadcrumb.message === "string"
+      ? scrubMessage(category, breadcrumb.message)
+      : undefined;
+  if (message) scrubbed.message = message;
+  const data = isRecord(breadcrumb.data)
+    ? keepData(category, breadcrumb.data)
+    : {};
+  if (Object.keys(data).length > 0) scrubbed.data = data;
   return scrubbed;
 }
 
@@ -218,31 +318,89 @@ function everywhere(pattern: RegExp): RegExp {
   return new RegExp(pattern, `${pattern.flags}g`);
 }
 
-// One span from the first opening mark of any kind to the last closing mark,
-// or to the end when any mark is left open: a quote mark inside record text,
-// or quotes of one kind inside another, must not end the span early.
+// Separate quoted runs cannot be told apart once a value holds a quote mark
+// (an inch mark, an escaped JSON quote), so one span runs from the first
+// opening mark of any kind to the last closing mark, or to the end when any
+// kind is left open.
 function withoutQuotedText(text: string): string {
-  const present = QUOTE_MARKS.filter(({ open }) => text.includes(open));
+  const marks = quoteMarks(text);
+  const present = QUOTE_KINDS.filter(({ open }) => marks.has(open));
   if (present.length === 0) return text;
-  const first = present.reduce((earliest, marks) =>
-    text.indexOf(marks.open) < text.indexOf(earliest.open) ? marks : earliest,
+  const first = present.reduce((earliest, kind) =>
+    firstMark(marks, kind.open) < firstMark(marks, earliest.open)
+      ? kind
+      : earliest,
   );
-  const start = text.indexOf(first.open);
-  const opened = `${text.slice(0, start)}${first.open}[text]`;
-  if (!present.every((marks) => isClosed(text, marks))) return opened;
-  const end = Math.max(...present.map(({ close }) => text.lastIndexOf(close)));
+  const start = firstMark(marks, first.open);
+  const opened = `${text.slice(0, start)}${first.open}${VALUE}`;
+  if (!present.every((kind) => isClosed(marks, kind))) return opened;
+  const end = Math.max(...present.map(({ close }) => lastMark(marks, close)));
   return `${opened}${first.close}${text.slice(end + 1)}`;
 }
 
-function isClosed(text: string, { open, close }: QuoteMarks): boolean {
-  if (open === close) return text.split(open).length % 2 === 1;
-  return text.lastIndexOf(open) < text.lastIndexOf(close);
+function quoteMarks(text: string): Map<string, number[]> {
+  const marks = new Map<string, number[]>();
+  for (let at = 0; at < text.length; at++) {
+    if (!QUOTE_CHARS.has(text[at]) || isApostrophe(text, at)) continue;
+    const positions = marks.get(text[at]) ?? [];
+    positions.push(at);
+    marks.set(text[at], positions);
+  }
+  return marks;
+}
+
+// An apostrophe between two letters (can't, Dana’s) is not a quote mark.
+function isApostrophe(text: string, at: number): boolean {
+  return (
+    APOSTROPHES.has(text[at]) &&
+    WORD_CHAR.test(text[at - 1] ?? "") &&
+    WORD_CHAR.test(text[at + 1] ?? "")
+  );
+}
+
+function isClosed(marks: Map<string, number[]>, kind: QuoteKind): boolean {
+  if (kind.open === kind.close)
+    return (marks.get(kind.open)?.length ?? 0) % 2 === 0;
+  return lastMark(marks, kind.open) < lastMark(marks, kind.close);
+}
+
+function firstMark(marks: Map<string, number[]>, char: string): number {
+  return marks.get(char)?.[0] ?? -1;
+}
+
+function lastMark(marks: Map<string, number[]>, char: string): number {
+  return marks.get(char)?.at(-1) ?? -1;
+}
+
+function scrubWords(text: string): string {
+  return scrubIdentifiers(
+    text.replace(
+      everywhere(RELATIVE_URL),
+      (_match, before: string, path: string) => `${before}${scrubPath(path)}`,
+    ),
+  );
+}
+
+function scrubIdentifiers(text: string): string {
+  return text
+    .replace(everywhere(EMAIL), "[email]")
+    .replace(everywhere(UUID), "[id]")
+    .replace(everywhere(CONVEX_ID), "[id]")
+    .replace(everywhere(TOKEN), "[token]")
+    .replace(everywhere(US_REGISTRATION), "$1[tail]");
 }
 
 function isIdSegment(segment: string): boolean {
   if (segment.length > LONGEST_NAMED_SEGMENT || EMAIL.test(segment))
     return true;
   return ID_SHAPES.some((shape) => shape.exec(segment)?.[0] === segment);
+}
+
+function scrubLogEntry({ message, params }: LogEntry): LogEntry {
+  const scrubbed: LogEntry = {};
+  if (typeof message === "string") scrubbed.message = TEXT;
+  if (Array.isArray(params)) scrubbed.params = params.map(() => TEXT);
+  return scrubbed;
 }
 
 // Sentry fills the browser, os and device contexts from the User-Agent, which
@@ -258,31 +416,40 @@ function scrubRequest({ url, headers }: RequestEventData): RequestEventData {
   return scrubbed;
 }
 
+function scrubContexts(contexts: Contexts): Contexts {
+  const scrubbed: Contexts = {};
+  for (const [name, fields] of CONTEXT_FIELDS) {
+    const context = contexts[name];
+    if (isRecord(context)) scrubbed[name] = copyFields(context, fields);
+  }
+  return scrubbed;
+}
+
 function scrubException(exception: Exception): Exception {
   const { type, value, mechanism } = exception;
-  const frames = exception.stacktrace?.frames;
   const scrubbed: Exception = {};
   if (typeof type === "string") scrubbed.type = type;
-  if (typeof value === "string") scrubbed.value = scrubErrorValue(type, value);
-  if (mechanism)
+  if (typeof value === "string")
+    scrubbed.value = scrubErrorValue(scrubbed.type, value);
+  if (typeof mechanism?.type === "string")
     scrubbed.mechanism = {
       type: mechanism.type,
-      ...copyDefined(mechanism, MECHANISM_KEYS),
+      ...copyFields(mechanism, MECHANISM_FIELDS),
     };
-  if (Array.isArray(frames))
-    scrubbed.stacktrace = { frames: frames.map(scrubFrame) };
+  const frames = records(exception.stacktrace?.frames);
+  if (frames) scrubbed.stacktrace = { frames: frames.map(scrubFrame) };
   return scrubbed;
 }
 
 function scrubErrorValue(type: string | undefined, value: string): string {
-  if (type === undefined || !REFUSAL_TYPES.includes(type))
-    return scrubText(value);
+  if (type !== undefined && ENGINE_ERRORS.has(type)) return scrubText(value);
   const call = CONVEX_CALL.exec(value)?.[0];
-  return call === undefined ? "[refusal]" : `${call} [refusal]`;
+  if (call !== undefined) return `${call} ${REFUSAL}`;
+  return type !== undefined && REFUSAL_TYPES.has(type) ? REFUSAL : TEXT;
 }
 
 function scrubFrame(frame: StackFrame): StackFrame {
-  const scrubbed: StackFrame = copyDefined(frame, FRAME_KEYS);
+  const scrubbed: StackFrame = copyFields(frame, FRAME_FIELDS);
   if (typeof frame.filename === "string")
     scrubbed.filename = scrubPath(frame.filename);
   if (typeof frame.abs_path === "string")
@@ -293,63 +460,118 @@ function scrubFrame(frame: StackFrame): StackFrame {
 // Sentry finds a frame's source map by matching the image's code_file to the
 // frame's abs_path, so both go through scrubPath. Browser code has only
 // source-map images.
-function scrubImages(images: DebugImage[]): DebugImage[] {
-  return images.flatMap((image): DebugImage[] =>
-    image.type === "sourcemap"
-      ? [
-          {
-            type: "sourcemap",
-            code_file: scrubPath(image.code_file),
-            debug_id: image.debug_id,
-          },
-        ]
-      : [],
-  );
+function scrubImage(image: DebugImage): DebugImage[] {
+  const { type, code_file, debug_id } = image;
+  if (type !== "sourcemap" || typeof code_file !== "string") return [];
+  if (typeof debug_id !== "string") return [];
+  return [{ type, code_file: scrubPath(code_file), debug_id }];
 }
 
-function scrubContexts(contexts: Contexts): Contexts {
-  const scrubbed: Contexts = {};
-  for (const [name, keys] of CONTEXT_KEYS) {
-    const context = contexts[name];
-    if (isRecord(context)) scrubbed[name] = copyDefined(context, keys);
+function categoryOf(category: unknown): string {
+  return typeof category === "string" && SDK_CATEGORIES.has(category)
+    ? category
+    : CUSTOM_CATEGORY;
+}
+
+function scrubMessage(category: string, message: string): string | undefined {
+  if (category === "console") return undefined;
+  if (SELECTOR_CATEGORIES.has(category)) return reducedSelector(message);
+  if (category === "sentry.event") return scrubDescription(message);
+  return TEXT;
+}
+
+function scrubDescription(description: string): string {
+  const match = EVENT_DESCRIPTION.exec(description);
+  if (!match) return TEXT;
+  const [, type, value] = match;
+  return `${type}: ${scrubErrorValue(type, value)}`;
+}
+
+// A value can hold `"]` or " > ", so one left-to-right scan keeps each
+// element's tag, id and classes, skips its attributes, and stops at the first
+// place that is not certainly an element's end.
+function reducedSelector(selector: string): string {
+  const head = new RegExp(ELEMENT_HEAD, "y");
+  const name = new RegExp(ATTRIBUTE_NAME, "y");
+  const kept: string[] = [];
+  let at = 0;
+  while (at < selector.length && kept.length < MOST_ELEMENTS) {
+    const headEnd = matchEnd(head, selector, at);
+    const attributes = selector[headEnd] === "[";
+    if (!isElementHead(selector, at, headEnd, attributes)) break;
+    kept.push(selector.slice(at, headEnd));
+    const end = attributes ? attributesEnd(selector, headEnd, name) : headEnd;
+    if (end === -1 || !selector.startsWith(ELEMENT_SEPARATOR, end)) break;
+    at = end + ELEMENT_SEPARATOR.length;
   }
-  return scrubbed;
+  return scrubIdentifiers(kept.join(ELEMENT_SEPARATOR));
 }
 
-function scrubMessage(category: string | undefined, message: string): string {
-  const selector = category === "ui.click" || category === "ui.keypress";
-  return scrubText(
-    selector
-      ? message.replace(everywhere(SELECTOR_ATTRIBUTE), "[$1]")
-      : message,
+// A head is trusted only when attributes or the element's end follow it: a
+// value holding " > " leaves record text where the next head would start.
+function isElementHead(
+  text: string,
+  start: number,
+  end: number,
+  attributes: boolean,
+): boolean {
+  const length = end - start;
+  if (length === 0 || length > LONGEST_ELEMENT_HEAD) return false;
+  return (
+    attributes || end === text.length || text.startsWith(ELEMENT_SEPARATOR, end)
   );
+}
+
+// The index after the [name="value"] attributes that start at `from`, or -1
+// once a value holds a `"`: where such a value ends cannot be told.
+function attributesEnd(text: string, from: number, name: RegExp): number {
+  let at = from;
+  while (text[at] === "[") {
+    const nameEnd = matchEnd(name, text, at + 1);
+    if (nameEnd === at + 1 || !text.startsWith('="', nameEnd)) return -1;
+    const valueEnd = text.indexOf('"', nameEnd + 2);
+    if (valueEnd === -1 || text[valueEnd + 1] !== "]") return -1;
+    at = valueEnd + 2;
+  }
+  return at;
+}
+
+function matchEnd(sticky: RegExp, text: string, at: number): number {
+  sticky.lastIndex = at;
+  return sticky.test(text) ? sticky.lastIndex : at;
 }
 
 function keepData(
-  category: string | undefined,
+  category: string,
   data: Record<string, unknown>,
 ): Record<string, unknown> {
-  const kept: Record<string, unknown> = {};
-  for (const key of KEPT_DATA.get(category) ?? ADDRESS_KEYS) {
-    const value = ADDRESS_KEYS.includes(key) ? addressOf(data[key]) : data[key];
-    if (value !== undefined) kept[key] = value;
+  const fields = BREADCRUMB_DATA.get(category) ?? strings(...ADDRESS_KEYS);
+  const kept = copyFields(data, fields);
+  for (const key of ADDRESS_KEYS) {
+    const address = kept[key];
+    if (typeof address === "string") kept[key] = scrubPath(address);
   }
   return kept;
 }
 
-function addressOf(value: unknown): string | undefined {
-  return typeof value === "string" ? scrubPath(value) : undefined;
-}
-
-function copyDefined<T extends object, K extends keyof T>(
+function copyFields<T extends object>(
   source: T,
-  keys: readonly K[],
-): Partial<Pick<T, K>> {
-  const copy: Partial<Pick<T, K>> = {};
-  for (const key of keys) {
-    if (source[key] !== undefined) copy[key] = source[key];
+  fields: Fields<T>,
+): Partial<T> {
+  const copy: Partial<T> = {};
+  for (const [key, kind] of fields) {
+    if (typeof source[key] === kind) copy[key] = source[key];
   }
   return copy;
+}
+
+function strings(...keys: string[]): Fields<Record<string, unknown>> {
+  return keys.map((key) => [key, "string"] as const);
+}
+
+function records<T>(list: T[] | undefined): (T & object)[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  return list.filter((item): item is T & object => isRecord(item));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
