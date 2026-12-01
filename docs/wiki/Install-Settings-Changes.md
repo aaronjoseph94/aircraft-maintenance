@@ -41,7 +41,8 @@ flowchart TD
 2. Tap **Reload now** in the notice. It reads **Reloading…** while the app gets
    ready. This can take a few seconds.
 3. The app reloads. Your other open windows reload too, or show "Settings
-   changed in another window." Reload those windows.
+   changed in another window." Tap **Reload now** in those windows. Until you
+   do, they don't sync. Entries waiting on the device are kept.
 
 Afterwards the notice is gone.
 
@@ -100,3 +101,6 @@ now.
 - **Other people's entries hold the change.** They send when that person signs
   in on this device. If they can't, ask a system administrator.
 - **There is no Reload now button.** Connect to the internet first.
+- **A window says "Settings changed in another window."** Another window of
+  the app saved new settings, even just a new name. Tap **Reload now** in this
+  window.
