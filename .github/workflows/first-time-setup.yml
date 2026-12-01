@@ -1,21 +1,26 @@
-# Responsibility: Sets up a new, empty production Convex deployment: auth keys,
-#   site address, functions and schema, and the first system administrator.
-# Layer: Tooling (setup workflow). Manual, once, from main only; refuses a
-#   deployment that has users and never publishes the website (Deploy an
-#   install does).
-# Dependencies: the Convex CLI, scripts/configure-auth.mjs,
+# Responsibility: Sets up one install's new, empty Convex deployment: auth
+#   keys, site address, functions and schema, and the first administrator.
+# Layer: Tooling (setup workflow). Manual, once per install, from main only;
+#   never publishes the website (Deploy an install does).
+# Dependencies: the Convex CLI, scripts/install-overlay.mjs,
+#   scripts/assert-convex-url.mjs, scripts/configure-auth.mjs,
 #   scripts/bootstrap-admin.mjs.
 #
-# On the "production" environment; each secret goes only to steps that use it:
-#   CONVEX_DEPLOY_KEY     secret: Convex production deploy key (as for
-#                         Deploy an install)
+# Runs on the install's GitHub environment, with the settings Deploy an
+# install reads; each secret goes only to steps that use it:
+#   INSTALL_SETTINGS      variable: the install's settings (JSON)
+#   CONVEX_DEPLOY_KEY     secret: the install's Convex production deploy key
 #   FIRST_ADMIN_PASSWORD  secret: first administrator's password; delete after
-#   PRODUCTION_URL        variable: https://... website address, no trailing /
+# and the repository variable VENDOR_SECURITY_CONTACT.
 name: First-time setup
 
 on:
   workflow_dispatch:
     inputs:
+      environment:
+        description: "The install to set up"
+        type: environment
+        required: true
       admin_name:
         description: "First administrator's full name"
         type: string
@@ -33,10 +38,10 @@ on:
 permissions:
   contents: read
 
-# Deploy an install's group for production: both change the production
+# Deploy an install's group for the same install: both change its
 # deployment and must not overlap.
 concurrency:
-  group: deploy-production
+  group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
 defaults:
@@ -45,11 +50,11 @@ defaults:
 
 jobs:
   setup:
-    name: Set up production
+    name: Set up ${{ inputs.environment }}
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: production
+    environment: ${{ inputs.environment }}
     steps:
       - name: Require confirmation
         if: ${{ !inputs.empty_deployment }}
@@ -83,26 +88,34 @@ jobs:
               ;;
           esac
 
-      # Sign-in redirects and email links use this address exactly.
-      - name: Check the website address
+      # The settings Deploy an install reads, under the same rules; refused
+      # before anything changes, and no files written. The address lines
+      # become this step's outputs.
+      - name: Read the install settings
+        id: settings
         env:
-          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          INSTALL_SETTINGS: ${{ vars.INSTALL_SETTINGS }}
+          VENDOR_SECURITY_CONTACT: ${{ vars.VENDOR_SECURITY_CONTACT }}
+          # staging and demo are the vendor's own installs.
+          INSTALL_KIND: ${{ (inputs.environment == 'staging' || inputs.environment == 'demo') && 'vendor' || 'customer' }}
         run: |
-          case "$PRODUCTION_URL" in
-            "")
-              echo "::error::Set the production environment variable PRODUCTION_URL to the website's address, for example https://app.example.org."
-              exit 1
-              ;;
-            https://*/)
-              echo "::error::Remove the trailing slash from PRODUCTION_URL."
-              exit 1
-              ;;
-            https://?*) ;;
-            *)
-              echo "::error::PRODUCTION_URL must start with https://."
-              exit 1
-              ;;
-          esac
+          addresses=$(node scripts/install-overlay.mjs --check \
+            --kind "$INSTALL_KIND" --vendor-contact "$VENDOR_SECURITY_CONTACT")
+          if grep -qx 'convex-url=' <<<"$addresses"; then
+            echo "::error::INSTALL_SETTINGS names no convexUrl: a demo-only install has no Convex deployment to set up."
+            exit 1
+          fi
+          printf '%s\n' "$addresses" >> "$GITHUB_OUTPUT"
+
+      # Before any step reads or writes the deployment the key reaches. Only
+      # a *.convex.cloud address can be checked here. A custom domain is
+      # checked by the Convex deploy's --cmd hook, after the steps before it
+      # have already reached the key's deployment.
+      - name: Check the deploy key's deployment
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          EXPECTED_CONVEX_URL: ${{ steps.settings.outputs.convex-url }}
+        run: node scripts/assert-convex-url.mjs --from-deploy-key
 
       # Stops before the deployment changes if the password breaks the rule.
       - name: Check the administrator details
@@ -135,18 +148,24 @@ jobs:
           echo "The users table is empty: the deployment has no accounts yet."
 
       # Keeps signing and encryption keys that exist and never prints a key.
+      # Sign-in redirects and email links use the site address exactly.
       - name: Configure sign-in keys and the site address
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          SITE_URL: ${{ vars.PRODUCTION_URL }}
+          SITE_URL: ${{ steps.settings.outputs.site-url }}
         run: npm run setup:auth
 
-      # No --cmd: Deploy an install publishes the website, from CI's release
-      # build.
+      # The --cmd hook runs before anything is pushed, with the deployment's
+      # canonical URLs, and refuses one that INSTALL_SETTINGS does not name.
+      # Deploy an install publishes the website.
       - name: Deploy the Convex functions and schema
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npx convex deploy
+          EXPECTED_CONVEX_URL: ${{ steps.settings.outputs.convex-url }}
+          EXPECTED_CONVEX_SITE_URL: ${{ steps.settings.outputs.convex-site-url }}
+        run: |
+          npx --no-install convex deploy --cmd "node scripts/assert-convex-url.mjs" \
+            --cmd-url-env-var-name CONVEX_URL
 
       # The password reaches the deployment over stdin in the temporary
       # BOOTSTRAP_ADMIN_PASSWORD variable, which the script removes, also on
@@ -175,22 +194,23 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           ADMIN_OUTCOME: ${{ steps.admin.outcome }}
           CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
-          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+          SITE_URL: ${{ steps.settings.outputs.site-url }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           {
-            echo "### First-time setup: ${JOB_STATUS}"
+            echo "### First-time setup of ${DEPLOY_ENVIRONMENT}: ${JOB_STATUS}"
             echo ""
             if [ "$CLEANUP_OUTCOME" = failure ]; then
-              echo "**First remove the temporary password:** Convex dashboard > production deployment > Settings > Environment Variables > delete BOOTSTRAP_ADMIN_PASSWORD."
+              echo "**First remove the temporary password:** Convex dashboard > the install's production deployment > Settings > Environment Variables > delete BOOTSTRAP_ADMIN_PASSWORD."
               echo ""
             fi
             if [ "$ADMIN_OUTCOME" = success ]; then
               echo "The first system administrator exists. Next:"
               echo ""
-              echo "1. Delete the FIRST_ADMIN_PASSWORD secret now: [Settings > Environments > production](${REPOSITORY_URL}/settings/environments)."
-              echo "2. Run [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) from main for the production environment to publish the website. It asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
-              echo "3. Sign in at ${PRODUCTION_URL:-PRODUCTION_URL} with the administrator's email and that password."
+              echo "1. Delete the FIRST_ADMIN_PASSWORD secret now: [Settings > Environments > ${DEPLOY_ENVIRONMENT}](${REPOSITORY_URL}/settings/environments)."
+              echo "2. Run [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) for ${DEPLOY_ENVIRONMENT} from main to publish the website. For a customer install it asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
+              echo "3. Sign in at ${SITE_URL:-the install site} with the administrator's email and that password."
             else
               echo "The administrator was not created. Read the failed step, fix the cause, and run First-time setup again: every step is safe to repeat while the deployment has no users."
             fi

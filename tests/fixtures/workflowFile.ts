@@ -1,18 +1,44 @@
 /**
  * Responsibility: Reads the parts of a GitHub workflow file that the workflow
- *   tests pin, by its text.
+ *   tests pin, by its text, and runs a step's script as the runner would.
  * Layer: Test. Vitest support; reads .github/workflows, never contacts GitHub.
- * Dependencies: node:fs, node:url.
+ * Dependencies: node:child_process, node:fs, node:url, bash.
  *
  * Text, not a YAML parser: the repository has no YAML package, and every
- * workflow here keeps one layout (two-space indents, one key per line).
+ * workflow here keeps one layout (two-space indents, one key per line, a
+ * job's steps at six spaces).
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const WORKFLOWS = fileURLToPath(
   new URL("../../.github/workflows/", import.meta.url),
 );
+const STEP_START = "      - name: ";
+const STEP_KEY_INDENT = " ".repeat(8);
+const STEP_BLOCK_INDENT = " ".repeat(10);
+const RUN_KEY = `${STEP_KEY_INDENT}run:`;
+const ENV_ENTRY = /^ {10}([A-Z][A-Z0-9_]*): (.*)$/;
+
+/** One step of a workflow's job, read from its text. */
+export interface WorkflowStep {
+  readonly name: string;
+  /** Its `id:`, which other steps read its outputs by, or "" without one. */
+  readonly id: string;
+  /** Its `if:` expression as written, or "" when it always runs. */
+  readonly condition: string;
+  /** Its `env:` entries: each name and its value as written. */
+  readonly env: Readonly<Record<string, string>>;
+  /** Its `run:` script without the indentation, or "" for a `uses:` step. */
+  readonly script: string;
+}
+
+/** How a step's script ended: its exit status, and stdout then stderr. */
+export interface StepRun {
+  readonly status: number | null;
+  readonly output: string;
+}
 
 /**
  * One workflow file's lines, as written.
@@ -47,6 +73,84 @@ export function blockUnder(
   const block = body.slice(0, end < 0 ? body.length : end);
   while (block.length > 0 && block[block.length - 1].trim() === "") block.pop();
   return block;
+}
+
+/**
+ * The steps of a workflow's job, in file order.
+ *
+ * @param lines - The workflow's lines, from `readWorkflow`.
+ * @returns One entry per `- name:` line; a `run: >-` script is folded into
+ *   one line, as YAML folds it.
+ */
+export function workflowSteps(lines: readonly string[]): WorkflowStep[] {
+  const starts = lines.flatMap((line, at) =>
+    line.startsWith(STEP_START) ? [at] : [],
+  );
+  return starts.map((start, index) =>
+    readStep(lines.slice(start, starts[index + 1] ?? lines.length)),
+  );
+}
+
+/**
+ * Runs a step's script with the options GitHub's runner gives a step under
+ * `shell: bash` (`bash --noprofile --norc -eo pipefail`).
+ *
+ * @param script - A step's `script`.
+ * @param options - The working directory, and the whole environment the
+ *   script sees, PATH included.
+ */
+export function runStepScript(
+  script: string,
+  options: { cwd: string; env: NodeJS.ProcessEnv },
+): StepRun {
+  const result = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+    { cwd: options.cwd, env: options.env, encoding: "utf8" },
+  );
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+function readStep(lines: readonly string[]): WorkflowStep {
+  return {
+    name: lines[0].slice(STEP_START.length),
+    id: readKey(lines, "id"),
+    condition: readKey(lines, "if"),
+    env: readEnv(lines),
+    script: readScript(lines),
+  };
+}
+
+// A one-line key of the step, such as `if:`; "" when the step has none.
+function readKey(lines: readonly string[], key: string): string {
+  const prefix = `${STEP_KEY_INDENT}${key}: `;
+  return (
+    lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? ""
+  );
+}
+
+function readEnv(lines: readonly string[]): Record<string, string> {
+  const key = `${STEP_KEY_INDENT}env:`;
+  if (!lines.includes(key)) return {};
+  const entries = blockUnder(lines, key).map((line) => ENV_ENTRY.exec(line));
+  return Object.fromEntries(
+    entries.flatMap((entry) => (entry ? [[entry[1], entry[2]]] : [])),
+  );
+}
+
+function readScript(lines: readonly string[]): string {
+  const run = lines.find((line) => line.startsWith(RUN_KEY));
+  if (run === undefined) return "";
+  const value = run.slice(RUN_KEY.length).trim();
+  if (value === "|")
+    return blockUnder(lines, run)
+      .map((line) => line.slice(STEP_BLOCK_INDENT.length))
+      .join("\n");
+  if (value === ">-")
+    return blockUnder(lines, run)
+      .map((line) => line.trim())
+      .join(" ");
+  return value;
 }
 
 function indentOf(line: string): number {
