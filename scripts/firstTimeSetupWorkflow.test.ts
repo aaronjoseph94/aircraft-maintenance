@@ -28,9 +28,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  ALL_SECRETS,
+  BEFORE_STEPS,
   blockUnder,
   readWorkflow,
   runStepScript,
+  secretReach,
   type StepRun,
   type WorkflowStep,
   workflowSteps,
@@ -75,7 +78,6 @@ const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [CLEANUP_STEP]: "${{ always() && steps.admin.outcome != 'skipped' }}",
   [SUMMARY_STEP]: "${{ always() }}",
 };
-const BEFORE_STEPS = "(before the steps)";
 const DEPLOY_KEY = "${{ secrets.CONVEX_DEPLOY_KEY }}";
 const VENDOR_CONTACT = "mailto:security@vendor.example.test";
 const STAGING_CONVEX_URL = "https://calm-heron-456.eu-west-1.convex.cloud";
@@ -348,6 +350,57 @@ describe("First-time setup: where each secret goes", () => {
   });
 });
 
+// The reach maps of First-time setup and Deploy an install rest on this scan.
+describe("secretReach", () => {
+  // A reusable workflow declaring TOKEN, and one job whose first step reads
+  // nothing; `extra` lines follow it.
+  const workflow = (...extra: string[]) => [
+    "on:",
+    "  workflow_call:",
+    "    secrets:",
+    "      TOKEN:",
+    "        required: true",
+    "jobs:",
+    "  run:",
+    "    steps:",
+    "      - name: First",
+    "        run: echo",
+    ...extra,
+  ];
+
+  it.each([
+    ["dot form", "${{ secrets.TOKEN }}", "TOKEN"],
+    ["bracket form, single quotes", "${{ secrets['TOKEN'] }}", "TOKEN"],
+    ["bracket form, double quotes", '${{ secrets[ "TOKEN" ] }}', "TOKEN"],
+    ["toJSON(secrets)", "${{ toJSON(secrets) }}", ALL_SECRETS],
+    ["the whole context", "${{ secrets }}", ALL_SECRETS],
+  ])("finds a step reading a secret in %s", (_form, value, secret) => {
+    const lines = workflow(
+      "      - run: x",
+      "        env:",
+      `          A: ${value}`,
+    );
+
+    expect(secretReach(lines)).toEqual({ [secret]: ["(unnamed) run: x"] });
+  });
+
+  it("reads neither comments nor the secrets a reusable workflow declares", () => {
+    expect(secretReach(workflow("      # ${{ secrets.TOKEN }}"))).toEqual({});
+  });
+
+  it("finds a secret on the job, before its steps", () => {
+    const lines = workflow();
+    lines.splice(
+      lines.indexOf("    steps:"),
+      0,
+      "    env:",
+      "      A: ${{ secrets.TOKEN }}",
+    );
+
+    expect(secretReach(lines)).toEqual({ TOKEN: [BEFORE_STEPS] });
+  });
+});
+
 // The key check cannot see a custom domain's deployment (Task 40's accepted
 // gap), so this read-only check is what stops setup:auth from writing to a
 // deployment that already has accounts.
@@ -467,27 +520,6 @@ function step(name: string): WorkflowStep {
   if (found === undefined)
     throw new Error(`first-time-setup.yml has no step "${name}".`);
   return found;
-}
-
-// Each secret the workflow reads, with the parts that read it in file order:
-// the lines before the steps, then every step, named or not, through env:,
-// with: or run:. Any other use of the secrets context counts as "(all)".
-function secretReach(lines: readonly string[]): Record<string, string[]> {
-  const parts = [
-    { name: BEFORE_STEPS, lines: lines.slice(0, lines.indexOf("    steps:")) },
-    ...workflowSteps(lines),
-  ];
-  const reach: Record<string, string[]> = {};
-  for (const part of parts)
-    for (const secret of new Set(secretsIn(part.lines)))
-      (reach[secret] ??= []).push(part.name);
-  return reach;
-}
-
-function secretsIn(lines: readonly string[]): string[] {
-  const code = lines.filter((line) => !line.trim().startsWith("#")).join("\n");
-  const uses = code.matchAll(/\bsecrets\b(?:\.([A-Za-z_]\w*))?/g);
-  return [...uses].map((use) => use[1] ?? "(all)");
 }
 
 // The ids of the steps whose outputs these lines read, comments aside.

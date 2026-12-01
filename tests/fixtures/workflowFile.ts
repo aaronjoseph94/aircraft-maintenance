@@ -21,6 +21,13 @@ const STEP_KEY_INDENT = " ".repeat(8);
 const STEP_BLOCK_INDENT = " ".repeat(10);
 const RUN_KEY = `${STEP_KEY_INDENT}run:`;
 const ENV_ENTRY = /^ {10}([A-Z][A-Z0-9_]*): (.*)$/;
+const STEPS_KEY = "    steps:";
+const TRIGGERS_KEY = "on:";
+
+/** The part of a workflow before its job's steps, in a `secretReach` map. */
+export const BEFORE_STEPS = "(before the steps)";
+/** A read of the whole secrets context, such as `toJSON(secrets)`. */
+export const ALL_SECRETS = "(all)";
 
 /** One step of a workflow's job, read from its text. */
 export interface WorkflowStep {
@@ -97,6 +104,34 @@ export function workflowSteps(lines: readonly string[]): WorkflowStep[] {
 }
 
 /**
+ * Each secret a one-job workflow reads, and the parts that read it: the lines
+ * before the steps, then every step, named or not, through `env:`, `with:`,
+ * `run:` or any other key. Comments and the triggers, where a reusable
+ * workflow declares the secrets a caller may pass, are not reads.
+ *
+ * @param lines - The workflow's lines, from `readWorkflow`.
+ * @returns Each secret's name, in the order first read, with its parts in
+ *   file order; `secrets.NAME`, `secrets['NAME']` and `secrets["NAME"]` read
+ *   NAME, and any other use of the context reads ALL_SECRETS.
+ * @throws Error when the workflow has no `    steps:` line.
+ */
+export function secretReach(
+  lines: readonly string[],
+): Record<string, string[]> {
+  const steps = lines.indexOf(STEPS_KEY);
+  if (steps < 0) throw new Error(`The workflow has no line "${STEPS_KEY}".`);
+  const parts = [
+    { name: BEFORE_STEPS, lines: withoutTriggers(lines.slice(0, steps)) },
+    ...workflowSteps(lines),
+  ];
+  const reach: Record<string, string[]> = {};
+  for (const part of parts)
+    for (const secret of new Set(secretsRead(part.lines)))
+      (reach[secret] ??= []).push(part.name);
+  return reach;
+}
+
+/**
  * Runs a step's script with the options GitHub's runner gives a step under
  * `shell: bash` (`bash --noprofile --norc -eo pipefail`).
  *
@@ -161,6 +196,21 @@ function readScript(lines: readonly string[]): string {
       .map((line) => line.trim())
       .join(" ");
   return value;
+}
+
+function withoutTriggers(lines: readonly string[]): string[] {
+  const start = lines.indexOf(TRIGGERS_KEY);
+  if (start < 0) return [...lines];
+  const end = start + 1 + blockUnder(lines, TRIGGERS_KEY).length;
+  return [...lines.slice(0, start), ...lines.slice(end)];
+}
+
+function secretsRead(lines: readonly string[]): string[] {
+  const code = lines.filter((line) => !line.trim().startsWith("#")).join("\n");
+  const uses = code.matchAll(
+    /\bsecrets\b(?:\.(\w+)|\[\s*(["'])(\w+)\2\s*\])?/g,
+  );
+  return [...uses].map((use) => use[1] ?? use[3] ?? ALL_SECRETS);
 }
 
 function indentOf(line: string): number {

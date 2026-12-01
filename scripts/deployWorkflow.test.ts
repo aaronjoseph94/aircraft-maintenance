@@ -6,7 +6,7 @@
  *   `gh`, and reads the job's settings and the steps' conditions; never
  *   contacts GitHub.
  * Dependencies: vitest, scripts/deployWorkflowHarness.ts,
- *   scripts/check-release-build.mjs.
+ *   tests/fixtures/workflowFile.ts, scripts/check-release-build.mjs.
  *
  * The suites that read CI runs are skipped where jq is missing; CI's runner
  * has it. The deploy steps themselves: deployInstallSteps.test.ts.
@@ -40,6 +40,7 @@ import {
   setUpDeployRepository,
   writeBuild,
 } from "./deployWorkflowHarness";
+import { readWorkflow, secretReach } from "../tests/fixtures/workflowFile";
 
 const {
   BACKUP_STEP,
@@ -71,6 +72,7 @@ const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [SUMMARY_STEP]: `\${{ always() && ${SUPERSEDED_SKIPS} }}`,
 };
 const REPOSITORY = "example-org/example-repo";
+const WORKFLOW_FILE = path.basename(WORKFLOW);
 
 /** What GitHub answers for one workflow run, reduced to what the step reads. */
 interface GivenRun {
@@ -489,35 +491,28 @@ describe("Deploy an install: a commit on main", () => {
 
 describe("Deploy an install: secrets", () => {
   // npm ci runs dependencies' install scripts, so no secret sits on the job.
-  it("hands secrets only to the steps that deploy, upload or smoke-check", () => {
-    expect(partsReading("secrets.")).toEqual([
-      CONVEX_STEP,
-      UPLOAD_STEP,
-      PUBLISH_STEP,
-      SMOKE_STEP,
-    ]);
+  // Any form counts: secrets.NAME, secrets['NAME'], or toJSON(secrets).
+  it("hands each secret only to the steps that deploy, upload or smoke-check", () => {
+    expect(secretReach(readWorkflow(WORKFLOW_FILE))).toEqual({
+      CONVEX_DEPLOY_KEY: [CONVEX_STEP],
+      VENDOR_SENTRY_AUTH_TOKEN: [UPLOAD_STEP],
+      CLOUDFLARE_API_TOKEN: [PUBLISH_STEP, SMOKE_STEP],
+      CLOUDFLARE_ACCOUNT_ID: [PUBLISH_STEP, SMOKE_STEP],
+    });
   });
 
-  // The name itself also sits in the triggers, where a caller may pass it.
-  it.each([
-    "secrets.VENDOR_SENTRY_AUTH_TOKEN",
-    "vars.VENDOR_SENTRY_ORG",
-    "vars.VENDOR_SENTRY_PROJECT",
-  ])("gives %s to the source-map upload alone", (name) => {
-    expect(partsReading(name)).toEqual([UPLOAD_STEP]);
-  });
+  it.each(["vars.VENDOR_SENTRY_ORG", "vars.VENDOR_SENTRY_PROJECT"])(
+    "gives %s to the source-map upload alone",
+    (name) => {
+      expect(partsReading(name)).toEqual([UPLOAD_STEP]);
+    },
+  );
 
   // A called run sees only the secrets its caller passes by name, an
   // environment-only one included, and GitHub refuses a passed one that is
   // not declared here. Every install publishes; a demo-only one has no Convex.
   it("declares every secret it reads, so a caller can pass each by name", () => {
-    const code = readFileSync(WORKFLOW, "utf8")
-      .split("\n")
-      .filter((line) => !line.trim().startsWith("#"))
-      .join("\n");
-    const read = new Set(
-      [...code.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]),
-    );
+    const read = Object.keys(secretReach(readWorkflow(WORKFLOW_FILE)));
 
     expect(settingsUnder(jobLines(), "    secrets:")).toEqual([
       "CONVEX_DEPLOY_KEY:",
@@ -529,7 +524,7 @@ describe("Deploy an install: secrets", () => {
       "CLOUDFLARE_ACCOUNT_ID:",
       "required: true",
     ]);
-    expect([...read]).toEqual([
+    expect(read).toEqual([
       "CONVEX_DEPLOY_KEY",
       "VENDOR_SENTRY_AUTH_TOKEN",
       "CLOUDFLARE_API_TOKEN",
