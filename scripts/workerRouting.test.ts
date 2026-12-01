@@ -157,7 +157,13 @@ describe("routing to the Worker", () => {
       encoding: "utf8",
     }).map((entry) => `/${entry.split(path.sep).join("/")}`);
 
-    expect(isWorkerPath(CONFIG_PATH)).toBe(true);
+    for (const pathname of [
+      CONFIG_PATH,
+      "/manifest.webmanifest",
+      "/icons/192.png",
+      "/icons/unknown.png",
+    ])
+      expect(isWorkerPath(pathname), pathname).toBe(true);
     expect(files.filter(isWorkerPath)).toEqual([]);
   });
 });

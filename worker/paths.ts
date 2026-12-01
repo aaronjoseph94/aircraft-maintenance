@@ -1,5 +1,6 @@
 /**
- * Responsibility: Names the paths the Worker answers itself.
+ * Responsibility: Names the paths the Worker answers itself, and where the
+ *   bundled default icons sit among the static assets.
  * Layer: Config. Worker code, never wrangler's main module.
  * Dependencies: none.
  *
@@ -9,15 +10,32 @@
 
 /** Where browsers read the install's config (src/domain/installConfig.ts). */
 export const CONFIG_PATH = "/config.json";
+/** Where browsers read the install's web app manifest. */
+export const MANIFEST_PATH = "/manifest.webmanifest";
+/** Where the static assets keep the bundled default icons. */
+export const DEFAULT_ICONS_DIR = "/default-icons/";
+/**
+ * Each icon path the Worker answers, with the file name of its bundled
+ * default in {@link DEFAULT_ICONS_DIR}.
+ */
+export const ICON_FILES: ReadonlyMap<string, string> = new Map([
+  ["/icons/192.png", "icon-192.png"],
+  ["/icons/512.png", "icon-512.png"],
+  ["/icons/maskable-512.png", "icon-maskable.png"],
+  ["/icons/apple-touch.png", "apple-touch-icon.png"],
+]);
 
-const WORKER_PATHS: readonly string[] = [CONFIG_PATH];
+const ICONS_DIR = "/icons/";
+const WORKER_PATHS: readonly string[] = [CONFIG_PATH, MANIFEST_PATH];
 
 /**
  * Whether the Worker answers this path itself.
  *
  * @param pathname - A URL's pathname, such as `/work-orders/12`.
- * @returns True only for an exact match of a Worker path.
+ * @returns True for an exact match of a Worker path, and for any path under
+ *   `/icons/`, so an icon the Worker does not know gets its 404, never the
+ *   app shell.
  */
 export function isWorkerPath(pathname: string): boolean {
-  return WORKER_PATHS.includes(pathname);
+  return WORKER_PATHS.includes(pathname) || pathname.startsWith(ICONS_DIR);
 }

@@ -1,11 +1,11 @@
 /**
- * Responsibility: The install's Worker: answers /config.json from its
- *   variables, and each other request no static asset matched.
+ * Responsibility: The install's Worker: answers /config.json, the manifest
+ *   and the icons, and each other request no static asset matched.
  * Layer: Config. wrangler's main module; Cloudflare runs it only for a
  *   request no file in dist/ matches that is not a page navigation.
  * Dependencies: src/cspSafeZod.ts, src/domain/installConfig.ts,
- *   worker/assets.ts, worker/installConfig.ts, worker/paths.ts,
- *   worker/responses.ts.
+ *   worker/assets.ts, worker/installConfig.ts, worker/manifest.ts,
+ *   worker/paths.ts, worker/responses.ts.
  *
  * Its only export is the default handler: Cloudflare reads the main module's
  * named exports as entrypoints.
@@ -25,25 +25,45 @@ import {
   configFromVars,
   type WorkerVars,
 } from "./installConfig";
-import { CONFIG_PATH } from "./paths";
-import { isReadMethod, methodNotAllowed, uncachedAnswer } from "./responses";
+import { manifestFor } from "./manifest";
+import {
+  CONFIG_PATH,
+  DEFAULT_ICONS_DIR,
+  ICON_FILES,
+  MANIFEST_PATH,
+  isWorkerPath,
+} from "./paths";
+import {
+  isReadMethod,
+  methodNotAllowed,
+  revalidatedAnswer,
+  uncachedAnswer,
+} from "./responses";
 
 type WorkerEnv = AssetsEnv & WorkerVars;
 
+// What an icon keeps from the static assets' answer; its caching and
+// security headers are the Worker's own.
+const ICON_HEADERS_KEPT = ["Content-Type", "ETag"];
+
 /**
- * The Worker module Cloudflare loads. `/config.json` answers GET and HEAD
- * with the Worker's security headers, and other methods there with a 405;
- * every other request goes to worker/assets.ts.
+ * The Worker module Cloudflare loads. Its own paths (worker/paths.ts), the
+ * config, the manifest and the icons, answer GET and HEAD, and other methods
+ * with a 405, all with the Worker's security headers; every other request
+ * goes to worker/assets.ts.
  */
 export default { fetch: answer };
 
-// Each Worker path is matched by name, so a path added to worker/paths.ts
-// without its own answer falls through to the shell, never the config.
+// The config and the manifest are matched by name, so a path added to
+// worker/paths.ts without its own answer gets the unknown icon's 404, never
+// the config.
 async function answer(request: Request, env: WorkerEnv): Promise<Response> {
-  if (new URL(request.url).pathname !== CONFIG_PATH)
-    return answerUnmatched(request, env);
+  const { pathname } = new URL(request.url);
+  if (!isWorkerPath(pathname)) return answerUnmatched(request, env);
   if (!isReadMethod(request.method)) return methodNotAllowed(env);
-  return answerConfig(env);
+  if (pathname === CONFIG_PATH) return answerConfig(env);
+  if (pathname === MANIFEST_PATH) return answerManifest(env);
+  return answerIcon(request, pathname, env);
 }
 
 // Never a partial config: variables that do not validate get the one answer
@@ -66,4 +86,37 @@ async function answerConfig(env: WorkerEnv): Promise<Response> {
     );
   }
   return uncachedAnswer(JSON.stringify(config), 200, "application/json", env);
+}
+
+// From the branding alone, so an install whose variables do not validate
+// still installs, under the product's name.
+async function answerManifest(env: WorkerEnv): Promise<Response> {
+  const manifest = manifestFor(await brandingFor(env));
+  const type = { "Content-Type": "application/manifest+json" };
+  return revalidatedAnswer(JSON.stringify(manifest), 200, type, env);
+}
+
+// Piece 2 serves the bundled default; piece 3 serves the install's own icon
+// here, falling back to it. The request goes on as it came (method,
+// If-None-Match), minus its ?v=, which only tells caches the icon set changed.
+async function answerIcon(
+  request: Request,
+  pathname: string,
+  env: WorkerEnv,
+): Promise<Response> {
+  const file = ICON_FILES.get(pathname);
+  if (file === undefined)
+    return uncachedAnswer("Not found", 404, "text/plain", env);
+  const asset = new URL(DEFAULT_ICONS_DIR + file, request.url);
+  const icon = await env.ASSETS.fetch(new Request(asset, request));
+  return revalidatedAnswer(icon.body, icon.status, keptHeadersOf(icon), env);
+}
+
+function keptHeadersOf(icon: Response): Headers {
+  const kept = new Headers();
+  for (const name of ICON_HEADERS_KEPT) {
+    const value = icon.headers.get(name);
+    if (value !== null) kept.set(name, value);
+  }
+  return kept;
 }

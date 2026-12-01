@@ -1,7 +1,7 @@
 /**
  * Responsibility: What the answers the Worker builds share: its security
- *   headers, uncached answers, and its refusal of methods other than GET and
- *   HEAD.
+ *   headers, uncached and revalidated answers, and its refusal of methods
+ *   other than GET and HEAD.
  * Layer: Config. Worker code, never wrangler's main module.
  * Dependencies: src/domain/installConfig.ts and worker/installConfig.ts
  *   (types only).
@@ -69,6 +69,28 @@ export function uncachedAnswer(
     status,
     headers: withWorkerHeaders(headers, env),
   });
+}
+
+/**
+ * An answer the Worker builds that caches may keep but must revalidate
+ * before each use.
+ *
+ * @param body - The answer's body, or null for none.
+ * @param status - Its HTTP status.
+ * @param headers - Its own headers, such as its type and ETag.
+ * @param env - The Worker's variables, for {@link withWorkerHeaders}.
+ * @returns The answer with `Cache-Control: no-cache`, in place of any in
+ *   `headers`, and the Worker's headers.
+ */
+export function revalidatedAnswer(
+  body: BodyInit | null,
+  status: number,
+  headers: HeadersInit,
+  env: Pick<WorkerVars, "INSTALL_ENVIRONMENT">,
+): Response {
+  const own = new Headers(headers);
+  own.set("Cache-Control", "no-cache");
+  return new Response(body, { status, headers: withWorkerHeaders(own, env) });
 }
 
 /**
