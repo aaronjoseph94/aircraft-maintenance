@@ -465,7 +465,7 @@ it("persists programs and aircraft edits with permissions, references, and idemp
   const program = {
     uuid: "demo-program",
     version: 1,
-    name: "Mission base",
+    name: "Demo base",
     address: "Main hangar",
     email: "ops@example.test",
     contactName: "Casey",
@@ -499,7 +499,7 @@ it("persists programs and aircraft edits with permissions, references, and idemp
   expect(state?.aircraft[0]).toMatchObject({
     version: 1,
     meter: "tach",
-    program: "Mission base",
+    program: "Demo base",
     operationalStatus: "maintenance",
   });
   expect(state?.aircraft[0].counterEvents).toHaveLength(1);
@@ -518,11 +518,11 @@ it("persists programs and aircraft edits with permissions, references, and idemp
     payload: JSON.stringify({
       ...common(),
       action: "program.save",
-      program: { ...program, version: 2, name: "Renamed mission base" },
+      program: { ...program, version: 2, name: "Renamed demo base" },
     }),
   });
   expect((await tech.query(api.operations.snapshot))?.aircraft[0].program).toBe(
-    "Renamed mission base",
+    "Renamed demo base",
   );
   await expect(
     admin.mutation(api.fleet.save, {

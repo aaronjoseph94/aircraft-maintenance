@@ -22,7 +22,7 @@ test("program directory and aircraft total-time setup persist through editing an
     .click();
   await page
     .getByLabel("Flight Program name", { exact: true })
-    .fill("Medical flight program");
+    .fill("Flight training program");
   await page
     .getByLabel("Program address — Street address", { exact: true })
     .fill("Hangar 4, Regional Airport");
@@ -45,7 +45,7 @@ test("program directory and aircraft total-time setup persist through editing an
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page
     .getByLabel("Active Flight Program", { exact: true })
-    .selectOption({ label: "Medical flight program" });
+    .selectOption({ label: "Flight training program" });
   await page.getByRole("link", { name: "Administration", exact: true }).click();
   await page
     .getByRole("button", { name: "Permission groups", exact: true })
@@ -102,7 +102,7 @@ test("program directory and aircraft total-time setup persist through editing an
     .getByRole("listitem")
     .filter({ hasText: "N500TEST" });
   await expect(row).toContainText("1,050.0 h");
-  await expect(row).toContainText("Medical flight program");
+  await expect(row).toContainText("Flight training program");
   await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
   await page
     .getByLabel("Default maintenance time source", { exact: true })
@@ -129,24 +129,24 @@ test("program directory and aircraft total-time setup persist through editing an
   await page
     .getByRole("list", { name: "Flight Programs", exact: true })
     .getByRole("listitem")
-    .filter({ hasText: "Medical flight program" })
+    .filter({ hasText: "Flight training program" })
     .getByRole("button", { name: "Edit Flight Program details" })
     .click();
   await page
     .getByLabel("Flight Program name", { exact: true })
-    .fill("Regional medical program");
+    .fill("Regional training program");
   await page
     .getByRole("button", { name: "Save Flight Program", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.getByRole("link", { name: "Aircraft", exact: true }).click();
   await page.reload();
-  await expect(row).toContainText("Regional medical program");
+  await expect(row).toContainText("Regional training program");
   await expect(row).toContainText("1,050.0 h");
   await expect(row).toContainText("Adjustment -150.0 h");
   await page
     .getByLabel("Active Flight Program", { exact: true })
-    .selectOption({ label: "Mission operations" });
+    .selectOption({ label: "Demo Flight Operations" });
   await expect(row).not.toBeVisible();
   await expect(
     page
@@ -156,7 +156,7 @@ test("program directory and aircraft total-time setup persist through editing an
   ).toBeVisible();
   await page
     .getByLabel("Active Flight Program", { exact: true })
-    .selectOption({ label: "Regional medical program" });
+    .selectOption({ label: "Regional training program" });
   await expect(row).toBeVisible();
   // Switching programs and editing aircraft need a connection.
   await context.setOffline(true);

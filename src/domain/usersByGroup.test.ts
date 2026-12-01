@@ -55,12 +55,12 @@ describe("usersByGroup", () => {
         group("c", "Board"),
       ],
       [
-        { uuid: "p1", name: "Mission operations" },
+        { uuid: "p1", name: "Demo Flight Operations" },
         { uuid: "p2", name: "Training" },
       ],
     );
     expect(counts.map((c) => c.label)).toEqual([
-      "Pilots (Mission operations)",
+      "Pilots (Demo Flight Operations)",
       "Board",
       "Pilots (Training)",
     ]);

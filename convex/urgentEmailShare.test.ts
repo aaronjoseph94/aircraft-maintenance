@@ -27,7 +27,7 @@ import {
 } from "../tests/fixtures/alertProgram";
 
 const WARNING =
-  "System: Mission operations reached its share of urgent alert emails";
+  "System: Demo Flight Operations reached its share of urgent alert emails";
 // Both seeded programs have active members.
 const SHARE = immediateEmailShare(2);
 

@@ -32,7 +32,7 @@ import {
 } from "../tests/fixtures/alertProgram";
 
 const inProgram = { programUuid: DEMO_PROGRAM };
-const SUBJECT = "Mission operations: 2 urgent alerts";
+const SUBJECT = "Demo Flight Operations: 2 urgent alerts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -88,7 +88,7 @@ it("skips alerts the digest already emailed, while the digest still lists what w
   const subjects = sentEmails(again).map((e) => e.subject);
   expect(subjects).toEqual([
     SUBJECT,
-    "Mission operations: 2 maintenance alerts",
+    "Demo Flight Operations: 2 maintenance alerts",
     "Other: 2 maintenance alerts",
   ]);
   const channels = (await deliveries(fresh.t)).map((r) => r.channel).sort();
@@ -270,7 +270,7 @@ it("runs after a mutation that can create an urgent state", async () => {
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(request).toHaveBeenCalledTimes(1);
   const [email] = sentEmails(request);
-  expect(email.subject).toBe("Mission operations: 3 urgent alerts");
+  expect(email.subject).toBe("Demo Flight Operations: 3 urgent alerts");
   expect(email.text).toContain("Hull policy expired on 2020-01-01");
 });
 
@@ -322,12 +322,12 @@ it("emails an aircraft grounded by a synced problem report at once, and lists it
   });
   await world.t.finishAllScheduledFunctions(vi.runAllTimers);
   const [urgent] = sentEmails(request);
-  expect(urgent.subject).toBe("Mission operations: 1 urgent alert");
+  expect(urgent.subject).toBe("Demo Flight Operations: 1 urgent alert");
   expect(urgent.text).toContain("N206MA is grounded");
   expect(urgent.text).toContain("Open discrepancy: " + REPORT);
   await world.t.action(internal.alerts.sendDigests, {});
   const [, digest] = sentEmails(request);
-  expect(digest.subject).toBe("Mission operations: 1 maintenance alert");
+  expect(digest.subject).toBe("Demo Flight Operations: 1 maintenance alert");
   expect(digest.text).toContain("N206MA is grounded");
 });
 
@@ -365,7 +365,7 @@ it("emails the administrators at once when a member's open problem reports pile 
   await world.t.finishAllScheduledFunctions(vi.runAllTimers);
   const [urgent] = sentEmails(request);
   expect(urgent.to).toEqual(["admin@example.test"]);
-  expect(urgent.subject).toBe("Mission operations: 1 urgent alert");
+  expect(urgent.subject).toBe("Demo Flight Operations: 1 urgent alert");
   expect(urgent.text).toContain(
     `reader has ${MAX_OPEN_REPORTS_PER_MEMBER / 2} open problem reports`,
   );
@@ -474,8 +474,8 @@ it("emails an urgent alert again when it cleared and came back, and once per occ
   expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
   expect(await sendImmediate(t)).toMatchObject({ sent: 0 });
   expect(sentEmails(request).map((e) => e.subject)).toEqual([
-    "Mission operations: 1 urgent alert",
-    "Mission operations: 1 urgent alert",
+    "Demo Flight Operations: 1 urgent alert",
+    "Demo Flight Operations: 1 urgent alert",
   ]);
 });
 

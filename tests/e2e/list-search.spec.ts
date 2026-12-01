@@ -38,7 +38,7 @@ test("flight log searches, filters by aircraft and shows 50 flights at a time", 
   await expect(rows).toHaveCount(12);
   await expect(pager).toHaveCount(0);
   await expect(statusChoice(page, "All flights")).toContainText("12");
-  await search.fill("Medevac");
+  await search.fill("Ferry");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("KF007");
   await search.fill("Jordan");
@@ -127,7 +127,7 @@ async function demo(page: Page) {
  * Stores `count` flights, one a day from 1 Jan 2026, in every snapshot on
  * the device: odd ones on N206MA by the administrator, even ones on N208MA
  * by Jordan Lee, origin KF001 onwards, every tenth to KPAE and held for
- * review, and flight 7 remarked "Medevac".
+ * review, and flight 7 remarked "Ferry".
  */
 async function storeFlights(page: Page, count: number) {
   await page.evaluate(async (total) => {
@@ -152,7 +152,7 @@ async function storeFlights(page: Page, count: number) {
         destination: tenth ? "KPAE" : "KBFI",
         operation: "Private (Part 91)",
         flightRules: "VFR",
-        remarks: n === 7 ? "Medevac to Spokane" : "",
+        remarks: n === 7 ? "Ferry to Spokane" : "",
         discrepancy: "",
       };
     });

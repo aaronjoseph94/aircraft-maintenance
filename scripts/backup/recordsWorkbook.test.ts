@@ -345,7 +345,7 @@ describe("records workbook", () => {
       "N208MA",
     ]);
     expect(text(aircraft[0].cells["Flight Program"].value)).toBe(
-      "Coastal outreach",
+      "Charter division",
     );
     const flights = rows("Flight log");
     expect(flights.map((r) => text(r.cells.Pilot.value))).toContain(
@@ -354,7 +354,7 @@ describe("records workbook", () => {
     const people = rows("People and access");
     const sam = people.find((p) => text(p.cells.Name.value) === "Sam Rivera")!;
     expect(text(sam.cells["Groups, permissions and aircraft"].value)).toBe(
-      "Mission operations: Aircraft owners (aircraft owner) · read · N206MA",
+      "Demo Flight Operations: Aircraft owners (aircraft owner) · read · N206MA",
     );
     const morgan = people.find(
       (p) => text(p.cells.Name.value) === "Morgan Patel",
@@ -487,7 +487,7 @@ describe("records workbook", () => {
         text(r.cells.Reason.value) === "Annual completed; next due recorded.",
     )!;
     expect(text(transferred.cells["Flight Program"].value)).toBe(
-      "Mission operations\nAlso listed in Coastal outreach after a transfer",
+      "Demo Flight Operations\nAlso listed in Charter division after a transfer",
     );
     expect(text(transferred.cells["What changed"].value)).toMatch(
       /^Due date: [A-Z][a-z]{2} \d{1,2}, \d{4} → [A-Z][a-z]{2} \d{1,2}, \d{4}$/,

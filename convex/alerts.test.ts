@@ -202,7 +202,7 @@ it("emails one digest per opted-in member, scoped to their program, without rese
   const ours = bodies.find((b) => b.to[0] === "admin@example.test")!;
   expect(ours.from).toBe("Angel One <alerts@example.test>");
   // The overdue item also grounds the aircraft, adding its summary alert.
-  expect(ours.subject).toBe("Mission operations: 2 maintenance alerts");
+  expect(ours.subject).toBe("Demo Flight Operations: 2 maintenance alerts");
   expect(ours.html).toContain("Annual N206MA");
   expect(ours.html).toContain('href="https://app.example.test/inspections"');
   expect(ours.html).not.toContain("N208MA");
@@ -350,7 +350,7 @@ it("warns system administrators when no off-site backup is recorded, and nobody 
   const warning = "No off-site backup has been recorded yet.";
   // At the top of the digest a system administrator gets anyway...
   const member = sent.get("sys-member@example.test");
-  expect(member.subject).toBe("Mission operations: 2 maintenance alerts");
+  expect(member.subject).toBe("Demo Flight Operations: 2 maintenance alerts");
   expect(member.text.startsWith(`Off-site backups: ${warning}\n`)).toBe(true);
   expect(member.html).toMatch(/^<p><strong>Off-site backups:<\/strong> No /);
   expect(member.html).toContain("Annual N206MA");

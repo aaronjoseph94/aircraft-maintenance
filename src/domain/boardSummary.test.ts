@@ -29,7 +29,7 @@ describe("the fleet lines", () => {
     ];
     const summary = boardSummary(s, NOW);
     expect(summary.today).toBe("2026-10-30");
-    expect(summary.programName).toBe("Mission operations");
+    expect(summary.programName).toBe("Demo Flight Operations");
     expect(summary.fleet).toEqual({
       airworthy: 0,
       "due-soon": 0,

@@ -52,7 +52,7 @@ describe("flightLogRows", () => {
       flight("copilot", { copilotId: "demo-pilot", pilotId: "nobody" }),
       flight("origin", { origin: "KPAE" }),
       flight("destination", { destination: "KPAE" }),
-      flight("remarks", { remarks: "Medevac to Spokane" }),
+      flight("remarks", { remarks: "Ferry to Spokane" }),
     );
     expect(search(s, "n208")).toEqual(["reg"]);
     expect(search(s, "  jordan ")).toEqual(["copilot", "pilot"]);

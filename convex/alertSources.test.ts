@@ -67,7 +67,7 @@ it("emails the overdue AD, the component past its limit and the expired date at 
   });
   const [email] = sentEmails(request);
   expect(email.to).toEqual(["admin@example.test"]);
-  expect(email.subject).toBe("Mission operations: 5 urgent alerts");
+  expect(email.subject).toBe("Demo Flight Operations: 5 urgent alerts");
   expect(email.text).toContain("AD AD-OVERDUE overdue");
   expect(email.text).toContain("Component due now: Type pump");
   expect(email.text).toContain("Hull policy expired on 2026-10-01");

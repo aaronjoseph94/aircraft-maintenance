@@ -314,14 +314,18 @@ describe("permission groups", () => {
     ];
     const html = tab("groups");
     expect(html).toContain(
-      "read · Mission operations · Flight Program administrator",
+      "read · Demo Flight Operations · Flight Program administrator",
     );
     expect(html).toContain(
-      "No permissions · Mission operations · Aircraft owner · No aircraft assigned",
+      "No permissions · Demo Flight Operations · Aircraft owner · No aircraft assigned",
     );
-    expect(html).toContain("No permissions · Mission operations · 1 aircraft");
+    expect(html).toContain(
+      "No permissions · Demo Flight Operations · 1 aircraft",
+    );
     expect(html).not.toContain("Other");
-    expect(html).toMatch(/read, flight, discrepancy · Mission operations · /);
+    expect(html).toMatch(
+      /read, flight, discrepancy · Demo Flight Operations · /,
+    );
     expect(ui.reviews.at(-1)).toEqual([true, 0]);
     s.groups[4] = { ...s.groups[4], programUuid: "nowhere" };
     expect(tab("groups")).not.toContain("Pilots");

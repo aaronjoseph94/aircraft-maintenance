@@ -149,13 +149,13 @@ test("program administrators get Flight Program settings but not System", async 
   });
   await dialog
     .getByLabel("Flight Program name", { exact: true })
-    .fill("Mission operations west");
+    .fill("Demo Flight Operations west");
   await dialog
     .getByRole("button", { name: "Save Flight Program", exact: true })
     .click();
   await expect(dialog).not.toBeVisible();
   await expect(page.locator("#program")).toContainText(
-    "Mission operations west",
+    "Demo Flight Operations west",
   );
   const download = page.waitForEvent("download");
   await page

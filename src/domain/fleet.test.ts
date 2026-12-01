@@ -35,7 +35,7 @@ const common = () => ({
 const program: Program = {
   uuid: "program",
   version: 0,
-  name: "Medical outreach",
+  name: "Training outreach",
   address: "Hangar 2",
   email: "ops@example.test",
   contactName: "Casey",
@@ -60,7 +60,7 @@ describe("aircraft and programs", () => {
     });
     const a = s.aircraft.find((a) => a.uuid === "new-aircraft")!;
     expect(a.registration).toBe("N123XY");
-    expect(a.program).toBe("Medical outreach");
+    expect(a.program).toBe("Training outreach");
     expect(totalSeconds(a)).toBe(a.currentTach + 360000);
     applyFleet(s, {
       ...common(),

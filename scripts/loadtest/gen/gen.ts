@@ -632,7 +632,7 @@ function buildFlight(leg: Leg) {
     flightRules: i % EVERY.ifr === 0 ? "IFR" : "VFR",
     remarks:
       i % EVERY.remark === 0
-        ? "Patient transfer with one attendant. Fuel topped off on arrival."
+        ? "Positioning flight with one passenger. Fuel topped off on arrival."
         : "",
     discrepancy: leg.squawk,
     fuel: { unit: "lb", start: 1800, added: i % 2 ? 600 : 0, end: 1100 },
@@ -676,7 +676,7 @@ function writeFlightPlan(leg: Leg) {
     personsOnBoard: 4,
     pilotText: leg.pilot.name,
     equipment: "SDFGR/S",
-    otherInformation: "RMK/MEDEVAC",
+    otherInformation: "RMK/FERRY",
     sourceName: "",
     sourceHash: hash(`plan:${leg.planUuid}`).toString("hex"),
     status: "proposed",

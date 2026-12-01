@@ -470,7 +470,7 @@ describe("settings", () => {
         ...s.programs![0],
         website: "javascript:alert(1)",
         addressDetails: {
-          organization: "Mission Air",
+          organization: "Demo Air",
           street: "1 Ramp Rd",
           street2: "",
           city: "Town",
@@ -486,7 +486,7 @@ describe("settings", () => {
     ];
     const html = render(h(Settings));
     expect(html).toContain(
-      '<span class="set-line">Mission Air</span><span class="set-line">1 Ramp Rd</span><span class="set-line">Town, CA, 94000</span><span class="set-line">US</span>',
+      '<span class="set-line">Demo Air</span><span class="set-line">1 Ramp Rd</span><span class="set-line">Town, CA, 94000</span><span class="set-line">US</span>',
     );
     expect(html).toContain(
       '<span class="set-line">Demo coordinator</span><span class="set-line">operations@example.test</span><span class="set-line">+1 415 555 0100</span>',

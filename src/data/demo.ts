@@ -190,7 +190,7 @@ function demoAircraft(
     model,
     make: "Cessna",
     serial: "DEMO-" + uuid,
-    program: "Mission operations",
+    program: "Demo Flight Operations",
     programUuid: DEMO_PROGRAM_UUID,
     meter: "hobbs",
     adjustmentSeconds: 0,
@@ -211,7 +211,7 @@ function demoProgram(): NonNullable<Snapshot["programs"]>[number] {
   return {
     uuid: DEMO_PROGRAM_UUID,
     version: 1,
-    name: "Mission operations",
+    name: "Demo Flight Operations",
     address: "Demo airfield",
     email: "operations@example.test",
     contactName: "Demo coordinator",

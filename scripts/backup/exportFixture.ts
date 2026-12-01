@@ -5,7 +5,7 @@
  * Dependencies: node:crypto, fflate, src/data/demo, convex/collections
  *   (encoding), src/domain stored-record schemas.
  *
- * Mission operations with N206MA, N208MA and N182MA (later transferred to a
+ * Demo Flight Operations with N206MA, N208MA and N182MA (later transferred to a
  * second program): its people, flights, discrepancies, work orders, ADs,
  * components, stock and change history. Every document is shaped like its
  * convex/schema.ts table; payloads are checked against the app's own schemas
@@ -82,7 +82,7 @@ export function fixtureExport(now = Date.now()) {
     return row;
   };
 
-  // Programs. N182MA moved from Mission operations to Coastal outreach.
+  // Programs. N182MA moved from Demo Flight Operations to Charter division.
   const P1 = uuid("program:mission"),
     P2 = uuid("program:coastal");
   const programName = demo.programs![0].name;
@@ -98,7 +98,7 @@ export function fixtureExport(now = Date.now()) {
   add("programs", {
     uuid: P2,
     version: 1,
-    name: "Coastal outreach",
+    name: "Charter division",
     address: "Coastal base (fictional)",
     email: "coastal@example.test",
     contactName: "Coastal coordinator",
@@ -316,7 +316,7 @@ export function fixtureExport(now = Date.now()) {
             ? "20800377"
             : "18265844",
       ...(d.registration === "N208MA" ? { turbine: true } : {}),
-      program: d.registration === "N182MA" ? "Coastal outreach" : programName,
+      program: d.registration === "N182MA" ? "Charter division" : programName,
       programUuid: program,
       meter: "hobbs",
       adjustmentSeconds: 0,
@@ -353,7 +353,7 @@ export function fixtureExport(now = Date.now()) {
     destination: "KHSV",
     operation: "Commercial (Part 135)",
     flightRules: "IFR",
-    remarks: "Patient transfer.",
+    remarks: "Positioning flight.",
     discrepancy: "Left landing light flickers on taxi.",
   });
   add("flights", {
@@ -1518,7 +1518,7 @@ export function fixtureExport(now = Date.now()) {
   audit(-20, U.alex, "program.transferred", A.N182MA, {
     programUuid: P2,
     aircraftUuid: A.N182MA,
-    reason: "Aircraft moved to Coastal outreach.",
+    reason: "Aircraft moved to Charter division.",
     before: { programUuid: P1 },
     after: { programUuid: P2 },
   });

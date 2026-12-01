@@ -68,7 +68,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(files[copy!].length).toBe((await readFile(FORM_337)).length);
   const readme = strFromU8(files["README.txt"]);
   expect(readme).toContain("Aircraft: N206MA - Cessna 206 Stationair");
-  expect(readme).toContain("Flight Program: Mission operations");
+  expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
     /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan/,
   );

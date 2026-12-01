@@ -126,7 +126,7 @@ describe("buildRecordsPackage", () => {
       registration: "N206MA",
       makeModel: "Cessna 206 Stationair",
       serial: "DEMO-demo-206",
-      program: "Mission operations",
+      program: "Demo Flight Operations",
     });
     expect(pkg.sections.map((x) => [x.id, x.file])).toEqual([
       ["status.overview", "status-overview.csv"],
@@ -781,7 +781,7 @@ describe("recordsReadme and recordsPackageName", () => {
       [],
     );
     expect(text).toContain(
-      "Aircraft: N206MA - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Mission operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
+      "Aircraft: N206MA - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
     );
     expect(text).toContain("14 CFR 91.417(c)");
     expect(text).toContain("signed entries in the aircraft's logbooks remain");
