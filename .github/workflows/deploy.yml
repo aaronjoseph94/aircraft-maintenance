@@ -202,7 +202,7 @@ jobs:
         run: |
           set -eu
           tag="${DEPLOY_SHA::12}"
-          deployments=$(npx --no-install wrangler deployments list --name angel-one)
+          deployments=$(npx --no-install wrangler deployments list)
           echo "$deployments"
           echo "$deployments" | grep -F "$tag" >/dev/null || {
             echo "::error::Active Cloudflare deployments do not include tag $tag."
@@ -237,5 +237,5 @@ jobs:
             echo "- Cloudflare Worker version tag: ${DEPLOY_SHA::12}"
             echo ""
             echo "Next: check the live site."
-            echo "Roll back the website with Cloudflare (Workers > angel-one > Deployments). Convex cannot be rolled back: fix forward."
+            echo "Roll back the website with Cloudflare (Workers > the site's Worker > Deployments). Convex cannot be rolled back: fix forward."
           } >> "$GITHUB_STEP_SUMMARY"

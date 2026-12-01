@@ -7,9 +7,14 @@
 // Cloudflare applies public/_headers to the files in dist/. The backend runs
 // on Convex. Release and first-time setup: .github/workflows/deploy.yml and
 // first-time-setup.yml; rollback: docs/runbooks/incident-response.md.
+//
+// Install: set "name" and the host in "routes" below to the site's own Worker
+// name and address. Edit them in this file: Cloudflare's documentation lists
+// `wrangler deploy --domain` but does not say how it combines with a config
+// route, so this repository does not rely on the flag.
 {
   "$schema": "https://unpkg.com/wrangler@4.153.0/config-schema.json",
-  "name": "angel-one",
+  "name": "maintenance-records",
   "compatibility_date": "2026-10-01",
   // Runs only for a request no file in dist/ matches and that is not a page
   // navigation (those get index.html below): a missing bundle under /assets/
@@ -24,10 +29,11 @@
   // Each uploaded version would otherwise get its own public preview URL.
   // Previews are not set up yet (see the runbook).
   "preview_urls": false,
-  // Production address. The angeloneaviation.org zone is on Cloudflare in the
-  // same account, so each deploy keeps the DNS record and certificate for it.
-  // Do not create an "ops" DNS record by hand: a custom domain needs none.
-  "routes": [{ "pattern": "ops.angeloneaviation.org", "custom_domain": true }],
+  // Production address; the install sets the host. Its zone must be on
+  // Cloudflare in the same account, so each deploy keeps the DNS record and
+  // certificate for it. Do not create a DNS record for the host by hand: a
+  // custom domain needs none.
+  "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
   // One public address only. The custom domain needs no workers.dev subdomain,
   // so the account does not have to register one.
   "workers_dev": false,
