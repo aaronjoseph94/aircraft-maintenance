@@ -1,23 +1,23 @@
 # Installs: settings, staging and set-up
 
-An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, first-time setup, changing an install's backend address, and the vendor's demo install.
+An **install** is one deployed copy of the product: its own Cloudflare site and GitHub environment and, unless it is the demo, its own Convex deployment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, first-time setup, changing an install's backend address, and the vendor's demo install.
 
 ## An install's settings
 
 The settings are one JSON object, the `INSTALL_SETTINGS` variable of the install's GitHub environment. `src/domain/installConfig.ts` defines them.
 
-| Field                         | What it is                                                                        | Rule                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `schemaVersion`               | The settings' version                                                             | Always `1`                                                                               |
-| `convexUrl`                   | The Convex deployment's address                                                   | https only. Required unless `demo` is `only`, and refused then                           |
-| `convexSiteUrl`               | The deployment's HTTP actions address, which serves file links and sign-in        | Only for a Convex custom domain; a `<name>.convex.cloud` address gives its own           |
-| `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while [the backend address changes](#change-an-installs-backend-address)            |
-| `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                        |
-| `environment`                 | `production` or `staging`                                                         | Default `production`. Only the vendor's staging install is `staging`                     |
-| `appName`                     | The name the app shows                                                            | 1 to 60 characters; default the product name                                             |
-| `workerName`                  | The Cloudflare Worker's name, and the install's id in error reports               | Lowercase letters, digits and dashes                                                     |
-| `host`                        | The site's domain                                                                 | A custom domain, or `<workerName>.<subdomain>.workers.dev`                               |
-| `securityContacts`            | 1 or 2 `mailto:` or `https:` addresses for `security.txt`, in order of preference | The vendor's address (`VENDOR_SECURITY_CONTACT`) first. Required unless `demo` is `only` |
+| Field                         | What it is                                                                        | Rule                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`               | The settings' version                                                             | Always `1`                                                                                                           |
+| `convexUrl`                   | The Convex deployment's address                                                   | https only. Required unless `demo` is `only`, and refused then                                                       |
+| `convexSiteUrl`               | The deployment's HTTP actions address, which serves file links and sign-in        | Only for a Convex custom domain; a `<name>.convex.cloud` address gives its own                                       |
+| `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while [the backend address changes](#change-an-installs-backend-address)                                        |
+| `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                                                    |
+| `environment`                 | `production` or `staging`                                                         | Default `production`. Only the vendor's staging install is `staging`                                                 |
+| `appName`                     | The name the app shows                                                            | 1 to 60 characters; default the product name                                                                         |
+| `workerName`                  | The Cloudflare Worker's name, and the install's id in error reports               | Lowercase letters, digits and dashes                                                                                 |
+| `host`                        | The site's domain                                                                 | A custom domain, or `<workerName>.<subdomain>.workers.dev`                                                           |
+| `securityContacts`            | 1 or 2 `mailto:` or `https:` addresses for `security.txt`, in order of preference | At least one `mailto:`, and the vendor's address (`VENDOR_SECURITY_CONTACT`) first. Required unless `demo` is `only` |
 
 An unknown key stops the deploy, so a typo never passes unnoticed. The settings never hold a secret.
 
@@ -25,7 +25,7 @@ An unknown key stops the deploy, so a typo never passes unnoticed. The settings 
 
 ### What the deploy sets, not the settings
 
-- **The Sentry DSN** comes from the repository variable `VENDOR_SENTRY_DSN` on every deploy; settings that name `sentryDsn` are refused. Without that variable, an install deployed afterwards reports no errors, and nothing warns.
+- **The Sentry DSN** comes from the repository variable `VENDOR_SENTRY_DSN` on every deploy; settings that name `sentryDsn` are refused. Without that variable, an install deployed afterwards reports no errors: the deploy warns `Error reporting is off: VENDOR_SENTRY_DSN is empty.`, its Summary says so, and it goes on.
 - **The install's id** in error reports is its `workerName`.
 - **Whether it is the vendor's or a customer's.** The `staging` and `demo` environments deploy as vendor installs. Every other environment deploys as a customer install, which refuses a `demo` other than `off` and the `staging` environment.
 - **The files written for each deploy** (`scripts/install-overlay.mjs`): the Content-Security-Policy in `_headers`, pinned to the install's Convex hosts and the Sentry ingest host (plus `X-Robots-Tag: noindex` on staging); `security.txt` with an `Expires` date renewed each deploy, and its policy page; the install epoch in `sw.js`, so a settings-only deploy also refreshes the app on devices; and the Worker's wrangler config, with its variables.
@@ -250,7 +250,7 @@ Nothing is ever deleted from a device. In order:
 
 ## The demo install
 
-The vendor's public demo, for the marketing site: the app with fictional data, running entirely in the visitor's browser, with no backend and no sign-in. What a visitor enters stays in their browser; only scrubbed error reports leave it.
+The vendor's public demo, for the marketing site: the app with fictional data, running entirely in the visitor's browser, with no backend and no sign-in. What a visitor enters stays in their browser; only scrubbed error reports leave it. Those reach the vendor's Sentry from anonymous visitors, with each device's IP address (which Sentry is set not to store), and no switch turns reporting off for one install: the marketing site's privacy notice must say so.
 
 ### Set the demo up
 
