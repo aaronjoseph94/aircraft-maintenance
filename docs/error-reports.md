@@ -1,0 +1,96 @@
+# Error reports
+
+When the app meets an error on a device, it sends a report to the product vendor (the vendor below), so the vendor can find and fix the fault. Every install reports to the vendor's one Sentry project, and the customer sets nothing up. Before a report leaves the device, the app removes personal data and record text from it.
+
+This page says what a report holds, what is removed, who receives it, how long it is kept and how one install's reports are deleted, and it carries two drafts for a lawyer. The vendor's set-up and operating steps are in the [monitoring runbook](runbooks/monitoring.md#sentry-browser-errors). A system administrator sees whether reporting is on under Settings → System → **Deployment status** ([Settings](wiki/Settings.md#system)).
+
+This page covers the app in the browser only. Error reporting from an install's Convex deployment is a separate set-up (step 5 of the runbook).
+
+## What a report holds
+
+| Part              | What is sent                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The error         | Its type (such as `TypeError`), how it was caught, and where in the app's code it happened: function names, file addresses, lines and columns. No values of the code's variables.                                                                                                                                                                              |
+| Its message       | A message that starts with a call to the server keeps only the server function's name and the request id, then `[refusal]`. Otherwise only an error the browser or the JavaScript engine raises keeps its message, scrubbed as below; a refusal (a `Rejection`, or a `ConvexError` from the server) reads `[refusal]`, and every other message reads `[text]`. |
+| The page          | Its address without query or fragment, with ids replaced: `/aircraft/:id/records`.                                                                                                                                                                                                                                                                             |
+| The last 30 steps | Clicks: the element's tag, id and classes (`button.primary`), never its text, label or other attributes. Page changes and network requests: their addresses as above, with the request's method and status code. Console lines: their level only. Earlier errors in the same visit: their type and message, scrubbed as above. Typing is not recorded.         |
+| The device        | Browser name and version, operating system and version, and device model, from the browser's `User-Agent` header.                                                                                                                                                                                                                                              |
+| A render error    | The React component stack: component names and code locations.                                                                                                                                                                                                                                                                                                 |
+| The install       | `installId` (the install's Worker name), its environment (`production` or `staging`) and its release (the commit it was built from).                                                                                                                                                                                                                           |
+| Bookkeeping       | The report's id and time, the Sentry library's name and version, and the ids that match the code to its source maps.                                                                                                                                                                                                                                           |
+
+## What the app removes first
+
+The scrubber (`src/data/errorScrub.ts`) builds each report afresh from the fields above; everything else is dropped. So these never leave the device:
+
+- the user: name, email and account id (the app never names a user to Sentry);
+- form values and typing, and request and response bodies;
+- cookies, and every request header but `User-Agent`;
+- the query string and fragment of every address;
+- the values of the code's variables, and any extra data attached to an error;
+- console messages, and the text of every error but a browser or engine error;
+- every tag but `installId`, and every context but browser, operating system, device and the React component stack (so no language, locale or time zone).
+
+In what it keeps, it replaces:
+
+| Found                                                                                                                               | Sent as                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| In a message: text in quote marks of any kind and length, from the first opening mark to the last closing one                       | `[value]`                                                           |
+| In a message: the text after `ConvexError:` or `Rejection:`                                                                         | `[refusal]`                                                         |
+| In a message: a web address                                                                                                         | its scheme and host only; the app's own `/assets/` files stay whole |
+| An email address                                                                                                                    | `[email]`                                                           |
+| A UUID or a Convex record id                                                                                                        | `[id]`                                                              |
+| A US registration mark (an N-number, 14 CFR 47.15)                                                                                  | `[tail]`                                                            |
+| 40 or more base64 characters (a file link's token, a sign-in token)                                                                 | `[token]`                                                           |
+| In an address: a path segment that is a record id, a registration mark or a number, holds an email, or is longer than 64 characters | `:id`                                                               |
+| A `data:` address                                                                                                                   | its media type only                                                 |
+
+### Limits
+
+The scrubber reads the shape of text, not its meaning, so some text can still pass:
+
+- a browser or engine error that repeats a value without quote marks, such as `Cannot redefine property: <value>`;
+- an error the app's own code raises under an engine error's type (such as `RangeError`), which keeps its message, scrubbed as above;
+- a name, a work-order number or a non-US registration mark in an address segment or in a clicked element's id or class, unless it has an id's shape;
+- component names and code locations in the React component stack.
+
+## What else the Sentry library sends
+
+- **A visit record**, each time the app opens: a random id, when the visit started, whether it ended in an error and how many, the release, the environment and the browser's `User-Agent`. Sentry uses it to count visits without errors. It names no user, page, record or install.
+- **A count of reports dropped on the device**, and why (for example the cap below), when the page is hidden.
+- **The device's IP address** reaches Sentry with every request, as with any internet request. The vendor's project is set not to store it.
+
+## Who receives reports, and for how long
+
+- **Who.** The vendor, in one Sentry project. Sentry stores the reports for the vendor in the data region the vendor chose when it created its Sentry organization, which cannot change afterwards. People with access to that organization can read them.
+- **Route.** From the device straight to Sentry; the customer's servers take no part. Each install's Content-Security-Policy allows exactly that one Sentry host.
+- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports leave one visit (each time the app is opened or reloaded), so one install cannot use up the vendor's monthly Sentry quota. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online.
+- **How long.** Sentry keeps reports for the period of the vendor's Sentry plan ([retention](runbooks/monitoring.md#sentry-reports-by-install-and-retention)).
+- **Switching off.** Reporting is on for every install the vendor deploys while its deploy names the Sentry project; there is no switch for one install. Without it (development, tests), the app loads no Sentry code.
+
+## Deleting one install's reports
+
+Each report carries its install's `installId`, so the vendor can list and delete one install's reports ([steps](runbooks/monitoring.md#sentry-reports-by-install-and-retention)). Sentry groups the same error from several installs into one issue, so deleting an install's issues also deletes other installs' reports of those errors. Visit records name no install and cannot be picked out this way. Whatever is not deleted by hand goes at the end of the retention period.
+
+## Privacy notice wording
+
+### Draft for legal review: not for use until a lawyer has approved it
+
+The paragraph a customer adds to its privacy notice. Fill in the placeholders.
+
+> **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. Each time the app opens, it also sends a short record of the visit, without those details, used to count visits that ended in an error. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report and is not stored.
+
+## Customer agreement note
+
+### Draft for legal review: not for use until a lawyer has approved it
+
+The point the customer agreement covers. Fill in the placeholders.
+
+> **Error reports.** The software sends error reports from devices that use the customer's install to the vendor's error-tracking service, Sentry, as described in `<reference to the error-report description>`. The vendor processes those reports for the customer under this agreement, to find and fix faults in the software. The vendor keeps them with Sentry in `<Sentry data region>` for `<retention period>`, and deletes the reports of the customer's install `<on the customer's request, or when this agreement ends>`. Error reports are separate from the customer's maintenance records, which stay in the customer's own accounts; error reporting is designed to carry no record content.
+
+### Facts to settle before either draft is used
+
+- `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
+- `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
+- There is no way for one customer to turn error reporting off in this version.
+- Error reporting from the customer's Convex deployment (server errors) is not covered by either draft.
