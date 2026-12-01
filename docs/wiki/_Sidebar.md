@@ -12,6 +12,11 @@
 - [Administrator](Administrator.md)
 - [Owner and board](Owner-and-Board.md)
 
+**Tasks**
+
+- [Work without a connection](Offline.md#pending-entries-and-the-sync-center)
+- [Check your alerts](Alerts.md#use-the-alerts-page)
+
 **Fly**
 
 - [Overview and aircraft](Overview-and-Aircraft.md)
@@ -42,8 +47,10 @@
 **Help**
 
 - [Offline](Offline.md)
+- [What the device keeps](Offline-Device-Data.md)
 - [FAQ](FAQ.md)
 - [Troubleshooting](Troubleshooting.md)
+- [Files and photos](Troubleshooting-Files.md)
 
 **More**
 

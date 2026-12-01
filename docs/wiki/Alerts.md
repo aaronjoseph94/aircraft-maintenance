@@ -6,6 +6,13 @@ An **alert** tells you what needs attention in your Flight Program. They are
 under the bell in the top bar and on the **Alerts** page (under Manage). They
 work offline from the copy on the device.
 
+## Example
+
+Alex Morgan, an administrator, opened the app and saw a "2" on the bell. On
+the **Alerts** page, under **Coming due**, one alert said "Inspection due
+soon: 100-hour inspection" for N206DF, with 8.8 hours remaining. Alex chose
+**Open** to see the inspection and planned the work before it came due.
+
 ![The Alerts page](images/alerts.png)
 
 ## What raises an alert
@@ -24,13 +31,21 @@ work offline from the copy on the device.
 
 ## Use the Alerts page
 
-1. Open the bell or **Alerts**.
-2. Use the search to narrow by title, detail or registration.
+1. Open the bell, or choose **Alerts** under Manage.
+2. Type in **Search alerts** to narrow by title, detail or registration.
 3. Choose **Open** on an alert to go to its record.
-4. **Mark all read** marks every current alert read.
+4. Choose **Mark all read** to mark every current alert read.
+
+An alert you have read stops showing the blue dot.
 
 An alert whose substance changes (a new due point, for example) is unread
 again. An alert that ends and later comes back is new again.
+
+## If something goes wrong
+
+- **No alert for something you expected.** You only see aircraft you can read. Ask your Flight Program administrator.
+- **No email arrives.** Check the switches in **Settings → Alerts**. Past 60 urgent emails in a day, the rest wait for the digest.
+- **Device alerts will not switch on.** Use a current Chrome, Edge, Firefox or Safari. On iPhone, add the app to the Home Screen first.
 
 ## Email and device alerts
 

@@ -3,7 +3,13 @@
 [User guide](Home.md)
 
 Find the message you see, then follow the fix. Messages are quoted as the app
-shows them. Where to start:
+shows them.
+
+**Example.** Jordan Lee saved a flight in N206DF and the Sync center showed
+**Needs attention**. The reason said the aircraft readings had changed. Jordan
+chose **Edit and retry**, checked the new starting readings, and saved again.
+
+Where to start:
 
 ```mermaid
 flowchart TD
@@ -91,27 +97,10 @@ change again. Other forms show the message only: close and reopen the record.
 
 ## A photo is refused
 
-| Message                                                                                                         | Fix                                                         |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| "HEIC photos are not accepted. Choose JPEG, PNG or WebP; on an iPhone set Camera > Formats to Most Compatible." | Change the iPhone camera setting, then take the photo again |
-| "This file's contents do not match its type. Choose a PDF, JPEG, PNG or WebP file."                             | The file was renamed; export it in a real accepted format   |
-| "This aircraft already has the maximum of 500 current logbook page photos."                                     | Ask an administrator to archive old photos                  |
-| "Too many aircraft document uploads. Wait an hour and try again."                                               | Wait an hour; **Sync now** sends a queued photo again       |
-| "Uploaded file is not a PDF."                                                                                   | Choose a real PDF manual                                    |
-
-Size limits:
-
-| File                                                                                                              | Largest |
-| ----------------------------------------------------------------------------------------------------------------- | ------- |
-| Aircraft documents, logbook page photos, Form 337 copies, job-card and work-order evidence, stock and order files | 7 MiB   |
-| Aircraft photos                                                                                                   | 5 MiB   |
-| Certificate and licence copies                                                                                    | 5 MiB   |
-| Reference library manuals (PDF)                                                                                   | 200 MiB |
-| Flight-plan PDFs                                                                                                  | 10 MiB  |
-| AD reports (Word .docx)                                                                                           | 10 MiB  |
-| CSV imports (maintenance, aircraft setup, components, tasks)                                                      | 2 MiB   |
-| Flight-log imports                                                                                                | 5 MiB   |
-| Engine data files                                                                                                 | 7 MiB   |
+Photos and files are refused when they are the wrong type, too big or too
+many. For example, "HEIC photos are not accepted." on an iPhone means you
+should set Camera > Formats to Most Compatible and take the photo again. The
+messages, fixes and size limits are in [Files and photos](Troubleshooting-Files.md).
 
 ## Signing a job card
 

@@ -2,6 +2,9 @@
 
 [User guide](Home.md)
 
+Short answers to common questions. For a message on screen, see
+[Troubleshooting](Troubleshooting.md).
+
 ## General
 
 **Is the app the official maintenance record?**

@@ -439,5 +439,55 @@
       { "do": "click", "role": "button", "name": "Orders" },
       { "do": "wait", "text": "PO-00002", "in": "dialog" }
     ]
+  },
+  {
+    "file": "docs/wiki/images/home-all-sections.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      { "do": "wait", "role": "article", "name": "N182DF" },
+      { "do": "click", "role": "button", "name": "More", "in": "navigation" },
+      { "do": "wait", "role": "heading", "name": "All sections" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/home-dark-theme.png",
+    "route": "/",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "article", "name": "N182DF" },
+      { "do": "click", "role": "button", "name": "Switch to dark theme" },
+      { "do": "wait", "role": "button", "name": "Switch to light theme" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/home-large-text.png",
+    "route": "/settings",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "My account" },
+      { "do": "check", "label": "Larger text" },
+      { "do": "goto", "route": "/" },
+      { "do": "wait", "role": "article", "name": "N182DF" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/home-search.png",
+    "route": "/alerts",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "Coming due" },
+      { "do": "fill", "label": "Search alerts", "value": "N206DF" }
+    ]
   }
 ]
