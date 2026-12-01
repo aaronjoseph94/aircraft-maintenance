@@ -4,8 +4,8 @@
 
 ## General
 
-**Is Angel One the official maintenance record?**
-No. The signed paper logbook is. Angel One writes the logbook entry wording for
+**Is the app the official maintenance record?**
+No. The signed paper logbook is. The app writes the logbook entry wording for
 signature and keeps the status records 14 CFR 91.417(a)(2) requires
 ([Work orders](Work-Orders.md#logbook-entry)).
 

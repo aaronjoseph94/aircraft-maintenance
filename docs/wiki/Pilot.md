@@ -56,11 +56,11 @@ override.
    aircraft. You cannot change them.
 4. Enter the ending readings, the route, landings, flight rules and type of
    operation.
-5. Enter fuel and oil if your program records them.
+5. Enter fuel and oil if your organisation records them.
 6. Write any problem in **Discrepancy**. It opens a report on the aircraft.
 7. Choose **Save flight**. The flight is saved on the device first, then sent.
 8. Choose **Add a photo of the logbook line** in the **Flight saved** notice
-   if your program photographs the paper logbook.
+   if your organisation photographs the paper logbook.
 
 ![The Log a flight form with the read-only starting meters](images/log-flight.png)
 

@@ -5,7 +5,7 @@
 | Export            | What it is                                                                     | Where                                                         | Who                                       |
 | ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------- |
 | Status sheet      | One aircraft's status records as a PDF                                         | **View aircraft**, owner portal                               | Anyone who reads the aircraft             |
-| Records package   | Everything Angel One holds for one aircraft, as a ZIP                          | **View aircraft**; **Change history** with an aircraft chosen | Maintenance and administrators            |
+| Records package   | Everything the app holds for one aircraft, as a ZIP                            | **View aircraft**; **Change history** with an aircraft chosen | Maintenance and administrators            |
 | Paper check       | A month's flights and completed work orders, to tick against the paper logbook | **View aircraft**; **Flight log**                             | Anyone who reads the aircraft             |
 | AD compliance PDF | Every AD with its compliance history                                           | **Airworthiness directives**, owner portal                    | Anyone who reads the aircraft             |
 | Planning list     | What falls due                                                                 | **Planning → Print** or **Export CSV**                        | See [Planning](Planning-and-Due-Items.md) |

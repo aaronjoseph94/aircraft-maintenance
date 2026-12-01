@@ -41,7 +41,7 @@ The adapter uses the FAA DRS documented filtered metadata API, authenticated by 
 
 Changed candidate metadata reopens its review. Candidate review does not silently update compliance records; use **Review / import candidate**, or edit the matching AD, and retain existing history. FAA HTTP errors, malformed pages, authentication errors, and incomplete pagination do not advance the successful-check time. Result sets exceeding 400 documents are rejected with an explicit error instead of being silently truncated. This bounded initial implementation may need a larger catalog design for broad fleet searches.
 
-Protocol reference: FAA **DRS API Technical Design Document**, version 6, August 7, 2025, available through DRS Help. The development environment could read the FAA-authored copy at <https://github.com/cldixon/faa-drs/blob/main/spec/drs-api-technical-design.pdf>; the official Help download returned HTTP 403. The adapter has mocked protocol tests and a successful live authenticated model-based search for 441 (24 unique current AD results on October 14, 2026).
+Protocol reference: FAA **DRS API Technical Design Document**, version 6, August 7, 2025, available through DRS Help. The official Help download returned HTTP 403, so the FAA-authored copy at <https://github.com/cldixon/faa-drs/blob/main/spec/drs-api-technical-design.pdf> was used. The adapter has mocked protocol tests and a successful live authenticated model-based search for 441 (24 unique current AD results on October 14, 2026).
 
 ## Renewal reminders
 
@@ -59,7 +59,7 @@ Search checks aircraft maintenance access and verifies selected components are s
 
 ## Searchable make/model reference lists
 
-Aircraft and component profile forms, plus the FAA search dialog, use searchable single-value comboboxes. `src/data/drsCatalog.json` holds the FAA DRS make and model lists the user supplied (854 makes and 6,800 models). These are independent suggestion lists, not make/model relationships or product-type mappings. They are a static reference snapshot, not automatically synchronized with DRS.
+Aircraft and component profile forms, plus the FAA search dialog, use searchable single-value comboboxes. `src/data/drsCatalog.json` holds the FAA DRS make and model lists supplied with the app (854 makes and 6,800 models). These are independent suggestion lists, not make/model relationships or product-type mappings. They are a static reference snapshot, not automatically synchronized with DRS.
 
 Unlisted values remain valid. Suggestions distinguish DRS values from custom values already saved in the current workspace; typing a new value offers “Use …”. Existing records are not rewritten or automatically matched. An unlisted model or an empty search result does not establish that no AD applies.
 

@@ -14,13 +14,13 @@ PDFs use an embedded DejaVu Sans font with pagination; its license is included i
 
 ## Annual / 100-Hour template
 
-Choose **Annual / 100-Hour inspection**, then select the inspection type, enter the manufacturer's checklist and revision, and enter the date or bi-weekly issue through which ADs and service bulletins were checked. The date is formatted MM/DD/YYYY and total time uses one decimal place. The entry includes the user's supplied Appendix D wording, recorded work, aircraft and tracked-component readings, and certificate details.
+Choose **Annual / 100-Hour inspection**, then select the inspection type, enter the manufacturer's checklist and revision, and enter the date or bi-weekly issue through which ADs and service bulletins were checked. The date is formatted MM/DD/YYYY and total time uses one decimal place. The entry includes the Appendix D wording, recorded work, aircraft and tracked-component readings, and certificate details.
 
 The airworthy finding starts unselected. Selecting it inserts the airworthy certification from 43.11; export requires the finding, checklist, review cutoff, and credentials. This template is specifically for an airworthy finding. The signature line remains blank. Each template retains its own text edits while the dialog is open; updating inspection inputs updates unchanged generated lines and preserves custom text. Drafts are not saved when the dialog closes.
 
 ## Component service / replacement template
 
-Uses the supplied maintenance-entry example with MM/DD/YYYY date, aircraft total time, recorded work, parts (including recorded P/N and serial/lot), maintenance references, and tracked-component details. Selecting **Work satisfactory — approved only for the work performed** inserts the supplied satisfactory-work and limited return-to-service statement. The outcome starts unselected and is required for export alongside credentials. The printed name comes from the signed-in user; the signature line is blank. Missing part or reference details can be added to the editable entry before export.
+Follows the standard maintenance-entry layout, with MM/DD/YYYY date, aircraft total time, recorded work, parts (including recorded P/N and serial/lot), maintenance references, and tracked-component details. Selecting **Work satisfactory — approved only for the work performed** inserts the supplied satisfactory-work and limited return-to-service statement. The outcome starts unselected and is required for export alongside credentials. The printed name comes from the signed-in user; the signature line is blank. Missing part or reference details can be added to the editable entry before export.
 
 ## Procedure wording and inclusion
 

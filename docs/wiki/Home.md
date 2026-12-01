@@ -1,9 +1,9 @@
-# Angel One user guide
+# User guide
 
-Angel One keeps the maintenance records of a mission flight program's aircraft
+The app keeps the maintenance records of an operator's aircraft
 and runs the daily work that produces them. [Who does what](#roles) is below.
 
-> The signed paper logbook is the maintenance record. Angel One writes the
+> The signed paper logbook is the maintenance record. The app writes the
 > logbook entry wording for signature and keeps the status records 14 CFR
 > 91.417(a)(2) requires.
 

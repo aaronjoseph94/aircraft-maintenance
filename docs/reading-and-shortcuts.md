@@ -1,6 +1,6 @@
 # Larger text, term tips, the Glossary and keyboard shortcuts
 
-Features that make Angel One easier to read and quicker to use. None of them changes a record.
+Features that make the app easier to read and quicker to use. None of them changes a record.
 
 ## Larger text
 

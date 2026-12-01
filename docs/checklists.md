@@ -16,7 +16,7 @@ The format was verified against the [EFIS Editor format implementation](https://
 
 Reader interactions are based on the [ForeFlight Checklist guide](https://support.foreflight.com/hc/en-us/articles/115005692847-ForeFlight-Checklist-Guide). This app does not implement ForeFlight's speech feature or synchronize with ForeFlight.
 
-The supplied `sample-checklist.fmd` imports as 12 checklists, 598 entries, 401 checkable items and 197 comment/heading entries. Domain tests compare every decoded source field against a separately decrypted source and verify an export/import round trip. Browser tests exercise import, offline checking/skipping, reload persistence, reset, editing, export equality, mobile layout and malformed-file handling. Backend tests cover persistence, permissions, conflicts and auditing.
+The sample `sample-checklist.fmd` imports as 12 checklists, 598 entries, 401 checkable items and 197 comment/heading entries. Domain tests compare every decoded source field against a separately decrypted source and verify an export/import round trip. Browser tests exercise import, offline checking/skipping, reload persistence, reset, editing, export equality, mobile layout and malformed-file handling. Backend tests cover persistence, permissions, conflicts and auditing.
 
 ## Guided flight trial
 

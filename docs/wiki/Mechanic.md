@@ -47,7 +47,7 @@ signoff.
    → Edit my certifications**.
 2. Tick **Certified mechanic** and enter the number, issue date and ratings
    (Airframe, Powerplant, Inspection Authorization).
-3. Attach a copy of your certificate if your program asks for one.
+3. Attach a copy of your certificate if your organisation asks for one.
 4. Choose **Save certifications**. It reads "Waiting for approval" until a
    Flight Program administrator or system administrator approves it (nobody
    approves their own). Until then it does not print on logbook entries or

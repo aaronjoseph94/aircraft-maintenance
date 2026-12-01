@@ -149,7 +149,7 @@ and leave out thousands commas."
 
 ## Logbook page photos
 
-While the program keeps paper logbooks, attach a photo of the handwritten line:
+While your organisation keeps paper logbooks, attach a photo of the handwritten line:
 
 1. Choose **Add a photo of the logbook line** in the **Flight saved** notice,
    or in the flight's **Logbook page** column later.
