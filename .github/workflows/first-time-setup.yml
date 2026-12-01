@@ -2,9 +2,9 @@
 #   keys, site address, functions and schema, and the first administrator.
 # Layer: Tooling (setup workflow). Manual, once per install, from main only;
 #   never publishes the website (Deploy an install does).
-# Dependencies: the Convex CLI, scripts/install-overlay.mjs,
-#   scripts/assert-convex-url.mjs, scripts/configure-auth.mjs,
-#   scripts/bootstrap-admin.mjs.
+# Dependencies: actions/checkout and setup-node; the Convex CLI;
+#   scripts/install-overlay.mjs, assert-convex-url.mjs, configure-auth.mjs
+#   and bootstrap-admin.mjs.
 #
 # Runs on the install's GitHub environment, with the settings Deploy an
 # install reads; each secret goes only to steps that use it:

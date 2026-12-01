@@ -3,9 +3,10 @@
  *   deployment its install's settings name, on that install's environment.
  * Layer: Test. Runs steps' shell from first-time-setup.yml against the real
  *   overlay and Convex URL check, with a fake `npx`; never contacts GitHub.
- * Dependencies: vitest, bash, tests/fixtures/workflowFile.ts,
- *   tests/fixtures/install-settings, scripts/install-overlay.mjs,
- *   scripts/assert-convex-url.mjs, first-time-setup.yml, deploy-install.yml.
+ * Dependencies: vitest, node:fs, node:os, node:path, bash,
+ *   tests/fixtures/workflowFile.ts, tests/fixtures/install-settings,
+ *   scripts/install-overlay.mjs, scripts/assert-convex-url.mjs,
+ *   first-time-setup.yml, deploy-install.yml.
  *
  * Setup writes sign-in keys, the site address, functions and the first
  * administrator to whichever deployment the key reaches, so a key for another
