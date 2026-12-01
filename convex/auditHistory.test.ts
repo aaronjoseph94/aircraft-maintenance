@@ -351,10 +351,10 @@ it("refuses a cursor that is neither a time nor a resume point", async () => {
 it("returns a short page after scanning 4,000 entries, then carries on", async () => {
   const { t, ids } = await fixture();
   const restricted = t.withIdentity({ subject: ids.restricted });
-  // Each round re-reads the same 7 visible aircraft rows beside 7 hidden
-  // program rows, so 2,100 hidden rows outlast the budget.
+  // Each row is read once, so hidden program rows newer than every visible
+  // one, and more of them than the budget, outlast it.
   await t.run(async (ctx) => {
-    for (let i = 0; i < 2100; i++)
+    for (let i = 0; i < 4100; i++)
       await ctx.db.insert("audit", {
         uuid: crypto.randomUUID(),
         programUuid: "demo-program",
@@ -385,9 +385,9 @@ it("returns a short page after scanning 4,000 entries, then carries on", async (
     cursor: first.continueCursor,
   });
   expect(next.page).toHaveLength(7);
-  // Inserting 2,100 rows and scanning 4,000 takes seconds in convex-test, past
+  // Inserting 4,100 rows and scanning 4,000 takes seconds in convex-test, past
   // vitest's 5 s default on a busy machine.
-}, 30_000);
+}, 60_000);
 
 // Rows about purchase orders, requests and cost records carry no aircraft:
 // History reads the record each names by its uuid, at most 100 a page.
