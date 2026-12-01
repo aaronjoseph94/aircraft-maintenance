@@ -64,9 +64,7 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
 test("the Summary tab says a reversed custom range is reversed instead of counting nothing", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/history");
   await page.getByRole("button", { name: "Summary", exact: true }).click();
   await page.getByRole("button", { name: "Custom", exact: true }).click();

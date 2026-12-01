@@ -50,9 +50,7 @@ test("PO vendor quick add, full details and directory edits preserve the order",
 test("a refused save's vendor error goes away once a vendor is quick added", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();
   await page.getByLabel("Location name").fill("Hangar shelf");

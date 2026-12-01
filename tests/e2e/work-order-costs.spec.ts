@@ -47,9 +47,7 @@ test("adds and removes labor and other costs and keeps the totals in step", asyn
 test("a refused labor entry's error goes away once another cost is saved", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await openNewOrder(page);
   const costs = await openCosts(page);
@@ -65,9 +63,7 @@ test("a refused labor entry's error goes away once another cost is saved", async
 test("labor hours that break the format say what the format is", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await openNewOrder(page);
   const costs = await openCosts(page);
