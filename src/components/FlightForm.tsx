@@ -37,6 +37,7 @@ import {
   FLIGHT_COUNT_MAX,
   FLIGHT_PLACE_MAX_LENGTH,
   flightInputSchema,
+  DEFAULT_FLIGHT_OPERATION,
   isAvailablePilot,
   logsEngineStartsAsCycles,
   NOTE_MAX_LENGTH,
@@ -637,7 +638,7 @@ function RouteSection({ m, rulesId }: { m: Model; rulesId: string }) {
         <FlightField label="Type of operation" wide={fieldsBefore % 2 === 0}>
           <select
             name="operation"
-            defaultValue={defaults?.operation ?? "Mission"}
+            defaultValue={defaults?.operation ?? DEFAULT_FLIGHT_OPERATION}
           >
             {OPERATIONS.map((o) => (
               <option key={o}>{o}</option>

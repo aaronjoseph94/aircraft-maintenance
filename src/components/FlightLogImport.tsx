@@ -15,6 +15,8 @@ import { loadFlightsBetween } from "../data/historyLoads";
 import { FLIGHT_RETENTION_DAYS, retentionCutoff } from "../domain/retention";
 import {
   can,
+  DEFAULT_FLIGHT_OPERATION,
+  flightInputSchema,
   hours,
   type FlightInput,
   type Operation,
@@ -33,13 +35,7 @@ import {
 import { AsyncForm, Field, errorText, value } from "./ui";
 import { Dialog, StatusPill } from "./design";
 
-const OPERATIONS: FlightInput["operation"][] = [
-  "Private",
-  "Mission",
-  "Mission medical",
-  "Gov medical",
-  "Commercial",
-];
+const OPERATIONS = flightInputSchema.shape.operation.options;
 const PAGE_SIZE = 200;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -276,7 +272,7 @@ function ImportOptions() {
         <input name="logbook" type="file" accept=".csv,text/csv" required />
       </Field>
       <Field label="Operation for imported flights">
-        <select name="operation" defaultValue="Private">
+        <select name="operation" defaultValue={DEFAULT_FLIGHT_OPERATION}>
           {OPERATIONS.map((o) => (
             <option key={o}>{o}</option>
           ))}

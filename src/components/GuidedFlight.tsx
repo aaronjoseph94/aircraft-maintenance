@@ -17,6 +17,7 @@ import { useWorkspace } from "../data/store";
 import {
   can,
   aircraftMeterLabels,
+  DEFAULT_FLIGHT_OPERATION,
   type Aircraft,
   type Flight,
   type FlightInput,
@@ -1353,7 +1354,7 @@ function flightInput(
     landings: plan.landings,
     cycles: plan.cycles,
     flightRules: plannedFlightRules(plan),
-    operation: "Mission",
+    operation: DEFAULT_FLIGHT_OPERATION,
     remarks: `Planned route: ${plan.route}`,
     discrepancy: "",
   };
