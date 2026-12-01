@@ -19,6 +19,8 @@ import {
   describeIssues,
   installConfigSchema,
   installSettingsSchema,
+  isDnsHostname,
+  isPrintableText,
 } from "./installConfig";
 import { PRODUCT_NAME } from "./productIdentity";
 
@@ -31,6 +33,20 @@ const CUSTOM_SITE_URL = "https://files.records.example";
 const SENTRY_DSN =
   "https://0123abcd@o4500000000000000.ingest.us.sentry.io/4500000000000001";
 const SENTRY_HOST = "https://o4500000000000000.ingest.us.sentry.io";
+const LINE_SEPARATOR = String.fromCharCode(0x2028);
+// What URL parsing keeps in a hostname, though a CSP source must never hold
+// it: each widens the policy, splits it into new directives, or names an IP.
+const UNSAFE_HOSTS = [
+  ["a wildcard", "*.convex.cloud"],
+  ["a bare wildcard", "*"],
+  ["a ; that starts a new directive", "x;script-src;a.convex.cloud"],
+  ["a comma", "a,b.convex.cloud"],
+  ["a quote", "a'b.convex.cloud"],
+  ["an underscore", "a_b.convex.cloud"],
+  ["an IPv4 address", "203.0.113.7"],
+  ["an IPv6 address", "[2001:db8::1]"],
+  ["a single label", "convex"],
+];
 
 const LIVE_CONFIG = { schemaVersion: 1, convexUrl: CLOUD_URL };
 const SETTINGS = {
@@ -100,6 +116,9 @@ describe("installConfigSchema", () => {
     ["a query", "https://happy-otter-123.convex.cloud/?region=eu"],
     ["credentials", "https://user:secret@happy-otter-123.convex.cloud"],
     ["no scheme", "happy-otter-123.convex.cloud"],
+    ...UNSAFE_HOSTS.map(([name, host]) => [`${name} host`, `https://${host}`]),
+    ["a trailing line break", `${CLOUD_URL}\n`],
+    ["a tab in the host", "https://happy-\totter-123.convex.cloud"],
   ])("refuses a backend with %s", (_case, convexUrl) => {
     expect(
       issuesOf(installConfigSchema, { ...LIVE_CONFIG, convexUrl }),
@@ -158,6 +177,19 @@ describe("installConfigSchema", () => {
     expect(pathsOf(installConfigSchema, named("   "))).toEqual(["appName"]);
   });
 
+  // The name is written into the Worker's variables and the page title.
+  it.each([
+    ["a line feed", "Acme\nRecords"],
+    ["a carriage return", "Acme\rRecords"],
+    ["a tab", "Acme\tRecords"],
+    ["a NUL", "Acme\u0000Records"],
+    ["a line separator", `Acme${LINE_SEPARATOR}Records`],
+  ])("refuses an app name with %s", (_case, appName) => {
+    expect(pathsOf(installConfigSchema, { ...LIVE_CONFIG, appName })).toEqual([
+      "appName",
+    ]);
+  });
+
   it("keeps the icons version to 1-64 letters, digits and dashes", () => {
     const versioned = (iconsVersion: string) => ({
       ...LIVE_CONFIG,
@@ -171,13 +203,16 @@ describe("installConfigSchema", () => {
       ]);
   });
 
-  it("takes a Sentry DSN only over https on the default port", () => {
+  it("takes a Sentry DSN only over https on the default port, on a DNS name, with no secret key", () => {
     const reporting = (sentryDsn: string) => ({ ...LIVE_CONFIG, sentryDsn });
     expect(pathsOf(installConfigSchema, reporting(SENTRY_DSN))).toEqual([]);
     for (const sentryDsn of [
       "http://0123abcd@o1.ingest.us.sentry.io/1",
       "https://0123abcd@o1.ingest.us.sentry.io:8443/1",
       "not a url",
+      ...UNSAFE_HOSTS.map(([, host]) => `https://0123abcd@${host}/1`),
+      "https://public:secret@o1.ingest.us.sentry.io/1",
+      `${SENTRY_DSN}\n`,
     ])
       expect(pathsOf(installConfigSchema, reporting(sentryDsn))).toEqual([
         "sentryDsn",
@@ -277,6 +312,7 @@ describe("installSettingsSchema", () => {
       "a.example:443",
       "Records.Acme.Example",
       "example",
+      "203.0.113.7",
     ])
       expect(pathsOf(installSettingsSchema, hosted(host))).toEqual(["host"]);
   });
@@ -312,10 +348,81 @@ describe("installSettingsSchema", () => {
     [["security@vendor.example"]],
     [["mailto:security"]],
     [["mailto:security@vendor.example", "http://acme.example/security"]],
+    // A line break would add lines to security.txt, such as another Policy.
+    [["mailto:security@vendor.example", "mailto:it@acme.example\nPolicy: x"]],
+    [["mailto:security@vendor.example", "mailto:it@acme.example\rExpires: x"]],
+    [["mailto:security@vendor.example", "mailto:it@acme.example\t"]],
+    [["mailto:security@vendor.example", "mailto:it@acme.example\u0000"]],
+    [["mailto:security@vendor.example", "mailto:it @acme.example"]],
+    [["mailto:security@*.example"]],
+    [["mailto:a@b.example@acme.example"]],
+    [["mailto:security@vendor.example", "https://*.acme.example/security"]],
+    [["mailto:security@vendor.example", "https://acme.example:8443/x"]],
+    [["mailto:security@vendor.example", "https://user:pw@acme.example/x"]],
   ])("refuses the security contacts %j", (securityContacts) => {
     expect(
       issuesOf(installSettingsSchema, { ...SETTINGS, securityContacts }),
     ).toEqual([["securityContacts", SECURITY_CONTACTS_RULE]]);
+  });
+
+  it("stores each security contact as its normalised URL", () => {
+    const settings = installSettingsSchema.parse({
+      ...SETTINGS,
+      securityContacts: [
+        "mailto:security@vendor.example",
+        "https://Acme.Example/security",
+      ],
+    });
+
+    expect(settings.securityContacts).toEqual([
+      "mailto:security@vendor.example",
+      "https://acme.example/security",
+    ]);
+  });
+
+  it.each(UNSAFE_HOSTS)(
+    "refuses a Convex deployment whose host has %s",
+    (_case, host) => {
+      const url = `https://${host}`;
+      const settings = (fields: object) => ({ ...SETTINGS, ...fields });
+
+      expect(
+        pathsOf(installSettingsSchema, settings({ convexUrl: url })),
+      ).toEqual(["convexUrl"]);
+      expect(
+        pathsOf(
+          installSettingsSchema,
+          settings({ convexUrl: CUSTOM_URL, convexSiteUrl: url }),
+        ),
+      ).toEqual(["convexSiteUrl"]);
+      expect(
+        pathsOf(
+          installSettingsSchema,
+          settings({ additionalConvexDeployments: [{ convexUrl: url }] }),
+        ),
+      ).toEqual(["additionalConvexDeployments.0.convexUrl"]);
+      expect(
+        pathsOf(
+          installSettingsSchema,
+          settings({
+            additionalConvexDeployments: [
+              { convexUrl: CUSTOM_URL, convexSiteUrl: url },
+            ],
+          }),
+        ),
+      ).toEqual(["additionalConvexDeployments.0.convexSiteUrl"]);
+    },
+  );
+
+  // The review's example: both a wildcard cloud host and a bare wildcard site.
+  it("refuses a wildcard backend and a wildcard site together", () => {
+    expect(
+      pathsOf(installSettingsSchema, {
+        ...SETTINGS,
+        convexUrl: "https://*.cloud",
+        convexSiteUrl: "https://*",
+      }),
+    ).toEqual(["convexUrl", "convexSiteUrl"]);
   });
 
   it.each(["http://127.0.0.1:3210", "not a url"])(
@@ -489,6 +596,49 @@ describe("cspSourcesFor", () => {
       ],
       img: [OTHER_SITE_URL],
     });
+  });
+});
+
+describe("isDnsHostname", () => {
+  it.each([
+    "happy-otter-123.eu-west-1.convex.cloud",
+    "a.example",
+    "xn--bcher-kva.example",
+    "o4500000000000000.ingest.us.sentry.io",
+  ])("accepts %s", (hostname) => {
+    expect(isDnsHostname(hostname)).toBe(true);
+  });
+
+  it.each([
+    ...UNSAFE_HOSTS.map(([, host]) => host),
+    "Records.Example",
+    "a.example.",
+    "a.example:443",
+    "a..example",
+    "-a.example",
+    "a.123",
+    "",
+  ])("refuses %j", (hostname) => {
+    expect(isDnsHostname(hostname)).toBe(false);
+  });
+});
+
+describe("isPrintableText", () => {
+  it("accepts spaces and letters beyond ASCII", () => {
+    expect(isPrintableText("Acme Flight Records, Zürich")).toBe(true);
+  });
+
+  it.each([
+    "\n",
+    "\r",
+    "\t",
+    "\u0000",
+    "\u007f",
+    "\u0085",
+    LINE_SEPARATOR,
+    String.fromCharCode(0x2029),
+  ])("refuses %j", (character) => {
+    expect(isPrintableText(`a${character}b`)).toBe(false);
   });
 });
 

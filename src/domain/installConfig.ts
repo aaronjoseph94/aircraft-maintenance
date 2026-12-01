@@ -36,16 +36,17 @@ export const CONVEX_URL_REQUIRED = 'Set convexUrl unless demo is "only".';
 export const CONVEX_URL_FORBIDDEN = 'Leave out convexUrl when demo is "only".';
 /** Refusal of a browser config's `convexUrl` that is not a bare origin. */
 export const BACKEND_URL_RULE =
-  "Use an https origin on the default port, or http on this computer " +
-  "(127.0.0.1, localhost or [::1]), with no path, query or credentials.";
+  "Use an https origin on a DNS name and the default port, or http on this " +
+  "computer (127.0.0.1, localhost or [::1]), with no path, query or " +
+  "credentials.";
 /** Refusal, at a `convexSiteUrl`, of a custom domain with no site URL. */
 export const CONVEX_SITE_URL_REQUIRED =
   "Set convexSiteUrl for a Convex custom domain: only a <name>.convex.cloud " +
   "URL names its site.";
 /** Refusal of missing or malformed `securityContacts` (RFC 9116 Contact). */
 export const SECURITY_CONTACTS_RULE =
-  "List 1 or 2 security contacts as mailto: or https: URIs, at least one " +
-  "of them mailto:.";
+  "List 1 or 2 security contacts as mailto: or https: URIs on DNS names, " +
+  "with no spaces, at least one of them mailto:.";
 /** Refusal of an additional deployment that is the install's `convexUrl`. */
 export const ADDITIONAL_DEPLOYMENT_DUPLICATE =
   "An additional Convex deployment repeats convexUrl.";
@@ -65,8 +66,20 @@ const DNS_LABEL_RULE =
   "Use 1 to 63 lowercase letters, digits and dashes, starting and ending " +
   "with a letter or digit.";
 const HTTPS_ORIGIN_RULE =
-  "Use an https origin on the default port, with no path, query or " +
-  "credentials.";
+  "Use an https origin on a DNS name and the default port, with no path, " +
+  "query or credentials.";
+// Two or more labels, the last with a letter. URL writes an IPv4 address as
+// dotted digits, so this refuses IP literals too, and every character (`*`,
+// `;`, `,`, `'`) a host could use to widen or split the pinned CSP.
+const DNS_HOSTNAME = new RegExp(
+  `^(?:${DNS_LABEL}\\.)+(?=[a-z0-9-]*[a-z])${DNS_LABEL}$`,
+);
+// URL parsing drops some of these without a word, and a line break would
+// add a line to the file the value is written into (security.txt).
+const SPACE_OR_CONTROL = /[\s\p{Cc}]/u;
+const NON_PRINTABLE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+// Enough for any security address, and no %-escape that decodes to a break.
+const EMAIL_LOCAL_PART = /^[A-Za-z0-9._+-]+$/;
 const CONVEX_CLOUD_SUFFIX = ".convex.cloud";
 const CONVEX_SITE_SUFFIX = ".convex.site";
 // A change of Convex address keeps the other deployment listed until the
@@ -83,7 +96,7 @@ const backendUrl = z
   .transform(originOf);
 const httpsOrigin = z
   .string()
-  .refine((text) => isOriginOnly(text) && isDefaultHttps(text), {
+  .refine((text) => isOriginOnly(text) && isHttpsOnDnsName(text), {
     message: HTTPS_ORIGIN_RULE,
     abort: true,
   })
@@ -94,7 +107,13 @@ const sharedFields = {
   schemaVersion: z.literal(INSTALL_CONFIG_SCHEMA_VERSION),
   demo: z.enum(DEMO_MODES).default("off"),
   environment: z.enum(INSTALL_ENVIRONMENTS).default("production"),
-  appName: z.string().trim().min(1).max(APP_NAME_MAX).default(PRODUCT_NAME),
+  appName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(APP_NAME_MAX)
+    .refine(isPrintableText, "Use no control characters or line breaks.")
+    .default(PRODUCT_NAME),
 };
 
 /**
@@ -111,8 +130,10 @@ export const installConfigSchema = z
     convexUrl: backendUrl.optional(),
     sentryDsn: z
       .string()
-      .refine((text) => URL.canParse(text) && isDefaultHttps(text), {
-        message: "Use an https URL on the default port.",
+      .refine(isSentryDsn, {
+        message:
+          "Use an https URL on a DNS name and the default port, with no " +
+          "secret key.",
       })
       .optional(),
     iconsVersion: z
@@ -136,6 +157,7 @@ type ConvexDeployment = z.infer<typeof deploymentSchema>;
  * Everything the deploy needs to set up one install: the Worker's variables
  * and the overlay files come from it. Unknown keys are refused, which catches
  * typos; `sentryDsn` and `installId` are refused because the deploy sets them.
+ * Every URL names a DNS host, and `securityContacts` come back normalised.
  *
  * @throws {z.ZodError} From `parse()`: the config's backend rules (https
  *   only here), {@link SECURITY_CONTACTS_RULE},
@@ -147,7 +169,7 @@ export const installSettingsSchema = z
     ...sharedFields,
     convexUrl: httpsOrigin.optional(),
     workerName: dnsLabel,
-    host: z.string().regex(new RegExp(`^${DNS_LABEL}(?:\\.${DNS_LABEL})+$`), {
+    host: z.string().refine(isDnsHostname, {
       message: "Use a lowercase domain name, with no scheme or port.",
     }),
     convexSiteUrl: httpsOrigin.optional(),
@@ -155,9 +177,11 @@ export const installSettingsSchema = z
       .array(deploymentSchema)
       .max(MAX_ADDITIONAL_DEPLOYMENTS)
       .optional(),
+    // Stored as each URL's normalised form, which security.txt prints.
     securityContacts: z
       .array(z.string())
       .refine(isSecurityContactList, SECURITY_CONTACTS_RULE)
+      .transform((contacts) => contacts.map((contact) => new URL(contact).href))
       .optional(),
   })
   .superRefine(checkSettings);
@@ -238,6 +262,30 @@ export function describeIssues(error: z.ZodError): string {
     .join("; ");
 }
 
+/**
+ * Whether a hostname is a DNS name a pinned CSP may name exactly.
+ *
+ * @param hostname - As `URL` gives it: lowercase, IPv4 as dotted digits.
+ * @returns True for two or more labels of lowercase letters, digits and
+ *   inner dashes, the last with a letter; false for wildcards, IP literals,
+ *   ports, a trailing dot and every other character.
+ */
+export function isDnsHostname(hostname: string): boolean {
+  return DNS_HOSTNAME.test(hostname);
+}
+
+/**
+ * Whether text can be written into a one-line value: an app name, a Worker
+ * variable, a line of security.txt.
+ *
+ * @param text - Any text.
+ * @returns False when it holds a control character (C0, DEL, C1) or a line
+ *   or paragraph separator; spaces are allowed.
+ */
+export function isPrintableText(text: string): boolean {
+  return !NON_PRINTABLE.test(text);
+}
+
 function deploymentsOf(settings: InstallSettings): ConvexDeployment[] {
   const additional = settings.additionalConvexDeployments ?? [];
   if (settings.convexUrl === undefined) return additional;
@@ -306,16 +354,28 @@ function isBackendUrl(text: string): boolean {
   if (!isOriginOnly(text)) return false;
   const { protocol, hostname } = new URL(text);
   if (protocol === "http:") return LOOPBACK_HOSTS.has(hostname);
-  return isDefaultHttps(text);
+  return isHttpsOnDnsName(text);
 }
 
-function isDefaultHttps(text: string): boolean {
-  const { protocol, port } = new URL(text);
-  return protocol === "https:" && port === "";
+// The DSN's user name is its public key; a password would be the secret key,
+// which must never reach a browser.
+function isSentryDsn(text: string): boolean {
+  return (
+    isParsableUrl(text) && isHttpsOnDnsName(text) && !new URL(text).password
+  );
+}
+
+function isHttpsOnDnsName(text: string): boolean {
+  const { protocol, port, hostname } = new URL(text);
+  return protocol === "https:" && port === "" && isDnsHostname(hostname);
+}
+
+function isParsableUrl(text: string): boolean {
+  return !SPACE_OR_CONTROL.test(text) && URL.canParse(text);
 }
 
 function isOriginOnly(text: string): boolean {
-  if (!URL.canParse(text)) return false;
+  if (!isParsableUrl(text)) return false;
   const url = new URL(text);
   return (
     !url.username &&
@@ -334,12 +394,25 @@ function isSecurityContactList(contacts: string[]): boolean {
 }
 
 function contactScheme(contact: string): string | undefined {
-  if (!URL.canParse(contact)) return undefined;
-  const { protocol, pathname } = new URL(contact);
-  if (protocol === "https:") return protocol;
-  return protocol === "mailto:" && pathname.includes("@")
+  if (!isParsableUrl(contact)) return undefined;
+  const { protocol, pathname, username, password } = new URL(contact);
+  if (protocol === "https:")
+    return isHttpsOnDnsName(contact) && !username && !password
+      ? protocol
+      : undefined;
+  return protocol === "mailto:" && isEmailAddress(pathname)
     ? protocol
     : undefined;
+}
+
+function isEmailAddress(address: string): boolean {
+  const [local, domain, ...rest] = address.split("@");
+  return (
+    rest.length === 0 &&
+    domain !== undefined &&
+    EMAIL_LOCAL_PART.test(local) &&
+    isDnsHostname(domain.toLowerCase())
+  );
 }
 
 function originOf(text: string): string {

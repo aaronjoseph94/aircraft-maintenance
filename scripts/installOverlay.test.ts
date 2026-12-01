@@ -496,7 +496,7 @@ describe("installConfigFor", () => {
     expect(
       refusalOf(() => installConfigFor(settingsOf("customer"), inputs)),
     ).toBe(
-      "The install's browser config is not valid: sentryDsn: Use an https URL on the default port.",
+      "The install's browser config is not valid: sentryDsn: Use an https URL on a DNS name and the default port, with no secret key.",
     );
   });
 });
