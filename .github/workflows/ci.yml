@@ -11,7 +11,7 @@
 #   scripts/serve-dist.mjs.
 #
 # One build serves every install, so CI builds once: the build it checks and
-# tests is the one it keeps (release-site and release-sourcemaps, 30 days).
+# tests is the one it keeps (release-site and release-sourcemaps, 90 days).
 # The browser tests serve it overlaid as an install, with the pinned policy,
 # and fail on any CSP violation.
 name: CI
@@ -91,7 +91,9 @@ jobs:
 
       # Kept so a deploy can publish this build instead of building again.
       # Without include-hidden-files the artifact leaves out .assetsignore
-      # and .well-known/.
+      # and .well-known/. A deploy ships only main's newest commit, and GitHub
+      # re-runs a run only within 30 days, so the build is kept 90 days, the
+      # most GitHub allows unless the repository's settings raise it.
       - name: Keep the release build
         if: ${{ github.event_name == 'push' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -100,7 +102,7 @@ jobs:
           path: dist/
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       # Kept for the vendor's Sentry only; no published site holds them.
       - name: Keep the release build's source maps
@@ -110,7 +112,7 @@ jobs:
           name: release-sourcemaps
           path: dist-sourcemaps/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       # serve-dist bundles the Worker with esbuild, not wrangler, so a
       # wrangler-only failure (an alias, or a path in the overlay's generated
