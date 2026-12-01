@@ -158,6 +158,32 @@ describe("check-release-build.mjs", () => {
     ]);
   });
 
+  // A build cut short, listed like any other problem rather than a crash.
+  it("refuses a build without sw.js", () => {
+    unlinkSync(path.join(build, "sw.js"));
+
+    expect(refusals()).toEqual([
+      "The build has no sw.js, the service worker that lets it work offline.",
+    ]);
+  });
+
+  it("counts only the error-reporting chunks directly in assets/", () => {
+    writeBuild({
+      "pdfjs/sentry-Other.js": "export {};",
+      "assets/nested/sentry-Other.js": "export {};",
+    });
+
+    expect(check().status).toBe(0);
+  });
+
+  it("refuses a build without assets/ as one without the error-reporting chunk", () => {
+    rmSync(path.join(build, "assets"), { recursive: true });
+
+    expect(refusals()).toEqual([
+      "Expected one error-reporting chunk (assets/sentry-*.js), found 0.",
+    ]);
+  });
+
   it("refuses a page token Vite would fill from the build's environment", () => {
     writeBuild({
       "index.html": page(

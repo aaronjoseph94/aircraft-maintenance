@@ -17,7 +17,7 @@ import path from "node:path";
 
 const USAGE =
   "Usage: node scripts/check-release-build.mjs <build folder> <release id>";
-const SENTRY_CHUNK = /^sentry-.+\.js$/;
+const SENTRY_CHUNK = /^assets\/sentry-[^/]+\.js$/;
 // Precache entries are quoted URLs; sw.js's on-demand route names the chunk
 // too, unquoted, as /^\/assets\/(…|sentry-)/.
 const PRECACHED_SENTRY_CHUNK = '"assets/sentry-';
@@ -42,14 +42,15 @@ if (problems.length > 0) exitWithError(problems.join("\n"));
 console.log(`${folder} is release ${release} and fit to publish.`);
 
 function problemsOf(dir, expectedRelease) {
-  const page = readFileSync(path.join(dir, "index.html"), "utf8");
-  const serviceWorker = readFileSync(path.join(dir, "sw.js"), "utf8");
-  const stamped = releaseOf(page);
   const files = listFiles(dir);
+  const page = readFileSync(path.join(dir, "index.html"), "utf8");
+  const hasServiceWorker = files.includes("sw.js");
+  const serviceWorker = hasServiceWorker
+    ? readFileSync(path.join(dir, "sw.js"), "utf8")
+    : "";
+  const stamped = releaseOf(page);
   const maps = files.filter((file) => file.endsWith(".map"));
-  const chunks = readdirSync(path.join(dir, "assets")).filter((name) =>
-    SENTRY_CHUNK.test(name),
-  );
+  const chunks = files.filter((file) => SENTRY_CHUNK.test(file));
   const tokens = page.match(/%VITE_\w+%/g) ?? [];
   const lost = HIDDEN_FILES.filter((file) => !files.includes(file));
   const shadowing = files.filter(isWorkerFile);
@@ -58,6 +59,8 @@ function problemsOf(dir, expectedRelease) {
       `The build is release ${stamped}, not ${expectedRelease}.`,
     maps.length > 0 &&
       `Source maps must never be published: ${maps.join(", ")}.`,
+    !hasServiceWorker &&
+      "The build has no sw.js, the service worker that lets it work offline.",
     chunks.length !== 1 &&
       `Expected one error-reporting chunk (assets/sentry-*.js), found ${chunks.length}.`,
     page.includes("sentry-") &&
