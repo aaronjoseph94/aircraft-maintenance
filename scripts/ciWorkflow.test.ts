@@ -10,6 +10,7 @@
  *
  * @vitest-environment node
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   blockUnder,
@@ -24,6 +25,26 @@ const PUSH_ONLY = "${{ github.event_name == 'push' }}";
 const CHECK_JOB = "  check:";
 const WITH_KEY = "        with:";
 const INPUT = /^ {10}([\w-]+): (.*)$/;
+const BUILD_STEP = "Typecheck, lint, unit tests and build";
+// The release path's steps in order, each with its script ("" for `uses:`).
+const RELEASE_PATH = [
+  [BUILD_STEP, "npm run check"],
+  [
+    "Check the release build",
+    'node scripts/check-release-build.mjs dist "$GITHUB_SHA"',
+  ],
+  [KEEP_SITE_STEP, ""],
+  [KEEP_MAPS_STEP, ""],
+  [
+    "Browser tests (the release build, overlaid as an install)",
+    "npx --no-install playwright test",
+  ],
+];
+// A command that builds the site; npm run check:standards does not.
+const BUILDS = /\bnpm run (build|check|test:e2e)(?![\w:-])|\bvite build\b/;
+const PLAYWRIGHT_CONFIG = new URL("../playwright.config.ts", import.meta.url);
+const COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
+const SECRET_IN_EXPRESSION = /\$\{\{[^}]*\bsecrets\b/;
 
 describe("CI: the release build it keeps", () => {
   // A deploy ships only main's newest commit, from this build, so once it
@@ -61,6 +82,52 @@ describe("CI: the release build it keeps", () => {
   it("keeps them only from a push", () => {
     expect(checkStep(KEEP_SITE_STEP).condition).toBe(PUSH_ONLY);
     expect(checkStep(KEEP_MAPS_STEP).condition).toBe(PUSH_ONLY);
+  });
+});
+
+describe("CI: one build, checked and tested before a deploy uses it", () => {
+  it("builds, checks the build against this commit, keeps it, then runs the browser tests on it", () => {
+    const names = RELEASE_PATH.map(([name]) => name);
+    const path = checkSteps().filter(({ name }) => names.includes(name));
+
+    expect(path.map(({ name, script }) => [name, script])).toEqual(
+      RELEASE_PATH,
+    );
+  });
+
+  // npm run test:e2e builds again, with another release.
+  it("builds nothing after the build it keeps", () => {
+    const steps = checkSteps();
+    const built = steps.findIndex(({ name }) => name === BUILD_STEP);
+    const rebuilding = steps
+      .slice(built + 1)
+      .filter(({ script }) => BUILDS.test(script));
+
+    expect(built).toBeGreaterThanOrEqual(0);
+    expect(rebuilding.map(({ name }) => name)).toEqual([]);
+  });
+
+  // The overlay copies dist/ unless --dist names another folder.
+  it("serves the browser tests the build in dist/, without building", () => {
+    const code = readFileSync(PLAYWRIGHT_CONFIG, "utf8")
+      .split("\n")
+      .filter((line) => !COMMENT_LINE.test(line))
+      .join("\n");
+
+    expect(code).toContain("node scripts/install-overlay.mjs ");
+    expect(code).not.toContain("--dist");
+    expect(code).not.toMatch(BUILDS);
+  });
+
+  // A pull request runs CI on code anyone can write. secretReach would count
+  // the job named secrets, so this reads expressions and inheritance only.
+  it("reads no secret", () => {
+    const code = readWorkflow("ci.yml")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+
+    expect(code).not.toMatch(SECRET_IN_EXPRESSION);
+    expect(code).not.toContain("secrets: inherit");
   });
 });
 
