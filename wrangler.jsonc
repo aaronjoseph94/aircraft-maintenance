@@ -1,19 +1,19 @@
-// Responsibility: The web app's Cloudflare Workers Static Assets site: the
-//   build it serves, the Worker for paths no file matches, and its address.
+// Responsibility: The template of every install's Cloudflare Workers Static
+//   Assets site: how its files and its Worker are served.
 // Layer: Config. Deploy time only (wrangler); the app never reads it.
 // Dependencies: dist/ (the Vite build, with public/_headers copied in),
 //   worker/index.ts.
 //
-// Cloudflare applies public/_headers to the files in dist/. The backend runs
-// on Convex. Release and first-time setup: .github/workflows/deploy.yml and
-// first-time-setup.yml; rollback: docs/runbooks/incident-response.md.
-//
-// Install: set "name" and the host in "routes" below to the site's own Worker
-// name and address. Edit them in this file: Cloudflare's documentation lists
-// `wrangler deploy --domain` but does not say how it combines with a config
-// route, so this repository does not rely on the flag.
+// Never deploy it as it stands: its build keeps the CSP wildcards, and its
+// Worker has no install settings to answer /config.json from.
+// scripts/install-overlay.mjs writes each install's config from it, with the
+// Worker's name, its address (routes or workers_dev), its variables and the
+// install's own copy of the build. Deploy an install
+// (.github/workflows/deploy-install.yml) publishes that config; rollback:
+// docs/runbooks/incident-response.md.
 {
   "$schema": "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+  // The overlay names each install's Worker after its settings' workerName.
   "name": "maintenance-records",
   "compatibility_date": "2026-10-01",
   // Runs only for a request no file in dist/ matches and that is not a page
@@ -22,6 +22,7 @@
   // is never cached, any other path the app shell.
   "main": "./worker/index.ts",
   "assets": {
+    // The overlay points the install's config at its overlaid copy instead.
     "directory": "./dist",
     "binding": "ASSETS",
     // App routes such as /work-orders/123 are answered with index.html (200).
@@ -30,12 +31,13 @@
   // Each uploaded version would otherwise get its own public preview URL.
   // Previews are not set up yet (see the runbook).
   "preview_urls": false,
-  // Production address; the install sets the host. Its zone must be on
-  // Cloudflare in the same account, so each deploy keeps the DNS record and
-  // certificate for it. Do not create a DNS record for the host by hand: a
-  // custom domain needs none.
+  // A placeholder: the overlay sets the install's host as its custom domain,
+  // or, for a workers.dev host, turns workers_dev on and drops the route. A
+  // custom domain's zone must be on Cloudflare in the same account, so each
+  // deploy keeps the DNS record and certificate for it. Do not create a DNS
+  // record for the host by hand: a custom domain needs none.
   "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
-  // One public address only. The custom domain needs no workers.dev subdomain,
+  // One public address only: a custom domain needs no workers.dev subdomain,
   // so the account does not have to register one.
   "workers_dev": false,
 }

@@ -4,9 +4,9 @@
  * Layer: Test. Playwright global teardown; never shipped in the build.
  * Dependencies: @playwright/test (types).
  *
- * scripts/serve-dist.mjs --report-csp collects the browser's reports. A
- * violation means a feature would break on the Cloudflare site, which sends
- * the same policy (public/_headers).
+ * scripts/serve-dist.mjs --report-csp collects the browser's reports. The
+ * tests serve the build overlaid as an install, so a violation means a
+ * feature would break under the policy each deploy pins from public/_headers.
  */
 import type { FullConfig } from "@playwright/test";
 
@@ -28,8 +28,9 @@ interface ViolationReport {
  * warning, when the server is not running or is not the report collector.
  *
  * @param config - The run's config; the first project's baseURL is the server.
- * @throws {Error} "The production Content-Security-Policy (public/_headers) was
- *   violated <n> time(s):", then one line per distinct violation.
+ * @throws {Error} "The install's pinned Content-Security-Policy (from
+ *   public/_headers) was violated <n> time(s):", then one line per distinct
+ *   violation.
  */
 export default async function checkContentSecurityPolicy(config: FullConfig) {
   const baseURL = config.projects[0]?.use.baseURL;
@@ -38,6 +39,7 @@ export default async function checkContentSecurityPolicy(config: FullConfig) {
   try {
     response = await fetch(new URL(REPORT_PATH, baseURL));
   } catch {
+    // fetch rejects when nothing answers: a run whose server never started.
     console.warn("CSP check skipped: the test server is not running.");
     return;
   }
@@ -51,7 +53,7 @@ export default async function checkContentSecurityPolicy(config: FullConfig) {
   if (!reports.length) return;
   const lines = [...new Set(reports.map(describeViolation))];
   throw new Error(
-    `The production Content-Security-Policy (public/_headers) was violated ${reports.length} time(s):\n- ${lines.join("\n- ")}`,
+    `The install's pinned Content-Security-Policy (from public/_headers) was violated ${reports.length} time(s):\n- ${lines.join("\n- ")}`,
   );
 }
 

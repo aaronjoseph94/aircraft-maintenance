@@ -1,17 +1,18 @@
 # Responsibility: The site's response headers by request path: the security
 #   policy and the other security headers, and how long each file is cached.
-# Layer: Config. Cloudflare Workers Static Assets (wrangler.jsonc) applies it
+# Layer: Config. Cloudflare Workers Static Assets applies an install's copy
 #   to the built files; the Worker's own answers get none of it.
 # Dependencies: none.
 #
 # Rules match the request path, so "/*" also covers app routes such as
-# /work-orders that are answered with index.html. The Deploy workflow pins
-# the Convex sources to production's hosts (scripts/pin-csp-origin.mjs) and
-# stops when the policy blocks an origin the app needs
-# (scripts/check-csp-origin.mjs); `npm run test:e2e` serves the build with
-# these headers and fails on any CSP violation.
+# /work-orders that are answered with index.html. The wildcard Convex sources
+# are placeholders: at each deploy, scripts/install-overlay.mjs pins them to
+# the install's own Convex hosts (or drops them when it has none), adds the
+# vendor's Sentry host when the deploy names one, and refuses to publish any
+# wildcard. The browser tests serve a copy pinned the same way and fail on
+# any CSP violation.
 # Comments go on lines of their own starting with "#", the only kind
-# Cloudflare and the release scripts skip.
+# Cloudflare and the overlay skip.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.convex.site; font-src 'self'; connect-src 'self' blob: https://*.convex.cloud wss://*.convex.cloud https://*.convex.site; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=63072000; includeSubDomains
