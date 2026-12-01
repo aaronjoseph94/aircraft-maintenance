@@ -44,6 +44,7 @@ import type * as fileSweep from "../fileSweep.js";
 import type * as fileTokens from "../fileTokens.js";
 import type * as fleet from "../fleet.js";
 import type * as flightPlans from "../flightPlans.js";
+import type * as flightTotals from "../flightTotals.js";
 import type * as groupAudit from "../groupAudit.js";
 import type * as groupDeletion from "../groupDeletion.js";
 import type * as history from "../history.js";
@@ -134,6 +135,7 @@ declare const fullApi: ApiFromModules<{
   fileTokens: typeof fileTokens;
   fleet: typeof fleet;
   flightPlans: typeof flightPlans;
+  flightTotals: typeof flightTotals;
   groupAudit: typeof groupAudit;
   groupDeletion: typeof groupDeletion;
   history: typeof history;
