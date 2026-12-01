@@ -1,9 +1,11 @@
 /**
  * Responsibility: Pins the Deploy workflow's release guards: only the newest
- *   commit on main is released, and a manual run needs a green CI run for
- *   that commit unless the emergency override is ticked.
+ *   commit on main is released, a manual run needs a green CI run for that
+ *   commit unless the emergency override is ticked, and the build gets no
+ *   Sentry credentials.
  * Layer: Test. Runs the two guard steps' shell from deploy.yml against a
- *   throwaway git repository and a fake `gh`; never contacts GitHub.
+ *   throwaway git repository and a fake `gh`, and reads the build step's
+ *   variables; never contacts GitHub.
  * Dependencies: vitest, git, bash, jq, .github/workflows/deploy.yml.
  *
  * The workflow itself only runs on GitHub, so this is the one place its
@@ -28,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const WORKFLOW = path.resolve(__dirname, "../.github/workflows/deploy.yml");
 const NEWEST_STEP = "Require the newest commit on main";
 const GREEN_CI_STEP = "Require green CI for a manual run";
+const BUILD_STEP = "Deploy Convex and build the site against it";
 const REPOSITORY = "example-org/example-repo";
 const OTHER_SHA = "f".repeat(40);
 // The indentation of a step's script lines under `run: |` in deploy.yml.
@@ -134,6 +137,15 @@ describe.skipIf(!jqInstalled)("Deploy: a manual run needs green CI", () => {
   });
 });
 
+describe("Deploy: the build step", () => {
+  it("gets no Sentry credentials, since the build uploads nothing", () => {
+    const names = stepEnvNames(BUILD_STEP);
+
+    expect(names).toContain("CONVEX_DEPLOY_KEY");
+    expect(names.filter((name) => name.startsWith("SENTRY_"))).toEqual([]);
+  });
+});
+
 function ciRun(overrides: Partial<CiRun>): CiRun {
   return {
     head_sha: newest,
@@ -195,6 +207,18 @@ function stepScript(name: string): string {
     .slice(0, end < 0 ? body.length : end)
     .map((line) => line.slice(SCRIPT_INDENT.length))
     .join("\n");
+}
+
+// The names under one step's `env:`, which sit at the script indentation.
+function stepEnvNames(name: string): string[] {
+  const lines = readFileSync(WORKFLOW, "utf8").split("\n");
+  const step = lines.indexOf(`      - name: ${name}`);
+  const run = lines.indexOf("        run: |", step);
+  if (step < 0 || run < 0) throw new Error(`deploy.yml has no step "${name}".`);
+  return lines
+    .slice(step, run)
+    .map((line) => /^ {10}([A-Z][A-Z0-9_]*):/.exec(line)?.[1])
+    .filter((key): key is string => key !== undefined);
 }
 
 function commit(message: string): string {
