@@ -105,7 +105,8 @@ shared devices.
 
 **The app shows "Time to connect." What do I do?**
 Connect to the internet, then press **Try again**. The app needs a connection
-the first time it opens on a device
+the first time it opens on a device. If you are connected and it keeps
+showing, tell your administrator
 ([Troubleshooting](Troubleshooting.md#the-app-will-not-open)).
 
 **The app shows "This install needs attention." What do I do?**

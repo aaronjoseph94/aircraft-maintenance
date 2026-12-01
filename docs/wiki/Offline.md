@@ -160,5 +160,5 @@ then press **Try again**
 opens offline.
 
 On an iPhone or iPad, the app on the Home Screen keeps its data apart from
-Safari. Open it from the Home Screen once while connected, even if you have
-already used it in Safari.
+Safari, sign-in included. Open it from the Home Screen once while connected
+and sign in there, even if you have already used it in Safari.
