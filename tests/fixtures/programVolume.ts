@@ -257,23 +257,29 @@ export async function addOlderHistory(
  */
 export async function linkVolumeFlightPlans(ctx: MutationCtx) {
   let linked = 0;
-  for (let n = 0; n < VOLUME.aircraft; n++) {
-    const { uuid } = demoAircraft(n);
-    const plans = new Map<number, string>();
-    for (const plan of await ctx.db
-      .query("flightPlans")
-      .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
-      .collect())
-      plans.set(plan.departedAt!, plan.uuid);
-    for (const flight of await ctx.db
-      .query("flights")
-      .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
-      .collect()) {
-      const plan = plans.get(Date.parse(flight.startTime));
-      if (!plan || flight.flightPlanUuid) continue;
-      await ctx.db.patch(flight._id, { flightPlanUuid: plan });
-      linked++;
-    }
+  for (let n = 0; n < VOLUME.aircraft; n++)
+    linked += await linkAircraftFlightPlans(ctx, demoAircraft(n).uuid);
+  return linked;
+}
+
+// One aircraft's flights to the plans filed for their departures.
+async function linkAircraftFlightPlans(ctx: MutationCtx, uuid: string) {
+  const plans = new Map<number, string>();
+  for (const plan of await ctx.db
+    .query("flightPlans")
+    .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
+    .collect())
+    plans.set(plan.departedAt!, plan.uuid);
+  const flights = await ctx.db
+    .query("flights")
+    .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
+    .collect();
+  let linked = 0;
+  for (const flight of flights) {
+    const plan = plans.get(Date.parse(flight.startTime));
+    if (!plan || flight.flightPlanUuid) continue;
+    await ctx.db.patch(flight._id, { flightPlanUuid: plan });
+    linked++;
   }
   return linked;
 }

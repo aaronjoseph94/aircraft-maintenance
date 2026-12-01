@@ -41,6 +41,12 @@ type Ctx = QueryCtx | MutationCtx;
 type Fleet = WindowScope["fleet"];
 type RequestRow = Doc<"partsRequests">;
 type OrderRow = Doc<"purchaseOrders">;
+// What the purchasing load has read when it follows requests to their orders.
+type LoadedPurchasing = {
+  requests: PartsRequest[];
+  orders: PurchaseOrder[];
+  work: WindowedWork;
+};
 
 /** What the window's other reads found that purchasing follows. */
 export type WindowedWork = Pick<
@@ -242,26 +248,43 @@ async function requestsOfOpenOrders(
 }
 
 // The orders allocating each request created before the cutoff that the
-// window may keep (mayKeepRequest), less those read already: one index range
-// per request, then one per order. Every request read from before the cutoff
-// once cost a range, kept or not.
+// window may keep, less those read already: one index range per request,
+// then one per order. Every request read from before the cutoff once cost a
+// range, kept or not.
 async function allocatingOrderDocs(
   ctx: Ctx,
   program: string,
   cutoff: number,
-  loaded: {
-    requests: PartsRequest[];
-    orders: PurchaseOrder[];
-    work: WindowedWork;
-  },
+  loaded: LoadedPurchasing,
 ): Promise<OrderRow[]> {
-  const { requests, orders, work } = loaded;
+  const read = new Set(loaded.orders.map((p) => p.uuid));
+  const uuids = await uuidsByKey(
+    ctx,
+    program,
+    "purchaseOrders",
+    "allocation",
+    olderKeepableRequests(cutoff, loaded).map((r) => r.uuid),
+  );
+  return orderDocsByUuid(
+    ctx,
+    program,
+    uuids.filter((uuid) => !read.has(uuid)),
+  );
+}
+
+// The requests created before the cutoff, lists aside, that the window may
+// keep whatever orders allocate them (mayKeepRequest), judged on the loaded
+// work orders, job cards and orders.
+function olderKeepableRequests(
+  cutoff: number,
+  { requests, orders, work }: LoadedPurchasing,
+): PartsRequest[] {
   const workOrders = new Set(work.workOrders.map((w) => w.uuid));
   const cards = cardWorkOrders(work);
   const onOpen = new Set(
     orders.filter(isOpenPurchaseOrder).flatMap(allocatedRequests),
   );
-  const older = requests.filter(
+  return requests.filter(
     (r) =>
       r.createdAt < cutoff &&
       !r.recurring &&
@@ -273,19 +296,6 @@ async function allocatingOrderDocs(
         },
         cutoff,
       ),
-  );
-  const read = new Set(orders.map((p) => p.uuid));
-  const uuids = await uuidsByKey(
-    ctx,
-    program,
-    "purchaseOrders",
-    "allocation",
-    older.map((r) => r.uuid),
-  );
-  return orderDocsByUuid(
-    ctx,
-    program,
-    uuids.filter((uuid) => !read.has(uuid)),
   );
 }
 
