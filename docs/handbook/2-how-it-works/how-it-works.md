@@ -171,11 +171,12 @@ Who sees which rows follows the same rules as the records themselves ([change hi
 
 ## Offline and sync
 
-| Works offline                                    | Needs a connection                                                                   |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Logging flights and problem reports              | Everything else: corrections, resolutions, work orders, access changes               |
-| A logbook line photo for a flight not yet synced | Switching Flight Program                                                             |
-| Manuals kept with **Keep on this device**        | **Load older** history; opening files other than kept manuals ("Reconnect to open.") |
+| Works offline                                                     | Needs a connection                                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Logging flights and problem reports                               | Everything else: corrections, resolutions, work orders, access changes                                                              |
+| A logbook line photo for a flight not yet synced                  | Switching Flight Program                                                                                                            |
+| Manuals kept with **Keep on this device**                         | **Load older** history; opening files other than kept manuals ("Reconnect to open.")                                                |
+| Opening the app after its first open, for seven days from sign-in | The first open on a device, and a move to a new server address ([when the settings change](../../wiki/Install-Settings-Changes.md)) |
 
 How a pending entry reaches the server:
 

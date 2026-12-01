@@ -4,7 +4,7 @@ Pilots log flights and report problems without a connection, including starting 
 
 ## Pending entries and the Sync center
 
-A flight or problem report saved without a connection is a pending entry: it is kept on the device and sent when the app is online and connected. **Sync center** lists the signed-in user's entries, oldest first, with **Sync now** and **Export pending entries** (a JSON file of the entries, for a record or for support). An entry recorded under another Flight Program syncs only once that program is active again.
+A flight or problem report saved without a connection is a pending entry: it is kept on the device and sent when the app is online and connected. **Sync center** lists the signed-in user's entries, oldest first, with **Sync now** and **Export pending entries** (a JSON file of the entries, for a record or for support). An entry recorded under another Flight Program syncs only once that program is active again. Entries, photos and open flights left from before the install moved to a new server address never sync; the Sync center lists them under **From an earlier server**, with an export ([when the settings change](wiki/Install-Settings-Changes.md#entries-from-an-earlier-server)).
 
 While any of the signed-in user's entries wait, a line under the top bar says how many, such as **3 entries waiting to send**, adds **Offline** when there is no connection, and links to the Sync center (**See entries**). It stays in view as the screen scrolls, is read out once by screen readers when it appears or its count changes, and disappears when the last entry is sent. The connection pill in the top bar says only **Connected** or **Offline**.
 
