@@ -50,15 +50,16 @@ Reloading the page from the browser does not apply a new server address. Use
 
 ## What each notice means
 
-| Notice                                                                                 | What to do                                                                            |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| "This install's settings changed. Reload to apply."                                    | Save open forms, then **Reload now**                                                  |
-| "… Connect to the internet, then reload to apply."                                     | Connect. **Reload now** appears when you are online                                   |
-| "… They take effect once the entries and photos waiting on this device have synced …"  | Stay connected and let them sync. **Export my pending entries** saves a copy of yours |
-| "… They take effect once every flight started on this device has ended."               | Finish the flight with **End flight**. If you can't find it, ask an administrator     |
-| "… this device couldn't check what's waiting to sync. Close the app's other windows …" | Close the app in other tabs and windows, then **Reload now**                          |
-| "… this device couldn't save them. Check that the browser lets this app save data …"   | Allow this site to save data in the browser's settings, then **Reload now**           |
-| "The newest version of the app was still installing, or couldn't be checked. …"        | Tap **Reload now** again. A new version of the app sometimes needs one more press     |
+| Notice                                                                                 | What to do                                                                                    |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| "This install's settings changed. Reload to apply."                                    | Save open forms, then **Reload now**                                                          |
+| "… Connect to the internet, then reload to apply."                                     | Connect. **Reload now** appears when you are online, once nothing holds it                    |
+| "… They take effect once the entries and photos waiting on this device have synced …"  | Stay connected and let them sync. **Export my pending entries** saves a copy of yours         |
+| "… They take effect once every flight started on this device has ended."               | Finish the flight with **End flight**. If you can't find it, ask an administrator             |
+| "… can't be matched to a server, so they can't sync."                                  | Ask a system administrator. They can export these from the Sync center and move the device on |
+| "… this device couldn't check what's waiting to sync. Close the app's other windows …" | Close the app in other tabs and windows, then **Reload now**                                  |
+| "… this device couldn't save them. Check that the browser lets this app save data …"   | Allow this site to save data in the browser's settings, then **Reload now**                   |
+| "The newest version of the app was still installing, or couldn't be checked. …"        | Tap **Reload now** again. A new version of the app sometimes needs one more press             |
 
 "Yours" counts the entries and photos you saved on this device. "Other
 people's" counts everyone else's. Other people's entries send when they sign
@@ -86,7 +87,7 @@ device and never deletes them.
    server**, with open flights.
 2. Tap **Export my entries from the earlier server** to save yours. A system
    administrator can tap **Export all entries from the earlier server**.
-3. Keep the file as a record, or send it to support.
+3. Keep the file as a record, or give it to an administrator.
 
 The notice comes back each time you open the app. Close it with the **X** for
 now.
