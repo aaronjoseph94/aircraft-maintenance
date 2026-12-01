@@ -3,7 +3,8 @@
  *   server raises for a queued entry: held with its message, or retried.
  * Layer: Test. convex-test suite plus the device outbox; never shipped.
  * Dependencies: convex/operations.ts (submit), convex/schema.ts,
- *   src/data/store.ts and src/data/local.ts (the outbox), src/data/demo.ts.
+ *   convex/server (types), src/data/store.ts and src/data/local.ts (the
+ *   outbox), src/data/demo.ts.
  *
  * The outbox holds an entry when its failure is final (a ConvexError, or any
  * message the Convex client prefixes "[CONVEX ") and retries anything else.
@@ -12,6 +13,7 @@ import "fake-indexeddb/auto";
 import { convexTest } from "convex-test";
 import { it, expect, vi } from "vitest";
 import { ConvexError } from "convex/values";
+import type { FunctionArgs } from "convex/server";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
@@ -26,6 +28,8 @@ const modules = import.meta.glob([
 ]);
 const PROGRAM = "demo-program";
 const [COVERED, UNCOVERED] = demoSnapshot().aircraft;
+type Account = { id: string; subject: string };
+type QueuedEntry = FunctionArgs<typeof api.operations.submit>["operation"];
 
 // Signs in one account per case, each holding one group of the demo program.
 async function server() {
@@ -64,20 +68,8 @@ async function server() {
       unassigned: await account(),
     };
   });
-  // The error operations.submit refuses one queued report with.
-  const submit = async (
-    who: { id: string; subject: string } | undefined,
-    entry: { programUuid?: string; aircraftUuid?: string } = {},
-  ) => {
-    const operation = {
-      programUuid: PROGRAM,
-      kind: "discrepancy" as const,
-      uuid: crypto.randomUUID(),
-      authorId: who?.id ?? "nobody",
-      aircraftUuid: COVERED.uuid,
-      description: "Left landing light is intermittent.",
-      ...entry,
-    };
+  // The error operations.submit refuses one queued entry with.
+  const refuse = (who: Account | undefined, operation: QueuedEntry) => {
     const as = who ? t.withIdentity({ subject: who.subject }) : t;
     return as.mutation(api.operations.submit, { operation }).then(
       () => {
@@ -86,7 +78,43 @@ async function server() {
       (error: unknown) => error,
     );
   };
-  return { submit, ...subjects };
+  const submit = (
+    who: Account | undefined,
+    entry: { programUuid?: string; aircraftUuid?: string } = {},
+  ) =>
+    refuse(who, {
+      programUuid: PROGRAM,
+      kind: "discrepancy",
+      uuid: crypto.randomUUID(),
+      authorId: who?.id ?? "nobody",
+      aircraftUuid: COVERED.uuid,
+      description: "Left landing light is intermittent.",
+      ...entry,
+    });
+  // A flight whose landings the schema refuses before any other check.
+  const malformedFlight = (who: Account) =>
+    refuse(who, {
+      programUuid: PROGRAM,
+      kind: "flight",
+      uuid: crypto.randomUUID(),
+      authorId: who.id,
+      baseVersion: COVERED.version,
+      input: {
+        aircraftUuid: COVERED.uuid,
+        pilotId: who.id,
+        startTime: "2026-01-01T10:00:00Z",
+        hobbsOn: COVERED.currentHobbs + 3600,
+        landings: 1.5,
+        cycles: 0,
+        origin: "AAA",
+        destination: "BBB",
+        operation: "Private (Part 91)",
+        flightRules: "VFR",
+        remarks: "",
+        discrepancy: "",
+      },
+    });
+  return { submit, malformedFlight, ...subjects };
 }
 
 // What the Convex browser client (convex 1.49, `mutation` in
@@ -144,6 +172,10 @@ it("holds an entry the server refuses, showing the refusal's message", async () 
     "You do not have permission for this aircraft.": await s.submit(s.pilot, {
       aircraftUuid: UNCOVERED.uuid,
     }),
+    // A schema refusal, held with its own sentence like any other.
+    "Landings must be a whole number from 0 to 1,000.": await s.malformedFlight(
+      s.pilot,
+    ),
   };
   for (const [message, error] of Object.entries(refusals)) {
     expect(error).toMatchObject({ name: "ConvexError", data: message });

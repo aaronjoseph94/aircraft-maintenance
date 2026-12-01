@@ -578,7 +578,7 @@ it("accepts compliance under a work order of the AD's aircraft, and refuses one 
 
 // No aircraft was maintained before the first powered flight, so an earlier
 // completion date is a slipped year, such as 0026 for 2026.
-it("refuses AD compliance dated before 17 December 1903, writing nothing", async () => {
+it("refuses AD compliance dated before 17 December 1903, writing nothing, and takes that day", async () => {
   const t = convexTest(schema, modules),
     s = demoSnapshot();
   const as = t.withIdentity({ subject: await administrator(t, s) });
@@ -589,20 +589,21 @@ it("refuses AD compliance dated before 17 December 1903, writing nothing", async
     });
   const ad = trackedAD(s.aircraft[0].uuid);
   await send({ kind: "save", record: ad });
-  const comply = (date: string) =>
+  const comply = (date: string, version = 1) =>
     send({
       kind: "comply",
       uuid: ad.uuid,
-      version: 1,
+      version,
       entry: { ...complianceAt(ad.tasks[0].uuid, 2300), date },
     });
   const stored = () => t.run((ctx) => ctx.db.query("airworthiness").first());
   const before = await stored();
-  for (const date of ["0026-01-02", "1900-01-01"])
+  for (const date of ["0026-01-02", "1900-01-01", "1903-12-16"])
     await expect(comply(date), date).rejects.toMatchObject({
       name: "ConvexError",
       data: "Completion date cannot be before 17 December 1903. Check the year.",
     });
   expect(await stored()).toEqual(before);
-  await comply("1950-01-01");
+  await comply("1903-12-17");
+  await comply("1950-01-01", 2);
 });
