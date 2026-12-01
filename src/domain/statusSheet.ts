@@ -5,7 +5,7 @@
  * Layer: Domain. Pure functions; no I/O and no layout.
  * Dependencies: src/domain (model, aircraftStatus, dueItems, maintenance,
  *   components, componentCalendar, airworthiness, adRemaining, deferrals,
- *   aircraftFiles, flights, rejection).
+ *   aircraftFiles, flights, rejection, productIdentity).
  *
  * The content of the 14 CFR 91.417(a)(2) status records, kept apart from any
  * document so it can be tested as data. Every status on the sheet is the one
@@ -49,6 +49,7 @@ import { deferralLabel, type Deferral } from "./deferrals";
 import { isCurrentAircraftFile } from "./aircraftFiles";
 import { formatUtcMinute } from "./flights";
 import { Rejection } from "./rejection";
+import { PRODUCT_NAME } from "./productIdentity";
 
 const SECONDS_PER_HOUR = 3600;
 const BYTES_PER_KB = 1024;
@@ -561,7 +562,7 @@ function form337Section(s: Snapshot, a: Aircraft): StatusSection {
       : [["No Form 337 copies on file", "-", "-"]],
     notes: archived
       ? [
-          `${archived} archived Form 337 ${archived === 1 ? "copy is" : "copies are"} not listed. Archived copies are kept in Angel One (View aircraft > Form 337 copies > Show archived).`,
+          `${archived} archived Form 337 ${archived === 1 ? "copy is" : "copies are"} not listed. Archived copies are kept in ${PRODUCT_NAME} (View aircraft > Form 337 copies > Show archived).`,
         ]
       : [],
   };
