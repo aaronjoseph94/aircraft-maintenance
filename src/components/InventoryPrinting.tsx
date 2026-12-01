@@ -134,19 +134,7 @@ function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
   const s = snapshot!;
   const key = `mr-inventory-print:${s.activeProgramUuid ?? "unassigned"}`;
   const [settings, setSettings] = useState(() => savedSettings(key));
-  const [edited, setTag] = useState(() =>
-    item.kind === "component" ? inventoryTagFields(s, item) : undefined,
-  );
-  const older = useOlderReference(s, item);
-  // A still blank Reference shows the older order's number once it loads;
-  // one object per change, since the preview rebuilds when it changes.
-  const tag = useMemo(
-    () =>
-      edited && !edited.reference && older.number
-        ? { ...edited, reference: older.number }
-        : edited,
-    [edited, older.number],
-  );
+  const { tag, setTag, referenceNote } = useTagFields(s, item);
   const [saved, setSaved] = useState("");
   const height = kind === "tag" ? settings.tagHeight : settings.labelHeight;
   const { url, addressIssue } = qrAddress(s, item, settings.base);
@@ -158,7 +146,7 @@ function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
     settings,
     tag,
     setTag,
-    referenceNote: older.note,
+    referenceNote,
     saved,
     height,
     url,
@@ -177,6 +165,23 @@ function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
       frame.current?.contentWindow?.print();
     },
   };
+}
+
+// A still blank Reference shows the older order's number once it loads;
+// one object per change, since the preview rebuilds when it changes.
+function useTagFields(s: Snapshot, item: PrintableItem) {
+  const [edited, setTag] = useState(() =>
+    item.kind === "component" ? inventoryTagFields(s, item) : undefined,
+  );
+  const older = useOlderReference(s, item);
+  const tag = useMemo(
+    () =>
+      edited && !edited.reference && older.number
+        ? { ...edited, reference: older.number }
+        : edited,
+    [edited, older.number],
+  );
+  return { tag, setTag, referenceNote: older.note };
 }
 
 // A removal under a work order the workspace's window has left out names it

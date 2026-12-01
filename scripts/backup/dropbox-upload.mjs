@@ -10,10 +10,10 @@
  *     [--tz America/New_York] [--date YYYY-MM-DD]
  *
  * The Dropbox app is limited to its own App folder; paths are inside it:
- *   /Daily/Maintenance records YYYY-MM-DD.xlsx: from the day's first good
- *     backup run, removed after 90 days.
- *   /Monthly/Maintenance records YYYY-MM.xlsx: from the month's first good
- *     run, never removed.
+ *   /Daily/Maintenance records YYYY-MM-DD.xlsx
+ *     from the day's first good backup run, removed after 90 days.
+ *   /Monthly/Maintenance records YYYY-MM.xlsx
+ *     from the month's first good run, never removed.
  * Files are added, never overwritten. Only /Daily/ is pruned, and only files
  * named as above. Retries on 429 and 5xx, honouring Retry-After.
  * Exit codes: 0 done, 1 Dropbox or file error, 2 setup.

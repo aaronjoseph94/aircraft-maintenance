@@ -13,8 +13,8 @@ import {
   managementCommandSchema,
   stockLimitsSchema,
   stockSchema,
+  vendorSchema,
 } from "./management/schemas";
-import { vendorSchema } from "./management/schemas";
 import { costCommandSchema } from "./costs/records";
 import { flightInputSchema } from "./model";
 import { requestCommandSchema, requestDraftSchema } from "./partsRequests";

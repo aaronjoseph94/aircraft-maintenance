@@ -15,7 +15,10 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Plain http to localhost or 127.0.0.1 with a port: a backend on this machine. */
+/**
+ * Plain http to localhost or 127.0.0.1 with a port: a backend on this
+ * machine.
+ */
 export const LOCAL_URL = /^http:\/\/(localhost|127\.0\.0\.1):/;
 
 /** The repository root, whose .env.local names the backend. */
@@ -25,7 +28,10 @@ export const REPO_ROOT = path.resolve(
   "..",
 );
 
-/** Where `node scripts/serve-dist.mjs --report-csp --port 4391` serves the build. */
+/**
+ * Where `node scripts/serve-dist.mjs --report-csp --port 4391` serves the
+ * build.
+ */
 export const DEFAULT_APP_URL = "http://127.0.0.1:4391/";
 
 // `convex dev --local` writes "local:…", or "anonymous:…" when signed out.
@@ -68,7 +74,8 @@ export function localBackendUrl(env = process.env, root = REPO_ROOT) {
  *
  * @param env - The process environment; LOADTEST_APP_URL overrides the default.
  * @returns LOADTEST_APP_URL, or {@link DEFAULT_APP_URL}.
- * @throws {Error} As {@link localBackendUrl}, or "…: LOADTEST_APP_URL is <url>."
+ * @throws {Error} As {@link localBackendUrl}, or "…: LOADTEST_APP_URL is
+ *   <url>."
  */
 export function localAppUrl(env = process.env) {
   localBackendUrl(env);

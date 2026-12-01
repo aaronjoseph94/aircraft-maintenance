@@ -78,8 +78,8 @@ export async function issueFileLink(
  * @returns 200 with the file, never cached and readable from any origin:
  *   inline under its name for PDF, JPEG, PNG and WebP, otherwise as a
  *   download. 403 "This link has expired. Open the file again from
- *   <product name>." for an expired, altered or foreign link; 404 "This file is no
- *   longer available." when its file was deleted.
+ *   <product name>." for an expired, altered or foreign link; 404 "This
+ *   file is no longer available." when its file was deleted.
  */
 export const serve = httpAction(async (ctx, request) => {
   const token = new URL(request.url).pathname.slice(FILE_LINK_PATH.length);

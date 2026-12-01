@@ -140,6 +140,14 @@ const TENTH_HOUR_SECONDS = 360;
 const TWO_LANDING_SHARE = 0.2;
 // Every Nth flight carries each feature.
 const EVERY = { squawk: 10, plan: 5, copilot: 7, ifr: 4, remark: 3, oil: 6 };
+// Part 135 is listed twice, so a leg is a charter twice as often as any other.
+const LEG_OPERATIONS = [
+  "Commercial (Part 135)",
+  "Private (Part 91)",
+  "Commercial (Part 135)",
+  "Training (Part 61/141)",
+  "Maintenance/ferry",
+];
 // The newest three problem reports per aircraft stay open.
 const OPEN_REPORT_FLIGHTS = 30;
 // ADs 0 to 4 recur; the rest were complied with at manufacture.
@@ -622,19 +630,19 @@ function buildFlight(leg: Leg) {
     cycles: 1,
     origin: leg.origin,
     destination: leg.destination,
-    operation: pick(`op:${plane.uuid}:${i}`, [
-      "Commercial (Part 135)",
-      "Private (Part 91)",
-      "Commercial (Part 135)",
-      "Training (Part 61/141)",
-      "Maintenance/ferry",
-    ]),
+    operation: pick(`op:${plane.uuid}:${i}`, LEG_OPERATIONS),
     flightRules: i % EVERY.ifr === 0 ? "IFR" : "VFR",
     remarks:
       i % EVERY.remark === 0
         ? "Positioning flight with one passenger. Fuel topped off on arrival."
         : "",
     discrepancy: leg.squawk,
+    ...buildFluids(i),
+  };
+}
+
+function buildFluids(i: number) {
+  return {
     fuel: { unit: "lb", start: 1800, added: i % 2 ? 600 : 0, end: 1100 },
     oil: [
       {

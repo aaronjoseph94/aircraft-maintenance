@@ -5,10 +5,11 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, historyPages, backend type; poPdf and partsRequestPdf
  *   on demand), src/domain (model, vendors, management, addresses,
- *   productIdentity, programs, purchaseOrders, purchaseOrderRules, purchasingWindow,
- *   shelfLife, aircraftSpruce, costs/units), ./AircraftSpruce, ./Vendors,
- *   ./CoreReturns, ./SavedAddresses, ./ShopList, ./NumberInput, ./ui,
- *   ./design, ./FileLink, ./WorkOrderNumber, ./HistoryPager, CSS.
+ *   productIdentity, programs, purchaseOrders, purchaseOrderRules,
+ *   purchasingWindow, shelfLife, aircraftSpruce, costs/units),
+ *   ./AircraftSpruce, ./Vendors, ./CoreReturns, ./SavedAddresses, ./ShopList,
+ *   ./NumberInput, ./ui, ./design, ./FileLink, ./WorkOrderNumber,
+ *   ./HistoryPager, CSS.
  *
  * The workspace keeps open orders and those changed in the window (H5,
  * ADR-0013); older ones load page by page, and the requests an order's

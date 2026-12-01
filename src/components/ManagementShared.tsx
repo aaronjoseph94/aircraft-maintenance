@@ -8,9 +8,8 @@
  */
 import { useWorkspace } from "../data/store";
 import { useAuditHistory } from "../data/auditHistory";
-import { localDate } from "../domain/model";
+import { localDate, parseHours } from "../domain/model";
 import { auditActionLabel } from "../domain/auditHistory";
-import { parseHours } from "../domain/model";
 import type { ManagementCommand } from "../domain/management";
 import { Field, value } from "./ui";
 import { AuditValues } from "./AuditValues";

@@ -5,7 +5,8 @@
  * Layer: Script. Documentation tooling, run by hand; nothing imports it.
  * Dependencies: playwright, vite, scripts/serve-dist.mjs, node built-ins.
  *
- *   node scripts/screenshots/capture.mjs [--only overview.png,...] [--port 4174]
+ *   node scripts/screenshots/capture.mjs [--only overview.png,...] \
+ *     [--port 4174]
  *   node scripts/screenshots/capture.mjs --check [--shots <file>]
  *
  * VITE_DEMO_MODE opens the demo with no sign-in and no browser-storage flag.
