@@ -9,7 +9,9 @@
  * optional fields with defaults: never add an enum value, tighten or loosen a
  * limit, remove a field or retype one. A new version takes two releases: one
  * that reads both while its Worker still serves v1, then one that serves v2.
- * A reader never drops a version a device may still hold in storage.
+ * A reader never drops a version a device may still hold in storage. Version
+ * 1 was tightened once, before any release (DNS hosts only, no control
+ * characters); from release 1 on, this rule holds without exception.
  */
 import { z } from "zod";
 import { PRODUCT_NAME } from "./productIdentity";
