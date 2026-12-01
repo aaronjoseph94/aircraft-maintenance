@@ -1,17 +1,21 @@
 /**
- * Responsibility: Pins start-up with and without a stored install config: a
- *   later start opens from the stored copy offline or on a weak signal, a
- *   device whose copy is gone asks to connect, invalid settings name an
- *   administrator, a demo-only install skips sign-in, and entries queued
- *   offline sync when the connection returns mid-start.
+ * Responsibility: Pins start-up with and without a stored install config, and
+ *   a settings change while the app is open: a new name applies at once, a
+ *   new backend waits for Reload now, online and with nothing waiting, other
+ *   windows stop, and work left under an earlier server is shown.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, tests/fixtures/installControl.ts.
+ * Dependencies: @playwright/test, tests/fixtures/installControl.ts,
+ *   src/data/installConfig.ts, src/domain/installConfig.ts.
  *
  * The server answers /config.json with tests/fixtures/install-e2e.json (the
- * demo offered) until a spec changes it.
+ * demo offered) until a spec changes it. CI has no Convex backend, so a
+ * backend change goes from the demo's namespace to a loopback address the
+ * demo never opens; the live path is pinned by the loader's unit tests.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { resetInstall, setInstall } from "../fixtures/installControl";
+import { requestAdoption } from "../../src/data/installConfig";
+import { installConfigSchema } from "../../src/domain/installConfig";
 
 const HOME = "Your fleet, at a glance.";
 const INSTALL_CONFIG_KEY = "mr-install-config";
@@ -23,6 +27,17 @@ const STORED_START_MS = 5_000;
 // The device cache, which start-up's count of unsynced entries opens first.
 const DEVICE_CACHE = "mr-v1";
 const HOLD_FLAG = "test-hold-start-until-online";
+const SYNC_HOLD_FLAG = "test-hold-sync";
+const NEXT_INSTALL_CONFIG_KEY = "mr-install-config-next";
+const ADOPT_REQUEST_KEY = "mr-install-adopt";
+const OFFERED = { schemaVersion: 1, demo: "offered" } as const;
+const NEW_BACKEND = { ...OFFERED, convexUrl: "http://127.0.0.1:3210" };
+const NEW_NAME = "Hangar Test Records";
+const EARLIER_NAMESPACE = "live:https://earlier.convex.cloud";
+const READY = "This install's settings changed. Reload to apply.";
+const OFFLINE_NOTICE =
+  "This install's settings changed. Connect to the internet, then reload to apply.";
+const CHANGED_ELSEWHERE = "Settings changed in another window.";
 
 /** What the start-up hold's two init scripts share on `window`. */
 interface StartHold {
@@ -39,6 +54,11 @@ interface StartHold {
   onlineMidStart?: boolean;
 }
 type HoldWindow = Window & { startHold?: StartHold };
+
+interface SyncHold {
+  /** Lets the held removal of a synced entry finish. */
+  releaseSync?: () => void;
+}
 
 test.afterEach(({ request }) => resetInstall(request));
 
@@ -179,6 +199,160 @@ test.describe("served without the service worker", () => {
   });
 });
 
+test.describe("a settings change while the app is open", () => {
+  // The device's copy names the demo's namespace, whatever the server
+  // started with.
+  test.beforeEach(({ request }) => setInstall(request, { config: OFFERED }));
+
+  test("a new name applies while the app is open", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await openDemo(page);
+    await expect(page).not.toHaveTitle(new RegExp(NEW_NAME));
+    await setInstall(request, { config: { ...OFFERED, appName: NEW_NAME } });
+    await reconnect(context);
+    await expect(page).toHaveTitle(new RegExp(NEW_NAME));
+  });
+
+  test("a new backend waits for Reload now, then applies online", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await openDemo(page);
+    const active = await stored(page, INSTALL_CONFIG_KEY);
+    await setInstall(request, { config: NEW_BACKEND });
+    await reconnect(context);
+    await expect(page.getByText(READY)).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
+    expect(await stored(page, INSTALL_CONFIG_KEY)).toBe(active);
+    await page.getByRole("button", { name: "Reload now" }).click();
+    await expectAdopted(page);
+    await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
+    await expect(page.getByText(READY)).toHaveCount(0);
+  });
+
+  // Review M1: revision 1 adopted at any start with an empty outbox.
+  test("an offline start never adopts a waiting backend change", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await openDemoWithWorker(page);
+    const active = await stored(page, INSTALL_CONFIG_KEY);
+    await setInstall(request, { config: NEW_BACKEND });
+    await waitWithReloadNow(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
+    expect(await stored(page, INSTALL_CONFIG_KEY)).toBe(active);
+    await expect(page.getByText(OFFLINE_NOTICE)).toBeVisible();
+
+    await context.setOffline(false);
+    await expect(
+      page.getByRole("button", { name: "Reload now" }),
+    ).toBeVisible();
+    // The offline start kept the request for an online one, which shows it
+    // named this exact copy.
+    await page.reload();
+    await expectAdopted(page);
+  });
+
+  test("a held device keeps its backend until its entries sync", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await holdSyncUntilReleased(page);
+    await openDemoWithWorker(page);
+    const active = await stored(page, INSTALL_CONFIG_KEY);
+    await context.setOffline(true);
+    await queueReport(page);
+    await setInstall(request, { config: NEW_BACKEND });
+    await waitWithReloadNow(page);
+    await page.evaluate(
+      (flag) => sessionStorage.setItem(flag, "true"),
+      SYNC_HOLD_FLAG,
+    );
+    // Brought online while open, the page would sync the entry before a
+    // start could count it; so it is left offline and opened again online.
+    await page.goto("about:blank");
+    await context.setOffline(false);
+    await page.goto("/");
+    await expect(page.getByText("Yours: 1. Other people's: 0.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Export my pending entries" }),
+    ).toBeVisible();
+    expect(await stored(page, INSTALL_CONFIG_KEY)).toBe(active);
+    expect(await session(page, ADOPT_REQUEST_KEY)).toBeNull();
+
+    await page.getByRole("link", { name: /Sync center/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "1 pending entry" }),
+    ).toBeVisible();
+    await page.evaluate(() => (window as Window & SyncHold).releaseSync?.());
+    await expect(
+      page.getByRole("heading", { name: "0 pending entries" }),
+    ).toBeVisible();
+    await expect(page.getByText(READY)).toBeVisible();
+    await page.getByRole("button", { name: "Reload now" }).click();
+    await expectAdopted(page);
+  });
+
+  // Review M3: revision 1 had no watch and no compare-and-set.
+  test("another window stops when one adopts", async ({ context, request }) => {
+    const windowA = await openHome(context);
+    const windowB = await openHome(context);
+    await setInstall(request, { config: NEW_BACKEND });
+    await reconnect(context);
+    await expect(windowB.getByText(READY)).toBeVisible();
+
+    await windowB.getByRole("button", { name: "Reload now" }).click();
+    await expectAdopted(windowB);
+    await expect(
+      windowA.getByRole("heading", { name: CHANGED_ELSEWHERE }),
+    ).toBeVisible();
+    await expect(windowA.getByRole("heading", { name: HOME })).toHaveCount(0);
+
+    const adopted = await stored(windowB, INSTALL_CONFIG_KEY);
+    const fetchedByA: string[] = [];
+    windowA.on("request", (sent) => {
+      if (sent.url().endsWith("/config.json")) fetchedByA.push(sent.url());
+    });
+    const refreshedB = windowB.waitForResponse("**/config.json");
+    await reconnect(context);
+    await refreshedB;
+    expect(fetchedByA).toEqual([]);
+    expect(await stored(windowA, INSTALL_CONFIG_KEY)).toBe(adopted);
+
+    await windowA.getByRole("button", { name: "Reload now" }).click();
+    await expect(windowA.getByRole("heading", { name: HOME })).toBeVisible();
+    await expect(windowA.getByText(CHANGED_ELSEWHERE)).toHaveCount(0);
+  });
+
+  // Review M3c: entries under an earlier server never sync from here.
+  test("entries left under an earlier server are shown, never hidden", async ({
+    page,
+    context,
+  }) => {
+    await openDemoWithWorker(page);
+    await context.setOffline(true);
+    await queueReport(page);
+    await moveQueueTo(page, EARLIER_NAMESPACE);
+    await context.setOffline(false);
+    await page.reload();
+    await expect(
+      page.getByText(
+        "1 entry or photo from an earlier server is still on this device and can't sync here.",
+      ),
+    ).toBeVisible();
+  });
+});
+
 /** Makes every page this test loads open the demo, as its button would. */
 async function chooseDemoInTab(page: Page) {
   await page.addInitScript(
@@ -200,6 +374,103 @@ async function openDemoWithWorker(page: Page) {
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
+}
+
+/** Opens the demo home in a new window of `context`. */
+async function openHome(context: BrowserContext) {
+  const page = await context.newPage();
+  await openDemo(page);
+  return page;
+}
+
+/** Goes offline and back online: each open window refreshes its config. */
+async function reconnect(context: BrowserContext) {
+  await context.setOffline(true);
+  await context.setOffline(false);
+}
+
+/** What this origin's localStorage holds under `key`. */
+function stored(page: Page, key: string) {
+  return page.evaluate((name) => localStorage.getItem(name), key);
+}
+
+/** What this tab's sessionStorage holds under `key`. */
+function session(page: Page, key: string) {
+  return page.evaluate((name) => sessionStorage.getItem(name), key);
+}
+
+/**
+ * Waits until the device's active copy names the new backend. Reload now
+ * reloads the page, and a read made while it navigates counts as not yet.
+ */
+async function expectAdopted(page: Page) {
+  const activeCopy = () =>
+    stored(page, INSTALL_CONFIG_KEY).then(
+      (text) => JSON.parse(text ?? "null") as unknown,
+      () => null,
+    );
+  await expect
+    .poll(activeCopy)
+    .toMatchObject({ convexUrl: NEW_BACKEND.convexUrl });
+}
+
+/**
+ * Stores the new backend as the waiting copy, with the adoption request
+ * Reload now writes for it, as if pressed just before the device lost its
+ * connection.
+ */
+async function waitWithReloadNow(page: Page) {
+  let request = "";
+  requestAdoption(
+    installConfigSchema.parse(NEW_BACKEND),
+    { override: false },
+    {
+      session: () => ({
+        getItem: () => null,
+        setItem: (_key, text) => void (request = text),
+        removeItem: () => undefined,
+      }),
+    },
+  );
+  await page.evaluate(
+    ({ keys, next, adopt }) => {
+      localStorage.setItem(keys.next, next);
+      sessionStorage.setItem(keys.adopt, adopt);
+    },
+    {
+      keys: { next: NEXT_INSTALL_CONFIG_KEY, adopt: ADOPT_REQUEST_KEY },
+      next: JSON.stringify(NEW_BACKEND),
+      adopt: request,
+    },
+  );
+}
+
+/** Moves every entry queued for the demo to `namespace` in the device cache. */
+async function moveQueueTo(page: Page, namespace: string) {
+  await page.evaluate(
+    async ({ database, to }) => {
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const cache = await settled(indexedDB.open(database));
+      const transaction = cache.transaction("outbox", "readwrite");
+      const outbox = transaction.objectStore("outbox");
+      const entries: { namespace: string; operation: { uuid: string } }[] =
+        await settled(outbox.getAll());
+      for (const entry of entries.filter((e) => e.namespace === "demo")) {
+        outbox.delete(`demo:${entry.operation.uuid}`);
+        outbox.put(
+          { ...entry, namespace: to },
+          `${to}:${entry.operation.uuid}`,
+        );
+      }
+      await new Promise((resolve) => (transaction.oncomplete = resolve));
+      cache.close();
+    },
+    { database: DEVICE_CACHE, to: namespace },
+  );
 }
 
 /** Reports a problem and waits until it is queued on the device. */
@@ -274,6 +545,46 @@ function holdFirstOpen(database: string) {
     const request = open.call(this, name, version);
     if (hold.holding || name !== database) return request;
     hold.holding = true;
+    holdSuccess(request);
+    return request;
+  };
+}
+
+/**
+ * Once SYNC_HOLD_FLAG is set, holds back the page's next removal of a synced
+ * entry from the device's outbox until `releaseSync()`: the workspace keeps
+ * showing the entry as waiting, as on a slow connection.
+ */
+async function holdSyncUntilReleased(page: Page) {
+  await page.addInitScript(holdNextRemoval, SYNC_HOLD_FLAG);
+}
+
+/** Init script: once `flag` is set, holds the next outbox removal's success. */
+function holdNextRemoval(flag: string) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  (window as Window & SyncHold).releaseSync = () => release();
+  const holdSuccess = (request: IDBRequest) => {
+    const listen = request.addEventListener.bind(request);
+    request.addEventListener = ((
+      type: string,
+      listener: EventListener,
+      options?: AddEventListenerOptions,
+    ) => {
+      const held: EventListener = (event) =>
+        void released.then(() => listener(event));
+      listen(type, type === "success" ? held : listener, options);
+    }) as typeof request.addEventListener;
+  };
+  const remove = IDBObjectStore.prototype.delete;
+  IDBObjectStore.prototype.delete = function (
+    this: IDBObjectStore,
+    query: IDBValidKey | IDBKeyRange,
+  ) {
+    const request = remove.call(this, query);
+    if (this.name !== "outbox" || sessionStorage.getItem(flag) !== "true")
+      return request;
+    sessionStorage.removeItem(flag);
     holdSuccess(request);
     return request;
   };
