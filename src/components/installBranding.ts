@@ -1,8 +1,7 @@
 /**
  * Responsibility: Applies the install's name and icons version while the app
- *   runs: the name to its subscribers and the page title, the version to the
- *   page's icon links.
- * Layer: UI. Module state read through React hooks, and the page's <link>s.
+ *   runs: the name to the page title, the version to the page's icon links.
+ * Layer: UI. Module state read through a React hook, and the page's <link>s.
  * Dependencies: react, src/domain/installConfig.ts (InstallConfig),
  *   src/domain/productIdentity.ts (PRODUCT_NAME).
  *
@@ -20,7 +19,7 @@ let appName = PRODUCT_NAME;
 const listeners = new Set<() => void>();
 
 /**
- * Applies the install's branding at once: every {@link useInstallAppName}
+ * Applies the install's branding at once: every {@link useInstallTitle}
  * caller gets the new name, and each icon link's `href` gets
  * `?v=<iconsVersion>` in place of any earlier version.
  *
@@ -40,16 +39,6 @@ export function applyInstallBranding(
 }
 
 /**
- * The install's name, for the page title.
- *
- * @returns The last name {@link applyInstallBranding} applied, or
- *   `PRODUCT_NAME` before the first call; server rendering reads the same.
- */
-export function useInstallAppName(): string {
-  return useSyncExternalStore(subscribe, readAppName, readAppName);
-}
-
-/**
  * Titles the page with the install's name, after the screen's own title when
  * it has one, again whenever the name changes. Browser history, tabs and
  * screen-reader page announcements tell pages apart by the title.
@@ -62,6 +51,12 @@ export function useInstallTitle(screen?: string): void {
   useEffect(() => {
     document.title = screen === undefined ? appName : `${screen} · ${appName}`;
   }, [screen, appName]);
+}
+
+// The last name applyInstallBranding applied, or PRODUCT_NAME before the
+// first call; server rendering reads the same.
+function useInstallAppName(): string {
+  return useSyncExternalStore(subscribe, readAppName, readAppName);
 }
 
 function versionHref(link: HTMLLinkElement, iconsVersion: string): void {

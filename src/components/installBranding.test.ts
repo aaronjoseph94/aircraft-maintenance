@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins live branding: the product name until an install's
- *   branding is applied, the new name for subscribers, the page title,
+ *   branding is applied, the new name for subscribers and the page title,
  *   versioned icon links.
  * Layer: Test. Vitest suite over a fake page; never shipped in the build.
  * Dependencies: src/components/installBranding.ts,
@@ -19,11 +19,21 @@ interface ExternalStore {
 // rendered component would, without a DOM renderer.
 const hook = vi.hoisted(() => ({
   store: undefined as ExternalStore | undefined,
+  deps: undefined as readonly unknown[] | undefined,
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
-  // Run at once, as after each render.
-  useEffect: (effect: () => unknown) => void effect(),
+  // Each call of a hook in a test is a render of one component with one
+  // effect: it runs at once, and again only when a dependency changed.
+  useEffect: (effect: () => unknown, deps?: readonly unknown[]) => {
+    const previous = hook.deps;
+    hook.deps = deps;
+    const changed =
+      deps === undefined ||
+      previous === undefined ||
+      deps.some((dep, index) => !Object.is(dep, previous[index]));
+    if (changed) void effect();
+  },
   useSyncExternalStore: (
     subscribe: ExternalStore["subscribe"],
     read: ExternalStore["read"],
@@ -36,21 +46,23 @@ vi.mock("react", async (original) => ({
 // Each test starts from a fresh module, as a page load does.
 beforeEach(() => {
   vi.resetModules();
+  hook.deps = undefined;
   vi.stubGlobal("document", { title: "" });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("useInstallAppName", () => {
-  it("names the product until the install's branding is applied", async () => {
-    const { useInstallAppName } = await import("./installBranding");
+describe("the install's name", () => {
+  it("is the product's until the install's branding is applied", async () => {
+    const { useInstallTitle } = await import("./installBranding");
+    useInstallTitle();
 
-    expect(useInstallAppName()).toBe(PRODUCT_NAME);
+    expect(hook.store!.read()).toBe(PRODUCT_NAME);
   });
 
   it("tells subscribers the install's new name until they unsubscribe", async () => {
-    const { applyInstallBranding, useInstallAppName } =
+    const { applyInstallBranding, useInstallTitle } =
       await import("./installBranding");
-    useInstallAppName();
+    useInstallTitle();
     const listener = vi.fn();
     const unsubscribe = hook.store!.subscribe(listener);
 
@@ -60,7 +72,6 @@ describe("useInstallAppName", () => {
     );
     expect(listener).toHaveBeenCalledTimes(1);
     expect(hook.store!.read()).toBe("Hangar Test Records");
-    expect(useInstallAppName()).toBe("Hangar Test Records");
 
     unsubscribe();
     applyInstallBranding(
