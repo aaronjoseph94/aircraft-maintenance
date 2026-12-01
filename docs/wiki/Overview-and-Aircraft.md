@@ -2,28 +2,48 @@
 
 [User guide](Home.md)
 
-The **Overview** is the first screen: fleet counts, each aircraft's status and
-what comes due. The **Aircraft** page (under Manage) lists the aircraft with
-their meters and profile.
+The **Overview** is the first screen. It shows each aircraft's status and what
+comes due. Everyone reads it. Pilots use it to see if an aircraft may fly.
+Mechanics and administrators use it to see what needs work.
 
 ![The Overview: fleet counts and aircraft cards](images/overview.png)
 
-## The Overview
+## Read the Overview
 
-| Part                     | Shows                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Counts                   | Aircraft in your fleet, inspections approaching (within 10 hours or cycles, or 30 days), open discrepancies, flights awaiting review (not in the pilot view) |
-| Aircraft cards           | Status, **OK to fly** line, totals, Hobbs, tach, landings, hours this week, next inspection                                                                  |
-| Hours flown              | Accepted flights over the last 8 weeks                                                                                                                       |
-| Fleet readiness          | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                                                                                      |
-| Airworthiness directives | AD alerts                                                                                                                                                    |
-| Maintenance outlook      | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)                                                                      |
+**What this is for:** to see the state of your fleet at a glance.
+
+**Example:** Alex Morgan opens the app at the start of the day. The demo fleet
+has three aircraft: N206DF, N208DF and N182DF. Alex wants to know which can fly
+and what is coming due.
+
+1. Tap or click **Overview** under **Fly**.
+2. Read the counts at the top: aircraft in your fleet, inspections approaching,
+   open discrepancies and flights awaiting review.
+3. Scroll to the aircraft cards. Each shows a status and **OK to fly** or
+   **Not OK to fly**.
+4. Choose **View aircraft** on a card for the full detail.
+
+**What you'll see afterwards:** N206DF reads **Due soon** with the line "100-hour
+inspection due soon", and still **OK to fly**. N208DF reads **Airworthy**. N182DF
+reads **Setup incomplete** because its records are not finished. One
+discrepancy is open: the left landing light on N208DF. It does not ground the
+aircraft.
+
+| Part                     | Shows                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Counts                   | Aircraft, inspections due within 10 hours or cycles or 30 days, open discrepancies, flights to review |
+| Aircraft cards           | Status, **OK to fly** line, totals, Hobbs, tach, landings, hours this week, next inspection           |
+| Hours flown              | Accepted flights over the last 8 weeks                                                                |
+| Fleet readiness          | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                               |
+| Airworthiness directives | AD alerts                                                                                             |
+| Maintenance outlook      | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)               |
 
 The order changes by role: pilots see their aircraft first, mechanics the
-maintenance outlook first, administrators the fleet summary first.
+maintenance outlook first, administrators the fleet summary first. Use the star
+on a card to make an aircraft a favorite. Favorites are kept on this device.
 
-Use the star on a card to make an aircraft a favorite. Favorites are kept on
-this device.
+**If something goes wrong:** an aircraft you expect is missing. You see only the
+aircraft your groups can access. Ask an administrator.
 
 ## Aircraft status
 
@@ -60,10 +80,9 @@ Each card and the aircraft detail open with one line:
   flight on it ([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
 - **OK to fly** otherwise, with an amber note when something is due soon.
 
-It names one reason, chosen in this order: a missing setup step (on a
-setup-incomplete aircraft), grounded in the aircraft profile, an open
-grounding problem, a deferral, then inspections, ADs and component limits.
-"+N more" counts the rest.
+It names one reason, chosen in this order: a missing setup step, grounded in the
+aircraft profile, an open grounding problem, a deferral, then inspections, ADs
+and component limits. "+N more" counts the rest.
 
 ### When a limit is overdue
 
@@ -84,7 +103,16 @@ Component screens label a usage limit at exactly 0 **Due now** and beyond it
 
 ## View aircraft
 
-**View aircraft** on a card opens the aircraft's detail.
+**What this is for:** to read every reason behind an aircraft's status and
+reach its exports.
+
+**Example:** Jordan Lee wants to know why N206DF shows an amber note: "100-hour
+inspection due soon".
+
+1. On the N206DF card, choose **View aircraft**.
+2. Read **Status notes**. Each reason is listed.
+3. Scroll to **Inspection schedules** and **Airworthiness directives** to see
+   what is due and when.
 
 ![The aircraft detail dialog](images/view-aircraft.png)
 
@@ -98,53 +126,10 @@ Component screens label a usage limit at exactly 0 **Due now** and beyond it
 | Maintenance parts availability | Shortages for open maintenance (not in the pilot view)                                                                                    |
 | Buttons                        | **Export status sheet**, **Export records package** (maintenance permission), **Paper check (month)**, **Flight history**, **Log flight** |
 
-The exports are described in
-[Records package and exports](Records-Package-and-Exports.md).
+**What you'll see afterwards:** the reasons that explain the status. The
+exports are in [Records package and exports](Records-Package-and-Exports.md).
 
 ## The Aircraft page
 
-Each aircraft row shows total time source, Hobbs and tach, landings, profile
-status and its status. Actions:
-
-| Button                 | Does                                                                                   | Who                   |
-| ---------------------- | -------------------------------------------------------------------------------------- | --------------------- |
-| **Add aircraft**       | Adds an aircraft to the active Flight Program                                          | Administrators        |
-| **Set up an aircraft** | Loads an aircraft's history step by step ([how](Administration.md#set-up-an-aircraft)) | Administrators        |
-| **Edit aircraft**      | Changes identity, options, readings and the time source                                | Maintenance           |
-| **Add component**      | Adds an installed component                                                            | Maintenance           |
-| **Manuals**            | Opens the aircraft's manuals ([Reference library](Reference-Library.md))               | Everyone who reads it |
-| **Engine trends**      | Shows engine-monitor file summaries against limits ([below](#engine-trends))           | Everyone who reads it |
-
-Administrators see setup chips such as "Components missing" or "ADs not
-reviewed"; each opens the setup step that fills it.
-
-**Dashboard photo** at the top of **Edit aircraft** sets the picture on the
-aircraft's Overview card: JPEG, PNG or WebP, up to 5 MiB. It saves at once.
-
-### Engine trends
-
-**Engine trends** on an aircraft's row charts each imported flight's engine
-readings and flags the ones outside the aircraft's limits. It needs a
-connection.
-
-1. Choose the **Engine monitor CSV**: a JPI EDM CSV export, or a Garmin
-   G1000/G3X data log from the SD card (up to 7 MiB).
-2. Choose **Preview summary**, check it, then **Save engine summary**.
-
-| Flag                         | Limit                                                    |
-| ---------------------------- | -------------------------------------------------------- |
-| Hottest CHT                  | **CHT limit (°F)**, 435 unless changed                   |
-| Cruise oil pressure          | **Minimum cruise oil pressure (psi)**, 25 unless changed |
-| CHT spread between cylinders | 50 °F, fixed                                             |
-
-Importing, removing an import and **Save limits** need maintenance permission.
-A file can be imported once, and an aircraft keeps up to 1,000 imports.
-
-### Time source and total time
-
-Total time is the chosen meter (Hobbs, tach or flight time log) plus the
-**Total time adjustment**. Switching the source keeps total time unchanged.
-
-A correction to total time, cycles or landings is refused if it would fall
-below the last compliance recorded on an inspection or AD. Correct that
-record first.
+Adding and editing aircraft, components, manuals, engine trends and total time
+are on the [Aircraft page](Aircraft-Page.md).

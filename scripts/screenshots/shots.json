@@ -2,8 +2,18 @@
   {
     "file": "docs/previews/desktop.png",
     "route": "/",
-    "viewport": { "width": 1440, "height": 1060, "deviceScaleFactor": 1.25 },
-    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+    "viewport": {
+      "width": 1440,
+      "height": 1060,
+      "deviceScaleFactor": 1.25
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
+    ]
   },
   {
     "file": "docs/previews/mobile.png",
@@ -14,7 +24,13 @@
       "deviceScaleFactor": 2,
       "isMobile": true
     },
-    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
+    ]
   },
   {
     "file": "docs/previews/flight-entry.png",
@@ -26,88 +42,193 @@
       "isMobile": true
     },
     "actions": [
-      { "do": "wait", "role": "article", "name": "N182DF" },
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
       {
         "do": "click",
         "role": "button",
         "name": "Log flight",
         "in": "navigation"
       },
-      { "do": "wait", "role": "heading", "name": "Log a flight" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Log a flight"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/overview.png",
     "route": "/",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/view-aircraft.png",
     "route": "/",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "View aircraft", "nth": 0 },
-      { "do": "wait", "role": "heading", "name": "N206DF", "in": "dialog" }
+      {
+        "do": "click",
+        "role": "button",
+        "name": "View aircraft",
+        "nth": 0
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "N206DF",
+        "in": "dialog"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/administration.png",
     "route": "/admin",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "text": "jordan@example.test · Pilots" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "text": "jordan@example.test · Pilots"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/settings.png",
     "route": "/settings",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "heading", "name": "My account" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "My account"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/sync-center.png",
     "route": "/sync",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "Everything is synchronized" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Everything is synchronized"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/alerts.png",
     "route": "/alerts",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "heading", "name": "Coming due" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Coming due"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/weekly-summary.png",
     "route": "/history",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Summary" },
-      { "do": "wait", "role": "heading", "name": "Notable events" }
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Summary"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Notable events"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/owner-portal.png",
     "route": "/",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Preview owner portal" },
-      { "do": "wait", "role": "heading", "name": "Your aircraft" }
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Preview owner portal"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Your aircraft"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/board-view.png",
     "route": "/board",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "heading", "name": "Fleet summary" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Fleet summary"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/log-flight.png",
     "route": "/",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "article", "name": "N182DF" },
-      { "do": "click", "role": "button", "name": "Log a flight" },
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Log a flight"
+      },
       {
         "do": "wait",
         "role": "heading",
@@ -119,72 +240,142 @@
   {
     "file": "docs/wiki/images/flight-log.png",
     "route": "/flights",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "No flights in this view" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "No flights in this view"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/discrepancies.png",
     "route": "/discrepancies",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "button", "name": "Defer (MEL / 91.213)" }
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Defer (MEL / 91.213)"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/defer.png",
     "route": "/discrepancies",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Defer (MEL / 91.213)" },
-      { "do": "wait", "role": "heading", "name": "Defer discrepancy" }
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Defer (MEL / 91.213)"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Defer discrepancy"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/components.png",
     "route": "/components",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "text": "Engine", "nth": 0 }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "text": "Engine",
+        "nth": 0
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/inspections.png",
     "route": "/inspections",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "button", "name": "Complete", "nth": 0 }
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Complete",
+        "nth": 0
+      }
     ]
   },
   {
     "file": "docs/wiki/images/airworthiness.png",
     "route": "/airworthiness",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "Airworthiness directives" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Airworthiness directives"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/planning.png",
     "route": "/planning",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "Projected workload" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Projected workload"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/maintenance-calendar.png",
     "route": "/planning/calendar",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "Due by hours, no date" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Due by hours, no date"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/open-work-order.png",
     "route": "/work-orders",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Open work order" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
       {
         "do": "wait",
         "role": "heading",
@@ -196,9 +387,16 @@
   {
     "file": "docs/wiki/images/job-card.png",
     "route": "/task-cards",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "New job card" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New job card"
+      },
       {
         "do": "fill",
         "label": "Title",
@@ -210,8 +408,17 @@
         "text": "Instructions and maintenance data",
         "in": "dialog"
       },
-      { "do": "click", "text": "Linked records", "in": "dialog" },
-      { "do": "click", "text": "Notes / remarks", "in": "dialog", "nth": 0 },
+      {
+        "do": "click",
+        "text": "Linked records",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "text": "Notes / remarks",
+        "in": "dialog",
+        "nth": 0
+      },
       {
         "do": "wait",
         "text": "Required for technician and inspection signoff — today or earlier. Completing without one is refused.",
@@ -222,27 +429,55 @@
   {
     "file": "docs/wiki/images/parts-requests.png",
     "route": "/parts-requests",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "heading", "name": "No requests yet" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "No requests yet"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/purchase-orders.png",
     "route": "/purchase-orders",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "No purchase orders" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "No purchase orders"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/reference-library.png",
     "route": "/manuals",
-    "viewport": { "width": 1280, "height": 800 },
-    "actions": [{ "do": "wait", "role": "heading", "name": "No manuals found" }]
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "No manuals found"
+      }
+    ]
   },
   {
     "file": "docs/wiki/images/flight-plans.png",
     "route": "/flight-plans",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
       {
         "do": "upload",
@@ -266,16 +501,30 @@
         "name": "Save flight plan",
         "in": "dialog"
       },
-      { "do": "wait", "text": "MYNN → KTPA" }
+      {
+        "do": "wait",
+        "text": "MYNN → KTPA"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/vendor-orders.png",
     "route": "/saved-addresses",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Add new address" },
-      { "do": "fill", "label": "Address name", "value": "Demo hangar" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
       {
         "do": "fill",
         "label": "Shipping address — Street address",
@@ -316,25 +565,55 @@
         "label": "Shipping address — Phone",
         "value": "+1 202 555 0100"
       },
-      { "do": "click", "role": "button", "name": "Save address" },
-      { "do": "click", "role": "link", "name": "Inventory" },
-      { "do": "click", "role": "button", "name": "New location" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
       {
         "do": "fill",
         "label": "Location name",
         "in": "dialog",
         "value": "Main hangar"
       },
-      { "do": "click", "role": "button", "name": "Save", "in": "dialog" },
-      { "do": "click", "role": "link", "name": "Purchase orders" },
-      { "do": "click", "role": "button", "name": "New PO" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Purchase orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New PO"
+      },
       {
         "do": "fill",
         "label": "Vendor",
         "in": "dialog",
         "value": "Example Aviation Supply"
       },
-      { "do": "click", "role": "button", "name": "Quick add", "in": "dialog" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
       {
         "do": "select",
         "label": "Shipping address — Saved address",
@@ -377,7 +656,11 @@
         "name": "Save draft PO",
         "in": "dialog"
       },
-      { "do": "click", "role": "button", "name": "New PO" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New PO"
+      },
       {
         "do": "fill",
         "label": "Vendor",
@@ -426,18 +709,42 @@
         "name": "Save draft PO",
         "in": "dialog"
       },
-      { "do": "click", "role": "button", "name": "PO-00001" },
-      { "do": "click", "role": "button", "name": "Issue PO", "in": "dialog" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
       {
         "do": "click",
         "role": "button",
         "name": "Finalize PO",
         "in": "dialog"
       },
-      { "do": "wait", "role": "heading", "name": "PO-00001 · Issued" },
-      { "do": "goto", "route": "/vendors" },
-      { "do": "click", "role": "button", "name": "Orders" },
-      { "do": "wait", "text": "PO-00002", "in": "dialog" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "goto",
+        "route": "/vendors"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Orders"
+      },
+      {
+        "do": "wait",
+        "text": "PO-00002",
+        "in": "dialog"
+      }
     ]
   },
   {
@@ -450,19 +757,47 @@
       "isMobile": true
     },
     "actions": [
-      { "do": "wait", "role": "article", "name": "N182DF" },
-      { "do": "click", "role": "button", "name": "More", "in": "navigation" },
-      { "do": "wait", "role": "heading", "name": "All sections" }
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "More",
+        "in": "navigation"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "All sections"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/home-dark-theme.png",
     "route": "/",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "article", "name": "N182DF" },
-      { "do": "click", "role": "button", "name": "Switch to dark theme" },
-      { "do": "wait", "role": "button", "name": "Switch to light theme" }
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Switch to dark theme"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Switch to light theme"
+      }
     ]
   },
   {
@@ -475,19 +810,334 @@
       "isMobile": true
     },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "My account" },
-      { "do": "check", "label": "Larger text" },
-      { "do": "goto", "route": "/" },
-      { "do": "wait", "role": "article", "name": "N182DF" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "My account"
+      },
+      {
+        "do": "check",
+        "label": "Larger text"
+      },
+      {
+        "do": "goto",
+        "route": "/"
+      },
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
     ]
   },
   {
     "file": "docs/wiki/images/home-search.png",
     "route": "/alerts",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "wait", "role": "heading", "name": "Coming due" },
-      { "do": "fill", "label": "Search alerts", "value": "N206DF" }
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Coming due"
+      },
+      {
+        "do": "fill",
+        "label": "Search alerts",
+        "value": "N206DF"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-pilot-ok-to-fly.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-log-flight-1.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Log flight",
+        "in": "navigation"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Log a flight"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-log-flight-2.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Log flight",
+        "in": "navigation"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Log a flight"
+      },
+      {
+        "do": "fill",
+        "label": "Ending Hobbs *",
+        "value": "2342.6"
+      },
+      {
+        "do": "fill",
+        "label": "Origin",
+        "value": "KFDK"
+      },
+      {
+        "do": "fill",
+        "label": "Destination",
+        "value": "KFDK"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save flight"
+      },
+      {
+        "do": "wait",
+        "text": "Entry synchronized successfully."
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-plan-upload-1.png",
+    "route": "/flight-plans",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "upload",
+        "label": "Upload flight plan PDF",
+        "file": "tests/fixtures/icao-flight-plan.pdf"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "wait",
+        "label": "Aircraft differs from the PDF: confirm reassignment",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-plan-start-1.png",
+    "route": "/flight-plans",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "upload",
+        "label": "Upload flight plan PDF",
+        "file": "tests/fixtures/icao-flight-plan.pdf"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "check",
+        "label": "Aircraft differs from the PDF: confirm reassignment",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save flight plan",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "MYNN → KTPA"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Start / resume flight"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Verified — continue to flight information"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-checklist-run-1.png",
+    "route": "/checklists",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "upload",
+        "label": "Import FMD checklist file",
+        "file": "tests/fixtures/sample-checklist.fmd"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save checklist",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "N482PW"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Check next item"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Check next item"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Skip next item"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-discrepancy-report-1.png",
+    "route": "/discrepancies",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Report a problem"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "fill",
+        "label": "What did you observe?",
+        "value": "Left landing light does not come on. Checked on the ramp at KFDK after landing.",
+        "in": "dialog"
+      },
+      {
+        "do": "check",
+        "label": "Aircraft not airworthy until resolved",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/fly-discrepancy-report-2.png",
+    "route": "/discrepancies",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Report a problem"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "fill",
+        "label": "What did you observe?",
+        "value": "Left landing light does not come on. Checked on the ramp at KFDK after landing.",
+        "in": "dialog"
+      },
+      {
+        "do": "check",
+        "label": "Aircraft not airworthy until resolved",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save report",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Entry synchronized successfully."
+      }
     ]
   }
 ]

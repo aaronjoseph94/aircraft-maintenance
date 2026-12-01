@@ -1,0 +1,72 @@
+# Aircraft page
+
+[User guide](Home.md)
+
+The **Aircraft** page (under **Manage**) lists the aircraft with their meters
+and profile. It is where administrators and mechanics add and edit aircraft.
+For the status each aircraft shows, see
+[Overview and aircraft](Overview-and-Aircraft.md#aircraft-status).
+
+## Find and change an aircraft
+
+**What this is for:** to see an aircraft's totals and change its details.
+
+**Example:** Alex Morgan, an administrator, opens the page to check the Hobbs
+and tach of N208DF, then edits its photo.
+
+1. Choose **Aircraft** under **Manage**.
+2. Find the row for N208DF. It shows the total time source, Hobbs, tach,
+   landings, profile status and status.
+3. Choose **Edit aircraft** to change identity, options, readings or the time
+   source.
+
+| Button                 | Does                                                                                   | Who                   |
+| ---------------------- | -------------------------------------------------------------------------------------- | --------------------- |
+| **Add aircraft**       | Adds an aircraft to the active Flight Program                                          | Administrators        |
+| **Set up an aircraft** | Loads an aircraft's history step by step ([how](Administration.md#set-up-an-aircraft)) | Administrators        |
+| **Edit aircraft**      | Changes identity, options, readings and the time source                                | Maintenance           |
+| **Add component**      | Adds an installed component                                                            | Maintenance           |
+| **Manuals**            | Opens the aircraft's manuals ([Reference library](Reference-Library.md))               | Everyone who reads it |
+| **Engine trends**      | Shows engine-monitor file summaries against limits ([below](#engine-trends))           | Everyone who reads it |
+
+Administrators see setup chips such as "Components missing" or "ADs not
+reviewed". Each opens the setup step that fills it.
+
+**Dashboard photo** at the top of **Edit aircraft** sets the picture on the
+aircraft's Overview card: JPEG, PNG or WebP, up to 5 MiB. It saves at once.
+
+**What you'll see afterwards:** the change on the row and on the Overview card.
+
+**If something goes wrong:** a reading is refused because it falls below the last
+compliance recorded on an inspection or AD ([below](#time-source-and-total-time)).
+
+## Engine trends
+
+**Engine trends** on an aircraft's row charts each imported flight's engine
+readings and flags the ones outside the aircraft's limits. It needs a
+connection.
+
+**Example:** after a flight in N206DF, a mechanic imports the engine monitor file
+to see whether any cylinder ran hot.
+
+1. On the aircraft's row, choose **Engine trends**, then the **Engine monitor CSV**: a JPI EDM CSV export, or a Garmin
+   G1000/G3X data log from the SD card (up to 7 MiB).
+2. Choose **Preview summary**, check it, then **Save engine summary**.
+
+| Flag                         | Limit                                                    |
+| ---------------------------- | -------------------------------------------------------- |
+| Hottest CHT                  | **CHT limit (°F)**, 435 unless changed                   |
+| Cruise oil pressure          | **Minimum cruise oil pressure (psi)**, 25 unless changed |
+| CHT spread between cylinders | 50 °F, fixed                                             |
+
+Importing, removing an import and **Save limits** need maintenance permission.
+A file can be imported once, and an aircraft keeps up to 1,000 imports.
+
+## Time source and total time
+
+Total time is the chosen meter (Hobbs, tach or flight time log) plus the
+**Total time adjustment**. Switching the source keeps total time unchanged.
+
+A correction to total time, cycles or landings is refused if it would fall
+below the last compliance recorded on an inspection or AD. Correct that
+record first.
