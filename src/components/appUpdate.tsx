@@ -21,7 +21,6 @@ export type ApplyUpdate = () => Promise<void>;
 const RELOAD_FALLBACK_MS = 4000;
 
 let offered: ApplyUpdate | null = null;
-let offerCount = 0;
 const listeners = new Set<() => void>();
 
 /**
@@ -32,20 +31,19 @@ const listeners = new Set<() => void>();
  */
 export function offerAppUpdate(apply: ApplyUpdate) {
   offered = apply;
-  offerCount += 1;
   for (const listener of listeners) listener();
 }
 
 /**
- * Asks the server for a newer version of the app, and waits until the newest
- * one is offered, so {@link applyWaitingUpdate} applies that one. While a
- * version installs, an update offered before it does not count: on a page
- * left open across two deploys, it is the older one.
+ * Asks the server for a newer version of the app, and waits until the version
+ * it found waits and an update is offered, so {@link applyWaitingUpdate}
+ * applies that version: an offer made while it still installs is an older
+ * version's, as on a page left open across two deploys.
  *
- * @returns Once the newest version is offered, or at once when the server has
- *   no newer version or the browser has no service worker. A version still
- *   installing (it downloads the whole shell) or failing to install holds it:
- *   bound the wait.
+ * @returns Once the version found can be applied, or at once when the server
+ *   has no newer version or the browser has no service worker. A version
+ *   still installing (it downloads the whole shell) or failing to install
+ *   holds it: bound the wait.
  * @throws The browser's error when the server cannot be reached.
  */
 export async function checkForAppUpdate(): Promise<void> {
@@ -53,8 +51,8 @@ export async function checkForAppUpdate(): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration();
   if (registration === undefined) return;
   await registration.update();
-  if (registration.installing !== null) return untilOfferedAfter(offerCount);
-  if (registration.waiting !== null) await untilOfferedAfter(0);
+  const found = registration.installing ?? registration.waiting;
+  if (found !== null) await untilApplicable(registration, found);
 }
 
 /**
@@ -129,16 +127,22 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-// vite-plugin-pwa offers a found version only once it has installed, and the
-// page's own update a moment later (workbox-window's "waiting" event).
-function untilOfferedAfter(count: number): Promise<void> {
+// vite-plugin-pwa's apply sends SKIP_WAITING to whichever version waits, so
+// any offer applies the version found once it waits. Before that, an offer is
+// an older version's, which Workbox repeats 200 ms after it installs.
+function untilApplicable(
+  registration: ServiceWorkerRegistration,
+  found: ServiceWorker,
+): Promise<void> {
   return new Promise((resolve) => {
     const settle = () => {
-      if (offerCount <= count) return;
+      if (registration.waiting !== found || offered === null) return;
       listeners.delete(settle);
+      found.removeEventListener("statechange", settle);
       resolve();
     };
     listeners.add(settle);
+    found.addEventListener("statechange", settle);
     settle();
   });
 }

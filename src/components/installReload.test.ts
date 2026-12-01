@@ -182,7 +182,10 @@ describe("reloadForInstallChange", () => {
     const apply = vi.fn(
       async () => void setTimeout(() => takeControl(page), 100),
     );
-    setTimeout(() => offerAppUpdate(apply), 4_900);
+    setTimeout(() => {
+      finishInstall(page);
+      offerAppUpdate(apply);
+    }, 4_900);
 
     const done = reloadForInstallChange(NEXT, {
       namespaceChange: true,
@@ -203,8 +206,11 @@ describe("reloadForInstallChange", () => {
   // would adopt on the old shell: whatever happens later, nothing is asked.
   for (const { name, apply } of [
     { name: "ignores SKIP_WAITING", apply: (_page: Page) => {} },
+    // A slow "activate" handler still changes the controller at once; what
+    // holds control back past the backstop is the old worker, busy with work
+    // in flight.
     {
-      name: "takes 5 000 ms to activate",
+      name: "takes control only after the backstop, held back by the old one",
       apply: (page: Page) => void setTimeout(() => takeControl(page), 5_000),
     },
   ])
@@ -214,7 +220,10 @@ describe("reloadForInstallChange", () => {
       const { reloadForInstallChange, takeUnfinishedReload } =
         await import("./installReload");
       const { offerAppUpdate } = await import("./appUpdate");
-      setTimeout(() => offerAppUpdate(async () => apply(page)), 1_000);
+      setTimeout(() => {
+        finishInstall(page);
+        offerAppUpdate(async () => apply(page));
+      }, 1_000);
 
       void reloadForInstallChange(NEXT, {
         namespaceChange: true,
@@ -236,14 +245,17 @@ describe("reloadForInstallChange", () => {
   // predate the CSP that lists the new backend; only the newest counts.
   it("applies the newest version, not one offered before, on a page left open across two deploys", async () => {
     const page = controlledPage({ newerVersion: true });
-    page.registration.waiting = {};
+    const older = fakeWorker("installed");
+    page.registration.waiting = older;
     vi.stubGlobal("navigator", page);
     const { reloadForInstallChange } = await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
-    const applyOlder = vi.fn(async () => takeControl(page));
-    const applyNewest = vi.fn(async () => takeControl(page));
-    offerAppUpdate(applyOlder);
-    setTimeout(() => offerAppUpdate(applyNewest), 2_000);
+    const activated: FakeWorker[] = [];
+    offerAppUpdate(updateSW(page, activated));
+    setTimeout(() => {
+      finishInstall(page);
+      offerAppUpdate(updateSW(page, activated));
+    }, 2_000);
 
     const done = reloadForInstallChange(NEXT, {
       namespaceChange: true,
@@ -252,9 +264,39 @@ describe("reloadForInstallChange", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await done;
 
-    expect(applyOlder).not.toHaveBeenCalled();
-    expect(applyNewest).toHaveBeenCalledOnce();
+    expect(activated).toHaveLength(1);
+    expect(activated[0]).not.toBe(older);
+    expect(activated[0]).toBe(page.registration.waiting);
     expect(requested()).toBe(requestFor({ override: false }));
+  });
+
+  // Review Q10: Workbox offers an older version again 200 ms after it
+  // installs. A press in that window, while a newer version installs, must
+  // apply the newer one, even when the page is never offered it.
+  it("never applies an older version offered again while the newest installs, and the next start adopts on the newest", async () => {
+    const page = controlledPage({ newerVersion: true });
+    const older = fakeWorker("installed");
+    page.registration.waiting = older;
+    vi.stubGlobal("navigator", page);
+    const { reloadForInstallChange } = await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    const activated: FakeWorker[] = [];
+    offerAppUpdate(updateSW(page, activated));
+    setTimeout(() => offerAppUpdate(updateSW(page, activated)), 200);
+    setTimeout(() => finishInstall(page), 2_000);
+
+    const done = reloadForInstallChange(NEXT, {
+      namespaceChange: true,
+      override: false,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await done;
+
+    expect(activated).toHaveLength(1);
+    expect(activated[0]).not.toBe(older);
+    expect(activated[0]).toBe(page.registration.waiting);
+    expect(pageReload).not.toHaveBeenCalled();
+    expect(await nextStart()).toMatchObject({ held: { config: NEXT } });
   });
 
   it("a hung update check still reloads after 5 000 ms", async () => {
@@ -355,15 +397,16 @@ async function nextStart() {
 }
 
 type Page = ReturnType<typeof controlledPage>;
+type FakeWorker = EventTarget & { state: string };
 
 // A page a service worker controls. The browser's update() resolves once a
 // newer version starts installing; the container announces a new controller.
 function controlledPage(options: { newerVersion: boolean }) {
   const registration = {
-    installing: null as object | null,
-    waiting: null as object | null,
+    installing: null as FakeWorker | null,
+    waiting: null as FakeWorker | null,
     update: async () => {
-      if (options.newerVersion) registration.installing = {};
+      if (options.newerVersion) registration.installing = fakeWorker();
     },
   };
   const serviceWorker = Object.assign(new EventTarget(), {
@@ -374,6 +417,28 @@ function controlledPage(options: { newerVersion: boolean }) {
 
 function takeControl(page: Page): void {
   page.serviceWorker.dispatchEvent(new Event("controllerchange"));
+}
+
+function fakeWorker(state = "installing"): FakeWorker {
+  return Object.assign(new EventTarget(), { state });
+}
+
+// The browser moves the installed version to `waiting`, then tells it.
+function finishInstall(page: Page): void {
+  const found = page.registration.installing!;
+  page.registration.installing = null;
+  page.registration.waiting = found;
+  found.state = "installed";
+  found.dispatchEvent(new Event("statechange"));
+}
+
+// vite-plugin-pwa's updateSW: SKIP_WAITING goes to whichever version waits,
+// which then takes control of the page.
+function updateSW(page: Page, activated: FakeWorker[]) {
+  return async () => {
+    activated.push(page.registration.waiting!);
+    takeControl(page);
+  };
 }
 
 function memoryStorage(): MemoryStorage {

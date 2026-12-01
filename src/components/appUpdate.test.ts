@@ -10,9 +10,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+type FakeWorker = EventTarget & { state: string };
+
 interface FakeRegistration {
-  installing: object | null;
-  waiting: object | null;
+  installing: FakeWorker | null;
+  waiting: FakeWorker | null;
   update: () => Promise<void>;
 }
 
@@ -24,12 +26,14 @@ afterEach(() => {
 });
 
 describe("checkForAppUpdate", () => {
-  it("waits until the version the check finds is offered", async () => {
+  it("waits until the version the check finds has installed and is offered", async () => {
     const registration = registrationFinding({ newerVersion: true });
     vi.stubGlobal("navigator", serviceWorkerWith(registration));
     const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
 
     const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    finishInstall(registration);
     expect(await stateOf(check)).toBe("pending");
     offerAppUpdate(async () => {});
     expect(await stateOf(check)).toBe("resolved");
@@ -37,7 +41,7 @@ describe("checkForAppUpdate", () => {
 
   it("waits until a version that already waits is offered", async () => {
     const registration = registrationFinding({ newerVersion: false });
-    registration.waiting = {};
+    registration.waiting = fakeWorker("installed");
     vi.stubGlobal("navigator", serviceWorkerWith(registration));
     const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
 
@@ -57,7 +61,7 @@ describe("checkForAppUpdate", () => {
 
   it("settles at once when an update was offered before the check", async () => {
     const registration = registrationFinding({ newerVersion: false });
-    registration.waiting = {};
+    registration.waiting = fakeWorker("installed");
     vi.stubGlobal("navigator", serviceWorkerWith(registration));
     const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
     offerAppUpdate(async () => {});
@@ -65,9 +69,12 @@ describe("checkForAppUpdate", () => {
     expect(await stateOf(checkForAppUpdate())).toBe("resolved");
   });
 
-  it("waits for the newest version, not one offered before, on a page left open across two deploys", async () => {
+  // Review Q10: Workbox offers an older version again 200 ms after it
+  // installs, so a press in that window, while a newer version installs,
+  // must not apply the older one.
+  it("keeps waiting when an older version is offered again while the version it found installs", async () => {
     const registration = registrationFinding({ newerVersion: true });
-    registration.waiting = {};
+    registration.waiting = fakeWorker("installed");
     vi.stubGlobal("navigator", serviceWorkerWith(registration));
     const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
     offerAppUpdate(async () => {});
@@ -75,6 +82,22 @@ describe("checkForAppUpdate", () => {
     const check = checkForAppUpdate();
     expect(await stateOf(check)).toBe("pending");
     offerAppUpdate(async () => {});
+    expect(await stateOf(check)).toBe("pending");
+  });
+
+  // vite-plugin-pwa's apply activates whichever version waits, so an offer
+  // made for an older one applies the version found, on a page that is never
+  // offered it (one left open across two deploys).
+  it("settles once the version it found waits, on an offer made for an older one", async () => {
+    const registration = registrationFinding({ newerVersion: true });
+    registration.waiting = fakeWorker("installed");
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => {});
+
+    const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    finishInstall(registration);
     expect(await stateOf(check)).toBe("resolved");
   });
 
@@ -185,10 +208,23 @@ function registrationFinding(options: {
     installing: null,
     waiting: null,
     update: async () => {
-      if (options.newerVersion) registration.installing = {};
+      if (options.newerVersion) registration.installing = fakeWorker();
     },
   };
   return registration;
+}
+
+function fakeWorker(state = "installing"): FakeWorker {
+  return Object.assign(new EventTarget(), { state });
+}
+
+// The browser moves the installed version to `waiting`, then tells it.
+function finishInstall(registration: FakeRegistration): void {
+  const found = registration.installing!;
+  registration.installing = null;
+  registration.waiting = found;
+  found.state = "installed";
+  found.dispatchEvent(new Event("statechange"));
 }
 
 // The container is where the browser announces a new controlling worker.
