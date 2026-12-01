@@ -121,6 +121,12 @@ function extractLimits(s: Snapshot) {
   return `It is not a backup: work orders, job cards, AD compliance, costs, purchasing and files are not included, and the change log holds only the ${s.audit.length} newest entries this device has.`;
 }
 
+// The change log stores its times as epoch milliseconds, which a spreadsheet
+// shows as a bare number; ISO 8601 in UTC reads as a date and time.
 function tableCsv(s: Snapshot, table: ExtractTable) {
+  if (table === "audit")
+    return toCsv(
+      s.audit.map((row) => ({ ...row, at: new Date(row.at).toISOString() })),
+    );
   return toCsv((s[table] ?? []).map((row) => ({ ...row })));
 }

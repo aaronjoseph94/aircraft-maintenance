@@ -520,6 +520,25 @@ describe("settings", () => {
     }
   });
 
+  it("writes the change log's times as ISO 8601 dates a spreadsheet reads", async () => {
+    const at = Date.parse("2026-11-04T08:20:35.174Z");
+    s.audit = [
+      {
+        uuid: "row",
+        actorId: "demo-admin",
+        at,
+        action: "user.created",
+        entityUuid: "demo-pilot",
+      },
+    ];
+    render(h(Settings));
+    const [card] = ui.stubList.filter((x) => x.name === "CsvExportCard");
+    (card.props.onDownload as (table: string) => void)("audit");
+    const csv = await blobs.get("blob:1")!.text();
+    expect(csv).toContain('"2026-11-04T08:20:35.174Z"');
+    expect(csv).not.toContain(String(at));
+  });
+
   it("saves the labor rate in cents and shows the current one", async () => {
     expect(render(h(Settings))).toContain("No default rate set.");
     const data = new FormData();
