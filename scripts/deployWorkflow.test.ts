@@ -2,151 +2,59 @@
  * Responsibility: Pins the Deploy an install workflow's guards: it deploys
  *   only the newest commit on main, only the release build CI kept and
  *   checked for it, and gives secrets only to the steps that need them.
- * Layer: Test. Runs steps' shell from deploy-install.yml against throwaway
- *   git repositories, fixture builds and fake `gh`, `npx`, `curl` and `node`,
- *   and reads the job's settings and the steps' conditions; never contacts
- *   GitHub.
- * Dependencies: vitest, git, bash, jq, scripts/check-release-build.mjs,
- *   .github/workflows/deploy-install.yml.
+ * Layer: Test. Runs guard steps against a throwaway repository and fake
+ *   `gh`, and reads the job's settings and the steps' conditions; never
+ *   contacts GitHub.
+ * Dependencies: vitest, scripts/deployWorkflowHarness.ts,
+ *   scripts/check-release-build.mjs.
  *
- * The workflow itself only runs on GitHub, so this is the one place its
- * guards are exercised before a deploy depends on them. The suites that read
- * CI runs are skipped where jq is missing; CI's runner has it.
+ * The suites that read CI runs are skipped where jq is missing; CI's runner
+ * has it. The deploy steps themselves: deployInstallSteps.test.ts.
  *
  * @vitest-environment node
  */
-import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+  OTHER_SHA,
+  STEP_KEY_INDENT,
+  STEP_NAMES,
+  WORKFLOW,
+  commit,
+  dir,
+  git,
+  jobLines,
+  jqInstalled,
+  newest,
+  older,
+  partsReading,
+  readLog,
+  runStep,
+  settingsUnder,
+  stepCondition,
+  stepEnvNames,
+  stepLines,
+  stepNames,
+  stepOutput,
+  setUpDeployRepository,
+  writeBuild,
+} from "./deployWorkflowHarness";
 
-const WORKFLOW = path.resolve(
-  __dirname,
-  "../.github/workflows/deploy-install.yml",
-);
-const BACKUP_STEP = "Require a backup first";
-const COMMIT_STEP = "Require a commit on main";
-const NEWEST_STEP = "Require the newest commit on main";
-const GREEN_CI_STEP = "Require green CI for a manual run";
-const FIND_STEP = "Find the release build";
-const CHECK_STEP = "Check the release build";
-const OVERLAY_STEP = "Write the install's files";
-const CONVEX_STEP = "Deploy Convex";
-const UPLOAD_STEP = "Upload source maps to the vendor's Sentry";
-const PUBLISH_STEP = "Publish the site to Cloudflare";
-const SMOKE_STEP = "Smoke check the install";
-const SUMMARY_STEP = "Summary";
+const {
+  BACKUP_STEP,
+  COMMIT_STEP,
+  NEWEST_STEP,
+  GREEN_CI_STEP,
+  FIND_STEP,
+  CHECK_STEP,
+  CONVEX_STEP,
+  UPLOAD_STEP,
+  PUBLISH_STEP,
+  SMOKE_STEP,
+} = STEP_NAMES;
 const SUPERSEDED_SKIPS = "steps.newest.outputs.superseded != 'true'";
 const REPOSITORY = "example-org/example-repo";
-const OTHER_SHA = "f".repeat(40);
-// deploy-install.yml's layout: a step's first line, and the indentation of
-// a step's keys and of the lines under them.
-const STEP_START = "      - name: ";
-const STEP_KEY_INDENT = " ".repeat(8);
-const BLOCK_INDENT = " ".repeat(10);
-const JOB_PART = "(job)";
-
-// `gh api <url> --jq <filter>`: answers from runs.json through the real jq,
-// so the workflow's own filter is what selects the runs.
-const FAKE_GH = `#!/bin/sh
-echo "$2" >> "$FAKE_DIR/gh-calls.log"
-if [ -n "$FAKE_GH_FAILS" ]; then
-  echo "HTTP 502: Bad Gateway" >&2
-  exit 1
-fi
-exec jq -r "$4" "$FAKE_DIR/runs.json"
-`;
-// `npx --no-install <tool> ...`: records the call, then acts as the tool
-// does for the step under test. `convex deploy` runs --cmd with the key's
-// deployment's URLs (FAKE_CONVEX_URL and FAKE_CONVEX_SITE_URL), and pushes
-// only if it passes.
-const FAKE_NPX = String.raw`#!/usr/bin/env node
-const { appendFileSync, readdirSync, readFileSync } = require("node:fs");
-const { spawnSync } = require("node:child_process");
-const dir = process.env.FAKE_DIR;
-const args = process.argv.slice(2);
-const [, tool, command, subcommand] = args;
-appendFileSync(dir + "/npx-calls.log", args.join(" ") + "\n");
-if (tool === "sentry") {
-  const staged = readdirSync(args[4]).sort();
-  appendFileSync(dir + "/npx-staged.log", staged.join("\n") + "\n");
-  if (process.env.FAKE_NPX_FAILS) {
-    console.error("error: upload refused");
-    process.exit(1);
-  }
-} else if (tool === "convex" && command === "deploy") {
-  const cmd = args[args.indexOf("--cmd") + 1];
-  const env = { ...process.env };
-  env[args[args.indexOf("--cmd-url-env-var-name") + 1]] = env.FAKE_CONVEX_URL;
-  env.VITE_CONVEX_SITE_URL = env.FAKE_CONVEX_SITE_URL;
-  if (spawnSync("sh", ["-c", cmd], { env, stdio: "inherit" }).status !== 0)
-    process.exit(1);
-  appendFileSync(dir + "/convex-pushed.log", "pushed\n");
-} else if (tool === "wrangler" && command === "deployments" && subcommand === "status") {
-  process.stdout.write(readFileSync(dir + "/deployment.txt", "utf8"));
-} else {
-  console.error("The fake npx has no answer for: " + args.join(" "));
-  process.exit(127);
-}
-`;
-// `curl` as the smoke check calls it: answers from site.json, keyed by
-// "<Sec-Fetch-Mode, or none> <path>", with "*" for any other request.
-const FAKE_CURL = String.raw`#!/usr/bin/env node
-const { readFileSync } = require("node:fs");
-const args = process.argv.slice(2);
-const site = JSON.parse(readFileSync(process.env.FAKE_DIR + "/site.json", "utf8"));
-const at = args.indexOf("-H");
-const mode = at < 0 ? "none" : args[at + 1].replace("Sec-Fetch-Mode: ", "");
-const key = mode + " " + new URL(args[args.length - 1]).pathname;
-const answer = site[key] || site["*"] || { status: 404 };
-const status = answer.status || 200;
-if (args.includes("-w")) {
-  process.stdout.write(String(status));
-  process.exit(0);
-}
-if (status >= 400 && args.some((arg) => /^-[a-zA-Z]*f/.test(arg))) {
-  console.error("curl: (22) The requested URL returned error: " + status);
-  process.exit(22);
-}
-if (args.includes("-D")) {
-  const headers = Object.entries(answer.headers || {}).map((h) => h.join(": "));
-  process.stdout.write(["HTTP/2 " + status, ...headers, "", ""].join("\r\n"));
-}
-if (!args.includes("-o")) process.stdout.write(answer.body || "");
-`;
-const CONVEX_URL = "https://happy-otter-123.convex.cloud";
-const SITE_URL = "https://records.acme.example.test";
-// public/_headers' policy for the app's pages, and the Worker's own.
-const SHELL_HEADERS = {
-  "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
-  "strict-transport-security": "max-age=63072000; includeSubDomains",
-};
-const WORKER_HEADERS = {
-  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
-};
-const DEPLOYER = "deployer@vendor.example.test";
-const KEY_SECRET = "s3cret-part-of-the-key";
-const VENDOR_CONTACT = "mailto:security@vendor.example.test";
-const SENTRY_DSN = "https://key@o1.ingest.sentry.io/2";
-// What install-overlay.mjs prints for a customer install.
-const OVERLAY_LINES = `convex-url=${CONVEX_URL}\nconvex-site-url=https://happy-otter-123.convex.site\nsite-url=https://records.acme.example.test\n`;
-// `node scripts/install-overlay.mjs ...`: records the call and prints the
-// overlay's three lines.
-const FAKE_NODE = `#!/bin/sh
-echo "$*" >> "$FAKE_DIR/node-calls.log"
-printf '%s' '${OVERLAY_LINES}'
-`;
 
 /** What GitHub answers for one workflow run, reduced to what the step reads. */
 interface GivenRun {
@@ -158,14 +66,6 @@ interface GivenRun {
   readonly conclusion: string | null;
 }
 
-/** One answer of the fake `curl`. */
-interface Answer {
-  readonly status?: number;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: string;
-}
-type Site = Record<string, Answer>;
-
 interface CiRun {
   readonly id: number;
   readonly created_at: string;
@@ -175,34 +75,7 @@ interface CiRun {
   readonly conclusion: string | null;
 }
 
-const jqInstalled = spawnSync("jq", ["--version"]).status === 0;
-
-let dir: string;
-let older: string;
-let newest: string;
-
-beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "deploy-workflow-"));
-  mkdirSync(path.join(dir, "bin"));
-  for (const [name, script] of [
-    ["gh", FAKE_GH],
-    ["npx", FAKE_NPX],
-    ["curl", FAKE_CURL],
-  ]) {
-    writeFileSync(path.join(dir, "bin", name), script);
-    chmodSync(path.join(dir, "bin", name), 0o755);
-  }
-  // Steps run scripts/*.mjs from the repository root.
-  symlinkSync(__dirname, path.join(dir, "scripts"));
-  git("init", "--quiet");
-  older = commit("older release");
-  newest = commit("newest release");
-  git("update-ref", "refs/remotes/origin/main", newest);
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
-});
+setUpDeployRepository();
 
 describe("Deploy an install: only the newest commit on main", () => {
   it("releases the newest commit", () => {
@@ -448,210 +321,6 @@ describe("Deploy an install: checking the release build", () => {
   });
 });
 
-describe("Deploy an install: source maps for the vendor's Sentry", () => {
-  beforeEach(() => {
-    writeBuild(newest);
-    const maps = path.join(dir, "dist-sourcemaps", "assets");
-    mkdirSync(maps, { recursive: true });
-    writeFileSync(path.join(maps, "index-abc.js.map"), "{}");
-  });
-
-  it("uploads nothing without the vendor's token, and says so", () => {
-    const run = runUploadStep({ SENTRY_AUTH_TOKEN: "" });
-
-    expect(run.status).toBe(0);
-    expect(run.output).toContain("::notice::");
-    expect(readLog("npx-calls.log")).toEqual([]);
-  });
-
-  it("uploads each JS file beside its map, for the commit, outside the site", () => {
-    const run = runUploadStep({ SENTRY_AUTH_TOKEN: "token" });
-    const staged = path.join(dir, "runner-temp", "sourcemaps", "assets");
-
-    expect(run.status).toBe(0);
-    expect(readLog("npx-calls.log")).toEqual([
-      `--no-install sentry sourcemap upload ${staged} --release ${newest} --no-rewrite --url-prefix ~/assets/`,
-    ]);
-    expect(readLog("npx-staged.log")).toEqual([
-      "index-abc.js",
-      "index-abc.js.map",
-      "sentry-abc.js",
-    ]);
-    expect(filesUnder(path.join(dir, "dist"))).not.toContainEqual(
-      expect.stringMatching(/\.map$/),
-    );
-  });
-
-  it("only warns when the upload fails", () => {
-    const run = runUploadStep({
-      SENTRY_AUTH_TOKEN: "token",
-      FAKE_NPX_FAILS: "yes",
-    });
-
-    expect(run.status).toBe(0);
-    expect(run.output).toContain("::warning::");
-  });
-
-  it("only warns when the source maps were not downloaded, and says so", () => {
-    rmSync(path.join(dir, "dist-sourcemaps"), { recursive: true });
-    const run = runUploadStep({
-      SENTRY_AUTH_TOKEN: "token",
-      MAPS_DOWNLOAD: "failure",
-    });
-
-    expect(run.status).toBe(0);
-    expect(run.output).toContain("::warning::");
-    expect(run.output).toContain("(source-map download: failure)");
-    expect(readLog("npx-calls.log")).toEqual([]);
-  });
-});
-
-// The guards that keep an install's site off another install's backend.
-describe("Deploy an install: the Convex deploy", () => {
-  it("deploys with a production key for the deployment the settings name", () => {
-    const run = runConvexStep(`prod:happy-otter-123|${KEY_SECRET}`, CONVEX_URL);
-
-    expect(run.status).toBe(0);
-    expect(readLog("npx-calls.log")).toEqual([
-      "--no-install convex deploy --cmd node scripts/assert-convex-url.mjs --cmd-url-env-var-name CONVEX_URL",
-    ]);
-    expect(readLog("convex-pushed.log")).toEqual(["pushed"]);
-  });
-
-  it.each([
-    [
-      "a development key",
-      `dev:happy-otter-123|${KEY_SECRET}`,
-      "::error::CONVEX_DEPLOY_KEY must be a production deploy key",
-    ],
-    [
-      "another deployment's key",
-      `prod:calm-fox-9|${KEY_SECRET}`,
-      "The deploy key's deployment is calm-fox-9, but INSTALL_SETTINGS names",
-    ],
-  ])("refuses %s before running convex", (_case, key, problem) => {
-    const run = runConvexStep(key, CONVEX_URL);
-
-    expect(run.status).toBe(1);
-    expect(run.output).toContain(problem);
-    expect(run.output).not.toContain(KEY_SECRET);
-    expect(readLog("npx-calls.log")).toEqual([]);
-  });
-
-  // Only convex deploy knows which deployment a custom domain belongs to.
-  it("refuses, before anything is pushed, a deployment the settings' custom domain does not name", () => {
-    const run = runConvexStep(
-      `prod:calm-fox-9|${KEY_SECRET}`,
-      "https://records-api.acme.example.test",
-    );
-
-    expect(run.status).toBe(1);
-    expect(run.output).toContain(
-      "If https://records-api.acme.example.test is a custom domain",
-    );
-    expect(run.output).not.toContain(KEY_SECRET);
-    expect(readLog("convex-pushed.log")).toEqual([]);
-  });
-});
-
-describe("Deploy an install: the smoke check", () => {
-  it("passes an install that serves this release, its backend and the Worker's paths", () => {
-    const run = runSmokeStep(goodSite());
-
-    expect(run.output).not.toContain("::");
-    expect(run.status).toBe(0);
-    expect(stepOutput()).toBe("");
-  });
-
-  it("passes a demo-only install, whose config names no backend", () => {
-    const site = goodSite();
-    site["cors /config.json"] = configAnswer({ schemaVersion: 1 });
-
-    expect(runSmokeStep(site, { EXPECTED_CONVEX_URL: "" }).status).toBe(0);
-  });
-
-  it.each<[string, (site: Site) => void, string]>([
-    [
-      "/config.json names another backend",
-      (site) => {
-        site["cors /config.json"] = configAnswer({
-          convexUrl: "https://calm-fox-9.convex.cloud",
-        });
-      },
-      `/config.json does not name ${CONVEX_URL}`,
-    ],
-    // Cloudflare runs the Worker first for a navigation (review S6).
-    [
-      "a navigation to /config.json reaches the Worker",
-      (site) => {
-        site["navigate /config.json"] = site["cors /config.json"];
-      },
-      'GET /config.json (navigate) has no "content-type: text/html" header.',
-    ],
-    [
-      "the manifest comes from the static site",
-      (site) => {
-        site["cors /manifest.webmanifest"] = site["navigate /"];
-      },
-      "GET /manifest.webmanifest (cors) has no",
-    ],
-    [
-      "the icon carries the page's policy",
-      (site) => {
-        site["no-cors /icons/192.png"] = {
-          headers: { "content-type": "image/png", ...SHELL_HEADERS },
-        };
-      },
-      `GET /icons/192.png (no-cors) has no "content-security-policy: default-src 'none'" header.`,
-    ],
-    // As another account's site would, if the publish had gone there.
-    [
-      "the site serves another release",
-      (site) => {
-        site["navigate /"] = shellAnswer(OTHER_SHA);
-      },
-      `${SITE_URL} is not release `,
-    ],
-  ])("fails when %s", (_case, spoil, problem) => {
-    const site = goodSite();
-    spoil(site);
-    const run = runSmokeStep(site);
-
-    expect(run.status).toBe(1);
-    expect(run.output).toContain(`::error::${problem}`);
-  });
-
-  it("fails when the active deployment is not this commit's", () => {
-    const run = runSmokeStep(goodSite(), {}, older.slice(0, 12));
-
-    expect(run.status).toBe(1);
-    expect(run.output).toContain(
-      `::error::The active Cloudflare deployment does not carry tag ${newest.slice(0, 12)}.`,
-    );
-  });
-
-  // CONSTRAINTS.md §6: wrangler's listing names who deployed.
-  it.each([
-    ["carries", true],
-    ["lacks", false],
-  ])(
-    "never prints the deploying account's email when the deployment %s the tag",
-    (_case, current) => {
-      const tag = (current ? newest : older).slice(0, 12);
-
-      expect(runSmokeStep(goodSite(), {}, tag).output).not.toContain(DEPLOYER);
-    },
-  );
-
-  it("only warns, and records that it skipped, when Cloudflare answers this runner 403", () => {
-    const run = runSmokeStep({ "*": { status: 403 } });
-
-    expect(run.status).toBe(0);
-    expect(run.output).toContain(`::warning::${SITE_URL} returned 403`);
-    expect(stepOutput()).toBe("public-checks=skipped\n");
-  });
-});
-
 // GitHub reads these from the YAML; no step's shell can show them working.
 describe("Deploy an install: the guards the job's settings hold", () => {
   it("runs every step's script in bash with pipefail, as these tests do", () => {
@@ -752,52 +421,6 @@ describe("Deploy an install: a commit on main", () => {
   });
 });
 
-describe("Deploy an install: writing the install's files", () => {
-  it("hands the overlay the job's install kind and the vendor's names", () => {
-    const run = runOverlayStep("customer", SENTRY_DSN);
-
-    expect(run.status).toBe(0);
-    expect(run.output).not.toContain("::warning::");
-    expect(readLog("node-calls.log")).toEqual([
-      `scripts/install-overlay.mjs --kind customer --vendor-contact ${VENDOR_CONTACT} --sentry-dsn ${SENTRY_DSN}`,
-    ]);
-    expect(stepOutput()).toBe(OVERLAY_LINES);
-  });
-
-  // An unset repository variable would stop every install's error reports.
-  it("warns, and tells the Summary, when VENDOR_SENTRY_DSN is empty", () => {
-    const run = runOverlayStep("vendor", "");
-
-    expect(run.status).toBe(0);
-    expect(run.output).toContain(
-      "::warning::Error reporting is off: VENDOR_SENTRY_DSN is empty.",
-    );
-    expect(stepOutput()).toBe(`error-reporting=off\n${OVERLAY_LINES}`);
-  });
-});
-
-describe("Deploy an install: the Summary", () => {
-  it("says when error reporting is off and when the public checks were skipped", () => {
-    const summary = runSummaryStep({
-      ERROR_REPORTING: "off",
-      PUBLIC_CHECKS: "skipped",
-    });
-
-    expect(summary).toContain(
-      "- Error reporting is off: VENDOR_SENTRY_DSN is empty.",
-    );
-    expect(summary).toContain("- The public checks were skipped:");
-  });
-
-  it("says neither otherwise", () => {
-    const summary = runSummaryStep({ ERROR_REPORTING: "", PUBLIC_CHECKS: "" });
-
-    expect(summary).toContain(`### Deploy ${newest.slice(0, 12)} to staging`);
-    expect(summary).not.toContain("Error reporting is off");
-    expect(summary).not.toContain("public checks were skipped");
-  });
-});
-
 describe("Deploy an install: secrets", () => {
   // npm ci runs dependencies' install scripts, so no secret sits on the job.
   it("hands secrets only to the steps that deploy, upload or smoke-check", () => {
@@ -881,278 +504,4 @@ function runAgainstGitHub(
     ...env,
   });
   return { ...run, ghCalls: readLog("gh-calls.log") };
-}
-
-// A fake `node` ahead of the real one, for this step's script only.
-function runOverlayStep(kind: string, sentryDsn: string) {
-  const bin = path.join(dir, "node-bin");
-  mkdirSync(bin);
-  writeFileSync(path.join(bin, "node"), FAKE_NODE);
-  chmodSync(path.join(bin, "node"), 0o755);
-  return runStep(OVERLAY_STEP, {
-    PATH: [bin, path.join(dir, "bin"), process.env.PATH].join(path.delimiter),
-    INSTALL_KIND: kind,
-    VENDOR_SECURITY_CONTACT: VENDOR_CONTACT,
-    VENDOR_SENTRY_DSN: sentryDsn,
-  });
-}
-
-function runSummaryStep(env: NodeJS.ProcessEnv): string {
-  const summary = path.join(dir, "summary.md");
-  const run = runStep(SUMMARY_STEP, {
-    GITHUB_STEP_SUMMARY: summary,
-    DEPLOY_SHA: newest,
-    DEPLOY_ENVIRONMENT: "staging",
-    JOB_STATUS: "success",
-    ...env,
-  });
-  expect(run.status).toBe(0);
-  return readFileSync(summary, "utf8");
-}
-
-// The deployment `convex deploy` reaches with the key: named in the key.
-function runConvexStep(key: string, expectedUrl: string) {
-  const name = key.slice(key.indexOf(":") + 1, key.indexOf("|"));
-  return runStep(CONVEX_STEP, {
-    CONVEX_DEPLOY_KEY: key,
-    EXPECTED_CONVEX_URL: expectedUrl,
-    EXPECTED_CONVEX_SITE_URL: expectedUrl.replace(
-      ".convex.cloud",
-      ".convex.site",
-    ),
-    FAKE_CONVEX_URL: `https://${name}.convex.cloud`,
-    FAKE_CONVEX_SITE_URL: `https://${name}.convex.site`,
-  });
-}
-
-function runSmokeStep(
-  site: Site,
-  env: NodeJS.ProcessEnv = {},
-  activeTag = newest.slice(0, 12),
-) {
-  writeFileSync(path.join(dir, "site.json"), JSON.stringify(site));
-  writeFileSync(
-    path.join(dir, "deployment.txt"),
-    [
-      "Created:     2026-12-01T19:00:00.000Z",
-      `Author:      ${DEPLOYER}`,
-      "Source:      Upload",
-      "Version(s):  (100%) 0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
-      `                 Tag:  ${activeTag}`,
-      "",
-    ].join("\n"),
-  );
-  return runStep(SMOKE_STEP, {
-    DEPLOY_SHA: newest,
-    SITE_URL,
-    EXPECTED_CONVEX_URL: CONVEX_URL,
-    ...env,
-  });
-}
-
-// What a correctly deployed install answers, by Sec-Fetch-Mode and path.
-function goodSite(): Site {
-  const shell = shellAnswer(newest);
-  return {
-    "none /": shell,
-    "navigate /": shell,
-    "navigate /work-orders": shell,
-    "navigate /config.json": shell,
-    "cors /config.json": configAnswer({
-      schemaVersion: 1,
-      convexUrl: CONVEX_URL,
-    }),
-    "cors /manifest.webmanifest": {
-      headers: {
-        "content-type": "application/manifest+json",
-        ...WORKER_HEADERS,
-      },
-    },
-    "no-cors /icons/192.png": {
-      headers: { "content-type": "image/png", ...WORKER_HEADERS },
-    },
-  };
-}
-
-function shellAnswer(release: string): Answer {
-  return {
-    headers: { "content-type": "text/html", ...SHELL_HEADERS },
-    body: `${page(release)}<div id="root"></div>\n`,
-  };
-}
-
-function configAnswer(config: object): Answer {
-  return {
-    headers: { "content-type": "application/json", ...WORKER_HEADERS },
-    body: JSON.stringify(config),
-  };
-}
-
-function runUploadStep(env: NodeJS.ProcessEnv) {
-  mkdirSync(path.join(dir, "runner-temp"));
-  return runStep(UPLOAD_STEP, {
-    DEPLOY_SHA: newest,
-    RUNNER_TEMP: path.join(dir, "runner-temp"),
-    MAPS_DOWNLOAD: "success",
-    ...env,
-  });
-}
-
-// deploy-install.yml sets `shell: bash`, which GitHub runs with these options.
-function runStep(name: string, env: NodeJS.ProcessEnv) {
-  const result = spawnSync(
-    "bash",
-    ["--noprofile", "--norc", "-eo", "pipefail", "-c", stepScript(name)],
-    {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}`,
-        FAKE_DIR: dir,
-        GITHUB_OUTPUT: path.join(dir, "github-output"),
-        ...env,
-      },
-    },
-  );
-  return { status: result.status, output: `${result.stdout}${result.stderr}` };
-}
-
-/** What the steps run so far wrote to `$GITHUB_OUTPUT`. */
-function stepOutput(): string {
-  const file = path.join(dir, "github-output");
-  return existsSync(file) ? readFileSync(file, "utf8") : "";
-}
-
-function readLog(name: string): string[] {
-  const file = path.join(dir, name);
-  const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  return text === "" ? [] : text.split("\n");
-}
-
-/**
- * A release build in `dist/` that check-release-build.mjs passes: stamped,
- * with its hidden files and error-reporting chunk, and no maps.
- */
-function writeBuild(release: string): string {
-  const site = path.join(dir, "dist");
-  mkdirSync(path.join(site, ".well-known"), { recursive: true });
-  mkdirSync(path.join(site, "assets"));
-  writeFileSync(path.join(site, "index.html"), page(release));
-  writeFileSync(path.join(site, ".assetsignore"), "SOURCE.md\n");
-  writeFileSync(path.join(site, ".well-known", "security.txt"), "Contact: x\n");
-  writeFileSync(path.join(site, "assets", "index-abc.js"), "app();\n");
-  writeFileSync(path.join(site, "assets", "sentry-abc.js"), "report();\n");
-  writeFileSync(path.join(site, "sw.js"), "precache();\n");
-  return site;
-}
-
-// vite.config.ts stamps the release into the page this way.
-function page(release: string): string {
-  return `<html><head>\n  <meta name="release" content="${release}" />\n</head></html>\n`;
-}
-
-function filesUnder(root: string): string[] {
-  return readdirSync(root, { recursive: true, encoding: "utf8" });
-}
-
-/**
- * deploy-install.yml's steps in order, each with its lines. The lines before
- * the first step (the triggers and the job's settings) are the job's part.
- */
-function workflowParts(): { name: string; lines: string[] }[] {
-  const parts = [{ name: JOB_PART, lines: [] as string[] }];
-  for (const line of readFileSync(WORKFLOW, "utf8").split("\n")) {
-    if (line.startsWith(STEP_START))
-      parts.push({ name: line.slice(STEP_START.length), lines: [] });
-    parts[parts.length - 1].lines.push(line);
-  }
-  return parts;
-}
-
-function stepNames(): string[] {
-  return workflowParts()
-    .slice(1)
-    .map(({ name }) => name);
-}
-
-function stepLines(name: string): string[] {
-  const step = workflowParts().find((part) => part.name === name);
-  if (step === undefined || name === JOB_PART)
-    throw new Error(`deploy-install.yml has no step "${name}".`);
-  return step.lines;
-}
-
-// The lines before the first step: the triggers and the job's settings.
-function jobLines(): string[] {
-  return workflowParts()[0].lines;
-}
-
-// The settings under a key, trimmed, without blank lines or comments.
-function settingsUnder(lines: readonly string[], key: string): string[] {
-  return linesUnder(lines, key)
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("#"));
-}
-
-// The parts whose lines, comments aside, mention the text.
-function partsReading(text: string): string[] {
-  return workflowParts()
-    .filter(({ lines }) =>
-      lines.some((line) => !line.trim().startsWith("#") && line.includes(text)),
-    )
-    .map(({ name }) => name);
-}
-
-function stepCondition(name: string): string {
-  const prefix = `${STEP_KEY_INDENT}if: `;
-  const line = stepLines(name).find((text) => text.startsWith(prefix));
-  return line?.slice(prefix.length) ?? "";
-}
-
-/** One step's `run: |` script, without its indentation. */
-function stepScript(name: string): string {
-  return blockUnder(name, "run: |")
-    .map((line) => line.slice(BLOCK_INDENT.length))
-    .join("\n");
-}
-
-function stepEnvNames(name: string): string[] {
-  return blockUnder(name, "env:")
-    .map((line) => /^ {10}([A-Z][A-Z0-9_]*):/.exec(line)?.[1])
-    .filter((key): key is string => key !== undefined);
-}
-
-function blockUnder(name: string, key: string): string[] {
-  return linesUnder(stepLines(name), `${STEP_KEY_INDENT}${key}`);
-}
-
-// The lines under a key line, up to the next line indented no deeper.
-function linesUnder(lines: readonly string[], key: string): string[] {
-  const start = lines.indexOf(key);
-  if (start < 0) throw new Error(`deploy-install.yml has no "${key.trim()}".`);
-  const inner = " ".repeat(key.search(/\S/) + 2);
-  const body = lines.slice(start + 1);
-  const end = body.findIndex(
-    (line) => line.trim() !== "" && !line.startsWith(inner),
-  );
-  return body.slice(0, end < 0 ? body.length : end);
-}
-
-function commit(message: string): string {
-  git("commit", "--quiet", "--allow-empty", "-m", message);
-  return git("rev-parse", "HEAD").trim();
-}
-
-function git(...args: string[]): string {
-  const result = spawnSync(
-    "git",
-    ["-c", "user.name=Test", "-c", "user.email=test@example.test", ...args],
-    {
-      cwd: dir,
-      encoding: "utf8",
-      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
-    },
-  );
-  if (result.status !== 0) throw new Error(result.stderr);
-  return result.stdout;
 }
