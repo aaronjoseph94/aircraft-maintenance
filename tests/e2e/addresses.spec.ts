@@ -10,7 +10,7 @@ test("location addresses retain separate contact fields and autofill PO shipping
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();

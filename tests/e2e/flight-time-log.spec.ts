@@ -13,7 +13,7 @@ test("configures Flight time log and records a flight without Hobbs or tach read
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft");
   const row = page

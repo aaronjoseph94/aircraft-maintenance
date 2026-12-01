@@ -13,7 +13,7 @@ const isoDate = (offsetDays: number) =>
 
 async function openSettings(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/settings");
   await expect(

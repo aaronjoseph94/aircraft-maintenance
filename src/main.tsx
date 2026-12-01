@@ -72,7 +72,7 @@ const demoAllowed =
 // "Server Error". Those are by far the likeliest causes, so name them.
 const SIGN_IN_FAILED =
   "Email or password is incorrect. After too many wrong tries, sign-in pauses for a while; your administrator can reset your password.";
-const DEMO_SESSION_KEY = "angel-one-demo";
+const DEMO_SESSION_KEY = "mr-demo";
 // Re-render on this beat so seven-day offline access also ends in an app left
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;

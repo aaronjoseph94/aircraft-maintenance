@@ -32,7 +32,7 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/manuals");
   await uploadManual(page);

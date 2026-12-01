@@ -60,7 +60,7 @@ for (const viewport of VIEWPORTS) {
 
 async function openAirworthiness(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/airworthiness");
   await expect(

@@ -9,7 +9,7 @@ import { test, expect, type Page } from "@playwright/test";
 /** Opens Administration in the demo, signed in as its system administrator. */
 async function openAdmin(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/admin");
   await expect(

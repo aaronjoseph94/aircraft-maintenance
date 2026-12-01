@@ -20,7 +20,7 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
 }) => {
   const fixture = recurringPartsFixture();
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspections");
   await expect(

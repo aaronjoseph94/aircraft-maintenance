@@ -55,7 +55,7 @@ test("inspection request reserves stock, orders the shortage, receives and issue
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/parts-requests");
   await expect(
@@ -160,7 +160,7 @@ test("repair request produces shipping documents and returns the original compon
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await expect(

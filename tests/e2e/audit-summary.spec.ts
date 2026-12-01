@@ -13,7 +13,7 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/discrepancies");
   await page

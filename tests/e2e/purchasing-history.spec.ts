@@ -131,7 +131,7 @@ test("a recent order names an older request, which loads on demand", async ({
 /** Opens the demo. */
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => {
-    sessionStorage.setItem("angel-one-demo", "true");
+    sessionStorage.setItem("mr-demo", "true");
   });
   await page.goto(route);
   await expect(page.getByRole("main")).toBeVisible();

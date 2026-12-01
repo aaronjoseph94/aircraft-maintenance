@@ -41,7 +41,7 @@ for (const rangeOil of [false, true])
     context,
   }) => {
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await page.goto("/flight-plans");
     await page

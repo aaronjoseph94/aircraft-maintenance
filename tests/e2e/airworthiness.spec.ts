@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 const adReport = path.resolve("tests/fixtures/sample-status-report.docx");
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/airworthiness");
   await expect(

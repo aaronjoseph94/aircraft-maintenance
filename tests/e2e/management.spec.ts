@@ -17,7 +17,7 @@ const AVERAGE_MONTH_DAYS = 30.4375;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

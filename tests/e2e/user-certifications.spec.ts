@@ -160,7 +160,7 @@ test("an administrator approves a member's certificate from Administration", asy
 
 async function openDemo(page: Page, path: string) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto(path);
 }

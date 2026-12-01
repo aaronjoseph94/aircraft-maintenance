@@ -137,7 +137,7 @@ test("selects component times and adds component service and discrepancy records
 
 async function openWorkOrders(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await expect(

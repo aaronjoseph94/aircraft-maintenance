@@ -32,7 +32,7 @@ test("prints two-inch labels and tags with decodable item links, including insta
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await expect(

@@ -70,7 +70,7 @@ for (const viewport of VIEWPORTS) {
 
 async function openDemo(page: Page, path: string) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto(path);
   await expect(page.locator("main").first()).toBeVisible();

@@ -23,7 +23,7 @@ for (const viewport of VIEWPORTS) {
   }) => {
     await page.setViewportSize(viewport);
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await page.goto("/flights");
     await startFlight(page);

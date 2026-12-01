@@ -16,7 +16,7 @@ test("requests installation and removal within a work order, excluding other air
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await expect(

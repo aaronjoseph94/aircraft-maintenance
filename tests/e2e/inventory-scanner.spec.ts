@@ -39,7 +39,7 @@ test("refuses blank, foreign and unknown codes, then opens typed codes and label
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await denyCamera(page);
   await createStockItem(page, TYPED_PART);
@@ -79,7 +79,7 @@ test("reports a camera code that matches nothing, then opens the item once it ex
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await streamQrCode(page, CAMERA_PART);
   await page.goto("/scan");

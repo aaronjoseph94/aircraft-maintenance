@@ -108,7 +108,7 @@ test("the update notice can be dismissed from the keyboard", async ({
  */
 async function openControlledDemo(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto(origin + "/");
   await expect(

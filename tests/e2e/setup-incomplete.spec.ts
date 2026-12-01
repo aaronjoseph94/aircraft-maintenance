@@ -70,7 +70,7 @@ test("the set-up demo aircraft read as before", async ({ page }) => {
 async function openDemo(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

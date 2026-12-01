@@ -31,7 +31,7 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/planning");
   await expect(

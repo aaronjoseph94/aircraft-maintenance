@@ -15,7 +15,7 @@ test("imports the sample task file to one template or inspection, retains metada
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspection-templates");
   const editor = await createHourTemplate(page);

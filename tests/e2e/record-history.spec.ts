@@ -12,7 +12,7 @@ for (const button of ["Complete", "Details"])
     page,
   }) => {
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await page.goto("/inspections");
     await page

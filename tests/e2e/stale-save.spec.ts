@@ -25,7 +25,7 @@ test("saving an inspection two people changed shows the differences and keeps mi
   context,
 }) => {
   await context.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   const mine = await context.newPage();
   await openDemo(mine);
@@ -81,7 +81,7 @@ test("keeping an AD edit made while someone recorded compliance keeps the new ne
   context,
 }) => {
   await context.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   const mine = await context.newPage();
   await openDemo(mine);
@@ -124,7 +124,7 @@ test("keeping a work order edit leaves a task's parts delay saved meanwhile", as
   context,
 }) => {
   await context.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   const mine = await context.newPage();
   await openDemo(mine);
@@ -173,7 +173,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await openDemo(page);
   await page.evaluate(async () => {

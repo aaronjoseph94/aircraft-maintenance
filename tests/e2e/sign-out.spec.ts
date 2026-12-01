@@ -76,7 +76,7 @@ test("signs out at once when everything has synced", async ({ page }) => {
  */
 async function openDemo(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   const home = page.getByRole("heading", { name: HOME });

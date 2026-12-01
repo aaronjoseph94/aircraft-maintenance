@@ -19,7 +19,7 @@ test("uploads photos and PDFs to inventory and keeps them after reload and stock
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await expect(
@@ -85,7 +85,7 @@ for (const retry of [false, true]) {
     page,
   }) => {
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await createLocation(page, "Attachments store");
     await page

@@ -17,7 +17,7 @@ test("imports reviewed inspection, component requirement and linked draft task w
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/manuals");
   await uploadSourceManual(page);

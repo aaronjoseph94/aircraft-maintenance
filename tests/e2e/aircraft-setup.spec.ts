@@ -24,7 +24,7 @@ test("sets up an aircraft from the two templates after a dry run, then resumes a
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft");
   await page
@@ -165,7 +165,7 @@ test("keeps one commit per aircraft when the Save step is left and reopened", as
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft/setup/demo-206?step=inspections");
   const rows = Array.from(
@@ -250,7 +250,7 @@ test("holds the commit until an AD number a spreadsheet rewrote is confirmed", a
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft/setup/demo-206?step=ads");
   await page

@@ -25,7 +25,7 @@ test("renders a linked PDF page and supports tablet navigation, zoom and reload 
   });
   await page.setViewportSize(TABLET_PORTRAIT);
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await uploadFromAircraft(page, "Reader test", "TEST", {
     name: "reader.pdf",
@@ -89,7 +89,7 @@ test("renders visible scanned manual content with the packaged image decoders", 
   );
   test.setTimeout(120000);
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.setViewportSize(TABLET_PORTRAIT);
   await uploadFromAircraft(

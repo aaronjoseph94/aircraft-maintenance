@@ -251,7 +251,7 @@ test("starting readings follow aircraft selection and show historical values whe
 async function demo(page: Page) {
   const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(home).toBeVisible();

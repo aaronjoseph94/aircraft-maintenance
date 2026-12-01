@@ -18,7 +18,7 @@ test("offers a photo after a flight saves, shows it on the row and archives it w
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/flights");
   await logFlight(page, "PHOTO-ONLINE");
@@ -56,7 +56,7 @@ test("keeps a photo on the device while the flight waits offline and uploads it 
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/flights");
   // Offline once the screen has loaded, so only the save itself is offline.

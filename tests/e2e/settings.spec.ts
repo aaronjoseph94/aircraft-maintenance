@@ -227,7 +227,7 @@ test("the theme chosen in Settings persists across reload", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    sessionStorage.setItem("angel-one-demo", "true");
+    sessionStorage.setItem("mr-demo", "true");
     if (!sessionStorage.getItem("theme-seeded")) {
       localStorage.setItem("angelone-theme", "light");
       sessionStorage.setItem("theme-seeded", "true");
@@ -262,7 +262,7 @@ test("Match this device follows the device's light or dark setting live (B9)", a
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.addInitScript(() => {
-    sessionStorage.setItem("angel-one-demo", "true");
+    sessionStorage.setItem("mr-demo", "true");
     if (!sessionStorage.getItem("theme-seeded")) {
       localStorage.setItem("angelone-theme", "dark");
       sessionStorage.setItem("theme-seeded", "true");
@@ -498,7 +498,7 @@ interface MemberGroup {
 
 async function openDemo(page: Page, path = "/settings") {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto(path);
 }

@@ -16,7 +16,7 @@ const SAMPLE_FMD = path.resolve("tests/fixtures/sample-checklist.fmd");
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/checklists");
   await expect(

@@ -264,7 +264,7 @@ test("a job card names the older problem report it links to", async ({
 /** Opens the demo. */
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => {
-    sessionStorage.setItem("angel-one-demo", "true");
+    sessionStorage.setItem("mr-demo", "true");
   });
   await page.goto(route);
   await expect(page.getByRole("main")).toBeVisible();

@@ -13,7 +13,7 @@ import { toCsv } from "../../src/domain/csv";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
 });
 test("imports interval-only templates grouped by aircraft type, persists and edits without compliance", async ({

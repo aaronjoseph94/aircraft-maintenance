@@ -341,7 +341,7 @@ test.describe("theme before first paint (ui-2)", () => {
     saved?: "dark" | "light" | "system",
   ) {
     await page.addInitScript((theme) => {
-      sessionStorage.setItem("angel-one-demo", "true");
+      sessionStorage.setItem("mr-demo", "true");
       if (theme && !sessionStorage.getItem("theme-seeded")) {
         localStorage.setItem("angelone-theme", theme);
         sessionStorage.setItem("theme-seeded", "true");
@@ -427,7 +427,7 @@ test.describe("theme before first paint (ui-2)", () => {
 
 async function demo(page: Page, path = "/") {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto(path);
 }

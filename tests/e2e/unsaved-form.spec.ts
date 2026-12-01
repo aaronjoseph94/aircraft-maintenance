@@ -13,7 +13,7 @@ const REMARKS = "Night leg, crosswind landing";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

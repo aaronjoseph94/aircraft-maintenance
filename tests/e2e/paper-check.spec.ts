@@ -15,7 +15,7 @@ test("saves an aircraft's paper check for a month as CSV and PDF", async ({
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await page
@@ -56,7 +56,7 @@ test("offers the paper check with an aircraft choice in the flight log", async (
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/flights");
   await page

@@ -11,7 +11,7 @@ test("program directory and aircraft total-time setup persist through editing an
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await page

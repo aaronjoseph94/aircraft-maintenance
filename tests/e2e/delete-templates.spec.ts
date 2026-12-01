@@ -13,7 +13,7 @@ test("selects templates, previews the cascade, cancels safely and deletes associ
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspection-templates");
   await expect(

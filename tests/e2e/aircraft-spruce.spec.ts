@@ -10,7 +10,7 @@ test("program vendor settings explain the live connection and prevent saving cre
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   // The account panel moved from Vendors to Settings → Flight Program.
   await page.goto("/vendors");

@@ -15,7 +15,7 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/flight-plans");
   await expect(

@@ -17,7 +17,7 @@ test("aircraft details exports a readable PDF status sheet", async ({
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await page
@@ -86,7 +86,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await page

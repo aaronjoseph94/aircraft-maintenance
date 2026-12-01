@@ -11,7 +11,7 @@ test("PO vendor quick add, full details and directory edits preserve the order",
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/purchase-orders");
   await page.getByRole("button", { name: "New PO", exact: true }).click();

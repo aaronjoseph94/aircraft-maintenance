@@ -24,7 +24,7 @@ test("corrects an overhaul to a repair with a preview, keeps the original close-
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await expect(

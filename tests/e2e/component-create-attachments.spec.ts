@@ -14,7 +14,7 @@ for (const scenario of ["/components", "/inventory", "retry"]) {
     page,
   }) => {
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await createLocation(page, "Certificate store");
     await page.goto(route);

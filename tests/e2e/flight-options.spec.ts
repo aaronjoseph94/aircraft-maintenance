@@ -14,7 +14,7 @@ test("shows only the fields selected by each aircraft option combination", async
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   for (const options of [
     [],
@@ -45,7 +45,7 @@ test("preserves both turbine starts and sea/land landings through offline sync, 
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   const registration = await configure(page, ["Twin", "Turbine", "Amphibious"]);
   let dialog = await openFlight(page, registration);
@@ -117,7 +117,7 @@ test("resets the ending readings typed for one aircraft when the pilot switches 
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/flights");
   const dialog = await openFlight(page, "N206DF");

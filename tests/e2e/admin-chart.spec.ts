@@ -11,7 +11,7 @@ const CHART = "Active users by permission group";
 
 async function openAdmin(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/admin");
   await expect(

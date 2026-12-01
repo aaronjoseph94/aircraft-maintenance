@@ -30,7 +30,7 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();
@@ -199,7 +199,7 @@ test("offers no technician or inspection signoff until a completion date is save
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/task-cards");
   await page.getByRole("button", { name: "New job card", exact: true }).click();
@@ -245,7 +245,7 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/task-cards");
   await page.getByRole("button", { name: "New job card", exact: true }).click();
@@ -370,7 +370,7 @@ test("job-card stock picker shows usable quantity and refuses expired lots", asy
     }),
   ];
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/task-cards");
   await expect(
@@ -422,7 +422,7 @@ for (const width of [900, 390])
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(() =>
-      sessionStorage.setItem("angel-one-demo", "true"),
+      sessionStorage.setItem("mr-demo", "true"),
     );
     await page.goto("/task-cards");
     await expect(

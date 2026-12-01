@@ -11,7 +11,7 @@ test("selects requirement tracking and excludes hidden limits when saving", asyn
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft");
   await page

@@ -110,7 +110,7 @@ function statusChoice(page: Page, label: string) {
 /** Opens the demo with the service worker controlling the page. */
 async function demo(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   const home = page.getByRole("heading", { name: "Your fleet, at a glance." });

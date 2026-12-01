@@ -14,7 +14,7 @@ test("adds and removes labor and other costs and keeps the totals in step", asyn
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await openNewOrder(page);

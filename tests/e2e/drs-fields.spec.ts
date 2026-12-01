@@ -12,7 +12,7 @@ test("searches DRS suggestions, saves custom profile values and uses the FAA mod
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft");
   const row = page
@@ -64,7 +64,7 @@ test("Escape in the make field closes its list first, then the aircraft dialog",
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/aircraft");
   await page

@@ -11,7 +11,7 @@ test("aircraft photo persists on dashboard and can be removed", async ({
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await page.getByRole("link", { name: "Aircraft", exact: true }).click();

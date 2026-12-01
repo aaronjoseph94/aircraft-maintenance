@@ -11,7 +11,7 @@ test("calendar exemption persists and can be removed without changing its interv
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspections");
   await page

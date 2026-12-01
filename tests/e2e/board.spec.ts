@@ -13,7 +13,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

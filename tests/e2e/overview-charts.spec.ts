@@ -82,7 +82,7 @@ test("a phone keeps the hours card and leaves out the readiness donut", async ({
 
 async function openDemo(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

@@ -31,7 +31,7 @@ test("copies job card templates into an order, permits execution only on copies 
   context,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspections");
   await expect(

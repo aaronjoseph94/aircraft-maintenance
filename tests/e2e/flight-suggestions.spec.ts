@@ -101,7 +101,7 @@ test("suggests the program's places on the route fields", async ({ page }) => {
 
 async function openDemo(page: Page) {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

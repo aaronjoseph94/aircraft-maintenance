@@ -21,7 +21,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await openAircraft(page);

@@ -11,7 +11,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/");
   await expect(

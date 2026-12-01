@@ -11,7 +11,7 @@ test("creates and persists a 500-landing template and inspection with selected t
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inspection-templates");
   await page.getByRole("button", { name: "New template", exact: true }).click();
