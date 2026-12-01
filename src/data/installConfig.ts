@@ -32,11 +32,6 @@ export const REFRESH_TIMEOUT_MS = 8_000;
  */
 export const UNSYNCED_COUNT_TIMEOUT_MS = 3_000;
 /**
- * How long a start about to adopt a new backend waits for the server to
- * confirm the waiting copy. It runs only after Reload now.
- */
-export const ADOPTION_CHECK_TIMEOUT_MS = 5_000;
-/**
  * The sessionStorage key Reload now writes to ask the next start in this tab
  * to adopt a waiting backend change. That start removes it, unless it could
  * not reach the server; an override never outlives its start.
@@ -44,6 +39,9 @@ export const ADOPTION_CHECK_TIMEOUT_MS = 5_000;
 export const ADOPT_REQUEST_KEY = "mr-install-adopt";
 
 const CONFIG_PATH = "/config.json";
+// How long a start about to adopt a new backend waits for the server to
+// confirm the waiting copy; only after Reload now.
+const ADOPTION_CHECK_TIMEOUT_MS = 5_000;
 // The Worker answers 500 with INSTALL_SETTINGS_INVALID_TEXT when the install's
 // variables do not validate. Cloudflare's page for a Worker that threw is a
 // 500 too, so only that exact answer reads as invalid. Any other failure (a

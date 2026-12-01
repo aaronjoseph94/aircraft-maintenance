@@ -27,8 +27,6 @@ export const DEFAULT_ICONS_VERSION = "default";
 
 /** Whether the in-browser demo is never shown, offered, or the only mode. */
 export const DEMO_MODES = ["off", "offered", "only"] as const;
-/** One of {@link DEMO_MODES}. */
-export type DemoMode = (typeof DEMO_MODES)[number];
 /** A customer's install holds real records; staging is the vendor's own. */
 export const INSTALL_ENVIRONMENTS = ["production", "staging"] as const;
 /** One of {@link INSTALL_ENVIRONMENTS}. */
@@ -298,7 +296,7 @@ function deploymentsOf(settings: InstallSettings): ConvexDeployment[] {
 }
 
 function checkBackendForDemo(
-  config: { demo: DemoMode; convexUrl?: string },
+  config: { demo: (typeof DEMO_MODES)[number]; convexUrl?: string },
   ctx: z.RefinementCtx,
 ): void {
   if (config.demo === "off" && config.convexUrl === undefined)

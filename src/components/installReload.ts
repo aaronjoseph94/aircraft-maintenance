@@ -19,13 +19,6 @@ import {
 import { applyWaitingUpdate, checkForAppUpdate } from "./appUpdate";
 
 /**
- * How long Reload now waits for the server to offer a newer version of the
- * app. Past it, the page reloads on the version it has, and a backend change
- * keeps waiting.
- */
-export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
-
-/**
  * How long this page may still be here after Reload now asked it to reload
  * before the reload counts as cancelled, as by an unsaved-changes prompt
  * answered "Stay": its adoption request is then taken back. Counted from the
@@ -34,6 +27,10 @@ export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
  */
 export const RELOAD_CANCELLED_AFTER_MS = 10_000;
 
+// How long Reload now waits for the server to offer a newer version of the
+// app. Past it, the page reloads on the version it has, and a backend change
+// keeps waiting.
+const UPDATE_CHECK_TIMEOUT_MS = 5_000;
 const UNFINISHED_RELOAD_KEY = "mr-install-reload-unfinished";
 let presses = 0;
 
