@@ -1334,3 +1334,50 @@ it("keeps a stored count past its cap on other edits, but refuses it changed or 
     minimum: 5_000_000,
   });
 });
+
+// A stored interval left as it is may still put the next due date past year
+// 9999 from a corrected or completed date; the date cannot be stored then.
+it("refuses a save or a completion whose interval puts the next due date past the year 9999, saving nothing", async () => {
+  const { t, admin, ids } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const inspection = {
+    uuid: "legacy-interval",
+    version: 1,
+    aircraftUuid: ids.a.uuid,
+    reference: "",
+    description: "Legacy calendar inspection",
+    materials: "",
+    archived: false,
+    intervalMonths: 99_999,
+    lastDate: "1024-05-01",
+    dueDate: "9357-08-31",
+  };
+  await t.run((ctx) => ctx.db.insert("inspections", inspection));
+  const stored = () => t.run((ctx) => ctx.db.query("inspections").collect());
+  const before = await stored();
+  const message =
+    "The interval puts the next due date past the year 9999. Enter a shorter interval.";
+  await expect(
+    execute({
+      ...common(),
+      action: "inspection.save",
+      record: { ...inspection, lastDate: "2024-05-01" },
+    }),
+  ).rejects.toMatchObject({ name: "ConvexError", data: message });
+  await expect(
+    execute({
+      ...common(),
+      action: "inspection.complete",
+      uuid: inspection.uuid,
+      version: 1,
+      date: "2024-05-01",
+      seconds: 0,
+      cycles: 0,
+    }),
+  ).rejects.toMatchObject({ name: "ConvexError", data: message });
+  expect(await stored()).toEqual(before);
+});

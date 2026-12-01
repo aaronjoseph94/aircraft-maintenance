@@ -41,7 +41,8 @@ type InspectionRecord = CommandOf<"inspection.save">["record"];
  *   for a new or changed last compliance date, "Service dates cannot be in
  *   the future." and "Service dates cannot be before 17 December 1903. Check
  *   the year."; "Last compliance cannot exceed aircraft totals."; "Each
- *   interval requires its last compliance reading or date.".
+ *   interval requires its last compliance reading or date."; "The interval
+ *   puts the next due date past the year 9999. Enter a shorter interval.".
  */
 export function saveInspection(
   s: Snapshot,
@@ -129,7 +130,8 @@ export function tracksLandings(
  *   cannot be before 17 December 1903. Check the year."; as
  *   {@link inspectionCounters}; "Enter aircraft total landings at
  *   completion."; "Compliance readings must be between last compliance and
- *   current aircraft totals.".
+ *   current aircraft totals."; "The interval puts the next due date past the
+ *   year 9999. Enter a shorter interval.".
  */
 export function completeInspection(
   c: CommandOf<"inspection.complete">,
@@ -279,7 +281,7 @@ function withScheduledDue(r: InspectionRecord): Inspection {
       ? r.lastLandings! + r.intervalLandings
       : r.dueLandings,
     dueDate: r.intervalMonths
-      ? endOfDueMonth(r.lastDate!, r.intervalMonths)
+      ? scheduledDueDate(r.lastDate!, r.intervalMonths)
       : r.dueDate,
     version: r.version + 1,
   };
@@ -301,7 +303,7 @@ function renewInspection(
     dueSeconds: i.intervalSeconds ? c.seconds + i.intervalSeconds : undefined,
     dueCycles: i.intervalCycles ? c.cycles + i.intervalCycles : undefined,
     dueDate: i.intervalMonths
-      ? endOfDueMonth(c.date, i.intervalMonths)
+      ? scheduledDueDate(c.date, i.intervalMonths)
       : undefined,
     archived:
       !i.intervalSeconds &&
@@ -310,6 +312,17 @@ function renewInspection(
       !i.intervalMonths,
     version: c.version + 1,
   };
+}
+
+// A stored interval may predate the 1,200-month cap, and a date past year
+// 9999 has no four-digit year, so no record can store it.
+function scheduledDueDate(lastDate: string, intervalMonths: number) {
+  const due = endOfDueMonth(lastDate, intervalMonths);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due))
+    throw new Rejection(
+      "The interval puts the next due date past the year 9999. Enter a shorter interval.",
+    );
+  return due;
 }
 
 function checkDate(d: string, now: number) {

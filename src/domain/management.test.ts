@@ -446,6 +446,45 @@ describe("maintenance and inventory domain", () => {
     });
     expect(lot()).toMatchObject({ version: 2, minimum: 5_000_000 });
   });
+  // A stored interval left as it is may still put the next due date past year
+  // 9999 from a corrected or completed date; the date cannot be stored then.
+  it("refuses a save or a completion whose interval puts the next due date past the year 9999", () => {
+    const s = demoSnapshot();
+    const legacy = {
+      uuid: "legacy-interval",
+      version: 1,
+      aircraftUuid: s.aircraft[0].uuid,
+      reference: "",
+      description: "Legacy calendar inspection",
+      materials: "",
+      archived: false,
+      intervalMonths: 99_999,
+      lastDate: "1024-05-01",
+      dueDate: "9357-08-31",
+    };
+    s.inspections.push(legacy);
+    const message =
+      "The interval puts the next due date past the year 9999. Enter a shorter interval.";
+    expect(() =>
+      applyManagement(s, {
+        ...common(),
+        action: "inspection.save",
+        record: { ...legacy, lastDate: "2024-05-01" },
+      }),
+    ).toThrow(message);
+    expect(() =>
+      applyManagement(s, {
+        ...common(),
+        action: "inspection.complete",
+        uuid: legacy.uuid,
+        version: 1,
+        date: "2024-05-01",
+        seconds: 0,
+        cycles: 0,
+      }),
+    ).toThrow(message);
+    expect(s.inspections.find((i) => i.uuid === legacy.uuid)).toEqual(legacy);
+  });
   it("denies pilots maintenance writes and inventory access", () => {
     const s = demoSnapshot();
     s.user = s.members.find((m) => !m.isAdmin)!;
