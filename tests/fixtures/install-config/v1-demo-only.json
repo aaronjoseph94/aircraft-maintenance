@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "demo": "only",
+  "environment": "production",
+  "sentryDsn": "https://0123456789abcdef0123456789abcdef@o4500000000000000.ingest.us.sentry.io/4500000000000001",
+  "appName": "Maintenance Records",
+  "iconsVersion": "default",
+  "installId": "vendor-demo"
+}

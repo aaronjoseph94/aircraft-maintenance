@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "convexUrl": "https://happy-otter-123.convex.cloud",
+  "demo": "off",
+  "environment": "production",
+  "sentryDsn": "https://0123456789abcdef0123456789abcdef@o4500000000000000.ingest.us.sentry.io/4500000000000001",
+  "appName": "Maintenance Records",
+  "iconsVersion": "default",
+  "installId": "acme-records"
+}
