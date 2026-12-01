@@ -4,8 +4,6 @@
 
 A guide for developers to the repository, its layers, and how a request moves through them. It builds on [CONTEXT.md](../../../CONTEXT.md), the system map and boundary rules. Where the two overlap, CONTEXT.md is the source and this page links to it. Rules for every change are in [CONSTRAINTS.md](../../../CONSTRAINTS.md). Words such as Flight Program, permission group and job card mean what [GLOSSARY.md](../../../GLOSSARY.md) says.
 
-Verified against the code on 20 Nov 2026, after Google and Microsoft sign-in were removed ([ADR-0015](../../adr/0015-remove-google-and-microsoft-sign-in.md)).
-
 ## 1. Repository map
 
 ```text
@@ -32,9 +30,9 @@ Verified against the code on 20 Nov 2026, after Google and Microsoft sign-in wer
 │   ├── backup/             Nightly off-site backup and the readable records workbook
 │   └── loadtest/           Size test against a local backend only
 ├── tests/                  Playwright specs (e2e/), shared fixtures (fixtures/), CSP teardown
-├── docs/                   Feature pages, handbook, wiki, ADRs, runbooks, architecture report, QA, security, research
+├── docs/                   Feature pages, handbook, wiki, ADRs, runbooks, research
 ├── .github/                CI, Deploy, nightly backup, first-time setup, Dependabot
-├── .claude/                Standards hooks and settings (Aaron only); skills/ is VENDORED
+├── .claude/                Standards hooks and settings (repository owner only); skills/ is VENDORED
 ├── .devcontainer/          Dev container
 └── dist/                   Build output (git-ignored)
 ```
@@ -47,7 +45,7 @@ Do not edit by hand:
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------- |
 | [convex/\_generated/](../../../convex/_generated/)                                                 | Convex codegen                                           | `npx convex dev` or `npx convex codegen`     |
 | [.claude/skills/](../../../.claude/skills/)                                                        | Vendored ([skills-lock.json](../../../skills-lock.json)) | `npx skills update`                          |
-| [.claude/settings.json](../../../.claude/settings.json), [.claude/hooks/](../../../.claude/hooks/) | Enforcement; Aaron decides                               | A reviewed commit by Aaron                   |
+| [.claude/settings.json](../../../.claude/settings.json), [.claude/hooks/](../../../.claude/hooks/) | Enforcement; the repository owner decides                | A reviewed commit by the repository owner    |
 | [convex/\_\_golden\_\_/](../../../convex/__golden__/)                                              | Test baselines                                           | Rerun the test with `-u` and review the diff |
 
 ## 2. Layers and the rule between them

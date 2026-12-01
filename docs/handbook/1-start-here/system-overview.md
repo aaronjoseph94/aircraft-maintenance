@@ -2,15 +2,15 @@
 
 [Handbook](../README.md)
 
-What Angel One is, who uses it, how the parts connect, and what it stores. The engineer's version is [CONTEXT.md](../../../CONTEXT.md).
+What the app is, who uses it, how the parts connect, and what it stores. The engineer's version is [CONTEXT.md](../../../CONTEXT.md).
 
 ## What it is
 
-- An installable web app (PWA) for a mission flight program's aircraft operations and maintenance records.
+- An installable web app (PWA) for an FAA-regulated operator's aircraft operations and maintenance records.
 - It keeps the records a 14 CFR Part 91 operator must hold, and runs the daily work that makes them: flights, problem reports, inspections, work orders, job cards, parts, purchasing and airworthiness directives (ADs).
 - It is the **system of record for the six status records** of 14 CFR 91.417(a)(2): total time, life-limited parts, time since overhaul, inspection status, AD status and Form 337 copies.
-- It is **not the signed maintenance record.** It writes unsigned logbook entry wording for signature in the paper (or PDF) logbook ([ADR-0004](../../adr/0004-logbook-generator-and-status-record-system.md)). For its first year the program keeps paper logbooks beside the app ([logbook page photos](../../logbook-photos.md)).
-- Aaron runs and maintains Angel One.
+- It is **not the signed maintenance record.** It writes unsigned logbook entry wording for signature in the paper (or PDF) logbook ([ADR-0004](../../adr/0004-logbook-generator-and-status-record-system.md)). While an organisation keeps paper logbooks beside the app ([logbook page photos](../../logbook-photos.md)).
+- The vendor supplies and deploys releases; the customer's administrator runs the install.
 
 ## Who uses it
 

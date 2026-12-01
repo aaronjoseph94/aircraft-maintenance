@@ -2,7 +2,7 @@
 
 [Handbook](../README.md)
 
-Questions Aaron and the program ask about running Angel One. Questions from pilots and mechanics about using it are in the user guide: its [FAQ](../../wiki/FAQ.md) and [Troubleshooting](../../wiki/Troubleshooting.md).
+Questions an install's administrator asks about running the app. Questions from pilots and mechanics about using it are in the user guide: its [FAQ](../../wiki/FAQ.md) and [Troubleshooting](../../wiki/Troubleshooting.md).
 
 ## Records
 
@@ -22,6 +22,8 @@ The workspace keeps three months of closed history (six of flights). Use **Load 
 No. Records are kept for the life of the aircraft (14 CFR 91.417(b)(2)); old ones are archived and hidden.
 
 ## Releases
+
+The vendor deploys releases to each install.
 
 **Why did Deploy say "is not the newest commit on main"?**
 Deploy only moves production forward: it releases only the newest commit on `main`. A re-run of an older Deploy run names an older commit, so it stops with that message. Run **Deploy** again from `main` once CI has passed for the newest commit. Nothing is wrong.

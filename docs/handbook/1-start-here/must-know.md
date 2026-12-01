@@ -24,7 +24,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 | No connection, or the app won't load data | Pilots keep logging flights and problem reports; they wait in the **Sync center** and send themselves later                                                                        |
 | **Your workspace could not be opened.**   | **Try again**, or **View the copy on this device**. Tell your Flight Program administrator if it keeps happening ([offline](../../offline.md#when-the-workspace-cannot-be-opened)) |
 | **Something went wrong.**                 | Reload. Tell your administrator what you were doing                                                                                                                                |
-| The website doesn't open at all           | An installed app still opens from the device. Tell your administrator; they tell Aaron                                                                                             |
+| The website doesn't open at all           | An installed app still opens from the device. Tell your administrator; they tell the install's administrator                                                                       |
 
 ## Pilots
 
@@ -57,7 +57,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **Keep expiring dates current:** insurance, registration, keys. They alert from 60 days out ([alerts](../../alerts.md)).
 - **Do the monthly paper check** while paper logbooks are kept ([paper check](../../reconciliation.md)).
 - **When someone leaves,** a system administrator disables the account; that ends every session at once.
-- **A lost device:** a system administrator resets that user's password; lock or erase the device remotely if you can; tell Aaron ([incident runbook](../../runbooks/incident-response.md#lost-or-stolen-device)).
+- **A lost device:** a system administrator resets that user's password; lock or erase the device remotely if you can; tell your administrator, who tells the vendor ([incident runbook](../../runbooks/incident-response.md#lost-or-stolen-device)).
 - **Transfers between programs** are for system administrators, need a reason, and leave cost records with the program that paid ([Flight Program access](../../flight-program-access.md#explicit-transfers)).
 
 ## Owners and board members
@@ -67,14 +67,17 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **Board members** see fleet status, what falls due, open problem reports, spend against budget and the last backup, with a PDF for meetings.
 - **Questions about a record** go to the Flight Program administrator; only they can correct it.
 
-## Whoever maintains the app (Aaron)
+## The install's administrator
+
+- **Never edit production data directly,** except a restore or a written repair, recorded at once with `audit:recordManualEntry`. Never touch a change-log row ([database access](../../runbooks/database-access.md)).
+- **Secrets never go in the repository.** A leaked secret is rotated first ([incident runbook](../../runbooks/incident-response.md#leaked-secret)).
+- **Run the backup regularly, and rehearse a restore** ([backup runbook](../../runbooks/backup-restore.md#quarterly-restore-rehearsal)). Read failure emails.
+- **Dated renewals:** renew `security.txt` before its `Expires` date; the FAA DRS key before its expiry date, if one is set up.
+
+## The vendor
 
 - **Releases run only by hand.** Once CI has passed on `main`, take a Convex backup, then run the **Deploy** workflow. Merging alone deploys nothing until the multi-install pipeline exists.
 - **Convex can't roll back.** Revert on `main` and run **Deploy** from `main`; the website rolls back in Cloudflare.
 - **After any restore, and after a deploy that adds derived columns or keys, run the three migrations** (`backfillHistoryColumns`, `rebuildRecordNumbers`, `rebuildCostLedger`) until each returns `missing: 0`; then `reconcileCostLedger` must return `differing: 0` ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)).
-- **Never edit production data directly,** except a restore or a written repair, recorded at once with `audit:recordManualEntry`. Never touch a change-log row ([database access](../../runbooks/database-access.md)).
-- **Secrets never go in the repository.** A leaked secret is rotated first ([incident runbook](../../runbooks/incident-response.md#leaked-secret)).
-- **Run the backup regularly, and rehearse a restore** ([backup runbook](../../runbooks/backup-restore.md#quarterly-restore-rehearsal)). Read failure emails.
 - **Never reconnect Cloudflare's own Git build.** Only the GitHub Deploy workflow publishes the website.
-- **Dated renewals:** renew `security.txt` before 2027-09-04 (it expires 2027-10-04); the FAA DRS key before its expiry date, if one is set up.
 - **Follow [CONSTRAINTS.md](../../../CONSTRAINTS.md)** and run `npm run check` and `npm run test:e2e` before a change ships.
