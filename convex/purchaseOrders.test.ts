@@ -738,3 +738,53 @@ it("shows a refused order field as its field-named sentence", async () => {
     data: "Part quantity must be a whole number from 1 to 1,000,000.",
   });
 });
+
+it("refuses a received component's usage past the cap in its words, and writes nothing", async () => {
+  const { command, stored } = await foreignFixture({
+    po: "po-elsewhere",
+    stock: "stock-elsewhere",
+  });
+  const d = draft("po-1");
+  d.lines[0] = { ...d.lines[0], kind: "component", stockUuid: "" };
+  await command({
+    kind: "save",
+    requestUuid: crypto.randomUUID(),
+    drafts: [d],
+  });
+  await command({
+    kind: "issue",
+    requestUuid: crypto.randomUUID(),
+    uuid: d.uuid,
+    version: 1,
+    reason: "",
+  });
+  const before = await stored();
+  const receive = (hours: number, cycles: number) =>
+    command({
+      kind: "receive",
+      requestUuid: crypto.randomUUID(),
+      uuid: d.uuid,
+      version: 2,
+      date: new Date().toISOString().slice(0, 10),
+      invoice: "INV-1",
+      notes: "",
+      lines: [
+        {
+          lineUuid: "line",
+          quantity: 1,
+          condition: "new",
+          serials: [{ serial: "S1", hours, cycles }],
+        },
+      ],
+    });
+  for (const [hours, cycles] of [
+    [1_000_000.1, 1],
+    [1, 1_000_001],
+  ]) {
+    await expect(receive(hours, cycles)).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
+    });
+    expect(await stored()).toEqual(before);
+  }
+});

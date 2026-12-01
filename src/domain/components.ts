@@ -39,6 +39,8 @@ export {
   requirementStatus,
 } from "./components/status";
 export {
+  ENTERED_USAGE_MESSAGE,
+  assertEnteredUsage,
   validateComponent,
   componentDescendants,
 } from "./components/validation";

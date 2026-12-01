@@ -6,7 +6,7 @@
  *   left to its default reads the clock).
  * Dependencies: zod; ./aircraftSpruce, ./currencyCode, ./addresses,
  *   ./partsRequests, ./model, ./readings, ./programs, ./management,
- *   ./components, ./shelfLife, ./changeLog, ./rejection.
+ *   ./components, ./shelfLife, ./changeLog, ./rejection, ./fieldRules.
  */
 import { sprucePartSchema } from "./aircraftSpruce";
 import { currencyCodeSchema } from "./currencyCode";
@@ -25,10 +25,12 @@ import {
 } from "./partsRequests";
 import { z } from "zod";
 import { earliestLocalDate, latestLocalDate, type Snapshot } from "./model";
-import { SECONDS_PER_HOUR } from "./readings";
+import { MAX_ENTERED_COUNT, SECONDS_PER_HOUR } from "./readings";
 import { activeProgram, programPermission, recordProgram } from "./programs";
 import { applyManagement, type Stock } from "./management";
 import {
+  ENTERED_USAGE_MESSAGE,
+  assertEnteredUsage,
   componentSchema,
   findComponent,
   movement,
@@ -136,10 +138,22 @@ export const poDraftSchema = z.object({
 });
 const movementLine = (label: string) =>
   z.object({ lineUuid: id, quantity: wholeNumber(label, 1, MAX_QUANTITY) });
+const TIME_SINCE_NEW = "Time since new must be zero or more hours.";
+const CYCLES_SINCE_NEW =
+  "Cycles since new must be a whole number, zero or more.";
+// Cycles past MAX_ENTERED_COUNT are refused on receipt, as for a typed
+// component, but stored receipts keep the wider limit they were saved under.
 const serialSchema = z.object({
   serial: requiredText("serial number", 100),
-  hours: z.number().nonnegative().max(1000000),
-  cycles: z.number().int().nonnegative().max(100000000),
+  hours: z
+    .number(TIME_SINCE_NEW)
+    .nonnegative(TIME_SINCE_NEW)
+    .max(MAX_ENTERED_COUNT, ENTERED_USAGE_MESSAGE),
+  cycles: z
+    .number(CYCLES_SINCE_NEW)
+    .int(CYCLES_SINCE_NEW)
+    .nonnegative(CYCLES_SINCE_NEW)
+    .max(100000000, ENTERED_USAGE_MESSAGE),
 });
 
 /**
@@ -995,8 +1009,8 @@ function shippedComponent(s: Snapshot, { p, l, x }: Delivery) {
   return component;
 }
 
-// The shop's verified totals replace the component's; time since overhaul
-// and since repair grow by the same time.
+// The shop's verified totals replace the component's, within the cap typed
+// usage has; time since overhaul and since repair grow by the same time.
 function accrueShopUsage(component: Component, serial: Serial) {
   const elapsed =
     Math.round(serial.hours * SECONDS_PER_HOUR) - component.timeSinceNew;
@@ -1005,6 +1019,7 @@ function accrueShopUsage(component: Component, serial: Serial) {
   if (component.timeSinceOverhaul !== null)
     component.timeSinceOverhaul += elapsed;
   if (component.timeSinceRepair !== null) component.timeSinceRepair += elapsed;
+  assertEnteredUsage(component);
 }
 
 // Only the work ordered, returned in a serviceable condition, restarts the

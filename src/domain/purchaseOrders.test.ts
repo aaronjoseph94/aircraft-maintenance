@@ -3,10 +3,12 @@
  *   receiving and cancelling, core returns, every refusal in order, and the
  *   history and change log each change records.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/purchaseOrders.ts, ./management, ./components,
- *   ./partsRequests, ./rejection; src/data/demo.ts (seed).
+ * Dependencies: zod, src/domain/purchaseOrders.ts, ./management,
+ *   ./components, ./partsRequests, ./rejection, ./validationText;
+ *   src/data/demo.ts (seed).
  */
 import { describe, it, expect } from "vitest";
+import { ZodError } from "zod";
 import { demoSnapshot } from "../data/demo";
 import {
   applyPOCommand,
@@ -23,6 +25,7 @@ import { applyManagement } from "./management";
 import { componentSchema, type Component } from "./components";
 import { applyRequestCommand, requestDraftSchema } from "./partsRequests";
 import { Rejection, STALE_RECORD_MESSAGE } from "./rejection";
+import { validationText } from "./validationText";
 /** A program with a store, one tire in stock and a draft order for 3 tires. */
 export function poFixture() {
   const s = demoSnapshot();
@@ -1283,5 +1286,57 @@ describe("a parts request after its purchase order is cancelled", () => {
     const received = w.run(receive(allocatedOrder(w)));
     w.run(act(received, "cancel"));
     expect(() => resave(w, { vendor: "Vendor B" })).toThrow(LOCKED);
+  });
+});
+
+describe("a received component's usage", () => {
+  const USAGE =
+    "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.";
+  const componentOrder = (w: World) => {
+    const [p] = applyPOCommand(
+      w.s,
+      withLine(w, { kind: "component", stockUuid: "" }),
+      now,
+    );
+    return w.run(act(p, "issue", ""));
+  };
+  const newPart = (w: World, hours: number, cycles: number) =>
+    receive(componentOrder(w), { serials: [{ serial: "S9", hours, cycles }] });
+  const repairReturn = (w: World, hours: number, cycles: number) =>
+    receive(shippedRepair(w), { serials: [{ serial: "SN1", hours, cycles }] });
+  const refusal = (w: World, command: POCommand) => {
+    try {
+      applyPOCommand(w.s, command, now);
+    } catch (error) {
+      return error instanceof ZodError ? validationText(error) : error;
+    }
+    throw new Error("Expected the receipt to be refused.");
+  };
+
+  it.each([
+    ["a new component's cycles", newPart, 1, 1_000_001],
+    ["a new component's TSN", newPart, 1_000_000.1, 1],
+    ["a repair return's cycles", repairReturn, 101, 1_000_001],
+    ["a repair return's TSN", repairReturn, 1_000_000.1, 101],
+  ])("refuses %s past the cap, writing nothing", (_, build, hours, cycles) => {
+    const w = world();
+    const command = build(w, hours, cycles);
+    const before = JSON.stringify(w.s);
+    const error = refusal(w, command);
+    expect(error instanceof Error ? error.message : error).toBe(USAGE);
+    expect(JSON.stringify(w.s)).toBe(before);
+  });
+
+  it.each([
+    ["a new component", newPart],
+    ["a repair return", repairReturn],
+  ])("accepts %s at the cap", (_, build) => {
+    const w = world();
+    w.run(build(w, 1_000_000, 1_000_000));
+    expect(
+      w.s.management!.find(
+        (r) => r.kind === "component" && r.cyclesSinceNew === 1_000_000,
+      ),
+    ).toMatchObject({ timeSinceNew: 1_000_000 * 3600 });
   });
 });

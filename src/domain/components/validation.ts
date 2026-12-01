@@ -68,6 +68,8 @@ export function validateComponent(
     throw new Rejection("Select at least one tracking dimension.");
   assertUniquePartSerial(s, r);
   for (const d of [r.installedDate, r.removedDate]) assertPastDate(d, now);
+  // Only a new component or a baseline enters usage, so an older record past
+  // the limit still takes edits that leave its usage alone.
   if (!existing || baseline) assertEnteredUsage(r);
   if (
     (r.timeSinceOverhaul !== null && r.timeSinceOverhaul > r.timeSinceNew) ||
@@ -79,6 +81,28 @@ export function validateComponent(
   assertPlacement(r, a, now);
   assertTrackingUnused(s, r);
   if (existing && !baseline) assertUsageUnchanged(r, existing);
+}
+
+/** The refusal of component usage past {@link MAX_ENTERED_COUNT}. */
+export const ENTERED_USAGE_MESSAGE =
+  "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.";
+
+/**
+ * Refuses usage past what a person may enter: on a new component, a verified
+ * baseline, or the totals a repair shop verified on a return.
+ *
+ * @param r - The component as it will be saved.
+ * @throws {ComponentUsageError} {@link ENTERED_USAGE_MESSAGE} for TSN, TSO or
+ *   TSR past {@link MAX_ENTERED_COUNT} hours, or cycles since new past it.
+ */
+export function assertEnteredUsage(r: Component) {
+  const maxSeconds = MAX_ENTERED_COUNT * SECONDS_PER_HOUR;
+  const hours = [r.timeSinceNew, r.timeSinceOverhaul, r.timeSinceRepair];
+  if (
+    hours.some((seconds) => seconds != null && seconds > maxSeconds) ||
+    r.cyclesSinceNew > MAX_ENTERED_COUNT
+  )
+    throw new ComponentUsageError(ENTERED_USAGE_MESSAGE);
 }
 
 /**
@@ -144,20 +168,6 @@ function assertParentAttachment(
   )
     throw new ComponentUsageError(
       "Attached parts must stay with their parent component's aircraft or inventory location.",
-    );
-}
-
-// Only a new component or a baseline enters usage, so an older record past
-// the limit still takes edits that leave its usage alone.
-function assertEnteredUsage(r: Component) {
-  const maxSeconds = MAX_ENTERED_COUNT * SECONDS_PER_HOUR;
-  const hours = [r.timeSinceNew, r.timeSinceOverhaul, r.timeSinceRepair];
-  if (
-    hours.some((seconds) => seconds != null && seconds > maxSeconds) ||
-    r.cyclesSinceNew > MAX_ENTERED_COUNT
-  )
-    throw new ComponentUsageError(
-      "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
     );
 }
 

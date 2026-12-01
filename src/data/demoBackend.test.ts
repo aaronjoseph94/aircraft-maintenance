@@ -3,15 +3,16 @@
  *   and parts, checklist, job-card and flight-plan saves, template deletion,
  *   component templates, flight review, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
- *   membership and group saves, recurring parts lists, and certificate
- *   filing and approval against the server's rules: the same refusals,
- *   stored records and change-log rows.
+ *   membership and group saves, recurring parts lists, certificate filing
+ *   and approval, and purchase-order receipts against the server's rules:
+ *   the same refusals, stored records and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
- *   (seed), src/domain (model, flights, airworthiness, rejection, attachments,
- *   checklists, taskCards, flightPlans, deleteInspectionTemplates,
- *   workOrders, purchaseOrders, manuals, addresses, faa, reportBacklog,
- *   accountRules), convex/values (ConvexError), tests/fixtures.
+ *   (seed), ./errors, src/domain (model, flights, airworthiness, rejection,
+ *   attachments, checklists, taskCards, flightPlans,
+ *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
+ *   addresses, faa, reportBacklog, accountRules), convex/values
+ *   (ConvexError), tests/fixtures.
  *
  * Before Batch 269 the demo resolved without the resolve permission or a
  * length limit, stored the text untrimmed, said "Describe the repair." and
@@ -65,12 +66,13 @@ import type { FlightPlan } from "../domain/flightPlans";
 import { templateDeletionPreview } from "../domain/deleteInspectionTemplates";
 import { newWorkTask, saveWorkOrder } from "../domain/workOrders";
 import { requestDraftSchema } from "../domain/partsRequests";
-import { poSchema } from "../domain/purchaseOrders";
+import { poDraftSchema, poSchema } from "../domain/purchaseOrders";
 import type { Manual } from "../domain/manuals";
 import type { Group } from "../domain/model";
 import { addressSchema } from "../domain/addresses";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
+import { errorText } from "./errors";
 import { taskCardCommand } from "../../tests/fixtures/taskCards";
 import { templateDeletionFixture } from "../../tests/fixtures/templateDeletion";
 import {
@@ -1653,4 +1655,84 @@ it("files a certificate as pending and approves it as the server does, never the
       JSON.stringify({ ...filed, pending: true }),
     ],
   ]);
+});
+
+it("refuses a received component's usage past the cap as the server does, saving nothing", async () => {
+  const { backend, stored } = await demo("demo-po-usage", (seed) => {
+    seed.management = [
+      ...(seed.management ?? []),
+      {
+        uuid: "store",
+        version: 1,
+        programUuid: "demo-program",
+        kind: "location",
+        name: "Store",
+        address: "",
+        contact: "",
+      },
+    ];
+  });
+  const order = poDraftSchema.parse({
+    uuid: "po-usage",
+    version: 0,
+    vendor: "Vendor",
+    vendorContact: "",
+    shipTo: "Hangar",
+    expectedDate: "",
+    currency: "USD",
+    shippingCents: 0,
+    notes: "",
+    lines: [
+      {
+        uuid: "line",
+        locationUuid: "store",
+        partNumber: "PUMP",
+        description: "Pump",
+        quantity: 1,
+        unitCents: 100,
+        kind: "component",
+      },
+    ],
+  });
+  await backend.purchaseOrder({
+    kind: "save",
+    requestUuid: crypto.randomUUID(),
+    drafts: [order],
+  });
+  await backend.purchaseOrder({
+    kind: "issue",
+    requestUuid: crypto.randomUUID(),
+    uuid: order.uuid,
+    version: 1,
+    reason: "",
+  });
+  const before = await stored();
+  for (const [hours, cycles] of [
+    [1_000_000.1, 1],
+    [1, 1_000_001],
+  ]) {
+    const refusal = await backend
+      .purchaseOrder({
+        kind: "receive",
+        requestUuid: crypto.randomUUID(),
+        uuid: order.uuid,
+        version: 2,
+        date: localDate(),
+        invoice: "INV-1",
+        notes: "",
+        lines: [
+          {
+            lineUuid: "line",
+            quantity: 1,
+            condition: "new",
+            serials: [{ serial: "S1", hours, cycles }],
+          },
+        ],
+      })
+      .catch((error: unknown) => error);
+    expect(errorText(refusal)).toBe(
+      "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
+    );
+    expect(await stored()).toEqual(before);
+  }
 });
