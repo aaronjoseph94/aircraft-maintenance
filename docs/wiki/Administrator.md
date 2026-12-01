@@ -76,8 +76,8 @@ existing user**.
 ![Administration: users and their groups](images/administration.png)
 
 If it goes wrong: a refused password is too short or too common. "Keep at
-least one active administrator." is about
-[your own access](#you-cannot-remove-your-own-last-administrator-access).
+least one active administrator." and "You cannot remove your own …" are about
+[your own access](#you-cannot-remove-your-own-administrator-access).
 
 More: [Administration](Administration.md#add-a-user).
 
@@ -150,12 +150,27 @@ A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
 [Settings](Settings.md#system). The demo accepts no keys.
 
-## You cannot remove your own last administrator access
+## You cannot remove your own administrator access
 
-If you are the only administrator, the app refuses to remove, disable or
-demote you: "Keep at least one active administrator." Without one, nobody could
-approve certificates, fix access or reset passwords. Make a second
-administrator first.
+The app will not let you take away your own administrator access. Another
+administrator has to make that change. The form warns you before you save.
+
+- **System administrator.** You cannot untick your own **Global
+  administrator** or **Account active**: "You cannot remove your own system
+  administrator access. Ask another administrator to make this change."
+- **Flight Program administrator.** You cannot remove your own access to the
+  program. You also cannot untick your last administrator group, take the
+  administrator role off it, or delete it: "You cannot remove your own Flight
+  Program administrator access. Ask another administrator to make this
+  change."
+- **The last system administrator.** Nobody can disable or demote the only
+  active system administrator: "Keep at least one active administrator."
+  Without one, nobody could approve certificates, fix access or reset
+  passwords. Make a second administrator first.
+
+If you think someone else is using your account, ask another system
+administrator to disable it. If you are the only one, use **Reset password** on
+your own account: it ends every session.
 
 ## Your regular checks
 

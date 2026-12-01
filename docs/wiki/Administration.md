@@ -63,6 +63,11 @@ warns you before you save. If you think someone else is using your account, ask
 another system administrator to disable it. If you are the only one, use
 **Reset password** on your own account instead: it ends every session.
 
+As a Flight Program administrator, you cannot remove your own access to the
+program either: "You cannot remove your own Flight Program administrator
+access. Ask another administrator to make this change." Another administrator
+of the program, or a system administrator, does it.
+
 ### Approve a certificate
 
 Certificates waiting for approval are listed at the top of **Administration →
@@ -108,7 +113,10 @@ Each new program gets:
 6. Save.
 
 A group's program cannot be changed after saving. **Delete group** lists the
-users affected first.
+users affected first. You cannot delete your own last administrator group in a
+program, or take the administrator role off it: the form and the delete dialog
+show "You cannot remove your own Flight Program administrator access. Ask
+another administrator to make this change."
 
 ![Permission groups](images/admin-groups.png)
 
