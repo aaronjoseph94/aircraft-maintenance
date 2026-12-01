@@ -134,13 +134,13 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
-          tables=$(npx convex data)
+          tables=$(npx --no-install convex data)
           if ! grep -qx users <<< "$tables"; then
             echo "The deployment has no users table: it is empty."
             exit 0
           fi
           # Never printed: a user document holds personal data.
-          first_user=$(npx convex data users --limit 1 --format jsonLines)
+          first_user=$(npx --no-install convex data users --limit 1 --format jsonLines)
           if [ -n "$first_user" ]; then
             echo "::error::This production deployment already has users, so first-time setup stopped without changing it. To release to it, use Deploy an install."
             exit 1
@@ -186,7 +186,7 @@ jobs:
         if: ${{ always() && steps.admin.outcome != 'skipped' }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npx convex env remove BOOTSTRAP_ADMIN_PASSWORD
+        run: npx --no-install convex env remove BOOTSTRAP_ADMIN_PASSWORD
 
       - name: Summary
         if: ${{ always() }}

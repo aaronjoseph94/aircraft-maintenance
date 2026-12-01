@@ -82,27 +82,49 @@ const CUSTOMER_CONVEX_URL = "https://happy-otter-123.convex.cloud";
 const CUSTOM_DOMAIN = "https://api.records.acme.example.test";
 const KEY_SECRET = "s3cret-part-of-the-key";
 const REPOSITORY_URL = "https://github.com/example-org/example-repo";
-// `npx --no-install convex deploy --cmd <cmd> --cmd-url-env-var-name <name>`:
-// records the call, runs --cmd with the key's deployment's URLs
-// (FAKE_CONVEX_URL and FAKE_CONVEX_SITE_URL), and pushes only if it passes.
+// What `convex data users --format jsonLines` prints for one account.
+const USER_DOCUMENT =
+  '{"_id":"k17abc","email":"pilot@acme.example.test","name":"A Pilot"}\n';
+// `npx --no-install convex …`, as the steps call it; records each call.
+// - `convex data` lists FAKE_TABLES, and `convex data users --limit 1
+//   --format jsonLines` prints FAKE_FIRST_USER; FAKE_CONVEX_FAILS fails both.
+// - `convex deploy --cmd <cmd> --cmd-url-env-var-name <name>` runs --cmd with
+//   the key's deployment's URLs (FAKE_CONVEX_URL and FAKE_CONVEX_SITE_URL),
+//   and pushes only if it passes.
 // Any other call fails, so no real tool runs.
 const FAKE_NPX = String.raw`#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const dir = process.env.FAKE_DIR;
 const args = process.argv.slice(2);
-appendFileSync(dir + "/npx-calls.log", args.join(" ") + "\n");
-if (!args.includes("--cmd") || !args.includes("--cmd-url-env-var-name")) {
-  console.error("The fake npx has no answer for: " + args.join(" "));
-  process.exit(127);
+const call = args.join(" ");
+appendFileSync(dir + "/npx-calls.log", call + "\n");
+const answers = {
+  "--no-install convex data": process.env.FAKE_TABLES,
+  "--no-install convex data users --limit 1 --format jsonLines":
+    process.env.FAKE_FIRST_USER,
+};
+if (call in answers) {
+  if (process.env.FAKE_CONVEX_FAILS) {
+    console.error("Error: Unable to reach the deployment");
+    process.exit(1);
+  }
+  process.stdout.write(answers[call] || "");
+  process.exit(0);
 }
-const env = { ...process.env };
-env[args[args.indexOf("--cmd-url-env-var-name") + 1]] = env.FAKE_CONVEX_URL;
-env.VITE_CONVEX_SITE_URL = env.FAKE_CONVEX_SITE_URL;
-const cmd = args[args.indexOf("--cmd") + 1];
-if (spawnSync("sh", ["-c", cmd], { env, stdio: "inherit" }).status !== 0)
-  process.exit(1);
-appendFileSync(dir + "/convex-pushed.log", "pushed\n");
+if (call.startsWith("--no-install convex deploy ") &&
+    args.includes("--cmd") && args.includes("--cmd-url-env-var-name")) {
+  const env = { ...process.env };
+  env[args[args.indexOf("--cmd-url-env-var-name") + 1]] = env.FAKE_CONVEX_URL;
+  env.VITE_CONVEX_SITE_URL = env.FAKE_CONVEX_SITE_URL;
+  const cmd = args[args.indexOf("--cmd") + 1];
+  if (spawnSync("sh", ["-c", cmd], { env, stdio: "inherit" }).status !== 0)
+    process.exit(1);
+  appendFileSync(dir + "/convex-pushed.log", "pushed\n");
+  process.exit(0);
+}
+console.error("The fake npx has no answer for: " + call);
+process.exit(127);
 `;
 
 let dir: string;
@@ -325,6 +347,42 @@ describe("First-time setup: where each secret goes", () => {
   });
 });
 
+// The key check cannot see a custom domain's deployment (Task 40's accepted
+// gap), so this read-only check is what stops setup:auth from writing to a
+// deployment that already has accounts.
+describe("First-time setup: a deployment that already has users", () => {
+  it.each([
+    ["it has no users table", "There are no tables in the deployment.\n", ""],
+    ["its users table is empty", "authAccounts\nusers\n", ""],
+  ])("goes on when %s", (_case, tables, firstUser) => {
+    const run = runUsersStep(tables, firstUser);
+
+    expect(run.status).toBe(0);
+    expect(run.output).not.toContain("::error::");
+  });
+
+  it("stops before anything changes, without printing the account it found", () => {
+    const run = runUsersStep("authAccounts\nusers\n", USER_DOCUMENT);
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(
+      "::error::This production deployment already has users",
+    );
+    expect(run.output).not.toContain("pilot@acme.example.test");
+    expect(readLog("npx-calls.log")).toEqual([
+      "--no-install convex data",
+      "--no-install convex data users --limit 1 --format jsonLines",
+    ]);
+  });
+
+  it("stops when it cannot read the deployment", () => {
+    const run = runStep(USERS_STEP, { FAKE_CONVEX_FAILS: "yes" });
+
+    expect(run.status).not.toBe(0);
+    expect(run.output).not.toContain("it is empty");
+  });
+});
+
 describe("First-time setup: the Convex deploy", () => {
   it("pushes once convex deploy's --cmd hook confirms the deployment", () => {
     const run = runConvexStep(CUSTOMER_CONVEX_URL, "happy-otter-123");
@@ -454,6 +512,13 @@ function runSettingsStep(settings: string, kind: string): StepRun {
     INSTALL_SETTINGS: settings,
     INSTALL_KIND: kind,
     VENDOR_SECURITY_CONTACT: VENDOR_CONTACT,
+  });
+}
+
+function runUsersStep(tables: string, firstUser: string): StepRun {
+  return runStep(USERS_STEP, {
+    FAKE_TABLES: tables,
+    FAKE_FIRST_USER: firstUser,
   });
 }
 
