@@ -89,16 +89,14 @@ afterEach(() => {
 });
 
 describe("startInstallConfig", () => {
-  it("boots from the stored copy without fetching or waiting", async () => {
+  it("boots from the stored copy without fetching", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
     const deps = depsFor(storage, () => answer(200, SERVER_TEXT));
-    const onWaiting = vi.fn();
 
-    const result = await startInstallConfig(deps, onWaiting);
+    const result = await startInstallConfig(deps);
 
     expect(result).toEqual(readyOn(STORED_CONFIG, STORED_TEXT));
     expect(deps.fetchConfig).not.toHaveBeenCalled();
-    expect(onWaiting).not.toHaveBeenCalled();
   });
 
   it.each(["{", '{"schemaVersion":2}'])(
@@ -115,24 +113,14 @@ describe("startInstallConfig", () => {
     },
   );
 
-  it("on a first load, calls onWaiting once while it fetches and stores the server's exact text before it resolves", async () => {
+  it("on a first load, stores the server's exact text before it resolves", async () => {
     const storage = memoryStorage();
-    let respond = (_response: Response) => {};
-    const deps = depsFor(
-      storage,
-      () => new Promise<Response>((resolve) => (respond = resolve)),
-    );
-    const onWaiting = vi.fn();
+    const deps = depsFor(storage, () => answer(200, SERVER_TEXT));
 
-    const start = startInstallConfig(deps, onWaiting);
-    await Promise.resolve();
-    expect(onWaiting).toHaveBeenCalledTimes(1);
-    respond(new Response(SERVER_TEXT));
-    const result = await start;
+    const result = await startInstallConfig(deps);
 
     expect(result).toEqual(readyOn(SERVER_CONFIG, SERVER_TEXT));
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(SERVER_TEXT);
-    expect(onWaiting).toHaveBeenCalledTimes(1);
   });
 
   it("is offline when the fetch fails, and stores nothing", async () => {
@@ -669,24 +657,6 @@ describe("startInstallConfig with a waiting backend change", () => {
       expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
     },
   );
-
-  // Re-review m2: counts and the server check can take seconds while the
-  // page is still empty.
-  it("shows loading before it asks the server to confirm the copy", async () => {
-    const { deps } = waitingDevice();
-    const onWaiting = vi.fn();
-    let shownBeforeFetch = 0;
-    deps.fetchConfig.mockImplementation(() => {
-      shownBeforeFetch = onWaiting.mock.calls.length;
-      return answer(200, OTHER_BACKEND_TEXT);
-    });
-    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
-
-    await startInstallConfig(deps, onWaiting);
-
-    expect(shownBeforeFetch).toBe(1);
-    expect(onWaiting).toHaveBeenCalledTimes(1);
-  });
 
   // Controller decision: a preflight saved with Start flight is work in
   // progress under the active namespace, like an unsynced entry.

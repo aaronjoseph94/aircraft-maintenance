@@ -271,8 +271,6 @@ export function requestAdoption(
  * {@link ADOPTION_CHECK_TIMEOUT_MS}.
  *
  * @param deps - Storage, the connection, fetch and the counts; the browser's.
- * @param onWaiting - Called once, before a first-load fetch or the server's
- *   check of a backend change, to show loading.
  * @returns `ready` with the held config, any change kept `waiting`, and what
  *   is stranded, counted within {@link UNSYNCED_COUNT_TIMEOUT_MS}. A first
  *   load stores the server's exact text and drops a waiting copy, unless the
@@ -282,13 +280,10 @@ export function requestAdoption(
  */
 export async function startInstallConfig(
   deps: InstallConfigDeps = defaultInstallConfigDeps,
-  onWaiting?: () => void,
 ): Promise<StartResult> {
   const request = takeAdoptRequest(deps);
   const read = readStored(deps, INSTALL_CONFIG_KEY);
-  if (read.state === "stored")
-    return startFromStored(deps, read, request, onWaiting);
-  onWaiting?.();
+  if (read.state === "stored") return startFromStored(deps, read, request);
   const fetched = await fetchInstallConfig(deps, FIRST_LOAD_TIMEOUT_MS);
   if (fetched.status === "unreachable") return { status: "offline" };
   if (fetched.status === "invalid") return fetched;
@@ -362,9 +357,8 @@ async function startFromStored(
   deps: InstallConfigDeps,
   active: StoredCopy,
   request: AdoptRequest | undefined,
-  onWaiting?: () => void,
 ): Promise<Ready> {
-  const result = await settleWaiting(deps, active, request, onWaiting);
+  const result = await settleWaiting(deps, active, request);
   const unreached = result.waiting?.reason === "offline";
   if (request !== undefined && !request.override && unreached)
     storeAdoptRequest(deps, request);
@@ -375,7 +369,6 @@ async function settleWaiting(
   deps: InstallConfigDeps,
   active: StoredCopy,
   request: AdoptRequest | undefined,
-  onWaiting?: () => void,
 ): Promise<Ready> {
   const next = takeWaitingCopy(deps, active);
   const pending = await countPending(deps);
@@ -384,7 +377,6 @@ async function settleWaiting(
     return adopt(deps, active, next, pending);
   const reason = holdReason(deps.isOnline(), request, next, pending, active);
   if (reason !== undefined) return keep(active, next, reason, pending);
-  onWaiting?.();
   return confirmAndAdopt(deps, active, next, request);
 }
 
