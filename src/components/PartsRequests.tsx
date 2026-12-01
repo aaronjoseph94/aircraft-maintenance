@@ -2214,7 +2214,11 @@ function sourceOptions(s: Snapshot): SourceOption[] {
     ...s.discrepancies
       .filter((r) => maintains(r.aircraftUuid))
       .map((r) =>
-        sourceOption("discrepancy", r.uuid, `Discrepancy: ${r.description}`),
+        sourceOption(
+          "discrepancy",
+          r.uuid,
+          `Discrepancy: ${r.description}${tailSuffix(s, r.aircraftUuid)}`,
+        ),
       ),
     ...adTaskOptions(s),
     ...s.inspections
@@ -2223,12 +2227,19 @@ function sourceOptions(s: Snapshot): SourceOption[] {
         sourceOption(
           "inspection",
           r.uuid,
-          `Inspection: ${r.reference} — ${r.description}`,
+          `Inspection: ${r.reference} — ${r.description}${tailSuffix(s, r.aircraftUuid)}`,
         ),
       ),
     ...workRecordOptions(s, maintains),
     ...componentOptions(s),
   ];
+}
+
+// Inspections and discrepancies repeat across a fleet, so the label names
+// the aircraft the request would be raised against.
+function tailSuffix(s: Snapshot, aircraftUuid: string) {
+  const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
+  return aircraft ? ` (${aircraft.registration})` : "";
 }
 
 function sourceOption(

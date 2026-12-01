@@ -544,6 +544,20 @@ describe("requests screen", () => {
     });
   });
 
+  it("names the aircraft on each inspection in the Request for list", () => {
+    render(h(PartsRequests));
+    const markup = click("New request");
+    const labels = [...markup.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(
+      (m) => m[1],
+    );
+    const inspections = labels.filter((l) => l.startsWith("Inspection: "));
+    expect(inspections.length).toBe(s.inspections.length);
+    expect(new Set(inspections).size).toBe(inspections.length);
+    const tails = new Set(s.aircraft.map((a) => a.registration));
+    for (const label of inspections)
+      expect(tails).toContain(label.match(/ \(([^()]+)\)$/)?.[1]);
+  });
+
   it("drafts a new request for the first record the user may choose", () => {
     render(h(PartsRequests));
     click("New request");

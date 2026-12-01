@@ -38,11 +38,14 @@ import {
 import { SERVICEABLE_CONDITIONS, addDays, assertNotExpired } from "./shelfLife";
 import { auditEntry } from "./changeLog";
 import { Rejection, StaleRecordRejection } from "./rejection";
+import { centsAmount, requiredText, wholeNumber } from "./fieldRules";
 
 const text = z.string().trim().max(2000);
 const id = z.string().min(1).max(200);
-const qty = z.number().int().positive().max(1000000);
-const money = z.number().int().nonnegative().max(100000000000);
+const MAX_QUANTITY = 1000000;
+const MAX_MONEY_CENTS = 100000000000;
+const qty = wholeNumber("Part quantity", 1, MAX_QUANTITY);
+const money = (label: string) => centsAmount(label, 0, MAX_MONEY_CENTS);
 
 const MAX_ORDER_CENTS = 10_000_000_000_000;
 
@@ -67,10 +70,10 @@ export const poLineSchema = z.object({
   uuid: id,
   stockUuid: z.string().default(""),
   locationUuid: id,
-  partNumber: text.min(1),
-  description: text.min(1),
+  partNumber: requiredText("part number", 2000),
+  description: requiredText("part description", 2000),
   quantity: qty,
-  unitCents: money,
+  unitCents: money("Unit cost"),
   kind: z.enum(["part", "supply", "component"]),
   componentType: z
     .enum(["Appliance", "Engine", "Propeller"])
@@ -119,21 +122,22 @@ export type CoreReturn = z.infer<typeof coreReturnSchema>;
 export const poDraftSchema = z.object({
   uuid: id,
   version: z.number().int().nonnegative(),
-  vendor: text.min(1),
+  vendor: requiredText("vendor name", 2000),
   vendorUuid: id.optional(),
   vendorAddressDetails: addressSchema.optional(),
   shippingAddress: addressSchema.optional(),
   vendorContact: text,
-  shipTo: text.min(1),
+  shipTo: requiredText("shipping address", 2000),
   expectedDate: z.union([z.iso.date(), z.literal("")]),
   currency: currencyCodeSchema,
-  shippingCents: money,
+  shippingCents: money("Shipping cost"),
   notes: text,
   lines: z.array(poLineSchema).min(1).max(100),
 });
-const movementLine = z.object({ lineUuid: id, quantity: qty });
+const movementLine = (label: string) =>
+  z.object({ lineUuid: id, quantity: wholeNumber(label, 1, MAX_QUANTITY) });
 const serialSchema = z.object({
-  serial: text.min(1).max(100),
+  serial: requiredText("serial number", 100),
   hours: z.number().nonnegative().max(1000000),
   cycles: z.number().int().nonnegative().max(100000000),
 });
@@ -158,7 +162,7 @@ export const poSchema = poDraftSchema.extend({
       date: z.iso.date(),
       carrier: text,
       tracking: text,
-      lines: z.array(movementLine),
+      lines: z.array(movementLine("Quantity")),
     }),
   ),
   receipts: z.array(
@@ -169,7 +173,7 @@ export const poSchema = poDraftSchema.extend({
       notes: text,
       actorId: id,
       lines: z.array(
-        movementLine.extend({
+        movementLine("Quantity").extend({
           condition: z.enum(["new", "overhauled", "as removed", "core"]),
           itemUuids: z.array(id),
           serials: z.array(serialSchema),
@@ -243,7 +247,7 @@ export const poCommandSchema = z.discriminatedUnion("kind", [
     date: z.iso.date(),
     carrier: text,
     tracking: text,
-    lines: z.array(movementLine).min(1),
+    lines: z.array(movementLine("Quantity shipped")).min(1),
   }),
   z.object({
     kind: z.literal("receive"),
@@ -255,7 +259,7 @@ export const poCommandSchema = z.discriminatedUnion("kind", [
     notes: text,
     lines: z
       .array(
-        movementLine.extend({
+        movementLine("Quantity received").extend({
           condition: z.enum(["new", "overhauled", "as removed", "core"]),
           serials: z.array(serialSchema).default([]),
           expirationDate: z.iso.date().optional(),

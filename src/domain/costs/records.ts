@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { requestUuidField } from "../commandRequest";
+import { centsAmount, requiredText } from "../fieldRules";
 import {
   MAX_CENTS,
   MAX_ENTRY_MINUTES,
@@ -13,13 +14,16 @@ import {
   MAX_RATE_CENTS,
 } from "./units";
 
-const cents = z.number().int().nonnegative().max(MAX_CENTS);
-const rate = z.number().int().nonnegative().max(MAX_RATE_CENTS);
+const positiveCents = centsAmount("Cost amount", 1, MAX_CENTS);
+const rate = centsAmount("Labor rate", 0, MAX_RATE_CENTS, " an hour");
 const id = z.string().min(1).max(200);
-const text = z.string().trim().min(1).max(500);
+const description = requiredText("description for the cost", 500);
+const technician = requiredText("technician's name", 200);
 const date = z.iso.date();
 const minutes = z.number().int().positive().max(MAX_ENTRY_MINUTES);
 const seconds = z.number().int().positive().max(MAX_ENTRY_SECONDS);
+const budgetAmount = centsAmount("Budget", 0, MAX_CENTS);
+const unitCost = centsAmount("Unit cost", 0, MAX_CENTS);
 const budgetYear = z.number().int().min(2000).max(2200);
 
 /**
@@ -31,7 +35,7 @@ const budgetYear = z.number().int().min(2000).max(2200);
 export const laborEntrySchema = z.object({
   uuid: id,
   date,
-  technician: text.max(200),
+  technician,
   // Rounded to whole minutes; exact only when `seconds` is absent. Still
   // written so app versions that read only minutes keep working.
   minutes,
@@ -51,8 +55,8 @@ export const laborEntrySchema = z.object({
 const otherCostSchema = z.object({
   uuid: id,
   date,
-  description: text,
-  amountCents: cents.positive(),
+  description,
+  amountCents: positiveCents,
   createdBy: id,
   createdAt: z.number(),
 });
@@ -73,7 +77,7 @@ export const issuedPartSchema = z.object({
   date,
   // Absent when the stock item had no unit cost: the part stays unpriced
   // until an administrator sets a manual unit cost.
-  unitCents: cents.optional(),
+  unitCents: unitCost.optional(),
 });
 
 const base = {
@@ -97,7 +101,7 @@ export const workOrderCostSchema = z.object({
   labor: z.array(laborEntrySchema).max(500),
   other: z.array(otherCostSchema).max(200),
   partUnitCosts: z
-    .array(z.object({ stockUuid: id, unitCents: cents }))
+    .array(z.object({ stockUuid: id, unitCents: unitCost }))
     .max(200),
   // Absent on records saved before issue prices were recorded.
   issuedParts: z.array(issuedPartSchema).max(2000).optional(),
@@ -113,7 +117,7 @@ const budgetSchema = z.object({
   kind: z.literal("budget"),
   aircraftUuid: id,
   year: budgetYear,
-  amountCents: cents,
+  amountCents: budgetAmount,
 });
 
 /**
@@ -164,7 +168,7 @@ export const costCommandSchema = z.discriminatedUnion("action", [
       .object({
         uuid: z.string().uuid(),
         date,
-        technician: text.max(200),
+        technician,
         minutes: minutes.optional(),
         seconds: seconds.optional(),
         rateCents: rate.optional(),
@@ -186,8 +190,8 @@ export const costCommandSchema = z.discriminatedUnion("action", [
     entry: z.object({
       uuid: z.string().uuid(),
       date,
-      description: text,
-      amountCents: cents.positive(),
+      description,
+      amountCents: positiveCents,
     }),
   }),
   z.object({
@@ -196,14 +200,14 @@ export const costCommandSchema = z.discriminatedUnion("action", [
     workOrderUuid: id,
     stockUuid: id,
     // null clears the manual cost and falls back to the stock unit cost.
-    unitCents: cents.nullable(),
+    unitCents: unitCost.nullable(),
   }),
   z.object({
     action: z.literal("budget.set"),
     ...requestUuidField,
     aircraftUuid: id,
     year: budgetYear,
-    amountCents: cents,
+    amountCents: budgetAmount,
   }),
   z.object({
     action: z.literal("settings.laborRate"),

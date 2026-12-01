@@ -18,12 +18,22 @@ import {
   serviceFields,
 } from "../components";
 import { ataChapterSchema } from "../ata";
+import { requiredText, wholeNumber } from "../fieldRules";
 
 const text = z.string().trim().min(1).max(2000);
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const positive = count.positive();
 const date = z.iso.date();
 const base = { uuid: text, version: count, programUuid: z.string().optional() };
+
+/**
+ * The most units a stock lot holds, matching the most a purchase order line
+ * orders, so an extra zero typed in a form is refused rather than stored.
+ */
+export const STOCK_MAX_QUANTITY = 1_000_000;
+
+const stockQuantity = (label: string) =>
+  wholeNumber(label, 0, STOCK_MAX_QUANTITY);
 
 /** The longest vendor name a stock lot records. */
 export const STOCK_VENDOR_MAX_LENGTH = 200;
@@ -57,7 +67,7 @@ export const locationSchema = z.object({
 export const vendorSchema = z.object({
   ...base,
   kind: z.literal("vendor"),
-  name: z.string().trim().min(1).max(200),
+  name: requiredText("vendor name", STOCK_VENDOR_MAX_LENGTH),
   addressDetails: addressSchema.optional(),
   website: z
     .union([
@@ -100,9 +110,9 @@ export const stockSchema = z.object({
     .max(Number.MAX_SAFE_INTEGER / 100)
     .multipleOf(0.01)
     .optional(),
-  partNumber: text,
+  partNumber: requiredText("part number", 2000),
   alternates: z.string().max(2000),
-  description: text,
+  description: requiredText("part description", 2000),
   category: z.enum(["part", "supply"]),
   // Engine oil that flight users may draw down when logging oil added on a
   // flight. Only stock marked here can be deducted from the flight line.
@@ -110,8 +120,8 @@ export const stockSchema = z.object({
   condition: z.enum(["new", "overhauled", "as removed", "core"]),
   locationUuid: text,
   reservedQuantity: count.optional(),
-  quantity: count,
-  minimum: count,
+  quantity: stockQuantity("Quantity"),
+  minimum: stockQuantity("Reorder level"),
 });
 
 /**
@@ -171,7 +181,10 @@ export const inspectionSchema = z.object({
   archived: z.boolean(),
 });
 
-const commandBase = { requestUuid: z.string().uuid(), reason: text };
+const commandBase = {
+  requestUuid: z.string().uuid(),
+  reason: requiredText("reason for the change", 2000),
+};
 
 /**
  * The commands {@link applyManagement} runs, by `action`. Each carries a
@@ -224,7 +237,7 @@ export const managementCommandSchema = z.discriminatedUnion("action", [
     uuid: text,
     version: count,
     operation: z.enum(["receive", "issue", "adjust"]),
-    quantity: count,
+    quantity: stockQuantity("Quantity"),
   }),
 ]);
 /** A parsed management command. */
