@@ -1,14 +1,16 @@
 /**
  * Responsibility: Pins the install's manifest and icons in the service
- *   worker: an offline start after one online visit still has both, and an
- *   icon cached under a new version replaces the copy of the old one.
+ *   worker: an offline start after one online visit has both, each icon
+ *   keeps one copy whatever its version, a page answered at an icon path is
+ *   never kept, and the cached manifest stands in for a failing Worker.
  * Layer: Test. Playwright spec against the demo in a production build,
  *   served through the install's Worker (scripts/serve-dist.mjs).
  * Dependencies: @playwright/test, src/domain/productIdentity.ts.
  *
  * The headless browser fetches neither the favicon nor the manifest on its
  * own, so the page fetches them; its requests go through the service worker
- * as the browser's do.
+ * as the browser's do. In Chromium, context.route also answers the worker's
+ * own requests, which stands in for a failing Worker.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
@@ -16,20 +18,22 @@ import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 const BRANDING_CACHE = "install-branding";
 // Never linked by the page, so only this spec's requests cache it.
 const ICON = "/icons/maskable-512.png";
+// The per-version prune this replaced kept a copy in about one round in ten.
+const CONCURRENT_ROUNDS = 5;
+// Time for a racing delete to land once one copy shows. A cache keyed by
+// path keeps that copy however long the wait, so it cannot fail a correct
+// worker.
+const SETTLE_MS = 300;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
-  await page.goto("/");
-  // Active only once its install, which fetches the branding, has finished.
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
 });
 
 test("an offline start after one online visit still has the icons and the manifest", async ({
   page,
   context,
 }) => {
+  await openInstalled(page);
   await context.setOffline(true);
   await page.reload();
   await expect(
@@ -46,17 +50,87 @@ test("an offline start after one online visit still has the icons and the manife
 test("an icon fetched at a new version replaces the copy of the old one", async ({
   page,
 }) => {
+  await openControlled(page);
+
+  await page.evaluate((icon) => fetch(`${icon}?v=old`), ICON);
+  await expect.poll(() => cachedCopies(page)).toEqual(["?v=old"]);
+  await page.evaluate((icon) => fetch(`${icon}?v=new`), ICON);
+  await expect.poll(() => cachedCopies(page)).toEqual(["?v=new"]);
+});
+
+test("two versions of one icon fetched at once leave exactly one copy", async ({
+  page,
+}) => {
+  await openControlled(page);
+
+  for (let round = 0; round < CONCURRENT_ROUNDS; round++) {
+    await page.evaluate(
+      ([icon, at]) =>
+        Promise.all([fetch(`${icon}?v=a${at}`), fetch(`${icon}?v=b${at}`)]),
+      [ICON, round] as const,
+    );
+    await expect
+      .poll(() => cachedCopies(page))
+      .toEqual([expect.stringMatching(new RegExp(`^\\?v=[ab]${round}$`))]);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await cachedCopies(page), `round ${round}`).toHaveLength(1);
+  }
+});
+
+test("a page answered at an icon path while installing is never kept", async ({
+  page,
+  context,
+}) => {
+  await context.route("**/icons/apple-touch.png", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><title>app</title>",
+    }),
+  );
+  await openInstalled(page);
+
+  expect(await cachedPaths(page)).toEqual([
+    "/icons/192.png",
+    "/icons/512.png",
+    "/icons/maskable-512.png",
+    "/manifest.webmanifest",
+  ]);
+});
+
+test("the cached manifest answers when the Worker fails", async ({
+  page,
+  context,
+}) => {
+  await openControlled(page);
+  await context.route("**/manifest.webmanifest", (route) =>
+    route.fulfill({ status: 503, body: "down" }),
+  );
+
+  expect(
+    await page.evaluate(async () => {
+      const answer = await fetch("/manifest.webmanifest");
+      return answer.ok ? (await answer.json()).name : answer.status;
+    }),
+  ).toBe(PRODUCT_NAME);
+});
+
+/** Opens the demo once the worker is active, its install finished. */
+async function openInstalled(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+}
+
+/** Opens the demo, then reloads it so the worker controls the page. */
+async function openControlled(page: Page): Promise<void> {
+  await openInstalled(page);
   await page.reload();
   expect(
     await page.evaluate(() => navigator.serviceWorker.controller !== null),
   ).toBe(true);
-
-  await page.evaluate((icon) => fetch(`${icon}?v=old`), ICON);
-  await expect.poll(() => cachedVersions(page)).toEqual(["?v=old"]);
-  await page.evaluate((icon) => fetch(`${icon}?v=new`), ICON);
-  await expect.poll(() => cachedVersions(page)).toEqual(["?v=new"]);
-  expect(await matchedVersion(page)).toBe("?v=new");
-});
+}
 
 // In the page: the manifest's name, and each icon's width as decoded, the
 // favicon both with and without its version.
@@ -77,26 +151,27 @@ async function readBranding() {
   return { manifestName: manifest.name, iconWidths };
 }
 
-/** The query of each entry the worker keeps for {@link ICON}, oldest first. */
-function cachedVersions(page: Page): Promise<string[]> {
+/** The version each cached copy of {@link ICON} was fetched at. */
+function cachedCopies(page: Page): Promise<string[]> {
   return page.evaluate(
     async ([cacheName, icon]) => {
       const cache = await caches.open(cacheName);
-      const entries = await cache.keys(icon, { ignoreSearch: true });
-      return entries.map((entry) => new URL(entry.url).search);
+      const copies: string[] = [];
+      for (const key of await cache.keys()) {
+        const copy = await cache.match(key);
+        if (copy && new URL(key.url).pathname === icon)
+          copies.push(new URL(copy.url).search);
+      }
+      return copies;
     },
     [BRANDING_CACHE, ICON],
   );
 }
 
-/** The query of the entry the worker's icon route answers with. */
-function matchedVersion(page: Page): Promise<string | undefined> {
-  return page.evaluate(
-    async ([cacheName, icon]) => {
-      const cache = await caches.open(cacheName);
-      const match = await cache.match(`${icon}?v=new`, { ignoreSearch: true });
-      return match && new URL(match.url).search;
-    },
-    [BRANDING_CACHE, ICON],
-  );
+/** The path of every entry the worker keeps, sorted. */
+function cachedPaths(page: Page): Promise<string[]> {
+  return page.evaluate(async (cacheName) => {
+    const keys = await (await caches.open(cacheName)).keys();
+    return keys.map((key) => new URL(key.url).pathname).sort();
+  }, BRANDING_CACHE);
 }
