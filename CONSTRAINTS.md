@@ -1,8 +1,8 @@
 # Robust Engineering Standards
 
-These rules apply to every change in this repository, by people and by agents. They sit on top of `AGENTS.md`: Angel One keeps safety-critical FAA maintenance records, so corrections are appended rather than history edited, and no change may weaken an authorization or audit path to make the code smaller.
+These rules apply to every change in this repository, by people and by agents. They sit on top of `AGENTS.md`: this product keeps safety-critical FAA maintenance records, so corrections are appended rather than history edited, and no change may weaken an authorization or audit path to make the code smaller.
 
-Rules marked **[enforced]** are checked automatically: by the Claude Code hook on every edit (`.claude/hooks/enforce-robust-standards.sh`) and by CI on every file a push or pull request changes (`.claude/hooks/check-standards.mjs`). The rest are review rules: the skills below and code review hold them.
+Rules marked **[enforced]** are checked automatically: by the coding-agent edit hook on every edit (`.claude/hooks/enforce-robust-standards.sh`) and by CI on every file a push or pull request changes (`.claude/hooks/check-standards.mjs`). The rest are review rules: the skills below and code review hold them.
 
 ## 1. Mandatory skill routing
 
@@ -99,7 +99,7 @@ npm run test:backup      # when scripts/backup changes
 
 ## 10. House style
 
-Set by the review of the first refactor batch (2026-11-03). The goal is high signal, not more words.
+Set by the review of the first refactor batch. The goal is high signal, not more words.
 
 - **Header:** the three labels, about one line each; at most about 7 lines with an optional WHY paragraph. `Layer:` is the layer and its boundary only, never a list of consumers. `Dependencies:` lists imported modules only.
 - **Say each fact once.** A module-wide WHY goes in the header; don't repeat it in type, function and constant docs.
@@ -115,7 +115,7 @@ Set by the review of the first refactor batch (2026-11-03). The goal is high sig
 
 ## 11. Enforcement and its limits
 
-- **On every edit** (Claude Code): the `PostToolUse` hook checks the edited file. A missing or incomplete header, or a suppression comment, exits with code 2: the agent sees the problem at once and must fix it. `UserPromptSubmit` and `SessionStart` (after compaction) hooks restate these rules.
+- **On every edit** (coding-agent hook): the `PostToolUse` hook checks the edited file. A missing or incomplete header, or a suppression comment, exits with code 2: the agent sees the problem at once and must fix it. `UserPromptSubmit` and `SessionStart` (after compaction) hooks restate these rules.
 - **On every push and pull request** (CI): the same check runs on every changed file, however it was written. A failure blocks a green build.
 - Agents may not edit `.claude/settings.json` or `.claude/hooks/` (permission deny rules). Changing the enforcement itself is a human decision, made in a reviewed commit.
-- Known gaps, closed by CI: Claude Code does not run edit hooks when a file is written through the shell, and a person can turn hooks off in their own local settings.
+- Known gaps, closed by CI: the coding agent does not run edit hooks when a file is written through the shell, and a person can turn hooks off in their own local settings.

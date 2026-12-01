@@ -1,6 +1,6 @@
 # Domain Docs
 
-How the engineering skills should use Angel One's domain documentation when exploring the codebase. This repository is one context: one glossary and one set of ADRs cover the whole app, browser and server alike.
+How the engineering skills should use this product's domain documentation when exploring the codebase. This repository is one context: one glossary and one set of ADRs cover the whole app, browser and server alike.
 
 ## Before exploring, read these
 
