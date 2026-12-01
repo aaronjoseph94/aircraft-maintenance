@@ -17,6 +17,26 @@ import { z } from "zod";
 /** Typed hours as stored seconds; see ./readings, kept here for importers. */
 export { parseHours } from "./readings";
 
+/**
+ * The selectable types of operation for a logged flight, in display order.
+ * Stored on every flight, so removing a value would orphan history.
+ */
+export const FLIGHT_OPERATIONS = [
+  "Private (Part 91)",
+  "Training (Part 61/141)",
+  "Commercial (Part 135)",
+  "Maintenance/ferry",
+  // Retired values, accepted until the fixtures move to the list above.
+  "Gov medical",
+  "Mission medical",
+  "Mission",
+  "Commercial",
+  "Private",
+] as const;
+
+/** The type of operation a new flight starts with. */
+export const DEFAULT_FLIGHT_OPERATION = FLIGHT_OPERATIONS[0];
+
 const HOUR_SECONDS = 3600;
 const HOUR_MS = HOUR_SECONDS * 1000;
 
@@ -176,13 +196,7 @@ export const flightInputSchema = z.object({
   cycles: z.number().int().nonnegative().max(FLIGHT_COUNT_MAX),
   origin: z.string().max(FLIGHT_PLACE_MAX_LENGTH),
   destination: z.string().max(FLIGHT_PLACE_MAX_LENGTH),
-  operation: z.enum([
-    "Gov medical",
-    "Mission medical",
-    "Mission",
-    "Commercial",
-    "Private",
-  ]),
+  operation: z.enum(FLIGHT_OPERATIONS),
   flightRules: z.enum(["VFR", "IFR"]),
   remarks: z.string().max(NOTE_MAX_LENGTH),
   discrepancy: z.string().max(NOTE_MAX_LENGTH),

@@ -201,6 +201,10 @@ export const flightFields = {
   origin: v.string(),
   destination: v.string(),
   operation: v.union(
+    v.literal("Private (Part 91)"),
+    v.literal("Training (Part 61/141)"),
+    v.literal("Commercial (Part 135)"),
+    v.literal("Maintenance/ferry"),
     v.literal("Gov medical"),
     v.literal("Mission medical"),
     v.literal("Mission"),
