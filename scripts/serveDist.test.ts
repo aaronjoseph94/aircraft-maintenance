@@ -1,12 +1,12 @@
 /**
  * Responsibility: Characterizes serve-dist.mjs, the Cloudflare-like server the
  *   browser tests use: _headers rules, ignored assets, redirects, routing to
- *   the shell or the real Worker, the install control endpoint, caching and
- *   CSP report collection.
+ *   the shell or the real Worker, the install from a config or a dotenv
+ *   file, the install control endpoint, caching and CSP report collection.
  * Layer: Test. Starts the script on a fixture build and requests it over HTTP.
  * Dependencies: vitest, node built-ins, scripts/serve-dist.mjs,
- *   src/domain/installConfig.ts, worker/installConfig.ts,
- *   tests/fixtures/install-config/v1-live.json.
+ *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
+ *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json.
  *
  * @vitest-environment node
  */
@@ -28,6 +28,7 @@ import {
   INSTALL_SETTINGS_INVALID_TEXT,
   installConfigSchema,
 } from "../src/domain/installConfig";
+import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
 import { workerVarsFor } from "../worker/installConfig";
 
@@ -53,6 +54,12 @@ const HEADERS = `# Fixture rules
   X-User: yes
 `;
 const ASSETS_IGNORE = "# Fixture globs\n*.map\nreadme.txt\n";
+// As `npx convex dev --local` writes .env.local: a comment line, and a
+// comment after a value.
+const LOCAL_ENV = `# Deployment used by \`npx convex dev\`
+CONVEX_DEPLOYMENT=anonymous:anonymous-local # team: none, project: local
+VITE_CONVEX_URL=http://127.0.0.1:3210
+`;
 
 let parent: string;
 let root: string;
@@ -60,6 +67,7 @@ const servers: ChildProcess[] = [];
 let plain: string;
 let reporting: string;
 let installed: string;
+let fromEnv: string;
 
 beforeAll(async () => {
   parent = mkdtempSync(path.join(tmpdir(), "serve-dist-"));
@@ -76,6 +84,10 @@ beforeAll(async () => {
   plain = await startServer([]);
   reporting = await startServer(["--report-csp"]);
   installed = await startServer(["--install", LIVE_CONFIG_FILE]);
+  fromEnv = await startServer([
+    "--install-from-env",
+    writeOutside("local.env", LOCAL_ENV),
+  ]);
 });
 
 afterAll(() => {
@@ -448,8 +460,81 @@ describe("serve-dist.mjs --install control endpoint", () => {
   });
 });
 
-function control(change: object): Promise<Response> {
-  return fetch(installed + CONTROL_PATH, {
+describe("serve-dist.mjs --install-from-env", () => {
+  const localConfig = installConfigSchema.parse({
+    schemaVersion: 1,
+    convexUrl: "http://127.0.0.1:3210",
+    demo: "offered",
+  });
+
+  it("answers /config.json with the config development reads from the file", async () => {
+    const response = await fetch(`${fromEnv}/config.json`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toStrictEqual({
+      schemaVersion: 1,
+      convexUrl: "http://127.0.0.1:3210",
+      demo: "offered",
+      environment: "production",
+      appName: PRODUCT_NAME,
+      iconsVersion: "default",
+    });
+  });
+
+  it("opens the control endpoint, whose reset restores the file's install", async () => {
+    const swapped = await control({ vars: { DEMO: "maybe" } }, fromEnv);
+    const broken = await fetch(`${fromEnv}/config.json`);
+    const reset = await control({ reset: true }, fromEnv);
+    const restored = await fetch(`${fromEnv}/config.json`);
+
+    expect(swapped.headers.get("x-install-control")).toBe("1");
+    expect(broken.status).toBe(500);
+    expect(await reset.json()).toEqual(workerVarsFor(localConfig));
+    expect(await restored.json()).toStrictEqual(localConfig);
+  });
+
+  it("refuses to start on settings development would refuse, naming the file", () => {
+    const file = writeOutside(
+      "invalid.env",
+      "VITE_CONVEX_URL=https://x.convex.cloud:8443\n",
+    );
+
+    const run = runToExit(["--install-from-env", file]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `--install-from-env ${file}: The development settings in .env.local ` +
+        `are not valid: convexUrl: ${BACKEND_URL_RULE}`,
+    );
+  });
+
+  it("refuses to start with both --install and --install-from-env", () => {
+    const run = runToExit([
+      "--install",
+      LIVE_CONFIG_FILE,
+      "--install-from-env",
+      writeOutside("both.env", LOCAL_ENV),
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      "Give --install or --install-from-env, not both.",
+    );
+  });
+});
+
+// A server that should refuse to start, on the fixture build.
+function runToExit(flags: string[]) {
+  return spawnSync(
+    process.execPath,
+    [SCRIPT, "--dir", root, "--port", "0", ...flags],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+}
+
+function control(change: object, base = installed): Promise<Response> {
+  return fetch(base + CONTROL_PATH, {
     method: "POST",
     body: JSON.stringify(change),
   });
@@ -468,6 +553,13 @@ async function navigate(
   const [response] = (await once(sent, "response")) as [IncomingMessage];
   const body = await text(response);
   return { status: response.statusCode ?? 0, headers: response.headers, body };
+}
+
+// Beside the build, so the server never serves it.
+function writeOutside(name: string, contents: string): string {
+  const file = path.join(parent, name);
+  writeFileSync(file, contents);
+  return file;
 }
 
 function writeFixture(relativePath: string, text: string) {

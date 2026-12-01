@@ -5,16 +5,19 @@
  *   every browser test runs under production routing and headers.
  * Layer: Script. A test server on 127.0.0.1 only; never deployed.
  * Dependencies: Node.js built-ins, esbuild, worker/index.ts,
- *   worker/installConfig.ts, src/domain/installConfig.ts.
+ *   worker/installConfig.ts, src/domain/installConfig.ts,
+ *   scripts/devInstallConfig.ts.
  *
  *   node scripts/serve-dist.mjs [--port 4173] [--dir dist] [--report-csp]
- *                               [--install <config.json>]
+ *     [--install <config.json> | --install-from-env <.env file>]
  *
  * Mirrors _headers, .assetsignore, the /index.html -> / redirect and
  * Cloudflare's routing. --install gives the Worker an install config's
  * variables (loopback http allowed) and opens /__install, where browser specs
- * swap them; without it /config.json answers 500. --report-csp adds a
- * report-uri, collects reports at GET /__csp-report and allows the local
+ * swap them; without it /config.json answers 500. --install-from-env does the
+ * same with the config the dev server builds from a dotenv file's values
+ * alone, such as the .env.local that names a local backend. --report-csp adds
+ * a report-uri, collects reports at GET /__csp-report and allows the local
  * Convex backend (npm run dev:local); the published policy is unchanged.
  */
 import { build } from "esbuild";
@@ -22,6 +25,7 @@ import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 // /__install swaps what /config.json answers, so nothing beyond this
 // computer may reach the server.
@@ -44,6 +48,7 @@ const WORKER_ENTRY = `
 export { default as worker } from "./worker/index.ts";
 export { workerVarsFor } from "./worker/installConfig.ts";
 export { describeIssues, installConfigSchema } from "./src/domain/installConfig.ts";
+export { devInstallConfig } from "./scripts/devInstallConfig.ts";
 `;
 // Read as configuration, never served as assets.
 const CONFIG_FILES = ["_headers", "_redirects", ".assetsignore"];
@@ -74,18 +79,27 @@ const port = Number(option("--port", "4173"));
 const root = resolve(option("--dir", "dist"));
 const reportCsp = args.includes("--report-csp");
 const installFile = option("--install", undefined);
+const envFile = option("--install-from-env", undefined);
+if (installFile && envFile)
+  throw Error("Give --install or --install-from-env, not both.");
+const installSource = installFile ?? envFile;
 const rules = parseHeaders(readOptional(join(root, "_headers")));
 const ignored = parseAssetsIgnore(readOptional(join(root, ".assetsignore")));
 const reports = [];
-const { worker, workerVarsFor, describeIssues, installConfigSchema } =
-  await loadWorker();
-const startupVars = installFile ? readInstallVars(installFile) : {};
+const {
+  worker,
+  workerVarsFor,
+  describeIssues,
+  installConfigSchema,
+  devInstallConfig,
+} = await loadWorker();
+const startupVars = readStartupVars();
 let vars = startupVars;
 const assets = { fetch: async (request) => answerAsset(request) };
 
 createServer(serve).listen(port, LISTEN_HOST, () => {
   console.log(
-    `Serving ${root} at http://${LISTEN_HOST}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}${installFile ? ` and the install in ${installFile}` : ""}`,
+    `Serving ${root} at http://${LISTEN_HOST}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}${installSource ? ` and the install in ${installSource}` : ""}`,
   );
 });
 
@@ -108,6 +122,12 @@ async function loadWorker() {
   return import(`data:text/javascript;base64,${source}`);
 }
 
+function readStartupVars() {
+  if (installFile) return readInstallVars(installFile);
+  if (envFile) return readEnvVars(envFile);
+  return {};
+}
+
 // A config that does not validate stops the server, as a bad _headers does.
 function readInstallVars(file) {
   const parsed = installConfigSchema.safeParse(readInstallJson(file));
@@ -122,6 +142,19 @@ function readInstallJson(file) {
     return JSON.parse(text);
   } catch (error) {
     throw Error(`--install ${file}: not JSON (${error.message})`, {
+      cause: error,
+    });
+  }
+}
+
+// Settings the dev server would answer as invalid stop the server, as an
+// invalid --install file does.
+function readEnvVars(file) {
+  const env = parseEnv(readFileSync(file, "utf8"));
+  try {
+    return workerVarsFor(devInstallConfig(env));
+  } catch (error) {
+    throw Error(`--install-from-env ${file}: ${error.message}`, {
       cause: error,
     });
   }
@@ -207,7 +240,7 @@ async function handleRequest(request, response) {
   const url = new URL(request.url ?? "/", "http://localhost");
   if (reportCsp && url.pathname === REPORT_PATH)
     return handleReports(request, response);
-  if (installFile && url.pathname === CONTROL_PATH)
+  if (installSource && url.pathname === CONTROL_PATH)
     return send(await answerControl(request), response);
   return send(await route(toFetchRequest(request, url)), response);
 }
