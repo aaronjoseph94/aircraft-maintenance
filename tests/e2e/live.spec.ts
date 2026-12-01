@@ -70,7 +70,7 @@ test("offline sign-out clears sign-in tokens and deletes an unsynced entry only 
   expect(
     await page.evaluate(
       () =>
-        Object.keys(localStorage).filter((k) => k.startsWith("angel-one-auth:"))
+        Object.keys(localStorage).filter((k) => k.startsWith("mr-auth:"))
           .length,
     ),
   ).toBe(0);

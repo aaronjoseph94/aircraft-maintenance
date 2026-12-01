@@ -17,7 +17,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const CONVEX_URL = "https://test.convex.cloud";
-const TOKEN_KEY = `angel-one-auth:${CONVEX_URL}:token`;
+const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
 const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
