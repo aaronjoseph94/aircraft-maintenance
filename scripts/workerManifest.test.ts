@@ -6,11 +6,15 @@
  * Dependencies: vitest, worker/index.ts, worker/installConfig.ts (types),
  *   worker/manifest.ts, src/domain/productIdentity.ts.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import worker from "../worker/index";
 import type { WorkerVars } from "../worker/installConfig";
 import { manifestFor } from "../worker/manifest";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const SITE = "https://ops.example.test";
 const MANIFEST_PATH = "/manifest.webmanifest";
@@ -145,6 +149,38 @@ describe("/icons/*", () => {
     },
   );
 
+  // ASSETS applies the site's single-page fallback, so a default icon missing
+  // from the build comes back as the app shell, with a 200.
+  it.each([
+    ["the app shell", 200, "text/html", '<div id="root"></div>'],
+    ["a 404 typed as an image", 404, "image/png", "Not found"],
+    ["an untyped 200", 200, null, ICON_BYTES],
+  ])(
+    "refuses %s from the assets with its own 404, never cached",
+    async (_case, status, type, body) => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const headers = type === null ? undefined : { "Content-Type": type };
+
+      const { response, assets } = await request(
+        "/icons/192.png",
+        {},
+        {},
+        () => new Response(body, { status, headers }),
+      );
+
+      expect(assets.fetch).toHaveBeenCalledOnce();
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("content-type")).toBe(
+        "text/plain; charset=utf-8",
+      );
+      expect(workerHeadersOf(response)).toEqual(WORKER_HEADERS);
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining("/default-icons/icon-192.png"),
+      );
+    },
+  );
+
   it("serves every icon the manifest names", async () => {
     const { response } = await request(MANIFEST_PATH);
     const { icons } = (await response.json()) as { icons: { src: string }[] };
@@ -204,11 +240,12 @@ async function request(
   pathOrUrl: string,
   vars: WorkerVars = {},
   init: RequestInit = {},
+  assetsAnswer: () => Response = iconAnswer,
 ): Promise<{
   response: Response;
   assets: { fetch: ReturnType<typeof vi.fn> };
 }> {
-  const assets = { fetch: vi.fn(async (_request: Request) => iconAnswer()) };
+  const assets = { fetch: vi.fn(async (_request: Request) => assetsAnswer()) };
   const response = await worker.fetch(
     new Request(new URL(pathOrUrl, SITE), init),
     { ASSETS: assets, ...vars },

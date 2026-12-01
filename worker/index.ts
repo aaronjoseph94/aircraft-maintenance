@@ -97,19 +97,41 @@ async function answerManifest(env: WorkerEnv): Promise<Response> {
 }
 
 // Piece 2 serves the bundled default; piece 3 serves the install's own icon
-// here, falling back to it. The request goes on as it came (method,
-// If-None-Match), minus its ?v=, which only tells caches the icon set changed.
+// here, falling back to it.
 async function answerIcon(
   request: Request,
   pathname: string,
   env: WorkerEnv,
 ): Promise<Response> {
   const file = ICON_FILES.get(pathname);
-  if (file === undefined)
-    return uncachedAnswer("Not found", 404, "text/plain", env);
+  const icon = file === undefined ? null : await readIcon(request, file, env);
+  if (icon === null) return uncachedAnswer("Not found", 404, "text/plain", env);
+  return revalidatedAnswer(icon.body, icon.status, keptHeadersOf(icon), env);
+}
+
+// The request goes on as it came (method, If-None-Match), minus its ?v=,
+// which only tells caches the icon set changed. ASSETS applies the site's
+// single-page fallback, so a file missing from the build comes back as the
+// app shell with a 200: only an image, or a 304 for one the browser already
+// holds, is an icon. Anything else is a broken build, logged by path.
+async function readIcon(
+  request: Request,
+  file: string,
+  env: WorkerEnv,
+): Promise<Response | null> {
   const asset = new URL(DEFAULT_ICONS_DIR + file, request.url);
   const icon = await env.ASSETS.fetch(new Request(asset, request));
-  return revalidatedAnswer(icon.body, icon.status, keptHeadersOf(icon), env);
+  const type = icon.headers.get("Content-Type");
+  if (icon.status === 304 || (icon.status === 200 && isImage(type)))
+    return icon;
+  console.error(
+    `${asset.pathname}: no icon in the assets (${icon.status} ${type})`,
+  );
+  return null;
+}
+
+function isImage(type: string | null): boolean {
+  return type !== null && type.startsWith("image/");
 }
 
 function keptHeadersOf(icon: Response): Headers {
