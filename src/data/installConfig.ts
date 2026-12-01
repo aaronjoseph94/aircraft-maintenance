@@ -150,11 +150,12 @@ export type StartResult =
 export type ConfigChange = "same" | "live" | "restart";
 
 /**
- * How a refresh ended. `live`: the new name or icons are stored and apply
- * now. `restart`: the new config waits for a start, and its live fields
- * apply now. `cannot-store`: storage refused the new config, so no reload can
- * apply it. `changed-elsewhere`: another window changed the stored copy, so
- * this one must stop. `unreachable` also covers storage that cannot be read.
+ * How a refresh ended. `live`: a new name or icons, from the server or from
+ * another window, are stored and apply now. `restart`: the new config waits
+ * for a start, and its live fields apply now. `cannot-store`: storage refused
+ * the new config, so no reload can apply it. `changed-elsewhere`: another
+ * window stored a copy this one cannot run on, so it must stop.
+ * `unreachable` also covers storage that cannot be read.
  */
 export type RefreshResult =
   | { status: "unchanged" }
@@ -297,13 +298,16 @@ export async function startInstallConfig(
  * {@link REFRESH_TIMEOUT_MS}, and stores what changed. It writes only while
  * the stored copy is still the one this tab holds (compare-and-set), so a
  * window on an old copy never writes it back over another window's adoption.
- * A restart change is stored as the waiting copy and never adopted here: the
- * next start decides, with the outbox counted then.
+ * A copy another window stored that differs only in the name or icons is
+ * taken as this tab's own. A restart change is stored as the waiting copy
+ * and never adopted here: the next start decides, with the outbox counted.
  *
  * @param held - The config this tab runs on, and the text it last stored.
  * @param deps - Storage and fetch; the browser's by default.
- * @returns The {@link RefreshResult}. `unchanged` and `live` remove a
- *   waiting copy the server no longer serves; `invalid` keeps both copies.
+ * @returns The {@link RefreshResult}; `changed-elsewhere`, without a fetch,
+ *   for any other stored copy. `unchanged` and `live` remove a waiting copy
+ *   the server no longer serves; `live` also carries a copy taken from
+ *   another window. `invalid` keeps both copies.
  */
 export async function refreshInstallConfig(
   held: HeldConfig,
@@ -312,17 +316,22 @@ export async function refreshInstallConfig(
     "storage" | "fetchConfig"
   > = defaultInstallConfigDeps,
 ): Promise<RefreshResult> {
+  const before = followStored(deps, held);
+  if (before === "changed-elsewhere") return { status: before };
   const fetched = await fetchInstallConfig(deps, REFRESH_TIMEOUT_MS);
-  const current = readText(deps, INSTALL_CONFIG_KEY);
-  if (current.state === "unknown") return { status: "unreachable" };
-  if (current.text !== held.stored) return { status: "changed-elsewhere" };
+  const current = followStored(deps, before === "unknown" ? held : before);
+  if (current === "unknown") return { status: "unreachable" };
+  if (current === "changed-elsewhere") return { status: current };
   if (fetched.status !== "valid") return fetched;
-  const change = classifyChange(held.config, fetched.config);
-  if (change === "restart") return storeRestart(deps, held, fetched);
+  const change = classifyChange(current.config, fetched.config);
+  if (change === "restart") return storeRestart(deps, current, fetched);
   removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
-  if (change === "same") return { status: "unchanged" };
+  if (change === "same")
+    return current === held
+      ? { status: "unchanged" }
+      : { status: "live", held: current };
   const written = writeStored(deps, INSTALL_CONFIG_KEY, fetched.text);
-  const stored = written ? fetched.text : held.stored;
+  const stored = written ? fetched.text : current.stored;
   return { status: "live", held: { config: fetched.config, stored } };
 }
 
@@ -348,6 +357,31 @@ export function watchInstallConfig(
   };
   target.addEventListener("storage", listener);
   return () => target.removeEventListener("storage", listener);
+}
+
+// What this tab may run on now: the copy it holds, or one another window
+// stored that differs only in the name or icons. Anything else, a removal
+// included, means another window moved on.
+function followStored(
+  deps: Pick<InstallConfigDeps, "storage">,
+  held: HeldConfig,
+): HeldConfig | "changed-elsewhere" | "unknown" {
+  const read = readText(deps, INSTALL_CONFIG_KEY);
+  if (read.state === "unknown") return "unknown";
+  if (read.text === held.stored) return held;
+  return liveCopyOf(held, read.text) ?? "changed-elsewhere";
+}
+
+function liveCopyOf(
+  held: HeldConfig,
+  text: string | null,
+): HeldConfig | undefined {
+  if (text === null) return undefined;
+  const parsed = parseConfig(text);
+  if ("problem" in parsed) return undefined;
+  if (classifyChange(held.config, parsed.config) === "restart")
+    return undefined;
+  return { config: parsed.config, stored: text };
 }
 
 // A start that could not reach the server keeps a request for one that can.

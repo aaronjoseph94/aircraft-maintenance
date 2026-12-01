@@ -1186,6 +1186,65 @@ describe("refreshInstallConfig", () => {
     },
   );
 
+  // Review I1 of Task 20: a new name or icons version another window stored
+  // leaves this window's backend, environment and reporting as they are.
+  it("takes as its own a copy another window stored with only a new name", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: RENAMED_TEXT });
+    const deps = depsFor(storage, () => answer(200, RENAMED_TEXT));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "live",
+      held: {
+        config: { ...STORED_CONFIG, appName: "Ramp Records" },
+        stored: RENAMED_TEXT,
+      },
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: RENAMED_TEXT,
+    });
+  });
+
+  it("refreshes from that copy, storing over it what the server serves", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: RENAMED_TEXT });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "live",
+      held: HELD,
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+    });
+  });
+
+  it.each([
+    ["a removed copy", {}],
+    ["a copy that is not a config", { [INSTALL_CONFIG_KEY]: "{" }],
+  ])(
+    "still says another window changed it for %s",
+    async (_, entries: Record<string, string>) => {
+      const storage = memoryStorage(entries);
+      const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+
+      expect(await refreshInstallConfig(HELD, deps)).toEqual({
+        status: "changed-elsewhere",
+      });
+      expect(Object.fromEntries(storage.items)).toEqual(entries);
+    },
+  );
+
+  // Review I2 of Task 20: a window that missed the storage event must not
+  // run on a replaced copy for as long as its fetch takes.
+  it("finds a copy another window stored before it fetches", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT });
+    const deps = depsFor(storage, () => new Promise<Response>(() => {}));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "changed-elsewhere",
+    });
+    expect(deps.fetchConfig).not.toHaveBeenCalled();
+  });
+
   it("writes nothing when the stored copy cannot be read", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
     storage.getItem = () => refuse("getItem");
