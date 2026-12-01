@@ -185,6 +185,8 @@
   align-items: center;
   gap: 8px;
   max-width: 280px;
+  /* The table sets nowrap, which would make anywhere-wrapping do nothing. */
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .rec-route > svg {

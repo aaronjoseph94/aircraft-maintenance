@@ -9,8 +9,6 @@ import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 
 const PHONE = { width: 390, height: 844 };
-// The route column's cap in records.css, plus a pixel of rounding.
-const MAX_ROUTE_WIDTH = 281;
 
 test("a 100-character route wraps in its column instead of widening the table", async ({
   page,
@@ -23,8 +21,17 @@ test("a 100-character route wraps in its column instead of widening the table", 
   await logFlight(page, "2342.2", pinnedFlightTime(5), [long, long]);
   const route = page.locator(".rec-route").first();
   await expect(route).toBeVisible();
-  const box = await route.boundingBox();
-  expect(box!.width).toBeLessThanOrEqual(MAX_ROUTE_WIDTH);
+  // The text itself, not its box, must stay in the cell: unwrapped text
+  // overflows the box and paints over the neighbouring columns.
+  const { textRight, cellRight } = await route.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return {
+      textRight: range.getBoundingClientRect().right,
+      cellRight: el.closest("td")!.getBoundingClientRect().right,
+    };
+  });
+  expect(textRight).toBeLessThanOrEqual(cellRight);
 });
 
 test("flight log filters by status, links pending entries to Sync center and stacks cards on phones", async ({

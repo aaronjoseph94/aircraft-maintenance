@@ -173,6 +173,8 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
  *
  * @param aircraft - The aircraft before the flight.
  * @param input - The flight as logged.
+ * @param now - The clock for the future check, in epoch ms; the system clock
+ *   by default. The server passes its injected clock.
  * @throws {z.ZodError} When the input does not parse.
  * @throws {Rejection} "The <meter> reading is required for this aircraft."
  *   when it lacks the reading of the meter in use at its start ("hobbs",
@@ -180,14 +182,18 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
  *   be in the future." when it starts more than five minutes from now. A
  *   Rejection, so the server shows the reason on a refused outbox entry.
  */
-export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
+export function validateFlight(
+  aircraft: Aircraft,
+  input: FlightInput,
+  now = Date.now(),
+): void {
   flightInputSchema.parse(input);
   const meter = meterAtFlight(aircraft, input.startTime);
   if (input[METER_INPUT_FIELD[meter]] === undefined)
     throw new Rejection(
       `The ${meter === "hobbs" || meter === "tach" ? meter : aircraftMeterLabels[meter]} reading is required for this aircraft.`,
     );
-  if (Date.parse(input.startTime) > Date.now() + FUTURE_START_TOLERANCE_MS)
+  if (Date.parse(input.startTime) > now + FUTURE_START_TOLERANCE_MS)
     throw new Rejection("Flight time cannot be in the future.");
 }
 
@@ -257,9 +263,9 @@ export function conflictReason(
  * Why a newly arrived flight is held for review instead of being applied:
  * {@link conflictReason}, else a start more than a year before the clock
  * (not for a logbook import), else a meter that moved more than
- * {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its current counter. These checks
- * apply only on arrival (sync, import), so an administrator who accepts a
- * long or old flight can still have it replayed into the totals.
+ * {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its current counter. The age and
+ * length checks apply only on arrival (sync, import), so an administrator who
+ * accepts a long or old flight can still have it replayed into the totals.
  *
  * @param aircraft - The aircraft as it stands.
  * @param input - The flight as logged.

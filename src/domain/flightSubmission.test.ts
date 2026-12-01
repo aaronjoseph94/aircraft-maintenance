@@ -122,6 +122,26 @@ const rejection = (fn: () => unknown) => {
 };
 
 describe("submitting a flight", () => {
+  it("judges a flight's age and future start by the clock it is given", () => {
+    const s = world();
+    const later = {
+      now: Date.parse("2027-11-01T12:00:00Z"),
+      today: "2027-11-01",
+    };
+    // 2026-10-20 is more than a year before the given clock.
+    const held = submitOperation(s, flight(s), later);
+    expect(held.changes!.flight!.reviewReason).toBe(
+      "Flight date is more than a year in the past and requires a chronology review.",
+    );
+    const earlier = {
+      now: Date.parse("2026-10-20T09:00:00Z"),
+      today: "2026-10-20",
+    };
+    expect(
+      (rejection(() => submitOperation(s, flight(s), earlier)) as Error)
+        .message,
+    ).toBe("Flight time cannot be in the future.");
+  });
   it("holds a manual flight over a year old; a logbook import is exempt", () => {
     const s = world();
     const old = { startTime: "2024-03-01T10:00:00Z" };

@@ -128,7 +128,7 @@ function submitFlight(
   const { input } = op;
   const aircraft = s.aircraft.find((a) => a.uuid === input.aircraftUuid);
   if (!aircraft) throw new FlightRejection("Aircraft not found.");
-  validateEntry(s, input, aircraft);
+  validateEntry(s, input, aircraft, now);
   const outcome = flightOutcome(s, op, aircraft, { now, today });
   const flight = flightRecord(op, aircraft, now, outcome);
   const stock = drawDownOil(s, input, now);
@@ -330,11 +330,16 @@ function assertLinkedFlight(s: Snapshot, op: DiscrepancyOperation) {
     );
 }
 
-function validateEntry(s: Snapshot, input: FlightInput, aircraft: Aircraft) {
+function validateEntry(
+  s: Snapshot,
+  input: FlightInput,
+  aircraft: Aircraft,
+  now: number,
+) {
   validateChecklistFlight(s, input);
   validatePlanFlight(s, input);
   assertCrewInProgram(s, input, aircraft);
-  validateFlight(aircraft, input);
+  validateFlight(aircraft, input, now);
   assertPlausibleStart(input);
   assertActiveCrew(s, input);
 }

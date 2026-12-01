@@ -191,6 +191,14 @@ describe("assertPlausibleStart", () => {
     ).not.toThrow();
   });
 
+  it("judges the future by the clock it is given, not the system clock", () => {
+    const a = n206();
+    const at = input(a, { startTime: "2026-12-02T10:00:00Z" });
+    expect(() => validateFlight(a, at)).toThrow("cannot be in the future");
+    const tomorrow = Date.parse("2026-12-02T10:00:00Z");
+    expect(() => validateFlight(a, at, tomorrow)).not.toThrow();
+  });
+
   it("is not part of validateFlight, which replay shares", () => {
     const a = n206();
     expect(() =>

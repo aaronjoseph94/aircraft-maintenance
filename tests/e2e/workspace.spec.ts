@@ -88,7 +88,20 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   await expect(
     page.getByRole("cell", { name: "Needs review", exact: true }),
   ).toHaveCount(1);
+  // The first leg is accepted; the second is held as backdated, never for a
+  // changed aircraft version.
+  await expect(
+    page.getByRole("cell", { name: "accepted", exact: true }),
+  ).toHaveCount(1);
   await page.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(
+    page.getByText(
+      "Backdated or duplicate-time flight requires a chronology review.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Aircraft totals changed after this entry was started."),
+  ).toHaveCount(0);
   // The pilot's legs now chain offline, so the second leg is held for
   // its date instead: it was entered before the first. The reviewer corrects
   // it from the pilot log.
