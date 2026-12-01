@@ -2,17 +2,19 @@
  * Responsibility: Turns a scanned inventory label or a typed code into the
  *   stock item or component it names.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: src/domain/programs.ts, rejection.ts; model.ts (types).
+ * Dependencies: src/domain/programs.ts, rejection.ts, productIdentity.ts;
+ *   model.ts (types).
  *
  * Labels carry the URL inventoryPrinting.ts prints:
  * <app>/inventory?item=<uuid>&program=<uuid>, on any host.
  */
 import type { Snapshot } from "./model";
 import { programPermission } from "./programs";
+import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 
 const LABEL_PATH = "/inventory";
-const NOT_A_LABEL = "This QR code is not an Angel One inventory label.";
+const NOT_A_LABEL = `This QR code is not a ${PRODUCT_NAME} inventory label.`;
 
 /** The inventory record a scan resolved to. */
 export interface ScanTarget {
@@ -27,8 +29,8 @@ export interface ScanTarget {
  * @returns The item code, the label's Flight Program if it names one, and
  *   whether the text was a label URL.
  * @throws {Rejection} "Scan a label or enter a code." for blank text, or
- *   "This QR code is not an Angel One inventory label." for an http(s) URL
- *   that is not a label with an item.
+ *   "This QR code is not a <product name> inventory label." for an http(s)
+ *   URL that is not a label with an item.
  */
 export function parseInventoryCode(raw: string) {
   const code = raw.trim();

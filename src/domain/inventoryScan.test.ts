@@ -3,12 +3,14 @@
  *   and components, and the refusals users see.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/inventoryScan.ts, inventoryPrinting.ts,
- *   management.ts, rejection.ts; src/data/demo.ts (fixture).
+ *   management.ts, rejection.ts, productIdentity.ts; src/data/demo.ts
+ *   (fixture).
  */
 import { it, expect } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import { componentSchema, type Stock } from "./management";
 import { inventoryItemUrl } from "./inventoryPrinting";
+import { PRODUCT_NAME } from "./productIdentity";
 import { parseInventoryCode, resolveInventoryCode } from "./inventoryScan";
 import { Rejection } from "./rejection";
 
@@ -91,7 +93,7 @@ it("explains unknown, foreign and malformed codes", () => {
   expect(() => resolveInventoryCode(s, "")).toThrow("Scan a label");
   expect(() => resolveInventoryCode(s, "NOPE")).toThrow("No inventory item");
   expect(() => resolveInventoryCode(s, "https://example.test/wifi")).toThrow(
-    "not an Angel One inventory label",
+    `not a ${PRODUCT_NAME} inventory label`,
   );
   expect(() =>
     resolveInventoryCode(s, "https://ops.example.test/inventory?item=gone"),
@@ -125,7 +127,7 @@ it("only resolves stock for inventory administrators", () => {
   expect(resolveInventoryCode(s, "SN-1").uuid).toBe("comp-1");
 });
 
-const NOT_A_LABEL = "This QR code is not an Angel One inventory label.";
+const NOT_A_LABEL = `This QR code is not a ${PRODUCT_NAME} inventory label.`;
 
 it("refuses as a Rejection, and names another program only when it knows it", () => {
   const { s } = fixture();
