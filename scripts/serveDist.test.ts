@@ -11,11 +11,17 @@
  * @vitest-environment node
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { get, type IncomingHttpHeaders } from "node:http";
+import {
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+} from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   BACKEND_URL_RULE,
@@ -176,12 +182,24 @@ describe("serve-dist.mjs", () => {
     expect(await head.text()).toBe("");
   });
 
-  it("refuses other methods and undecodable paths", async () => {
+  // Cloudflare's assets send the path's _headers rules on a 405, with no
+  // Allow and no default Cache-Control.
+  it("refuses other methods on a file or a page as Cloudflare's assets do", async () => {
     const post = await fetch(`${plain}/data.json`, { method: "POST" });
-    const malformed = await fetch(`${plain}/%E0%A4%A`);
+    const page = await navigate(plain, "/users/42", "POST");
 
     expect(post.status).toBe(405);
-    expect(post.headers.get("allow")).toBe("GET, HEAD");
+    expect(post.headers.has("allow")).toBe(false);
+    expect(post.headers.has("cache-control")).toBe(false);
+    expect(post.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.status).toBe(405);
+    expect(page.headers.allow).toBeUndefined();
+    expect(page.headers["x-user"]).toBe("yes");
+  });
+
+  it("refuses undecodable paths", async () => {
+    const malformed = await fetch(`${plain}/%E0%A4%A`);
+
     expect(malformed.status).toBe(400);
   });
 
@@ -220,18 +238,50 @@ describe("serve-dist.mjs", () => {
     ]);
   });
 
-  it("refuses to start on an install config that does not validate", () => {
-    const file = path.join(parent, "bad-install.json");
-    writeFileSync(file, JSON.stringify({ schemaVersion: 1, demo: "maybe" }));
+  it.each([
+    [
+      "does not validate",
+      JSON.stringify({ schemaVersion: 1, demo: "maybe" }),
+      "demo: ",
+    ],
+    ["is not JSON", "{", "not JSON ("],
+  ])(
+    "refuses to start on an install file that %s, naming it",
+    (problem, contents, issue) => {
+      const file = path.join(parent, `install that ${problem}.json`);
+      writeFileSync(file, contents);
 
+      const run = spawnSync(
+        process.execPath,
+        [SCRIPT, "--dir", root, "--port", "0", "--install", file],
+        { encoding: "utf8", timeout: 10_000 },
+      );
+
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(`--install ${file}: ${issue}`);
+    },
+  );
+
+  // A test server: its /__install endpoint swaps what /config.json answers.
+  it("refuses --host, so it never listens beyond 127.0.0.1", () => {
     const run = spawnSync(
       process.execPath,
-      [SCRIPT, "--dir", root, "--port", "0", "--install", file],
+      [SCRIPT, "--dir", root, "--port", "0", "--host", "0.0.0.0"],
       { encoding: "utf8", timeout: 10_000 },
     );
 
     expect(run.status).toBe(1);
-    expect(run.stderr).toContain(`--install ${file}: demo: `);
+    expect(run.stderr).toContain(
+      "--host: serve-dist listens on 127.0.0.1 only",
+    );
+  });
+
+  // Every 127.x address reaches this computer, but only a server bound to
+  // all addresses answers on 127.0.0.2.
+  it("listens on 127.0.0.1 alone", async () => {
+    const elsewhere = installed.replace("127.0.0.1", "127.0.0.2");
+
+    await expect(fetch(elsewhere)).rejects.toThrow();
   });
 
   it.each([
@@ -318,6 +368,18 @@ describe("serve-dist.mjs routing", () => {
 });
 
 describe("serve-dist.mjs --install control endpoint", () => {
+  it("refuses changes without --install: the Worker answers instead", async () => {
+    const refused = await fetch(plain + CONTROL_PATH, {
+      method: "POST",
+      body: JSON.stringify({ config: { schemaVersion: 1, demo: "only" } }),
+    });
+    const config = await fetch(`${plain}/config.json`);
+
+    expect(refused.status).toBe(405);
+    expect(refused.headers.has("x-install-control")).toBe(false);
+    expect(config.status).toBe(500);
+  });
+
   const startupVars = workerVarsFor(installConfigSchema.parse(LIVE_CONFIG));
   const localConfig = {
     schemaVersion: 1,
@@ -395,25 +457,17 @@ function control(change: object): Promise<Response> {
 
 // Node's fetch always sends Sec-Fetch-Mode: cors, so a navigation goes
 // through node:http.
-function navigate(
+async function navigate(
   base: string,
   pathname: string,
+  method = "GET",
 ): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
-  return new Promise((resolve, reject) => {
-    const headers = { "Sec-Fetch-Mode": "navigate" };
-    get(base + pathname, { headers }, (response) => {
-      let body = "";
-      response.setEncoding("utf8");
-      response.on("data", (chunk: string) => (body += chunk));
-      response.on("end", () =>
-        resolve({
-          status: response.statusCode ?? 0,
-          headers: response.headers,
-          body,
-        }),
-      );
-    }).on("error", reject);
-  });
+  const headers = { "Sec-Fetch-Mode": "navigate" };
+  const sent = httpRequest(base + pathname, { method, headers });
+  sent.end();
+  const [response] = (await once(sent, "response")) as [IncomingMessage];
+  const body = await text(response);
+  return { status: response.statusCode ?? 0, headers: response.headers, body };
 }
 
 function writeFixture(relativePath: string, text: string) {

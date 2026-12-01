@@ -3,12 +3,12 @@
  * Responsibility: Serves a production build as Cloudflare Workers Static
  *   Assets serves an install (wrangler.jsonc), through the real Worker, so
  *   every browser test runs under production routing and headers.
- * Layer: Script. Local test server only; never deployed.
+ * Layer: Script. A test server on 127.0.0.1 only; never deployed.
  * Dependencies: Node.js built-ins, esbuild, worker/index.ts,
  *   worker/installConfig.ts, src/domain/installConfig.ts.
  *
- *   node scripts/serve-dist.mjs [--port 4173] [--host 127.0.0.1] [--dir dist]
- *                               [--report-csp] [--install <config.json>]
+ *   node scripts/serve-dist.mjs [--port 4173] [--dir dist] [--report-csp]
+ *                               [--install <config.json>]
  *
  * Mirrors _headers, .assetsignore, the /index.html -> / redirect and
  * Cloudflare's routing. --install gives the Worker an install config's
@@ -23,6 +23,9 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// /__install swaps what /config.json answers, so nothing beyond this
+// computer may reach the server.
+const LISTEN_HOST = "127.0.0.1";
 const REPORT_PATH = "/__csp-report";
 const CONTROL_PATH = "/__install";
 const CONTROL_USAGE =
@@ -65,8 +68,9 @@ const CONTENT_TYPES = {
 };
 
 const args = process.argv.slice(2);
+if (args.includes("--host"))
+  throw Error(`--host: serve-dist listens on ${LISTEN_HOST} only.`);
 const port = Number(option("--port", "4173"));
-const host = option("--host", "127.0.0.1");
 const root = resolve(option("--dir", "dist"));
 const reportCsp = args.includes("--report-csp");
 const installFile = option("--install", undefined);
@@ -79,9 +83,9 @@ const startupVars = installFile ? readInstallVars(installFile) : {};
 let vars = startupVars;
 const assets = { fetch: async (request) => answerAsset(request) };
 
-createServer(serve).listen(port, host, () => {
+createServer(serve).listen(port, LISTEN_HOST, () => {
   console.log(
-    `Serving ${root} at http://${host}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}${installFile ? ` and the install in ${installFile}` : ""}`,
+    `Serving ${root} at http://${LISTEN_HOST}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}${installFile ? ` and the install in ${installFile}` : ""}`,
   );
 });
 
@@ -106,11 +110,21 @@ async function loadWorker() {
 
 // A config that does not validate stops the server, as a bad _headers does.
 function readInstallVars(file) {
-  const config = JSON.parse(readFileSync(file, "utf8"));
-  const parsed = installConfigSchema.safeParse(config);
+  const parsed = installConfigSchema.safeParse(readInstallJson(file));
   if (!parsed.success)
     throw Error(`--install ${file}: ${describeIssues(parsed.error)}`);
   return workerVarsFor(parsed.data);
+}
+
+function readInstallJson(file) {
+  const text = readFileSync(file, "utf8");
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw Error(`--install ${file}: not JSON (${error.message})`, {
+      cause: error,
+    });
+  }
 }
 
 // A build without _headers or .assetsignore is served as if the file were
@@ -216,11 +230,13 @@ function answerAsset(request) {
   const url = new URL(request.url);
   const pathname = decodePath(url.pathname);
   if (pathname === null) return new Response(null, { status: 400 });
-  if (!READ_METHODS.includes(request.method)) {
-    const allow = { Allow: READ_METHODS.join(", ") };
-    return new Response(null, { status: 405, headers: allow });
-  }
   const headers = buildRuleHeaders(pathname);
+  // Cloudflare's assets refuse with the path's rules alone: no Allow and no
+  // default Cache-Control.
+  if (!READ_METHODS.includes(request.method))
+    return new Response(null, { status: 405, headers });
+  if (!headers.has("Cache-Control"))
+    headers.set("Cache-Control", DEFAULT_CACHE_CONTROL);
   // html_handling "auto-trailing-slash": /index.html -> /, /page.html -> /page.
   const html = pathname.match(/^(.*\/)index\.html$|^(.+)\.html$/);
   if (html && fileFor(pathname)) {
@@ -335,7 +351,7 @@ function decodePath(pathname) {
 }
 
 function buildRuleHeaders(pathname) {
-  const headers = new Headers({ "Cache-Control": DEFAULT_CACHE_CONTROL });
+  const headers = new Headers();
   for (const [name, value] of headersFor(pathname)) {
     const isPolicy =
       reportCsp && name.toLowerCase() === "content-security-policy";
