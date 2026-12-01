@@ -1,15 +1,19 @@
-# Responsibility: Checks every pull request and push to main: standards on
-#   changed files, typecheck, lint, unit and server tests, build, Prettier
-#   formatting, backup-job tests, browser tests, production dependency audit
-#   and secret scan.
+# Responsibility: Checks every pull request and push to main (standards on
+#   changed files, typecheck, lint, unit, server, backup-job and browser
+#   tests, Prettier, dependency audit, secret scan) on one release build, and
+#   keeps that build after a push.
 # Layer: Tooling (CI). Needs no secrets and never deploys. deploy.yml, run by
 #   hand, releases a commit only after this workflow passed for it, unless its
 #   emergency input is ticked.
 # Dependencies: npm, Playwright Chromium, age, gitleaks, .gitleaks.toml,
-#   .claude/hooks/check-standards.mjs, scripts/serve-dist.mjs.
+#   wrangler, .claude/hooks/check-standards.mjs,
+#   scripts/check-release-build.mjs, scripts/install-overlay.mjs,
+#   scripts/serve-dist.mjs.
 #
-# The browser tests serve the production build in demo mode with the
-# Cloudflare headers in public/_headers, and fail on any CSP violation.
+# One build serves every install, so CI builds once: the build it checks and
+# tests is the one it keeps (release-site and release-sourcemaps, 30 days).
+# The browser tests serve it overlaid as an install, with the pinned policy,
+# and fail on any CSP violation.
 name: CI
 
 on:
@@ -80,6 +84,49 @@ jobs:
       - name: Typecheck, lint, unit tests and build
         run: npm run check
 
+      # GitHub sets GITHUB_SHA in every step, so the build above is stamped
+      # with this commit (scripts/releaseBuild.ts).
+      - name: Check the release build
+        run: node scripts/check-release-build.mjs dist "$GITHUB_SHA"
+
+      # Kept so a deploy can publish this build instead of building again.
+      # Without include-hidden-files the artifact leaves out .assetsignore
+      # and .well-known/.
+      - name: Keep the release build
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-site
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      # Kept for the vendor's Sentry only; no published site holds them.
+      - name: Keep the release build's source maps
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sourcemaps
+          path: dist-sourcemaps/
+          if-no-files-found: error
+          retention-days: 30
+
+      # serve-dist bundles the Worker with esbuild, not wrangler, so a
+      # wrangler-only failure (an alias, or a path in the overlay's generated
+      # config) would first show at a deploy. A dry run needs no account.
+      - name: Bundle the Worker with wrangler (dry run)
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          node scripts/install-overlay.mjs --kind vendor \
+            --vendor-contact mailto:security@vendor.example.test \
+            --settings-file tests/fixtures/install-e2e-settings.json \
+            --out .install/ci
+          npx --no-install wrangler deploy --dry-run -c .install/ci/wrangler.json \
+            --outdir "$RUNNER_TEMP/worker-bundle"
+          test -s "$RUNNER_TEMP/worker-bundle/index.js"
+
       - name: Prettier on the code and docs
         run: npm run format:check
 
@@ -92,8 +139,10 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Browser tests (production build, production headers)
-        run: npm run test:e2e
+      # Not npm run test:e2e, which builds again: these run on the build
+      # checked and kept above.
+      - name: Browser tests (the release build, overlaid as an install)
+        run: npx --no-install playwright test
 
       - name: Upload the Playwright report
         if: ${{ failure() }}
