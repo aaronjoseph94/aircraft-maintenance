@@ -1297,3 +1297,34 @@ it("cancels units off the last allocations and receives into the first", () => {
     ["last", 2, 1],
   ]);
 });
+
+describe("requestPurchases phase", () => {
+  const order = (received: number) =>
+    ({
+      uuid: "po",
+      phase: "issued",
+      lines: [
+        {
+          uuid: "line",
+          quantity: 3,
+          cancelled: 0,
+          requestAllocations: [
+            { requestUuid: "r", lineUuid: "item", quantity: 3 },
+          ],
+        },
+      ],
+      receipts: received
+        ? [{ lines: [{ lineUuid: "line", quantity: received }] }]
+        : [],
+      shipments: [],
+      history: [],
+    }) as unknown as PurchaseOrder;
+
+  it("reads received once every unit has arrived, not issued", () => {
+    expect(requestPurchases([order(3)])[0].phase).toBe("received");
+  });
+
+  it("stays issued while units are outstanding", () => {
+    expect(requestPurchases([order(2)])[0].phase).toBe("issued");
+  });
+});

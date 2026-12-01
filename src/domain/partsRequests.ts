@@ -278,8 +278,10 @@ export interface RequestPurchase {
  * in allocation order: cancelled units come off the last allocations, and
  * received and shipped units fill the first.
  *
- * @returns One entry per allocation; `purchasedDate` is the UTC date the PO
- *   was issued and `purchasedBy` its issuer, both "" before issue.
+ * @returns One entry per allocation; `phase` is the order's phase, or
+ *   "received" for an issued order with nothing outstanding; `purchasedDate`
+ *   is the UTC date the PO was issued and `purchasedBy` its issuer, both ""
+ *   before issue.
  */
 export function requestPurchases(orders: PurchaseOrder[]): RequestPurchase[] {
   return orders.flatMap((p) =>
@@ -299,7 +301,7 @@ export function requestPurchases(orders: PurchaseOrder[]): RequestPurchase[] {
           lineUuid: a.lineUuid,
           poUuid: p.uuid,
           number: p.number,
-          phase: p.phase,
+          phase: purchasePhase(p),
           quantity,
           received: rec,
           shipped: ship,
@@ -735,6 +737,15 @@ function findStock(s: Snapshot, uuid: string) {
   return s.management?.find(
     (x): x is Stock => x.kind === "stock" && x.uuid === uuid,
   );
+}
+
+// An issued order whose every unit has arrived reads "received", as the
+// order list says, rather than the stored phase "issued".
+function purchasePhase(p: PurchaseOrder): string {
+  const settled = p.lines.every(
+    (l) => l.quantity - l.cancelled - sumLineQuantity(p.receipts, l.uuid) === 0,
+  );
+  return p.phase === "issued" && settled ? "received" : p.phase;
 }
 
 function sumLineQuantity(
