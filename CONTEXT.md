@@ -251,7 +251,7 @@ npm run test:backup      # backup script with fake Convex and R2
 npm run test:local       # against `npm run dev:local`: real auth, sync, blocked public writes
 ```
 
-The browser suite builds with `VITE_ALLOW_DEMO=true`, so it never reaches Convex; server persistence and authorization are covered by the convex-test suites in `convex/*.test.ts`.
+The browser suite serves the build as an install that offers the demo and names no backend (`tests/fixtures/install-e2e.json`), so it never reaches Convex; server persistence and authorization are covered by the convex-test suites in `convex/*.test.ts`.
 
 Decisions ([docs/adr/](docs/adr/)):
 
