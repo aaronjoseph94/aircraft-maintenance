@@ -86,7 +86,9 @@ describe("reloadForInstallChange", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("requests adoption once the check is done, right before applying or reloading, only for a namespace change", async () => {
+  it("requests adoption once the check is done, right before reloading or once the new version controls the page, only for a namespace change", async () => {
+    const page = controlledPage({ newerVersion: false });
+    vi.stubGlobal("navigator", page);
     const { reloadForInstallChange } = await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
     const seen: (string | null)[] = [];
@@ -104,7 +106,11 @@ describe("reloadForInstallChange", () => {
       { namespaceChange: false, override: true },
       deps,
     );
-    offerAppUpdate(async () => record());
+    offerAppUpdate(async () => {
+      record();
+      takeControl(page);
+      record();
+    });
     await reloadForInstallChange(
       NEXT,
       { namespaceChange: true, override: false },
@@ -112,7 +118,7 @@ describe("reloadForInstallChange", () => {
     );
 
     const request = requestFor({ override: false });
-    expect(seen).toEqual([null, request, null, null, null, request]);
+    expect(seen).toEqual([null, request, null, null, null, null, request]);
   });
 
   // An override adopts over whatever waits, so it exists only once the check
@@ -142,7 +148,7 @@ describe("reloadForInstallChange", () => {
   // one installs, so the next start would adopt on a shell whose CSP may
   // block the new backend. It keeps the change waiting for one more press.
   it("reloads without an adoption request while the newest version still installs at 5 000 ms, so the next start keeps the active copy", async () => {
-    vi.stubGlobal("navigator", serviceWorkerFinding({ newerVersion: true }));
+    vi.stubGlobal("navigator", controlledPage({ newerVersion: true }));
     const { reloadForInstallChange, takeUnfinishedReload } =
       await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
@@ -168,11 +174,14 @@ describe("reloadForInstallChange", () => {
   });
 
   it("applies an update offered at 4 900 ms, and the next start adopts", async () => {
-    vi.stubGlobal("navigator", serviceWorkerFinding({ newerVersion: true }));
+    const page = controlledPage({ newerVersion: true });
+    vi.stubGlobal("navigator", page);
     const { reloadForInstallChange, takeUnfinishedReload } =
       await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
-    const apply = vi.fn(async () => {});
+    const apply = vi.fn(
+      async () => void setTimeout(() => takeControl(page), 100),
+    );
     setTimeout(() => offerAppUpdate(apply), 4_900);
 
     const done = reloadForInstallChange(NEXT, {
@@ -181,11 +190,71 @@ describe("reloadForInstallChange", () => {
     });
     await vi.advanceTimersByTimeAsync(4_900);
     await done;
+    await vi.advanceTimersByTimeAsync(100);
 
     expect(apply).toHaveBeenCalledOnce();
     expect(pageReload).not.toHaveBeenCalled();
+    expect(requested()).toBe(requestFor({ override: false }));
     expect(takeUnfinishedReload()).toBe(false);
     expect(await nextStart()).toMatchObject({ held: { config: NEXT } });
+  });
+
+  // The backstop's reload goes through the old worker, so the next start
+  // would adopt on the old shell: whatever happens later, nothing is asked.
+  for (const { name, apply } of [
+    { name: "ignores SKIP_WAITING", apply: (_page: Page) => {} },
+    {
+      name: "takes 5 000 ms to activate",
+      apply: (page: Page) => void setTimeout(() => takeControl(page), 5_000),
+    },
+  ])
+    it(`never requests adoption when the waiting worker ${name}, so the next start keeps the active copy`, async () => {
+      const page = controlledPage({ newerVersion: true });
+      vi.stubGlobal("navigator", page);
+      const { reloadForInstallChange, takeUnfinishedReload } =
+        await import("./installReload");
+      const { offerAppUpdate } = await import("./appUpdate");
+      setTimeout(() => offerAppUpdate(async () => apply(page)), 1_000);
+
+      void reloadForInstallChange(NEXT, {
+        namespaceChange: true,
+        override: false,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(pageReload).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(requested()).toBeNull();
+      expect(takeUnfinishedReload()).toBe(true);
+      expect(await nextStart()).toMatchObject({
+        held: { config: ACTIVE },
+        waiting: { next: NEXT, reason: "not-requested" },
+      });
+    });
+
+  // Review m4: an update offered and dismissed after an earlier deploy may
+  // predate the CSP that lists the new backend; only the newest counts.
+  it("applies the newest version, not one offered before, on a page left open across two deploys", async () => {
+    const page = controlledPage({ newerVersion: true });
+    page.registration.waiting = {};
+    vi.stubGlobal("navigator", page);
+    const { reloadForInstallChange } = await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    const applyOlder = vi.fn(async () => takeControl(page));
+    const applyNewest = vi.fn(async () => takeControl(page));
+    offerAppUpdate(applyOlder);
+    setTimeout(() => offerAppUpdate(applyNewest), 2_000);
+
+    const done = reloadForInstallChange(NEXT, {
+      namespaceChange: true,
+      override: false,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await done;
+
+    expect(applyOlder).not.toHaveBeenCalled();
+    expect(applyNewest).toHaveBeenCalledOnce();
+    expect(requested()).toBe(requestFor({ override: false }));
   });
 
   it("a hung update check still reloads after 5 000 ms", async () => {
@@ -285,8 +354,11 @@ async function nextStart() {
   });
 }
 
-// The browser's update() resolves once a newer version starts installing.
-function serviceWorkerFinding(options: { newerVersion: boolean }) {
+type Page = ReturnType<typeof controlledPage>;
+
+// A page a service worker controls. The browser's update() resolves once a
+// newer version starts installing; the container announces a new controller.
+function controlledPage(options: { newerVersion: boolean }) {
   const registration = {
     installing: null as object | null,
     waiting: null as object | null,
@@ -294,7 +366,14 @@ function serviceWorkerFinding(options: { newerVersion: boolean }) {
       if (options.newerVersion) registration.installing = {};
     },
   };
-  return { serviceWorker: { getRegistration: async () => registration } };
+  const serviceWorker = Object.assign(new EventTarget(), {
+    getRegistration: async () => registration,
+  });
+  return { registration, serviceWorker };
+}
+
+function takeControl(page: Page): void {
+  page.serviceWorker.dispatchEvent(new Event("controllerchange"));
 }
 
 function memoryStorage(): MemoryStorage {

@@ -44,11 +44,13 @@ const defaultReloadDeps: ReloadDeps = {
  *
  * @param next - The waiting config the person saw.
  * @param options.namespaceChange - Whether it moves the device to another
- *   backend. Only then is adoption requested, for this exact copy
- *   ({@link requestAdoption}), and only once the check has finished, right
- *   before the reload. After a check that failed or passed
- *   {@link UPDATE_CHECK_TIMEOUT_MS}, the change keeps waiting for one more
- *   press, and {@link takeUnfinishedReload} says so after the reload.
+ *   backend. Only then is adoption requested ({@link requestAdoption}), for
+ *   this exact copy, and only once the check has finished: right before a
+ *   plain reload, or, when an update is applied, once the new version
+ *   controls the page. After a check that failed or passed
+ *   {@link UPDATE_CHECK_TIMEOUT_MS}, or an update that never took control,
+ *   the change keeps waiting for one more press, and
+ *   {@link takeUnfinishedReload} says so after the reload.
  * @param options.override - A system administrator's choice, after exporting
  *   every pending entry, to move with work still waiting.
  * @param deps - The update check and the reload; the browser's by default.
@@ -63,14 +65,22 @@ export async function reloadForInstallChange(
   deps: ReloadDeps = defaultReloadDeps,
 ): Promise<void> {
   const checked = await checkWithin(deps.checkForUpdate);
-  if (options.namespaceChange) askToAdopt(next, options.override, checked);
-  if (!(await applyWaitingUpdate())) deps.reload();
+  const adopt = options.namespaceChange
+    ? () => askToAdopt(next, options.override, checked)
+    : undefined;
+  // Unfinished until the new version controls the page: the backstop reload
+  // after a failed activation goes through the old one.
+  if (adopt) markUnfinished(true);
+  if (await applyWaitingUpdate(adopt)) return;
+  adopt?.();
+  deps.reload();
 }
 
 /**
  * Whether this tab's last Reload now for a backend change reloaded without
- * requesting it, because its check failed or the newest version was still
- * installing: the change still waits, and one more press applies it.
+ * requesting it, because its check failed, the newest version was still
+ * installing, or the new version never took control: the change still waits,
+ * and one more press applies it.
  *
  * @returns True once after such a reload, then false; false when session
  *   storage is blocked.
@@ -106,9 +116,9 @@ async function checkWithin(check: () => Promise<void>): Promise<boolean> {
   }
 }
 
-// A check that did not finish may leave the newest version installing, and
-// the old shell's CSP may block the new backend, so the next start must not
-// adopt. The mark lets the notice ask for one more press.
+// Never adopt a new backend on an old shell, whose CSP may block it: a check
+// that did not finish may leave the newest version installing. The mark lets
+// the notice ask for one more press.
 function askToAdopt(
   next: InstallConfig,
   override: boolean,
