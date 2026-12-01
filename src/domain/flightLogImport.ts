@@ -257,7 +257,9 @@ export function sequenceImport(s: Snapshot, rows: PlannedRow[]) {
     .map((row) => {
       const input = row.input!;
       const aircraft = running.get(input.aircraftUuid)!;
-      const reviewReason = heldReason(aircraft, input, aircraft.version);
+      const reviewReason = heldReason(aircraft, input, aircraft.version, {
+        imported: true,
+      });
       if (!reviewReason)
         running.set(aircraft.uuid, applyFlight(aircraft, input));
       return { row, input, baseVersion: aircraft.version, reviewReason };

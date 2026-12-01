@@ -414,7 +414,9 @@ function flightOutcome(
     };
   return {
     dispatchOverride: gateDispatch(s, op, aircraft, today, now),
-    reviewReason: heldReason(aircraft, op.input, op.baseVersion),
+    reviewReason: heldReason(aircraft, op.input, op.baseVersion, {
+      imported: op.imported,
+    }),
   };
 }
 

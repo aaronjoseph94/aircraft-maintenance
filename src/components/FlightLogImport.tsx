@@ -245,6 +245,7 @@ async function enqueueFlights(
         authorId,
         baseVersion: entry.baseVersion,
         input: entry.input,
+        imported: true,
       });
       saved++;
     } catch (e) {

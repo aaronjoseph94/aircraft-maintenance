@@ -149,18 +149,20 @@ describe("validateFlight", () => {
     );
   });
 
-  it("refuses a start before 1950 as a mistyped year, never a flight", () => {
+  it("refuses a start before the first powered flight, never a flight", () => {
     vi.useFakeTimers({ now: Date.parse(START) });
     const a = n206();
     const at = (startTime: string) => input(a, { startTime });
     for (const typo of ["0026-12-01T10:00:00Z", "0001-01-01T00:00:00Z"])
       expect(() => validateFlight(a, at(typo))).toThrow(
-        "Flight date is before 1950. Check the year.",
+        "Flight date is before 17 December 1903. Check the year.",
       );
-    expect(() => validateFlight(a, at("1949-12-31T23:59:00Z"))).toThrow(
+    expect(() => validateFlight(a, at("1903-12-16T23:59:00Z"))).toThrow(
       Rejection,
     );
-    expect(() => validateFlight(a, at("1950-01-01T00:00:00Z"))).not.toThrow();
+    expect(() => validateFlight(a, at("1903-12-17T00:00:00Z"))).not.toThrow();
+    // Vintage airframes have genuine 1940s history.
+    expect(() => validateFlight(a, at("1946-05-01T10:00:00Z"))).not.toThrow();
   });
 
   it("parses the input first, then checks the reading, then the clock", () => {
@@ -193,6 +195,16 @@ describe("heldReason", () => {
     );
   });
 
+  it("exempts a logbook import from the one-year hold only", () => {
+    vi.useFakeTimers({ now: Date.parse(START) });
+    const a = n206({ latestFlightAt: undefined });
+    const old = input(a, { startTime: "1970-01-01T00:00:00Z" });
+    expect(heldReason(a, old, 0, { imported: true })).toBeUndefined();
+    expect(heldReason(a, old, 1, { imported: true })).toBe(
+      "Aircraft totals changed after this entry was started.",
+    );
+  });
+
   it("holds a meter that moved more than 24 hours, after every conflict", () => {
     const a = n206({ currentCyclicHobbs: h(10), currentFlightTimeLog: h(10) });
     expect(MAX_PLAUSIBLE_FLIGHT_SECONDS).toBe(h(24));
@@ -220,6 +232,16 @@ describe("heldReason", () => {
     expect(heldReason(a, input(a, { hobbsOn: at(30) }), 1)).toBe(
       "Aircraft totals changed after this entry was started.",
     );
+  });
+
+  it("replays stored flights that are old, applying only the floor", () => {
+    vi.useFakeTimers({ now: Date.parse(START) });
+    const a = n206();
+    const old = flight(a, { startTime: "1970-01-01T00:00:00Z" });
+    expect(conflictReason(a, old, 0)).toBeUndefined();
+    expect(rebuildFlights(a, [old]).aircraft.currentHobbs).toBe(old.hobbsOn);
+    const impossible = flight(a, { startTime: "1900-01-01T00:00:00Z" });
+    expect(() => rebuildFlights(a, [impossible])).toThrow(Rejection);
   });
 
   it("leaves the replay rule alone, so an accepted long flight replays", () => {

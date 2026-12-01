@@ -122,6 +122,29 @@ const rejection = (fn: () => unknown) => {
 };
 
 describe("submitting a flight", () => {
+  it("holds a manual flight over a year old; a logbook import is exempt", () => {
+    const s = world();
+    const old = { startTime: "2024-03-01T10:00:00Z" };
+    const manual = submitOperation(s, flight(s, old), options);
+    expect(manual.status).toBe("review");
+    expect(manual.changes!.flight!.reviewReason).toBe(
+      "Flight date is more than a year in the past and requires a chronology review.",
+    );
+    const imported = submitOperation(
+      s,
+      flight(s, old, { imported: true }),
+      options,
+    );
+    expect(imported.status).toBe("accepted");
+    const impossible = rejection(() =>
+      submitOperation(
+        s,
+        flight(s, { startTime: "1900-01-01T00:00:00Z" }, { imported: true }),
+        options,
+      ),
+    );
+    expect(impossible).toBeInstanceOf(Rejection);
+  });
   it("accepts an in-sequence flight, applies its counters and audits it", () => {
     const s = world();
     const op = flight(s);

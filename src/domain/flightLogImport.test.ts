@@ -206,6 +206,12 @@ describe("logbook import planning", () => {
     expect(stale.map((e) => e.baseVersion)).toEqual([0, 0, 1]);
     expect(stale[0].reviewReason).toMatch(/Hobbs reading is lower/);
     expect(stale[2].reviewReason).toBeUndefined();
+    const dated = (startTime: string) =>
+      plan.rows.map((r) => ({ ...r, input: { ...r.input!, startTime } }));
+    expect(
+      sequenceImport(s, dated("1975-06-01T10:00:00Z").slice(0, 1))[0]
+        .reviewReason,
+    ).toBeUndefined();
     const refused = { ...plan.rows[0], error: "Refused." };
     expect(sequenceImport(s, [refused, plan.rows[1]])).toHaveLength(1);
   });

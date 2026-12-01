@@ -33,10 +33,10 @@ const FUTURE_START_TOLERANCE_MS = 5 * 60_000;
  */
 export const MAX_PLAUSIBLE_FLIGHT_SECONDS = 24 * 3600;
 
-// Earliest start the app will take as a flight. Anything before it is a
-// mistyped year (0026 from typing "26", or a 1970 clock epoch), not a flight
-// of a modern aircraft, and it would otherwise advance the totals unchecked.
-const EARLIEST_FLIGHT_START = "1950-01-01T00:00:00Z";
+// The first powered flight (Kitty Hawk). Nothing earlier is a flight, so an
+// earlier date is a mistyped year (0026 from typing "26"); later vintage
+// history is genuine and is not second-guessed.
+const EARLIEST_FLIGHT_START = "1903-12-17T00:00:00Z";
 
 // A start older than this is plausible (a late logbook entry) but unusual, so
 // an administrator confirms the date before it advances the counters.
@@ -176,7 +176,7 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
  *   when it lacks the reading of the meter in use at its start ("hobbs",
  *   "tach", "Collective hourmeter" or "Flight time log"); "Flight time cannot
  *   be in the future." when it starts more than five minutes from now;
- *   "Flight date is before 1950. Check the year." when it starts before 1950. A
+ *   "Flight date is before 17 December 1903. Check the year." when it starts before 17 December 1903. A
  *   Rejection, so the server shows the reason on a refused outbox entry.
  */
 export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
@@ -189,7 +189,9 @@ export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
   if (Date.parse(input.startTime) > Date.now() + FUTURE_START_TOLERANCE_MS)
     throw new Rejection("Flight time cannot be in the future.");
   if (Date.parse(input.startTime) < Date.parse(EARLIEST_FLIGHT_START))
-    throw new Rejection("Flight date is before 1950. Check the year.");
+    throw new Rejection(
+      "Flight date is before 17 December 1903. Check the year.",
+    );
 }
 
 /**
@@ -248,16 +250,19 @@ export function conflictReason(
  * @param aircraft - The aircraft as it stands.
  * @param input - The flight as logged.
  * @param baseVersion - The aircraft version the entry was started against.
+ * @param options.imported - A logbook import, which is expected to be old and
+ *   skips the one-year check.
  * @returns The first reason, as a sentence for the user, or undefined.
  */
 export function heldReason(
   aircraft: Aircraft,
   input: FlightInput,
   baseVersion: number,
+  { imported = false }: { imported?: boolean } = {},
 ): string | undefined {
   return (
     conflictReason(aircraft, input, baseVersion) ??
-    staleStartReason(input) ??
+    (imported ? undefined : staleStartReason(input)) ??
     implausibleLengthReason(aircraft, input)
   );
 }

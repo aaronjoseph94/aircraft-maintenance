@@ -393,6 +393,8 @@ export const operationSchema = z.discriminatedUnion("kind", [
     baseVersion: z.number().int().nonnegative(),
     input: flightInputSchema,
     dispatchOverrideReason: z.string().max(1000).optional(),
+    // Set by the logbook import, whose old flights skip the one-year hold.
+    imported: z.boolean().optional(),
   }),
   z.object({
     programUuid: z.string().optional(),

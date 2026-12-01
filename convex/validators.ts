@@ -224,6 +224,7 @@ export const operationValidator = v.union(
     baseVersion: v.number(),
     input: v.object(flightFields),
     dispatchOverrideReason: v.optional(v.string()),
+    imported: v.optional(v.boolean()),
   }),
   v.object({
     programUuid: v.optional(v.string()),
