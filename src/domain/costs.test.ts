@@ -169,6 +169,8 @@ describe("cost parsing and math", () => {
     expect(() => parseLaborHours("-1")).toThrow();
     expect(() => parseLaborHours("1001")).toThrow("1,000");
     expect(parseCents("0.29")).toBe(29);
+    // Zero is an amount: a volunteer program's labor rate may be $0.00.
+    expect(parseCents("0")).toBe(0);
     expect(parseCents("$1,234.5")).toBe(123450);
     // A decimal comma is refused, never read as a 100x larger amount.
     expect(() => parseCents("45,50")).toThrow(
@@ -869,7 +871,8 @@ const REFUSALS: Record<string, (f: Fixture) => unknown> = {
   "Labor hours must be greater than zero.": () => parseLaborHours("0"),
   "A single labor entry cannot exceed 1,000 hours.": () =>
     parseLaborHours("1000.01"),
-  "Enter a positive amount with up to two decimals.": () => parseCents("-1"),
+  "Enter an amount of zero or more with up to two decimals.": () =>
+    parseCents("-1"),
   "Amount is too large.": () => parseCents("1.00", 99),
   "Choose a start and end date.": () =>
     periodFor("custom", "2026-06-15", { from: "2026-01-01" }),

@@ -59,13 +59,15 @@ export function parseLaborHours(value: string) {
  *
  * @param max - The largest amount accepted, in cents.
  * @throws {Rejection} As plainNumberText for a comma that may be a decimal
- *   comma; "Enter a positive amount with up to two decimals."; "Amount is too
- *   large."
+ *   comma; "Enter an amount of zero or more with up to two decimals."
+ *   (zero is accepted); "Amount is too large."
  */
 export function parseCents(value: string, max = MAX_CENTS) {
   const v = plainNumberText(value.trim().replace(/^\$/, ""));
   if (!/^\d+(\.\d{1,2})?$/.test(v))
-    throw new Rejection("Enter a positive amount with up to two decimals.");
+    throw new Rejection(
+      "Enter an amount of zero or more with up to two decimals.",
+    );
   const [whole, fraction = ""] = v.split(".");
   const result =
     Number(whole) * CENTS_PER_DOLLAR + Number(fraction.padEnd(2, "0"));
