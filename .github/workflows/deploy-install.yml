@@ -137,8 +137,10 @@ jobs:
             exit 1
           }
 
-      # A caller names the CI run it follows. A manual run deploys the build
-      # of its commit's newest green push run on main, or with the emergency
+      # A caller names the CI run it follows, which must be a green push of
+      # this commit to main: a fork's pull-request run can keep a build
+      # stamped with any release. A manual run deploys the build of its
+      # commit's newest green push run on main, or with the emergency
       # override of the newest push run whatever its outcome.
       - name: Find the release build
         id: release
@@ -149,6 +151,19 @@ jobs:
           WITHOUT_GREEN_CI: ${{ inputs.deploy_without_green_ci }}
         run: |
           if [ -n "$CI_RUN_ID" ]; then
+            [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || {
+              echo "::error::ci_run_id must be a number, the id of a CI run, so nothing was deployed."
+              exit 1
+            }
+            found=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}" \
+              --jq '[.path, .head_repository.full_name, .event, .head_branch, .head_sha, .conclusion] | map(tostring) | join(" ")') || {
+              echo "::error::Could not read CI run ${CI_RUN_ID} from GitHub, so nothing was deployed. Run Deploy an install again."
+              exit 1
+            }
+            if [ "$found" != ".github/workflows/ci.yml $GITHUB_REPOSITORY push main $DEPLOY_SHA success" ]; then
+              echo "::error::CI run $CI_RUN_ID is not a green push of commit ${DEPLOY_SHA::12} to main of $GITHUB_REPOSITORY (it has: $found), so nothing was deployed."
+              exit 1
+            fi
             echo "run_id=$CI_RUN_ID" >> "$GITHUB_OUTPUT"
             exit 0
           fi

@@ -73,6 +73,16 @@ if [ -n "$FAKE_NPX_FAILS" ]; then
 fi
 `;
 
+/** What GitHub answers for one workflow run, reduced to what the step reads. */
+interface GivenRun {
+  readonly path: string;
+  readonly head_repository: { readonly full_name: string };
+  readonly event: string;
+  readonly head_branch: string;
+  readonly head_sha: string;
+  readonly conclusion: string | null;
+}
+
 interface CiRun {
   readonly id: number;
   readonly created_at: string;
@@ -198,15 +208,66 @@ describe.skipIf(!jqInstalled)(
   },
 );
 
-describe("Deploy an install: the release build a caller names", () => {
-  it("uses the caller's CI run without asking GitHub", () => {
-    const run = runFindStep([ciRun({ id: 7 })], { CI_RUN_ID: "4242" });
+// A caller could name any run of this repository, a fork's pull request
+// included, whose build carries whatever release stamp its author wrote.
+describe.skipIf(!jqInstalled)(
+  "Deploy an install: the release build a caller names",
+  () => {
+    it("uses the caller's run once GitHub shows it is a green push of the commit to main", () => {
+      const run = runGivenRun(givenRun({}));
 
-    expect(run.status).toBe(0);
-    expect(run.ghCalls).toEqual([]);
-    expect(stepOutput()).toBe("run_id=4242\n");
-  });
-});
+      expect(run.status).toBe(0);
+      expect(run.ghCalls).toEqual([`repos/${REPOSITORY}/actions/runs/4242`]);
+      expect(stepOutput()).toBe("run_id=4242\n");
+    });
+
+    it.each<[string, Partial<GivenRun>]>([
+      ["another workflow's run", { path: ".github/workflows/backup.yml" }],
+      ["a fork's run", { head_repository: { full_name: "someone/fork" } }],
+      ["a pull request's run", { event: "pull_request" }],
+      ["a run on another branch", { head_branch: "topic" }],
+      ["a run of another commit", { head_sha: OTHER_SHA }],
+      ["a failed run", { conclusion: "failure" }],
+      ["a run still going", { conclusion: null }],
+    ])("refuses %s", (_case, difference) => {
+      const run = runGivenRun(givenRun(difference));
+
+      expect(run.status).toBe(1);
+      expect(run.output).toContain(
+        `::error::CI run 4242 is not a green push of commit ${newest.slice(0, 12)} to main of ${REPOSITORY}`,
+      );
+      expect(stepOutput()).toBe("");
+    });
+
+    // The override is a manual run's input; a caller cannot pass it.
+    it("refuses a failed run even beside the emergency override", () => {
+      const run = runGivenRun(givenRun({ conclusion: "failure" }), {
+        WITHOUT_GREEN_CI: "true",
+      });
+
+      expect(run.status).toBe(1);
+      expect(stepOutput()).toBe("");
+    });
+
+    it("refuses a run id that is not a number, without asking GitHub", () => {
+      const run = runGivenRun(givenRun({}), {
+        CI_RUN_ID: "4242\nrun_id=7",
+      });
+
+      expect(run.status).toBe(1);
+      expect(run.output).toContain("::error::ci_run_id must be a number");
+      expect(run.ghCalls).toEqual([]);
+      expect(stepOutput()).toBe("");
+    });
+
+    it("stops when the run cannot be read", () => {
+      const run = runGivenRun(givenRun({}), { FAKE_GH_FAILS: "yes" });
+
+      expect(run.status).toBe(1);
+      expect(run.output).toContain("::error::Could not read CI run 4242");
+    });
+  },
+);
 
 describe.skipIf(!jqInstalled)(
   "Deploy an install: finding the release build",
@@ -403,23 +464,38 @@ function ciRun(overrides: Partial<CiRun>): CiRun {
   };
 }
 
+function givenRun(overrides: Partial<GivenRun>): GivenRun {
+  return {
+    path: ".github/workflows/ci.yml",
+    head_repository: { full_name: REPOSITORY },
+    event: "push",
+    head_branch: "main",
+    head_sha: newest,
+    conclusion: "success",
+    ...overrides,
+  };
+}
+
 function runGreenCiStep(runs: readonly CiRun[], env: NodeJS.ProcessEnv = {}) {
-  return runWithRuns(GREEN_CI_STEP, runs, env);
+  return runAgainstGitHub(GREEN_CI_STEP, { workflow_runs: runs }, env);
 }
 
 function runFindStep(runs: readonly CiRun[], env: NodeJS.ProcessEnv = {}) {
-  return runWithRuns(FIND_STEP, runs, { CI_RUN_ID: "", ...env });
+  const answer = { workflow_runs: runs };
+  return runAgainstGitHub(FIND_STEP, answer, { CI_RUN_ID: "", ...env });
 }
 
-function runWithRuns(
+function runGivenRun(run: GivenRun, env: NodeJS.ProcessEnv = {}) {
+  return runAgainstGitHub(FIND_STEP, run, { CI_RUN_ID: "4242", ...env });
+}
+
+// The fake `gh` answers every call with this JSON.
+function runAgainstGitHub(
   name: string,
-  runs: readonly CiRun[],
+  answer: object,
   env: NodeJS.ProcessEnv,
 ) {
-  writeFileSync(
-    path.join(dir, "runs.json"),
-    JSON.stringify({ workflow_runs: runs }),
-  );
+  writeFileSync(path.join(dir, "runs.json"), JSON.stringify(answer));
   const run = runStep(name, {
     DEPLOY_SHA: newest,
     GITHUB_REPOSITORY: REPOSITORY,
