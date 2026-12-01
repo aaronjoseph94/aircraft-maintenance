@@ -1,17 +1,21 @@
 /**
  * Responsibility: Pins the published security headers: the CSP in
- *   public/_headers, headers on pages and routes, caching, security.txt,
- *   and no deployment files or provenance notes served.
- * Layer: Test. Playwright spec against the production build's static server.
- * Dependencies: @playwright/test, node:fs.
+ *   public/_headers, headers on pages, routes and the Worker's own answers,
+ *   caching, security.txt, what the offline install leaves out, and no
+ *   deployment files or provenance notes served.
+ * Layer: Test. Playwright spec against the production build's server.
+ * Dependencies: @playwright/test, node:fs, src/domain/productIdentity.ts.
  *
  * The suite is served by scripts/serve-dist.mjs, which applies public/_headers
- * the way Cloudflare does. These checks keep the published policy from being
- * loosened by accident; the CSP itself is exercised by every other spec.
+ * and runs the install's Worker the way Cloudflare does. These checks keep the
+ * published policy from being loosened by accident; the CSP itself is
+ * exercised by every other spec.
  */
-import { test, expect } from "@playwright/test";
-import { readFileSync, readdirSync } from "node:fs";
+import { test, expect, type APIResponse } from "@playwright/test";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
+const BUILD_DIR = "dist";
 // Only the app's own scripts; WebAssembly for the PDF.js decoders, no eval.
 const SCRIPT_SOURCES = ["'self'", "'wasm-unsafe-eval'"];
 const SECURITY_TXT = "/.well-known/security.txt";
@@ -23,6 +27,38 @@ const UNPUBLISHED_FILES = [
   "/.htaccess",
   "/SOURCE.md",
   "/branding/SOURCE.txt",
+];
+// The Worker answers these per install (worker/paths.ts): the config is never
+// kept, and the manifest and icons are revalidated before each use.
+const WORKER_ANSWERS = [
+  {
+    path: "/config.json",
+    type: "application/json; charset=utf-8",
+    caching: "no-store",
+  },
+  {
+    path: "/manifest.webmanifest",
+    type: "application/manifest+json",
+    caching: "no-cache",
+  },
+  { path: "/icons/192.png", type: "image/png", caching: "no-cache" },
+];
+// public/_headers never reaches what the Worker builds (worker/responses.ts).
+const WORKER_SECURITY_HEADERS = {
+  "strict-transport-security": "max-age=63072000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+};
+// Cloudflare serves a file in the Worker's place.
+const WORKER_ONLY_PATHS = ["/config.json", "/manifest.webmanifest", "/icons"];
+// Left to the Worker, whose answers change per install, or loaded on demand
+// (vite.config.ts globIgnores).
+const NEVER_PRECACHED = [
+  /manifest\.webmanifest$/,
+  /^icons\//,
+  /^default-icons\//,
+  /^assets\/sentry-/,
 ];
 
 test("the published policy keeps scripts, framing and plugins locked down", () => {
@@ -76,24 +112,66 @@ test("pages and app routes carry the security headers", async ({ request }) => {
 test("hashed assets are cached for good; the shell and worker are revalidated", async ({
   request,
 }) => {
-  const asset = readdirSync("dist/assets").find((name) => name.endsWith(".js"));
+  const asset = readdirSync(`${BUILD_DIR}/assets`).find((name) =>
+    name.endsWith(".js"),
+  );
   const cached = await request.get(`/assets/${asset}`);
   expect(cached.status()).toBe(200);
   expect(cached.headers()["cache-control"]).toBe(
     "public, max-age=31536000, immutable",
   );
   expect(cached.headers()["content-security-policy"]).toBeTruthy();
-  for (const path of ["/sw.js", "/manifest.webmanifest"]) {
-    const response = await request.get(path);
-    expect(response.status(), path).toBe(200);
-    expect(response.headers()["cache-control"], path).toBe("no-cache");
-  }
+  const worker = await request.get("/sw.js");
+  expect(worker.status()).toBe(200);
+  expect(worker.headers()["cache-control"]).toBe("no-cache");
   const theme = await request.get("/theme-init.js");
   expect(theme.headers()["cache-control"]).not.toContain("immutable");
   // A bundle an older release named is gone: a real 404, never cached.
   const removed = await request.get("/assets/index-removed.js");
   expect(removed.status()).toBe(404);
   expect(removed.headers()["cache-control"]).toBe("no-store");
+});
+
+for (const { path, type, caching } of WORKER_ANSWERS)
+  test(`the Worker answers ${path} with its own type, caching and headers`, async ({
+    request,
+  }) => {
+    expect(workerHeadersOf(await request.get(path))).toEqual({
+      status: 200,
+      "content-type": type,
+      "cache-control": caching,
+      ...WORKER_SECURITY_HEADERS,
+    });
+  });
+
+test("the manifest is named after the product when the install names nothing", async ({
+  request,
+}) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest.name).toBe(PRODUCT_NAME);
+});
+
+test("the offline install leaves out the Worker's answers and the error-reporting code", async ({
+  request,
+}) => {
+  const precached = precachedUrls(await (await request.get("/sw.js")).text());
+  expect(precached).toContain("index.html");
+  expect(
+    precached.filter((url) => NEVER_PRECACHED.some((rule) => rule.test(url))),
+  ).toEqual([]);
+  // One chunk, reached through import() alone: a page that named it would
+  // load it at every start, and an offline start would fail without it.
+  const reporting = readdirSync(`${BUILD_DIR}/assets`).filter((name) =>
+    /^sentry-.+\.js$/.test(name),
+  );
+  expect(reporting).toHaveLength(1);
+  expect(await (await request.get("/")).text()).not.toContain("sentry-");
+});
+
+test("the build holds no file at a path the Worker answers", () => {
+  expect(
+    WORKER_ONLY_PATHS.filter((path) => existsSync(BUILD_DIR + path)),
+  ).toEqual([]);
 });
 
 test("security.txt names the security contact and has not expired", async ({
@@ -151,4 +229,27 @@ function directives(policy: string) {
       .filter((tokens) => tokens[0])
       .map(([name, ...sources]) => [name, sources]),
   );
+}
+
+/** The status and each header the Worker sets, by lower-case name. */
+function workerHeadersOf(response: APIResponse) {
+  const headers = response.headers();
+  const names = ["content-type", "cache-control"].concat(
+    Object.keys(WORKER_SECURITY_HEADERS),
+  );
+  return {
+    status: response.status(),
+    ...Object.fromEntries(names.map((name) => [name, headers[name]])),
+  };
+}
+
+/**
+ * The URLs sw.js precaches, in its order. vite-plugin-pwa writes the list
+ * as JSON in place of self.__WB_MANIFEST; sw.js also names the manifest and
+ * icon paths in its routes, so only this list says what is precached.
+ */
+function precachedUrls(worker: string): string[] {
+  const list = worker.match(/\[\{"(?:revision|url)":[\s\S]*?\}\]/)?.[0];
+  if (list === undefined) throw new Error("sw.js holds no precache list.");
+  return (JSON.parse(list) as { url: string }[]).map(({ url }) => url);
 }
