@@ -13,6 +13,9 @@ import type { ErrorReportingSettings } from "./errorReporting";
 
 type Sentry = typeof import("@sentry/react");
 type Integration = ReturnType<Sentry["getDefaultIntegrations"]>[number];
+type Envelope = Parameters<
+  ReturnType<NonNullable<BrowserOptions["transport"]>>["send"]
+>[0];
 
 const DSN = "https://public@o1.ingest.us.sentry.io/1";
 const SETTINGS: ErrorReportingSettings = {
@@ -25,6 +28,33 @@ const PAGE =
 const SCRUBBED_PAGE = "https://ops.example.org/aircraft/:id/records";
 const USER_AGENT = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X)";
 const CHUNK = "https://ops.example.org/assets/Records-DdK3a9xQ.js";
+const SESSION_ENVELOPE: Envelope = [
+  { sent_at: "2026-12-01T00:00:00Z" },
+  [
+    [
+      { type: "session" },
+      {
+        sid: "s1",
+        init: true,
+        started: "2026-12-01T00:00:00Z",
+        timestamp: "2026-12-01T00:00:00Z",
+        status: "ok",
+        errors: 0,
+      },
+    ],
+  ],
+];
+const CLIENT_REPORT_ENVELOPE: Envelope = [
+  {},
+  [[{ type: "client_report" }, { timestamp: 0, discarded_events: [] }]],
+];
+const REPORT_WITH_ATTACHMENT: Envelope = [
+  { event_id: "with-attachment", sent_at: "2026-12-01T00:00:00Z" },
+  [
+    [{ type: "event" }, { type: undefined }],
+    [{ type: "attachment", length: 4, filename: "notes.txt" }, "note"],
+  ],
+];
 // The names Sentry 11.10's getDefaultIntegrations gives, in its order.
 const KEPT_DEFAULTS = [
   "EventFilters",
@@ -44,6 +74,8 @@ const sdk = vi.hoisted(() => ({
   init: vi.fn<(options: BrowserOptions) => void>(),
   captureException: vi.fn(),
   rootHandler: vi.fn(),
+  offlineOver: undefined as unknown,
+  delivered: [] as unknown[],
 }));
 
 // Registered for each load, so every test imports the SDK afresh.
@@ -56,13 +88,24 @@ function mockSentry() {
     captureException: sdk.captureException,
     reactErrorHandler: () => sdk.rootHandler,
     makeFetchTransport: "fetch",
-    makeBrowserOfflineTransport: (inner: unknown) => ({ offlineOver: inner }),
+    makeBrowserOfflineTransport: (inner: unknown) => {
+      sdk.offlineOver = inner;
+      return () => ({
+        send: async (envelope: unknown) => {
+          sdk.delivered.push(envelope);
+          return {};
+        },
+        flush: async () => true,
+      });
+    },
   };
 }
 
 beforeEach(() => {
   sdk.loaded = false;
   sdk.failLoad = false;
+  sdk.offlineOver = undefined;
+  sdk.delivered = [];
   vi.resetModules();
 });
 afterEach(() => {
@@ -108,9 +151,29 @@ describe("with a DSN", () => {
         httpBodies: [],
         urlQueryParams: false,
       },
-      transport: { offlineOver: "fetch" },
       transportOptions: { flushAtStartup: true },
     });
+  });
+
+  it("hands error reports to the offline transport, which sends over fetch", async () => {
+    await start();
+
+    await transport().send(report("first"));
+
+    expect(sdk.offlineOver).toBe("fetch");
+    expect(sdk.delivered).toEqual([report("first")]);
+  });
+
+  // Whatever a later SDK sends by default, only error reports leave.
+  it("drops every envelope that holds anything but error reports", async () => {
+    await start();
+    const gate = transport();
+
+    await gate.send(SESSION_ENVELOPE);
+    await gate.send(CLIENT_REPORT_ENVELOPE);
+    await gate.send(REPORT_WITH_ATTACHMENT);
+
+    expect(sdk.delivered).toEqual([]);
   });
 
   it("is on from the call, before the SDK has loaded", async () => {
@@ -266,18 +329,29 @@ describe("with a DSN", () => {
     expect(sent).toEqual(scrubbedLinkedErrors("[text]"));
   });
 
-  it("drops every report after the tenth in a page load", async () => {
+  it("sends at most ten reports a page load", async () => {
     await start();
+    const gate = transport();
 
-    const sent = [];
-    for (let report = 1; report <= 12; report++)
-      sent.push(await send({ type: undefined, message: `fault ${report}` }));
+    for (let made = 1; made <= 12; made++) await gate.send(report(`${made}`));
 
-    expect(sent.map((event) => event !== null)).toEqual([
-      ...Array<boolean>(10).fill(true),
-      false,
-      false,
-    ]);
+    expect(sdk.delivered).toEqual(
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"].map(report),
+    );
+  });
+
+  it("drops a report in beforeSend once ten have been sent", async () => {
+    await start();
+    const fault: ErrorEvent = { type: undefined, message: "fault" };
+    const gate = transport();
+
+    for (let made = 1; made <= 9; made++) await gate.send(report(`${made}`));
+    const tenth = await send(fault);
+    await gate.send(report("10"));
+    const eleventh = await send(fault);
+
+    expect(tenth).toEqual({ type: undefined, message: "[text]" });
+    expect(eleventh).toBeNull();
   });
 
   it("forwards React root errors and other failures", async () => {
@@ -374,6 +448,41 @@ describe("what reaches Sentry's transport", () => {
     });
     expect(event.contexts).not.toHaveProperty("culture");
     expect(JSON.stringify(event)).not.toMatch(/3f2b9c1e|tab=parts|#notes/);
+  });
+
+  // A pipeline that fails on every report sends Sentry's own failure report
+  // in its place, past beforeSend.
+  it("at most ten reports a page load, Sentry's own failure reports included", async () => {
+    const reporting = await import("./errorReporting");
+    await reporting.initErrorReporting(SETTINGS);
+    const { getClient } = await import("@sentry/react");
+    getClient()?.on("postprocessEvent", (_event, hint) => {
+      if (!isInternal(hint)) throw new Error("pipeline failed");
+    });
+
+    for (let made = 1; made <= 15; made++)
+      reporting.captureError(new Error(`fault ${made}`));
+
+    const events = await eventsSent(10);
+    expect(
+      events.map((event) => event.exception?.values?.[0]?.mechanism?.type),
+    ).toEqual(Array(10).fill("internal"));
+  });
+
+  it("no session or client report, only error reports", async () => {
+    // Sentry sends a session only when the client names a release.
+    vi.stubGlobal("__RELEASE_ID__", "t21-release");
+    const reporting = await import("./errorReporting");
+    await reporting.initErrorReporting(SETTINGS);
+    const { captureSession, getClient, startSession } =
+      await import("@sentry/react");
+
+    startSession();
+    captureSession();
+    await getClient()?.sendEnvelope(CLIENT_REPORT_ENVELOPE);
+    reporting.captureError(new Error("Could not open the logbook"));
+
+    await eventsSent(1);
   });
 
   function capture(real: Sentry) {
@@ -474,6 +583,19 @@ function scrubbedLinkedErrors(value: string): ErrorEvent {
   };
 }
 
+// An error report's envelope, told apart by its id.
+function report(eventId: string): Envelope {
+  return [
+    { event_id: eventId, sent_at: "2026-12-01T00:00:00Z" },
+    [[{ type: "event" }, { type: undefined }]],
+  ];
+}
+
+function isInternal(hint: EventHint | undefined): boolean {
+  const data = hint?.data as { __sentry__?: boolean } | undefined;
+  return data?.__sentry__ === true;
+}
+
 async function load() {
   vi.doMock("@sentry/react", mockSentry);
   return import("./errorReporting");
@@ -487,6 +609,13 @@ async function start(settings: ErrorReportingSettings = SETTINGS) {
 
 function sentOptions(): BrowserOptions {
   return sdk.init.mock.calls[0][0];
+}
+
+// The transport the reporter hands Sentry, as Sentry builds it.
+function transport() {
+  const make = sentOptions().transport;
+  if (!make) throw new Error("Expected the reporter to name a transport");
+  return make({ url: DSN, recordDroppedEvent: () => {} });
 }
 
 async function send(event: ErrorEvent, hint: EventHint = {}) {

@@ -23,6 +23,8 @@ type Sentry = typeof import("@sentry/react");
 type Integration = ReturnType<Sentry["getDefaultIntegrations"]>[number];
 type Reporter = Pick<Sentry, "captureException" | "reactErrorHandler">;
 type RootErrorHandlers = Pick<RootOptions, "onUncaughtError" | "onCaughtError">;
+type TransportFactory = NonNullable<BrowserOptions["transport"]>;
+type Envelope = Parameters<ReturnType<TransportFactory>["send"]>[0];
 // The offline transport reads its settings from transportOptions, which
 // BrowserOptions types for the plain fetch transport only.
 type OfflineTransportOptions = Parameters<
@@ -42,7 +44,7 @@ export interface ErrorReportingSettings {
 // having. MAX_EVENTS_PER_SESSION bounds the volume instead.
 const ERROR_SAMPLE_RATE = 1;
 // Counted per page load and per device: it limits how much one noisy device
-// can send.
+// can send. Sentry's own failure reports count too (admitReportsOnly).
 const MAX_EVENTS_PER_SESSION = 10;
 const MAX_BREADCRUMBS = 30;
 const UNKNOWN_INSTALL = "unknown";
@@ -143,7 +145,7 @@ function loadSentry(): Promise<Reporter | undefined> {
 function sentryOptions(
   dsn: string,
   { environment, installId }: ErrorReportingSettings,
-  transport: BrowserOptions["transport"],
+  transport: TransportFactory,
 ): BrowserOptions {
   const transportOptions: Partial<OfflineTransportOptions> = {
     flushAtStartup: true,
@@ -170,7 +172,7 @@ function sentryOptions(
       httpBodies: [],
       urlQueryParams: false,
     },
-    transport,
+    transport: admitReportsOnly(transport),
     transportOptions,
     beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: prepareReport,
@@ -198,9 +200,10 @@ function scrubbedRequestIntegration(): Integration {
   };
 }
 
+// The transport spends the budget; dropping here once it is spent spares the
+// scrub and the offline queue.
 function prepareReport(event: ErrorEvent, hint: EventHint): ErrorEvent | null {
   if (reportsMade >= MAX_EVENTS_PER_SESSION) return null;
-  reportsMade += 1;
   const report = scrubEvent(event);
   if (hint.originalException instanceof Rejection) markRefusal(report);
   return report;
@@ -211,4 +214,29 @@ function prepareReport(event: ErrorEvent, hint: EventHint): ErrorEvent | null {
 function markRefusal(report: ErrorEvent): void {
   for (const exception of report.exception?.values ?? [])
     exception.value = REFUSAL;
+}
+
+// Sentry's own failure reports skip beforeSend, so only here does every report
+// count, and nothing but error reports leave whatever a later SDK sends by
+// default. Wrapping the offline transport counts a report once, when it is
+// made: a queued one is retried inside it.
+function admitReportsOnly(makeTransport: TransportFactory): TransportFactory {
+  return (options) => {
+    const transport = makeTransport(options);
+    return {
+      ...transport,
+      send: (envelope) =>
+        admit(envelope) ? transport.send(envelope) : Promise.resolve({}),
+    };
+  };
+}
+
+// An envelope holding anything but error reports is dropped whole.
+function admit([, items]: Envelope): boolean {
+  const reports = items.length;
+  if (reports === 0 || items.some(([item]) => item.type !== "event"))
+    return false;
+  if (reportsMade + reports > MAX_EVENTS_PER_SESSION) return false;
+  reportsMade += reports;
+  return true;
 }
