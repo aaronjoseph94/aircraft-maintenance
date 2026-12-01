@@ -693,6 +693,58 @@ it("refuses a component's or inspection's absurd hours, cycles or months, saving
   });
 });
 
+// No aircraft was maintained before the first powered flight, so an earlier
+// service date is a slipped year, such as 1900 or 0026 for 2026.
+it("refuses an inspection's service date before 17 December 1903, saving nothing", async () => {
+  const { t, admin, ids } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const record = {
+    uuid: "inspection-dated",
+    version: 0,
+    aircraftUuid: ids.a.uuid,
+    description: "Annual",
+    materials: "",
+    archived: false,
+    intervalMonths: 12,
+  };
+  const save = (lastDate: string) =>
+    execute({
+      ...common(),
+      action: "inspection.save",
+      record: { ...record, lastDate },
+    });
+  const message =
+    "Service dates cannot be before 17 December 1903. Check the year.";
+  for (const lastDate of ["1900-01-01", "0026-05-01", "1903-12-16"])
+    await expect(save(lastDate), lastDate).rejects.toMatchObject({
+      name: "ConvexError",
+      data: message,
+    });
+  await t.run(async (ctx) => {
+    expect(await ctx.db.query("inspections").collect()).toEqual([]);
+  });
+  await save("1903-12-17");
+  const complete = (date: string) =>
+    execute({
+      ...common(),
+      action: "inspection.complete",
+      uuid: record.uuid,
+      version: 1,
+      date,
+      seconds: 0,
+      cycles: 0,
+    });
+  await expect(complete("0026-05-01")).rejects.toMatchObject({
+    name: "ConvexError",
+    data: message,
+  });
+  await complete("2026-05-01");
+});
+
 it("saves and completes recurring inspections while retaining source identity and stripping database metadata", async () => {
   const { t, admin, ids } = await fixture();
   const execute = (command: unknown) =>

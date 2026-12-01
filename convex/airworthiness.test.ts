@@ -2,8 +2,8 @@
  * Responsibility: Pins AD records: atomic saves, maintenance access, version
  *   checks, compliance and its correction, an AD uuid another Flight Program
  *   holds, the change-log rows an import writes, that keeping a stale draft
- *   never puts back a due point a later compliance moved, and the work order
- *   an entry names.
+ *   never puts back a due point a later compliance moved, the work order an
+ *   entry names, and the earliest completion date.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/airworthiness, convex/operations, convex/workOrders,
  *   src/data/demo, src/domain/airworthiness, src/domain/recordMerge,
@@ -574,4 +574,35 @@ it("accepts compliance under a work order of the AD's aircraft, and refuses one 
     "Select an appropriate work order for this aircraft.",
   );
   await comply(onFirst.uuid, 1);
+});
+
+// No aircraft was maintained before the first powered flight, so an earlier
+// completion date is a slipped year, such as 0026 for 2026.
+it("refuses AD compliance dated before 17 December 1903, writing nothing", async () => {
+  const t = convexTest(schema, modules),
+    s = demoSnapshot();
+  const as = t.withIdentity({ subject: await administrator(t, s) });
+  const send = (command: object) =>
+    as.mutation(api.airworthiness.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const ad = trackedAD(s.aircraft[0].uuid);
+  await send({ kind: "save", record: ad });
+  const comply = (date: string) =>
+    send({
+      kind: "comply",
+      uuid: ad.uuid,
+      version: 1,
+      entry: { ...complianceAt(ad.tasks[0].uuid, 2300), date },
+    });
+  const stored = () => t.run((ctx) => ctx.db.query("airworthiness").first());
+  const before = await stored();
+  for (const date of ["0026-01-02", "1900-01-01"])
+    await expect(comply(date), date).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Completion date cannot be before 17 December 1903. Check the year.",
+    });
+  expect(await stored()).toEqual(before);
+  await comply("1950-01-01");
 });

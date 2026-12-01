@@ -6,7 +6,12 @@
  *   ../requiredParts, ../rejection, ./schemas, ./context, ./counters.
  */
 import { componentAircraftSeconds } from "../components";
-import { latestLocalDate, type Inspection, type Snapshot } from "../model";
+import {
+  EARLIEST_MAINTENANCE_DATE,
+  latestLocalDate,
+  type Inspection,
+  type Snapshot,
+} from "../model";
 import { endOfDueMonth } from "../maintenance";
 import { MAX_ENTERED_COUNT, SECONDS_PER_HOUR } from "../readings";
 import { validateRequiredParts } from "../requiredParts";
@@ -31,8 +36,10 @@ const MAX_INTERVAL_MONTHS = 1200;
  *   to change the tracked component."; as {@link inspectionCounters}; "Enter
  *   at least one due limit or recurring interval."; "Enter inspection hours,
  *   cycles and landings of at most 1,000,000."; "Enter a calendar interval of
- *   at most 1,200 months."; "Service dates cannot be in the future."; "Last compliance cannot exceed aircraft totals."; "Each
- *   interval requires its last compliance reading or date.".
+ *   at most 1,200 months."; "Service dates cannot be in the future."; "Service
+ *   dates cannot be before 17 December 1903. Check the year."; "Last
+ *   compliance cannot exceed aircraft totals."; "Each interval requires its
+ *   last compliance reading or date.".
  */
 export function saveInspection(
   s: Snapshot,
@@ -116,7 +123,8 @@ export function tracksLandings(
  * recurring interval, the schedule is archived.
  *
  * @throws {Rejection} In order: "Inspection not found."; "Inspection is
- *   archived."; "Service dates cannot be in the future."; as
+ *   archived."; "Service dates cannot be in the future."; "Service dates
+ *   cannot be before 17 December 1903. Check the year."; as
  *   {@link inspectionCounters}; "Enter aircraft total landings at
  *   completion."; "Compliance readings must be between last compliance and
  *   current aircraft totals.".
@@ -278,4 +286,8 @@ function renewInspection(
 function checkDate(d: string, now: number) {
   if (d > latestLocalDate(now))
     throw new Rejection("Service dates cannot be in the future.");
+  if (d < EARLIEST_MAINTENANCE_DATE)
+    throw new Rejection(
+      "Service dates cannot be before 17 December 1903. Check the year.",
+    );
 }

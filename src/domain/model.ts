@@ -572,6 +572,12 @@ export function localDate(now = Date.now()): string {
 }
 
 /**
+ * The earliest date a maintenance record can carry: the first powered flight,
+ * 17 December 1903. An earlier date is a slipped year, such as 0026 for 2026.
+ */
+export const EARLIEST_MAINTENANCE_DATE = "1903-12-17";
+
+/**
  * The latest date that is today anywhere: the server's limit for "not in the
  * future", whatever the user's time zone.
  *
