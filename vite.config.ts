@@ -78,7 +78,9 @@ export default defineConfig({
           // The error-reporting SDK in one named chunk, cached on first use
           // (globIgnores). Without the last option, rolldown also pulls in
           // what the SDK imports, React included, and the page then loads
-          // this chunk at start-up.
+          // this chunk at start-up. Rolldown's advice to pair it with
+          // strictExecutionOrder does not apply: only one import() reaches
+          // the SDK, and nothing imports back into the chunk.
           groups: [
             {
               name: "sentry",
