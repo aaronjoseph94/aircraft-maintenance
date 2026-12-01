@@ -94,7 +94,9 @@ Every job card must be completed or canceled first. A cancelled order is read-on
 **Example:** The landing light connector is fixed and its card is signed.
 
 1. Complete or cancel every task. Every job card must be completed or
-   cancelled.
+   cancelled. Tick **Include in log book entry** on at least one completed task
+   or job card, unless component work (repaired, overhauled, installed or
+   removed) already describes the job.
 2. Set **Status** to completed. Under **Closeout**, enter the **Completion
    date** and choose a **Release statement**.
 3. Confirm the total time, Hobbs, tach, landings and (on a turbine) cycles.
@@ -104,6 +106,8 @@ Every job card must be completed or canceled first. A cancelled order is read-on
    overhauled**.
 5. Choose **Save work order** and confirm: "Closing this work order is
    permanent."
+   If a task, a job card, the completion date, the release outcome or the log
+   book wording is missing, the form tells you first and does not ask.
 
 You will see the order read-only. Closing never stores placeholder text; a
 release statement or work description you leave empty is refused.
@@ -131,8 +135,9 @@ in [Logbook entries](Logbook-Entries.md).
 
 Closed orders are never edited. Choose **Revise work order** and enter a
 **Reason for revision**. You can correct the supervisor, scope, release
-outcome and **Work performed / logbook wording**. The original is kept and
-each revision is listed. Dates, readings, task completion, compliance and
+outcome and **Work performed / logbook wording**. A revision can't clear work
+performed wording that was recorded. The original is kept and each revision is
+listed. Dates, readings, task completion, compliance and
 component tracking stay as recorded.
 
 ## When two people save at once
