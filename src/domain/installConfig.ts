@@ -33,7 +33,7 @@ export const INSTALL_ENVIRONMENTS = ["production", "staging"] as const;
 export type InstallEnvironment = (typeof INSTALL_ENVIRONMENTS)[number];
 
 /** Refusal, at `convexUrl`, of a config with no backend and no demo. */
-export const CONVEX_URL_REQUIRED = 'Set convexUrl unless demo is "only".';
+export const CONVEX_URL_REQUIRED = 'Set convexUrl when demo is "off".';
 /** Refusal, at `convexUrl`, of a backend on a demo-only install. */
 export const CONVEX_URL_FORBIDDEN = 'Leave out convexUrl when demo is "only".';
 /** Refusal of a browser config's `convexUrl` that is not a bare origin. */

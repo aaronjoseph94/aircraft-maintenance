@@ -65,8 +65,8 @@ let reportsMade = 0;
 /**
  * Starts error reporting with the install config's settings. Settings apply
  * from the next start (ADR-0016), so the first call of a page load wins.
- * Reports made offline wait in IndexedDB, already scrubbed, and are sent at
- * the next start online.
+ * Reports made offline wait in IndexedDB, already scrubbed, and are sent when
+ * the connection returns or at the next start online.
  *
  * @param given - The DSN, environment and install id of the install config,
  *   recorded at once, so the other functions follow them before Sentry loads.

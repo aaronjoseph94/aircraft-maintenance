@@ -9,7 +9,7 @@ The settings are one JSON object, the `INSTALL_SETTINGS` variable of the install
 | Field                         | What it is                                                                        | Rule                                                                                                                 |
 | ----------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion`               | The settings' version                                                             | Always `1`                                                                                                           |
-| `convexUrl`                   | The Convex deployment's address                                                   | https only. Required unless `demo` is `only`, and refused then                                                       |
+| `convexUrl`                   | The Convex deployment's address                                                   | https only. Required when `demo` is `off`, optional when `offered`, refused when `only`                              |
 | `convexSiteUrl`               | The deployment's HTTP actions address, which serves file links and sign-in        | Only for a Convex custom domain; a `<name>.convex.cloud` address gives its own                                       |
 | `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while [the backend address changes](#change-an-installs-backend-address)                                        |
 | `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                                                    |
@@ -188,7 +188,7 @@ Devices fetch the settings at each start and each time they come back online. A 
 
 Other open windows don't hold it. When one window moves, every other window of the app stops itself and asks for a reload ("Settings changed in another window."); anything saved there after the count shows later under **From an earlier server**.
 
-A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device, always**: the app keeps sign-in under the backend's address (`authStorageFor` in `src/main.tsx`). At the start that moves it, the device removes the earlier address's sign-in, its copy of the records and its kept manuals. Entries, photos, open flights and form drafts stay, under **From an earlier server**.
+A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device, always**: the app keeps sign-in under the backend's address (`authStorageFor` in `src/main.tsx`). At the start that moves it, the device removes the earlier address's sign-in, its copy of the records and its kept manuals. Entries, photos and open flights stay, listed under **From an earlier server**; other form drafts (checklists, guided flights, aircraft setup) stay on the device but are not listed.
 
 ### Before you start
 
