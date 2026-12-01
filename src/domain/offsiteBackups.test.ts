@@ -48,8 +48,9 @@ describe("off-site backup freshness", () => {
     );
   });
 
-  // Decision D10: the nightly job finishes about 08:45 UTC and the digest
-  // checks at 13:00 UTC, so one missed night must show at the next digest.
+  // The 26-hour freshness limit: the nightly job finishes about 08:45 UTC and
+  // the digest checks at 13:00 UTC, so one missed night must show at the next
+  // digest.
   it("warns at the first digest after one missed night", () => {
     const digest = Date.UTC(2026, 10, 10, 13, 0);
     const finished = (day: number) => ({
