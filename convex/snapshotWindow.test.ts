@@ -104,15 +104,19 @@ describe("the workspace at three fleet-years of history", () => {
     ROLE_TIMEOUT_MS,
   );
 
-  it("keeps only part of the history it used to load", async () => {
-    const client = t.withIdentity({ subject: subjects.admin });
-    const served = (await client.query(api.operations.snapshot, {}))!;
-    const whole = (await client.query((ctx) =>
-      legacySnapshot(ctx, (full) => scopedSnapshot(full)),
-    ))!;
-    for (const key of HALVED)
-      expect(served[key]!.length, key).toBeLessThan(whole[key]!.length / 2);
-  });
+  it(
+    "keeps only part of the history it used to load",
+    async () => {
+      const client = t.withIdentity({ subject: subjects.admin });
+      const served = (await client.query(api.operations.snapshot, {}))!;
+      const whole = (await client.query((ctx) =>
+        legacySnapshot(ctx, (full) => scopedSnapshot(full)),
+      ))!;
+      for (const key of HALVED)
+        expect(served[key]!.length, key).toBeLessThan(whole[key]!.length / 2);
+    },
+    ROLE_TIMEOUT_MS,
+  );
 
   // Each edge stands for one rule; every edge aircraft holds them all.
   it("keeps each purchasing edge its rule keeps, and no other", async () => {
