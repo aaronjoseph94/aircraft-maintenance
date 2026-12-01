@@ -72,16 +72,13 @@ export function devInstallConfig(env: DevEnv): InstallConfig {
  * development and a preview of the build read the install's contract.
  *
  * @param readEnv - Reads the development inputs for the server's mode
- *   (`production` for `vite preview`). Called at each `/config.json`
- *   request, so a value `npx convex dev` writes later applies at once.
- * @returns A plugin for the dev server and `vite preview` only:
- *   - `/config.json`: {@link devInstallConfig}, `no-store`; invalid inputs
- *     get the Worker's 500, {@link INSTALL_SETTINGS_INVALID_TEXT}, and the
- *     server's log names the problem;
- *   - `/manifest.webmanifest`: the product's manifest, `no-cache`;
- *   - `/icons/*`: the default icon, `no-cache`, read from `public/` by the
- *     dev server and from the build by preview; a 404 for an unknown icon,
- *     and the server's error for a default icon missing from the files.
+ *   (`production` for `vite preview`), again at each `/config.json` request.
+ * @returns A dev server and `vite preview` plugin. `/config.json` is
+ *   {@link devInstallConfig}, `no-store`, or for invalid inputs the Worker's
+ *   500 ({@link INSTALL_SETTINGS_INVALID_TEXT}), logged. The manifest is the
+ *   product's, and each icon its default from `public/` (dev) or the build
+ *   (preview), both `no-cache`; an unknown icon is a 404, and a missing
+ *   default the server's own error.
  * @throws {Error} From `vite preview`, before it listens, when the build is
  *   missing: `The directory "<outDir>" does not exist. Did you build your
  *   project?`
