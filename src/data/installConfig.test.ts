@@ -1,18 +1,36 @@
 /**
- * Responsibility: Pins the install config's start-up: the stored copy first,
- *   the first-load fetch, and which failures read as offline or invalid.
- * Layer: Test. Vitest suite over memory storage and a stubbed fetch; never
- *   shipped in the build.
- * Dependencies: src/data/installConfig.ts, src/domain/installConfig.ts.
+ * Responsibility: Pins the install config's loader: the stored copy first,
+ *   the first-load fetch, when a waiting change is adopted, the refresh's
+ *   compare-and-set, and how a window learns another one moved on.
+ * Layer: Test. Vitest suite over memory storage, a stubbed fetch and
+ *   fake-indexeddb; never shipped in the build.
+ * Dependencies: src/data/installConfig.ts, src/data/local.ts,
+ *   src/domain/installConfig.ts, fake-indexeddb.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import "fake-indexeddb/auto";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  ADOPT_REQUEST_KEY,
   INSTALL_CONFIG_KEY,
+  NEXT_INSTALL_CONFIG_KEY,
+  changesNamespace,
+  classifyChange,
   defaultInstallConfigDeps,
   outboxNamespaceOf,
+  refreshInstallConfig,
+  requestAdoption,
   startInstallConfig,
+  watchInstallConfig,
+  type HeldConfig,
   type InstallConfigDeps,
 } from "./installConfig";
+import {
+  persistOperation,
+  removeOperation,
+  removePendingPhoto,
+  savePendingPhoto,
+  unsyncedCounts,
+} from "./local";
 import {
   CONVEX_URL_REQUIRED,
   type InstallConfig,
@@ -28,6 +46,7 @@ const STORED_CONFIG: InstallConfig = {
   iconsVersion: "default",
 };
 const STORED_TEXT = JSON.stringify(STORED_CONFIG);
+const STORED_NAMESPACE = "live:https://stored-otter-123.convex.cloud";
 // What a newer Worker might serve: a field this release does not know, which
 // the stored copy keeps so a newer release sharing the storage still sees it.
 const SERVER_TEXT = '{"schemaVersion":1,"demo":"offered","mapTiles":true}';
@@ -48,6 +67,16 @@ const OTHER_BACKEND_CONFIG: InstallConfig = {
   appName: PRODUCT_NAME,
   iconsVersion: "default",
 };
+const OTHER_NAMESPACE = "live:https://other-heron-456.convex.cloud";
+const THIRD_BACKEND_CONFIG: InstallConfig = {
+  ...OTHER_BACKEND_CONFIG,
+  convexUrl: "https://third-wren-789.convex.cloud",
+};
+// The stored copy as another window wrote it after a new name arrived.
+const RENAMED_TEXT =
+  '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud",' +
+  '"appName":"Ramp Records"}';
+const EARLIER_NAMESPACE = "live:https://earlier-tern-321.convex.cloud";
 // Cloudflare's own 500 when a Worker throws: not the Worker's settings error.
 const WORKER_THREW_PAGE =
   "<!DOCTYPE html><title>Worker threw exception | Cloudflare</title>" +
@@ -66,10 +95,7 @@ describe("startInstallConfig", () => {
 
     const result = await startInstallConfig(deps, onWaiting);
 
-    expect(result).toEqual({
-      status: "ready",
-      held: { config: STORED_CONFIG, stored: STORED_TEXT },
-    });
+    expect(result).toEqual(readyOn(STORED_CONFIG, STORED_TEXT));
     expect(deps.fetchConfig).not.toHaveBeenCalled();
     expect(onWaiting).not.toHaveBeenCalled();
   });
@@ -82,10 +108,7 @@ describe("startInstallConfig", () => {
 
       const result = await startInstallConfig(deps);
 
-      expect(result).toEqual({
-        status: "ready",
-        held: { config: SERVER_CONFIG, stored: SERVER_TEXT },
-      });
+      expect(result).toEqual(readyOn(SERVER_CONFIG, SERVER_TEXT));
       expect(deps.fetchConfig).toHaveBeenCalledTimes(1);
       expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(SERVER_TEXT);
     },
@@ -106,10 +129,7 @@ describe("startInstallConfig", () => {
     respond(new Response(SERVER_TEXT));
     const result = await start;
 
-    expect(result).toEqual({
-      status: "ready",
-      held: { config: SERVER_CONFIG, stored: SERVER_TEXT },
-    });
+    expect(result).toEqual(readyOn(SERVER_CONFIG, SERVER_TEXT));
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(SERVER_TEXT);
     expect(onWaiting).toHaveBeenCalledTimes(1);
   });
@@ -194,11 +214,11 @@ describe("startInstallConfig", () => {
     "with %s, boots and fetches again at every start, storing nothing",
     async (_, storage) => {
       const fetchConfig = vi.fn(() => answer(200, SERVER_TEXT));
-      const deps: InstallConfigDeps = { storage: () => storage, fetchConfig };
-      const ready = {
-        status: "ready",
-        held: { config: SERVER_CONFIG, stored: null },
+      const deps: InstallConfigDeps = {
+        ...depsFor(memoryStorage(), fetchConfig),
+        storage: () => storage,
       };
+      const ready = readyOn(SERVER_CONFIG, null);
 
       expect(await startInstallConfig(deps)).toEqual(ready);
       expect(await startInstallConfig(deps)).toEqual(ready);
@@ -217,15 +237,13 @@ describe("startInstallConfig", () => {
       .mockImplementationOnce(() => refuse("getItem"));
     const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT));
 
-    expect(await startInstallConfig(deps)).toEqual({
-      status: "ready",
-      held: { config: OTHER_BACKEND_CONFIG, stored: null },
-    });
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, null),
+    );
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(STORED_TEXT);
-    expect(await startInstallConfig(deps)).toEqual({
-      status: "ready",
-      held: { config: STORED_CONFIG, stored: STORED_TEXT },
-    });
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(STORED_CONFIG, STORED_TEXT),
+    );
     expect(deps.fetchConfig).toHaveBeenCalledTimes(1);
   });
 
@@ -236,15 +254,694 @@ describe("startInstallConfig", () => {
       .mockReturnValueOnce(storage)
       .mockImplementation(() => refuse("localStorage"));
     const deps = {
+      ...depsFor(storage, () => answer(200, SERVER_TEXT)),
       storage: reach,
-      fetchConfig: () => answer(200, SERVER_TEXT),
     };
 
-    expect(await startInstallConfig(deps)).toEqual({
-      status: "ready",
-      held: { config: SERVER_CONFIG, stored: null },
-    });
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(SERVER_CONFIG, null),
+    );
     expect(reach).toHaveBeenCalledTimes(2);
+  });
+
+  // Group B review I2: a copy that cannot be parsed hides the old backend, so
+  // the first load moves on; the entries left behind must still show.
+  it("reports the entries left under the old backend when a corrupt copy gives way to another server", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: "{" });
+    const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT), {
+      [STORED_NAMESPACE]: 1,
+      [OTHER_NAMESPACE]: 0,
+    });
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
+        stranded: new Map([[STORED_NAMESPACE, 1]]),
+      }),
+    );
+  });
+
+  // Review M3 (c): an entry under any backend but the active one and the
+  // demo's is shown at every start, never hidden.
+  it("reports the entries waiting in every other namespace but the demo's", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT), {
+      [EARLIER_NAMESPACE]: 2,
+      demo: 1,
+      "demo:all": 0,
+      [STORED_NAMESPACE]: 3,
+      [OTHER_NAMESPACE]: 0,
+      "?": 1,
+    });
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(STORED_CONFIG, STORED_TEXT, {
+        stranded: new Map([
+          [EARLIER_NAMESPACE, 2],
+          ["?", 1],
+        ]),
+      }),
+    );
+  });
+
+  // Group B review, API note 3: a count blocked behind another tab's
+  // database upgrade must never leave a blank page.
+  it("boots after 3 000 ms when the count never finishes", async () => {
+    vi.useFakeTimers();
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+    deps.unsyncedCounts.mockImplementation(() => new Promise(() => {}));
+    let settled = false;
+
+    const start = startInstallConfig(deps).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await start).toEqual(readyOn(STORED_CONFIG, STORED_TEXT));
+  });
+
+  it("boots when the count fails", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+    deps.unsyncedCounts.mockRejectedValue(versionError());
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(STORED_CONFIG, STORED_TEXT),
+    );
+  });
+
+  // Group B review, API note 4: the server's fresh copy supersedes any
+  // waiting copy an earlier start or release left behind.
+  it.each([
+    ["no stored copy", undefined, OTHER_BACKEND_TEXT],
+    ["a corrupt copy", "{", OTHER_BACKEND_TEXT],
+    ["no stored copy and a newer server", undefined, SERVER_TEXT],
+  ])(
+    "on a first load with %s, removes a waiting copy left from before",
+    async (_, active, served) => {
+      const storage = memoryStorage({
+        [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+        ...(active === undefined ? {} : { [INSTALL_CONFIG_KEY]: active }),
+      });
+      const deps = depsFor(storage, () => answer(200, served));
+
+      await startInstallConfig(deps);
+
+      expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(served);
+      expect(storage.items.has(NEXT_INSTALL_CONFIG_KEY)).toBe(false);
+    },
+  );
+
+  it("on a first load after a read that threw, leaves a waiting copy alone", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    storage.getItem = vi
+      .fn(storage.getItem)
+      .mockImplementationOnce(() => refuse("getItem"));
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+
+    await startInstallConfig(deps);
+
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+  });
+});
+
+describe("startInstallConfig with a waiting backend change", () => {
+  const KEPT = readyOn(STORED_CONFIG, STORED_TEXT);
+
+  // Review M1: the new namespace has no snapshot and no sign-in yet, so
+  // adopting it in a hangar with no signal would lock the pilot out.
+  it("keeps the active copy at an offline start, even with an empty outbox and an adopt request", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.isOnline.mockReturnValue(false);
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("offline"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+    expect(deps.session().items.has(ADOPT_REQUEST_KEY)).toBe(false);
+    expect(deps.fetchConfig).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active copy at an online start without Reload now", async () => {
+    const { storage, deps } = waitingDevice();
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("not-requested"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  it("never adopts a waiting copy on a request made for another one", async () => {
+    const { storage, deps } = waitingDevice();
+    requestAdoption(THIRD_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("not-requested"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  it("adopts online after Reload now with an empty outbox, and only once", async () => {
+    const { storage, deps } = waitingDevice();
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT),
+    );
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    expect(deps.session().items.has(ADOPT_REQUEST_KEY)).toBe(false);
+  });
+
+  it("keeps the active copy while entries wait in the active namespace", async () => {
+    const { storage, deps } = waitingDevice({ [STORED_NAMESPACE]: 2 });
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("unsynced"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  // A photo whose namespace could not be read may belong to the active one.
+  it('keeps the active copy while a photo counts under "?"', async () => {
+    const { deps } = waitingDevice({ [STORED_NAMESPACE]: 0, "?": 1 });
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("unsynced"),
+      stranded: new Map([["?", 1]]),
+    });
+  });
+
+  // Correction 3: every author's entries and photos count, not only the
+  // signed-in user's, as the sign-out warning counts them.
+  it.each([
+    [
+      "an entry by another author",
+      async (namespace: string) => {
+        await persistOperation(namespace, otherAuthorsEntry());
+        onTestFinished(() => removeOperation(namespace, "entry-1"));
+      },
+    ],
+    [
+      "a queued photo",
+      async (namespace: string) => {
+        await savePendingPhoto(namespace, queuedPhoto());
+        onTestFinished(() => removePendingPhoto(namespace, "page-1.jpg"));
+      },
+    ],
+  ])("keeps the active copy while the device holds %s", async (_, queue) => {
+    const { deps } = waitingDevice();
+    deps.unsyncedCounts.mockImplementation(unsyncedCounts);
+    await queue(STORED_NAMESPACE);
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toMatchObject({
+      held: { stored: STORED_TEXT },
+      waiting: waitingFor("unsynced"),
+    });
+  });
+
+  // Review S2: an IndexedDB open can block behind another tab's upgrade.
+  it("keeps the active copy and still boots when the count never finishes", async () => {
+    vi.useFakeTimers();
+    const { deps } = waitingDevice();
+    deps.unsyncedCounts.mockImplementation(() => new Promise(() => {}));
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+    let settled = false;
+
+    const start = startInstallConfig(deps).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await start).toEqual({
+      ...KEPT,
+      waiting: waitingFor("count-timeout"),
+    });
+  });
+
+  it("keeps the active copy when the count fails", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.unsyncedCounts.mockRejectedValue(versionError());
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("count-timeout"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  // Review S2: entries that can never sync must not hold a device for good.
+  it("adopts on an administrator's override with entries still queued, and lists them as stranded then and at the next start", async () => {
+    const counts = { [STORED_NAMESPACE]: 2, [OTHER_NAMESPACE]: 0 };
+    const { storage, deps } = waitingDevice(counts);
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
+    const adopted = readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
+      stranded: new Map([[STORED_NAMESPACE, 2]]),
+    });
+
+    expect(await startInstallConfig(deps)).toEqual(adopted);
+    expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
+    expect(await startInstallConfig(deps)).toEqual(adopted);
+  });
+
+  it("adopts on an administrator's override when the count fails", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.unsyncedCounts.mockRejectedValue(versionError());
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT),
+    );
+    expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
+  });
+
+  it("never adopts on an override offline", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.isOnline.mockReturnValue(false);
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("offline"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  // Review M3: another window may adopt, or take a new name, while this
+  // start counts.
+  it("never writes over a copy another window stored during the count", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.unsyncedCounts.mockImplementationOnce(async () => {
+      storage.items.set(INSTALL_CONFIG_KEY, RENAMED_TEXT);
+      return new Map([[STORED_NAMESPACE, 0]]);
+    });
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("not-requested"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      ...WAITING_STORAGE,
+      [INSTALL_CONFIG_KEY]: RENAMED_TEXT,
+    });
+  });
+
+  it("never writes once the stored copy cannot be read", async () => {
+    const { storage, deps } = waitingDevice();
+    deps.unsyncedCounts.mockImplementationOnce(async () => {
+      storage.getItem = () => refuse("getItem");
+      return new Map([[STORED_NAMESPACE, 0]]);
+    });
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("not-requested"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  it("keeps the active and waiting copies when storage refuses the write", async () => {
+    const { storage, deps } = waitingDevice();
+    storage.setItem = () => refuse("setItem");
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...KEPT,
+      waiting: waitingFor("not-requested"),
+    });
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+
+  it("ignores, and keeps, a waiting copy it cannot read", async () => {
+    const { storage, deps } = waitingDevice();
+    const read = storage.getItem;
+    storage.getItem = (key) =>
+      key === NEXT_INSTALL_CONFIG_KEY ? refuse("getItem") : read(key);
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual(KEPT);
+    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+  });
+});
+
+describe("startInstallConfig with a waiting change that keeps the namespace", () => {
+  // Review S1: only a change of namespace can strand entries, so the rest
+  // apply at the next start, offline and unrequested included.
+  it.each([
+    ["offered→off with the same backend", { demo: "offered" }, {}],
+    ["a new sentryDsn", {}, { sentryDsn: "https://key@o1.ingest.sentry.io/2" }],
+    ["a new environment", {}, { environment: "staging" }],
+    ["a new installId", {}, { installId: "hangar-ops" }],
+    ["a new name", {}, { appName: "Ramp Records" }],
+  ] as const)(
+    "adopts %s at an offline start",
+    async (_, activeFields, nextFields) => {
+      const active = { ...STORED_CONFIG, ...activeFields };
+      const next = { ...STORED_CONFIG, ...nextFields };
+      const storage = memoryStorage({
+        [INSTALL_CONFIG_KEY]: JSON.stringify(active),
+        [NEXT_INSTALL_CONFIG_KEY]: JSON.stringify(next),
+      });
+      const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+      deps.isOnline.mockReturnValue(false);
+
+      expect(await startInstallConfig(deps)).toEqual(
+        readyOn(next, JSON.stringify(next)),
+      );
+      expect(Object.fromEntries(storage.items)).toEqual({
+        [INSTALL_CONFIG_KEY]: JSON.stringify(next),
+      });
+    },
+  );
+
+  it("removes a waiting copy that matches the active one", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]:
+        '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud","appName":"Hangar Records"}',
+    });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(STORED_CONFIG, STORED_TEXT),
+    );
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+    });
+  });
+});
+
+describe("requestAdoption", () => {
+  it("stores the waiting config's key-sorted JSON and the override for this tab", () => {
+    const deps = depsFor(memoryStorage(), () => answer(200, STORED_TEXT));
+
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
+
+    expect(
+      JSON.parse(deps.session().items.get(ADOPT_REQUEST_KEY) ?? "null"),
+    ).toEqual({
+      fingerprint:
+        `{"appName":"${PRODUCT_NAME}",` +
+        '"convexUrl":"https://other-heron-456.convex.cloud","demo":"off",' +
+        '"environment":"production","iconsVersion":"default",' +
+        '"schemaVersion":1}',
+      override: true,
+    });
+  });
+
+  it.each([
+    ["no session storage", null],
+    ["a session storage that refuses writes", refusingStorage("setItem")],
+  ])("stores nothing, and does not throw, with %s", (_, session) => {
+    expect(() =>
+      requestAdoption(
+        OTHER_BACKEND_CONFIG,
+        { override: false },
+        { session: () => session },
+      ),
+    ).not.toThrow();
+    expect(session?.items.size ?? 0).toBe(0);
+  });
+});
+
+describe("classifyChange", () => {
+  it("finds no change between equal configs", () => {
+    expect(classifyChange(STORED_CONFIG, { ...STORED_CONFIG })).toBe("same");
+  });
+
+  it.each([{ appName: "Ramp Records" }, { iconsVersion: "a1b2" }])(
+    "applies %j live",
+    (fields) => {
+      expect(
+        classifyChange(STORED_CONFIG, { ...STORED_CONFIG, ...fields }),
+      ).toBe("live");
+    },
+  );
+
+  it.each([
+    { convexUrl: "https://other-heron-456.convex.cloud" },
+    { demo: "offered" },
+    { environment: "staging" },
+    { sentryDsn: "https://key@o1.ingest.sentry.io/2" },
+    { installId: "hangar-ops" },
+    { appName: "Ramp Records", environment: "staging" },
+  ] as const)("needs a restart for %j", (fields) => {
+    expect(classifyChange(STORED_CONFIG, { ...STORED_CONFIG, ...fields })).toBe(
+      "restart",
+    );
+  });
+});
+
+describe("changesNamespace", () => {
+  it.each([
+    ["a new backend", true, STORED_CONFIG, OTHER_BACKEND_CONFIG],
+    ["the demo to a backend", true, SERVER_CONFIG, STORED_CONFIG],
+    [
+      "offered→off with the same backend",
+      false,
+      { ...STORED_CONFIG, demo: "offered" },
+      STORED_CONFIG,
+    ],
+    [
+      "offered→only without a backend",
+      false,
+      SERVER_CONFIG,
+      { ...SERVER_CONFIG, demo: "only" },
+    ],
+  ] as const)("for %s is %s", (_, expected, active, next) => {
+    expect(changesNamespace(active, next)).toBe(expected);
+  });
+});
+
+describe("refreshInstallConfig", () => {
+  const HELD: HeldConfig = { config: STORED_CONFIG, stored: STORED_TEXT };
+
+  it("is unchanged when the server agrees, and removes a waiting copy the server reverted", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    const deps = depsFor(storage, () => answer(200, STORED_TEXT));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "unchanged",
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+    });
+  });
+
+  it("stores a new name at once, and removes a waiting copy", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    const deps = depsFor(storage, () => answer(200, RENAMED_TEXT));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "live",
+      held: {
+        config: { ...STORED_CONFIG, appName: "Ramp Records" },
+        stored: RENAMED_TEXT,
+      },
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: RENAMED_TEXT,
+    });
+  });
+
+  it("stores a restart change as waiting and merges its live fields into the active copy, keeping fields this release does not know", async () => {
+    const stored =
+      '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud",' +
+      '"mapTiles":true}';
+    const served =
+      '{"schemaVersion":1,"convexUrl":"https://other-heron-456.convex.cloud",' +
+      '"appName":"Ramp Records"}';
+    const merged =
+      '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud",' +
+      `"mapTiles":true,"appName":"Ramp Records","iconsVersion":"default"}`;
+    const held = {
+      config: { ...STORED_CONFIG, appName: PRODUCT_NAME },
+      stored,
+    };
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: stored });
+    const deps = depsFor(storage, () => answer(200, served));
+
+    expect(await refreshInstallConfig(held, deps)).toEqual({
+      status: "restart",
+      held: {
+        config: { ...STORED_CONFIG, appName: "Ramp Records" },
+        stored: merged,
+      },
+      next: { ...OTHER_BACKEND_CONFIG, appName: "Ramp Records" },
+      namespaceChange: true,
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: merged,
+      [NEXT_INSTALL_CONFIG_KEY]: served,
+    });
+  });
+
+  // A needless write would stop every other window (watchInstallConfig).
+  it("leaves the active copy untouched when a restart change keeps the name and icons", async () => {
+    const served = JSON.stringify({ ...STORED_CONFIG, environment: "staging" });
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const writes = vi.spyOn(storage, "setItem");
+    const deps = depsFor(storage, () => answer(200, served));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "restart",
+      held: HELD,
+      next: { ...STORED_CONFIG, environment: "staging" },
+      namespaceChange: false,
+    });
+    expect(writes.mock.calls).toEqual([[NEXT_INSTALL_CONFIG_KEY, served]]);
+  });
+
+  it("keeps both copies and returns the issues of an invalid config", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    const deps = depsFor(storage, () => answer(200, '{"schemaVersion":1}'));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "invalid",
+      problem: `convexUrl: ${CONVEX_URL_REQUIRED}`,
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+  });
+
+  it("is unreachable when the fetch fails", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () =>
+      Promise.reject(new TypeError("Failed to fetch")),
+    );
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "unreachable",
+    });
+    expect(Object.fromEntries(storage.items)).toEqual({
+      [INSTALL_CONFIG_KEY]: STORED_TEXT,
+    });
+  });
+
+  it("is unreachable once 8 000 ms pass without an answer", async () => {
+    vi.useFakeTimers();
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () => new Promise<Response>(() => {}));
+    let settled = false;
+
+    const refresh = refreshInstallConfig(HELD, deps).finally(
+      () => (settled = true),
+    );
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await refresh).toEqual({ status: "unreachable" });
+  });
+
+  // Review M3: a window still on the old copy must never write it back over
+  // another window's adoption.
+  it.each([
+    ["a new name", () => answer(200, RENAMED_TEXT)],
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])(
+    "never writes over a copy another window adopted, and says so, with %s from the server",
+    async (_, server) => {
+      const storage = memoryStorage({
+        [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+      });
+      const deps = depsFor(storage, server);
+
+      expect(await refreshInstallConfig(HELD, deps)).toEqual({
+        status: "changed-elsewhere",
+      });
+      expect(Object.fromEntries(storage.items)).toEqual({
+        [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+      });
+    },
+  );
+
+  it("writes nothing when the stored copy cannot be read", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    storage.getItem = () => refuse("getItem");
+    const writes = vi.spyOn(storage, "setItem");
+    const deps = depsFor(storage, () => answer(200, RENAMED_TEXT));
+
+    expect(await refreshInstallConfig(HELD, deps)).toEqual({
+      status: "unreachable",
+    });
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  // Review M1: a refresh only stores the change; the outbox is counted when
+  // the next start adopts it.
+  it("adopts at a start, not at the refresh, so an entry queued in between holds the change", async () => {
+    const served =
+      '{"schemaVersion":1,"convexUrl":"https://other-heron-456.convex.cloud",' +
+      '"appName":"Hangar Records"}';
+    const next = { ...OTHER_BACKEND_CONFIG, appName: "Hangar Records" };
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const deps = depsFor(storage, () => answer(200, served), {
+      [STORED_NAMESPACE]: 0,
+    });
+
+    const refreshed = await refreshInstallConfig(HELD, deps);
+    expect(refreshed).toMatchObject({
+      status: "restart",
+      namespaceChange: true,
+    });
+    expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(STORED_TEXT);
+    requestAdoption(next, { override: false }, deps);
+    deps.unsyncedCounts.mockResolvedValue(new Map([[STORED_NAMESPACE, 1]]));
+
+    expect(await startInstallConfig(deps)).toEqual({
+      ...readyOn(STORED_CONFIG, STORED_TEXT),
+      waiting: { next, namespaceChange: true, reason: "unsynced" },
+    });
+  });
+});
+
+describe("watchInstallConfig", () => {
+  it("calls back when another window stores a different copy, until stopped", () => {
+    const target = new EventTarget();
+    const onChangedElsewhere = vi.fn();
+    const held = { config: STORED_CONFIG, stored: STORED_TEXT };
+
+    const stop = watchInstallConfig(held, onChangedElsewhere, target);
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, STORED_TEXT));
+    target.dispatchEvent(storageEvent(NEXT_INSTALL_CONFIG_KEY, "{}"));
+    expect(onChangedElsewhere).not.toHaveBeenCalled();
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, OTHER_BACKEND_TEXT));
+    expect(onChangedElsewhere).toHaveBeenCalledTimes(1);
+    stop();
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, RENAMED_TEXT));
+
+    expect(onChangedElsewhere).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -274,49 +971,110 @@ describe("defaultInstallConfigDeps", () => {
     });
   });
 
-  it("gives the browser's localStorage", () => {
+  it.each([
+    ["localStorage", () => defaultInstallConfigDeps.storage()],
+    ["sessionStorage", () => defaultInstallConfigDeps.session()],
+  ])("gives the browser's %s", (name, reach) => {
     const storage = memoryStorage();
-    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal(name, storage);
 
-    expect(defaultInstallConfigDeps.storage()).toBe(storage);
+    expect(reach()).toBe(storage);
   });
 
-  it("gives no storage when the browser blocks it", () => {
-    const original = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "localStorage",
-    );
-    Object.defineProperty(globalThis, "localStorage", {
+  it.each([
+    ["localStorage", () => defaultInstallConfigDeps.storage()],
+    ["sessionStorage", () => defaultInstallConfigDeps.session()],
+  ])("gives no storage when the browser blocks %s", (name, reach) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {
       configurable: true,
       get() {
         throw new DOMException("Access is denied", "SecurityError");
       },
     });
     try {
-      expect(defaultInstallConfigDeps.storage()).toBeNull();
+      expect(reach()).toBeNull();
     } finally {
-      if (original) Object.defineProperty(globalThis, "localStorage", original);
-      else Reflect.deleteProperty(globalThis, "localStorage");
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
     }
   });
+
+  it.each([true, false])(
+    "reads the connection from navigator.onLine (%s)",
+    (onLine) => {
+      vi.stubGlobal("navigator", { onLine });
+
+      expect(defaultInstallConfigDeps.isOnline()).toBe(onLine);
+    },
+  );
+
+  it("counts what waits on the device with the outbox's own count", () => {
+    expect(defaultInstallConfigDeps.unsyncedCounts).toBe(unsyncedCounts);
+  });
 });
+
+// A device holding the stored copy and a waiting backend change, online, with
+// nothing queued unless `counts` says so.
+const WAITING_STORAGE = {
+  [INSTALL_CONFIG_KEY]: STORED_TEXT,
+  [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+};
+
+function waitingDevice(counts: Record<string, number> = {}) {
+  const storage = memoryStorage(WAITING_STORAGE);
+  const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT), {
+    [STORED_NAMESPACE]: 0,
+    ...counts,
+  });
+  return { storage, deps };
+}
+
+function waitingFor(reason: string) {
+  return { next: OTHER_BACKEND_CONFIG, namespaceChange: true, reason };
+}
+
+function readyOn(
+  config: InstallConfig,
+  stored: string | null,
+  more: { stranded?: Map<string, number> } = {},
+) {
+  return {
+    status: "ready",
+    held: { config, stored },
+    stranded: new Map(),
+    ...more,
+  };
+}
 
 function answer(status: number, body: string): Promise<Response> {
   return Promise.resolve(new Response(body, { status }));
 }
 
 function depsFor(
-  storage: ReturnType<typeof memoryStorage>,
+  storage: MemoryStorage,
   fetchConfig: (signal: AbortSignal) => Promise<Response>,
+  counts: Record<string, number> = {},
 ) {
-  return { storage: () => storage, fetchConfig: vi.fn(fetchConfig) };
+  const session = memoryStorage();
+  return {
+    storage: () => storage,
+    session: () => session,
+    isOnline: vi.fn(() => true),
+    fetchConfig: vi.fn(fetchConfig),
+    unsyncedCounts: vi.fn(() =>
+      Promise.resolve(new Map(Object.entries(counts))),
+    ),
+  };
 }
+
+type MemoryStorage = ReturnType<typeof memoryStorage>;
 
 function memoryStorage(entries: Record<string, string> = {}) {
   const items = new Map(Object.entries(entries));
   return {
     items,
-    getItem: (key: string) => items.get(key) ?? null,
+    getItem: (key: string): string | null => items.get(key) ?? null,
     setItem: (key: string, text: string) => void items.set(key, text),
     removeItem: (key: string) => void items.delete(key),
   };
@@ -330,4 +1088,41 @@ function refusingStorage(refused: "getItem" | "setItem") {
 
 function refuse(access: string): never {
   throw new DOMException(`${access} is not allowed.`, "SecurityError");
+}
+
+function versionError() {
+  return new DOMException("The requested version is older.", "VersionError");
+}
+
+// The edge runtime has no StorageEvent; the listener reads only these fields.
+function storageEvent(key: string, newValue: string | null) {
+  return Object.assign(new Event("storage"), { key, newValue });
+}
+
+function otherAuthorsEntry() {
+  return {
+    queuedAt: 1,
+    operation: {
+      kind: "discrepancy" as const,
+      uuid: "entry-1",
+      authorId: "user-b",
+      aircraftUuid: "aircraft",
+      description: "Broken light",
+    },
+  };
+}
+
+function queuedPhoto() {
+  return {
+    key: "page-1.jpg",
+    aircraftUuid: "aircraft",
+    linkedKind: "flight" as const,
+    linkedUuid: "flight-1",
+    authorId: "user-b",
+    name: "page-1.jpg",
+    type: "image/jpeg",
+    size: 1,
+    queuedAt: 1,
+    blob: new Blob([new Uint8Array([1])], { type: "image/jpeg" }),
+  };
 }
