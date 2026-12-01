@@ -47,6 +47,36 @@ test("PO vendor quick add, full details and directory edits preserve the order",
   );
 });
 
+test("a refused save's vendor error goes away once a vendor is quick added", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("angel-one-demo", "true"),
+  );
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  await page.getByLabel("Location name").fill("Hangar shelf");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.goto("/purchase-orders");
+  await page.getByRole("button", { name: "New PO", exact: true }).click();
+  const dialog = page.getByRole("dialog").last();
+  await dialog
+    .getByLabel("Part 1 inventory location")
+    .selectOption({ label: "Hangar shelf" });
+  await dialog.getByLabel("Part 1 number", { exact: true }).fill("AN3-5A");
+  await dialog.getByLabel("Part 1 description", { exact: true }).fill("Bolt");
+  await dialog.getByLabel("Part 1 unit cost", { exact: true }).fill("2");
+  const refusal = dialog.getByRole("alert");
+  await dialog
+    .getByRole("button", { name: "Save draft PO", exact: true })
+    .click();
+  await expect(refusal).toBeVisible();
+  await dialog.getByLabel("Vendor", { exact: true }).fill("Late supplier");
+  await dialog.getByRole("button", { name: "Quick add", exact: true }).click();
+  await expect(refusal).toHaveCount(0);
+});
+
 /** Adds "Detailed supplier" with an email and account number from the PO. */
 async function addDetailedVendor(dialog: Locator) {
   await dialog.getByLabel("Vendor", { exact: true }).fill("Detailed supplier");

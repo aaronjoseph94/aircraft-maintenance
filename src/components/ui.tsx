@@ -124,6 +124,9 @@ export function DeleteFileButton({
  * @param props.onChange - Receives the form data after every change.
  * @param props.onClose - Adds a Close button, disabled only while submitting.
  * @param props.submitLabel - Defaults to "Save".
+ * @param props.clearErrorOn - A value that changes when something else on the
+ *   screen succeeds (a sibling form saved, a vendor was added); the error is
+ *   stale by then and goes away.
  * @returns The form. Submitting after the active Flight Program changed shows
  *   "The active Flight Program changed. Reopen this form." instead.
  */
@@ -134,6 +137,7 @@ export function AsyncForm({
   children,
   submitLabel = "Save",
   disabled = false,
+  clearErrorOn,
 }: {
   onSubmit: (data: FormData) => Promise<void>;
   onClose?: () => void;
@@ -141,8 +145,10 @@ export function AsyncForm({
   children: ReactNode;
   submitLabel?: string;
   disabled?: boolean;
+  clearErrorOn?: string | number;
 }) {
-  const { busy, error, submit } = useProgramSubmit(onSubmit);
+  const { busy, error, setError, submit } = useProgramSubmit(onSubmit);
+  useEffect(() => setError(""), [clearErrorOn, setError]);
   const { alertRef, rememberOrigin } = useRevealError(error);
   return (
     <form
@@ -396,7 +402,7 @@ function useProgramSubmit(onSubmit: (data: FormData) => Promise<void>) {
     const data = readSubmission(e);
     await run(() => onSubmit(data));
   }
-  return { busy, error, submit };
+  return { busy, error, setError, submit };
 }
 
 // The focused field or button inside the form or button the save started

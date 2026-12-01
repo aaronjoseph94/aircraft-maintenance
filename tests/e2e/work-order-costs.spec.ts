@@ -44,6 +44,24 @@ test("adds and removes labor and other costs and keeps the totals in step", asyn
   await expectTotals(costs, ["$0.00", "$0.00", "$0.00", "$0.00"]);
 });
 
+test("a refused labor entry's error goes away once another cost is saved", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("angel-one-demo", "true"),
+  );
+  await page.goto("/work-orders");
+  await openNewOrder(page);
+  const costs = await openCosts(page);
+  const labor = costForm(costs, "Add labor");
+  await labor.getByLabel("Hours", { exact: true }).fill("1");
+  await labor.getByLabel("Rate per hour (USD)", { exact: true }).fill("75.555");
+  await labor.getByRole("button", { name: "Add labor", exact: true }).click();
+  await expect(labor.getByRole("alert")).toBeVisible();
+  await addOtherCost(costs, "45.50", "Hangar fee");
+  await expect(labor.getByRole("alert")).toHaveCount(0);
+});
+
 async function openNewOrder(page: Page) {
   await page
     .getByRole("button", { name: "Open work order", exact: true })

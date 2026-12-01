@@ -180,7 +180,7 @@ function LaborRow({
   );
 }
 
-function LaborForm({ view: { s, order, admin } }: ViewProps) {
+function LaborForm({ view: { s, order, admin, costs } }: ViewProps) {
   const { backend } = useWorkspace();
   const [key, setKey] = useState(0);
   const save = async (data: FormData) => {
@@ -188,7 +188,12 @@ function LaborForm({ view: { s, order, admin } }: ViewProps) {
     setKey(key + 1);
   };
   return (
-    <AsyncForm key={key} submitLabel="Add labor" onSubmit={save}>
+    <AsyncForm
+      key={key}
+      submitLabel="Add labor"
+      onSubmit={save}
+      clearErrorOn={entryCount(costs)}
+    >
       <div className="form-grid">
         <DateField />
         <TechnicianField s={s} list={`technicians-${order.uuid}`} />
@@ -345,7 +350,7 @@ function OtherCosts({ view }: ViewProps) {
           <p className="muted">No other costs recorded.</p>
         )}
       </div>
-      {writable && <OtherCostForm order={order} />}
+      {writable && <OtherCostForm order={order} costs={costs} />}
     </>
   );
 }
@@ -377,7 +382,13 @@ function OtherRow({
   );
 }
 
-function OtherCostForm({ order }: { order: WorkOrder }) {
+// Changes whenever a labor or other cost is added or removed, so a form's
+// refusal does not outlive a later successful change on the same panel.
+function entryCount(costs: Costs): number {
+  return costs.labor.length + costs.other.length;
+}
+
+function OtherCostForm({ order, costs }: { order: WorkOrder; costs: Costs }) {
   const { backend } = useWorkspace();
   const [key, setKey] = useState(0);
   const save = async (data: FormData) => {
@@ -394,7 +405,12 @@ function OtherCostForm({ order }: { order: WorkOrder }) {
     setKey(key + 1);
   };
   return (
-    <AsyncForm key={key} submitLabel="Add cost" onSubmit={save}>
+    <AsyncForm
+      key={key}
+      submitLabel="Add cost"
+      onSubmit={save}
+      clearErrorOn={entryCount(costs)}
+    >
       <div className="form-grid">
         <DateField />
         <Field label="Amount (USD)">

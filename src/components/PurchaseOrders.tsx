@@ -313,6 +313,7 @@ export function POEditor({
     <AsyncForm
       submitLabel={editor.target ? "Add to draft PO" : "Save draft PO"}
       disabled={!editor.writable}
+      clearErrorOn={editor.vendorOptions.length}
       onSubmit={() =>
         submitDrafts(editor, { initial, onDone, onReload }, stale.run)
       }
