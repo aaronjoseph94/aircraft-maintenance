@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "convexUrl": "https://happy-otter-123.convex.cloud",
+  "appName": "Acme Maintenance",
+  "workerName": "acme-records",
+  "host": "records.acme.example.test",
+  "securityContacts": [
+    "mailto:security@vendor.example.test",
+    "mailto:security@acme.example.test"
+  ]
+}

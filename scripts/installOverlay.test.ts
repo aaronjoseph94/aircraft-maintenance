@@ -1,0 +1,1001 @@
+/**
+ * Responsibility: Pins the install overlay: the CSP pin, the install epoch in
+ *   sw.js, the security files, the generated wrangler config, the settings
+ *   refusals and the command line.
+ * Layer: Test. Calls scripts/installOverlay.ts, and runs
+ *   scripts/install-overlay.mjs on temporary release builds.
+ * Dependencies: vitest, scripts/installOverlay.ts, scripts/install-overlay.mjs,
+ *   scripts/pin-csp-origin.mjs, src/domain/installConfig.ts,
+ *   src/domain/productIdentity.ts, worker/installConfig.ts, public/_headers,
+ *   public/.well-known/, tests/fixtures/install-settings/.
+ *
+ * @vitest-environment node
+ */
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  cspSourcesFor,
+  installSettingsSchema,
+  type InstallSettings,
+} from "../src/domain/installConfig";
+import { PRODUCT_NAME } from "../src/domain/productIdentity";
+import { workerVarsFor } from "../worker/installConfig";
+import {
+  InstallOverlayError,
+  installConfigFor,
+  installEpochFor,
+  pinContentSecurityPolicy,
+  readInstallSettings,
+  securityPolicyFor,
+  securityTxtFor,
+  stampInstallEpoch,
+  wranglerConfigFor,
+  type DeployInputs,
+  type RawWranglerConfig,
+} from "./installOverlay";
+
+const ROOT = path.resolve(__dirname, "..");
+const LAUNCHER = path.join(ROOT, "scripts/install-overlay.mjs");
+const TODAYS_PIN = path.join(ROOT, "scripts/pin-csp-origin.mjs");
+const FIXTURES = path.join(ROOT, "tests/fixtures/install-settings");
+const SHIPPED_HEADERS = readText(ROOT, "public/_headers");
+const SHIPPED_SECURITY_TXT = readText(ROOT, "public/.well-known/security.txt");
+const POLICY_TEMPLATE = readText(
+  ROOT,
+  "public/.well-known/security-policy.txt",
+);
+const VENDOR_CONTACT = "mailto:security@vendor.example.test";
+const CUSTOMER: DeployInputs = {
+  kind: "customer",
+  vendorContact: VENDOR_CONTACT,
+};
+const VENDOR: DeployInputs = { kind: "vendor", vendorContact: VENDOR_CONTACT };
+const SENTRY_DSN =
+  "https://0123abcd@o4500000000000000.ingest.us.sentry.io/4500000000000001";
+const SENTRY_ORIGIN = "https://o4500000000000000.ingest.us.sentry.io";
+const OTTER_CONNECT =
+  "https://happy-otter-123.convex.cloud wss://happy-otter-123.convex.cloud " +
+  "https://happy-otter-123.convex.site";
+const WILDCARD_CONNECT =
+  "https://*.convex.cloud wss://*.convex.cloud https://*.convex.site";
+// The shape vite-plugin-pwa's injectManifest writes into the built sw.js: one
+// JSON entry per precached file; `index.html` also appears outside it.
+const INDEX_REVISION = "fb094a7d6b0ee0708bab135987b9f98a";
+const SW =
+  "const n={directoryIndex:`index.html`};A([" +
+  '{"revision":"d045b579861863f0f154764511e3b9df","url":"theme-init.js"},' +
+  `{"revision":"${INDEX_REVISION}","url":"index.html"},` +
+  '{"revision":null,"url":"assets/index-Cx1.js"}]);';
+const TEMPLATE: RawWranglerConfig = {
+  $schema: "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+  name: "maintenance-records",
+  compatibility_date: "2026-10-01",
+  main: "./worker/index.ts",
+  assets: {
+    directory: "./dist",
+    binding: "ASSETS",
+    not_found_handling: "single-page-application",
+  },
+  preview_urls: false,
+  routes: [{ pattern: "app.example.com", custom_domain: true }],
+  workers_dev: false,
+};
+const DAY_MS = 86_400_000;
+// A run bundles the module, and a write also loads wrangler.
+const CLI_TIMEOUT_MS = 60_000;
+
+let dir: string;
+
+beforeAll(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "install-overlay-"));
+});
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("pinContentSecurityPolicy", () => {
+  it("pins the four wildcard sources of the real public/_headers to exact hosts and changes nothing else", () => {
+    const expected = SHIPPED_HEADERS.replace(
+      "img-src 'self' data: blob: https://*.convex.site;",
+      "img-src 'self' data: blob: https://happy-otter-123.convex.site;",
+    ).replace(WILDCARD_CONNECT, OTTER_CONNECT);
+    expect(expected).not.toContain("*.convex.");
+
+    expect(pin(settingsOf("customer"))).toBe(expected);
+  });
+
+  // Today Deploy runs pin-csp-origin.mjs on dist/_headers, the build's copy
+  // of public/_headers. Retire this case with that script: the case above
+  // pins the same output.
+  it.each([
+    "https://happy-otter-123.convex.cloud",
+    "https://calm-fox-9.eu-west-1.convex.cloud",
+  ])("reproduces today's published policy for %s exactly", (convexUrl) => {
+    const published = path.join(dir, `${crypto.randomUUID()}_headers`);
+    writeFileSync(published, SHIPPED_HEADERS);
+    const run = spawnSync(
+      process.execPath,
+      [TODAYS_PIN, convexUrl, published],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(run.status).toBe(0);
+    const settings = installSettingsSchema.parse({
+      schemaVersion: 1,
+      convexUrl,
+      workerName: "records",
+      host: "records.example.test",
+      securityContacts: [VENDOR_CONTACT],
+    });
+
+    expect(pin(settings)).toBe(readFileSync(published, "utf8"));
+  });
+
+  // A comment taken for the policy would leave the real one unpinned.
+  it("pins the header line and leaves a comment naming the policy as it was", () => {
+    const comment = `# Content-Security-Policy: connect-src ${WILDCARD_CONNECT}\n`;
+    const settings = settingsOf("customer");
+
+    const pinned = pinContentSecurityPolicy(
+      comment + SHIPPED_HEADERS,
+      cspSourcesFor(settings),
+      { noindex: false },
+    );
+
+    expect(pinned).toBe(comment + pin(settings));
+  });
+
+  it("keeps a regional deployment's region, and uses a custom domain's explicit site", () => {
+    const regional = directivesOf(pin(settingsOf("staging")));
+    const custom = directivesOf(
+      pin({
+        ...settingsOf("customer"),
+        convexUrl: "https://api.records.acme.example.test",
+        convexSiteUrl: "https://files.records.acme.example.test",
+      }),
+    );
+
+    expect(regional.get("connect-src")).toEqual([
+      "'self'",
+      "blob:",
+      "https://calm-heron-456.eu-west-1.convex.cloud",
+      "wss://calm-heron-456.eu-west-1.convex.cloud",
+      "https://calm-heron-456.eu-west-1.convex.site",
+    ]);
+    expect(regional.get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+      "https://calm-heron-456.eu-west-1.convex.site",
+    ]);
+    expect(custom.get("connect-src")).toEqual([
+      "'self'",
+      "blob:",
+      "https://api.records.acme.example.test",
+      "wss://api.records.acme.example.test",
+      "https://files.records.acme.example.test",
+    ]);
+    expect(custom.get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+      "https://files.records.acme.example.test",
+    ]);
+  });
+
+  // A device held on the old address must still reach it after the deploy
+  // that switches convexUrl (ADR-0016's three deploys).
+  it("keeps every additional deployment's hosts in connect-src and img-src", () => {
+    const csp = directivesOf(pin(settingsOf("custom-domain-change")));
+
+    expect(csp.get("connect-src")).toEqual([
+      "'self'",
+      "blob:",
+      "https://api.records.acme.example.test",
+      "wss://api.records.acme.example.test",
+      "https://files.records.acme.example.test",
+      "https://happy-otter-123.convex.cloud",
+      "wss://happy-otter-123.convex.cloud",
+      "https://happy-otter-123.convex.site",
+    ]);
+    expect(csp.get("img-src")).toEqual([
+      "'self'",
+      "data:",
+      "blob:",
+      "https://files.records.acme.example.test",
+      "https://happy-otter-123.convex.site",
+    ]);
+  });
+
+  it("adds the Sentry ingest host to connect-src only", () => {
+    const settings = settingsOf("customer");
+
+    expect(pin(settings, SENTRY_DSN)).toBe(
+      pin(settings).replace(
+        `${OTTER_CONNECT};`,
+        `${OTTER_CONNECT} ${SENTRY_ORIGIN};`,
+      ),
+    );
+  });
+
+  it("drops every Convex source for a demo-only install", () => {
+    expect(pin(settingsOf("demo"))).toBe(
+      SHIPPED_HEADERS.replace(
+        "img-src 'self' data: blob: https://*.convex.site;",
+        "img-src 'self' data: blob:;",
+      ).replace(` ${WILDCARD_CONNECT};`, ";"),
+    );
+  });
+
+  it.each([
+    ["img-src", "https://*.convex.site"],
+    ["connect-src", "https://*.convex.cloud"],
+    ["connect-src", "wss://*.convex.cloud"],
+    ["connect-src", "https://*.convex.site"],
+  ])("refuses a policy whose %s has no %s to pin", (directive, wildcard) => {
+    const headers = withoutSource(SHIPPED_HEADERS, directive, wildcard);
+    expect(headers).not.toBe(SHIPPED_HEADERS);
+
+    expect(
+      refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
+    ).toBe(
+      `The Content-Security-Policy's ${directive} has no ${wildcard} to pin.`,
+    );
+  });
+
+  it.each([
+    ["img-src", "https://*.convex.site"],
+    ["connect-src", "https://*.convex.cloud"],
+  ])("refuses a policy with no %s at all", (directive, wildcard) => {
+    const headers = SHIPPED_HEADERS.replace(
+      new RegExp(` ${directive} [^;]+;`),
+      "",
+    );
+    expect(headers).not.toContain(directive);
+
+    expect(
+      refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
+    ).toBe(
+      `The Content-Security-Policy's ${directive} has no ${wildcard} to pin.`,
+    );
+  });
+
+  // Browsers apply only the first of a repeated directive.
+  it("leaves a repeated directive without wildcards as it was", () => {
+    const repeated = (headers: string) =>
+      headers.replace(
+        "frame-ancestors 'none'",
+        "frame-ancestors 'none'; connect-src 'self'",
+      );
+
+    expect(
+      pin(settingsOf("customer"), undefined, repeated(SHIPPED_HEADERS)),
+    ).toBe(repeated(pin(settingsOf("customer"))));
+  });
+
+  it.each([
+    [
+      "another directive",
+      SHIPPED_HEADERS.replace(
+        "frame-src 'self';",
+        "frame-src 'self' https://*.convex.cloud;",
+      ),
+    ],
+    [
+      "another path's policy",
+      `${SHIPPED_HEADERS}/admin/*\n  Content-Security-Policy: connect-src wss://*.convex.cloud\n`,
+    ],
+  ])("refuses a result that still names *.convex. in %s", (_where, headers) => {
+    expect(
+      refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
+    ).toBe(
+      "The pinned _headers still allow other Convex deployments (*.convex.).",
+    );
+  });
+
+  it("refuses headers with no Content-Security-Policy line", () => {
+    const headers = "/*\n  X-Content-Type-Options: nosniff\n";
+
+    expect(
+      refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
+    ).toBe("_headers has no Content-Security-Policy line to pin.");
+  });
+
+  it("adds X-Robots-Tag: noindex beside the policy for staging", () => {
+    const settings = settingsOf("staging");
+    const plain = pin(settings);
+    const policyLine = plain.match(/^ *Content-Security-Policy: .+$/m)?.[0];
+
+    const staged = pinContentSecurityPolicy(
+      SHIPPED_HEADERS,
+      cspSourcesFor(settings),
+      { noindex: true },
+    );
+
+    expect(plain).not.toContain("X-Robots-Tag");
+    expect(staged).toBe(
+      plain.replace(
+        `${policyLine}\n`,
+        `${policyLine}\n  X-Robots-Tag: noindex\n`,
+      ),
+    );
+  });
+});
+
+describe("installEpochFor and stampInstallEpoch", () => {
+  it("changes the index entry's revision, and nothing else in sw.js", () => {
+    const revision = createHash("sha256")
+      .update(`${INDEX_REVISION}|an epoch`)
+      .digest("hex")
+      .slice(0, 32);
+
+    expect(stampInstallEpoch(SW, "an epoch")).toBe(
+      SW.replace(INDEX_REVISION, revision),
+    );
+  });
+
+  it("is the same for the same inputs", () => {
+    const epoch = installEpochFor(pin(settingsOf("customer")), false);
+
+    expect(installEpochFor(pin(settingsOf("customer")), false)).toBe(epoch);
+    expect(stampInstallEpoch(SW, epoch)).toBe(stampInstallEpoch(SW, epoch));
+  });
+
+  it("differs when a CSP source or noindex differs", () => {
+    const settings = settingsOf("customer");
+    const base = stamped(pin(settings), false);
+
+    expect(stamped(pin(settings, SENTRY_DSN), false)).not.toBe(base);
+    expect(stamped(pin(settingsOf("custom-domain-change")), false)).not.toBe(
+      base,
+    );
+    expect(stamped(pin(settings), true)).not.toBe(base);
+  });
+
+  it.each([
+    ["no index entry", SW.replace('"url":"index.html"', '"url":"home.html"')],
+    [
+      "two index entries",
+      SW.replace(
+        "A([",
+        `A([{"revision":"${INDEX_REVISION}","url":"index.html"},`,
+      ),
+    ],
+  ])("refuses a sw.js with %s", (_case, sw) => {
+    expect(refusalOf(() => stampInstallEpoch(sw, "an epoch"))).toBe(
+      "sw.js must precache index.html exactly once to carry the install epoch.",
+    );
+  });
+});
+
+describe("securityTxtFor", () => {
+  it("lists the contacts in order and expires 364 days after the deploy", () => {
+    const now = new Date("2026-12-01T09:30:00.000Z");
+
+    expect(securityTxtFor(settingsOf("customer"), now)).toBe(
+      "Contact: mailto:security@vendor.example.test\n" +
+        "Contact: mailto:security@acme.example.test\n" +
+        "Expires: 2027-11-30T09:30:00.000Z\n" +
+        "Preferred-Languages: en\n" +
+        "Canonical: https://records.acme.example.test/.well-known/security.txt\n" +
+        "Policy: https://records.acme.example.test/.well-known/security-policy.txt\n",
+    );
+  });
+
+  it("refuses an install with no security contacts", () => {
+    expect(
+      refusalOf(() => securityTxtFor(settingsOf("demo"), new Date())),
+    ).toBe("An install without security contacts publishes no security.txt.");
+  });
+});
+
+describe("securityPolicyFor", () => {
+  it("names the first email contact and the install's address, and drops the template's note", () => {
+    const policy = securityPolicyFor(POLICY_TEMPLATE, settingsOf("customer"));
+
+    expect(policy).toMatch(/^SECURITY POLICY\n\nThis service keeps aircraft/);
+    expect(policy).toContain(
+      'Email security@vendor.example.test with "Security" in the subject.',
+    );
+    expect(policy).toContain(
+      "In scope: the web app at https://records.acme.example.test and its Convex",
+    );
+    expect(policy).not.toContain("example.com");
+    expect(policy.split("\n")).toHaveLength(
+      POLICY_TEMPLATE.split("\n").length - 2,
+    );
+  });
+
+  it("takes the email from the first mailto: contact", () => {
+    const settings = {
+      ...settingsOf("customer"),
+      securityContacts: [
+        "https://vendor.example.test/security",
+        "mailto:security@acme.example.test",
+      ],
+    };
+
+    expect(securityPolicyFor(POLICY_TEMPLATE, settings)).toContain(
+      "Email security@acme.example.test with",
+    );
+  });
+
+  // The settings schema already requires a mailto: contact; this pins the
+  // policy's own guard against an empty address.
+  it("refuses contacts with no email address", () => {
+    const settings = {
+      ...settingsOf("customer"),
+      securityContacts: ["https://vendor.example.test/security"],
+    };
+
+    expect(refusalOf(() => securityPolicyFor(POLICY_TEMPLATE, settings))).toBe(
+      "The security policy needs a mailto: security contact.",
+    );
+  });
+
+  it.each([
+    "security@example.com",
+    "https://app.example.com",
+    "Each install replaces",
+  ])("refuses a template that lost %s", (marker) => {
+    const template = POLICY_TEMPLATE.replace(marker, "something else");
+
+    expect(
+      refusalOf(() => securityPolicyFor(template, settingsOf("customer"))),
+    ).toMatch(/^The security policy template has no ".+" to replace\.$/);
+  });
+});
+
+describe("installConfigFor", () => {
+  it("adds the deploy's Sentry DSN, and the Worker name as the install id", () => {
+    const inputs = { ...CUSTOMER, sentryDsn: SENTRY_DSN };
+
+    expect(installConfigFor(settingsOf("customer"), inputs)).toStrictEqual({
+      schemaVersion: 1,
+      convexUrl: "https://happy-otter-123.convex.cloud",
+      demo: "off",
+      environment: "production",
+      appName: "Acme Maintenance",
+      iconsVersion: "default",
+      sentryDsn: SENTRY_DSN,
+      installId: "acme-records",
+    });
+  });
+
+  it("leaves reporting off without a DSN, and gives a demo-only install no backend", () => {
+    expect(installConfigFor(settingsOf("demo"), VENDOR)).toStrictEqual({
+      schemaVersion: 1,
+      demo: "only",
+      environment: "production",
+      appName: PRODUCT_NAME,
+      iconsVersion: "default",
+      installId: "records-demo",
+    });
+  });
+
+  it("refuses a Sentry DSN the browser config would refuse", () => {
+    const inputs = {
+      ...CUSTOMER,
+      sentryDsn: "http://key@sentry.example.test/1",
+    };
+
+    expect(
+      refusalOf(() => installConfigFor(settingsOf("customer"), inputs)),
+    ).toBe(
+      "The install's browser config is not valid: sentryDsn: Use an https URL on the default port.",
+    );
+  });
+});
+
+describe("wranglerConfigFor", () => {
+  it("routes a custom domain and turns workers.dev off", () => {
+    const config = wranglerConfigFor(
+      { ...TEMPLATE, workers_dev: true },
+      settingsOf("customer"),
+      CUSTOMER,
+      ".install",
+    );
+
+    expect(config.routes).toEqual([
+      { pattern: "records.acme.example.test", custom_domain: true },
+    ]);
+    expect(config.workers_dev).toBe(false);
+  });
+
+  it("serves a workers.dev host with no routes", () => {
+    const config = wranglerConfigFor(
+      TEMPLATE,
+      settingsOf("staging"),
+      VENDOR,
+      ".install",
+    );
+
+    expect(config.workers_dev).toBe(true);
+    expect(config).not.toHaveProperty("routes");
+  });
+
+  it("sets the variables the Worker answers /config.json from", () => {
+    const settings = settingsOf("customer");
+    const inputs = { ...CUSTOMER, sentryDsn: SENTRY_DSN };
+
+    const { vars } = wranglerConfigFor(TEMPLATE, settings, inputs, ".install");
+
+    expect(vars).toStrictEqual(
+      workerVarsFor(installConfigFor(settings, inputs)),
+    );
+    expect(vars).toStrictEqual({
+      CONVEX_URL: "https://happy-otter-123.convex.cloud",
+      DEMO: "off",
+      INSTALL_ENVIRONMENT: "production",
+      SENTRY_DSN,
+      APP_NAME: "Acme Maintenance",
+      INSTALL_ID: "acme-records",
+    });
+  });
+
+  // wrangler resolves both against the directory of the config file.
+  it("points main and the assets at paths relative to the generated config", () => {
+    const config = wranglerConfigFor(
+      TEMPLATE,
+      settingsOf("customer"),
+      CUSTOMER,
+      ".install",
+    );
+
+    expect(config.main).toBe("../worker/index.ts");
+    expect(config.assets?.directory).toBe("./site");
+  });
+
+  it("names the Worker, turns previews off and keeps the template's other fields", () => {
+    const config = wranglerConfigFor(
+      { ...TEMPLATE, preview_urls: true },
+      settingsOf("customer"),
+      CUSTOMER,
+      ".install",
+    );
+
+    expect(config).toStrictEqual({
+      $schema: "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+      name: "acme-records",
+      compatibility_date: "2026-10-01",
+      main: "../worker/index.ts",
+      assets: {
+        directory: "./site",
+        binding: "ASSETS",
+        not_found_handling: "single-page-application",
+      },
+      preview_urls: false,
+      routes: [{ pattern: "records.acme.example.test", custom_domain: true }],
+      workers_dev: false,
+      vars: workerVarsFor(installConfigFor(settingsOf("customer"), CUSTOMER)),
+    });
+  });
+});
+
+describe("readInstallSettings", () => {
+  it("reads a vendor's staging install offering the demo, and a demo-only one without contacts", () => {
+    expect(readInstallSettings(fixtureText("staging"), VENDOR)).toStrictEqual(
+      settingsOf("staging"),
+    );
+    expect(readInstallSettings(fixtureText("demo"), VENDOR)).toStrictEqual(
+      settingsOf("demo"),
+    );
+  });
+
+  it.each([
+    ["text that is not JSON", "{", CUSTOMER, "INSTALL_SETTINGS is not JSON."],
+    [
+      "an unknown key",
+      { ...fixture("customer"), convexURL: "https://x.convex.cloud" },
+      CUSTOMER,
+      'INSTALL_SETTINGS is not valid: (root): Unrecognized key: "convexURL"',
+    ],
+    [
+      "a sentryDsn, which the deploy sets",
+      { ...fixture("customer"), sentryDsn: SENTRY_DSN },
+      CUSTOMER,
+      'INSTALL_SETTINGS is not valid: (root): Unrecognized key: "sentryDsn"',
+    ],
+    [
+      "a customer offering the demo",
+      { ...fixture("customer"), demo: "offered" },
+      CUSTOMER,
+      'A customer install never offers the demo: set demo to "off".',
+    ],
+    [
+      "a demo-only customer",
+      fixture("demo"),
+      CUSTOMER,
+      'A customer install never offers the demo: set demo to "off".',
+    ],
+    [
+      "a customer on staging",
+      { ...fixture("customer"), environment: "staging" },
+      CUSTOMER,
+      'A customer install cannot use environment "staging".',
+    ],
+    [
+      "a customer listing its own contact first",
+      {
+        ...fixture("customer"),
+        securityContacts: ["mailto:security@acme.example.test", VENDOR_CONTACT],
+      },
+      CUSTOMER,
+      `The first security contact must be the vendor's (${VENDOR_CONTACT}).`,
+    ],
+    [
+      "a vendor install without the vendor's contact",
+      {
+        ...fixture("staging"),
+        securityContacts: ["mailto:qa@vendor.example.test"],
+      },
+      VENDOR,
+      `The first security contact must be the vendor's (${VENDOR_CONTACT}).`,
+    ],
+    [
+      "a workers.dev host named after another Worker",
+      { ...fixture("staging"), host: "records-qa.vendor.workers.dev" },
+      VENDOR,
+      "A workers.dev host must be records-staging.<subdomain>.workers.dev.",
+    ],
+  ])("refuses %s", (_case, settings, inputs, message) => {
+    const text =
+      typeof settings === "string" ? settings : JSON.stringify(settings);
+
+    expect(refusalOf(() => readInstallSettings(text, inputs))).toBe(message);
+  });
+});
+
+describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
+  it("writes the install's site and wrangler config, and prints its addresses", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+    mkdirSync(path.join(out, "site"), { recursive: true });
+    writeFileSync(path.join(out, "site", "stale.js"), "an earlier run");
+    const startedAt = Date.now();
+
+    const run = overlay([
+      ...deployArgs("customer", "--sentry-dsn", SENTRY_DSN),
+      "--settings-file",
+      fixturePath("customer"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe(
+      "convex-url=https://happy-otter-123.convex.cloud\n" +
+        "convex-site-url=https://happy-otter-123.convex.site\n" +
+        "site-url=https://records.acme.example.test\n",
+    );
+    const site = path.join(out, "site");
+    expect(filesIn(site)).toEqual(filesIn(dist));
+    expect(readText(site, "assets/index-Cx1.js")).toBe("console.log(1);");
+    const headers = readText(site, "_headers");
+    expect(headers).toBe(
+      pinContentSecurityPolicy(
+        SHIPPED_HEADERS,
+        cspSourcesFor(settingsOf("customer"), SENTRY_DSN),
+        { noindex: false },
+      ),
+    );
+    expect(readText(site, "sw.js")).toBe(
+      stampInstallEpoch(SW, installEpochFor(headers, false)),
+    );
+    expect(readText(site, ".well-known/security-policy.txt")).toBe(
+      securityPolicyFor(POLICY_TEMPLATE, settingsOf("customer")),
+    );
+    const securityTxt = readText(site, ".well-known/security.txt");
+    expect(securityTxt).toMatch(
+      /^Contact: mailto:security@vendor\.example\.test\nContact: mailto:security@acme\.example\.test\n/,
+    );
+    const expires = Date.parse(
+      securityTxt.match(/^Expires: (.+)$/m)?.[1] ?? "",
+    );
+    expect(expires).toBeGreaterThanOrEqual(startedAt + 364 * DAY_MS);
+    expect(expires).toBeLessThanOrEqual(Date.now() + 364 * DAY_MS);
+
+    const config = JSON.parse(readText(out, "wrangler.json"));
+    expect(path.resolve(out, config.main)).toBe(
+      path.join(ROOT, "worker/index.ts"),
+    );
+    expect(path.resolve(out, config.assets.directory)).toBe(site);
+    expect(config).toMatchObject({
+      name: "acme-records",
+      routes: [{ pattern: "records.acme.example.test", custom_domain: true }],
+      workers_dev: false,
+      preview_urls: false,
+      vars: { SENTRY_DSN, INSTALL_ID: "acme-records" },
+    });
+    expect(config.assets).not.toHaveProperty("run_worker_first");
+  });
+
+  it("marks a staging install noindex, in _headers and in its epoch", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+
+    const run = overlay([
+      ...deployArgs("vendor"),
+      "--settings-file",
+      fixturePath("staging"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(0);
+    const headers = readText(out, "site/_headers");
+    expect(headers).toContain("\n  X-Robots-Tag: noindex\n");
+    expect(readText(out, "site/sw.js")).toBe(
+      stampInstallEpoch(SW, installEpochFor(headers, true)),
+    );
+  });
+
+  it("leaves both security files out of a demo-only install without contacts", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+
+    const run = overlay([
+      ...deployArgs("vendor"),
+      "--settings-file",
+      fixturePath("demo"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(0);
+    const site = path.join(out, "site");
+    expect(existsSync(path.join(site, ".well-known/security.txt"))).toBe(false);
+    expect(existsSync(path.join(site, ".well-known/security-policy.txt"))).toBe(
+      false,
+    );
+    expect(readText(site, "_headers")).not.toContain("convex");
+  });
+
+  it("validates and prints with --check, and writes nothing", () => {
+    const out = path.join(dir, crypto.randomUUID(), ".install");
+
+    const run = overlay([
+      "--check",
+      ...deployArgs("vendor"),
+      "--settings-file",
+      fixturePath("demo"),
+      "--dist",
+      path.join(dir, "no-build-here"),
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe(
+      "convex-url=\nconvex-site-url=\nsite-url=https://records-demo.vendor.workers.dev\n",
+    );
+    expect(existsSync(path.dirname(out))).toBe(false);
+  });
+
+  it("reads the settings from stdin with --settings-file -", () => {
+    const run = overlay(
+      ["--check", ...deployArgs("vendor"), "--settings-file", "-"],
+      {
+        input: fixtureText("staging"),
+      },
+    );
+
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe(
+      "convex-url=https://calm-heron-456.eu-west-1.convex.cloud\n" +
+        "convex-site-url=https://calm-heron-456.eu-west-1.convex.site\n" +
+        "site-url=https://records-staging.vendor.workers.dev\n",
+    );
+  });
+
+  it("reads INSTALL_SETTINGS when no settings file is named", () => {
+    const run = overlay(["--check", ...deployArgs("customer")], {
+      env: { INSTALL_SETTINGS: fixtureText("customer") },
+    });
+
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(
+      "site-url=https://records.acme.example.test\n",
+    );
+  });
+
+  it("exits 1 on refused settings, with the reason, and leaves no --out", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+    const offered = JSON.stringify({ ...fixture("customer"), demo: "offered" });
+
+    const run = overlay(
+      [
+        ...deployArgs("customer"),
+        "--settings-file",
+        "-",
+        "--dist",
+        dist,
+        "--out",
+        out,
+      ],
+      { input: offered },
+    );
+
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain(
+      'A customer install never offers the demo: set demo to "off".\n',
+    );
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("exits 1 on a release build it cannot pin, and leaves no --out", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+    writeFileSync(
+      path.join(dist, "_headers"),
+      withoutSource(SHIPPED_HEADERS, "connect-src", "wss://*.convex.cloud"),
+    );
+
+    const run = overlay([
+      ...deployArgs("customer"),
+      "--settings-file",
+      fixturePath("customer"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      "The Content-Security-Policy's connect-src has no wss://*.convex.cloud to pin.",
+    );
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("refuses an unknown install kind with the usage", () => {
+    const run = overlay([
+      "--check",
+      "--kind",
+      "partner",
+      "--vendor-contact",
+      VENDOR_CONTACT,
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("Usage: node scripts/install-overlay.mjs");
+  });
+});
+
+function pin(
+  settings: InstallSettings,
+  sentryDsn?: string,
+  headers = SHIPPED_HEADERS,
+): string {
+  return pinContentSecurityPolicy(headers, cspSourcesFor(settings, sentryDsn), {
+    noindex: false,
+  });
+}
+
+function stamped(headers: string, noindex: boolean): string {
+  return stampInstallEpoch(SW, installEpochFor(headers, noindex));
+}
+
+function refusalOf(action: () => unknown): string {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof InstallOverlayError) return error.message;
+    throw error;
+  }
+  throw new Error("Expected an InstallOverlayError.");
+}
+
+/** A CSP's directives by name, each with its sources in order. */
+function directivesOf(headers: string): Map<string, string[]> {
+  const policy =
+    headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1] ?? "";
+  return new Map(
+    policy
+      .split(";")
+      .map((part) => part.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources]),
+  );
+}
+
+function withoutSource(
+  headers: string,
+  directive: string,
+  source: string,
+): string {
+  const policy = headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1];
+  if (policy === undefined) throw new Error("No policy in the headers.");
+  const edited = policy
+    .split(";")
+    .map((part) =>
+      part.trim().startsWith(`${directive} `)
+        ? part.replace(` ${source}`, "")
+        : part,
+    )
+    .join(";");
+  return headers.replace(policy, edited);
+}
+
+function fixturePath(name: string): string {
+  return path.join(FIXTURES, `${name}.json`);
+}
+
+function fixtureText(name: string): string {
+  return readFileSync(fixturePath(name), "utf8");
+}
+
+function fixture(name: string): Record<string, unknown> {
+  return JSON.parse(fixtureText(name));
+}
+
+function settingsOf(name: string): InstallSettings {
+  return installSettingsSchema.parse(fixture(name));
+}
+
+function readText(base: string, file: string): string {
+  return readFileSync(path.join(base, file), "utf8");
+}
+
+function filesIn(base: string): string[] {
+  return readdirSync(base, { recursive: true, encoding: "utf8" }).sort();
+}
+
+/** A minimal release build: the files the overlay reads, and two it copies. */
+function releaseBuild(): string {
+  const dist = path.join(dir, crypto.randomUUID(), "dist");
+  mkdirSync(path.join(dist, ".well-known"), { recursive: true });
+  mkdirSync(path.join(dist, "assets"));
+  writeFileSync(path.join(dist, "_headers"), SHIPPED_HEADERS);
+  writeFileSync(path.join(dist, "sw.js"), SW);
+  writeFileSync(path.join(dist, "index.html"), '<div id="root"></div>');
+  writeFileSync(path.join(dist, "assets/index-Cx1.js"), "console.log(1);");
+  writeFileSync(
+    path.join(dist, ".well-known/security.txt"),
+    SHIPPED_SECURITY_TXT,
+  );
+  writeFileSync(
+    path.join(dist, ".well-known/security-policy.txt"),
+    POLICY_TEMPLATE,
+  );
+  return dist;
+}
+
+function deployArgs(kind: DeployInputs["kind"], ...more: string[]): string[] {
+  return ["--kind", kind, "--vendor-contact", VENDOR_CONTACT, ...more];
+}
+
+function overlay(
+  args: string[],
+  options: { input?: string; env?: { INSTALL_SETTINGS: string } } = {},
+) {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...options.env };
+  if (options.env === undefined) delete env.INSTALL_SETTINGS;
+  return spawnSync(process.execPath, [LAUNCHER, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    input: options.input,
+    env,
+  });
+}

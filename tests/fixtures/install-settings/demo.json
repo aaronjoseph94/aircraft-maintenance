@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "demo": "only",
+  "workerName": "records-demo",
+  "host": "records-demo.vendor.workers.dev"
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "convexUrl": "https://calm-heron-456.eu-west-1.convex.cloud",
+  "demo": "offered",
+  "environment": "staging",
+  "workerName": "records-staging",
+  "host": "records-staging.vendor.workers.dev",
+  "securityContacts": ["mailto:security@vendor.example.test"]
+}
