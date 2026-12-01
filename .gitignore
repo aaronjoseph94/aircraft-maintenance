@@ -42,6 +42,6 @@ coverage/
 /key.txt
 /*-key.txt
 /env.txt
-/angelone-env-*.txt
+/records-env-*.txt
 /*.age
 /*.manifest.json

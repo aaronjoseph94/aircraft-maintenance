@@ -27,7 +27,7 @@ bin="$tmp/bin"
 mkdir -p "$bin"
 
 # Fake secrets. None of them may ever appear in the script's output.
-deploy_key="prod:angelone-test|fake-deploy-key-7f3a9c41"
+deploy_key="prod:test-deployment|fake-deploy-key-7f3a9c41"
 r2_account="0123456789abcdef0123456789abcdef"
 r2_key_id="fake-r2-access-key-id-5d2e"
 r2_secret="fake-r2-secret-access-key-4b1e8d2c"
@@ -361,13 +361,13 @@ record_matches_contract() { # record_matches_contract <json> <expect monthly: ye
   jq -e --argjson now "$now_ms" --arg monthly "$monthly" --argjson env "$env_flag" --arg suffix "$suffix" '
     (keys - ["completedAt","objectKey","bytes","sha256","monthlyKey","envUploaded"] | length == 0)
     and (.completedAt | type == "number" and . == floor and . <= $now and . > $now - 300000)
-    and (.objectKey | test("^daily/[0-9]{4}/[0-9]{2}/[0-9]{2}/angelone-[0-9]{8}T[0-9]{6}Z" + $suffix + "$"))
-    and (.objectKey as $k | ($k | capture("^daily/(?<y>[0-9]{4})/(?<m>[0-9]{2})/(?<d>[0-9]{2})/angelone-(?<s>[0-9]{8})T")) | .s == .y + .m + .d)
+    and (.objectKey | test("^daily/[0-9]{4}/[0-9]{2}/[0-9]{2}/records-[0-9]{8}T[0-9]{6}Z" + $suffix + "$"))
+    and (.objectKey as $k | ($k | capture("^daily/(?<y>[0-9]{4})/(?<m>[0-9]{2})/(?<d>[0-9]{2})/records-(?<s>[0-9]{8})T")) | .s == .y + .m + .d)
     and (.bytes | type == "number" and . == floor and . > 0)
     and (.sha256 | test("^[0-9a-f]{64}$"))
     and (.envUploaded == $env)
     and (if $monthly == "yes"
-         then (.monthlyKey | type == "string" and test("^monthly/[0-9]{4}-[0-9]{2}/angelone-[0-9]{8}T[0-9]{6}Z" + $suffix + "$"))
+         then (.monthlyKey | type == "string" and test("^monthly/[0-9]{4}-[0-9]{2}/records-[0-9]{8}T[0-9]{6}Z" + $suffix + "$"))
               and (.monthlyKey | split("/") | .[2]) == (.objectKey | split("/") | .[4])
               and (.monthlyKey | split("/") | .[1]) == (.objectKey | split("/") | "\(.[1])-\(.[2])")
          else has("monthlyKey") | not end)
@@ -403,7 +403,7 @@ check "manifest records hashes, sizes, commit, CLI version and table counts" \
   manifest_matches "$manifest" "$state/last-export.zip" "$daily_file" "$(jq .bytes <<<"$rec")"
 check "encrypted manifest keeps its fields, in order, and no plain-mode notice" \
   jq -e 'keys_unsorted == ["format","file","exportStartedAt","gitCommit","convexCliVersion","encryptedTo","plaintext","encrypted","tables"]' "$manifest"
-check "exactly one env/ object, named by the run's time" test "$(object_count '^env/angelone-env-[0-9]{8}T[0-9]{6}Z\.txt\.age$')" = 1
+check "exactly one env/ object, named by the run's time" test "$(object_count '^env/records-env-[0-9]{8}T[0-9]{6}Z\.txt\.age$')" = 1
 env_object="$(bucket_dir)/$(objects | grep '^env/')"
 check "env/ object decrypts to the environment variables" decrypts_to "$env_object" "$tmp/env.txt"
 first_fingerprint=$(stored_fingerprint)
@@ -476,7 +476,7 @@ check "environment not uploaded again" test "$(object_count '^env/')" = 3
 echo "# monthly copy when only an earlier month has one"
 fresh_bucket earlier-month
 mkdir -p "$(bucket_dir)/monthly/1999-12"
-echo old >"$(bucket_dir)/monthly/1999-12/angelone-19991201T084100Z.zip.age"
+echo old >"$(bucket_dir)/monthly/1999-12/records-19991201T084100Z.zip.age"
 run_backup earlier-month
 check "exits 0" exited_ok
 check "makes this month's copy" record_matches_contract "$(last_record)" yes true
@@ -611,7 +611,7 @@ check "plain: recording fails after a good backup: exits non-zero and says so" \
 
 echo "# refusals before anything runs"
 fresh_bucket refusals
-run_backup dev-key CONVEX_DEPLOY_KEY="dev:angelone-test|fake-deploy-key-7f3a9c41"
+run_backup dev-key CONVEX_DEPLOY_KEY="dev:test-deployment|fake-deploy-key-7f3a9c41"
 check "a dev: deploy key is refused" exited_failed
 check "and says a production key is needed" output_says "production deploy key"
 check "and does not print the key" no_secrets_in "$out"

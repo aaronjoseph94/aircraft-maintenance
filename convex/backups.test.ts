@@ -19,7 +19,7 @@ const modules = import.meta.glob([
 const hour = 3_600_000;
 const copy = (patch: Record<string, unknown> = {}) => ({
   completedAt: Date.now() - hour,
-  objectKey: "daily/2026/11/04/angelone-20261104T084112Z.zip.age",
+  objectKey: "daily/2026/11/04/records-20261104T084112Z.zip.age",
   bytes: 123_456_789,
   sha256: "a".repeat(64),
   envUploaded: true,
@@ -78,14 +78,14 @@ it("records a copy and shows the newest one, with the newest monthly copy, to sy
   const monthlyAt = Date.now() - 50 * hour;
   await record(t, {
     completedAt: monthlyAt,
-    objectKey: "daily/2026/11/01/angelone-20261101T084000Z.zip.age",
-    monthlyKey: "monthly/2026-11/angelone-20261101T084000Z.zip.age",
+    objectKey: "daily/2026/11/01/records-20261101T084000Z.zip.age",
+    monthlyKey: "monthly/2026-11/records-20261101T084000Z.zip.age",
   });
   expect(await system.query(api.backups.latestOffsiteCopy, {})).toEqual({
     completedAt: monthlyAt,
     bytes: 123_456_789,
-    objectKey: "daily/2026/11/01/angelone-20261101T084000Z.zip.age",
-    monthlyKey: "monthly/2026-11/angelone-20261101T084000Z.zip.age",
+    objectKey: "daily/2026/11/01/records-20261101T084000Z.zip.age",
+    monthlyKey: "monthly/2026-11/records-20261101T084000Z.zip.age",
     envUploaded: true,
     monthlyCompletedAt: monthlyAt,
   });
@@ -95,7 +95,7 @@ it("records a copy and shows the newest one, with the newest monthly copy, to sy
   // Recorded in any order: the newest by completedAt wins.
   await record(t, {
     completedAt: monthlyAt - 24 * hour,
-    objectKey: "daily/2026/10/31/angelone-20261031T084000Z.zip.age",
+    objectKey: "daily/2026/10/31/records-20261031T084000Z.zip.age",
   });
   expect(await system.query(api.backups.latestOffsiteCopy, {})).toEqual({
     completedAt: latest.completedAt,
@@ -115,9 +115,9 @@ it("records a copy and shows the newest one, with the newest monthly copy, to sy
 it("records a copy stored unencrypted, named .unencrypted.zip (ADR-0014)", async () => {
   const { t, system } = await setup();
   const objectKey =
-    "daily/2026/11/20/angelone-20261120T084112Z.unencrypted.zip";
+    "daily/2026/11/20/records-20261120T084112Z.unencrypted.zip";
   const monthlyKey =
-    "monthly/2026-11/angelone-20261120T084112Z.unencrypted.zip";
+    "monthly/2026-11/records-20261120T084112Z.unencrypted.zip";
   await record(t, { objectKey, monthlyKey, envUploaded: false });
   expect(await system.query(api.backups.latestOffsiteCopy, {})).toMatchObject({
     objectKey,

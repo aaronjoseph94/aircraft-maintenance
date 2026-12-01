@@ -21,10 +21,10 @@ const RUNBOOK_FILES = [
   "key.txt",
   "new-key.txt",
   "env.txt",
-  "angelone-env-20261101T084109Z.txt",
-  "angelone-20261104T084112Z.zip.age",
-  "angelone-20261104T084112Z.manifest.json",
-  "angelone-20261104T084112Z.zip",
+  "records-env-20261101T084109Z.txt",
+  "records-20261104T084112Z.zip.age",
+  "records-20261104T084112Z.manifest.json",
+  "records-20261104T084112Z.zip",
 ];
 
 it("ignores every work file the backup runbook names in the top folder", () => {

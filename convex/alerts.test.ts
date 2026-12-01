@@ -316,7 +316,7 @@ const recordCopy = (
 ) =>
   t.mutation(internal.backups.recordOffsiteCopy, {
     completedAt,
-    objectKey: "daily/2026/11/04/angelone-20261104T084112Z.zip.age",
+    objectKey: "daily/2026/11/04/records-20261104T084112Z.zip.age",
     bytes: 1000,
     sha256: "0".repeat(64),
     envUploaded: true,

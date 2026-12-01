@@ -140,7 +140,7 @@ r2() {
     aws --endpoint-url "$endpoint" --region auto "$@"
 }
 
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/angelone-backup.XXXXXX")
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/records-backup.XXXXXX")
 cleanup() { rm -rf -- "$work"; }
 trap cleanup EXIT
 # 128 + the signal number: the status a shell reports for a killed command.
@@ -297,10 +297,10 @@ env_uploaded=false
 read -r year month day stamp iso < <(date -u '+%Y %m %d %Y%m%dT%H%M%SZ %Y-%m-%dT%H:%M:%SZ')
 # The name says when a copy is not encrypted, so a listing cannot mislead.
 if [[ "$encrypted" == true ]]; then
-  base="angelone-${stamp}"
+  base="records-${stamp}"
   stored_ext=".zip.age"
 else
-  base="angelone-${stamp}.unencrypted"
+  base="records-${stamp}.unencrypted"
   stored_ext=".zip"
 fi
 PLAIN_WARNING="NOT ENCRYPTED: this backup is stored unencrypted in R2 (ADR-0014). Anyone with the R2 keys or the Cloudflare login can read every record, user, password hash and file in it."
@@ -317,7 +317,7 @@ SIGN_IN_REASON="Emptied so that a copy cannot be used to sign in. After a restor
 daily_key="daily/${year}/${month}/${day}/${base}${stored_ext}"
 daily_manifest_key="daily/${year}/${month}/${day}/${base}.manifest.json"
 monthly_prefix="monthly/${year}-${month}/"
-env_key="env/angelone-env-${stamp}.txt.age"
+env_key="env/records-env-${stamp}.txt.age"
 fingerprint_key="state/env-fingerprint.txt"
 
 # ---------------------------------------------------------------------------
@@ -470,7 +470,7 @@ fi
 if [[ -n "$dropbox_refresh_token" ]]; then
   echo "Making the readable records workbook for Dropbox..."
   records_tz=${RECORDS_TIME_ZONE:-America/New_York}
-  records_xlsx="$work/angel-one-records.xlsx"
+  records_xlsx="$work/records.xlsx"
   node scripts/backup/records-workbook.mjs --zip "$EXPORT_ZIP" --out "$records_xlsx" --tz "$records_tz" ||
     fail "The R2 backup succeeded and is recorded, but the readable workbook could not be made (scripts/backup/records-workbook.mjs). See docs/runbooks/dropbox-records-copy.md."
   DROPBOX_APP_KEY="$dropbox_app_key" DROPBOX_APP_SECRET="$dropbox_app_secret" \
