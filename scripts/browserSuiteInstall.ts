@@ -1,7 +1,7 @@
 /**
  * Responsibility: Chooses the install the browser suite is served as: the
  *   local backend .env.local names, beside the demo, or else the fixture.
- * Layer: Script. Read by playwright.config.ts; nothing here ships.
+ * Layer: Script. Test tooling; reads no file, and nothing here ships.
  * Dependencies: node:util, scripts/devInstallConfig.ts.
  *
  * The specs open the demo from the sign-in or welcome screen, which only an

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Responsibility: Refuses a release build that is not fit to publish, listing
- *   every problem (usage: check-release-build.mjs <build folder> <release>).
- * Layer: Script. Build gate in CI, and again at deploy on the downloaded
- *   build; reads the build, exits 1 on any refusal.
+ * Responsibility: Refuses, with exit 1, a release build that is not fit to
+ *   publish, listing every problem (usage: check-release-build.mjs <build
+ *   folder> <release>).
+ * Layer: Script. Reads the build folder; writes nothing.
  * Dependencies: node:fs, node:path.
  *
  * One build serves every install, so it must carry its release, publish no

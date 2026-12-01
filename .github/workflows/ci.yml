@@ -1,19 +1,15 @@
-# Responsibility: Checks every pull request and push to main (standards on
-#   changed files, typecheck, lint, unit, server, backup-job and browser
-#   tests, Prettier, dependency audit, secret scan) on one release build, and
-#   keeps that build after a push.
-# Layer: Tooling (CI). Needs no secrets and never deploys. deploy-install.yml
-#   deploys the build a push run of this workflow kept: one that passed,
-#   unless its emergency input is ticked.
-# Dependencies: npm, Playwright Chromium, age, gitleaks, .gitleaks.toml,
-#   wrangler, .claude/hooks/check-standards.mjs,
-#   scripts/check-release-build.mjs, scripts/install-overlay.mjs,
-#   scripts/serve-dist.mjs.
+# Responsibility: Checks every pull request and push to main on one release
+#   build (standards, types, lint, unit, server, backup-job and browser tests,
+#   Prettier, audit, secret scan), and keeps that build after a push.
+# Layer: Tooling (CI). Reads no secrets and never deploys.
+# Dependencies: npm, Playwright Chromium, age, gitleaks, wrangler,
+#   .claude/hooks/check-standards.mjs, scripts/check-release-build.mjs,
+#   scripts/install-overlay.mjs.
 #
 # One build serves every install, so CI builds once: the build it checks and
-# tests is the one it keeps (release-site and release-sourcemaps, 90 days).
-# The browser tests serve it overlaid as an install, with the pinned policy,
-# and fail on any CSP violation.
+# tests is the one it keeps (release-site and release-sourcemaps, 90 days),
+# and the one a deploy publishes. The browser tests serve it overlaid as an
+# install, with the pinned policy, and fail on any CSP violation.
 name: CI
 
 on:
