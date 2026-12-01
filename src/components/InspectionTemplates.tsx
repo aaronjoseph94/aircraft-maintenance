@@ -5,8 +5,9 @@
  * Layer: UI. React components; template rules live in src/domain.
  * Dependencies: react, @tanstack/react-router, src/data/store.ts, src/domain
  *   (deleteInspectionTemplates, programs, inspectionTemplates, manuals,
- *   maintenanceCsv, model), ./TaskCsvImport, ./ActivateTemplate, ./ScheduleTracking,
- *   ./ManagementShared, ./Manuals, ./MaintenanceUi, ./ui, ./design.
+ *   maintenanceCsv, model), ./TaskCsvImport, ./ActivateTemplate,
+ *   ./ScheduleTracking, ./ManagementShared, ./Manuals, ./MaintenanceUi, ./ui,
+ *   ./design.
  */
 import { CheckCircle, Funnel, Info } from "@phosphor-icons/react";
 import {
