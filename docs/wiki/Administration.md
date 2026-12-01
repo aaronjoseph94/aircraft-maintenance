@@ -2,9 +2,13 @@
 
 [User guide](Home.md)
 
-**Administration** (under Manage) decides who can do what: users, permission
-groups and aircraft access. **Flight Programs** and **Aircraft** sit beside it.
-Administration needs a connection: "Administration requires a connection."
+**What this is for:** **Administration** (under Manage) decides who can do
+what: users, permission groups and aircraft access. It needs a connection:
+"Administration requires a connection."
+
+**Example:** Alex Morgan, the administrator, adds Jordan Lee as a pilot and
+checks which aircraft Jordan can see. The short version is on the
+[Administrator guide](Administrator.md).
 
 ![Administration: users and their groups](images/administration.png)
 
@@ -49,8 +53,9 @@ There is no public sign-up and no self-service password reset.
 | Disable an account          | **Edit access**, untick **Account active**. Every session ends.                                                                                             | System administrators |
 | Make a global administrator | **Global administrator (all aircraft and settings)**                                                                                                        | System administrators |
 
-The last active system administrator cannot be disabled or lose the global
-administrator tick: "Keep at least one active administrator."
+The last active administrator cannot be disabled or lose the global
+administrator tick: "Keep at least one active administrator." Without one,
+nobody could fix access or approve certificates.
 
 ### Approve a certificate
 
@@ -99,6 +104,10 @@ Each new program gets:
 A group's program cannot be changed after saving. **Delete group** lists the
 users affected first.
 
+![Permission groups](images/admin-groups.png)
+
+![The group form: aircraft access](images/admin-group-form.png)
+
 A member with flight permission only gets the simplified
 [pilot view](Pilot.md#what-you-see).
 
@@ -115,37 +124,12 @@ tab) adds one to the active program with verified opening readings.
 
 ### Set up an aircraft
 
-**Aircraft → Set up an aircraft** (Flight Program administrators) loads an
-aircraft's existing history in order, with a dry run first.
-
-| Step                    | You do                                                                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| 1. Aircraft             | Registration, make, model, serial, options, time source and baseline readings from the logbooks |
-| 2. Components installed | **Add installed component**, or apply a component template                                      |
-| 3. Inspections          | Download the CSV template, fill it in, paste or upload it                                       |
-| 4. AD compliance        | The same for ADs                                                                                |
-| 5. Review (dry run)     | Check what will be saved and fix rows it lists                                                  |
-| 6. Save                 | Saves each row. On a failure, **Retry from the failed row** or **Fix the file**.                |
-
-Until every step holds data, the aircraft reads **Setup incomplete**. The
-chips on its row ("Baseline readings missing", "Components missing",
-"Inspections missing", "ADs not reviewed") reopen the right step. A draft is
-kept in this browser until you sign out.
+**Aircraft → Set up an aircraft** loads an aircraft's existing history in six
+steps, with a dry run first. See
+[Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md#set-up-an-aircraft).
 
 ## Transfer records between programs
 
-System administrators, on **Flight Programs**:
-
-1. Choose the **Record type**: **Aircraft**, **Stored component** or **Storage
-   location**.
-2. Choose the **Record to transfer** and the **Destination Flight Program**.
-3. Enter the **Transfer reason** and choose **Transfer record**.
-
-An aircraft takes its flights, problems, inspections, components and history.
-Its costs stay with the program that paid. A transfer waits while the aircraft
-has open parts requests or undelivered purchase-order lines; the message lists
-them. A component must be removed from its aircraft first. Transfers do not
-change anyone's access.
-
-**Add Flight Program** and **Edit Flight Program details** are on the same
-page.
+System administrators can move an aircraft, stored component or storage
+location to another program. See
+[Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md#transfer-records-between-programs).

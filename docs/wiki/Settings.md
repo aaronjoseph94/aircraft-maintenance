@@ -2,9 +2,14 @@
 
 [User guide](Home.md)
 
-**Settings** (the last link under Manage, or **Settings** under your name)
-changes how the app behaves. Each section shows only to those allowed to
-change it. Owners and board members have no Settings page.
+**What this is for:** **Settings** (the last link under Manage, or
+**Settings** under your name) changes how the app behaves.
+
+**Example:** Jordan Lee turns on **Larger text** for gloved hands, and Alex
+Morgan stores the program's labor rate.
+
+Each section shows only to those allowed to change it. Owners and board
+members have no Settings page.
 
 ![Settings](images/settings.png)
 

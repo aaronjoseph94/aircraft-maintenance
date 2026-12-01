@@ -4332,5 +4332,50 @@
         "in": "dialog"
       }
     ]
+  },
+  {
+    "file": "docs/wiki/images/admin-groups.png",
+    "route": "/admin",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Permission groups"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Edit group"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/admin-group-form.png",
+    "route": "/admin",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Permission groups"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Edit group",
+        "nth": 0
+      },
+      {
+        "do": "wait",
+        "text": "Aircraft access"
+      }
+    ]
   }
 ]

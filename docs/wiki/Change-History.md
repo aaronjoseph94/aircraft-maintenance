@@ -2,47 +2,54 @@
 
 [User guide](Home.md)
 
-**Change history** (under **Manage**) is the change log of the active Flight
-Program: every submission, correction and administrative change, newest first.
-Each entry says who, when, the reason where one was required, and the values
-before and after.
+**What this is for:** **Change history** (under **Manage**) shows who
+changed what, and when. It lists every submission, correction and
+administrative change in the active Flight Program, newest first.
 
-Nothing in the log can be edited or deleted. That is why records are corrected
-by appending: the correction and the original both stay here.
+Nothing in the log can be edited or deleted. Records are corrected by adding
+a correction, so the original and the fix both stay.
+
+**Example:** a landing light problem on N208DF shows as deferred. Alex
+Morgan wants to know who did it and why.
 
 ## Read the log
 
 1. Open **Change history**. The **Change log** tab is open.
-2. Choose an aircraft, or **All aircraft and program records**.
-3. Choose **View recorded values** on an entry to see the values before and
-   after.
-4. Choose **Load older** at the bottom for older entries.
+2. Choose **N208DF** in the aircraft list, or **All aircraft and program
+   records**.
+3. Find the entry. It names who, when, and the reason where one was needed.
+4. Choose **View recorded values** to see the values before and after.
+5. Choose **Load older** at the bottom for older entries.
 
-With an aircraft chosen, **Export records package** saves that aircraft's
-complete record ([Records package](Records-Package-and-Exports.md#records-package)).
+If the log is empty, you see "No changes recorded yet".
 
 Aircraft, inspections, components and stock items also have a **Record
-history** section in their form, listing the changes to that one record.
+history** section in their form, for that one record.
+
+With an aircraft chosen, **Export records package** saves its full record
+([Records package](Records-Package-and-Exports.md#records-package)).
 
 ## Who sees what
 
-Everyone who can read the program can open Change history. Each person sees
-only the entries about records they may see.
+Everyone who can read the program can open Change history. You see only
+entries about records you may see.
 
 | Entries about                                                   | Seen by                                             |
 | --------------------------------------------------------------- | --------------------------------------------------- |
 | Aircraft and their records                                      | Members who can read the aircraft                   |
 | Inventory, stock, vendors, costs, expiring dates                | Flight Program administrators                       |
-| The program's groups, members' access, saved addresses          | Flight Program administrators                       |
+| Groups, members' access, saved addresses                        | Flight Program administrators                       |
 | Password resets, ended sessions, refused sign-ins, certificates | System administrators, under **Unassigned records** |
 
 After a record moves to another Flight Program, its history moves with it.
 
-## Load older
+## If something goes wrong
 
-"Newest changes first · Load older" fetches older entries page by page. It
-needs a connection. Offline, the log lists only the recent entries kept on the
-device, so some may be missing until you reconnect.
+- Some entries seem missing: you may be offline. "Newest changes first ·
+  Load older" needs a connection. Offline, the log shows only recent entries
+  kept on the device. Reconnect and try again.
+- You cannot see an entry you expect: it may be about a record you may not
+  read. Ask an administrator.
 
 ## Weekly summary
 
