@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins CI's half of the release path: the one build it
- *   checks, tests and keeps, under the names and folders a deploy downloads.
- * Layer: Test. Reads ci.yml and deploy-install.yml as text; never contacts
- *   GitHub.
- * Dependencies: vitest, tests/fixtures/workflowFile.ts.
+ *   checks, tests and keeps, under the names and folders a deploy downloads,
+ *   and the Worker bundled as a deploy bundles it.
+ * Layer: Test. Reads ci.yml, deploy-install.yml and playwright.config.ts as
+ *   text; never contacts GitHub.
+ * Dependencies: vitest, node:fs, tests/fixtures/workflowFile.ts.
  *
  * Deploy an install publishes only a build a push run of CI kept, so a change
  * here that breaks a deploy would otherwise show only after it merged.
