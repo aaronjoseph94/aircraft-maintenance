@@ -1,14 +1,10 @@
 /**
- * Responsibility: Boots the app: starts error reporting, shows loading or a
- *   set-up screen until the install config is loaded, then chooses the live
- *   or demo backend, signs the user in and mounts the workspace; keeps
- *   following the install config while it runs.
- * Layer: UI. The browser entry point; the only module that creates the Convex
+ * Responsibility: Boots the app from the install config, signs the user in to
+ *   the live or demo workspace, and follows the config while the app runs.
+ * Layer: UI. The browser entry point; the only module that makes the Convex
  *   client.
- * Dependencies: convex/react, convex/server, @convex-dev/auth/react,
- *   src/data (store, backend, deviceManuals, pdfOffline, pendingEntries,
- *   pushDevice, errorReporting, installConfig), src/domain (model.ts,
- *   installConfig.ts), src/App.tsx, src/components.
+ * Dependencies: convex/react, convex/server, @convex-dev/auth/react, src/data,
+ *   src/domain, src/App.tsx, src/components.
  *
  * The Convex client is made only after the loader returns, and the loader
  * stores a fetched config first whenever storage allows; so, storage

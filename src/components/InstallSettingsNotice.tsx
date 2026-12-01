@@ -4,8 +4,8 @@
  * Layer: UI. A workspace notice over module state; the adoption rules stay
  *   in src/data/installConfig.ts.
  * Dependencies: react, src/data (store, installConfig, local,
- *   pendingEntries), src/domain/installConfig.ts (types), ./design,
- *   ./installReload, ./StrandedWork, ./ui, src/styles/installNotice.css.
+ *   pendingEntries), ./design, ./installReload, ./StrandedWork, ./ui,
+ *   src/styles/installNotice.css.
  *
  * Reload now shows only when the next start can adopt (ADR-0016); otherwise
  * the notice says what holds the change, since a press would only loop.
@@ -17,7 +17,7 @@ import {
   classifyChange,
   defaultInstallConfigDeps,
   outboxNamespaceOf,
-  type HeldConfig,
+  type RefreshResult,
   type StartResult,
   type WaitingChange,
 } from "../data/installConfig";
@@ -27,7 +27,6 @@ import {
   ownEntries,
   pendingEntriesFile,
 } from "../data/pendingEntries";
-import type { InstallConfig } from "../domain/installConfig";
 import { NoticeBar, type Tone } from "./design";
 import {
   RELOAD_CANCELLED_AFTER_MS,
@@ -47,15 +46,13 @@ import { download } from "./ui";
 
 /**
  * A changed install config a refresh found waiting for a start: its
- * `restart` result as it is.
+ * `restart` result as it is. The notice shows only on the namespace of the
+ * config this page runs on (`held`).
  */
-export interface InstallRestart {
-  /** The config this page runs on; the notice shows only on its namespace. */
-  held: HeldConfig;
-  next: InstallConfig;
-  /** It moves the device to another backend (outbox namespace). */
-  namespaceChange: boolean;
-}
+export type InstallRestart = Omit<
+  Extract<RefreshResult, { status: "restart" }>,
+  "status"
+>;
 
 const READY_LINE = "This install's settings changed. Reload to apply.";
 const WINDOWS_LINE =
