@@ -48,6 +48,10 @@ interface Plugin {
     request: Request;
     response: Response;
   }) => Promise<Response | null>;
+  fetchDidSucceed?: (param: {
+    request: Request;
+    response: Response;
+  }) => Promise<Response>;
 }
 
 const worker = vi.hoisted(() => ({
@@ -98,15 +102,9 @@ const showNotification = vi.fn(async () => {});
 const skipWaiting = vi.fn(async () => {});
 const matchAll = vi.fn(async (): Promise<FakeWindow[]> => []);
 const openWindow = vi.fn(async () => null);
-// The Worker's answer: each file's body is its own path and query.
-const network = vi.fn(async (url: string) => {
-  const { pathname, search } = new URL(url);
-  const type =
-    pathname === "/manifest.webmanifest"
-      ? "application/manifest+json"
-      : "image/png";
-  return new Response(pathname + search, { headers: { "Content-Type": type } });
-});
+const HTML = { "Content-Type": "text/html; charset=utf-8" };
+const PNG = { "Content-Type": "image/png" };
+const network = vi.fn(brandingAnswer);
 
 // A Cache keyed by URL: a put replaces the entry for the same URL.
 class FakeCache {
@@ -157,6 +155,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  network.mockImplementation(brandingAnswer);
   cacheStorage.clear();
 });
 
@@ -279,8 +278,31 @@ describe("the install's manifest and icons, which its Worker answers", () => {
     expect(handler?.options).toEqual({
       cacheName: "install-branding",
       networkTimeoutSeconds: 3,
+      plugins: [{ fetchDidSucceed: expect.any(Function) }],
     });
   });
+
+  it.each([["application/manifest+json"], ["application/json; charset=utf-8"]])(
+    "takes a manifest the Worker answers as %s",
+    async (type) => {
+      const answer = new Response("{}", { headers: { "Content-Type": type } });
+
+      await expect(fetchManifest(answer)).resolves.toBe(answer);
+    },
+  );
+
+  it.each([
+    ["a Worker error", new Response("down", { status: 503 })],
+    ["a page", new Response("<!doctype html>", { headers: HTML })],
+    ["a status-0 (opaque) answer", Response.error()],
+  ])(
+    "counts %s as a failed fetch, so the cached manifest answers",
+    async (_, answer) => {
+      await expect(fetchManifest(answer)).rejects.toThrow(
+        "/manifest.webmanifest: not the install's file",
+      );
+    },
+  );
 
   it.each([
     "/icons/192.png?v=a1b2c3",
@@ -295,7 +317,10 @@ describe("the install's manifest and icons, which its Worker answers", () => {
       expect(handler?.options).toEqual({
         cacheName: "install-branding",
         plugins: [
-          { cacheKeyWillBeUsed: expect.any(Function) },
+          {
+            cacheKeyWillBeUsed: expect.any(Function),
+            cacheWillUpdate: expect.any(Function),
+          },
           expect.any(ExpirationPlugin),
         ],
       });
@@ -313,6 +338,19 @@ describe("the install's manifest and icons, which its Worker answers", () => {
 
     expect(await cachedUrls()).toEqual([`${ORIGIN}/icons/192.png`]);
     expect(await readIcon("/icons/192.png?v=any")).toBe("/icons/192.png?v=new");
+  });
+
+  it.each([
+    ["a page", new Response("<!doctype html>", { headers: HTML })],
+    ["an error", new Response("missing", { status: 404, headers: PNG })],
+    ["part of an icon", new Response("part", { status: 206, headers: PNG })],
+    ["a status-0 (opaque) answer", Response.error()],
+  ])("never stores %s at an icon path", async (_, answer) => {
+    network.mockResolvedValueOnce(answer);
+
+    await cacheIcon("/icons/192.png?v=default");
+
+    expect(await cachedUrls()).toEqual([]);
   });
 
   it("keeps one copy of an icon when two versions are cached at once", async () => {
@@ -352,6 +390,19 @@ describe("installing the worker", () => {
     await install();
 
     expect(await readIcon("/icons/192.png?v=default")).toBe("/icons/192.png");
+  });
+
+  it("never stores a page answered at an icon path while installing", async () => {
+    network.mockImplementation(async (url) =>
+      url.endsWith("/apple-touch.png")
+        ? new Response("<!doctype html>", { headers: HTML })
+        : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await cachedUrls()).not.toContain(`${ORIGIN}/icons/apple-touch.png`);
+    expect(await cachedUrls()).toHaveLength(BRANDING_PATHS.length - 1);
   });
 
   it("still installs, caching what it could, when the Worker or the network is down", async () => {
@@ -418,6 +469,26 @@ async function keyFor(
         mode,
       });
   return key;
+}
+
+// The manifest route's network answer, as its plugins pass it on.
+async function fetchManifest(answer: Response): Promise<Response> {
+  const request = new Request(`${ORIGIN}/manifest.webmanifest`);
+  let response = answer;
+  for (const plugin of pluginsOf(request.url))
+    if (plugin.fetchDidSucceed)
+      response = await plugin.fetchDidSucceed({ request, response });
+  return response;
+}
+
+// The Worker's answer: each file's body is its own path and query.
+async function brandingAnswer(url: string): Promise<Response> {
+  const { pathname, search } = new URL(url);
+  const type =
+    pathname === "/manifest.webmanifest"
+      ? "application/manifest+json"
+      : "image/png";
+  return new Response(pathname + search, { headers: { "Content-Type": type } });
 }
 
 function pluginsOf(href: string): Plugin[] {

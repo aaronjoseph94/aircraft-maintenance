@@ -61,6 +61,8 @@ const INSTALL_BRANDING_PATHS = [
   "/icons/apple-touch.png",
 ];
 const INSTALL_BRANDING_CACHE = "install-branding";
+// The Worker's type, and JSON, which some servers give a manifest.
+const MANIFEST_TYPES = ["application/manifest+json", "application/json"];
 // Each icon keeps one entry, so four today: room for more icons, and a cap
 // whatever the Worker answers under /icons/.
 const INSTALL_BRANDING_MAX_ENTRIES = 8;
@@ -112,6 +114,14 @@ registerRoute(
   new NetworkFirst({
     cacheName: INSTALL_BRANDING_CACHE,
     networkTimeoutSeconds: MANIFEST_TIMEOUT_SECONDS,
+    // Anything but the manifest (a Worker error, a page) counts as a failed
+    // fetch: the cached copy answers, and only the manifest is ever stored.
+    plugins: [
+      {
+        fetchDidSucceed: async ({ request, response }) =>
+          assertBrandingFile(request.url, response),
+      },
+    ],
   }),
 );
 // Each icon is kept under its path alone, so any version (the page links it
@@ -123,7 +133,12 @@ registerRoute(
   new StaleWhileRevalidate({
     cacheName: INSTALL_BRANDING_CACHE,
     plugins: [
-      { cacheKeyWillBeUsed: async ({ request }) => withoutQuery(request.url) },
+      {
+        cacheKeyWillBeUsed: async ({ request }) => withoutQuery(request.url),
+        // In place of Workbox's default, which also stores opaque answers.
+        cacheWillUpdate: async ({ request, response }) =>
+          isBrandingFile(request.url, response) ? response : null,
+      },
       new ExpirationPlugin({ maxEntries: INSTALL_BRANDING_MAX_ENTRIES }),
     ],
   }),
@@ -212,9 +227,32 @@ async function cacheBrandingFile(cache: Cache, path: string): Promise<void> {
     // cache this file at the first online start the worker controls.
     return;
   }
-  // The Worker is down or refused: an error page is no icon to keep.
-  if (!answer.ok) return;
+  // The Worker is down or refused, or something else answered: keep nothing.
+  if (!isBrandingFile(url, answer)) return;
   await cache.put(url, answer);
+}
+
+// Only a 200 of the file's own type: an error, a page a server fell back to
+// or an opaque answer (status 0) would be served offline in its place.
+function isBrandingFile(href: string, response: Response): boolean {
+  if (response.status !== 200) return false;
+  const type = mediaTypeOf(response);
+  if (new URL(href).pathname === MANIFEST_PATH)
+    return MANIFEST_TYPES.includes(type);
+  return type.startsWith("image/");
+}
+
+function assertBrandingFile(href: string, response: Response): Response {
+  if (isBrandingFile(href, response)) return response;
+  const { pathname } = new URL(href);
+  throw new Error(
+    `${pathname}: not the install's file (${response.status} ${mediaTypeOf(response)})`,
+  );
+}
+
+function mediaTypeOf(response: Response): string {
+  const type = response.headers.get("Content-Type") ?? "";
+  return type.split(";")[0].trim().toLowerCase();
 }
 
 function withoutQuery(href: string): string {
