@@ -213,7 +213,27 @@ test.describe("a settings change while the app is open", () => {
     await expect(page).not.toHaveTitle(new RegExp(NEW_NAME));
     await setInstall(request, { config: { ...OFFERED, appName: NEW_NAME } });
     await reconnect(context);
-    await expect(page).toHaveTitle(new RegExp(NEW_NAME));
+    await expect(page).toHaveTitle(`Overview · ${NEW_NAME}`);
+  });
+
+  // Review I1: a rename leaves the backend as it is, so another window keeps
+  // working, and keeps what it was typing.
+  test("a new name another window stored applies here, keeping what was typed", async ({
+    context,
+    request,
+  }) => {
+    const windowA = await openHome(context);
+    await typeReport(windowA);
+    const windowB = await openHome(context);
+    await setInstall(request, { config: { ...OFFERED, appName: NEW_NAME } });
+    await windowB.reload();
+    await expect(windowB).toHaveTitle(`Overview · ${NEW_NAME}`);
+
+    await expect(windowA).toHaveTitle(new RegExp(`· ${NEW_NAME}$`));
+    await expect(windowA.getByLabel("What did you observe?")).toHaveValue(
+      OBSERVATION,
+    );
+    await expect(windowA.getByText(CHANGED_ELSEWHERE)).toHaveCount(0);
   });
 
   test("a new backend waits for Reload now, then applies online", async ({
@@ -473,11 +493,16 @@ async function moveQueueTo(page: Page, namespace: string) {
   );
 }
 
-/** Reports a problem and waits until it is queued on the device. */
-async function queueReport(page: Page) {
+/** Opens the problem report form and types the observation, unsaved. */
+async function typeReport(page: Page) {
   await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
   await page.getByRole("button", { name: "Report a problem" }).click();
   await page.getByLabel("What did you observe?").fill(OBSERVATION);
+}
+
+/** Reports a problem and waits until it is queued on the device. */
+async function queueReport(page: Page) {
+  await typeReport(page);
   await page.getByRole("button", { name: "Save report" }).click();
   await expect(
     page.getByText("1 entry waiting to send · Offline"),
