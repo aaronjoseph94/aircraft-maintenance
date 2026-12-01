@@ -17,13 +17,14 @@ const DAY_MS = 86_400_000;
 export const PINNED_NOW = Date.parse("2026-06-01T12:00:00Z");
 
 /**
- * Starts the page's clock at {@link PINNED_NOW} and lets it run, so two
- * entries queued in one test still get different times (the outbox orders by
- * them). Call it before the page loads.
+ * Starts the page's clock at `at` and lets it run, so two entries queued in
+ * one test still get different times (the outbox orders by them). Call it
+ * before the page loads.
  * @param page - The page under test.
+ * @param at - The starting instant in epoch ms; {@link PINNED_NOW} by default.
  */
-export async function pinBrowserClock(page: Page) {
-  await page.clock.install({ time: PINNED_NOW });
+export async function pinBrowserClock(page: Page, at = PINNED_NOW) {
+  await page.clock.install({ time: at });
 }
 
 /**

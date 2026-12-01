@@ -3,17 +3,24 @@
  *   search and grouping, and logging a flight from a plan through Start flight
  *   and End flight, which retires the plan.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:path, tests/fixtures/localDateTime.
+ * Dependencies: @playwright/test, node:path, tests/fixtures/localDateTime,
+ *   tests/fixtures/browserClock.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
+import { pinBrowserClock } from "../fixtures/browserClock";
 import path from "node:path";
 
 const HOUR_MS = 60 * 60 * 1000;
+// The fixture PDF departs 2026-10-14 and the copy is typed for 2026-11-01.
+// The clock must be past both, since a plan is logged as a flight, and within
+// the six months the plan queue keeps, or the plans drop out of the list.
+const PLANS_NOW = Date.parse("2026-12-01T12:00:00Z");
 
 test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", async ({
   page,
 }) => {
+  await pinBrowserClock(page, PLANS_NOW);
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flight-plans");
   await expect(
@@ -102,7 +109,7 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   ).toHaveValue("KTPA");
   await preflight
     .getByLabel("Flight date & time")
-    .fill(localDateTime(Date.now() - HOUR_MS));
+    .fill(localDateTime(PLANS_NOW - HOUR_MS));
   await preflight.getByLabel("Fuel starting level (US gal)").fill("80");
   await preflight.getByLabel("Fuel quantity added (US gal)").fill("0");
   await preflight.getByLabel("Engine oil starting level (US qt)").fill("8");
