@@ -8,8 +8,9 @@
  * Replaying every flight (rebuildFlights) made a review grow with history
  * until it passed Convex's one-second limit (docs/history-paging.md). Stored
  * state already holds what a full replay derives: each accepted flight's
- * starting readings and the aircraft's totals are written only by a replay or
- * by applying a flight after the latest one.
+ * starting readings and the aircraft's totals are written only by a replay,
+ * by applying a flight after the latest one, or by a counter change recorded
+ * after the latest flight.
  */
 import { ZodError } from "zod";
 import type { Aircraft, Flight } from "./model";
@@ -101,20 +102,16 @@ export function changeSpan(
 
 /**
  * Replays the aircraft's accepted flights after a review from the latest
- * accepted flight before the change, using its stored readings, up to the
- * first later flight past which nothing but the landings and cycles counted
- * on can differ. The replay of the stored flights in that window must give
- * back their stored starting readings, and a window that reaches the latest
- * flight must end on the aircraft's stored totals; otherwise "full".
+ * accepted flight before the change, from its stored readings, to the first
+ * later flight past which only the landings and cycles counted on differ.
  *
  * @param aircraft - The aircraft as stored.
  * @param stored - Its stored flights in creation order, the reviewed one
- *   among them: every one, or the checkpoint and each flight from the
- *   change's start in start order (see {@link changeSpan}), as far as given.
+ *   among them: all, or the checkpoint and those from the change on in start
+ *   order (see {@link changeSpan}), as far as given.
  * @param after - The reviewed flight as the review leaves it.
- * @returns Exactly what rebuildFlights returns, except that `flights` holds
- *   only the window's accepted flights, the only ones whose starting readings
- *   can change; or what the replay needs first.
+ * @returns What rebuildFlights returns, `flights` only the window's (no
+ *   other flight's starting readings change); or what it needs first.
  * @throws As rebuildFlights, for a refusal within the window.
  */
 export function replayFromCheckpoint(
