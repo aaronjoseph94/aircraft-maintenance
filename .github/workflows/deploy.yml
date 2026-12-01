@@ -1,0 +1,241 @@
+# Responsibility: Releases main to production: Convex functions and schema
+#   first, then the website on Cloudflare.
+# Layer: Tooling (release workflow). Runs by hand from main (with a backup
+#   confirmation). Releases only the newest commit on main, and only after
+#   CI passed for it.
+# Dependencies: the Convex CLI, wrangler, Sentry (optional), and the
+#   "production" environment. Runbooks: docs/runbooks/monitoring.md, and
+#   incident-response.md for rollback.
+#
+# Manual only: automatic deploys return when the multi-install pipeline is
+# built.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_taken:
+        description: "I took a Convex backup of production, and the password-manager copy of CREDENTIALS_ENCRYPTION_KEY is current (docs/runbooks/backup-restore.md)"
+        type: boolean
+        required: true
+        default: false
+      deploy_without_green_ci:
+        description: "EMERGENCY ONLY: deploy although CI has not passed for this commit"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  # Read-only: a manual run looks up the CI runs for its commit.
+  actions: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    # Main only, after the backup box is ticked (checked in steps). Releases
+    # only the newest commit on main, with green CI (checked in steps).
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    # A manual run's GITHUB_SHA is the commit of the selected ref (main).
+    env:
+      DEPLOY_SHA: ${{ github.sha }}
+    steps:
+      - name: Require a backup first
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.backup_taken }}
+        run: |
+          echo "::error::Take a Convex backup and save the environment variables before deploying (docs/runbooks/backup-restore.md), then run the workflow again with the box ticked."
+          exit 1
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Build exactly the commit this run names. Full history, so the next
+          # step can check it against main.
+          ref: ${{ env.DEPLOY_SHA }}
+          fetch-depth: 0
+
+      # head_branch holds the tag name when a tag push started CI, so a tag
+      # called "main" on any commit passes the job condition. This check runs
+      # before npm ci, the first step that executes code from the checkout.
+      - name: Require a commit on main
+        run: |
+          git merge-base --is-ancestor "$DEPLOY_SHA" refs/remotes/origin/main || {
+            echo "::error::Commit ${DEPLOY_SHA::12} is not on main; Deploy only releases commits on main."
+            exit 1
+          }
+
+      # Deploy only moves production forward. Re-running an old CI or Deploy
+      # run, or approving a queued one late, names an older commit; releasing
+      # it would put old functions and an old website over newer ones, and
+      # Convex has no rollback.
+      - name: Require the newest commit on main
+        run: |
+          newest=$(git rev-parse refs/remotes/origin/main)
+          if [ "$DEPLOY_SHA" != "$newest" ]; then
+            echo "::error::Commit ${DEPLOY_SHA::12} is not the newest commit on main (${newest::12}), so nothing was deployed. Deploy only releases the newest commit: run it again from main once CI has passed for that commit."
+            exit 1
+          fi
+
+      # A run needs a green CI run of its commit: the browser tests,
+      # backup-job tests, dependency audit and secret scan run in CI only,
+      # not in `npm run check` below.
+      - name: Require green CI for a manual run
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WITHOUT_GREEN_CI: ${{ inputs.deploy_without_green_ci }}
+        run: |
+          if [ "$WITHOUT_GREEN_CI" = "true" ]; then
+            echo "::warning::Emergency override: deploying ${DEPLOY_SHA::12} without a green CI run."
+            exit 0
+          fi
+          green=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&per_page=100" \
+            --jq '.workflow_runs[] | select(.event == "push" and .head_branch == "main" and .conclusion == "success") | .head_sha') || {
+            echo "::error::Could not read the CI runs for commit ${DEPLOY_SHA::12} from GitHub, so nothing was deployed. Run Deploy again."
+            exit 1
+          }
+          printf '%s\n' "$green" | grep -qxF "$DEPLOY_SHA" || {
+            echo "::error::CI has not passed for commit ${DEPLOY_SHA::12}, so nothing was deployed. Deploys run only by hand, after CI has passed for that commit: wait for CI to finish, then run Deploy again, or fix main. Emergencies only: run Deploy with its \"EMERGENCY ONLY\" option ticked."
+            exit 1
+          }
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint, unit tests and build
+        run: npm run check
+
+      # `convex deploy` runs BUILD with the production URL in VITE_CONVEX_URL,
+      # then pushes the functions and schema. If BUILD fails nothing is pushed.
+      # Secrets live on the protected "production" environment, never on the
+      # repository.
+      - name: Deploy Convex and build the site against it
+        id: convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          VITE_DEMO_MODE: "false"
+          VITE_ALLOW_DEMO: "false"
+          # Error reporting (docs/runbooks/monitoring.md). Unset, the site is
+          # built exactly as before. The DSN is public, so it is a variable.
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_RELEASE: ${{ env.DEPLOY_SHA }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          # The map check runs here, not in "Verify the build", so a bad build
+          # stops before Convex is changed. So does pinning the built CSP to
+          # this deployment's hosts.
+          BUILD: |
+            set -eu
+            node scripts/check-csp-origin.mjs "$VITE_CONVEX_URL"
+            node scripts/check-csp-origin.mjs --sentry-dsn "$VITE_SENTRY_DSN"
+            rm -rf dist
+            npm run build
+            node scripts/pin-csp-origin.mjs "$VITE_CONVEX_URL"
+            maps=$(find dist -name '*.map')
+            if [ -n "$maps" ]; then
+              echo "::error::Source maps must never be published: $maps"
+              exit 1
+            fi
+            echo "url=$VITE_CONVEX_URL" >> "$GITHUB_OUTPUT"
+        run: |
+          case "$CONVEX_DEPLOY_KEY" in
+            prod:*) ;;
+            *)
+              echo "::error::CONVEX_DEPLOY_KEY must be a production deploy key (prod:...)."
+              exit 1
+              ;;
+          esac
+          npx convex deploy --cmd "$BUILD" --cmd-url-env-var-name VITE_CONVEX_URL
+
+      - name: Verify the build
+        env:
+          CONVEX_URL: ${{ steps.convex.outputs.url }}
+        run: |
+          test -n "$CONVEX_URL"
+          test -f dist/index.html
+          test -f dist/_headers
+          grep -q "Content-Security-Policy" dist/_headers
+          grep -rqF "$CONVEX_URL" dist/assets || {
+            echo "::error::The build does not use $CONVEX_URL"
+            exit 1
+          }
+
+      - name: Publish the site to Cloudflare
+        env:
+          # A token from the "Edit Cloudflare Workers" template.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        # The wrangler that npm ci installed from package-lock.json: its whole dependency tree is integrity-checked and audited,
+        # and --no-install refuses to fetch anything else.
+        run: >-
+          npx --no-install wrangler deploy
+          --tag "${DEPLOY_SHA::12}"
+          --message "Commit ${DEPLOY_SHA::12}, workflow run ${GITHUB_RUN_ID}"
+
+      - name: Smoke check the live site
+        if: ${{ vars.PRODUCTION_URL != '' }}
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        # Public curls from GitHub-hosted runners often get HTTP 403 from
+        # Cloudflare bot/WAF defenses even when the Worker is healthy. Always
+        # confirm the version tag we just published is active; then try the
+        # public URL and fall back cleanly on a persistent 403.
+        run: |
+          set -eu
+          tag="${DEPLOY_SHA::12}"
+          deployments=$(npx --no-install wrangler deployments list --name angel-one)
+          echo "$deployments"
+          echo "$deployments" | grep -F "$tag" >/dev/null || {
+            echo "::error::Active Cloudflare deployments do not include tag $tag."
+            exit 1
+          }
+
+          if headers=$(curl -fsS --retry 6 --retry-all-errors --retry-delay 10 -D - -o /dev/null "$PRODUCTION_URL/"); then
+            echo "$headers"
+            echo "$headers" | grep -qi "^content-security-policy: .*frame-ancestors 'none'"
+            echo "$headers" | grep -qi "^strict-transport-security:"
+            curl -fsS "$PRODUCTION_URL/work-orders" | grep -q '<div id="root">'
+            exit 0
+          fi
+
+          code=$(curl -sS -o /dev/null -w "%{http_code}" "$PRODUCTION_URL/" || true)
+          if [ "$code" = "403" ]; then
+            echo "::warning::Public URL returned 403 from this runner (Cloudflare bot/WAF). Version tag $tag is live; skipping public header curl."
+            exit 0
+          fi
+          echo "::error::Public URL returned HTTP ${code:-unknown} after deploy."
+          exit 1
+
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          CONVEX_URL: ${{ steps.convex.outputs.url }}
+        run: |
+          {
+            echo "### Deploy ${DEPLOY_SHA::12}: ${{ job.status }}"
+            echo ""
+            echo "- Convex deployment: ${CONVEX_URL:-not reached}"
+            echo "- Cloudflare Worker version tag: ${DEPLOY_SHA::12}"
+            echo ""
+            echo "Next: check the live site."
+            echo "Roll back the website with Cloudflare (Workers > angel-one > Deployments). Convex cannot be rolled back: fix forward."
+          } >> "$GITHUB_STEP_SUMMARY"

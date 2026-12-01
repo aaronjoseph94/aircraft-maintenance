@@ -1,0 +1,47 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Application build/test artifacts
+.convex/
+.wrangler/
+test-results/
+playwright-report/
+coverage/
+
+# Local tool settings
+.*/settings.local.json
+# Agent worktrees (one per parallel task); never committed
+.claude/worktrees/
+
+# Customer aircraft records, sample data, reference manuals and build zips stay
+# local and are never committed. Manuals belong in the app's Reference library
+# (docs/reference-library.md).
+/*.pdf
+/PAMAS reference manuals/
+/*.zip
+/*.xlsx
+/*.docx
+/*.mp4
+/*.csv
+/*.fpl
+/*.gplts
+/angel-one-pending-entries.json
+/releases/
+/reviews/
+/.local/
+/tests/fixtures/*.docx
+
+# Backup restore and key-change work files (docs/runbooks/backup-restore.md):
+# the age private key, the decrypted production environment variables and the
+# copies downloaded from the bucket. The decrypted export is a /*.zip above.
+/key.txt
+/*-key.txt
+/env.txt
+/angelone-env-*.txt
+/*.age
+/*.manifest.json

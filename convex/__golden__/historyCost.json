@@ -1,0 +1,412 @@
+{
+ "snapshot.admin": {
+  "1": {
+   "bytes": 8324421,
+   "documents": 5678,
+   "indexRanges": 641
+  },
+  "2": {
+   "bytes": 8326170,
+   "documents": 5678,
+   "indexRanges": 641
+  },
+  "3": {
+   "bytes": 8326170,
+   "documents": 5678,
+   "indexRanges": 641
+  }
+ },
+ "snapshot.pilot": {
+  "1": {
+   "bytes": 4583305,
+   "documents": 3436,
+   "indexRanges": 320
+  },
+  "2": {
+   "bytes": 4585054,
+   "documents": 3436,
+   "indexRanges": 320
+  },
+  "3": {
+   "bytes": 4585054,
+   "documents": 3436,
+   "indexRanges": 320
+  }
+ },
+ "snapshot.owner": {
+  "1": {
+   "bytes": 1092941,
+   "documents": 1759,
+   "indexRanges": 75
+  },
+  "2": {
+   "bytes": 1092941,
+   "documents": 1759,
+   "indexRanges": 75
+  },
+  "3": {
+   "bytes": 1092941,
+   "documents": 1759,
+   "indexRanges": 75
+  }
+ },
+ "snapshot.board": {
+  "1": {
+   "bytes": 1114450,
+   "documents": 1838,
+   "indexRanges": 83
+  },
+  "2": {
+   "bytes": 1114450,
+   "documents": 1838,
+   "indexRanges": 83
+  },
+  "3": {
+   "bytes": 1114450,
+   "documents": 1838,
+   "indexRanges": 83
+  }
+ },
+ "workOrder.save": {
+  "1": {
+   "bytes": 980875,
+   "documents": 1485,
+   "indexRanges": 50
+  },
+  "2": {
+   "bytes": 980875,
+   "documents": 1485,
+   "indexRanges": 50
+  },
+  "3": {
+   "bytes": 980875,
+   "documents": 1485,
+   "indexRanges": 50
+  }
+ },
+ "taskCard.save": {
+  "1": {
+   "bytes": 787152,
+   "documents": 1239,
+   "indexRanges": 36
+  },
+  "2": {
+   "bytes": 787152,
+   "documents": 1239,
+   "indexRanges": 36
+  },
+  "3": {
+   "bytes": 787152,
+   "documents": 1239,
+   "indexRanges": 36
+  }
+ },
+ "taskCard.evidence": {
+  "1": {
+   "bytes": 7800,
+   "documents": 16,
+   "indexRanges": 15
+  },
+  "2": {
+   "bytes": 7800,
+   "documents": 16,
+   "indexRanges": 15
+  },
+  "3": {
+   "bytes": 7800,
+   "documents": 16,
+   "indexRanges": 15
+  }
+ },
+ "partsRequest.save": {
+  "1": {
+   "bytes": 933210,
+   "documents": 1466,
+   "indexRanges": 39
+  },
+  "2": {
+   "bytes": 933210,
+   "documents": 1466,
+   "indexRanges": 39
+  },
+  "3": {
+   "bytes": 933210,
+   "documents": 1466,
+   "indexRanges": 39
+  }
+ },
+ "cost.partUnitCost": {
+  "1": {
+   "bytes": 767378,
+   "documents": 1079,
+   "indexRanges": 58
+  },
+  "2": {
+   "bytes": 767378,
+   "documents": 1079,
+   "indexRanges": 58
+  },
+  "3": {
+   "bytes": 767378,
+   "documents": 1079,
+   "indexRanges": 58
+  }
+ },
+ "purchaseOrder.save": {
+  "1": {
+   "bytes": 733340,
+   "documents": 1219,
+   "indexRanges": 23
+  },
+  "2": {
+   "bytes": 733612,
+   "documents": 1219,
+   "indexRanges": 23
+  },
+  "3": {
+   "bytes": 733612,
+   "documents": 1219,
+   "indexRanges": 23
+  }
+ },
+ "auditHistory.weeklySummary": {
+  "1": {
+   "bytes": 663425,
+   "documents": 1038,
+   "indexRanges": 32
+  },
+  "2": {
+   "bytes": 663425,
+   "documents": 1038,
+   "indexRanges": 32
+  },
+  "3": {
+   "bytes": 663425,
+   "documents": 1038,
+   "indexRanges": 32
+  }
+ },
+ "history.costReport": {
+  "1": {
+   "bytes": 19049,
+   "documents": 40,
+   "indexRanges": 27
+  },
+  "2": {
+   "bytes": 19049,
+   "documents": 40,
+   "indexRanges": 27
+  },
+  "3": {
+   "bytes": 19049,
+   "documents": 40,
+   "indexRanges": 27
+  }
+ },
+ "partsRequest.edit": {
+  "1": {
+   "bytes": 938708,
+   "documents": 1469,
+   "indexRanges": 38
+  },
+  "2": {
+   "bytes": 938708,
+   "documents": 1469,
+   "indexRanges": 38
+  },
+  "3": {
+   "bytes": 938708,
+   "documents": 1469,
+   "indexRanges": 38
+  }
+ },
+ "purchaseOrder.edit": {
+  "1": {
+   "bytes": 741504,
+   "documents": 1223,
+   "indexRanges": 24
+  },
+  "2": {
+   "bytes": 741504,
+   "documents": 1223,
+   "indexRanges": 24
+  },
+  "3": {
+   "bytes": 741504,
+   "documents": 1223,
+   "indexRanges": 24
+  }
+ },
+ "purchaseOrder.issue": {
+  "1": {
+   "bytes": 749019,
+   "documents": 1227,
+   "indexRanges": 25
+  },
+  "2": {
+   "bytes": 749019,
+   "documents": 1227,
+   "indexRanges": 25
+  },
+  "3": {
+   "bytes": 749019,
+   "documents": 1227,
+   "indexRanges": 25
+  }
+ },
+ "purchaseOrder.receive": {
+  "1": {
+   "bytes": 754908,
+   "documents": 1232,
+   "indexRanges": 26
+  },
+  "2": {
+   "bytes": 754908,
+   "documents": 1232,
+   "indexRanges": 26
+  },
+  "3": {
+   "bytes": 754908,
+   "documents": 1232,
+   "indexRanges": 26
+  }
+ },
+ "partsRequest.reserve": {
+  "1": {
+   "bytes": 949115,
+   "documents": 1474,
+   "indexRanges": 39
+  },
+  "2": {
+   "bytes": 949115,
+   "documents": 1474,
+   "indexRanges": 39
+  },
+  "3": {
+   "bytes": 949115,
+   "documents": 1474,
+   "indexRanges": 39
+  }
+ },
+ "partsRequest.issue": {
+  "1": {
+   "bytes": 951051,
+   "documents": 1475,
+   "indexRanges": 39
+  },
+  "2": {
+   "bytes": 951051,
+   "documents": 1475,
+   "indexRanges": 39
+  },
+  "3": {
+   "bytes": 951051,
+   "documents": 1475,
+   "indexRanges": 39
+  }
+ },
+ "purchaseOrder.core": {
+  "1": {
+   "bytes": 756875,
+   "documents": 1229,
+   "indexRanges": 25
+  },
+  "2": {
+   "bytes": 756875,
+   "documents": 1229,
+   "indexRanges": 25
+  },
+  "3": {
+   "bytes": 756875,
+   "documents": 1229,
+   "indexRanges": 25
+  }
+ },
+ "purchaseOrder.close": {
+  "1": {
+   "bytes": 759163,
+   "documents": 1230,
+   "indexRanges": 25
+  },
+  "2": {
+   "bytes": 759163,
+   "documents": 1230,
+   "indexRanges": 25
+  },
+  "3": {
+   "bytes": 759163,
+   "documents": 1230,
+   "indexRanges": 25
+  }
+ },
+ "partsRequest.cancel": {
+  "1": {
+   "bytes": 953110,
+   "documents": 1475,
+   "indexRanges": 39
+  },
+  "2": {
+   "bytes": 953110,
+   "documents": 1475,
+   "indexRanges": 39
+  },
+  "3": {
+   "bytes": 953110,
+   "documents": 1475,
+   "indexRanges": 39
+  }
+ },
+ "snapshot.window": {
+  "1": {
+   "bytes": 5147842,
+   "documents": 2826,
+   "indexRanges": 355
+  },
+  "2": {
+   "bytes": 5147842,
+   "documents": 2826,
+   "indexRanges": 355
+  },
+  "3": {
+   "bytes": 5147842,
+   "documents": 2826,
+   "indexRanges": 355
+  }
+ },
+ "auditHistory.summary.7d": {
+  "1": {
+   "bytes": 876539,
+   "documents": 1134,
+   "indexRanges": 35
+  },
+  "3": {
+   "bytes": 876539,
+   "documents": 1134,
+   "indexRanges": 35
+  }
+ },
+ "auditHistory.summary.31d": {
+  "1": {
+   "bytes": 1323563,
+   "documents": 1368,
+   "indexRanges": 45
+  },
+  "3": {
+   "bytes": 1323563,
+   "documents": 1368,
+   "indexRanges": 45
+  }
+ },
+ "auditHistory.summary.365d": {
+  "1": {
+   "bytes": 3156338,
+   "documents": 2513,
+   "indexRanges": 90
+  },
+  "3": {
+   "bytes": 3156338,
+   "documents": 2513,
+   "indexRanges": 90
+  }
+ }
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "ignorePatterns": ["convex/_generated/**"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "jsx-a11y/prefer-tag-over-role": "off"
+  },
+  "overrides": [
+    {
+      // The design system's <dialog> closes on a scrim click as a pointer
+      // convenience; Escape (onCancel) and the close button are the keyboard
+      // paths, so the click needs no key handler. CONSTRAINTS.md §7: rules
+      // change here, with a reason, never inline.
+      "files": ["src/components/design.tsx"],
+      "rules": {
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off"
+      }
+    },
+    {
+      // Record lists keep real <table> markup restyled as CSS-grid cards, so
+      // the explicit table, row and cell roles are deliberate: some browsers
+      // drop table semantics when display changes on table elements.
+      "files": [
+        "src/components/Components.tsx",
+        "src/components/Management.tsx"
+      ],
+      "rules": {
+        "jsx-a11y/no-redundant-roles": "off",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": "off"
+      }
+    },
+    {
+      // These files suggest typed values through <datalist>, whose <option
+      // value> elements are never shown as controls: the browser offers each
+      // value in the input's own list, so the rule's text label does not
+      // apply. Setting ignoreElements replaces the rule's default list, so it
+      // repeats that list and adds only "option"; every other control is
+      // still checked.
+      "files": [
+        "src/components/ComponentTemplates.tsx",
+        "src/components/Vendors.tsx"
+      ],
+      "rules": {
+        "jsx-a11y/control-has-associated-label": [
+          "warn",
+          {
+            "ignoreElements": [
+              "audio",
+              "canvas",
+              "embed",
+              "input",
+              "textarea",
+              "tr",
+              "video",
+              "option"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Vitest collects *.test.ts only, so these tests build elements with
+      // createElement rather than JSX. Its types refuse children given as
+      // extra arguments when a component requires a children prop, so the
+      // children go in the props object, the form this rule forbids.
+      "files": ["**/*.test.ts"],
+      "rules": {
+        "react/no-children-prop": "off"
+      }
+    }
+  ]
+}

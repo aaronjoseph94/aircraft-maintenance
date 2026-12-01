@@ -1,0 +1,778 @@
+/*
+ * Responsibility: Styles the Overview (route "/"), its charts and aircraft
+ *   detail dialog, and the aircraft status and files pieces it shares with
+ *   other screens.
+ * Layer: UI. Screen styles; every selector is scoped by a `dash-` class.
+ * Dependencies: src/styles/tokens.css, src/styles/design.css (`ds-*`).
+ *
+ * styles.css loads after this file, so rules that adjust a global class
+ * (.button, .list-row) use two classes to win.
+ */
+
+.dash {
+  min-width: 0;
+}
+/* Tucked under the header; lower in a mechanic's order it keeps its gap. */
+.ds-page-header + .dash-notice {
+  margin-top: calc(var(--page-gap) * -0.4);
+}
+.dash > .dash-ads,
+.dash > .dash-charts,
+.dash > .dash-bottom,
+.dash > .callout {
+  margin-bottom: var(--page-gap);
+}
+
+/* ---------- Header call to action ---------- */
+/* Phones log flights from the tab bar's raised "Log flight" button (brief). */
+@media (max-width: 759px) {
+  .dash .dash-log-cta {
+    display: none;
+  }
+}
+
+/* ---------- KPI strip: pilot view has three tiles ---------- */
+@media (max-width: 1099px) {
+  .dash-kpis-odd > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Aircraft section heading and filters ---------- */
+.dash-fleet > .ds-section-head {
+  align-items: center;
+}
+.dash-count {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.dash-fleet .ds-section-end {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+@media (max-width: 759px) {
+  .dash-fleet .ds-section-end {
+    flex: 1 1 100%;
+  }
+  .dash-fleet .ds-search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+/* ---------- Aircraft cards ---------- */
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 22px;
+}
+.dash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  /* A filled end state would pin `transform` and stop the hover lift. */
+  animation-fill-mode: backwards;
+}
+.dash-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dash-card-id {
+  min-width: 0;
+}
+.dash-card h3 {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  font-size: 23px;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.dash-card-model {
+  margin: 5px 0 0;
+  font-size: 14px;
+  font-weight: var(--fw-light);
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.dash-card-art {
+  flex: none;
+  width: 128px;
+  height: auto;
+  margin-top: 2px;
+}
+.dash-card-photo {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-xs);
+  object-fit: cover;
+  background: var(--surface2);
+}
+.dash-card-flags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-star {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -6px -10px -6px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast),
+    background-color var(--dur-fast);
+}
+.dash-star:hover {
+  color: var(--text);
+  background: var(--surface2);
+}
+/* Selected is said by aria-pressed and the filled star, not the colour. */
+.dash-star[aria-pressed="true"] {
+  color: var(--warn);
+}
+.dash-card-notes {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.dash-card-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--warn);
+}
+.dash-card-warning > svg {
+  flex: none;
+}
+.dash-meters {
+  --facts: 3;
+}
+.dash-meters dd,
+.dash-detail-stats dd {
+  white-space: nowrap;
+}
+.dash-unit {
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+
+/* Next-due line: what is next, how much is left, and where the limit is. */
+.dash-timeline {
+  display: grid;
+  /* A long reference shrinks and ends in an ellipsis. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  font-size: 14px;
+}
+.dash-timeline-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.dash-timeline-ref {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-timeline-value {
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.dash-timeline-marks {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.dash-timeline-due {
+  margin-left: auto;
+}
+.dash-tone-good .dash-timeline-value,
+.dash-outlook-value.dash-tone-good {
+  color: var(--good);
+}
+.dash-tone-warn .dash-timeline-value,
+.dash-outlook-value.dash-tone-warn {
+  color: var(--warn);
+}
+.dash-tone-danger .dash-timeline-value,
+.dash-outlook-value.dash-tone-danger {
+  color: var(--danger);
+}
+.dash-tone-neutral .dash-timeline-value {
+  color: var(--muted);
+}
+.dash-card-parts {
+  align-self: flex-start;
+}
+.dash-card-actions {
+  margin-top: auto;
+}
+.dash-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-left: auto;
+}
+
+/* ---------- Charts: hours flown and fleet readiness ---------- */
+.dash-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 22px;
+}
+.dash-chart {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.dash-chart-total {
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.dash-chart-empty {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+/* The readiness card is narrow: the ring sits above its legend. */
+.dash-chart-readiness .ds-donut {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.dash-chart-readiness .ds-chart-legend {
+  width: 100%;
+}
+@media (max-width: 999px) {
+  .dash-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Each card already says its aircraft's status, so phones skip the donut. */
+@media (max-width: 759px) {
+  .dash-chart-readiness {
+    display: none;
+  }
+}
+
+/* ---------- Airworthiness directives card (ADAlerts markup) ---------- */
+.dash-ads > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  font-size: 15px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash-ads > div > * {
+  grid-column: 1 / -1;
+}
+.dash-ads > div > h3 {
+  grid-column: 1;
+  margin: 0 0 6px;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.dash-ads > div > a:last-child {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  margin-bottom: 6px;
+}
+.dash-ads a,
+.dash-detail-ads a {
+  color: var(--blue-ink);
+  font-weight: var(--fw-medium);
+  font-size: 14px;
+}
+.dash-ads a:hover,
+.dash-detail-ads a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dash-ads .list-row,
+.dash-detail-ads .list-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  color: var(--text);
+  font-weight: var(--fw-regular);
+}
+.dash-ads .list-row strong,
+.dash-detail-ads .list-row strong {
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.dash-detail-ads .list-row small {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash .dash-ads > div > p {
+  margin: 2px 0;
+}
+
+/* ---------- Bottom row: maintenance outlook beside the records card ---------- */
+.dash-bottom {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.dash-bottom > .ds-section {
+  margin-bottom: 0;
+}
+.dash-outlook > .ds-section-head {
+  align-items: center;
+}
+.dash .dash-outlook-row {
+  --cols: auto minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  text-decoration: none;
+}
+.dash-outlook-text {
+  min-width: 0;
+}
+.dash-outlook-title,
+.dash-outlook-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-outlook-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash-outlook-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.dash-outlook .remaining-meter {
+  margin-top: 8px;
+}
+.dash-outlook .parts-availability,
+.dash-detail-part .parts-availability {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.dash-callout {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 14px;
+  /* Lines up with the outlook's card, below its heading. */
+  padding: 30px;
+}
+.dash-callout .eyebrow,
+.dash-detail-hero .eyebrow {
+  margin: 0;
+}
+.dash-callout h2 {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.dash-callout-body {
+  max-width: 40ch;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.dash-callout-foot,
+.dash-detail-foot {
+  max-width: 48ch;
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+
+/* ---------- Aircraft status pieces (AircraftStatus.tsx) ---------- */
+.dash-status-summary {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.dash-status-reasons {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+  line-height: 1.4;
+  color: var(--muted);
+}
+.dash-status-reasons li {
+  position: relative;
+  padding-left: 14px;
+}
+.dash-status-reasons li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.5em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+.dash-dispatch-gate .dash-status-reasons {
+  margin: 4px 0 8px;
+  font-weight: var(--fw-regular);
+  color: inherit;
+}
+
+/* ---------- Aircraft detail dialog ---------- */
+.dash-detail .dash-detail-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+.dash-detail .ds-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 28px;
+}
+/* The hero is the top of the white dialog itself, not a card inside it. */
+.dash-detail-hero {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 28px;
+  padding: 6px 48px 6px 6px;
+}
+.dash-detail-id {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-detail-hero h2 {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  font-size: clamp(32px, 4vw, 42px);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.dash-detail-sub {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash-detail-art {
+  justify-self: center;
+  height: auto;
+}
+.dash-detail .dash-detail-stats {
+  flex: none;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 18px 20px;
+  padding: 22px 28px;
+  border: 1px solid var(--border);
+}
+.dash-detail-cols {
+  display: grid;
+  gap: 30px 34px;
+}
+.dash-detail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .dash-detail-cols {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  /* Read first on a phone, the notes sit beside the records when wide. */
+  .dash-detail-side {
+    order: 1;
+  }
+}
+.dash-detail-section {
+  position: relative;
+  min-width: 0;
+}
+/* Two classes: styles.css sets small uppercase labels on dialog h3s. */
+.dash-detail .dash-detail-section h3 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+.dash-notes {
+  display: grid;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.dash-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  font-size: 15px;
+}
+.dash-note:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.dash-note > svg {
+  flex: none;
+  color: var(--muted);
+}
+.dash-note.good > svg {
+  color: var(--good);
+}
+.dash-note.warn > svg {
+  color: var(--warn);
+}
+.dash-note.danger > svg {
+  color: var(--danger);
+}
+.dash-detail-manage {
+  position: absolute;
+  top: -9px;
+  right: 0;
+}
+.dash-detail-inspections .ds-rows {
+  margin-top: 4px;
+}
+.dash-detail-inspections .ds-row {
+  align-items: start;
+}
+.dash-detail-ads > div > p,
+.dash-detail-inspections .ds-empty,
+.dash-detail-inspections .empty,
+.dash-detail-empty {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash-detail-ads > div > p {
+  margin-bottom: 6px;
+}
+.dash-detail-part {
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+}
+.dash-detail-part > strong {
+  display: block;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.dash-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+.dash-detail-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-right: auto;
+}
+/* Form 337 copies on the aircraft record (AircraftFiles.tsx). */
+.dash-files-note {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.dash-files-list {
+  display: grid;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.dash-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+}
+.dash-file > svg {
+  flex: none;
+  color: var(--muted);
+}
+.dash-file-text {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.dash-file-text strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.dash-file-text small {
+  display: block;
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.dash-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.dash-files-upload {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.dash-files-upload small {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.dash-file-archive {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 6px;
+  padding-top: 4px;
+}
+.dash-file-archive label {
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+}
+.dash-file-archive input {
+  min-height: 40px;
+}
+.dash-files-toggle {
+  margin: 0 0 8px;
+}
+.dash-files-status {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--good);
+}
+.dash-file-button {
+  position: relative;
+  cursor: pointer;
+}
+.dash-file-button:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.dash-file-button:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dash-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (max-width: 759px) {
+  .dash-detail .ds-dialog-body {
+    gap: 18px;
+    padding-top: 20px;
+  }
+  /* The picture leads, as on the cards; the close button keeps its corner. */
+  .dash-detail-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .dash-detail-art {
+    order: -1;
+    width: 180px;
+  }
+  .dash-detail .dash-detail-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 18px 20px;
+  }
+  .dash-detail-export {
+    margin-right: 0;
+  }
+  .dash-detail-actions > *,
+  .dash-detail-export > * {
+    flex: 1 1 auto;
+  }
+  .dash-detail-export .button {
+    width: 100%;
+  }
+  .dash-ads > div > a:last-child {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: start;
+    margin: 6px 0 0;
+  }
+  .dash-callout {
+    padding: 24px 20px;
+  }
+  .dash-callout h2 {
+    font-size: 25px;
+  }
+}

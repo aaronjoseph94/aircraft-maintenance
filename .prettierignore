@@ -1,0 +1,8 @@
+# Files Prettier leaves alone, on top of .gitignore.
+
+# Golden files: the server tests write these and compare them byte for byte,
+# so their layout is the tests' JSON.stringify output, not Prettier's.
+convex/__golden__/*.json
+
+# Fixture data the tests read as given.
+tests/fixtures/*.json

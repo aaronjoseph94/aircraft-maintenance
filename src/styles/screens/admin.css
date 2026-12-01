@@ -1,0 +1,401 @@
+/*
+ * Responsibility: Styles for the Administration screen and the Flight
+ *   Program administrator view.
+ * Layer: UI. Every selector is scoped by an `adm-` class, so nothing here
+ *   restyles another screen.
+ * Dependencies: src/styles/tokens.css (colours, radii, motion),
+ *   src/styles/design.css (ds-*), src/styles.css (.button, .list-row).
+ *
+ * Users, permission groups and aircraft are each airy rows in one card.
+ * Rows also carry the legacy `list-row` class as a test hook, so the
+ * selectors below pair it with an `adm-` class to override the global
+ * `.list-row` layout. Buttons keep the global `.button` look; only layout
+ * and geometry are set here.
+ */
+
+.adm-page {
+  min-width: 0;
+}
+
+/* ---------- Header actions ---------- */
+.adm-primary svg,
+.adm-secondary svg,
+.adm-button svg {
+  flex: none;
+}
+
+/* ---------- Tabs (chips) ---------- */
+.adm-tabs {
+  --i: 1;
+  margin-bottom: 22px;
+}
+
+/* ---------- List card + rows (users, aircraft) ----------
+ * The card owns three columns (who or what, status, actions) and every row
+ * is a subgrid of them, so the small column header lines up with rows whose
+ * buttons differ in width. */
+.adm-list {
+  --i: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.adm-row-head,
+.adm-row.list-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 20px;
+  align-items: center;
+  margin: 0;
+  padding: 17px var(--card-pad);
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.adm-list > :first-child {
+  border-top: 0;
+}
+.adm-row-head {
+  padding-block: 13px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.adm-head-actions {
+  grid-column: 3;
+  text-align: right;
+}
+.adm-lead {
+  display: flex;
+  grid-column: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.adm-text {
+  min-width: 0;
+}
+.adm-row .adm-name {
+  display: block;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adm-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adm-badge {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* 44px initials circle */
+.adm-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.3px;
+  transition: background-color var(--dur-theme);
+}
+.adm-avatar-admin {
+  background: var(--blue-fill);
+  color: var(--on-blue);
+}
+
+/* Row actions */
+.adm-actions {
+  display: flex;
+  grid-column: 3;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.adm-button {
+  min-height: 40px;
+}
+.adm-icon-button.button {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+/* "Delete group" (DeleteGroupButton) keeps its link look; give it a
+ * full-size hit target beside the ghost buttons. */
+.adm-actions .text-button {
+  min-height: 40px;
+  padding-inline: 10px;
+}
+
+/* ---------- Permission groups: rows in one card ---------- */
+.adm-groups {
+  --i: 2;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.adm-group.list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  align-items: center;
+  margin: 0;
+  padding: 17px var(--card-pad);
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.adm-group.list-row:first-child {
+  border-top: 0;
+}
+.adm-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.adm-group .adm-group-name {
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.adm-group .adm-group-meta {
+  grid-column: 1;
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.adm-group-actions {
+  grid-area: 1 / 2 / span 2;
+}
+
+/* ---------- Users by permission group (chart) ---------- */
+/* The one column may shrink, or the plot's own width would widen the page
+ * on a tablet. */
+.adm-chart {
+  --i: 3;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: var(--page-gap);
+  margin-bottom: 0;
+}
+/* The chart's visually hidden data table is a <table>, which cannot be
+ * narrower than its longest word: a long group name would widen the page.
+ * Clip it to the figure. */
+.adm-chart .ds-chart {
+  position: relative;
+  overflow: hidden;
+}
+
+/* ---------- Titled sections (Flight Program administrator view) ---------- */
+.adm-section {
+  --i: 2;
+  margin-bottom: var(--page-gap);
+}
+.adm-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-bottom: 16px;
+}
+.adm-section-head h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.adm-count {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.adm-section-action {
+  margin-left: auto;
+}
+
+/* ---------- Groups whose aircraft access needs checking ----------
+ * Follow-up to #34 (GroupAccessReview.tsx), above the group cards. */
+.adm-review {
+  --i: 2;
+}
+.adm-review .ds-notice-body > p {
+  margin: 0 0 8px;
+}
+.adm-review-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-review-item {
+  display: flex;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.adm-review-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.adm-review-program,
+.adm-review-members {
+  color: var(--muted);
+}
+.adm-review-item > .button {
+  flex: none;
+}
+@media (max-width: 759px) {
+  .adm-review-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .adm-review-item > .button {
+    align-self: flex-start;
+  }
+}
+
+/* ---------- "Moved to Settings" notice ----------
+ * Integration keys, backups, program details and exports live in Settings;
+ * this notice sits where those panels used to be. */
+.adm-moved {
+  --i: 3;
+  margin: 24px 0 0;
+}
+.adm-section + .adm-moved {
+  margin-top: 0;
+}
+.adm-chart + .adm-moved {
+  margin-top: var(--page-gap);
+}
+
+/* ---------- Forms inside the administration dialogs ---------- */
+.adm-form-program,
+.adm-form-member {
+  margin: 0 0 16px;
+}
+.adm-checks {
+  margin: 4px 0 8px;
+}
+.adm-checks > legend {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.adm-checks > .checkbox,
+.adm-remove.checkbox {
+  min-height: 40px;
+  margin: 2px 0;
+}
+
+/* ---------- Phone (<760px) ---------- */
+@media (max-width: 759px) {
+  /* All three tabs fit a 390px phone without scrolling the track. */
+  .adm-tabs.ds-segmented {
+    display: flex;
+  }
+  .adm-tabs.ds-segmented > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  /* Each row restacks: who, then status, then the buttons. */
+  .adm-list {
+    display: block;
+  }
+  .adm-row-head {
+    display: none;
+  }
+  .adm-row.list-row,
+  .adm-group.list-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 18px;
+  }
+  .adm-list > .adm-row-head + .adm-row {
+    border-top: 0;
+  }
+  .adm-lead,
+  .adm-badge,
+  .adm-actions,
+  .adm-group-actions {
+    grid-area: auto;
+  }
+  .adm-actions {
+    justify-content: flex-start;
+  }
+  /* Email and groups each get their own line instead of an ellipsis. */
+  .adm-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .adm-sub > span {
+    display: block;
+  }
+  .adm-sub > .adm-sep {
+    display: none;
+  }
+  .adm-group.list-row {
+    gap: 6px;
+  }
+  .adm-group-actions {
+    margin-top: 6px;
+  }
+  /* No room for the chart; each user's row already names their groups. */
+  .adm-chart {
+    display: none;
+  }
+}

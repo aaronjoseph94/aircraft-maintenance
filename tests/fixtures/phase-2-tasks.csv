@@ -1,0 +1,15 @@
+﻿Item code,Task,Zone,Manual reference,PDF page
+D000001,Demo task 1: inspect component 1.,111,DEMO-1 page 1,7
+D000002,Demo task 2: inspect component 2.,111,DEMO-2 page 1,7
+D000003,Demo task 3: inspect component 3.,111,DEMO-3 page 1,7
+D000004,Demo task 4: inspect component 4.,112,DEMO-4 page 1,7
+D000005,Demo task 5: inspect component 5.,"210, 220",DEMO-5 page 1,7
+D000006,Demo task 6: inspect component 6.,"210,220",DEMO-6 page 1,7
+D000007,Demo task 7: inspect component 7.,"210,220",DEMO-7 page 1,7
+D000008,Demo task 8: inspect component 8.,"210,220",DEMO-8 page 1,7
+D000009,Demo task 9: inspect component 9.,"210, 220",DEMO-9 page 1,7
+D000010,Demo task 10: inspect component 10.,"210, 220",DEMO-10 page 2,8
+D000011,Demo task 11: inspect component 11.,"210, 220",DEMO-11 page 2,8
+D000012,Demo task 12: inspect component 12.,"210, 220",DEMO-12 page 2,8
+D000013,Demo task 13: inspect component 13.,"210, 220",DEMO-13 page 2,8
+D000014,Demo task 14: inspect component 14.,"310, 320, 330",DEMO-14 page 2,8

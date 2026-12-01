@@ -1,0 +1,1182 @@
+/*
+ * Responsibility: Styles for the maintenance screens: Inspections,
+ *   Components, Inventory and Alerts.
+ * Layer: UI. Every selector is scoped by an `mx-` class, so nothing here
+ *   restyles another screen.
+ * Dependencies: src/styles/tokens.css (colours, radii, motion, `rise`,
+ *   `grow`), src/styles/design.css (ds-* building blocks).
+ *
+ * Record lists keep real <table> markup for assistive technology and the
+ * existing tests, and lay each row out with CSS grid. Inspections show their
+ * header row on desktop; inventory and component rows keep it hidden and
+ * caption each fact cell instead (.mx-fact-label, aria-hidden).
+ */
+
+/* ---------- Shared helpers ---------- */
+.mx-num {
+  font-variant-numeric: tabular-nums;
+}
+.mx-nowrap {
+  white-space: nowrap;
+}
+.mx-capitalize::first-letter {
+  text-transform: uppercase;
+}
+.mx-tone-warn,
+.mx-tone-warning {
+  --mx-tone: var(--warn);
+  --mx-tone-bg: var(--warn-bg);
+}
+.mx-tone-danger {
+  --mx-tone: var(--danger);
+  --mx-tone-bg: var(--danger-bg);
+}
+.mx-tone-good {
+  --mx-tone: var(--good);
+  --mx-tone-bg: var(--good-bg);
+}
+.mx-tone-neutral {
+  --mx-tone: var(--muted);
+  --mx-tone-bg: var(--surface2);
+}
+
+/* ---------- Filter row ---------- */
+.mx-filters.ds-toolbar {
+  justify-content: flex-start;
+}
+.mx-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--muted);
+  font-size: 14.5px;
+  cursor: pointer;
+  transition: border-color var(--dur-fast);
+}
+.mx-select:hover,
+.mx-select:focus-within {
+  border-color: var(--blue);
+}
+.mx-select:has(select:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.mx-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  margin: 0;
+  padding: 0 22px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--fw-regular);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.mx-select select:focus-visible {
+  outline: none;
+}
+.mx-select select option {
+  background: var(--surface);
+  color: var(--text);
+}
+.mx-select-caret {
+  position: absolute;
+  right: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.mx-search.ds-search {
+  flex: 1 1 340px;
+  max-width: 520px;
+}
+@media (max-width: 759px) {
+  .mx-filters > .mx-select {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+  }
+  .mx-filters > .mx-select:first-child,
+  .mx-search.ds-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .mx-filters > .mx-select select {
+    flex: 1;
+  }
+  .mx-filters > .ds-toolbar-end {
+    margin-left: 0;
+    max-width: 100%;
+  }
+  .mx-stats.ds-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mx-stats .ds-stat-tile {
+    padding: 16px 18px;
+  }
+  .mx-stats .ds-stat-value {
+    font-size: 26px;
+  }
+}
+
+/* ---------- Inspections: status share ---------- */
+.mx-insp-summary {
+  max-width: 480px;
+  margin-bottom: 24px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mx-insp-summary {
+    animation: rise 0.5s 0.08s var(--ease) both;
+  }
+}
+/* The donut is left out on phones, where each row already says its status. */
+@media (max-width: 759px) {
+  .mx-insp-summary {
+    display: none;
+  }
+}
+
+/* ---------- Inspections: one row per schedule, in one card ---------- */
+table.mx-insp-table {
+  --cols: minmax(0, 1.2fr) minmax(0, 1.2fr) 336px;
+  display: block;
+  width: 100%;
+  white-space: normal;
+  border-collapse: separate;
+}
+.mx-insp-table > :is(thead, tbody) {
+  display: block;
+}
+/* Same look as .ds-row-head, which cannot be used here: it leaves the
+ * accessibility tree on phones, and this header must stay readable there. */
+.mx-insp-head > tr {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: 0 24px;
+  padding: 13px 24px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mx-insp-head > tr > th {
+  font-weight: var(--fw-regular);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.mx-insp-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: 12px 24px;
+  align-items: center;
+  padding: 20px 24px;
+  border-top: 1px solid var(--border);
+}
+.mx-insp-row:first-child {
+  border-top: 0;
+}
+.mx-insp-row > td {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+.mx-insp-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mx-insp-title {
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mx-insp-sub,
+.mx-insp-note {
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mx-insp-note:empty {
+  display: none;
+}
+.mx-insp-row > .mx-insp-due {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* The amount left and the due value share a line; the meter runs the full
+ * width under them. RemainingMeter's wrapper is flattened so its amount,
+ * track and "Overdue" word become cells of this grid. */
+.mx-due-line {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "left word what"
+    "bar bar bar";
+  align-items: baseline;
+  gap: 7px 10px;
+  font-size: 14px;
+}
+.mx-due-line > .remaining-meter {
+  display: contents;
+}
+.mx-due-what {
+  grid-area: what;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.mx-due-line > .mx-due-what:only-child {
+  grid-area: left;
+  text-align: left;
+}
+.mx-due-basis {
+  font-weight: var(--fw-light);
+}
+.mx-due-basis::before {
+  content: "· ";
+}
+.mx-due-left {
+  grid-area: left;
+  color: var(--muted);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mx-due-left.lead {
+  color: var(--text);
+}
+.mx-due-left.lead.mx-tone-warn,
+.mx-due-left.lead.mx-tone-danger {
+  color: var(--mx-tone);
+}
+.mx-due-line .remaining-meter-track {
+  grid-area: bar;
+  display: block;
+  width: 100%;
+}
+.mx-due-line .remaining-meter-word {
+  grid-area: word;
+}
+.mx-insp-row > .mx-insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mx-insp-actions > .ds-pill {
+  margin-right: 6px;
+}
+/* Parts and work actions are a quiet line of links under the row, so the
+ * row keeps one filled button. */
+.mx-insp-row > .mx-insp-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 20px;
+  margin-top: -6px;
+}
+.mx-insp-row > .mx-insp-tools:empty {
+  display: none;
+}
+.mx-insp-row > .mx-insp-tools > .button {
+  min-height: 40px;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--blue-ink);
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+}
+.mx-insp-row > .mx-insp-tools > .button:hover:not(:disabled) {
+  transform: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mx-insp-tools > .parts-availability {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mx-insp-row {
+    transition: background-color var(--dur-fast);
+  }
+  .mx-insp-row:hover {
+    background: color-mix(in srgb, var(--surface2) 45%, transparent);
+  }
+  .mx-due-line .remaining-meter-fill {
+    animation: grow var(--dur-bar) var(--ease) both;
+  }
+}
+/* Below the desktop width the column header no longer lines up with the
+ * restacked cells, so it goes back to being read but not seen. */
+@media (max-width: 1099px) {
+  .mx-insp-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mx-insp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .mx-insp-row > .mx-insp-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .mx-insp-row > .mx-insp-tools {
+    margin-top: 0;
+  }
+}
+@media (max-width: 759px) {
+  .mx-insp-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 18px;
+  }
+  .mx-insp-actions > .ds-pill {
+    margin-right: 0;
+  }
+  .mx-insp-row > .mx-insp-tools {
+    gap: 0 18px;
+    margin-top: -6px;
+  }
+}
+
+/* ---------- Record rows (inventory, components) ---------- */
+.mx-records-card.ds-list-card {
+  padding: 2px 24px;
+}
+table.mx-records {
+  display: block;
+  width: 100%;
+  white-space: normal;
+  border-collapse: separate;
+}
+.mx-records > tbody {
+  display: block;
+}
+.mx-records > tbody > tr {
+  display: grid;
+  column-gap: 16px;
+  row-gap: 16px;
+  align-items: start;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.mx-records > tbody > tr:first-child {
+  border-top: 0;
+}
+.mx-records > tbody > tr > td {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+.mx-records td.mx-cell-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.mx-main-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+.mx-main-title {
+  font-size: 16.5px;
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mx-main-sub {
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mx-main-note {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mx-records td.mx-fact,
+.mx-records td.mx-cell-qty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.mx-fact-label {
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mx-fact-value {
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.mx-fact-note {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mx-fact-note .ds-pill {
+  margin-left: 2px;
+  vertical-align: 1px;
+}
+.mx-fact-pill {
+  margin-top: 4px;
+}
+.mx-records td.mx-cell-qty {
+  align-items: flex-end;
+  text-align: right;
+}
+.mx-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.mx-qty > strong {
+  font-size: 24px;
+  font-weight: var(--fw-medium);
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-records td.mx-cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Inventory: identity + quantity, six labelled facts, then actions. */
+.mx-inv-row {
+  grid-template-columns: 44px repeat(6, minmax(0, 1fr));
+}
+.mx-inv-row > .mx-cell-main {
+  grid-area: 1 / 1 / 2 / 6;
+}
+.mx-inv-row > .mx-cell-qty {
+  grid-area: 1 / 6 / 2 / 8;
+}
+.mx-inv-row > :nth-child(2) {
+  grid-area: 2 / 2;
+}
+.mx-inv-row > :nth-child(3) {
+  grid-area: 2 / 3;
+}
+.mx-inv-row > :nth-child(5) {
+  grid-area: 2 / 4;
+}
+.mx-inv-row > :nth-child(6) {
+  grid-area: 2 / 5;
+}
+.mx-inv-row > :nth-child(7) {
+  grid-area: 2 / 6;
+}
+.mx-inv-row > :nth-child(8) {
+  grid-area: 2 / 7;
+}
+.mx-inv-row > .mx-cell-actions {
+  grid-area: 3 / 2 / 4 / -1;
+}
+@media (max-width: 1099px) {
+  .mx-inv-row {
+    grid-template-columns: 44px repeat(3, minmax(0, 1fr));
+  }
+  .mx-inv-row > .mx-cell-main {
+    grid-area: 1 / 1 / 2 / 4;
+  }
+  .mx-inv-row > .mx-cell-qty {
+    grid-area: 1 / 4 / 2 / 5;
+  }
+  .mx-inv-row > :nth-child(5) {
+    grid-area: 2 / 4;
+  }
+  .mx-inv-row > :nth-child(6) {
+    grid-area: 3 / 2;
+  }
+  .mx-inv-row > :nth-child(7) {
+    grid-area: 3 / 3;
+  }
+  .mx-inv-row > :nth-child(8) {
+    grid-area: 3 / 4;
+  }
+  .mx-inv-row > .mx-cell-actions {
+    grid-area: 4 / 2 / 5 / -1;
+  }
+}
+@media (max-width: 759px) {
+  .mx-records-card.ds-list-card {
+    padding: 2px 18px;
+  }
+  .mx-inv-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .mx-inv-row > .mx-cell-main {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .mx-records .mx-inv-row > td.mx-cell-qty {
+    grid-area: 2 / 1 / 3 / -1;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .mx-inv-row > :nth-child(2) {
+    grid-area: 3 / 1;
+  }
+  .mx-inv-row > :nth-child(3) {
+    grid-area: 3 / 2;
+  }
+  .mx-inv-row > :nth-child(5) {
+    grid-area: 4 / 1;
+  }
+  .mx-inv-row > :nth-child(6) {
+    grid-area: 4 / 2;
+  }
+  .mx-inv-row > :nth-child(7) {
+    grid-area: 5 / 1;
+  }
+  .mx-inv-row > :nth-child(8) {
+    grid-area: 5 / 2;
+  }
+  .mx-inv-row > .mx-cell-actions {
+    grid-area: 6 / 1 / 7 / -1;
+  }
+}
+
+/* Components: identity + three labelled facts, then actions. */
+.mx-comp-row {
+  grid-template-columns: 44px minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
+}
+.mx-comp-row > .mx-cell-main {
+  grid-column: 1 / 3;
+}
+.mx-comp-row > .mx-cell-actions {
+  grid-column: 2 / -1;
+}
+@media (max-width: 1099px) {
+  .mx-comp-row {
+    grid-template-columns: 44px repeat(3, minmax(0, 1fr));
+  }
+  .mx-comp-row > .mx-cell-main {
+    grid-column: 1 / -1;
+  }
+  .mx-comp-row > :nth-child(2) {
+    grid-column: 2;
+  }
+}
+@media (max-width: 759px) {
+  .mx-comp-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .mx-comp-row > .mx-cell-main,
+  .mx-comp-row > .mx-cell-actions {
+    grid-column: 1 / -1;
+  }
+  .mx-comp-row > :nth-child(2) {
+    grid-column: auto;
+  }
+}
+
+/* Component groups: one collapsible card per aircraft / inventory. */
+.mx-comp-group.component-group {
+  margin: 0 0 20px;
+  padding: 0 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.mx-comp-group > .mx-group-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 18px 0;
+  list-style: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: var(--fw-regular);
+  cursor: pointer;
+}
+.mx-comp-group > .mx-group-summary::-webkit-details-marker {
+  display: none;
+}
+.mx-comp-group[open] > .mx-group-summary {
+  border-bottom: 1px solid var(--border);
+}
+.mx-group-title {
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.mx-group-count {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mx-group-caret {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform var(--dur-slow) var(--ease);
+}
+.mx-comp-group:not([open]) .mx-group-caret {
+  transform: rotate(-90deg);
+}
+.mx-comp-group > .mx-records > tbody > tr:first-child {
+  border-top: 0;
+}
+@media (max-width: 759px) {
+  .mx-comp-group.component-group {
+    padding: 0 18px;
+  }
+  .mx-group-title {
+    font-size: 19px;
+  }
+}
+
+/* ---------- Inventory: storage locations ---------- */
+.mx-locations {
+  margin-top: clamp(32px, 4vw, 48px);
+}
+.mx-section-title {
+  margin: 0 0 18px;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.mx-location-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 20px;
+}
+.mx-location-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 14px;
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.mx-location-card > .button {
+  grid-column: 2;
+  justify-self: start;
+}
+.mx-location-text h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+}
+.mx-location-text p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.mx-location-address {
+  white-space: pre-line;
+}
+.mx-notice-action {
+  margin-top: 10px;
+}
+
+/* ---------- Component detail dialog ---------- */
+.mx-detail-list {
+  display: grid;
+  grid-template-columns: minmax(130px, max-content) minmax(0, 1fr);
+  gap: 10px 22px;
+  margin: 0 0 22px;
+  font-size: 15px;
+}
+.mx-detail-list dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.mx-detail-list dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.mx-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.mx-dialog-section {
+  margin-top: 26px;
+}
+.mx-dialog-section > h3 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.2px;
+}
+.mx-dialog-empty {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.mx-table-card {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+table.mx-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  white-space: normal;
+}
+.mx-table th {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mx-table td {
+  padding: 14px 16px;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  font-size: 14.5px;
+  vertical-align: top;
+}
+.mx-table tr:last-child td {
+  border-bottom: 0;
+}
+.mx-table-kicker {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mx-table-title {
+  display: block;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.mx-table-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mx-table-note:empty {
+  display: none;
+}
+.mx-table td:first-child {
+  min-width: 190px;
+}
+.mx-table-actions {
+  min-width: 200px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 759px) {
+  .mx-detail-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .mx-detail-list dd {
+    margin-bottom: 10px;
+  }
+}
+
+/* ---------- Motion (mouse-and-keyboard screens only) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .mx-comp-group.component-group {
+    animation: rise 0.5s 0.1s var(--ease) both;
+  }
+  .mx-location-card {
+    transition:
+      transform var(--dur-slow) var(--ease),
+      box-shadow var(--dur-slow);
+  }
+  .mx-location-card:hover {
+    transform: translateY(var(--lift-card));
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* ---------- Rows table (RowsTable): templates and imports ---------- */
+.mx-rt {
+  margin: 0 0 24px;
+}
+.mx-rt-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: 8px 20px;
+  align-items: center;
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.mx-rt > :last-child > .mx-rt-row:last-child {
+  border-bottom: 0;
+}
+.mx-rt-head > .mx-rt-row {
+  padding-block: 13px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mx-rt-row > [role="cell"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mx-rt-row > [role="cell"] > .mx-fact-label {
+  display: none;
+}
+.mx-rt-main {
+  font-size: 15.5px;
+  font-weight: var(--fw-medium);
+}
+.mx-rt-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: var(--fw-light);
+}
+.mx-rt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mx-rt-actions > small {
+  flex-basis: 100%;
+  text-align: right;
+}
+.mx-rt-check > input {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.mx-rt-row details {
+  margin: 0;
+}
+.mx-rt-row summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--blue-ink);
+  font-size: 13.5px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mx-rt-row {
+    transition: background-color var(--dur-fast);
+  }
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row:hover {
+    background: color-mix(in srgb, var(--surface2) 50%, transparent);
+  }
+}
+/* Restacked: the main cell and the actions take the full width, the other
+ * cells pair up under their own captions, and a leading checkbox sits in
+ * the row's left margin. The header row stays for screen readers only. */
+@media (max-width: 1099px) {
+  .mx-rt-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mx-rt-row {
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px 20px;
+  }
+  .mx-rt-main,
+  .mx-rt-actions {
+    grid-column: 1 / -1;
+  }
+  .mx-rt-actions {
+    justify-content: flex-start;
+  }
+  .mx-rt-actions > small {
+    text-align: left;
+  }
+  .mx-rt-row > [role="cell"] > .mx-fact-label {
+    display: block;
+  }
+  .mx-rt-row:has(> .mx-rt-check) {
+    padding-left: 58px;
+  }
+  .mx-rt-check {
+    position: absolute;
+    top: 19px;
+    left: 22px;
+  }
+  .mx-rt-row > [role="cell"]:empty {
+    display: none;
+  }
+}
+@media (max-width: 759px) {
+  .mx-rt-row {
+    padding-inline: 18px;
+  }
+  .mx-rt-row:has(> .mx-rt-check) {
+    padding-left: 52px;
+  }
+  .mx-rt-check {
+    left: 18px;
+  }
+}
+
+/* ---------- Template screens ---------- */
+.mx-tpl-group {
+  margin-bottom: 8px;
+}
+.mx-tpl-group > h3 {
+  margin: 0 0 14px;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.mx-tpl-select {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 24px;
+}
+.mx-tpl-select > p {
+  margin: 0;
+}
+.mx-tpl-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mx-tpl-buttons + .mx-rt {
+  margin-top: 16px;
+}
+.mx-tpl-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: var(--fw-light);
+  line-height: 1.55;
+}
+.mx-tpl-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 14.5px;
+}
+.mx-tpl-confirm > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+}
+.mx-tpl-cards {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.mx-tpl-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 20px;
+  align-items: center;
+}
+.mx-tpl-card strong {
+  display: block;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.mx-tpl-card small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: var(--fw-light);
+  overflow-wrap: anywhere;
+}
+.mx-pending {
+  margin: 0;
+}
+.mx-pending > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  list-style: none;
+  color: var(--text);
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+.mx-pending > summary::-webkit-details-marker {
+  display: none;
+}
+.mx-pending-caret {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-slow) var(--ease);
+}
+.mx-pending:not([open]) .mx-pending-caret {
+  transform: rotate(-90deg);
+}
+@media (max-width: 759px) {
+  .mx-tpl-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Alerts ---------- */
+.mx-alerts-settings {
+  margin: 0 0 16px;
+}
+.mx-alerts-settings a {
+  font-size: 14px;
+  color: var(--blue-ink);
+  font-weight: var(--fw-medium);
+}
+.mx-alert-group.ds-section {
+  margin-bottom: 28px;
+}
+.mx-alert-row.ds-row {
+  --cols: auto minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  transition: background-color var(--dur);
+}
+/* Unread rows carry a tint and a dot; the row's hidden "Unread:" prefix
+ * says the same to a screen reader. */
+.mx-alert-row:not(.is-read) {
+  background: color-mix(in srgb, var(--blue-soft) 60%, transparent);
+}
+.mx-alert-icon {
+  color: var(--mx-tone, var(--muted));
+}
+.mx-tone-neutral .mx-alert-icon {
+  color: var(--blue);
+}
+.mx-alert-text strong {
+  display: block;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.mx-alert-text p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+/* Read rows step back through weight rather than opacity, so their text
+ * keeps 4.5:1 contrast in both themes. */
+.mx-alert-row.is-read .mx-alert-text strong {
+  font-weight: var(--fw-regular);
+}
+.mx-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-alert-unread {
+  order: 3;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.mx-alert-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+.mx-alert-mark:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+@media (max-width: 759px) {
+  .mx-alert-row.ds-row {
+    --cols: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .mx-alert-icon {
+    margin-top: 2px;
+  }
+  .mx-alert-actions {
+    grid-column: 2;
+  }
+}

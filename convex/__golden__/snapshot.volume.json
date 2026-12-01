@@ -1,0 +1,18 @@
+{
+ "admin": {
+  "bytes": 5662859,
+  "sha256": "b057672473a7826b1a65b357d4fed897dc4da32009c77ff8120ac99bf875d03e"
+ },
+ "pilot": {
+  "bytes": 1780594,
+  "sha256": "bb382d77b5db15b1af0613c8c4026d64449270e3a9cabafb65f29958a948e724"
+ },
+ "owner": {
+  "bytes": 102839,
+  "sha256": "47c2acf36e9a68defe0f107eadd62e3d9f6b13145ae1e41fff73633558cf86b6"
+ },
+ "board": {
+  "bytes": 598709,
+  "sha256": "440ad14b30cbea083a5d1cc6d70e8b602ec2485092da1e2957d7709c64e282f6"
+ }
+}
