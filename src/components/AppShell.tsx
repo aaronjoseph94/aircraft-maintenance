@@ -5,7 +5,7 @@
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (pilotView, ownerView,
- *   boardView, memberRole, programs, model), ./Alerts, ./UserProfile,
+ *   boardView, memberRole, programs, model, productIdentity), ./Alerts, ./UserProfile,
  *   ./FlightForm,
  *   ./OutboxLine, ./KeyboardShortcuts, ./ui, ./design.
  */
@@ -59,6 +59,7 @@ import { memberRoleLabel } from "../domain/memberRole";
 import { isOwnerView } from "../domain/ownerView";
 import { isBoardView } from "../domain/boardView";
 import { programPermission } from "../domain/programs";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import { can, type Snapshot } from "../domain/model";
 import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
@@ -271,7 +272,6 @@ const CLOSED_GROUPS_KEY = "angelone-nav-closed";
 /** Sidebar counts above this show as "99+". */
 const MAX_NAV_COUNT = 99;
 const FOOTER_YEAR = new Date().getFullYear();
-const APP_TITLE = "Angel One";
 
 function useNavigation() {
   const s = useWorkspace((x) => x.snapshot)!;
@@ -582,11 +582,7 @@ function Sidebar({ items, exit }: { items: NavItem[]; exit: () => void }) {
   const count = useCounts();
   return (
     <aside className="sidebar">
-      <Link
-        to="/"
-        className="brand"
-        aria-label="Angel One aircraft operations: overview"
-      >
+      <Link to="/" className="brand" aria-label={`${PRODUCT_NAME}: overview`}>
         <Wordmark width={148} />
         <small>AIRCRAFT OPERATIONS</small>
       </Link>
@@ -652,8 +648,12 @@ function Rail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
   ).filter((i): i is NavItem => !!i);
   return (
     <aside className="rail">
-      <Link to="/" className="rail-brand" aria-label="Angel One overview">
-        A
+      <Link
+        to="/"
+        className="rail-brand"
+        aria-label={`${PRODUCT_NAME} overview`}
+      >
+        {PRODUCT_NAME.charAt(0)}
       </Link>
       <nav aria-label="Main">
         {railItems.map((item) => (
@@ -810,7 +810,7 @@ function TopBar({ items, phone }: { items: NavItem[]; phone: boolean }) {
     <header className="topbar">
       <div className="topbar-title">
         {phone ? (
-          <Link to="/" aria-label="Angel One overview">
+          <Link to="/" aria-label={`${PRODUCT_NAME} overview`}>
             <Wordmark height={24} />
           </Link>
         ) : (
@@ -879,7 +879,7 @@ function AppFooter() {
   return (
     <footer className="app-footer">
       <span>
-        ANGEL ONE <span className="footer-dot">·</span>{" "}
+        {PRODUCT_NAME.toUpperCase()} <span className="footer-dot">·</span>{" "}
         <em>To every nation, kindred, tongue and people.</em>
       </span>
       {hasKeyboardPointer() && (
@@ -927,7 +927,7 @@ function reducedViewTitle(s: Snapshot) {
 // apart by the document title.
 function useDocumentTitle(title: string) {
   useEffect(() => {
-    document.title = `${title} · ${APP_TITLE}`;
+    document.title = `${title} · ${PRODUCT_NAME}`;
   }, [title]);
 }
 
