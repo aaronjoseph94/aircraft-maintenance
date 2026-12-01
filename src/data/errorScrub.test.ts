@@ -51,6 +51,94 @@ const REFUSALS = [
   "N206DF is grounded: Open discrepancy: Left main gear shimmy reported by Dana Whitfield.",
 ];
 const CONVEX_CALL = "[CONVEX M(flights:submit)] [Request ID: 8f3a1c2b9d4e5f60]";
+// The page the engine-value events come from; errorValue() sets it.
+const PAGE = "https://ops.example.org/fleet";
+const ENGINE_VALUES: (readonly [string, string, string])[] = [
+  [
+    "TypeError",
+    "Cannot create property 'x' on string 'Left main gear shimmy reported by Dana Whitfield'",
+    "Cannot create property '[value]'",
+  ],
+  [
+    "InvalidCharacterError",
+    "Failed to execute 'add' on 'DOMTokenList': The token provided ('Dana Whitfield') contains HTML space characters, which are not valid in tokens.",
+    "Failed to execute '[value]') contains HTML space characters, which are not valid in tokens.",
+  ],
+  [
+    "InvalidCharacterError",
+    "Failed to execute 'createElement' on 'Document': The tag name provided ('Dana Whitfield') is not a valid name.",
+    "Failed to execute '[value]') is not a valid name.",
+  ],
+  [
+    "SyntaxError",
+    "Failed to execute 'querySelector' on 'Document': '#N206DF 1' is not a valid selector.",
+    "Failed to execute '[value]' is not a valid selector.",
+  ],
+  [
+    "TypeError",
+    "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
+    "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
+  ],
+  [
+    "TypeError",
+    "Failed to fetch dynamically imported module: https://cdn.other.example/Jordan-Lee/x.js",
+    "Failed to fetch dynamically imported module: https://cdn.other.example",
+  ],
+  [
+    "TypeError",
+    "Failed to fetch dynamically imported module: https://ops.example.org/aircraft/C-GABC/assets/x.js",
+    "Failed to fetch dynamically imported module: https://ops.example.org",
+  ],
+  [
+    "TypeError",
+    "Failed to fetch https://ops.example.org/assets/x.js?owner=Dana",
+    "Failed to fetch https://ops.example.org",
+  ],
+  [
+    "TypeError",
+    `Failed to fetch http://ops.example.org/aircraft/${AIRCRAFT_UUID}?pilot=dana`,
+    "Failed to fetch http://ops.example.org",
+  ],
+  [
+    "TypeError",
+    "Save failed: Uncaught ConvexError: N206DF is grounded: Open discrepancy: Left main gear shimmy reported by Dana Whitfield.",
+    "Save failed: Uncaught ConvexError: [refusal]",
+  ],
+  [
+    "TypeError",
+    `${CONVEX_CALL} Server Error\nUncaught ConvexError: Insufficient stock for 3041-A2.\n  Called by client`,
+    `${CONVEX_CALL} [refusal]`,
+  ],
+  [
+    "QuotaExceededError",
+    "The quota has been exceeded.",
+    "The quota has been exceeded.",
+  ],
+];
+const CLICK_TARGETS: (readonly [string, string | undefined])[] = [
+  [
+    'button[aria-label="Clear initial limit on AD 2020-12-34: Inspect bolt [AN3 3/8"] torque per Dana Whitfield"]',
+    "button",
+  ],
+  ['span[title="See ["Fig 3"] Left main gear shimmy, Jordan Lee"]', "span"],
+  [
+    'button.btn[aria-label="Close work order WO-1042 for N206DF"][type="button"]',
+    "button.btn",
+  ],
+  ['button[aria-label="Close"] > dana whitfield"]', "button"],
+  ['button[title="Note "a > li.dana-whitfield[x="1"]"]', "button"],
+  [
+    `div.card > form[name="squawk"] > textarea#notes-${AIRCRAFT_UUID}[name="notes"]`,
+    "div.card > form > textarea#notes-[id]",
+  ],
+  ["<unknown>", undefined],
+  [`div#${"a".repeat(257)}`, undefined],
+  [`${"div > ".repeat(5)}button`, "div > div > div > div > div"],
+  ["li#aircraft-[id]-row > button", "li#aircraft-[id]-row > button"],
+  ["span.[tail] > button", "span.[tail] > button"],
+  ["button#[email]", "button#[email]"],
+  ["div.[token] > button", "div.[token] > button"],
+];
 
 describe("scrubEvent", () => {
   it("scrubs a render error from the work-order screen", () => {
@@ -163,43 +251,7 @@ describe("scrubEvent", () => {
     },
   );
 
-  it.each([
-    [
-      "TypeError",
-      "Cannot create property 'x' on string 'Left main gear shimmy reported by Dana Whitfield'",
-      "Cannot create property '[value]'",
-    ],
-    [
-      "InvalidCharacterError",
-      "Failed to execute 'add' on 'DOMTokenList': The token provided ('Dana Whitfield') contains HTML space characters, which are not valid in tokens.",
-      "Failed to execute '[value]') contains HTML space characters, which are not valid in tokens.",
-    ],
-    [
-      "InvalidCharacterError",
-      "Failed to execute 'createElement' on 'Document': The tag name provided ('Dana Whitfield') is not a valid name.",
-      "Failed to execute '[value]') is not a valid name.",
-    ],
-    [
-      "SyntaxError",
-      "Failed to execute 'querySelector' on 'Document': '#N206DF 1' is not a valid selector.",
-      "Failed to execute '[value]' is not a valid selector.",
-    ],
-    [
-      "TypeError",
-      "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
-      "Failed to fetch dynamically imported module: https://ops.example.org/assets/MaintenanceCsvImport-DdK3a9xQ.js",
-    ],
-    [
-      "TypeError",
-      `Failed to fetch http://ops.example.org/aircraft/${AIRCRAFT_UUID}?pilot=dana`,
-      "Failed to fetch http://ops.example.org/aircraft/:id",
-    ],
-    [
-      "QuotaExceededError",
-      "The quota has been exceeded.",
-      "The quota has been exceeded.",
-    ],
-  ])(
+  it.each(ENGINE_VALUES)(
     "keeps an engine %s message with its values replaced: %j",
     (type, value, scrubbed) => {
       expect(errorValue(type, value)).toBe(scrubbed);
@@ -238,8 +290,11 @@ describe("scrubEvent", () => {
     },
   );
 
-  it("changes nothing on a second pass, as breadcrumbs get one", () => {
-    expect(scrubEvent(scrubbedRenderError())).toEqual(scrubbedRenderError());
+  it("gives the same event on a second pass, for every fixture event", () => {
+    for (const event of fixtureEvents()) {
+      const once = scrubEvent(event);
+      expect(scrubEvent(once)).toEqual(once);
+    }
   });
 });
 
@@ -264,30 +319,14 @@ describe("scrubBreadcrumb", () => {
     },
   );
 
-  it.each([
-    [
-      'button[aria-label="Clear initial limit on AD 2020-12-34: Inspect bolt [AN3 3/8"] torque per Dana Whitfield"]',
-      "button",
-    ],
-    ['span[title="See ["Fig 3"] Left main gear shimmy, Jordan Lee"]', "span"],
-    [
-      'button.btn[aria-label="Close work order WO-1042 for N206DF"][type="button"]',
-      "button.btn",
-    ],
-    ['button[aria-label="Close"] > dana whitfield"]', "button"],
-    ['button[title="Note "a > li.dana-whitfield[x="1"]"]', "button"],
-    [
-      `div.card > form[name="squawk"] > textarea#notes-${AIRCRAFT_UUID}[name="notes"]`,
-      "div.card > form > textarea#notes-[id]",
-    ],
-    ["<unknown>", undefined],
-    [`div#${"a".repeat(257)}`, undefined],
-    [`${"div > ".repeat(5)}button`, "div > div > div > div > div"],
-  ])("reduces the click target %j to %j", (selector, reduced) => {
-    expect(
-      scrubBreadcrumb({ category: "ui.click", message: selector }),
-    ).toEqual({ category: "ui.click", message: reduced });
-  });
+  it.each(CLICK_TARGETS)(
+    "reduces the click target %j to %j",
+    (selector, reduced) => {
+      expect(
+        scrubBreadcrumb({ category: "ui.click", message: selector }),
+      ).toEqual({ category: "ui.click", message: reduced });
+    },
+  );
 
   it.each([
     ["unescaped attributes", `button${'[a="'.repeat(250_000)}`],
@@ -405,6 +444,10 @@ describe("scrubBreadcrumb", () => {
       "TypeError: Cannot read properties of undefined (reading '[value]')",
     ],
     ["Error: Could not open the logbook of Jordan Lee", "Error: [text]"],
+    [
+      "TypeError: Save failed: Uncaught ConvexError: N206DF is grounded: Open discrepancy: Left main gear shimmy reported by Dana Whitfield.",
+      "TypeError: Save failed: Uncaught ConvexError: [refusal]",
+    ],
     ["Opened the logbook of Jordan Lee", "[text]"],
   ])(
     "scrubs an earlier event's description %j as its value",
@@ -466,16 +509,18 @@ describe("scrubText", () => {
     ],
     [
       `Failed to load https://ops.example.org/aircraft/${AIRCRAFT_UUID}?search=left+main+gear`,
-      "Failed to load https://ops.example.org/aircraft/:id",
+      "Failed to load https://ops.example.org",
     ],
+    [
+      "Save failed: Uncaught ConvexError: Insufficient stock for 3041-A2.",
+      "Save failed: Uncaught ConvexError: [refusal]",
+    ],
+    ["Rejection: N206DF is grounded", "Rejection: [refusal]"],
     [
       "Failed to load /search?q=Jordan%20Lee&tail=N206DF",
       "Failed to load /search",
     ],
-    [
-      `Download failed: ${FILE_LINK}`,
-      "Download failed: https://x.convex.site/files/v1/:id",
-    ],
+    [`Download failed: ${FILE_LINK}`, "Download failed: https://x.convex.site"],
     [
       `Failed to fetch /files/v1/${FILE_TOKEN}`,
       "Failed to fetch /files/v1/v1.k1.[token].[token]",
@@ -523,6 +568,39 @@ describe("scrubText", () => {
     expect(
       scrubText(`Card “${description}”, "", "${description}", "short note"`),
     ).toBe("Card “[value]”");
+  });
+
+  it.each([
+    ["a same-origin chunk", ASSET, "https://ops.example.org", ASSET],
+    ["a chunk, page unknown", ASSET, undefined, "https://ops.example.org"],
+    [
+      "a cross-origin chunk",
+      "https://cdn.other.example/assets/x.js",
+      "https://ops.example.org",
+      "https://cdn.other.example",
+    ],
+    [
+      "a same-origin route",
+      `https://ops.example.org/aircraft/${AIRCRAFT_UUID}`,
+      "https://ops.example.org",
+      "https://ops.example.org",
+    ],
+    [
+      "a path leaving /assets/",
+      "https://ops.example.org/assets/../aircraft/C-GABC",
+      "https://ops.example.org",
+      "https://ops.example.org",
+    ],
+    [
+      "a URL with credentials",
+      "https://jordan:hunter2@ops.example.org/assets/x.js",
+      "https://ops.example.org",
+      "https://ops.example.org",
+    ],
+  ])("keeps %s as %j", (_case, url, origin, kept) => {
+    expect(scrubText(`Failed to fetch ${url}`, origin)).toBe(
+      `Failed to fetch ${kept}`,
+    );
   });
 
   it("scrubs a 40,000-character token in linear time", () => {
@@ -609,6 +687,11 @@ const RAW_BREADCRUMBS: Breadcrumb[] = [
       'button.btn[aria-label="Close work order WO-1042 for N206DF"][type="button"]',
   },
   {
+    timestamp: 1764590397.9,
+    category: "ui.click",
+    message: `li#aircraft-${AIRCRAFT_UUID}-row > button[title="Sign off as Dana Whitfield"]`,
+  },
+  {
     timestamp: 1764590398.9,
     category: "ui.input",
     message: 'input[name="description"]',
@@ -662,6 +745,11 @@ const SCRUBBED_BREADCRUMBS: Breadcrumb[] = [
     },
   },
   { timestamp: 1764590397.4, category: "ui.click", message: "button.btn" },
+  {
+    timestamp: 1764590397.9,
+    category: "ui.click",
+    message: "li#aircraft-[id]-row > button",
+  },
   { timestamp: 1764590400.3, category: "console", level: "warning" },
   {
     timestamp: 1764590401,
@@ -959,7 +1047,37 @@ function convexFailure(refusal: string): string {
 function errorValue(type: string, value: string): string | undefined {
   const event = scrubEvent({
     type: undefined,
+    request: { url: PAGE },
     exception: { values: [{ type, value }] },
   });
   return event.exception?.values?.[0]?.value;
+}
+
+function fixtureEvents(): ErrorEvent[] {
+  return [
+    workOrderRenderError(),
+    structuredClone(EVENT_WITH_UNKNOWN_FIELDS),
+    structuredClone(MALFORMED_EVENT),
+    structuredClone(LINKED_ERRORS),
+    probeEvent(),
+  ];
+}
+
+// The inputs of the value and click tables in one event.
+function probeEvent(): ErrorEvent {
+  const refusals = REFUSALS.map((refusal) => ["ConvexError", refusal] as const);
+  return {
+    type: undefined,
+    request: { url: PAGE },
+    exception: {
+      values: [...ENGINE_VALUES, ...refusals].map(([type, value]) => ({
+        type,
+        value,
+      })),
+    },
+    breadcrumbs: CLICK_TARGETS.map(([message]) => ({
+      category: "ui.click",
+      message,
+    })),
+  };
 }

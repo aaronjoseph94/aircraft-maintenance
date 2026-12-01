@@ -84,8 +84,14 @@ const CONVEX_CALL =
   /^\[CONVEX [A-Za-z?]\([^)\s]*\)\](?: \[Request ID: [^\]\s]*\])?/;
 // The SDK describes an earlier event in its breadcrumb as "<type>: <value>".
 const EVENT_DESCRIPTION = /^([\w$.]+): ([\s\S]*)$/;
+// The Convex client writes a refusal after "ConvexError:", and an error named
+// Rejection prints as "Rejection: <refusal>"; the rest is the refusal.
+const REFUSAL_CUT = /\b(ConvexError|Rejection):[\s\S]*/;
 
 const URL_IN_TEXT = /(\bhttps?:\/\/[^\s"'`()<>]+)/;
+const ORIGIN = /^[a-z][\w+.-]*:\/\/[^/?#]*/i;
+// Vite's hashed chunks name no one, so the page's own stay readable.
+const ASSET_PATH = /^\/assets\/[\w.-]+$/;
 const RELATIVE_URL = /(^|[\s(])(\/[^\s"'`()<>?#]*)[?#][^\s"'`()<>]*/;
 // Engines quote values in straight single or double quotes and the SDK in
 // backticks; the rest are the quotes people type, iPad Smart Punctuation's
@@ -131,7 +137,9 @@ const ID_SHAPES = [UUID, CONVEX_ID, US_REGISTRATION, NUMBER];
 // The SDK joins a click target's elements with " > " and writes each
 // attribute as [name="value"] without escaping the value.
 const ELEMENT_SEPARATOR = " > ";
-const ELEMENT_HEAD = /[A-Za-z][^\s[\]">]*/;
+// A head may hold the placeholders the id rules write, so that a second
+// scrub keeps it whole.
+const ELEMENT_HEAD = /[A-Za-z](?:[^\s[\]">]|\[(?:id|tail|email|token)\])*/;
 const ATTRIBUTE_NAME = /[\w-]+/;
 // htmlTreeAsString describes at most five elements (MAX_TRAVERSE_HEIGHT).
 const MOST_ELEMENTS = 5;
@@ -209,17 +217,19 @@ const SELECTOR_CATEGORIES = new Set(["ui.click", "ui.keypress"]);
  * Scrubs an engine or DOM error's message, the one free text an event keeps.
  *
  * @param text - The message of a TypeError, a DOMException or the like.
- * @returns The text with everything from the first opening quote mark to the
- *   last closing one, or to the end if one is left open, as `[value]`; URLs
- *   through {@link scrubPath}; emails as `[email]`; UUIDs and Convex ids as
- *   `[id]`; 40 or more base64 characters as `[token]`; US registration marks
- *   as `[tail]`. An apostrophe between letters (can't) is not a quote mark.
+ * @param origin - The page's origin, as `location.origin` gives it.
+ * @returns The text with `[refusal]` after `ConvexError:` or `Rejection:`;
+ *   `[value]` from the first opening quote mark (not an apostrophe, as in
+ *   can't) to the last closing one, or to the end; each URL but the page's
+ *   own `/assets/` chunks cut to its origin; and `[email]`, `[id]` (UUIDs,
+ *   Convex ids), `[token]` (40+ base64 characters) and `[tail]`.
  */
-export function scrubText(text: string): string {
-  return withoutQuotedText(text)
+export function scrubText(text: string, origin?: string): string {
+  const shortened = text.replace(REFUSAL_CUT, `$1: ${REFUSAL}`);
+  return withoutQuotedText(shortened)
     .split(URL_IN_TEXT)
     .map((part, index) =>
-      index % 2 === 1 ? scrubPath(part) : scrubWords(part),
+      index % 2 === 1 ? scrubLinkedUrl(part, origin) : scrubWords(part),
     )
     .join("");
 }
@@ -249,10 +259,11 @@ export function scrubPath(url: string): string {
  *
  * @param event - The event as the SDK hands it to `beforeSend`.
  * @returns A new event of keep-listed fields with values of the expected
- *   type. Message and logentry are `[text]`. An engine or DOM error's value
- *   goes through {@link scrubText}; any other is a leading `[CONVEX X(path)]
- *   [Request ID: …]` then `[refusal]`, or else `[refusal]` (Rejection,
- *   ConvexError) or `[text]`. Breadcrumbs go through {@link scrubBreadcrumb}.
+ *   type. Message and logentry are `[text]`. A value that starts with
+ *   `[CONVEX X(path)] [Request ID: …]` keeps only that and `[refusal]`,
+ *   whatever its type; else an engine or DOM error's value goes through
+ *   {@link scrubText} with the origin of `request.url`, a Rejection's or
+ *   ConvexError's is `[refusal]` and any other is `[text]`.
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const { message, logentry, transaction, request, contexts, tags } = event;
@@ -268,8 +279,12 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (isRecord(request)) scrubbed.request = scrubRequest(request);
   if (isRecord(contexts)) scrubbed.contexts = scrubContexts(contexts);
   if (isRecord(tags)) scrubbed.tags = copyFields(tags, TAG_FIELDS);
+  const origin = originOf(request?.url);
   const errors = records(event.exception?.values);
-  if (errors) scrubbed.exception = { values: errors.map(scrubException) };
+  if (errors)
+    scrubbed.exception = {
+      values: errors.map((error) => scrubException(error, origin)),
+    };
   const breadcrumbs = records(event.breadcrumbs);
   if (breadcrumbs)
     scrubbed.breadcrumbs = breadcrumbs
@@ -425,12 +440,12 @@ function scrubContexts(contexts: Contexts): Contexts {
   return scrubbed;
 }
 
-function scrubException(exception: Exception): Exception {
+function scrubException(exception: Exception, origin?: string): Exception {
   const { type, value, mechanism } = exception;
   const scrubbed: Exception = {};
   if (typeof type === "string") scrubbed.type = type;
   if (typeof value === "string")
-    scrubbed.value = scrubErrorValue(scrubbed.type, value);
+    scrubbed.value = scrubErrorValue(scrubbed.type, value, origin);
   if (typeof mechanism?.type === "string")
     scrubbed.mechanism = {
       type: mechanism.type,
@@ -441,11 +456,31 @@ function scrubException(exception: Exception): Exception {
   return scrubbed;
 }
 
-function scrubErrorValue(type: string | undefined, value: string): string {
-  if (type !== undefined && ENGINE_ERRORS.has(type)) return scrubText(value);
+// The Convex rule runs first, whatever the type: an error typed as an engine
+// error can carry a refusal too.
+function scrubErrorValue(
+  type: string | undefined,
+  value: string,
+  origin?: string,
+): string {
   const call = CONVEX_CALL.exec(value)?.[0];
   if (call !== undefined) return `${call} ${REFUSAL}`;
+  if (type !== undefined && ENGINE_ERRORS.has(type))
+    return scrubText(value, origin);
   return type !== undefined && REFUSAL_TYPES.has(type) ? REFUSAL : TEXT;
+}
+
+function scrubLinkedUrl(url: string, origin: string | undefined): string {
+  const prefix = ORIGIN.exec(url)?.[0] ?? "";
+  const ownChunk =
+    prefix.toLowerCase() === origin?.toLowerCase() &&
+    ASSET_PATH.test(url.slice(prefix.length));
+  return ownChunk ? url : prefix.replace(USERINFO, "$1");
+}
+
+function originOf(url: unknown): string | undefined {
+  if (typeof url !== "string") return undefined;
+  return ORIGIN.exec(url)?.[0].toLowerCase();
 }
 
 function scrubFrame(frame: StackFrame): StackFrame {
@@ -523,7 +558,8 @@ function isElementHead(
 }
 
 // The index after the [name="value"] attributes that start at `from`, or -1
-// once a value holds a `"`: where such a value ends cannot be told.
+// when a value's first `"` is not followed by `]`: that value holds a `"`,
+// and where it ends cannot be told.
 function attributesEnd(text: string, from: number, name: RegExp): number {
   let at = from;
   while (text[at] === "[") {
