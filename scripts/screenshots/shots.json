@@ -1139,5 +1139,39 @@
         "text": "Entry synchronized successfully."
       }
     ]
+  },
+  {
+    "file": "docs/wiki/images/mech-new-inspection.png",
+    "route": "/inspections",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "New inspection" },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "New inspection",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/mech-component-service.png",
+    "route": "/components",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Details", "nth": 0 },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Move / service",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Component service",
+        "in": "dialog"
+      }
+    ]
   }
 ]

@@ -22,11 +22,21 @@ Changes need maintenance permission on the aircraft and a connection.
 | **Show archived** | Includes completed one-time and archived schedules                       |
 | Chart             | Schedules by status: Overdue, Due soon, Scheduled (not on a phone)       |
 
-Each row shows what is due, what remains, a meter of the interval left, and its
-status. The meter is green while scheduled, amber when due soon, and an empty
-red track marked **Overdue** once reached.
+Each row shows what is due, what remains and its status. The meter is green
+while scheduled, amber when due soon, and red and marked **Overdue** once
+reached.
 
 ### Add an inspection
+
+**What this is for:** tracking a check that repeats, so it never lapses.
+
+**Example:** N182DF needs a 50-hour oil check tracked. You add it with **New
+inspection**, then choose **Save inspection**.
+
+![The New inspection form](images/mech-new-inspection.png)
+
+You will see the new row with a meter of what remains. If a field is refused,
+the message names it.
 
 | Way                 | How                                                                                                             |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -36,10 +46,9 @@ red track marked **Overdue** once reached.
 | Aircraft setup      | Administrators load an aircraft's history ([Administration](Administration.md#set-up-an-aircraft))              |
 | From a manual       | **Find maintenance items** in the [Reference library](Reference-Library.md#find-maintenance-items)              |
 
-Monthly intervals fall due on the last day of the target month. An inspection
-can follow the aircraft's time or one of its components. A component's
-inspections stay with that serial number, even in storage. In storage they
-still alert, but no longer ground the aircraft it came off.
+Monthly intervals fall due on the last day of the target month. A component's
+inspections stay with its serial number, even in storage, where they still
+alert but no longer ground the aircraft.
 
 ### Calendar exemption
 
@@ -64,12 +73,6 @@ Completion is usually recorded by closing a work order
 
 Recurring limits move forward from the completion. A one-time inspection is
 archived. **Record history** under the form lists every change.
-
-### Other actions
-
-**Details** edits the schedule. **Parts / repair requests**, **Job card
-templates**, **Add to work order** and **Create PO for parts** start related
-work.
 
 ## Airworthiness directives
 
@@ -114,6 +117,12 @@ recorded, is a correction: **Save AD** then asks for a **Reason for change**.
 
 ### Record AD compliance
 
+**What this is for:** showing that a directive's action was done.
+
+**Example:** AD 2019-99-02 (cargo pod drain fitting) on N208DF is found
+applicable and its action is done. (In the demo it is "Not applicable", so
+the button stays off.)
+
 Closing a work order does not record AD compliance.
 
 1. Choose **Details** on the AD, then **Record compliance** on the action. It
@@ -122,14 +131,15 @@ Closing a work order does not record AD compliance.
    bulletin, evidence or logbook reference, and work order.
 3. Choose **Save compliance**.
 
-Repeating limits move forward from the compliance. A first-time limit without
-a repeat interval is cleared. A terminating action ends the recurrence. An
-action that repeats without a fixed interval reads **Due not set** until its
-next limit is entered.
+You will see the next limit move forward, and the entry in the history.
+If **Record compliance** is off, the AD is not yet reviewed as Applicable.
+Repeat limits, one-time limits and **Due not set** are explained on
+[AD statuses](AD-Statuses-and-FAA-Monitoring.md#statuses-you-may-see).
 
 ### Correct a compliance entry
 
-Compliance history is never edited. Flight Program administrators only:
+Compliance history is never edited: you add a correction with a reason.
+Flight Program administrators only:
 
 1. Choose **Details** on the AD, open **Compliance history**, and choose
    **Correct entry**.
@@ -139,25 +149,13 @@ Compliance history is never edited. Flight Program administrators only:
 The correction is appended; the original stays in the history, the reports and
 Change history.
 
-### Statuses you may see
-
-| Status                                                                                                                  | Means                                                                               |
-| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Needs review                                                                                                            | Imported or changed and not yet reviewed; compliance cannot be recorded until it is |
-| Due now                                                                                                                 | An hours, cycles or landings limit at 0 remaining: overdue                          |
-| Counter unavailable                                                                                                     | A limit the app cannot read, for example hours on a part that does not track time   |
-| Due not set                                                                                                             | Recurs without a fixed interval; enter the next limit                               |
-| "This one-time limit (…) was not cleared when compliance was recorded on (date). If compliance satisfied it, clear it." | Older data; use **Clear initial limit** if it was satisfied                         |
-
 ### Reports
 
 **Save compliance PDF** downloads a dated report. **Print compliance report**
 opens it for printing (allow the new tab). Reports record what was entered;
 they are not signatures.
 
-### FAA monitoring
+### Statuses and FAA monitoring
 
-Under **FAA monitoring and updates**: **Enable daily checks**, **Save
-monitoring settings**, and **Check FAA now**. New matches arrive as candidates
-to review. A program can monitor up to 25 aircraft. The FAA key is set by a
-system administrator ([Settings](Settings.md#system)).
+Statuses such as **Needs review**, **Due now** and **Due not set**, and the
+daily FAA checks, are on [AD statuses and FAA monitoring](AD-Statuses-and-FAA-Monitoring.md).

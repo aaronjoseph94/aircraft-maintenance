@@ -60,7 +60,15 @@ movement and baseline history, and record history.
 
 ## Install or remove a component
 
+**What this is for:** moving a serial-numbered part on or off an aircraft and
+keeping its hours with it.
+
+**Example:** The engine on N206DF (DEMO-ENG-206) goes to a shop. You plan its
+removal on a work order.
+
 Installs and removals are planned on a work order and applied at close-out.
+
+![Component service: planning a movement on a work order](images/mech-component-service.png)
 
 1. On the work order, choose **Install/remove component** under Requested
    work. Or start from the component: **Move / service** in its record, or
@@ -70,6 +78,10 @@ Installs and removals are planned on a work order and applied at close-out.
 3. Save the work order.
 4. Close the work order with verified readings
    ([Work orders](Work-Orders.md#close-out)).
+
+You will see the movement on the work order. The component stays where it is
+until you close the order. If **Add movement to work order** is refused, the
+message names the missing field; an out-for-repair part cannot be installed.
 
 Planning a movement does not reserve the component. Removal freezes its hours
 and cycles; calendar limits keep running in storage. On installation, its
@@ -94,6 +106,8 @@ chosen at close-out ([Work orders](Work-Orders.md#close-out)).
   ADs, for example "Baseline would precede recorded inspection compliance."
   Correct that record first.
 - Components are never deleted. Their history stays with the serial number.
+  To fix a wrong entry, add a correction with a reason; do not look for edit
+  or delete.
 - A component that changed since you opened it, or moved after a backdated
   close-out, needs review before close-out.
 

@@ -1,65 +1,179 @@
-# Mechanic guide
+# Mechanic and inspector guide
 
 [User guide](Home.md)
 
-You keep the aircraft's maintenance current: inspections, ADs, component
-limits, problem reports, work orders and job cards. The default
-**Maintenance technicians** group can read, report and resolve discrepancies
-and manage maintenance on its aircraft.
+You keep the aircraft's maintenance current: inspections, ADs (airworthiness
+directives, the FAA's mandatory fixes), component limits, work orders and job
+cards. This page is your start. Each task below links to the full steps.
 
-Most maintenance changes need a connection. Records already on the device stay
-readable offline ([Offline](Offline.md)).
+The default **Maintenance technicians** group can report and resolve problems
+and manage maintenance on its aircraft. Changes need a connection. Records
+already on the device stay readable offline ([Offline](Offline.md)).
 
-## What you see
+In the demo, you are signed in as Alex Morgan, an administrator, so every
+button works. The demo has three aircraft: N206DF, N208DF and N182DF.
 
-| Group    | Screens                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fly      | Overview, Flight plans, Checklists, Flight log, Discrepancies                                                                                  |
-| Maintain | Inspections, Planning, Maintenance calendar, Airworthiness directives, Work orders, Job cards, Parts & repair requests, Components, Scan label |
-| Manage   | Flight Programs, Aircraft, Saved addresses, Reference library, Sync center, Change history, Alerts, Glossary, Settings                         |
+## The rule that matters most: you add, you never change
 
-Inventory, Purchase orders and Vendors are for administrators. Your Overview
-opens with the maintenance outlook: what is overdue and due soon.
+These are safety records. Nobody can go back and change what was recorded.
 
-## A typical job, start to finish
+- To fix a mistake, add a **correction** with a **reason**. The original stays
+  visible, with the correction beside it.
+- This is why a closed work order is read-only, a compliance entry is never
+  edited, and a signoff that was cleared stays in the card's history.
+- A work order's number cannot change after its first save.
 
-| Step | What you do                                                                    | Where                                                              |
-| ---- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| 1    | See what is due                                                                | [Planning and due items](Planning-and-Due-Items.md)                |
-| 2    | Open a work order and add the inspection, problem report or AD action          | [Work orders](Work-Orders.md#open-a-work-order)                    |
-| 3    | Request parts                                                                  | [Parts requests](Inventory-and-Parts-Requests.md#parts-requests)   |
-| 4    | Record the work and sign each job card                                         | [Job cards](Job-Cards.md#complete-and-sign-a-job-card)             |
-| 5    | Resolve the problem reports the work fixed                                     | [Discrepancies](Discrepancies.md#resolve-a-problem)                |
-| 6    | Record AD compliance                                                           | [Inspections and ADs](Inspections-and-ADs.md#record-ad-compliance) |
-| 7    | Close the work order                                                           | [Work orders](Work-Orders.md#close-out)                            |
-| 8    | Generate the logbook entry, sign the paper logbook, attach a photo of the page | [Work orders](Work-Orders.md#logbook-entry)                        |
+You will meet this as **Revise work order**, **Correct entry** and **Reason for
+change**.
 
-Completing a job card does not update inspection compliance, resolve a
-problem or move a component. Closing the work order records inspection
-compliance; problems and AD compliance are recorded on their own screens.
+## A work order's life
+
+```mermaid
+flowchart LR
+  A["Open the work order"] --> B["Add tasks"]
+  B --> C["Request and use parts"]
+  C --> D["Sign each job card"]
+  D --> E["Close the work order"]
+  E --> F["Logbook entry, signed on paper"]
+  E -.->|"mistake found later"| G["Revise with a reason"]
+```
+
+Closing is the point of no return. Before it, you can still change tasks and
+cards. After it, you can only add a revision.
+
+## See what is due
+
+**What this is for:** spotting work before it grounds an aircraft.
+
+**Example:** The 100-hour inspection on N206DF is due at 2350 hours, and the
+aircraft has 2341.2. You check **Planning** to see when it will be reached.
+
+1. Open **Planning** under **Maintain**. Choose **Next 30 days**.
+2. Read the tiles: **Next 30 days**, **Overdue**, **Aircraft affected**.
+3. Open the **Maintenance calendar** for the month view.
+
+![Planning: counts and the projected workload](images/planning.png)
+
+You will see each item with what remains. Dates for hours limits are
+estimates. More in [Planning and due items](Planning-and-Due-Items.md). If
+nothing shows for an aircraft, it may have no flights yet to project from.
+
+## Open a work order
+
+**What this is for:** one place that holds the work on one aircraft.
+
+**Example:** N208DF has an open problem report: the left landing light is
+intermittent. You open a work order for it.
+
+1. Choose **Open work order** on **Work orders**.
+2. Choose **N208DF**. Leave **Work order number** blank.
+3. Enter the **Date opened**, **Supervisor** and **Priority**.
+4. Under **Requested work**, add the problem report, then **Add selected
+   work**.
+5. Choose **Open work order**.
+
+You will see the new order, such as `WO-2026-0001`, in the list. Steps and
+fixes: [Work orders](Work-Orders.md#open-a-work-order).
+
+## Add an inspection and its tasks
+
+**What this is for:** tracking something that repeats, like an annual.
+
+**Example:** You add a 50-hour oil check for N182DF.
+
+1. Open **Inspections** and choose **New inspection**.
+2. Choose the aircraft, then enter the reference, intervals and last-done
+   values.
+3. Choose **Save inspection**.
+4. To work it, choose **Add to work order** on its row.
+
+![The New inspection form](images/mech-new-inspection.png)
+
+You will see the inspection in the list with a meter of what remains. See
+[Inspections and ADs](Inspections-and-ADs.md#add-an-inspection).
+
+## Record work on a job card and sign off
+
+**What this is for:** proving who did what, and who checked it.
+
+**Example:** You fix the landing light connector on N208DF and sign. A second
+qualified person signs as inspector.
+
+1. Open the job card from its work order.
+2. Enter the **Completion date** and **Actual work performed**, then save.
+3. Choose **Technician signoff**.
+4. If **Inspection signoff required** is ticked, another person chooses
+   **Inspection signoff**.
+5. Set the status to **completed** and save.
+
+You will see both signoffs on the card. Details and every refusal message:
+[Job cards](Job-Cards.md#complete-and-sign-a-job-card).
+
+## Install or remove a component
+
+**What this is for:** keeping each serial number's hours with the part.
+
+**Example:** The engine on N206DF goes to a shop. You plan its removal.
+
+1. Open **Components**, then **Details** on the engine.
+2. Choose **Move / service**. Pick the work order and the storage location.
+3. Choose **Add movement to work order**.
+
+![Component service: planning a movement on a work order](images/mech-component-service.png)
+
+The part does not move until you close the work order. See
+[Components](Components.md#install-or-remove-a-component).
+
+## Record AD compliance
+
+**What this is for:** showing the FAA that a directive was done.
+
+**Example:** AD 2019-99-02 on N208DF needs an action recorded. (In the demo it
+is marked "Not applicable", so the button stays off; the steps are for an
+applicable AD.)
+
+1. Open **Airworthiness directives**. Choose **Details** on the AD.
+2. Choose **Record compliance** on the action.
+3. Enter the method, date, counters and your certificate. Choose **Save
+   compliance**.
+
+Closing a work order does not do this. The button is off until the AD is
+reviewed as applicable. See
+[Inspections and ADs](Inspections-and-ADs.md#record-ad-compliance).
+
+## Close a work order and write the logbook entry
+
+**What this is for:** finishing the job and making the legal record.
+
+**Example:** The light is fixed and the card is signed. You close the order.
+
+1. Complete or cancel every task.
+2. On the work order, set **Status** to completed and fill in **Closeout**.
+3. Choose **Save work order** and confirm the warning.
+4. On the closed order, choose **Details**, then **Generate logbook entry**.
+5. Sign the paper logbook.
+
+You will see the order read-only. Steps:
+[Work orders](Work-Orders.md#close-out) and
+[Logbook entries](Logbook-Entries.md).
 
 ## Your certificate
 
-You need an approved, numbered mechanic certificate to record an inspection
-signoff.
+You need an approved, numbered mechanic certificate to sign as inspector.
 
-1. Choose **My certifications** under your name, or **Settings → My account
-   → Edit my certifications**.
-2. Tick **Certified mechanic** and enter the number, issue date and ratings
-   (Airframe, Powerplant, Inspection Authorization).
-3. Attach a copy of your certificate if your organisation asks for one.
-4. Choose **Save certifications**. It reads "Waiting for approval" until a
-   Flight Program administrator or system administrator approves it (nobody
-   approves their own). Until then it does not print on logbook entries or
-   allow the inspection signoff.
+1. Choose **My certifications**, or **Settings → My account → Edit my
+   certifications**.
+2. Tick **Certified mechanic**. Enter the number, issue date and ratings.
+3. Choose **Save certifications**.
 
-See [Job cards](Job-Cards.md#who-can-sign).
+It reads "Waiting for approval" until an administrator approves it. Nobody
+approves their own. See [Job cards](Job-Cards.md#who-can-sign).
 
-## Your regular checks
+## If something goes wrong
 
-1. Weekly: **Planning** (next 30 days) and the **Maintenance calendar**.
-2. Weekly: open problem reports on **Discrepancies**, and deferrals near their
-   expiry.
-3. Weekly: open work orders and job cards waiting for a signoff.
-4. Whenever an alert arrives: overdue inspections, ADs and component limits
-   under the bell ([Alerts](Alerts.md)).
+- **A button is grayed out:** read the note beside it; it names what is
+  missing.
+- **"This record was changed by someone else":** see
+  [Troubleshooting](Troubleshooting.md#this-record-was-changed-by-someone-else).
+- **You made a mistake on a closed record:** add a revision or correction with
+  a reason. See the rule above.

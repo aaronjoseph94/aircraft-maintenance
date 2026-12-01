@@ -10,6 +10,22 @@ not compliance records.
 The rule for due soon and overdue is in
 [Overview and aircraft](Overview-and-Aircraft.md#when-a-limit-is-overdue).
 
+## See what is due
+
+**What this is for:** finding work before it grounds an aircraft.
+
+**Example:** N206DF has 2341.2 hours and its 100-hour inspection is due at 2350. You check how soon that will come.
+
+1. Open **Planning** under **Maintain**.
+2. Choose **Next 30 days**, and choose **N206DF** in **Aircraft**.
+3. Find the row for the 100-hour inspection. It shows what remains.
+4. To see it by day, open the **Maintenance calendar**.
+5. To act on it, open the item and choose **Add to work order**.
+
+You will see the item with its remaining hours and a projected date. If you
+see **Insufficient data**, the aircraft has no accepted flights yet, so the
+app cannot project a date.
+
 ## Planning
 
 ![Planning: counts and the projected workload](images/planning.png)
@@ -59,6 +75,15 @@ On a phone the month becomes a list by day. Each item opens its own screen.
 On the Overview, the outlook lists the most urgent items: inspections,
 component limits, ADs and open problems, with what remains. Mechanics see it
 first. See [Overview and aircraft](Overview-and-Aircraft.md).
+
+## If something goes wrong
+
+- **A date looks wrong:** hours limits are estimates from recent flying. Only
+  calendar limits have fixed dates.
+- **An aircraft is missing:** check the **Aircraft** filter and **Items**.
+- **Overdue on Planning but you fixed it:** compliance is recorded when you
+  close the work order or complete the inspection
+  ([Inspections](Inspections-and-ADs.md#record-a-completion)).
 
 ## Flight plan projections
 
