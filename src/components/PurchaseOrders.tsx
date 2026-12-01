@@ -1604,7 +1604,8 @@ function Receipts({ po }: { po: PurchaseOrder }) {
       {po.receipts.map((r) => (
         <div key={r.uuid}>
           <p>
-            {r.date} · Invoice {r.invoice || "—"} · {r.notes}
+            {r.date} · Invoice {r.invoice || "—"}
+            {r.notes && ` · ${r.notes}`}
           </p>
           {r.lines.map((l) => (
             <ReceiptLine key={l.lineUuid} po={po} line={l} />

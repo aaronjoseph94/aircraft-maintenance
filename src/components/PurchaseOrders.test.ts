@@ -646,6 +646,22 @@ describe("purchase order detail", () => {
     expect(open(saved())).not.toContain("Reconnect to save");
   });
 
+  it("ends a receipt row at its invoice when it has no notes", () => {
+    const receipt = {
+      uuid: "rc",
+      date: "2026-11-04",
+      invoice: "INV-9",
+      notes: "",
+      actorId: "u",
+      lines: [],
+    };
+    const html = open({ ...issued(), receipts: [receipt] });
+    expect(html).toContain("2026-11-04 · Invoice INV-9</p>");
+    expect(
+      open({ ...issued(), receipts: [{ ...receipt, notes: "Boxed" }] }),
+    ).toContain("Invoice INV-9 · Boxed</p>");
+  });
+
   it("explains a blocked preview window", async () => {
     vi.stubGlobal("window", { open: () => null });
     open(saved());
