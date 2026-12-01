@@ -13,6 +13,8 @@ import { PRODUCT_NAME } from "./domain/productIdentity";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
 import { InstallSettingsNotice } from "./components/InstallSettingsNotice";
+import { useInstallEnvironment } from "./components/installBranding";
+import { StagingLabel } from "./components/StagingLabel";
 import { setDialogHistory } from "./components/design";
 import { createContext, useContext, lazy, Suspense } from "react";
 import {
@@ -409,9 +411,13 @@ function Shell() {
   // Keyed by program so switching Flight Program remounts the screen and
   // drops state that belonged to the previous program.
   const programKey = s!.activeProgramUuid ?? "unassigned";
+  const environment = useInstallEnvironment();
+  // The shell outlives every route, so the label is never added again and a
+  // screen reader meets it once, before the demo banner.
   return (
     <AppShell exit={exit}>
       <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+        <StagingLabel environment={environment} />
         {demo && (
           <div className="demo-banner">
             Demo workspace · Fictional aircraft and local browser data.

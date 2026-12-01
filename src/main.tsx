@@ -73,8 +73,10 @@ import { offerAppUpdate } from "./components/appUpdate";
 import { useConfirmedSignOut } from "./components/SignOutConfirm";
 import {
   applyInstallBranding,
+  useInstallEnvironment,
   useInstallTitle,
 } from "./components/installBranding";
+import { StagingLabel } from "./components/StagingLabel";
 import {
   offerInstallRestart,
   offerStartReport,
@@ -166,9 +168,10 @@ async function startOrAskToConnect(): Promise<StartResult> {
 }
 // The connection is made once, before the first render: the auth provider
 // reads its tokens again whenever its client or storage object changes. The
-// branding is the active copy's, never a waiting one's. Error reporting
-// starts first, so a failure to make the client is reported; the app's root
-// is made last (bootOrShowFailure).
+// branding is the active copy's, never a waiting one's, and comes before the
+// client, so a failure screen shown for the client is labelled too. Error
+// reporting starts first, so a failure to make the client is reported; the
+// app's root is made last (bootOrShowFailure).
 function startApp(element: HTMLElement, start: ReadyStart): void {
   const { config } = start.held;
   void initErrorReporting({
@@ -176,8 +179,8 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
     environment: config.environment,
     installId: config.installId,
   });
-  const live = liveConnectionFor(config);
   applyInstallBranding(config);
+  const live = liveConnectionFor(config);
   offerStartReport(start).catch((error: unknown) =>
     reportProblem("The start's notices could not be shown.", error),
   );
@@ -747,11 +750,15 @@ function PasswordField() {
     </div>
   );
 }
+// The staging label comes first, so a screen reader meets it before the
+// screen's heading.
 function Welcome({ children }: { children: React.ReactNode }) {
   useInstallTitle();
+  const environment = useInstallEnvironment();
   return (
     <div className="welcome">
       <main className="welcome-card">
+        <StagingLabel environment={environment} />
         <Wordmark size="lg" />
         {children}
       </main>

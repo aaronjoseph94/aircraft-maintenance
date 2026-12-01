@@ -2,10 +2,11 @@
  * Responsibility: Pins start-up and the live session's rules: the loading and
  *   set-up screens, which root an install's backend and demo settings open,
  *   the keys a backend's data lives under, following the install config
- *   while open (branding, refresh, other windows), which screen a cached
- *   snapshot opens, when a sign-out clears the device, the sign-in failure
- *   message, signing out offline or with unsynced work, the service worker's
- *   notices, and where error reporting and the number field guard are wired.
+ *   while open (branding, refresh, other windows), the staging label on the
+ *   screens outside the workspace, which screen a cached snapshot opens,
+ *   when a sign-out clears the device, the sign-in failure message, signing
+ *   out offline or with unsynced work, the service worker's notices, and
+ *   where error reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
  *   src/domain/installConfig.ts, src/components/installBranding.ts,
@@ -48,6 +49,8 @@ const NEW_BACKEND_CONFIG = {
 const NEW_NAME = "Hangar Test Records";
 const RENAMED_TEXT = JSON.stringify({ ...LIVE_CONFIG, appName: NEW_NAME });
 const CHANGED_ELSEWHERE = "Settings changed in another window.";
+const STAGING_CONFIG = { ...LIVE_CONFIG, environment: "staging" };
+const STAGING_LABEL = "Staging · test data only";
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -884,6 +887,41 @@ describe("following the install config while open", () => {
     await vi.waitFor(() => expect(live.brandings).toHaveLength(2));
     expect(live.brandings[1].appName).toBe(NEW_NAME);
     expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
+  });
+});
+
+// The set-up problems come before any config is known, so they never carry
+// the label; every screen after the start does.
+describe("the staging label", () => {
+  it("labels sign-in on a staging install, and no screen on a production one", async () => {
+    await startWith(STAGING_CONFIG);
+    await waitForApp();
+    const signIn = opened();
+    expect(signIn).toContain("Welcome back.");
+    expect(signIn).toContain(STAGING_LABEL);
+
+    await startWith(LIVE_CONFIG);
+    await waitForApp();
+    expect(opened()).not.toContain(STAGING_LABEL);
+  });
+
+  it("labels a window another window stopped", async () => {
+    await startWith(STAGING_CONFIG);
+    await waitForApp();
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: "{}" });
+    const markup = renderToStaticMarkup(appRoot()!.element!);
+    expect(markup).toContain(CHANGED_ELSEWHERE);
+    expect(markup).toContain(STAGING_LABEL);
+  });
+
+  it("labels the failure screen when the backend's client cannot be made", async () => {
+    spyOnConsoleError();
+    live.clientFailure = new Error("Could not make the backend's client.");
+    await startWith(STAGING_CONFIG);
+    await vi.waitFor(() =>
+      expect(bootMarkup()).toContain("Something went wrong."),
+    );
+    expect(bootMarkup()).toContain(STAGING_LABEL);
   });
 });
 
