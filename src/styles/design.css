@@ -712,7 +712,7 @@ button.ds-list-row {
   font-size: 15px;
   font-weight: var(--fw-light);
 }
-.ds-empty h3 {
+.ds-empty :is(h1, h3) {
   margin: 0 0 6px;
   color: var(--text);
   font-size: 17px;

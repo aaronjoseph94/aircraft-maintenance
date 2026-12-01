@@ -200,7 +200,9 @@ export function ADAlerts({ aircraftUuid }: { aircraftUuid?: string }) {
         <p>No AD alerts in recorded data.</p>
       )}
       {!pilotView && (
-        <Link to="/airworthiness">Manage ADs and compliance reports</Link>
+        <Link to="/airworthiness" className="standalone-link">
+          Manage ADs and compliance reports
+        </Link>
       )}
     </div>
   );

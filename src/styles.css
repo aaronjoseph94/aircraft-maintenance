@@ -646,6 +646,27 @@ main {
     background-color var(--dur-fast),
     color var(--dur-fast);
 }
+/* The page's break-anywhere rule would split "Inspections" mid-word on the
+   narrowest phones; the label shrinks, then truncates cleanly. */
+.tabbar > a > span:last-child,
+.tabbar > button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 340px) {
+  .tabbar {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .tabbar > a,
+  .tabbar > button {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+}
 .tabbar .tab-icon {
   display: grid;
   place-items: center;
@@ -1906,4 +1927,26 @@ ul.job-card-summary-list {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+}
+
+/* Skip link: off-screen until it takes focus, then the first thing on the
+   page. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+main:focus {
+  outline: none;
 }

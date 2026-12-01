@@ -658,7 +658,12 @@ function ProgramFacts({ program }: { program: Program }) {
         {
           label: "Website",
           value: website ? (
-            <a href={website} target="_blank" rel="noreferrer">
+            <a
+              href={website}
+              className="standalone-link"
+              target="_blank"
+              rel="noreferrer"
+            >
               {program.website}
             </a>
           ) : (

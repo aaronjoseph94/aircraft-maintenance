@@ -113,7 +113,12 @@ export function FaaKeySettings({ level = 2 }: { level?: 2 | 3 }) {
         then enter the new key and its expiration date here.
       </p>
       <p>
-        <a href={FAA_DRS_KEY_URL} target="_blank" rel="noreferrer">
+        <a
+          href={FAA_DRS_KEY_URL}
+          className="standalone-link"
+          target="_blank"
+          rel="noreferrer"
+        >
           Request / renew key at FAA
         </a>
       </p>

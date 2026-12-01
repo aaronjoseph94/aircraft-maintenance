@@ -612,21 +612,28 @@ export function ListRow({
   );
 }
 
-/** A dashed empty-state box: title, explanation and an optional action. */
+/**
+ * A dashed empty-state box: title, explanation and an optional action.
+ *
+ * @param props.heading - The title's heading element; "h3" by default, "h1"
+ *   when the box is a whole page (the not-found screen).
+ */
 export function EmptyState({
   title,
   children,
   action,
   className,
+  heading: Heading = "h3",
 }: {
   title: string;
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
+  heading?: "h1" | "h3";
 }) {
   return (
     <div className={cx("ds-empty", className)}>
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       {children && <p>{children}</p>}
       {action && <div className="ds-empty-action">{action}</div>}
     </div>

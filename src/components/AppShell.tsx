@@ -271,6 +271,9 @@ const REDUCED_VIEW_NOTE =
 const CLOSED_GROUPS_KEY = "mr-nav-closed";
 /** Sidebar counts above this show as "99+". */
 const MAX_NAV_COUNT = 99;
+
+/** The id of the main landmark, which the skip link jumps to. */
+export const MAIN_CONTENT_ID = "main-content";
 const FOOTER_YEAR = new Date().getFullYear();
 
 function useNavigation() {
@@ -356,6 +359,7 @@ export function AppShell({
   );
   return (
     <div className={"app-layout " + breakpoint}>
+      <SkipLink />
       {breakpoint === "desktop" && <Sidebar items={items} exit={exit} />}
       {breakpoint === "tablet" && (
         <Rail items={items} onMore={() => setMore(true)} />
@@ -793,6 +797,24 @@ function SheetGroup(props: {
         ))}
       </nav>
     </section>
+  );
+}
+
+// WCAG 2.4.1: the first tab stop, so keyboard users can pass the sidebar and
+// top bar. Focusing the main landmark by hand keeps the router out of a
+// "#main-content" address and moves the next Tab into the page.
+function SkipLink() {
+  return (
+    <a
+      className="skip-link"
+      href={`#${MAIN_CONTENT_ID}`}
+      onClick={(e) => {
+        e.preventDefault();
+        document.getElementById(MAIN_CONTENT_ID)?.focus();
+      }}
+    >
+      Skip to main content
+    </a>
   );
 }
 

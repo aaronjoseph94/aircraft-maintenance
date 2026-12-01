@@ -10,7 +10,7 @@
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
 import { PRODUCT_NAME } from "./domain/productIdentity";
-import { AppShell } from "./components/AppShell";
+import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
 import { setDialogHistory } from "./components/design";
 import { createContext, useContext, lazy, Suspense } from "react";
@@ -32,6 +32,7 @@ import { readSetupStep, type SetupStep } from "./domain/aircraftSetup";
 // Loaded at startup: the "Larger text" setting applies on every screen,
 // the sign-in screen included.
 import "./styles/largeText.css";
+import "./styles/phoneTargets.css";
 
 const BOARD_PATH = "/board";
 const GLOSSARY_PATH = "/glossary";
@@ -162,6 +163,7 @@ const rootRoute = createRootRoute({
   notFoundComponent: () => (
     <EmptyState
       title="Page not found"
+      heading="h1"
       action={
         <Link to="/" className="button">
           Back to Overview
@@ -408,7 +410,7 @@ function Shell() {
   const programKey = s!.activeProgramUuid ?? "unassigned";
   return (
     <AppShell exit={exit}>
-      <main>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1}>
         {demo && (
           <div className="demo-banner">
             Demo workspace · Fictional aircraft and local browser data.

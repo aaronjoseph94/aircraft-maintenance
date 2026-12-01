@@ -562,6 +562,13 @@
   .set-block > .set-block-side {
     order: 1;
     justify-content: flex-start;
+    min-width: 0;
+  }
+  /* With larger text a long label ("Add deployment expiring date") is wider
+     than a 320px screen, so it wraps instead of pushing the page sideways. */
+  .set-block-side .button {
+    max-width: 100%;
+    white-space: normal;
   }
   .set-block-side .ds-switch {
     display: flex;

@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AircraftArt,
   Dialog,
+  EmptyState,
   Facts,
   ListRow,
   ProgressTrack,
@@ -176,6 +177,15 @@ describe("design markup", () => {
     expect(html(h(Wordmark, { size: "sm" }))).toContain("ds-wordmark-sm");
     expect(html(h(Wordmark, { size: "lg", className: "x" }))).toContain(
       'class="ds-wordmark ds-wordmark-lg x"',
+    );
+  });
+});
+
+describe("EmptyState heading", () => {
+  it("is an h3 unless the box is a whole page", () => {
+    expect(html(h(EmptyState, { title: "Nothing" }))).toContain("<h3>Nothing");
+    expect(html(h(EmptyState, { title: "Gone", heading: "h1" }))).toContain(
+      "<h1>Gone",
     );
   });
 });

@@ -267,3 +267,9 @@
     clip-path: inset(0);
   }
 }
+
+/* Fills the plot's box so it can be measured before the chart is drawn. */
+.ds-plot-frame {
+  width: 100%;
+  height: 100%;
+}

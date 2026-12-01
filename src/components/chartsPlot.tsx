@@ -9,7 +9,13 @@
  * so they live in this chunk and never in the first load. The plots are
  * hidden from screen readers: charts.tsx renders the text alternative.
  */
-import type { ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Bar,
   BarChart,
@@ -73,7 +79,7 @@ export function BarPlot({
   const animate = entryMotionAllowed();
   const top = series.length - 1;
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <WhenSized>
       <BarChart data={rows} margin={PLOT_MARGIN} accessibilityLayer={false}>
         {axes(format, wholeNumbers)}
         <Tooltip
@@ -94,7 +100,7 @@ export function BarPlot({
           />
         ))}
       </BarChart>
-    </ResponsiveContainer>
+    </WhenSized>
   );
 }
 
@@ -114,7 +120,7 @@ export function DonutPlot({
     fill: color,
   }));
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <WhenSized>
       <PieChart accessibilityLayer={false}>
         <Tooltip content={tipContent(format)} />
         <Pie
@@ -131,7 +137,32 @@ export function DonutPlot({
           animationDuration={ENTRY_MS}
         />
       </PieChart>
-    </ResponsiveContainer>
+    </WhenSized>
+  );
+}
+
+// A plot hidden on phones (display: none) or not yet laid out has no size;
+// Recharts warns "width(0) and height(0)" for it. Draw it once it has one.
+function WhenSized({ children }: { children: ReactElement }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [sized, setSized] = useState(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setSized(el.clientWidth > 0 && el.clientHeight > 0),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={frame} className="ds-plot-frame">
+      {sized && (
+        <ResponsiveContainer width="100%" height="100%">
+          {children}
+        </ResponsiveContainer>
+      )}
+    </div>
   );
 }
 
