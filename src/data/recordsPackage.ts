@@ -6,7 +6,7 @@
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
  *   aircraftStatusReport, historyLoads), src/domain (recordsPackage, auditHistory, csv,
- *   flights, model, statusSheet, fileLinks types).
+ *   flights, model, statusSheet, productIdentity, fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
  * is the on-demand copy for an inspector, buyer or insurer.
@@ -23,6 +23,7 @@ import { formatUtcMinute } from "../domain/flights";
 import { localDate, type AuditEntry, type Snapshot } from "../domain/model";
 import type { StatusSectionId } from "../domain/statusSheet";
 import type { FileRef } from "../domain/fileLinks";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   assertRecordsExporter,
   buildRecordsPackage,
@@ -45,8 +46,7 @@ import {
 const MAX_CHANGE_LOG_PAGES = 400;
 
 /** Printed in the footer of every page of records.pdf. */
-const RECORDS_PDF_FOOTER =
-  "Records copy from Angel One. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).";
+const RECORDS_PDF_FOOTER = `Records copy from ${PRODUCT_NAME}. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).`;
 
 const COULD_NOT_DOWNLOAD = "Could not be downloaded";
 // Already compressed by their own formats; deflating them again only costs time.
