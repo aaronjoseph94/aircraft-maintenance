@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins what may start the release workflows: Nightly backup
- *   only by hand, Deploy an install only by hand or from another workflow,
- *   Deploy staging only after a green CI push to main, and no
- *   single-deployment Deploy workflow.
+ *   and First-time setup only by hand, Deploy an install only by hand or from
+ *   another workflow, Deploy staging only after a green CI push to main, and
+ *   no single-deployment Deploy workflow.
  * Layer: Test. Reads the workflow files as text; never contacts GitHub.
  * Dependencies: vitest, node:fs, node:path, tests/fixtures/workflowFile.ts,
  *   the files in .github/workflows.
@@ -49,6 +49,15 @@ describe("triggersOf", () => {
 
   it("refuses a workflow without a top-level on: key", () => {
     expect(() => triggersOf("name: CI\n")).toThrow(/no top-level on:/);
+  });
+});
+
+// It writes to the deployment of whichever install a person names.
+describe("first-time-setup.yml", () => {
+  it("runs only by hand: its on: block holds workflow_dispatch alone", () => {
+    const workflow = readWorkflow("first-time-setup.yml").join("\n");
+
+    expect(triggersOf(workflow)).toEqual(["workflow_dispatch"]);
   });
 });
 
