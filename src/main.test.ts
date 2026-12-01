@@ -1,20 +1,30 @@
 /**
- * Responsibility: Pins start-up and the live session's rules: which root a
- *   build's backend and demo settings open, which screen a cached snapshot
+ * Responsibility: Pins start-up and the live session's rules: the loading and
+ *   set-up screens, which root an install's backend and demo settings open,
+ *   the keys a backend's data lives under, which screen a cached snapshot
  *   opens, when a sign-out clears the device, the sign-in failure message,
  *   signing out offline or with unsynced work, the service worker's notices,
  *   and where error reporting and the number field guard are wired in.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/main.tsx, react-dom/server, convex/server.
+ * Dependencies: src/main.tsx, src/data/installConfig.ts,
+ *   src/domain/installConfig.ts, scripts/devInstallConfig.ts,
+ *   react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
  * the Convex and auth hooks are mocked; tests/e2e covers the demo screens.
+ * The install config loader runs for real, on in-memory storage.
  */
 // @vitest-environment node
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { outboxNamespaceOf } from "./data/installConfig";
+import {
+  INSTALL_SETTINGS_INVALID_TEXT,
+  installConfigSchema,
+} from "./domain/installConfig";
+import { devInstallConfig } from "../scripts/devInstallConfig";
 
 const CONVEX_URL = "https://test.convex.cloud";
 const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
@@ -23,13 +33,17 @@ const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
 const DEMO_TAB_KEY = "mr-demo";
+const INSTALL_CONFIG_KEY = "mr-install-config";
+const LIVE_CONFIG = { schemaVersion: 1, convexUrl: CONVEX_URL };
+const OFFERED_LIVE_CONFIG = { ...LIVE_CONFIG, demo: "offered" };
+const SLASHED_CONFIG = { schemaVersion: 1, convexUrl: `${CONVEX_URL}/` };
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
   onCaughtError() {},
 }));
 const live = vi.hoisted(() => ({
-  root: null as ReactElement | null,
+  roots: [] as TestRoot[],
   auth: { isLoading: false, isAuthenticated: false },
   socket: true,
   result: undefined as unknown,
@@ -39,8 +53,12 @@ const live = vi.hoisted(() => ({
   onSubmit: undefined as ((data: FormData) => Promise<void>) | undefined,
   onExit: undefined as (() => void) | undefined,
   onDemo: undefined as (() => void) | undefined,
+  onRetry: undefined as (() => void) | undefined,
   authStorage: undefined as TokenStorage | undefined,
   clientsMade: 0,
+  clientUrl: undefined as string | undefined,
+  configAtClient: undefined as string | null | undefined,
+  startFailure: undefined as Error | undefined,
   workspace: {} as Record<string, unknown>,
   rootOptions: undefined as unknown,
   workerOptions: undefined as unknown,
@@ -66,15 +84,39 @@ vi.mock("./components/appUpdate", () => ({
 }));
 vi.mock("react-dom/client", () => ({
   createRoot: (_element: unknown, options: unknown) => {
+    const root: TestRoot = {
+      options,
+      element: null,
+      unmounted: false,
+      render: (element) => void (root.element = element),
+      unmount: () => void (root.unmounted = true),
+    };
     live.rootOptions = options;
-    return { render: (root: ReactElement) => (live.root = root) };
+    live.roots.push(root);
+    return root;
   },
 }));
+// The real loader settles every failure it knows (src/data/installConfig.ts);
+// startFailure stands in for one it does not.
+vi.mock("./data/installConfig", async (original) => {
+  const loader = await original<typeof import("./data/installConfig")>();
+  return {
+    ...loader,
+    startInstallConfig: (
+      ...args: Parameters<typeof loader.startInstallConfig>
+    ) =>
+      live.startFailure
+        ? Promise.reject(live.startFailure)
+        : loader.startInstallConfig(...args),
+  };
+});
 vi.mock("./data/errorReporting", () => live.reporting);
 vi.mock("convex/react", () => ({
   ConvexReactClient: class {
-    constructor() {
+    constructor(url: string) {
       live.clientsMade += 1;
+      live.clientUrl = url;
+      live.configAtClient = localStorage.getItem(INSTALL_CONFIG_KEY);
     }
   },
   useConvexAuth: () => live.auth,
@@ -142,11 +184,13 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       submitLabel?: string;
       onSubmit?: never;
       onDemo?: never;
+      onRetry?: never;
     };
     // The form footer gets the label too, without the handler.
     if (form.submitLabel === "Sign in" && form.onSubmit)
       live.onSubmit = form.onSubmit;
     if (form.onDemo) live.onDemo = form.onDemo;
+    if (form.onRetry) live.onRetry = form.onRetry;
     return runtime.jsxDEV(type, props, ...rest);
   };
   return { ...runtime, jsxDEV };
@@ -154,67 +198,176 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
 
 beforeEach(async () => {
   stubBrowser();
-  vi.stubEnv("VITE_CONVEX_URL", CONVEX_URL);
   await importMain();
+  await waitForApp();
 });
 afterEach(() => {
   live.workspaceUpdates = [];
-  vi.unstubAllEnvs();
+  live.startFailure = undefined;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe("what a build's backend and demo settings open", () => {
-  it.each([CONVEX_URL, ""])(
-    "opens the demo without sign-in when the build forces it (backend %j)",
-    async (convexUrl) => {
-      await startBuild({ convexUrl, demoMode: true });
-      expect(opened()).toContain("Workspace open");
-      expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
-    },
-  );
+describe("starting from the install config", () => {
+  it("loads in a root of its own, then opens the app in a root with the error hooks", () => {
+    expect(live.roots.map((root) => root.options)).toEqual([
+      undefined,
+      ROOT_HOOKS,
+    ]);
+    expect(live.roots[0].unmounted).toBe(true);
+  });
 
-  it.each([{ dev: true }, { allowDemo: true }])(
-    "opens the demo a tab chose when the build offers it (%j)",
-    async (build) => {
-      await startBuild({ convexUrl: CONVEX_URL, ...build });
-      sessionStorage.setItem(DEMO_TAB_KEY, "true");
-      expect(opened()).toContain("Workspace open");
-      expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
+  it("registers the service worker and guards number entry while a first load waits", async () => {
+    await startWith(null);
+    await vi.waitFor(() =>
+      expect(bootMarkup()).toContain("Opening your workspace…"),
+    );
+    expect(live.workerOptions).toBeDefined();
+    expect(live.guardNumberEntry).toHaveBeenCalledWith(document);
+    expect(live.reporting.initErrorReporting).toHaveBeenCalledOnce();
+    expect(appRoot()).toBeUndefined();
+  });
+
+  it("asks to connect, with Try again, when a first load cannot reach the server", async () => {
+    await startWith(null, () => Promise.reject(new TypeError("offline")));
+    const markup = await setupScreen();
+    expect(markup).toContain("Time to connect.");
+    expect(markup).toContain(
+      "Connect to the internet to finish setting up this device.",
+    );
+    expect(markup).toContain("Try again");
+    expect(appRoot()).toBeUndefined();
+  });
+
+  it("names an administrator, with Try again, when the install's settings are not valid", async () => {
+    await startWith(null, answer(500, INSTALL_SETTINGS_INVALID_TEXT));
+    const markup = await setupScreen();
+    expect(markup).toContain("This install needs attention.");
+    expect(markup).toContain(
+      "This install is not set up correctly. Contact your administrator.",
+    );
+    expect(markup).toContain("Try again");
+  });
+
+  it("starts again without a reload when Try again is pressed", async () => {
+    await startWith(null, () => Promise.reject(new TypeError("offline")));
+    await setupScreen();
+    const first = bootRoot()!;
+    vi.stubGlobal("fetch", vi.fn(answer(200, JSON.stringify(LIVE_CONFIG))));
+    live.onRetry!();
+    expect(first.unmounted).toBe(true);
+    await waitForApp();
+    expect(location.reload).not.toHaveBeenCalled();
+    expect(opened()).toContain("Welcome back.");
+  });
+
+  it("asks to connect, and reports why, when the start fails unexpectedly", async () => {
+    live.startFailure = new Error("The device cache could not be opened.");
+    await startWith(LIVE_CONFIG);
+    expect(await setupScreen()).toContain("Time to connect.");
+    expect(live.reporting.captureError).toHaveBeenCalledWith(live.startFailure);
+  });
+
+  it("stores the config before it makes the backend's client", async () => {
+    await startWith(null, answer(200, JSON.stringify(LIVE_CONFIG)));
+    await waitForApp();
+    expect(live.clientsMade).toBe(1);
+    expect(live.configAtClient).toBe(JSON.stringify(LIVE_CONFIG));
+  });
+});
+
+describe("what an install's backend and demo settings open", () => {
+  it("opens the demo without sign-in on a demo-only install", async () => {
+    await startWith({ schemaVersion: 1, demo: "only" });
+    await waitForApp();
+    const markup = opened();
+    expect(markup).toContain("Workspace open");
+    expect(markup).not.toContain("Welcome back.");
+    expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
+  });
+
+  it("opens the demo a tab chose when the install offers it", async () => {
+    await startWith(OFFERED_LIVE_CONFIG);
+    await waitForApp();
+    sessionStorage.setItem(DEMO_TAB_KEY, "true");
+    expect(opened()).toContain("Workspace open");
+    expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
+  });
+
+  it.each([
+    ["off", false],
+    ["offered", true],
+  ])(
+    "offers the demo beside sign-in only when the install does (%s)",
+    async (demo, offered) => {
+      await startWith({ ...LIVE_CONFIG, demo });
+      await waitForApp();
+      const markup = opened();
+      expect(markup).toContain("Welcome back.");
+      expect(markup.includes("Explore the local demo")).toBe(offered);
     },
   );
 
   it("remembers for this tab that the demo was chosen beside sign-in", async () => {
-    await startBuild({ convexUrl: CONVEX_URL, allowDemo: true });
+    await startWith(OFFERED_LIVE_CONFIG);
+    await waitForApp();
     expect(opened()).toContain("Explore the local demo");
     live.onDemo!();
     expect(sessionStorage.getItem(DEMO_TAB_KEY)).toBe("true");
     expect(opened()).toContain("Workspace open");
   });
 
-  it("ignores a tab's demo choice and offers no demo when the build has none", async () => {
-    await startBuild({ convexUrl: CONVEX_URL });
+  it("ignores a tab's demo choice and offers no demo when the install has none", () => {
     sessionStorage.setItem(DEMO_TAB_KEY, "true");
     const markup = opened();
     expect(markup).toContain("Welcome back.");
     expect(markup).not.toContain("Explore the local demo");
   });
 
-  it.each([{ dev: true }, { allowDemo: true, convexUrl: "" }])(
-    "welcomes with the demo when the build has no backend (%j)",
-    async (build) => {
-      await startBuild(build);
-      const markup = opened();
-      expect(markup).toContain("Connect your Convex backend");
-      expect(markup).toContain("Explore the local demo");
-    },
-  );
+  it("welcomes with the demo when the install has no backend", async () => {
+    await startWith({ schemaVersion: 1, demo: "offered" });
+    await waitForApp();
+    const markup = opened();
+    expect(markup).toContain("Connect your Convex backend");
+    expect(markup).toContain("Explore the local demo");
+  });
 
-  it.each([undefined, ""])(
-    "reports a configuration error with neither a backend nor the demo (backend %j)",
-    async (convexUrl) => {
-      await startBuild({ convexUrl });
-      expect(opened()).toContain("Configuration error");
+  it("never starts a config with neither a backend nor the demo", async () => {
+    const neither = { schemaVersion: 1, demo: "off" };
+    await startWith(neither, answer(200, JSON.stringify(neither)));
+    expect(await setupScreen()).toContain("This install needs attention.");
+    expect(appRoot()).toBeUndefined();
+    expect(live.clientsMade).toBe(0);
+  });
+
+  it.each([
+    ["a stored copy that names the origin", LIVE_CONFIG, undefined],
+    ["a stored copy written with a trailing slash", SLASHED_CONFIG, undefined],
+    [
+      "a stored copy with an upper-case host and port 443",
+      { schemaVersion: 1, convexUrl: "https://Test.Convex.Cloud:443" },
+      undefined,
+    ],
+    ["/config.json written with a trailing slash", null, SLASHED_CONFIG],
+    [
+      "a development build's URL with a trailing slash",
+      null,
+      devInstallConfig({ VITE_CONVEX_URL: `${CONVEX_URL}/` }),
+    ],
+  ])(
+    "keys the outbox and sign-in from %s by the backend's origin",
+    async (_form, stored, served) => {
+      await startWith(stored, served && answer(200, JSON.stringify(served)));
+      await waitForApp();
+      opened();
+      const namespace = `live:${CONVEX_URL}`;
+      expect(live.workspace.initialize).toHaveBeenCalledWith(namespace, false);
+      live.authStorage!.setItem("token", "renewed");
+      expect(localStorage.getItem(TOKEN_KEY)).toBe("renewed");
+      expect(live.clientUrl).toBe(CONVEX_URL);
+      // The namespace the loader counts before it adopts a change.
+      const parsed = installConfigSchema.parse(served ?? stored);
+      expect(outboxNamespaceOf(parsed)).toBe(namespace);
     },
   );
 
@@ -243,11 +396,38 @@ describe("what a build's backend and demo settings open", () => {
     expect(live.authStorage).toBe(storage);
   });
 
-  // Characterizes current behaviour: the forced demo never opens the backend,
-  // and the client connects only on first use.
-  it("still makes the backend's client when the build forces the demo", async () => {
-    await startBuild({ convexUrl: CONVEX_URL, demoMode: true });
+  // Characterizes current behaviour: the demo never opens the backend, and
+  // the client connects only on first use.
+  it("still makes the backend's client when the tab opens the demo the install offers", async () => {
+    await startWith(OFFERED_LIVE_CONFIG);
+    await waitForApp();
+    sessionStorage.setItem(DEMO_TAB_KEY, "true");
+    expect(opened()).toContain("Workspace open");
     expect(live.clientsMade).toBe(1);
+  });
+
+  it("makes no client for a demo-only install", async () => {
+    await startWith({ schemaVersion: 1, demo: "only" });
+    await waitForApp();
+    expect(live.clientsMade).toBe(0);
+  });
+});
+
+describe("the connection", () => {
+  // The connection can change while start-up waits for the install config,
+  // before the workspace listens for online and offline events.
+  it.each([
+    ["the demo", { schemaVersion: 1, demo: "only" }],
+    ["a backend's workspace", LIVE_CONFIG],
+  ])("is read afresh when %s mounts after start-up", async (_root, config) => {
+    await startWith(config);
+    await waitForApp();
+    for (const onLine of [false, true]) {
+      vi.stubGlobal("navigator", { onLine });
+      live.workspaceUpdates = [];
+      opened();
+      expect(live.workspaceUpdates).toContainEqual({ online: onLine });
+    }
   });
 });
 
@@ -333,6 +513,9 @@ describe("signing in and out", () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     expect(localStorage.getItem(OTHER_BACKEND_TOKEN_KEY)).toBe("other token");
     expect(localStorage.getItem("other-key")).toBe("kept");
+    expect(localStorage.getItem(INSTALL_CONFIG_KEY)).toBe(
+      JSON.stringify(LIVE_CONFIG),
+    );
   });
 
   it("also ends the server session when online", async () => {
@@ -408,7 +591,7 @@ function screen(
     signOutLocal: vi.fn(async () => {}),
     ...workspace,
   };
-  return renderToStaticMarkup(live.root!);
+  return renderToStaticMarkup(appRoot()!.element!);
 }
 
 function received(
@@ -432,24 +615,58 @@ function opened() {
   return markup;
 }
 
-// The build-time switches start-up reads; Vitest's own DEV is true.
-async function startBuild(build: {
-  dev?: boolean;
-  convexUrl?: string;
-  demoMode?: boolean;
-  allowDemo?: boolean;
-}) {
-  vi.stubEnv("DEV", build.dev ?? false);
-  vi.stubEnv("VITE_CONVEX_URL", build.convexUrl);
-  vi.stubEnv("VITE_DEMO_MODE", String(build.demoMode ?? false));
-  vi.stubEnv("VITE_ALLOW_DEMO", String(build.allowDemo ?? false));
+// A start on a device that holds `stored` as its install config (null: no
+// copy), while /config.json answers with `served`, or never.
+async function startWith(
+  stored: object | null,
+  served?: () => Promise<Response>,
+) {
+  stubBrowser(stored);
+  if (served) vi.stubGlobal("fetch", vi.fn(served));
   await importMain();
 }
 
 async function importMain() {
-  live.clientsMade = 0;
+  Object.assign(live, {
+    roots: [],
+    clientsMade: 0,
+    clientUrl: undefined,
+    configAtClient: undefined,
+    workerOptions: undefined,
+    onRetry: undefined,
+  });
+  live.guardNumberEntry.mockClear();
+  live.reporting.initErrorReporting.mockClear();
   vi.resetModules();
   await import("./main");
+}
+
+function answer(status: number, body: string) {
+  return () => Promise.resolve(new Response(body, { status }));
+}
+
+async function waitForApp() {
+  await vi.waitFor(() => expect(appRoot()).toBeDefined());
+}
+
+// The markup of a set-up screen, once start-up has settled on one.
+async function setupScreen() {
+  await vi.waitFor(() => expect(bootMarkup()).toContain("Try again"));
+  return bootMarkup();
+}
+
+function appRoot() {
+  return live.roots.find((root) => root.options === ROOT_HOOKS);
+}
+
+// The latest root without the app's error hooks: loading and set-up screens.
+function bootRoot() {
+  return live.roots.filter((root) => root.options === undefined).at(-1);
+}
+
+function bootMarkup() {
+  const element = bootRoot()?.element;
+  return element ? renderToStaticMarkup(element) : "";
 }
 
 function snapshot(userId: string) {
@@ -459,12 +676,19 @@ function snapshot(userId: string) {
   };
 }
 
-function stubBrowser() {
+// A device signed in to the backend, holding `config` as its install config,
+// whose /config.json request never settles.
+function stubBrowser(config: object | null = LIVE_CONFIG) {
   const storage = new MemoryStorage();
   storage.setItem(TOKEN_KEY, "token");
   storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
   storage.setItem("other-key", "kept");
+  if (config) storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(config));
   vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
   vi.stubGlobal("sessionStorage", new MemoryStorage());
   vi.stubGlobal("navigator", { onLine: true });
   vi.stubGlobal("location", { href: "https://app.test/", reload: vi.fn() });
@@ -481,6 +705,14 @@ interface TokenStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+}
+
+interface TestRoot {
+  options: unknown;
+  element: ReactElement | null;
+  unmounted: boolean;
+  render(element: ReactElement): void;
+  unmount(): void;
 }
 
 // Like the browser's Storage, the stored keys are the object's own keys, so

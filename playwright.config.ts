@@ -10,7 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
-/** One Chromium worker against the demo-enabled production build. */
+/** One Chromium worker against the production build, served with the demo. */
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 45000,
@@ -21,10 +21,9 @@ export default defineConfig({
   webServer: {
     // Production build served as an install that offers the demo the specs
     // sign in to (tests/fixtures/install-e2e.json), with the Cloudflare
-    // headers in public/_headers. VITE_ALLOW_DEMO offers it too until
-    // start-up reads /config.json. The teardown fails the run on any
+    // headers in public/_headers. The teardown fails the run on any
     // Content-Security-Policy violation.
-    command: `VITE_ALLOW_DEMO=true npm run build && node scripts/serve-dist.mjs --report-csp --install tests/fixtures/install-e2e.json --port ${PORT}`,
+    command: `npm run build && node scripts/serve-dist.mjs --report-csp --install tests/fixtures/install-e2e.json --port ${PORT}`,
     timeout: 240000,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,

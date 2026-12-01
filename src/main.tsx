@@ -1,13 +1,17 @@
 /**
- * Responsibility: Boots the app from one install config: starts error
- *   reporting, chooses the live or demo backend, signs the user in and mounts
- *   the workspace.
+ * Responsibility: Boots the app: starts error reporting, shows loading or a
+ *   set-up screen until the install config is loaded, then chooses the live
+ *   or demo backend, signs the user in and mounts the workspace.
  * Layer: UI. The browser entry point; the only module that creates the Convex
  *   client.
  * Dependencies: convex/react, convex/server, @convex-dev/auth/react,
  *   src/data (store, backend, deviceManuals, pdfOffline, pendingEntries,
  *   pushDevice, errorReporting, installConfig), src/domain (model.ts,
  *   installConfig.ts), src/App.tsx, src/components.
+ *
+ * The client is made only after the loader returns, and the loader stores a
+ * fetched config first whenever storage allows, so a device that holds an
+ * outbox also holds the config naming its backend (ADR-0016).
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -39,18 +43,18 @@ import {
   initErrorReporting,
   reactErrorHandlers,
 } from "./data/errorReporting";
-import { outboxNamespaceOf } from "./data/installConfig";
+import {
+  outboxNamespaceOf,
+  startInstallConfig,
+  type HeldConfig,
+  type StartResult,
+} from "./data/installConfig";
 import {
   deviceClockBehind,
   offlineValid,
   OFFLINE_WINDOW,
 } from "./domain/model";
-import {
-  INSTALL_CONFIG_SCHEMA_VERSION,
-  installConfigSchema,
-  type DemoMode,
-  type InstallConfig,
-} from "./domain/installConfig";
+import type { InstallConfig } from "./domain/installConfig";
 import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
@@ -78,44 +82,74 @@ const DEMO_SESSION_KEY = "mr-demo";
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
 const DAY_MS = 86_400_000;
-const bootConfig = bootConfigFromBuild();
-// Made once, before the first render: the auth provider reads its tokens again
-// whenever its client or storage object changes.
-const liveConnection = liveConnectionFor(bootConfig);
+const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
+  offline: {
+    heading: "Time to connect.",
+    text: "Connect to the internet to finish setting up this device.",
+  },
+  invalid: {
+    heading: "This install needs attention.",
+    text: "This install is not set up correctly. Contact your administrator.",
+  },
+};
 
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
+type SetupStatus = Exclude<StartResult["status"], "ready">;
 interface LiveConnection {
   client: ConvexReactClient;
   authStorage: ReturnType<typeof authStorageFor>;
   namespace: string;
 }
 
-// Only the defaults come from the schema, parsed from a demo-only config
-// (valid without a URL). The build's demo mode and URL are kept as built: the
-// schema refuses a forced demo beside a URL, and a build with neither a URL nor
-// the demo (ConfigurationError's case); it also refuses or rewrites some URLs,
-// whose exact text keys this device's outbox and sign-in.
-function bootConfigFromBuild(): InstallConfig {
-  const builtUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-  const defaults = installConfigSchema.parse({
-    schemaVersion: INSTALL_CONFIG_SCHEMA_VERSION,
-    demo: "only",
-  });
-  return {
-    ...defaults,
-    demo: demoModeFromBuild(),
-    convexUrl: builtUrl || undefined,
-  };
+// Loading and the set-up screens get a root of their own: the app's root, with
+// its error hooks, starts only once the loader returns a config.
+async function boot(element: HTMLElement): Promise<void> {
+  const root = createRoot(element);
+  // At once: a start can wait seconds on a count or on the server's check of
+  // a backend change, and must never show an empty page meanwhile.
+  root.render(<Loading />);
+  const result = await startOrAskToConnect();
+  if (result.status !== "ready") {
+    const retry = () => {
+      root.unmount();
+      void boot(element);
+    };
+    root.render(<SetupProblem status={result.status} onRetry={retry} />);
+    return;
+  }
+  root.unmount();
+  startApp(element, result.held);
 }
-// Production builds offer the local demo only when built with VITE_DEMO_MODE
-// (demo forced) or VITE_ALLOW_DEMO (demo offered; used by the e2e build).
-function demoModeFromBuild(): DemoMode {
-  const env = import.meta.env;
-  if (env.VITE_DEMO_MODE === "true") return "only";
-  if (env.DEV || env.VITE_ALLOW_DEMO === "true") return "offered";
-  return "off";
+// The loader settles every failure it knows; anything else still ends on
+// Try again rather than an empty page, and is reported.
+async function startOrAskToConnect(): Promise<StartResult> {
+  try {
+    return await startInstallConfig();
+  } catch (error) {
+    captureError(error);
+    return { status: "offline" };
+  }
 }
+// The connection is made once, before the first render: the auth provider
+// reads its tokens again whenever its client or storage object changes.
+function startApp(element: HTMLElement, held: HeldConfig): void {
+  const live = liveConnectionFor(held.config);
+  createRoot(element, reactErrorHandlers()).render(
+    <ErrorBoundary
+      fallback={
+        <Welcome>
+          <RenderFailure />
+        </Welcome>
+      }
+    >
+      <Root config={held.config} live={live} />
+    </ErrorBoundary>,
+  );
+}
+// Both keys come from convexUrl, which the schema reduces to the backend's
+// origin, so a URL written with a trailing slash keys the same outbox and
+// sign-in (ADR-0016); the namespace is the one the loader counts.
 function liveConnectionFor(config: InstallConfig): LiveConnection | null {
   if (config.convexUrl === undefined) return null;
   return {
@@ -160,7 +194,8 @@ function Root({
         <LiveRoot live={live} onDemo={demoOffered ? selectDemo : undefined} />
       </ConvexAuthProvider>
     );
-  if (!demoOffered) return <ConfigurationError />;
+  // Without a backend the demo is offered: the schema refuses "off" without a
+  // convexUrl (CONVEX_URL_REQUIRED).
   return <SetupWelcome onDemo={selectDemo} />;
 }
 function exitDemo() {
@@ -172,14 +207,21 @@ function exitDemo() {
     .signOutLocal()
     .finally(() => window.location.assign("/"));
 }
-function ConfigurationError() {
+function SetupProblem({
+  status,
+  onRetry,
+}: {
+  status: SetupStatus;
+  onRetry: () => void;
+}) {
+  const { heading, text } = SETUP_PROBLEMS[status];
   return (
     <Welcome>
-      <h1>Configuration error</h1>
-      <p role="alert">
-        This build has no backend configured (VITE_CONVEX_URL is missing), so
-        sign-in and synchronization are unavailable. Contact your administrator.
-      </p>
+      <h1>{heading}</h1>
+      <p role="alert">{text}</p>
+      <button className="button primary" onClick={onRetry}>
+        Try again
+      </button>
     </Welcome>
   );
 }
@@ -218,6 +260,10 @@ function useConnection(demo: boolean) {
       useWorkspace
         .getState()
         .setConnection(navigator.onLine, demo && navigator.onLine);
+    // The connection may have changed while start-up loaded the install
+    // config: after the store read it, before these listeners existed. Only
+    // the flag: a flush now could still run on the workspace this replaces.
+    useWorkspace.setState({ online: navigator.onLine });
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     return () => {
@@ -571,14 +617,4 @@ const applyUpdate = registerSW({
   onRegisterError: captureError,
 });
 guardNumberEntry(document);
-createRoot(document.getElementById("root")!, reactErrorHandlers()).render(
-  <ErrorBoundary
-    fallback={
-      <Welcome>
-        <RenderFailure />
-      </Welcome>
-    }
-  >
-    <Root config={bootConfig} live={liveConnection} />
-  </ErrorBoundary>,
-);
+void boot(document.getElementById("root")!);
