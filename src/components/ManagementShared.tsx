@@ -9,6 +9,7 @@
 import { useWorkspace } from "../data/store";
 import { useAuditHistory } from "../data/auditHistory";
 import { localDate } from "../domain/model";
+import { auditActionLabel } from "../domain/auditHistory";
 import { parseHours } from "../domain/model";
 import type { ManagementCommand } from "../domain/management";
 import { Field, value } from "./ui";
@@ -88,7 +89,7 @@ export function History({ uuid }: { uuid: string }) {
       ) : (
         entries.map((a) => (
           <div className="management-event" key={a.uuid}>
-            <strong>{a.action}</strong>
+            <strong>{auditActionLabel(a.action)}</strong>
             <small>{new Date(a.at).toLocaleString()}</small>
             <p>{a.reason}</p>
             <details>

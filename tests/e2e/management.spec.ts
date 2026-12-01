@@ -164,6 +164,10 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await row.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByLabel("Cost", { exact: true })).toHaveValue("123.45");
   await expect(page.getByLabel("Qty", { exact: true })).toHaveValue("7");
+  // The record's history names each change in words, not by its stored key.
+  const history = page.getByRole("dialog").locator(".management-event");
+  await expect(history.first()).toContainText("Record · save");
+  await expect(history.getByText("record.save")).toHaveCount(0);
   await page.getByLabel("Qty", { exact: true }).fill("0");
   await page.getByLabel("Invoice #", { exact: true }).fill("");
   await page.getByLabel("Cost", { exact: true }).fill("0");

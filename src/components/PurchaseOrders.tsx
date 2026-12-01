@@ -2341,10 +2341,17 @@ function vendorFields(vendor: Vendor) {
   };
 }
 
+const ACTION_TITLES: Record<OrderAction, string> = {
+  receive: "Receive parts",
+  ship: "Record shipment",
+  issue: "Issue purchase order",
+  revise: "Revise purchase order",
+  close: "Close purchase order",
+  cancel: "Cancel purchase order",
+};
+
 function actionTitle(action: OrderAction) {
-  if (action === "receive") return "Receive parts";
-  if (action === "ship") return "Record shipment";
-  return action;
+  return ACTION_TITLES[action];
 }
 
 function repairRequests(po: PurchaseOrder, s: Snapshot | undefined) {

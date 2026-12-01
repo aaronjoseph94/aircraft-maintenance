@@ -625,6 +625,18 @@ describe("purchase order detail", () => {
     ]);
   });
 
+  it.each([
+    ["saved", "Issue PO", "Issue purchase order"],
+    ["issued", "Close PO", "Close purchase order"],
+    ["issued", "Revise PO", "Revise purchase order"],
+    ["issued", "Cancel PO", "Cancel purchase order"],
+  ])("titles the %s order's %s dialog in words", (phase, button, title) => {
+    const p = phase === "saved" ? saved() : issued();
+    open(p);
+    click(button);
+    expect(ui.stubs.has(`Modal ${title} · ${p.number}`)).toBe(true);
+  });
+
   it("explains a blocked preview window", async () => {
     vi.stubGlobal("window", { open: () => null });
     open(saved());
