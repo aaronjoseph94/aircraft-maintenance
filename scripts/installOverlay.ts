@@ -22,6 +22,8 @@ import {
   describeIssues,
   installConfigSchema,
   installSettingsSchema,
+  isDnsHostname,
+  isPrintableText,
   type CspSources,
   type InstallConfig,
   type InstallSettings,
@@ -65,7 +67,12 @@ const PINNED_DIRECTIVES = [
   sources: keyof CspSources;
   wildcards: readonly string[];
 }[];
-const UNPINNED_SOURCE = "*.convex.";
+// Every host a published policy names is exact: an https or wss origin on a
+// DNS name. Besides hosts it holds only keywords such as 'self', and the two
+// schemes the app uses; `https:` or `*` would allow every host.
+const HOST_SOURCE = /^(?:https|wss):\/\/([^/]*)$/;
+const KEYWORD_SOURCE = /^'[a-z-]+'$/;
+const SCHEME_SOURCES = new Set(["data:", "blob:"]);
 const NO_POLICY = "_headers has no Content-Security-Policy line to pin.";
 // The length of Workbox's own revisions (an MD5 in hex).
 const REVISION_LENGTH = 32;
@@ -116,15 +123,18 @@ const WORKERS_DEV_LABELS = 4;
  * @returns The headers with `img-src`'s and `connect-src`'s Convex wildcards
  *   replaced by `sources.img` and `sources.connect`, in order, where the first
  *   wildcard stood; nothing else changes.
- * @throws {InstallOverlayError} When there is no policy line, a directive
- *   lacks one of its wildcards, or a line that is not a comment still names
- *   `*.convex.`: a policy edited out of step stops the deploy.
+ * @throws {InstallOverlayError} When there is no policy line, or a directive
+ *   lacks one of its wildcards (a policy edited out of step); or `The
+ *   Content-Security-Policy would allow "<source>": name only exact https or
+ *   wss DNS hosts.` for a given source, or any source in any policy line of
+ *   the result, that is not such a host, a keyword, `data:` or `blob:`.
  */
 export function pinContentSecurityPolicy(
   headers: string,
   sources: CspSources,
   options: { noindex: boolean },
 ): string {
+  [...sources.connect, ...sources.img].forEach(assertExactHost);
   const match = headers.match(POLICY_LINE);
   if (match?.index === undefined) throw new InstallOverlayError(NO_POLICY);
   const [line, indent, name, policy] = match;
@@ -136,7 +146,11 @@ export function pinContentSecurityPolicy(
     pinPolicy(policy, sources) +
     robots +
     headers.slice(match.index + line.length);
-  assertNothingUnpinned(pinned);
+  pinned
+    .split("\n")
+    .flatMap(policySourcesOf)
+    .filter((source) => !isKeywordOrScheme(source))
+    .forEach(assertExactHost);
   return pinned;
 }
 
@@ -260,13 +274,17 @@ export function installConfigFor(
  * @returns One `Contact` per security contact, in order (the vendor first),
  *   `Expires` 364 days after `now`, `Preferred-Languages: en`, and
  *   `Canonical` and `Policy` on the install's host.
- * @throws {InstallOverlayError} When the install lists no security contacts.
+ * @throws {InstallOverlayError} When the install lists no security contacts,
+ *   or `security.txt cannot hold "<value>": it has a control character or
+ *   line break.`, which would add a line such as a second `Policy`.
  */
 export function securityTxtFor(settings: InstallSettings, now: Date): string {
-  const site = siteUrlOf(settings);
+  const site = writable(SECURITY_TXT, siteUrlOf(settings));
   const expires = new Date(now.getTime() + SECURITY_TXT_DAYS * DAY_MS);
   const lines = [
-    ...contactsOf(settings).map((contact) => `Contact: ${contact}`),
+    ...contactsOf(settings).map(
+      (contact) => `Contact: ${writable(SECURITY_TXT, contact)}`,
+    ),
     `Expires: ${expires.toISOString()}`,
     "Preferred-Languages: en",
     `Canonical: ${site}/${SECURITY_TXT}`,
@@ -284,8 +302,9 @@ export function securityTxtFor(settings: InstallSettings, now: Date): string {
  *   `mailto:` contact's address, its site placeholder by the install's
  *   address, and its note for installs removed.
  * @throws {InstallOverlayError} When the install lists no security contacts
- *   or no `mailto:` one, or `The security policy template has no "<text>" to
- *   replace.`
+ *   or no `mailto:` one; `The security policy template has no "<text>" to
+ *   replace.`; or, as {@link securityTxtFor}, for a value with a control
+ *   character or line break.
  */
 export function securityPolicyFor(
   template: string,
@@ -300,8 +319,8 @@ export function securityPolicyFor(
     );
   const replacements = [
     [POLICY_TEMPLATE_NOTE, ""],
-    [POLICY_EMAIL_PLACEHOLDER, email],
-    [POLICY_SITE_PLACEHOLDER, siteUrlOf(settings)],
+    [POLICY_EMAIL_PLACEHOLDER, writable(SECURITY_POLICY, email)],
+    [POLICY_SITE_PLACEHOLDER, writable(SECURITY_POLICY, siteUrlOf(settings))],
   ] as const;
   return replacements.reduce((policy, [placeholder, value]) => {
     if (!policy.includes(placeholder))
@@ -415,9 +434,23 @@ function parseOptions(argv: readonly string[]): OverlayOptions {
   };
 }
 
+// parseArgs keeps the last of a repeated option, so a pasted command with a
+// second --kind could turn a customer's checks into a vendor's.
 function parseArgsOrRefuse(argv: readonly string[]) {
+  const parsed = parseStrictly(argv);
+  const names = parsed.tokens.flatMap((token) =>
+    token.kind === "option" ? [token.name] : [],
+  );
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined)
+    throw usageError(`--${repeated} is given more than once.`);
+  return parsed;
+}
+
+function parseStrictly(argv: readonly string[]) {
   try {
-    return parseArgs({ args: [...argv], options: OPTIONS, strict: true });
+    const args = [...argv];
+    return parseArgs({ args, options: OPTIONS, strict: true, tokens: true });
   } catch (error) {
     // parseArgs refuses an unknown option or a missing value with a TypeError.
     if (error instanceof TypeError) throw usageError(error.message);
@@ -550,9 +583,13 @@ function refusalOf(
     return 'A customer install never offers the demo: set demo to "off".';
   if (kind === "customer" && settings.environment === "staging")
     return 'A customer install cannot use environment "staging".';
-  // Only the vendor can fix the software (design decision 2).
+  // Only the vendor can fix the software (design decision 2). The settings
+  // hold each contact as its normalised URL, so compare that form.
   const [first] = settings.securityContacts ?? [];
-  if (first !== undefined && first !== vendorContact)
+  const vendor = URL.canParse(vendorContact)
+    ? new URL(vendorContact).href
+    : vendorContact;
+  if (first !== undefined && first !== vendor)
     return `The first security contact must be the vendor's (${vendorContact}).`;
   if (isWorkersDev(settings.host) && !isWorkersDevOf(settings))
     return `A workers.dev host must be ${settings.workerName}.<subdomain>${WORKERS_DEV_SUFFIX}.`;
@@ -565,6 +602,17 @@ function contactsOf(settings: InstallSettings): string[] {
       "An install without security contacts publishes no security.txt.",
     );
   return settings.securityContacts;
+}
+
+// The settings schema refuses such values already; this keeps each file
+// writer safe for settings that never went through it.
+function writable(file: string, value: string): string {
+  if (!isPrintableText(value))
+    throw new InstallOverlayError(
+      `${path.basename(file)} cannot hold ${JSON.stringify(value)}: it has ` +
+        "a control character or line break.",
+    );
+  return value;
 }
 
 function siteUrlOf(settings: InstallSettings): string {
@@ -614,15 +662,23 @@ function tokensOf(directive: string): string[] {
   return directive.trim().split(/\s+/);
 }
 
-function assertNothingUnpinned(headers: string): void {
-  const unpinned = headers
-    .split("\n")
-    .some(
-      (line) =>
-        !line.trimStart().startsWith("#") && line.includes(UNPINNED_SOURCE),
-    );
-  if (unpinned)
+// The sources of every directive on a policy line; none for any other line.
+function policySourcesOf(line: string): string[] {
+  const policy = POLICY_LINE.exec(line)?.[3] ?? "";
+  return policy.split(";").flatMap((directive) => tokensOf(directive).slice(1));
+}
+
+function isKeywordOrScheme(source: string): boolean {
+  return KEYWORD_SOURCE.test(source) || SCHEME_SOURCES.has(source);
+}
+
+// URL keeps `*`, `;`, `,` and `'` in a hostname, so a settings host could
+// otherwise widen the pinned policy to every host, or split it.
+function assertExactHost(source: string): void {
+  const host = HOST_SOURCE.exec(source)?.[1];
+  if (host === undefined || !isDnsHostname(host))
     throw new InstallOverlayError(
-      `The pinned _headers still allow other Convex deployments (${UNPINNED_SOURCE}).`,
+      `The Content-Security-Policy would allow ${JSON.stringify(source)}: ` +
+        "name only exact https or wss DNS hosts.",
     );
 }

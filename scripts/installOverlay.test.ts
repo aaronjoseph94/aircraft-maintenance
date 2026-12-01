@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  SECURITY_CONTACTS_RULE,
   cspSourcesFor,
   installSettingsSchema,
   type InstallSettings,
@@ -294,17 +295,70 @@ describe("pinContentSecurityPolicy", () => {
         "frame-src 'self';",
         "frame-src 'self' https://*.convex.cloud;",
       ),
+      "https://*.convex.cloud",
     ],
     [
       "another path's policy",
       `${SHIPPED_HEADERS}/admin/*\n  Content-Security-Policy: connect-src wss://*.convex.cloud\n`,
+      "wss://*.convex.cloud",
     ],
-  ])("refuses a result that still names *.convex. in %s", (_where, headers) => {
+    [
+      "a scheme source",
+      SHIPPED_HEADERS.replace("font-src 'self';", "font-src 'self' https:;"),
+      "https:",
+    ],
+    [
+      "a bare wildcard",
+      SHIPPED_HEADERS.replace("frame-src 'self';", "frame-src *;"),
+      "*",
+    ],
+  ])(
+    "refuses a release policy that keeps a host wildcard in %s",
+    (_where, headers, source) => {
+      expect(
+        refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
+      ).toBe(sourceRefusal(source));
+    },
+  );
+
+  // URL keeps each of these in a hostname. Any of them pinned would widen the
+  // policy to other hosts, split it into new directives, or name an IP.
+  it.each([
+    ["a bare wildcard", "https://*"],
+    ["a wildcard host", "https://*.cloud"],
+    ["a wildcard socket host", "wss://*.cloud"],
+    ["a ; that starts a new directive", "https://x;script-src;a.convex.cloud"],
+    ["a comma", "https://a,b.example.test"],
+    ["a quote", "https://a'b.example.test"],
+    ["an IPv4 address", "https://203.0.113.7"],
+    ["an IPv6 address", "https://[2001:db8::1]"],
+    ["a port", "https://a.example.test:8443"],
+    ["a path", "https://a.example.test/"],
+    ["plain http", "http://a.example.test"],
+    ["a scheme alone", "https:"],
+    ["a keyword", "'unsafe-eval'"],
+    ["a line break", "https://a.example.test\n  X-Robots-Tag: all"],
+  ])("refuses to pin a source with %s", (_case, source) => {
+    const sources = cspSourcesFor(settingsOf("customer"));
+
     expect(
-      refusalOf(() => pin(settingsOf("customer"), undefined, headers)),
-    ).toBe(
-      "The pinned _headers still allow other Convex deployments (*.convex.).",
-    );
+      refusalOf(() =>
+        pinContentSecurityPolicy(
+          SHIPPED_HEADERS,
+          { ...sources, connect: [...sources.connect, source] },
+          { noindex: false },
+        ),
+      ),
+    ).toBe(sourceRefusal(source));
+    expect(
+      refusalOf(() =>
+        pinContentSecurityPolicy(
+          SHIPPED_HEADERS,
+          { ...sources, img: [source] },
+          { noindex: false },
+        ),
+      ),
+    ).toBe(sourceRefusal(source));
   });
 
   it("refuses headers with no Content-Security-Policy line", () => {
@@ -401,6 +455,42 @@ describe("securityTxtFor", () => {
       refusalOf(() => securityTxtFor(settingsOf("demo"), new Date())),
     ).toBe("An install without security contacts publishes no security.txt.");
   });
+
+  it("writes each contact as the normalised URL it was read as", () => {
+    const settings = readInstallSettings(
+      JSON.stringify({
+        ...fixture("customer"),
+        securityContacts: [
+          VENDOR_CONTACT,
+          "https://ACME.example.test/security",
+        ],
+      }),
+      CUSTOMER,
+    );
+
+    expect(securityTxtFor(settings, new Date())).toContain(
+      "\nContact: https://acme.example.test/security\n",
+    );
+  });
+
+  // The settings schema refuses these already; this pins the file's own
+  // guard, for settings that never went through it.
+  it.each([
+    ["a line feed", "\n"],
+    ["a carriage return", "\r"],
+    ["a NUL", "\u0000"],
+  ])("refuses to write a value with %s", (_case, character) => {
+    const contact = `mailto:security@acme.example.test${character}Policy: x`;
+    const settings = {
+      ...settingsOf("customer"),
+      securityContacts: [VENDOR_CONTACT, contact],
+    };
+
+    expect(refusalOf(() => securityTxtFor(settings, new Date()))).toBe(
+      `security.txt cannot hold ${JSON.stringify(contact)}: it has a ` +
+        "control character or line break.",
+    );
+  });
 });
 
 describe("securityPolicyFor", () => {
@@ -447,6 +537,18 @@ describe("securityPolicyFor", () => {
     );
   });
 
+  it("refuses to write a host with a line break into the policy", () => {
+    const settings = {
+      ...settingsOf("customer"),
+      host: "records.acme.example.test\nSCOPE",
+    };
+
+    expect(refusalOf(() => securityPolicyFor(POLICY_TEMPLATE, settings))).toBe(
+      'security-policy.txt cannot hold "https://records.acme.example.test\\nSCOPE": ' +
+        "it has a control character or line break.",
+    );
+  });
+
   it.each([
     "security@example.com",
     "https://app.example.com",
@@ -487,16 +589,20 @@ describe("installConfigFor", () => {
     });
   });
 
-  it("refuses a Sentry DSN the browser config would refuse", () => {
-    const inputs = {
-      ...CUSTOMER,
-      sentryDsn: "http://key@sentry.example.test/1",
-    };
+  it.each([
+    ["plain http", "http://key@sentry.example.test/1"],
+    ["a wildcard host, which would open connect-src", "https://k@*/1"],
+    ["an IP address", "https://k@203.0.113.7/1"],
+    ["a secret key", "https://public:secret@sentry.example.test/1"],
+    ["a line break", "https://k@sentry.example.test/1\n"],
+  ])("refuses a Sentry DSN with %s", (_case, sentryDsn) => {
+    const inputs = { ...CUSTOMER, sentryDsn };
 
     expect(
       refusalOf(() => installConfigFor(settingsOf("customer"), inputs)),
     ).toBe(
-      "The install's browser config is not valid: sentryDsn: Use an https URL on a DNS name and the default port, with no secret key.",
+      "The install's browser config is not valid: sentryDsn: Use an https " +
+        "URL on a DNS name and the default port, with no secret key.",
     );
   });
 });
@@ -657,6 +763,72 @@ describe("readInstallSettings", () => {
       typeof settings === "string" ? settings : JSON.stringify(settings);
 
     expect(refusalOf(() => readInstallSettings(text, inputs))).toBe(message);
+  });
+
+  // The review's settings: each was pinned as written into connect-src or
+  // img-src, opening the policy to every https host.
+  it.each([
+    [
+      "a wildcard backend with a wildcard site",
+      { convexUrl: "https://*.cloud", convexSiteUrl: "https://*" },
+      /^INSTALL_SETTINGS is not valid: convexUrl: .+; convexSiteUrl: /,
+    ],
+    [
+      "a wildcard additional deployment",
+      {
+        additionalConvexDeployments: [{ convexUrl: "https://*.example.test" }],
+      },
+      /^INSTALL_SETTINGS is not valid: additionalConvexDeployments\.0\.convexUrl: /,
+    ],
+    [
+      "a ; inside the backend's host",
+      { convexUrl: "https://x;script-src;a.convex.cloud" },
+      /^INSTALL_SETTINGS is not valid: convexUrl: /,
+    ],
+  ])("refuses %s", (_case, fields, message) => {
+    const text = JSON.stringify({ ...fixture("customer"), ...fields });
+
+    expect(refusalOf(() => readInstallSettings(text, CUSTOMER))).toMatch(
+      message,
+    );
+  });
+
+  // A second contact with a line break would add lines to security.txt.
+  it.each([
+    ["a line feed", "\nPolicy: https://evil.example.test/"],
+    ["a carriage return", "\rExpires: 2099-01-01T00:00:00.000Z"],
+    ["a tab", "\t"],
+    ["a NUL", "\u0000"],
+  ])("refuses a security contact with %s", (_case, tail) => {
+    const text = JSON.stringify({
+      ...fixture("customer"),
+      securityContacts: [
+        VENDOR_CONTACT,
+        `mailto:security@acme.example.test${tail}`,
+      ],
+    });
+
+    expect(refusalOf(() => readInstallSettings(text, CUSTOMER))).toBe(
+      `INSTALL_SETTINGS is not valid: securityContacts: ${SECURITY_CONTACTS_RULE}`,
+    );
+  });
+
+  it("compares the first contact with the vendor's as normalised URLs", () => {
+    const vendor = {
+      ...VENDOR,
+      vendorContact: "https://Vendor.example.test/security",
+    };
+    const text = JSON.stringify({
+      ...fixture("staging"),
+      securityContacts: [
+        "https://vendor.example.test/security",
+        "mailto:security@vendor.example.test",
+      ],
+    });
+
+    expect(readInstallSettings(text, vendor).securityContacts?.[0]).toBe(
+      "https://vendor.example.test/security",
+    );
   });
 });
 
@@ -882,6 +1054,44 @@ describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
     expect(run.status).toBe(1);
     expect(run.stderr).toContain("Usage: node scripts/install-overlay.mjs");
   });
+
+  // A pasted command with a second --kind must not downgrade a customer's
+  // checks to a vendor's.
+  it("refuses an option given twice", () => {
+    const run = overlay([
+      "--check",
+      ...deployArgs("customer"),
+      "--kind",
+      "vendor",
+      "--settings-file",
+      fixturePath("customer"),
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain("--kind is given more than once.\nUsage:");
+  });
+
+  it("exits 1 on a Sentry DSN that would open the policy, and leaves no --out", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+
+    const run = overlay([
+      ...deployArgs("customer", "--sentry-dsn", "https://k@*/1"),
+      "--settings-file",
+      fixturePath("customer"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      "The install's browser config is not valid: sentryDsn:",
+    );
+    expect(existsSync(out)).toBe(false);
+  });
 });
 
 function pin(
@@ -892,6 +1102,13 @@ function pin(
   return pinContentSecurityPolicy(headers, cspSourcesFor(settings, sentryDsn), {
     noindex: false,
   });
+}
+
+function sourceRefusal(source: string): string {
+  return (
+    `The Content-Security-Policy would allow ${JSON.stringify(source)}: ` +
+    "name only exact https or wss DNS hosts."
+  );
 }
 
 function stamped(headers: string, noindex: boolean): string {
