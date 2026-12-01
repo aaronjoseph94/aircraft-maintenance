@@ -31,6 +31,7 @@ Until now a release was built for one deployment: the Convex URL, the demo switc
 - Every release, and every settings deploy that changes the CSP, raises "A new version is ready".
 - Every merge to `main`, and so each data migration, runs on the staging install before it reaches a customer. Customer installs still need no staging of their own.
 - A device keys its outbox and its sign-in by the backend's origin, as the install config gives it. Earlier builds keyed them by the build's URL text, which differs only for a URL not written exactly as its origin (with a trailing slash or an upper-case host, for example). No install had shipped, so no device data needed migrating.
+- A device upgrading from a build before the install config holds no stored copy, so its first start on this release needs a connection, as a new device's does. No install had shipped, so no device meets this yet.
 
 ## Considered options
 
