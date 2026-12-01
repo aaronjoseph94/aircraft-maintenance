@@ -394,7 +394,7 @@ it("derives the file-link key from a credential key, for signing only", async ()
   const derived = await crypto.subtle.sign(
     "HMAC",
     base,
-    new TextEncoder().encode("angel-one:file-links:v1"),
+    new TextEncoder().encode("mr:file-links:v1"),
   );
   const expected = await crypto.subtle.importKey("raw", derived, hmac, false, [
     "sign",

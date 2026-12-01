@@ -27,7 +27,7 @@ const AES_256_KEY_BYTES = 32;
 // 96 bits, the IV length GCM is designed for (NIST SP 800-38D).
 const GCM_IV_BYTES = 12;
 // Signed into every file link issued: changing it ends them all.
-const FILE_LINK_LABEL = "angel-one:file-links:v1";
+const FILE_LINK_LABEL = "mr:file-links:v1";
 const HMAC_SHA256 = { name: "HMAC", hash: "SHA-256" };
 
 /** The row and field a credential is stored in, which sealing binds it to. */
