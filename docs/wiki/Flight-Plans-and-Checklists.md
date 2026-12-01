@@ -128,8 +128,11 @@ checked · 1 skipped". Your checkmarks are personal and kept on this device.
 They are not a flight record or a signoff. A new revision of the checklist
 starts fresh progress.
 
-**If something goes wrong:** the file is refused with "Invalid FMD" when it is
-not a ForeFlight `.fmd` file or is damaged. Export it again from ForeFlight.
+**If something goes wrong:** a file that is damaged, or is not a ForeFlight
+`.fmd` file, is refused. You see "This is not a complete ForeFlight .fmd
+checklist. The file is too short or damaged." or "Unable to read this FMD file.
+It may be damaged or use an unsupported format." Export it again from
+ForeFlight.
 
 ### Guided flight trial
 
