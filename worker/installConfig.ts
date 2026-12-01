@@ -69,9 +69,11 @@ export async function brandingFor(env: WorkerVars): Promise<Branding> {
  * unset.
  *
  * @param env - The Worker's variables.
- * @param branding - From {@link brandingFor}; its name and icons version
- *   replace those the variables give.
- * @returns The config, with no key for an unset optional field.
+ * @param branding - From {@link brandingFor}. Only its name and icons
+ *   version are read, and they replace the variables' when both are valid.
+ * @returns A config that passes the schema, with no key for an unset
+ *   optional field. An invalid branding gives way, whole, to the variables'
+ *   name and the default icons version.
  * @throws {InstallVarsError} When any variable is invalid, a bad `APP_NAME`
  *   included. Its message is the {@link describeIssues} line: field paths
  *   and rules, never a variable's value, so it is safe to log.
@@ -82,11 +84,19 @@ export function configFromVars(
 ): InstallConfig {
   const parsed = installConfigSchema.safeParse(rawConfigOf(env));
   if (!parsed.success) throw new InstallVarsError(describeIssues(parsed.error));
-  return { ...parsed.data, ...branding };
+  const { appName, iconsVersion } = branding;
+  const branded = installConfigSchema.safeParse({
+    ...parsed.data,
+    appName,
+    iconsVersion,
+  });
+  // A bad branding (piece 3 reads it from the install's Convex) must not
+  // turn the variables' valid config into one a device refuses.
+  return branded.success ? branded.data : parsed.data;
 }
 
 /**
- * The Worker variables that serve a config, for the deploy and local tests.
+ * The Worker variables that serve a config.
  *
  * @param config - A validated config.
  * @returns `DEMO`, `INSTALL_ENVIRONMENT` and `APP_NAME` always; `CONVEX_URL`,
@@ -103,8 +113,10 @@ export function workerVarsFor(config: InstallConfig): WorkerVars {
 
 // An unset variable leaves its field out rather than set to undefined: zod
 // keeps an undefined key, and the config holds only what the variables set.
-function rawConfigOf(env: WorkerVars): Record<string, string | number> {
-  const raw: Record<string, string | number> = {
+function rawConfigOf(
+  env: WorkerVars,
+): Partial<Record<keyof InstallConfig, string | number>> {
+  const raw: Partial<Record<keyof InstallConfig, string | number>> = {
     schemaVersion: INSTALL_CONFIG_SCHEMA_VERSION,
   };
   for (const [field, name] of VARIABLE_OF_FIELD) {

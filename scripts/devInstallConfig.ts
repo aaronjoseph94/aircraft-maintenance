@@ -1,8 +1,7 @@
 /**
  * Responsibility: Turns the development inputs (.env.local and the process
  *   environment) into the install config the dev server answers.
- * Layer: Script. Development tooling, loaded by vite.config.ts; nothing here
- *   ships in the bundle.
+ * Layer: Script. Development tooling only; nothing here ships in the bundle.
  * Dependencies: vite (types only), src/domain/installConfig.ts.
  *
  * Imports only types from vite, so a script can bundle this file without it.

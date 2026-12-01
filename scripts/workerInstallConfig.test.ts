@@ -86,6 +86,33 @@ describe("configFromVars", () => {
     });
   });
 
+  it("reads nothing else from a wider branding", () => {
+    const branding = {
+      appName: "Acme Maintenance",
+      iconsVersion: "a1b2c3",
+      _id: "k57a9c2d4e6f8a0b1c3d5e7f9a1b3c5d",
+      ownerEmail: "owner@example.org",
+    };
+
+    expect(configFromVars({ CONVEX_URL }, branding)).toStrictEqual({
+      ...LIVE_DEFAULTS,
+      appName: "Acme Maintenance",
+      iconsVersion: "a1b2c3",
+    });
+  });
+
+  it.each([
+    { appName: "A".repeat(61), iconsVersion: "a1b2c3" },
+    { appName: "Acme Maintenance", iconsVersion: "a b" },
+  ])("falls back to the variables for the invalid branding %j", (branding) => {
+    const vars = { CONVEX_URL, APP_NAME: "Acme Records" };
+
+    expect(configFromVars(vars, branding)).toStrictEqual({
+      ...LIVE_DEFAULTS,
+      appName: "Acme Records",
+    });
+  });
+
   it("round-trips every shipped shape through workerVarsFor", async () => {
     expect(Object.keys(SHIPPED_SHAPES).length).toBeGreaterThanOrEqual(4);
     for (const shape of Object.values(SHIPPED_SHAPES)) {
