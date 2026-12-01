@@ -1,8 +1,9 @@
 /**
- * Responsibility: Pins start-up with and without a stored install config, and
- *   a settings change while the app is open: a new name applies at once, a
- *   new backend waits for Reload now, online and with nothing waiting, other
- *   windows stop, and work left under an earlier server is shown.
+ * Responsibility: Pins start-up with and without a stored install config, the
+ *   install's name from the first screen on, and a settings change while the
+ *   app is open: a new name applies at once, a new backend waits for Reload
+ *   now, online and with nothing waiting, other windows stop, and work left
+ *   under an earlier server is shown.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/installControl.ts,
  *   src/data/installConfig.ts, src/domain/installConfig.ts.
@@ -61,6 +62,33 @@ interface SyncHold {
 }
 
 test.afterEach(({ request }) => resetInstall(request));
+
+test.describe("a device's first load", () => {
+  // A backend makes the first screen the sign-in screen, which stays up while
+  // nobody is signed in.
+  test("an install's name set before it titles the sign-in screen, the workspace and the manifest", async ({
+    page,
+    request,
+  }) => {
+    await setInstall(request, {
+      config: { ...NEW_BACKEND, appName: NEW_NAME },
+    });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Welcome back." }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle(NEW_NAME);
+
+    await page.getByRole("button", { name: /Explore the local demo/ }).click();
+    await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
+    await expect(page).toHaveTitle(`Overview · ${NEW_NAME}`);
+    const manifest = await page.evaluate(async () => {
+      const answer = await fetch("/manifest.webmanifest");
+      return (await answer.json()) as { name: string };
+    });
+    expect(manifest.name).toBe(NEW_NAME);
+  });
+});
 
 test.describe("a device that has opened the app before", () => {
   test("starts offline from its stored copy, and what waited syncs", async ({
