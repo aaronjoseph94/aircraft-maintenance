@@ -68,6 +68,26 @@ it("refuses the demo program administrator's changes that end their own administ
   expect(await stored()).toEqual(before);
 });
 
+// The server checks a group edit's self-lockout before its aircraft and its
+// name, so an edit that breaks all three gets the same message in both.
+it("names the self-lockout first for a group edit that also takes foreign aircraft and a used name, as the server does", async () => {
+  const { backend, stored } = await demoAs("demo-own-group-order", (s) => {
+    s.groups.push(ADMIN_GROUP);
+    s.user = { ...s.user, isAdmin: false, groupIds: [ADMIN_GROUP.id] };
+  });
+  const before = await stored();
+  await expect(
+    backend.saveGroup({
+      ...ADMIN_GROUP,
+      name: "Pilots",
+      programAdmin: false,
+      aircraftIds: ["unknown-aircraft"],
+      allAircraft: false,
+    }),
+  ).rejects.toThrow(OWN_ADMINISTRATION_REQUIRED);
+  expect(await stored()).toEqual(before);
+});
+
 // A second active system administrator, so the last-administrator rule does
 // not apply.
 const SECOND_ADMIN = {

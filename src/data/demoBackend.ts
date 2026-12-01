@@ -1244,6 +1244,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           throw Error("Flight Program administrator required.");
         const before = s.groups.find((g) => g.id === group.id);
         const fields = normalizeGroup({ ...group, allAircraft }, before);
+        const next = { ...fields, id: group.id ?? crypto.randomUUID() };
+        const groups = s.groups.some((g) => g.id === next.id)
+          ? s.groups.map((g) => (g.id === next.id ? next : g))
+          : [...s.groups, next];
+        // In convex/admin.ts's order, so an input that breaks several rules
+        // gets the server's message: self-lockout, aircraft, then name.
+        assertKeepsOwnAdministration(next.programUuid, s, { ...s, groups });
         if (
           fields.aircraftIds.some(
             (id) =>
@@ -1253,11 +1260,6 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           )
         )
           throw Error("Group aircraft must belong to its Flight Program.");
-        const next = { ...fields, id: group.id ?? crypto.randomUUID() };
-        const groups = s.groups.some((g) => g.id === next.id)
-          ? s.groups.map((g) => (g.id === next.id ? next : g))
-          : [...s.groups, next];
-        assertKeepsOwnAdministration(next.programUuid, s, { ...s, groups });
         assertGroupNameFree(s.groups, fields, before);
         s.groups = groups;
         // As convex/admin.ts records it, with the aircraft-access choice.

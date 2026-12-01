@@ -236,6 +236,24 @@ it("keeps the administrator group as it was when its holder tries to make it a b
   expect(stored?.board).toBeUndefined();
 });
 
+// The demo checks in this order too, so both give one message.
+it("names the self-lockout first for a group edit that also takes unknown aircraft and a used name", async () => {
+  const f = await fixture();
+  const before = await state(f);
+  await expect(
+    f.solo.mutation(api.admin.saveGroup, {
+      id: f.ids.admins,
+      programUuid: PROGRAM,
+      name: "Crew",
+      programAdmin: false,
+      aircraftIds: ["unknown-aircraft"],
+      allAircraft: false,
+      permissions: ["read"],
+    }),
+  ).rejects.toMatchObject({ data: OWN_ADMINISTRATION_REQUIRED });
+  expect(await state(f)).toEqual(before);
+});
+
 it("lets an administrator remove another administrator while staying one, and audits it", async () => {
   const f = await fixture();
   const deputy = await addAccount(f, "deputy", false, [f.ids.admins]);
