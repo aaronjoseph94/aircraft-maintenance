@@ -2,7 +2,7 @@
 //   build it serves, the Worker for paths no file matches, and its address.
 // Layer: Config. Deploy time only (wrangler); the app never reads it.
 // Dependencies: dist/ (the Vite build, with public/_headers copied in),
-//   worker/assets.ts.
+//   worker/index.ts.
 //
 // Cloudflare applies public/_headers to the files in dist/. The backend runs
 // on Convex. Release and first-time setup: .github/workflows/deploy.yml and
@@ -19,7 +19,7 @@
   // Runs only for a request no file in dist/ matches and that is not a page
   // navigation (those get index.html below): a missing bundle under /assets/
   // gets a 404 that is never cached, any other path the app shell.
-  "main": "./worker/assets.ts",
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

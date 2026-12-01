@@ -247,7 +247,7 @@ A new method goes in all three places: the interface, `convexBackend` and `demoB
 | [convex/crons.ts](../../../convex/crons.ts)                                                                                 | Scheduled jobs                                                | (default)                                                                                    |
 | [convex/auth.ts](../../../convex/auth.ts)                                                                                   | Sign-in configuration and rules                               | `auth`, `signIn`, `signOut`                                                                  |
 | [scripts/backup/nightly.sh](../../../scripts/backup/nightly.sh)                                                             | Nightly off-site backup                                       | (script)                                                                                     |
-| [worker/assets.ts](../../../worker/assets.ts)                                                                               | Unmatched requests on Cloudflare                              | (default)                                                                                    |
+| [worker/index.ts](../../../worker/index.ts), [assets.ts](../../../worker/assets.ts)                                         | Unmatched requests on Cloudflare                              | (default); `answerUnmatched`                                                                 |
 
 ## 6. Data model
 
