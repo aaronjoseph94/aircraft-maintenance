@@ -2,10 +2,11 @@
  * Responsibility: Reviewing and deleting a permission group: who loses
  *   program access, and the check that nothing changed since the review.
  * Layer: Domain. Pure review function and a snapshot applier; no I/O.
- * Dependencies: ./model (types), ./programs, ./rejection.
+ * Dependencies: ./model (types), ./programs, ./accountRules, ./rejection.
  */
 import type { Snapshot } from "./model";
 import { activeProgram, programPermission } from "./programs";
+import { assertKeepsOwnAdministration } from "./accountRules";
 import { Rejection } from "./rejection";
 
 /**
@@ -16,8 +17,10 @@ import { Rejection } from "./rejection";
  * @param id - The group to delete.
  * @returns The group name, its members with `losesProgramAccess`, and
  *   `expected`, a fingerprint of the group and members the delete must match.
- * @throws {Rejection} "Permission group not found." or "Flight Program
- *   administrator permission required."
+ * @throws {Rejection} "Permission group not found."; "Flight Program
+ *   administrator permission required."; OWN_ADMINISTRATION_REQUIRED when
+ *   the group is the user's last source of administrator access to its
+ *   program, so the review itself warns before anything is deleted.
  */
 export function groupDeletionPlan(s: Snapshot, id: string) {
   const group = s.groups.find((g) => g.id === id);
@@ -29,6 +32,10 @@ export function groupDeletionPlan(s: Snapshot, id: string) {
         !programPermission(s, "admin")))
   )
     throw new Rejection("Flight Program administrator permission required.");
+  assertKeepsOwnAdministration(group.programUuid ?? "", s, {
+    ...s,
+    groups: s.groups.filter((g) => g.id !== id),
+  });
   const users = s.members
     .filter((m) => m.groupIds.includes(id))
     .map((m) => ({

@@ -2,17 +2,18 @@
  * Responsibility: The rules, limits and fixed answers of account
  *   administration: accounts, permission groups, and who gets which group.
  * Layer: Domain. Pure functions and constants; no I/O, no React.
- * Dependencies: ./model (types), ./groupAircraft, ./ownerView, ./boardView,
- *   ./rejection.
+ * Dependencies: ./model (types), ./groupAircraft, ./programs, ./ownerView,
+ *   ./boardView, ./rejection.
  *
  * Shared by the Convex functions and the offline demo adapter so both refuse
  * and answer account-administration requests the same way (issue #29).
  */
-import type { Group, Member, Permission } from "./model";
+import type { Group, Member, Permission, Snapshot } from "./model";
 import {
   assertGroupAircraftChoice,
   assertGroupProgramFixed,
 } from "./groupAircraft";
+import { programPermission } from "./programs";
 import { validateOwnerGroup } from "./ownerView";
 import { validateBoardGroup } from "./boardView";
 import { Rejection } from "./rejection";
@@ -62,6 +63,17 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 /** Longest account name, counted after trimming, as it is stored. */
 export const ACCOUNT_NAME_MAX_LENGTH = 150;
+
+/**
+ * The refusal for a change that would end the acting administrator's own
+ * Flight Program administrator access, which only another administrator could
+ * give back.
+ */
+export const OWN_ADMINISTRATION_REQUIRED =
+  "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change.";
+
+/** The acting user and the groups that decide their access. */
+export type AdministrationView = Pick<Snapshot, "user" | "groups">;
 
 /** A permission group as its save form submits it. */
 export interface GroupInput {
@@ -200,6 +212,45 @@ export function assertAccessGroups(groups: Group[], groupIds: string[]): void {
       "Select at least one permission group or remove program access.",
     );
   assertGrantsRead(groups, groupIds);
+}
+
+/**
+ * Tells whether a change ends the acting user's own administrator access to a
+ * Flight Program: they administer it before the change and not after.
+ *
+ * @param programUuid - The program the change is made in.
+ * @param before - The actor and the groups as stored.
+ * @param after - The actor and the groups as the change would leave them.
+ * @returns True for the change that would lock the actor out.
+ */
+export function endsOwnAdministration(
+  programUuid: string,
+  before: AdministrationView,
+  after: AdministrationView,
+): boolean {
+  return (
+    programPermission(before, "admin", programUuid) &&
+    !programPermission(after, "admin", programUuid)
+  );
+}
+
+/**
+ * Refuses a change that ends the acting user's own administrator access to a
+ * Flight Program. Only an administrator of the program may change its groups
+ * and members' access, so refusing this also keeps every program that has an
+ * administrator from being left without one. System administrators
+ * administer every program.
+ *
+ * @throws {Rejection} {@link OWN_ADMINISTRATION_REQUIRED} when
+ *   {@link endsOwnAdministration}.
+ */
+export function assertKeepsOwnAdministration(
+  programUuid: string,
+  before: AdministrationView,
+  after: AdministrationView,
+): void {
+  if (endsOwnAdministration(programUuid, before, after))
+    throw new Rejection(OWN_ADMINISTRATION_REQUIRED);
 }
 
 /**

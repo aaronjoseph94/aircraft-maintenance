@@ -14,6 +14,7 @@ import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
   assertAccountAdministrator,
+  assertKeepsOwnAdministration,
   assertKnownGroups,
   assertAccessGroups,
   assertGrantsRead,
@@ -921,12 +922,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           throw Error("User is not a member of this Flight Program.");
         const chosen = remove ? [] : [...new Set(groupIds)];
         if (!remove) assertAccessGroups(s.groups, chosen);
-        user.groupIds = [
-          ...user.groupIds.filter((id) => !local(id)),
-          ...chosen,
-        ];
-        if (user.id === s.user.id)
-          s.user = { ...s.user, groupIds: user.groupIds };
+        const next = [...user.groupIds.filter((id) => !local(id)), ...chosen];
+        if (user.id === s.user.id) {
+          const after = { ...s.user, groupIds: next };
+          assertKeepsOwnAdministration(programUuid, s, { ...s, user: after });
+          s.user = after;
+        }
+        user.groupIds = next;
         auditProgramRow(s, "user.program_access_changed", user.id, programUuid);
       }),
     addExistingProgramUser: async (email, programUuid, groupIds) => {
@@ -1245,9 +1247,11 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         )
           throw Error("Group aircraft must belong to its Flight Program.");
         const next = { ...fields, id: group.id ?? crypto.randomUUID() };
-        s.groups = s.groups.some((g) => g.id === next.id)
+        const groups = s.groups.some((g) => g.id === next.id)
           ? s.groups.map((g) => (g.id === next.id ? next : g))
           : [...s.groups, next];
+        assertKeepsOwnAdministration(next.programUuid, s, { ...s, groups });
+        s.groups = groups;
         // As convex/admin.ts records it, with the aircraft-access choice.
         auditProgramRow(s, "group.saved", next.id, next.programUuid, {
           before,

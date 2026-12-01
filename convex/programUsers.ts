@@ -27,6 +27,7 @@ import { syncMemberships } from "./memberships";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   ADD_EXISTING_RESULT,
+  assertKeepsOwnAdministration,
   EMAIL_UNAVAILABLE,
   grantsRead,
   normalizeAccount,
@@ -204,6 +205,7 @@ export const discard = internalMutation({
  * Replaces a member's groups in this program, or removes them all; groups in
  * other programs and account-wide fields stay as they are. Audits
  * `user.program_access_changed` with this program's groups before and after.
+ * An administrator cannot end their own administrator access this way.
  *
  * @param programUuid - The caller's active Flight Program.
  * @param groupIds - The member's new groups in it; ignored when `remove`.
@@ -213,7 +215,8 @@ export const discard = internalMutation({
  *   required."; "Flight Program not found."; "Users can only be assigned
  *   groups in this Flight Program."; "User is not a member of this Flight
  *   Program."; "Select at least one permission group or remove program
- *   access."; "Select a group with read access."
+ *   access."; "Select a group with read access.";
+ *   OWN_ADMINISTRATION_REQUIRED.
  * @throws As `checkContext`, first.
  */
 export const updateAccess = mutation({
@@ -233,6 +236,13 @@ export const updateAccess = mutation({
       ...(user.groupIds ?? []).filter((id) => !belongs(id)),
       ...local,
     ];
+    if (user._id === state.user.id)
+      exposeRejections(() =>
+        assertKeepsOwnAdministration(args.programUuid, state, {
+          ...state,
+          user: { ...state.user, groupIds },
+        }),
+      );
     await ctx.db.patch(user._id, { groupIds });
     await syncMemberships(ctx, user._id);
     await audit(ctx, state.user.id, "user.program_access_changed", user._id, {

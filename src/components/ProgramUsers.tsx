@@ -14,7 +14,7 @@
 import { CertificateApprovals } from "./CertificateApprovals";
 import { DeleteGroupButton } from "./DeleteGroupButton";
 import { Link } from "@tanstack/react-router";
-import { GroupForm } from "./PermissionGroupForm";
+import { GroupForm, OwnAdministrationWarning } from "./PermissionGroupForm";
 import { AircraftForm } from "./Fleet";
 import type { Group, Member, Aircraft, Snapshot } from "../domain/model";
 import { useId, useState, type ReactNode } from "react";
@@ -36,6 +36,7 @@ import { activeProgram } from "../domain/programs";
 import { groupAircraftLabel } from "../domain/groupAircraft";
 import {
   ACCOUNT_NAME_MAX_LENGTH,
+  endsOwnAdministration,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   isProgramMember,
@@ -560,8 +561,9 @@ function AircraftDialog({
 // Edits a member's groups in this program, or, with no member, gives an
 // existing account the program's groups by email.
 function ProgramAccessDialog({ roster, enabled, dialogs }: ScreenProps) {
-  const { backend } = useWorkspace();
+  const { backend, snapshot } = useWorkspace();
   const member = dialogs.editing;
+  const [locksOut, setLocksOut] = useState(false);
   const close = () => {
     dialogs.setEditing(null);
     dialogs.setExisting(false);
@@ -577,6 +579,9 @@ function ProgramAccessDialog({ roster, enabled, dialogs }: ScreenProps) {
         disabled={!enabled}
         submitLabel="Save program access"
         onSubmit={submit}
+        onChange={(d) =>
+          setLocksOut(!!member && endsOwnAccess(snapshot!, roster, member, d))
+        }
       >
         <ProgramLine name={roster.program?.name} />
         <MemberOrEmail member={member} />
@@ -584,12 +589,7 @@ function ProgramAccessDialog({ roster, enabled, dialogs }: ScreenProps) {
           <legend>Permission groups</legend>
           <GroupChoices groups={roster.groups} checked={member?.groupIds} />
         </fieldset>
-        {member && (
-          <label className="checkbox adm-remove">
-            <input type="checkbox" name="remove" />
-            Remove access to this Flight Program
-          </label>
-        )}
+        {member && <RemoveAccessChoice locksOut={locksOut} />}
         <p className="muted">
           Changes apply only to this Flight Program. Access to other programs
           and account credentials stay unchanged.
@@ -597,6 +597,39 @@ function ProgramAccessDialog({ roster, enabled, dialogs }: ScreenProps) {
       </AsyncForm>
     </Modal>
   );
+}
+
+// A member's remove choice, with the warning shown while the chosen access
+// would end the signed-in user's own administrator access.
+function RemoveAccessChoice({ locksOut }: { locksOut: boolean }) {
+  return (
+    <>
+      <label className="checkbox adm-remove">
+        <input type="checkbox" name="remove" />
+        Remove access to this Flight Program
+      </label>
+      {locksOut && <OwnAdministrationWarning />}
+    </>
+  );
+}
+
+// Whether the access chosen in the form would end the signed-in user's own
+// administrator access to the program, which the server refuses.
+function endsOwnAccess(
+  s: Snapshot,
+  { programUuid, groups }: Roster,
+  member: Member,
+  d: FormData,
+) {
+  if (member.id !== s.user.id) return false;
+  const local = new Set(groups.map((g) => g.id));
+  const chosen = d.has("remove") ? [] : d.getAll("group").map(String);
+  const groupIds = [
+    ...s.user.groupIds.filter((id) => !local.has(id)),
+    ...chosen,
+  ];
+  const user = { ...s.user, groupIds };
+  return endsOwnAdministration(programUuid, s, { ...s, user });
 }
 
 async function saveProgramAccess(

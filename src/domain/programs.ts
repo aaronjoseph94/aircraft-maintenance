@@ -215,14 +215,14 @@ export function assertProgramSelectable(
  * Tells whether the user holds a permission in a Flight Program. A group
  * counts only with `read`; a program-administrator group grants everything.
  *
- * @param s - The snapshot, for its user and groups.
+ * @param s - The user and the groups; the programs only find the active one.
  * @param permission - A group permission, or "admin" for program administrator.
  * @param program - The program; the active one by default.
  * @returns False for an inactive user; true for an active system
  *   administrator, even with no program; otherwise false without a program.
  */
 export function programPermission(
-  s: Snapshot,
+  s: Pick<Snapshot, "user" | "groups" | "programs">,
   permission: Permission | "admin",
   program = activeProgram(s),
 ) {

@@ -1,10 +1,12 @@
 /**
  * Responsibility: The permission group form: name, Flight Program, owner,
- *   board and administrator flags, aircraft access and permissions.
- * Layer: UI. React component; its checks are a preview, and convex/admin.ts
+ *   board and administrator flags, aircraft access and permissions; and the
+ *   warning against removing your own administrator access.
+ * Layer: UI. React components; its checks are a preview, and convex/admin.ts
  *   applies the same rules on save.
  * Dependencies: src/data/store.ts, src/domain (model, groupAircraft,
- *   groupAccessReview), ./ui.tsx, ./design.tsx, ./GroupAccessReview.tsx.
+ *   groupAccessReview, accountRules), ./ui.tsx, ./design.tsx,
+ *   ./GroupAccessReview.tsx.
  */
 import { useState } from "react";
 import { Warning } from "@phosphor-icons/react";
@@ -16,6 +18,10 @@ import {
   listsAllAircraft,
 } from "../domain/groupAircraft";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
+import {
+  endsOwnAdministration,
+  OWN_ADMINISTRATION_REQUIRED,
+} from "../domain/accountRules";
 import { AsyncForm, Field, value } from "./ui";
 import { NoticeBar } from "./design";
 import { accessSummary } from "./GroupAccessReview";
@@ -76,6 +82,7 @@ export function GroupForm({
       </Field>
       <ProgramSelect draft={draft} locked={!!initial?.programUuid} />
       <RoleFlags draft={draft} />
+      {initial && endsOwnAccess(draft, initial) && <OwnAdministrationWarning />}
       <AircraftAccess draft={draft} review={review} />
       <h3>Permissions</h3>
       <p className="muted">All groups can read their assigned aircraft.</p>
@@ -84,6 +91,19 @@ export function GroupForm({
         readOnly={draft.owner || draft.board}
       />
     </AsyncForm>
+  );
+}
+
+/**
+ * Warns, before saving, that a change would end the signed-in user's own
+ * Flight Program administrator access, which the server refuses. The member
+ * access form shows it too.
+ */
+export function OwnAdministrationWarning() {
+  return (
+    <NoticeBar tone="warn" icon={Warning} role="status">
+      {OWN_ADMINISTRATION_REQUIRED}
+    </NoticeBar>
   );
 }
 
@@ -154,6 +174,17 @@ function aircraftAccess(
     !initial.aircraftIds.some(isListed);
   const aircraftIds = [...checked.map((a) => a.uuid), ...kept];
   return { listed, fleetShown, checked, departed, aircraftIds };
+}
+
+// Whether the group's administrator, owner and board choices would end the
+// signed-in user's own administrator access to its program. Every saved group
+// keeps read access, so only these flags can.
+function endsOwnAccess(draft: GroupDraft, initial: Group) {
+  const { s, owner, board } = draft;
+  const programAdmin = !owner && !board && draft.programAdmin;
+  const edited = { ...initial, programAdmin, owner, board };
+  const groups = s.groups.map((g) => (g.id === initial.id ? edited : g));
+  return endsOwnAdministration(initial.programUuid ?? "", s, { ...s, groups });
 }
 
 function groupToSave(

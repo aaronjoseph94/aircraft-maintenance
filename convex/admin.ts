@@ -37,11 +37,14 @@ import { forgetDevices } from "./pushSubscriptions";
 import { permission } from "./validators";
 import {
   ACCOUNT_NAME_MAX_LENGTH,
+  assertKeepsOwnAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
   normalizeAccount,
   normalizeGroup,
   observersGroup,
+  type AdministrationView,
+  type GroupFields,
 } from "../src/domain/accountRules";
 import {
   assertCreatedHere,
@@ -354,20 +357,24 @@ export const updateUser = mutation({
  *   them "A permission group cannot be moved to another Flight Program.",
  *   "Group name is required.", "Write permissions also require read access."
  *   and "Select a Flight Program for this group." (also for a program that
- *   does not exist); "Group aircraft must belong to its Flight Program."
+ *   does not exist); OWN_ADMINISTRATION_REQUIRED for an edit that would end
+ *   a Flight Program administrator's own access; "Group aircraft must belong
+ *   to its Flight Program."
  */
 export const saveGroup = mutation({
   args: groupArgs,
   handler: async (ctx, args) => {
     const actor = await currentUser(ctx);
-    if (!actor.isAdmin)
-      await assertProgramAdministrator(ctx, actor, args.programUuid);
+    const state = actor.isAdmin
+      ? undefined
+      : await assertProgramAdministrator(ctx, actor, args.programUuid);
     const existing = args.id ? await ctx.db.get(args.id) : undefined;
     if (args.id && !existing) throw new ConvexError("Group not found.");
     const before = existing ?? undefined;
     const fields = exposeRejections(() =>
       normalizeGroup(args, before && group(before)),
     );
+    if (state && args.id) assertEditKeepsActor(state, args.id, fields);
     await assertGroupScope(ctx, fields.programUuid, fields.aircraftIds);
     const id = args.id ?? (await ctx.db.insert("groups", fields));
     if (args.id) await ctx.db.patch(id, fields);
@@ -525,6 +532,7 @@ async function endDisabledSessions(
     });
 }
 
+// Returns the administrator's program context, for the checks that follow.
 async function assertProgramAdministrator(
   ctx: MutationCtx,
   actor: Doc<"users">,
@@ -539,6 +547,23 @@ async function assertProgramAdministrator(
     throw new ConvexError(
       "Flight Program changed. Reopen the form in the correct program.",
     );
+  return state;
+}
+
+function assertEditKeepsActor(
+  state: AdministrationView,
+  id: Id<"groups">,
+  fields: GroupFields,
+) {
+  const groups = state.groups.map((g) =>
+    g.id === id ? { ...g, ...fields } : g,
+  );
+  exposeRejections(() =>
+    assertKeepsOwnAdministration(fields.programUuid, state, {
+      ...state,
+      groups,
+    }),
+  );
 }
 
 async function assertGroupScope(

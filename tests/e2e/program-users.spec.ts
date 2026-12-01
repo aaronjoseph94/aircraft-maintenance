@@ -1,11 +1,13 @@
 /**
  * Responsibility: Pins Flight Program administrators: they add users, groups
  *   and aircraft only in their current program, change and remove members'
- *   access, and delete a group after naming who loses access.
+ *   access, delete a group after naming who loses access, and cannot remove
+ *   their own administrator access.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, src/domain/accountRules.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { OWN_ADMINISTRATION_REQUIRED } from "../../src/domain/accountRules";
 
 const PROGRAM_GROUPS = [
   {
@@ -176,6 +178,81 @@ test("program administrators add users only to their current program", async ({
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(pilotGroup).toHaveCount(0);
+});
+
+test("program administrators are warned, then refused, before removing their own administrator access", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("angel-one-demo", "true"),
+  );
+  await page.goto("/admin");
+  await expect(
+    page.getByRole("heading", { name: "Administration", exact: true }),
+  ).toBeVisible();
+  await becomeProgramAdmin(page);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Permission groups", exact: true }),
+  ).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  const warning = dialog.getByRole("status").filter({
+    hasText: OWN_ADMINISTRATION_REQUIRED,
+  });
+  const close = dialog.getByRole("button", { name: "Close dialog" });
+  await page
+    .locator(".list-row")
+    .filter({ hasText: "Alex Morgan" })
+    .getByRole("button", { name: "Edit program access", exact: true })
+    .click();
+  await expect(warning).toHaveCount(0);
+  await dialog
+    .getByRole("checkbox", {
+      name: "Remove access to this Flight Program",
+      exact: true,
+    })
+    .check();
+  await expect(warning).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Save program access", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    OWN_ADMINISTRATION_REQUIRED,
+  );
+  await close.click();
+  const adminGroup = page
+    .locator(".list-row")
+    .filter({ hasText: "Program administrators" })
+    .filter({
+      has: page.getByRole("button", { name: "Edit group", exact: true }),
+    });
+  await adminGroup
+    .getByRole("button", { name: "Edit group", exact: true })
+    .click();
+  await expect(warning).toHaveCount(0);
+  await dialog
+    .getByRole("checkbox", {
+      name: "Flight Program administrator",
+      exact: true,
+    })
+    .uncheck();
+  await expect(warning).toBeVisible();
+  await close.click();
+  await adminGroup
+    .getByRole("button", { name: "Delete group", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    OWN_ADMINISTRATION_REQUIRED,
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Delete permission group" }),
+  ).toHaveCount(0);
+  await close.click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Administration", exact: true }),
+  ).toBeVisible();
+  await expect(adminGroup).toHaveCount(1);
 });
 
 /**
