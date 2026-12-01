@@ -254,10 +254,7 @@ describe("with a DSN", () => {
 
     const sent = await send(linkedErrors(), { originalException: refusal });
 
-    expect(sent?.exception?.values).toEqual([
-      { type: "Error", value: "[refusal]" },
-      { type: "Error", value: "[refusal]" },
-    ]);
+    expect(sent).toEqual(scrubbedLinkedErrors("[refusal]"));
   });
 
   it("sends any other error's text as [text]", async () => {
@@ -266,10 +263,7 @@ describe("with a DSN", () => {
 
     const sent = await send(linkedErrors(), { originalException: fault });
 
-    expect(sent?.exception?.values).toEqual([
-      { type: "Error", value: "[text]" },
-      { type: "Error", value: "[text]" },
-    ]);
+    expect(sent).toEqual(scrubbedLinkedErrors("[text]"));
   });
 
   it("drops every report after the tenth in a page load", async () => {
@@ -415,15 +409,66 @@ function itemsOf(envelope: string): SentItem[] {
   return items;
 }
 
-// A refusal whose cause is another, as LinkedErrors lists them: deepest
-// first.
+// A refusal whose cause is another, as LinkedErrors lists them (deepest
+// first), with fields the scrubber must remove or reduce.
 function linkedErrors(): ErrorEvent {
   return {
     type: undefined,
+    user: { email: "dana@example.org" },
+    extra: { form: { description: "Left main gear shimmy" } },
+    request: {
+      url: `${PAGE.split("?")[0]}?tab=parts`,
+      headers: { "User-Agent": USER_AGENT, Referer: PAGE },
+    },
+    contexts: { culture: { locale: "en-US", timezone: "America/Denver" } },
     exception: {
       values: [
-        { type: "Error", value: "Open discrepancy: Left main gear shimmy" },
+        {
+          type: "Error",
+          value: "Open discrepancy: Left main gear shimmy",
+          stacktrace: {
+            frames: [
+              {
+                filename: "https://ops.example.org/assets/index-Ab1.js?v=2",
+                function: "submit",
+                lineno: 12,
+                colno: 7,
+                in_app: true,
+                vars: { pilot: "Dana Whitfield" },
+              },
+            ],
+          },
+        },
         { type: "Error", value: "N206DF is grounded: Dana Whitfield." },
+      ],
+    },
+  };
+}
+
+// linkedErrors() as the scrubber sends it, each value replaced by `value`.
+function scrubbedLinkedErrors(value: string): ErrorEvent {
+  return {
+    type: undefined,
+    request: { url: SCRUBBED_PAGE, headers: { "User-Agent": USER_AGENT } },
+    contexts: {},
+    exception: {
+      values: [
+        {
+          type: "Error",
+          value,
+          stacktrace: {
+            frames: [
+              {
+                filename: "https://ops.example.org/assets/index-Ab1.js",
+                function: "submit",
+                lineno: 12,
+                colno: 7,
+                in_app: true,
+              },
+            ],
+          },
+        },
+        { type: "Error", value },
       ],
     },
   };
