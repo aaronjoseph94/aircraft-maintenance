@@ -81,20 +81,30 @@ describe("staging.yml", () => {
     ]);
   });
 
-  it("has one job, which deploys only for a green push run of CI on main in this repository", () => {
-    const conditions = blockUnder(staging(), "    if: >-")
+  // The job's `if`, one condition per entry; an `||` leaves two in one.
+  const conditions = () =>
+    blockUnder(staging(), "    if: >-")
       .map((line) => line.trim())
       .join(" ")
       .split("&&")
       .map((condition) => condition.trim());
 
+  it("has one job, which deploys only for a green push run of CI on main in this repository", () => {
     expect(blockKeys(blockUnder(staging(), "jobs:"))).toEqual(["deploy"]);
-    expect(conditions.sort()).toEqual([
+    expect(conditions().sort()).toEqual([
       "github.event.workflow_run.conclusion == 'success'",
       "github.event.workflow_run.event == 'push'",
       "github.event.workflow_run.head_branch == 'main'",
       "github.event.workflow_run.head_repository.full_name == github.repository",
+      "vars.STAGING_ENABLED == 'true'",
     ]);
+  });
+
+  // Until the staging wizard sets the repository variable, a green push runs
+  // nothing: no failing deploys, and GitHub never creates the staging
+  // environment without its main-only branch rule.
+  it("stays inert until the staging install is switched on", () => {
+    expect(conditions()).toContain("vars.STAGING_ENABLED == 'true'");
   });
 
   // An empty ci_run_id would make the deploy a manual one, which needs green

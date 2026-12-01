@@ -2,8 +2,8 @@
 #   push to main, from the release build that CI run kept.
 # Layer: Tooling (release workflow). A trigger only; Deploy an install does
 #   the deploy and every check on it.
-# Dependencies: ci.yml (by its name, CI), deploy-install.yml, and the staging
-#   GitHub environment.
+# Dependencies: ci.yml (by its name, CI), deploy-install.yml, the staging
+#   GitHub environment, and the repository variable STAGING_ENABLED.
 #
 # workflow_run runs main's copy of this file with the repository's secrets
 # whatever run finished, a fork's pull request included, so the job runs only
@@ -23,7 +23,13 @@ permissions: {}
 jobs:
   deploy:
     name: Deploy staging
+    # STAGING_ENABLED is a repository variable (this job has no environment
+    # to read one from) that the staging wizard sets last, once the staging
+    # environment exists with its main-only branch rule and secrets. Until
+    # then a green push runs nothing: no failing deploys, and GitHub never
+    # creates the environment, without a branch rule, for this job.
     if: >-
+      vars.STAGING_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
