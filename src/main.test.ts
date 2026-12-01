@@ -716,7 +716,7 @@ describe("following the install config while open", () => {
     },
   );
 
-  // Review I3: without a DSN the console is the only trace.
+  // Without a DSN the console is the only trace.
   it("logs and reports a start report that cannot be shown, and still opens", async () => {
     const log = spyOnConsoleError();
     const error = new Error("The earlier-server work could not be read.");
@@ -850,8 +850,8 @@ describe("following the install config while open", () => {
     expect(live.workspaceUpdates).toContainEqual({ blocked: true });
   });
 
-  // Review I1: a rename leaves the backend as it is, so stopping would only
-  // lose what this window was typing.
+  // A rename leaves the backend as it is, so stopping would only lose what
+  // this window was typing.
   it("applies a name another window stored, without stopping, and watches from it", async () => {
     await startWith(LIVE_CONFIG);
     await waitForApp();
@@ -866,7 +866,7 @@ describe("following the install config while open", () => {
     expect(live.onReload).toBeUndefined();
   });
 
-  // Review I2: the storage event came before this window watched for it.
+  // The storage event came before this window watched for it.
   it("stops at once when another window replaced the stored copy during its start", async () => {
     stubBrowser(LIVE_CONFIG);
     replaceCopyAfterStartRead(JSON.stringify(NEW_BACKEND_CONFIG));

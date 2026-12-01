@@ -289,7 +289,7 @@ function watchFrom(following: Following, held: HeldConfig): void {
   });
 }
 // Blocked, nothing more can be queued here and this window stops syncing:
-// it runs on settings the device no longer holds (correction 3).
+// it runs on settings the device no longer holds.
 function stopFollowing(following: Following): void {
   if (following.stopped) return;
   unfollow(following);
