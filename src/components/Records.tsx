@@ -57,7 +57,7 @@ import {
   type PendingLogbookPhoto,
 } from "../data/logbookPhotos";
 import { previousFlights } from "../domain/flightFluids";
-import { auditActionLabel } from "../domain/auditHistory";
+import { auditEntryTitle } from "../domain/auditHistory";
 import { flightStatusLabels } from "../domain/flights";
 import {
   FLIGHT_LOG_PAGE_SIZE,
@@ -1434,7 +1434,7 @@ function AuditRow({ s, entry }: { s: Snapshot; entry: AuditEntry }) {
       <ListRow
         icon={look.icon}
         tone={look.tone}
-        title={auditActionLabel(entry.action)}
+        title={auditEntryTitle(entry, s.members)}
         sub={
           <>
             {s.members.find((m) => m.id === entry.actorId)?.name ?? "User"}

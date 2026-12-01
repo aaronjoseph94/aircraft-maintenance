@@ -1,10 +1,14 @@
 /**
  * Responsibility: Paging and filtering the change log for History: page
- *   sizes, filters, the access probe, action labels and in-memory paging.
+ *   sizes, filters, the access probe, row titles and in-memory paging.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model (types).
  */
-import type { AuditEntry } from "./model";
+import type { AuditEntry, Member } from "./model";
+
+// Account rows record the account they changed as their entity; older refused
+// sign-ins record what the stranger typed, which matches no member.
+const ACCOUNT_ACTION_PREFIX = "user.";
 
 /** Entries History asks for per page. */
 export const AUDIT_PAGE_SIZE = 50;
@@ -92,6 +96,26 @@ export const clampAuditPageSize = (n: number) =>
 export function auditActionLabel(action: string) {
   const text = action.replaceAll(".", " · ").replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Titles a change-log row for History: its action, and for an account row the
+ * account it changed, so a trail of several people's changes reads at a
+ * glance.
+ *
+ * @param entry - The row.
+ * @param members - The accounts the reader can see.
+ * @returns {@link auditActionLabel}, then " · " and the account's name when
+ *   it is among `members`: "User · permissions changed · Jordan Lee".
+ */
+export function auditEntryTitle(
+  entry: Pick<AuditEntry, "action" | "entityUuid">,
+  members: Pick<Member, "id" | "name">[],
+) {
+  const label = auditActionLabel(entry.action);
+  if (!entry.action.startsWith(ACCOUNT_ACTION_PREFIX)) return label;
+  const name = members.find((m) => m.id === entry.entityUuid)?.name;
+  return name ? `${label} · ${name}` : label;
 }
 
 /**

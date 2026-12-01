@@ -2,7 +2,8 @@
  * Responsibility: Pins what the record screens' docs promise: flight order,
  *   search, filters, paging and optional columns, who may correct or resolve,
  *   the report search and counts, the Sync center's entries and discard,
- *   the history filter, and how an older refused sign-in reads.
+ *   the history filter, account rows naming their account, and how an older
+ *   refused sign-in reads.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Records.tsx, Discrepancies.tsx,
  *   src/data/demo.ts, react-dom/server.
@@ -513,6 +514,36 @@ describe("History", () => {
     expect(html).toContain("View recorded values");
     expect(html).toContain("&quot;reason&quot;: &quot;no_account&quot;");
     expect(html).not.toContain("No changes recorded yet");
+  });
+});
+
+describe("History account rows", () => {
+  const row = (action: string, entityUuid: string) => ({
+    uuid: `${action}-${entityUuid}`,
+    actorId: "demo-admin",
+    at: Date.parse("2026-11-01T12:00:00Z"),
+    action,
+    entityUuid,
+  });
+
+  it("names the account an account change was made to", () => {
+    ui.history = {
+      entries: [
+        row("user.permissions_changed", "demo-pilot"),
+        row("user.certification_approved", "demo-pilot"),
+        // Not an account row, so its record is not looked up as one.
+        row("flight.submitted", "demo-pilot"),
+        // An account the reader cannot see keeps the label alone.
+        row("user.created", "unknown-user"),
+      ],
+      offline: false,
+      isDone: true,
+    };
+    const html = render(History);
+    expect(html).toContain("User · permissions changed · Jordan Lee");
+    expect(html).toContain("User · certification approved · Jordan Lee");
+    expect(html).toContain("Flight · submitted<");
+    expect(html).toContain("User · created<");
   });
 });
 
