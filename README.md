@@ -1,10 +1,10 @@
-# Angel One
+# Aircraft maintenance records
 
-> **New here?** Start with the [Angel One handbook](docs/handbook/README.md): what the app is and how it works. To learn the screens, read the [user guide](docs/wiki/Home.md).
+> **New here?** Start with the [handbook](docs/handbook/README.md): what the app is and how it works. To learn the screens, read the [user guide](docs/wiki/Home.md).
 
-**Aircraft operations and maintenance records for a mission flight program.**
+**Aircraft operations and maintenance records for FAA-regulated operators.**
 
-Angel One keeps the maintenance and status records a 14 CFR Part 91 operator must hold for its aircraft, and runs the daily work that produces them: flight logging, discrepancies, inspections, work orders, parts and airworthiness directives. Everything is scoped by **Flight Program** with permission groups, and pilots can log flights and report discrepancies with no signal.
+The app keeps the maintenance and status records a 14 CFR Part 91 operator must hold for its aircraft, and runs the daily work that produces them: flight logging, discrepancies, inspections, work orders, parts and airworthiness directives. Everything is scoped by **Flight Program** with permission groups, and pilots can log flights and report discrepancies with no signal.
 
 <p align="center">
   <img src="docs/previews/desktop.png" alt="The Overview on a desktop: the grouped sidebar, the fleet counts and three fictional demo aircraft with their status, hours and next inspection due" width="880">
@@ -18,7 +18,15 @@ Angel One keeps the maintenance and status records a 14 CFR Part 91 operator mus
 | **Try it**        | `npm ci`, then `npm run dev`, then choose **Explore the local demo**                                  |
 
 > [!IMPORTANT]
-> Angel One generates logbook entry wording and is the system of record for **status records**. It is not the signed maintenance record ([ADR-0004](docs/adr/0004-logbook-generator-and-status-record-system.md)).
+> The app generates logbook entry wording and is the system of record for **status records**. It is not the signed maintenance record ([ADR-0004](docs/adr/0004-logbook-generator-and-status-record-system.md)).
+
+## Who it is for and how it is installed
+
+- **Any FAA-regulated operator.** The app is built for FAA records only.
+- **One organisation per install.** An install holds one organisation; its Flight Programs are internal divisions. Installs never share a deployment or data.
+- **The customer's own accounts.** Each install runs on the customer's own Convex Cloud, Cloudflare, Resend and R2 accounts, set up with a guided setup (planned).
+- **The vendor deploys releases.** The customer's administrator runs the install; the vendor supplies and deploys releases.
+- **Proprietary.** Customers receive the running app, not the source.
 
 ## Flight plan
 
@@ -105,7 +113,7 @@ _The walk-around: every part looked at in turn, grouped by who uses it._
 
 </details>
 
-The original brief is in [requirements.md](requirements.md), and the vocabulary in [GLOSSARY.md](GLOSSARY.md).
+The vocabulary is in [GLOSSARY.md](GLOSSARY.md).
 
 ## How it is built
 
@@ -115,7 +123,7 @@ _Under the cowling: what is in there and how the parts connect._
 flowchart TB
   People["Pilots, mechanics,<br/>administrators<br/>phones, tablets, desktops"]
   subgraph CF["Cloudflare"]
-    App["Angel One web app<br/>installable, with an offline copy"]
+    App["Web app<br/>installable, with an offline copy"]
   end
   subgraph CX["Convex"]
     Fns["Functions and<br/>permission checks"]
@@ -223,10 +231,10 @@ In the app, **Settings → System** shows which of these features are on (Deploy
 ### Alerts by email and on devices
 
 - Maintenance alerts appear under the bell in the header for everyone, including demo mode, with no set-up.
-- **Email** (a daily digest at 13:00 UTC, and urgent alerts at once) needs a [Resend](https://resend.com) API key and a verified sender on the deployment: `npx convex env set RESEND_API_KEY re_...` and `npx convex env set RESEND_FROM "Angel One <alerts@your-domain>"`. Without both, email is skipped and in-app alerts keep working. The emails link back to `SITE_URL`.
+- **Email** (a daily digest at 13:00 UTC, and urgent alerts at once) needs a [Resend](https://resend.com) API key and a verified sender on the deployment: `npx convex env set RESEND_API_KEY re_...` and `npx convex env set RESEND_FROM "<Product name> <alerts@your-domain>"`. Without both, email is skipped and in-app alerts keep working. The emails link back to `SITE_URL`.
 - **Alerts on devices** (Web Push) need the three `VAPID_*` variables; until then Settings → Alerts says they are not turned on.
 - Who gets which alert, the switches under Settings → Alerts and the cap of 60 urgent emails a day are in [alerts](docs/alerts.md); the operator's steps are in the [monitoring runbook](docs/runbooks/monitoring.md#alerts-by-email-and-on-devices).
-- System administrators whose alert email is on also get an "Off-site backups" warning, at the top of their digest or on its own, while the newest nightly off-site backup is more than 26 hours old or none has been recorded ([backup runbook](docs/runbooks/backup-restore.md#who-is-told-when-it-fails)); Settings → System shows the newest copy.
+- System administrators whose alert email is on also get an "Off-site backups" warning, at the top of their digest or on its own, while the newest off-site backup is more than 26 hours old or none has been recorded ([backup runbook](docs/runbooks/backup-restore.md#who-is-told-when-it-fails)); Settings → System shows the newest copy.
 
 ### Accounts and sign-in
 
@@ -363,7 +371,6 @@ _The chart table: where everything is written down._
 | How the system fits together           | [CONTEXT.md](CONTEXT.md)                                                                        |
 | How to operate production              | [`docs/runbooks/`](docs/runbooks/), listed under [Runbooks](#runbooks)                          |
 | Reporting a security problem           | [SECURITY.md](SECURITY.md)                                                                      |
-| The original brief                     | [requirements.md](requirements.md)                                                              |
 | A sample program to explore            | [Hosted sample aviation program](docs/sample-program.md)                                        |
 
 ## Repository layout
