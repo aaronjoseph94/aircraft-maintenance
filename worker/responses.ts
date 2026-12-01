@@ -22,7 +22,7 @@ const WORKER_SECURITY_HEADERS = {
 };
 // Staging holds fictional data only (ADR-0016): keep it out of search results.
 const STAGING: InstallEnvironment = "staging";
-const READ_METHODS = ["GET", "HEAD"];
+const READ_METHODS: readonly string[] = ["GET", "HEAD"];
 
 /**
  * The headers of a response the Worker builds itself.

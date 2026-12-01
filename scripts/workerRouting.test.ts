@@ -74,6 +74,23 @@ describe("/config.json", () => {
     },
   );
 
+  // Only invalid variables read as settings to fix: any other failure is
+  // Cloudflare's own 500, which browsers treat as the network's. The getter
+  // sits on the env itself, since a spread would call it in the test.
+  it("leaves any other failure to Cloudflare, never the invalid answer", async () => {
+    const failure = new Error("variable unreadable");
+    const env = {
+      ASSETS: { fetch: vi.fn(async (_request: Request) => new Response()) },
+      get CONVEX_URL(): string {
+        throw failure;
+      },
+    };
+
+    await expect(
+      worker.fetch(new Request(SITE + CONFIG_PATH), env),
+    ).rejects.toBe(failure);
+  });
+
   it("marks staging noindex, and production not", async () => {
     const staging = await request(CONFIG_PATH, {
       CONVEX_URL,
@@ -90,6 +107,13 @@ describe("/config.json", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("answers the config whatever the query string", async () => {
+    const { response } = await request(`${CONFIG_PATH}?v=1`, { CONVEX_URL });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).convexUrl).toBe(CONVEX_URL);
   });
 
   it.each(["POST", "PUT", "DELETE"])(

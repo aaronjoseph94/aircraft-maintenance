@@ -6,7 +6,7 @@
  * Layer: Test. Calls the Worker's fetch with a fake ASSETS binding.
  * Dependencies: vitest, zod/v4, worker/index.ts.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { config } from "zod/v4";
 import worker from "../worker/index";
 import entrySource from "../worker/index.ts?raw";
@@ -21,6 +21,10 @@ function fakeAssets() {
 }
 
 describe("worker/index.ts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it.each(["/assets/index-0ld.js", "/assets/app.js.map", "/assets/"])(
     "answers a missing bundle %s with a 404 that is never cached",
     async (pathname) => {
@@ -164,7 +168,6 @@ describe("worker/index.ts", () => {
 
     expect(response.status).toBe(200);
     expect(compiles).not.toHaveBeenCalled();
-    compiles.mockRestore();
   });
 
   it("imports src/cspSafeZod.ts before any other module", () => {

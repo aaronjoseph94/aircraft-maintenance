@@ -25,20 +25,22 @@ import {
   configFromVars,
   type WorkerVars,
 } from "./installConfig";
-import { CONFIG_PATH, isWorkerPath } from "./paths";
+import { CONFIG_PATH } from "./paths";
 import { isReadMethod, methodNotAllowed, uncachedAnswer } from "./responses";
 
 type WorkerEnv = AssetsEnv & WorkerVars;
 
 /**
- * The Worker module Cloudflare loads. Its paths (worker/paths.ts) answer GET
- * and HEAD with the Worker's security headers; every other request goes to
- * worker/assets.ts.
+ * The Worker module Cloudflare loads. `/config.json` answers GET and HEAD
+ * with the Worker's security headers, and other methods there with a 405;
+ * every other request goes to worker/assets.ts.
  */
 export default { fetch: answer };
 
+// Each Worker path is matched by name, so a path added to worker/paths.ts
+// without its own answer falls through to the shell, never the config.
 async function answer(request: Request, env: WorkerEnv): Promise<Response> {
-  if (!isWorkerPath(new URL(request.url).pathname))
+  if (new URL(request.url).pathname !== CONFIG_PATH)
     return answerUnmatched(request, env);
   if (!isReadMethod(request.method)) return methodNotAllowed(env);
   return answerConfig(env);
