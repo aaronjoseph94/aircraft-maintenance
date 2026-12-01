@@ -15,7 +15,7 @@ import {
 } from "./adCompliance";
 import {
   can,
-  EARLIEST_MAINTENANCE_DATE,
+  EARLIEST_RECORD_DATE,
   latestLocalDate,
   localDate,
   recordedTotalSeconds,
@@ -1067,7 +1067,7 @@ function assertEntryDate(
 ) {
   if (entry.date > latestLocalDate(now))
     throw new Rejection("Completion date cannot be in the future.");
-  if (entry.date < EARLIEST_MAINTENANCE_DATE)
+  if (entry.date < EARLIEST_RECORD_DATE)
     throw new Rejection(
       "Completion date cannot be before 17 December 1903. Check the year.",
     );

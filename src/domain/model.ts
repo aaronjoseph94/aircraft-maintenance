@@ -572,10 +572,12 @@ export function localDate(now = Date.now()): string {
 }
 
 /**
- * The earliest date a maintenance record can carry: the first powered flight,
- * 17 December 1903. An earlier date is a slipped year, such as 0026 for 2026.
+ * The earliest date a flight or maintenance record can carry: the first
+ * powered flight, 17 December 1903 (Kitty Hawk). An earlier date is a slipped
+ * year, such as 0026 for 2026; later vintage history is genuine and is not
+ * second-guessed.
  */
-export const EARLIEST_MAINTENANCE_DATE = "1903-12-17";
+export const EARLIEST_RECORD_DATE = "1903-12-17";
 
 /**
  * The latest date that is today anywhere: the server's limit for "not in the

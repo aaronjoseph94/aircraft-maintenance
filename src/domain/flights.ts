@@ -7,6 +7,7 @@
  *   src/domain/rejection.ts.
  */
 import {
+  EARLIEST_RECORD_DATE,
   flightInputSchema,
   aircraftMeterLabels,
   hours,
@@ -32,11 +33,6 @@ const FUTURE_START_TOLERANCE_MS = 5 * 60_000;
  * time and every hours-based due point.
  */
 export const MAX_PLAUSIBLE_FLIGHT_SECONDS = 24 * 3600;
-
-// The first powered flight (Kitty Hawk). Nothing earlier is a flight, so an
-// earlier date is a mistyped year (0026 from typing "26"); later vintage
-// history is genuine and is not second-guessed.
-const EARLIEST_FLIGHT_START = "1903-12-17T00:00:00Z";
 
 // A start older than this is plausible (a late logbook entry) but unusual, so
 // an administrator confirms the date before it advances the counters.
@@ -208,7 +204,7 @@ export function validateFlight(
  *   year."
  */
 export function assertPlausibleStart(input: FlightInput): void {
-  if (Date.parse(input.startTime) < Date.parse(EARLIEST_FLIGHT_START))
+  if (Date.parse(input.startTime) < Date.parse(EARLIEST_RECORD_DATE))
     throw new Rejection(
       "Flight date is before 17 December 1903. Check the year.",
     );

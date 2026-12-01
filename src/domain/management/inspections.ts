@@ -7,7 +7,7 @@
  */
 import { componentAircraftSeconds } from "../components";
 import {
-  EARLIEST_MAINTENANCE_DATE,
+  EARLIEST_RECORD_DATE,
   latestLocalDate,
   type Inspection,
   type Snapshot,
@@ -286,7 +286,7 @@ function renewInspection(
 function checkDate(d: string, now: number) {
   if (d > latestLocalDate(now))
     throw new Rejection("Service dates cannot be in the future.");
-  if (d < EARLIEST_MAINTENANCE_DATE)
+  if (d < EARLIEST_RECORD_DATE)
     throw new Rejection(
       "Service dates cannot be before 17 December 1903. Check the year.",
     );
