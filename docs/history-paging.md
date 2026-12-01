@@ -294,11 +294,11 @@ What each read costs by convex-test's transaction metrics on the size test's mod
 
 | Read                                  | Documents      | MiB          | Index ranges |
 | ------------------------------------- | -------------- | ------------ | ------------ |
-| Snapshot, administrator               | 5,224          | 6.85         | 557          |
-| Snapshot, pilot (two of six aircraft) | 3,233          | 3.96         | 240          |
+| Snapshot, administrator               | 5,225          | 6.85         | 557          |
+| Snapshot, pilot (two of six aircraft) | 3,234          | 3.96         | 240          |
 | Snapshot, owner                       | 1,735          | 1.02         | 69           |
 | Snapshot, board                       | 1,814          | 1.04         | 77           |
-| The window's history alone            | 2,375          | 3.82         | 277          |
+| The window's history alone            | 2,376          | 3.83         | 277          |
 | Work order save                       | 1,485          | 0.94         | 50           |
 | Job card save                         | 1,239          | 0.75         | 36           |
 | Job card evidence check               | 16             | 0.01         | 15           |
