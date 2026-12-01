@@ -72,7 +72,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 - **Never edit production data directly,** except a restore or a written repair, recorded at once with `audit:recordManualEntry`. Never touch a change-log row ([database access](../../runbooks/database-access.md)).
 - **Secrets never go in the repository.** A leaked secret is rotated first ([incident runbook](../../runbooks/incident-response.md#leaked-secret)).
 - **Run the backup regularly, and rehearse a restore** ([backup runbook](../../runbooks/backup-restore.md#quarterly-restore-rehearsal)). Read failure emails.
-- **Dated renewals:** renew `security.txt` before its `Expires` date; the FAA DRS key before its expiry date, if one is set up.
+- **Dated renewals:** each deploy renews `security.txt`'s `Expires`, less than a year ahead; renew the FAA DRS key before its expiry date, if one is set up.
 
 ## The vendor
 
