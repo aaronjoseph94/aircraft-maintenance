@@ -1,5 +1,6 @@
-angelone.png and angelone-white.png: wordmarks supplied by the client in the UI redesign handoff (2026-11-02).
-
-aircraft.webp: aircraft model image supplied by the owner (Cessna, transparent background,
-2026-11-11), cropped to its outline and re-encoded as a 640 x 250 WebP. It is the stock aircraft
+aircraft.webp: a free image supplied by the product owner; not related to any operator's
+aircraft. Cropped to its outline and re-encoded as a 640 x 250 WebP. It is the stock aircraft
 picture, shown small on a white card for every aircraft without an uploaded photo.
+
+Wordmark: the product name set in Outfit, as text drawn by the app (src/components/design.tsx).
+There is no wordmark image.
