@@ -26,6 +26,7 @@ import {
   alertReadsKey,
   clearUserData,
   unsyncedCounts,
+  UNKNOWN_NAMESPACE,
 } from "./local";
 import { demoSnapshot } from "./demo";
 
@@ -165,7 +166,7 @@ it("counts every author's unsynced entries and photos in each namespace", async 
     [ported]: 1,
     [cleared]: 1,
   });
-  expect(counts.has("?")).toBe(false);
+  expect(counts.has(UNKNOWN_NAMESPACE)).toBe(false);
   expect(reads.mock.calls).toEqual([[`${cleared}:orphan.jpg`]]);
 });
 
@@ -180,11 +181,15 @@ it("counts a photo under its own namespace after a sign-out cleared that namespa
   const counts = await unsyncedCounts();
 
   expect(counts.get(ns)).toBe(1);
-  expect(counts.has("?")).toBe(false);
+  expect(counts.has(UNKNOWN_NAMESPACE)).toBe(false);
 });
 
-it('counts a photo stored without its namespace under "?"', async () => {
+it("counts an entry or a photo stored without its namespace as unknown", async () => {
   onTestFinished(clearPhotoStore);
+  onTestFinished(() => removeOperation("legacy", "op"));
+  const cache = await openDB("mr-v1");
+  await cache.put("outbox", discrepancy(1, "op"), "legacy:op");
+  cache.close();
   const photos = await openDB("mr-logbook-photos-v1", 1);
   await photos.put(
     "photos",
@@ -193,7 +198,53 @@ it('counts a photo stored without its namespace under "?"', async () => {
   );
   photos.close();
 
-  expect((await unsyncedCounts()).get("?")).toBe(1);
+  const counts = await unsyncedCounts();
+
+  expect(counts.get(UNKNOWN_NAMESPACE)).toBe(2);
+  expect([...counts.keys()]).not.toContain(undefined);
+});
+
+it("never lets a host without a port claim the photos of that host with one", async () => {
+  const bare = "live:http://[::1]";
+  const ported = "live:http://[::1]:3210";
+  onTestFinished(clearPhotoStore);
+  await saveSnapshot(bare, demoSnapshot());
+  await savePendingPhoto(bare, queuedPhoto("bare.jpg", "user-a"));
+  await savePendingPhoto(ported, queuedPhoto("ported.jpg", "user-a"));
+
+  expect(Object.fromEntries(await unsyncedCounts())).toMatchObject({
+    [bare]: 1,
+    [ported]: 1,
+  });
+});
+
+it("lets the longer of two nested namespaces claim its own photos", async () => {
+  onTestFinished(clearPhotoStore);
+  await saveSnapshot("nest", demoSnapshot());
+  await saveSnapshot("nest:all", demoSnapshot());
+  await savePendingPhoto("nest:all", queuedPhoto("inner.jpg", "user-a"));
+
+  expect(Object.fromEntries(await unsyncedCounts())).toMatchObject({
+    nest: 0,
+    "nest:all": 1,
+  });
+});
+
+it("rejects, never resolving partial counts, when a read fails", async () => {
+  onTestFinished(clearPhotoStore);
+  await savePendingPhoto(
+    "live:https://gone.convex.cloud",
+    queuedPhoto("orphan.jpg", "user-a"),
+  );
+  const failure = new DOMException("The read failed.", "UnknownError");
+  const reads = vi
+    .spyOn(IDBObjectStore.prototype, "get")
+    .mockImplementation(() => {
+      throw failure;
+    });
+  onTestFinished(() => reads.mockRestore());
+
+  await expect(unsyncedCounts()).rejects.toBe(failure);
 });
 
 it("clears one user's device data but keeps other authors' unsynced work and the demo's own records", async () => {
@@ -242,8 +293,8 @@ it("clears one user's device data but keeps other authors' unsynced work and the
   await removePendingPhoto("other", "elsewhere.jpg");
 });
 
-// Keep after every test that reads mr-v1: it upgrades that database past the
-// version this module opens.
+// Keep these two after every test that reads mr-v1: they upgrade that database
+// past the version this module opens.
 it("releases its shared connection when another tab upgrades the database", async () => {
   await readQueue("upgrade-test");
   const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -256,6 +307,14 @@ it("releases its shared connection when another tab upgrades the database", asyn
   expect(upgraded.version).toBe(3);
   upgraded.close();
   await expect(readQueue("upgrade-test")).rejects.toMatchObject({
+    name: "VersionError",
+  });
+});
+
+it("rejects with VersionError, never resolving zeros, once another tab upgraded the database", async () => {
+  (await openDB("mr-v1", 99)).close();
+
+  await expect(unsyncedCounts()).rejects.toMatchObject({
     name: "VersionError",
   });
 });

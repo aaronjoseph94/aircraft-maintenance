@@ -66,7 +66,11 @@ const photoDb = shareConnection<PhotoSchema>(
   },
 );
 
-const UNCLAIMED_PHOTOS = "?";
+/**
+ * The {@link unsyncedCounts} key for entries and photos stored without a
+ * namespace, so they still count and nothing waiting is missed.
+ */
+export const UNKNOWN_NAMESPACE = "?";
 
 /**
  * Reads a namespace's cached snapshot, without the retired work-order fields
@@ -259,28 +263,33 @@ export async function readPendingPhotos(
  * Counts what waits to sync on this device in each namespace: every author's
  * outbox entries and queued photos, refused ones included.
  *
- * @returns Each namespace with outbox entries, a cached snapshot or a queued
- *   photo, mapped to its count (0 when nothing waits). A photo counts for
- *   the longest namespace whose `<namespace>:` prefix starts its key. Only a
- *   photo no such namespace claims (its snapshot cleared at a sign-out or
- *   session end, and no entry left) is read: it counts under the namespace
- *   stored with it, or under "?" when it has none.
+ * @returns Each namespace with entries, photos or a cached snapshot, mapped
+ *   to its count (0 when nothing waits). A photo goes to the longest
+ *   namespace its key starts with, followed by ":" and not by a port; only a
+ *   photo none claims is read, for its stored namespace. A record without one
+ *   counts under {@link UNKNOWN_NAMESPACE}.
+ * @throws The IndexedDB error, such as a `VersionError` after another tab
+ *   upgrades the database: never partial or zero counts, which would let a
+ *   backend change strand entries.
  */
 export async function unsyncedCounts(): Promise<Map<string, number>> {
   const cache = await cacheDb();
   const counts = new Map<string, number>();
   for (const namespace of await cache.getAllKeys("snapshots"))
     counts.set(namespace, 0);
-  for (const { namespace } of await cache.getAll("outbox"))
-    counts.set(namespace, (counts.get(namespace) ?? 0) + 1);
-  // Longest first: "live:http://localhost:" also starts the keys of
-  // "live:http://localhost:3210".
+  for (const entry of await cache.getAll("outbox")) {
+    const owner = storedNamespace(entry);
+    counts.set(owner, (counts.get(owner) ?? 0) + 1);
+  }
+  // Longest first, so a nested name ("demo:all" in "demo") claims its keys.
   const namespaces = [...counts.keys()].sort((a, b) => b.length - a.length);
   // Keys first: a photo record carries its image, so the count stays cheap.
+  // A photo's namespace may be unknown here once a sign-out or session end
+  // cleared its snapshot and no entry is left.
   const photos = (await photoDb()).transaction("photos").store;
   for (const key of await photos.getAllKeys()) {
     const owner =
-      namespaces.find((namespace) => key.startsWith(namespace + ":")) ??
+      namespaces.find((namespace) => claimsKey(namespace, key)) ??
       storedNamespace(await photos.get(key));
     counts.set(owner, (counts.get(owner) ?? 0) + 1);
   }
@@ -338,13 +347,21 @@ function shareConnection<Schema extends DBSchema | unknown>(
     }));
 }
 
-// A record that savePendingPhoto did not write may lack its namespace; it
-// still counts, so nothing waiting is missed.
-function storedNamespace(photo: { namespace?: unknown } | undefined): string {
-  const namespace = photo?.namespace;
+// ":" also separates a host from its port: "live:http://localhost" must not
+// claim the keys of "live:http://localhost:3210".
+function claimsKey(namespace: string, key: string): boolean {
+  return (
+    key.startsWith(namespace + ":") &&
+    !/^\d+:/.test(key.slice(namespace.length + 1))
+  );
+}
+
+// A record written outside this module may lack its namespace.
+function storedNamespace(record: { namespace?: unknown } | undefined): string {
+  const namespace = record?.namespace;
   return typeof namespace === "string" && namespace !== ""
     ? namespace
-    : UNCLAIMED_PHOTOS;
+    : UNKNOWN_NAMESPACE;
 }
 
 function entryKey(namespace: string, uuid: string): string {
