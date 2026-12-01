@@ -14,15 +14,22 @@ export const CONFIG_PATH = "/config.json";
 export const MANIFEST_PATH = "/manifest.webmanifest";
 /** Where the static assets keep the bundled default icons. */
 export const DEFAULT_ICONS_DIR = "/default-icons/";
+/** Where browsers read each of the install's icons. */
+export const ICON_PATHS = {
+  icon192: "/icons/192.png",
+  icon512: "/icons/512.png",
+  maskable512: "/icons/maskable-512.png",
+  appleTouch: "/icons/apple-touch.png",
+} as const;
 /**
  * Each icon path the Worker answers, with the file name of its bundled
  * default in {@link DEFAULT_ICONS_DIR}.
  */
 export const ICON_FILES: ReadonlyMap<string, string> = new Map([
-  ["/icons/192.png", "icon-192.png"],
-  ["/icons/512.png", "icon-512.png"],
-  ["/icons/maskable-512.png", "icon-maskable.png"],
-  ["/icons/apple-touch.png", "apple-touch-icon.png"],
+  [ICON_PATHS.icon192, "icon-192.png"],
+  [ICON_PATHS.icon512, "icon-512.png"],
+  [ICON_PATHS.maskable512, "icon-maskable.png"],
+  [ICON_PATHS.appleTouch, "apple-touch-icon.png"],
 ]);
 
 const ICONS_DIR = "/icons/";

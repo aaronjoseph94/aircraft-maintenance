@@ -1,17 +1,18 @@
 /**
  * Responsibility: Builds the install's web app manifest from its branding.
  * Layer: Config. Worker code, never wrangler's main module; pure.
- * Dependencies: worker/installConfig.ts (types only).
+ * Dependencies: worker/installConfig.ts (types only), worker/paths.ts.
  *
  * Installed apps and caches keep an icon by its URL, so each icon carries the
  * install's icons version: a new icon set gets new URLs.
  */
 import type { Branding } from "./installConfig";
+import { ICON_PATHS } from "./paths";
 
 const MANIFEST_ICONS = [
-  { path: "/icons/192.png", sizes: "192x192", purpose: "any" },
-  { path: "/icons/512.png", sizes: "512x512", purpose: "any" },
-  { path: "/icons/maskable-512.png", sizes: "512x512", purpose: "maskable" },
+  { path: ICON_PATHS.icon192, sizes: "192x192", purpose: "any" },
+  { path: ICON_PATHS.icon512, sizes: "512x512", purpose: "any" },
+  { path: ICON_PATHS.maskable512, sizes: "512x512", purpose: "maskable" },
 ] as const;
 
 /** The web app manifest members an install sets (W3C Web App Manifest). */
