@@ -2,7 +2,7 @@
  * Responsibility: Answers the requests no static asset matches: a missing
  *   bundle under /assets/ gets an uncached 404; any other page, the app shell.
  * Layer: Config. Worker code, never wrangler's main module; it runs only after
- *   no file in dist/ matched. scripts/serve-dist.mjs mirrors it.
+ *   no file in dist/ matched.
  * Dependencies: worker/installConfig.ts (types only), worker/responses.ts.
  *
  * Without it, a tab still on an old release that asked for a removed bundle

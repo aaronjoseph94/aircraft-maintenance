@@ -1,20 +1,38 @@
 /**
  * Responsibility: Characterizes serve-dist.mjs, the Cloudflare-like server the
- *   browser tests use: _headers rules, ignored assets, redirects, SPA fallback,
- *   the 404 for a missing bundle, caching and CSP report collection.
+ *   browser tests use: _headers rules, ignored assets, redirects, routing to
+ *   the shell or the real Worker, the install control endpoint, caching and
+ *   CSP report collection.
  * Layer: Test. Starts the script on a fixture build and requests it over HTTP.
- * Dependencies: vitest, scripts/serve-dist.mjs.
+ * Dependencies: vitest, node built-ins, scripts/serve-dist.mjs,
+ *   src/domain/installConfig.ts, worker/installConfig.ts,
+ *   tests/fixtures/install-config/v1-live.json.
  *
  * @vitest-environment node
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { get, type IncomingHttpHeaders } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  BACKEND_URL_RULE,
+  INSTALL_SETTINGS_INVALID_TEXT,
+  installConfigSchema,
+} from "../src/domain/installConfig";
+import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
+import { workerVarsFor } from "../worker/installConfig";
 
 const SCRIPT = path.resolve(__dirname, "serve-dist.mjs");
+const LIVE_CONFIG_FILE = path.resolve(
+  __dirname,
+  "../tests/fixtures/install-config/v1-live.json",
+);
+const CONTROL_PATH = "/__install";
+// The Worker's own policy (worker/responses.ts): none of the fixture rules.
+const WORKER_POLICY = "default-src 'none'; frame-ancestors 'none'";
 const INDEX = "<h1>app</h1>";
 const HEADERS = `# Fixture rules
 /*
@@ -35,6 +53,7 @@ let root: string;
 const servers: ChildProcess[] = [];
 let plain: string;
 let reporting: string;
+let installed: string;
 
 beforeAll(async () => {
   parent = mkdtempSync(path.join(tmpdir(), "serve-dist-"));
@@ -50,6 +69,7 @@ beforeAll(async () => {
   writeFileSync(path.join(parent, "outside.txt"), "outside");
   plain = await startServer([]);
   reporting = await startServer(["--report-csp"]);
+  installed = await startServer(["--install", LIVE_CONFIG_FILE]);
 });
 
 afterAll(() => {
@@ -88,11 +108,11 @@ describe("serve-dist.mjs", () => {
   });
 
   it("matches a :placeholder to exactly one path segment", async () => {
-    const one = await fetch(`${plain}/users/42`);
-    const two = await fetch(`${plain}/users/42/edit`);
+    const one = await navigate(plain, "/users/42");
+    const two = await navigate(plain, "/users/42/edit");
 
-    expect(one.headers.get("x-user")).toBe("yes");
-    expect(two.headers.has("x-user")).toBe(false);
+    expect(one.headers["x-user"]).toBe("yes");
+    expect(two.headers["x-user"]).toBeUndefined();
   });
 
   it("redirects .html paths that exist, keeping the query", async () => {
@@ -116,6 +136,7 @@ describe("serve-dist.mjs", () => {
     "/notes/readme.txt",
     "/..%2Foutside.txt",
     "/__csp-report",
+    CONTROL_PATH,
   ])("answers %s with index.html", async (pathname) => {
     const response = await fetch(`${plain}${pathname}`, {
       redirect: "manual",
@@ -126,13 +147,16 @@ describe("serve-dist.mjs", () => {
   });
 
   it.each(["/assets/index-0ld.js", "/assets/app.js.map"])(
-    "answers the missing bundle %s with an uncached 404, as the Worker does",
+    "answers the missing bundle %s with the Worker's uncached 404",
     async (pathname) => {
       const response = await fetch(`${plain}${pathname}`);
 
       expect(response.status).toBe(404);
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.has("x-multi")).toBe(false);
+      expect(response.headers.get("content-security-policy")).toBe(
+        WORKER_POLICY,
+      );
       expect(await response.text()).toBe("Not found");
     },
   );
@@ -196,6 +220,20 @@ describe("serve-dist.mjs", () => {
     ]);
   });
 
+  it("refuses to start on an install config that does not validate", () => {
+    const file = path.join(parent, "bad-install.json");
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, demo: "maybe" }));
+
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, "--dir", root, "--port", "0", "--install", file],
+      { encoding: "utf8", timeout: 10_000 },
+    );
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(`--install ${file}: demo: `);
+  });
+
   it.each([
     ["X-Frame-Options: DENY\n", "_headers: only path patterns are supported"],
     ["  X-Frame-Options: DENY\n", "_headers: header before any path"],
@@ -214,6 +252,169 @@ describe("serve-dist.mjs", () => {
     expect(run.stderr).toContain(message);
   });
 });
+
+// Cloudflare (wrangler.jsonc, no run_worker_first): a file answers first; a
+// navigation that matches no file gets index.html; anything else runs the
+// Worker.
+describe("serve-dist.mjs routing", () => {
+  it("answers a navigation to an unknown path with the shell and its rules", async () => {
+    const page = await navigate(plain, "/users/42");
+
+    expect(page.status).toBe(200);
+    expect(page.body).toBe(INDEX);
+    expect(page.headers["x-user"]).toBe("yes");
+  });
+
+  it("answers a navigation to /config.json with the shell", async () => {
+    const page = await navigate(installed, "/config.json");
+
+    expect(page.status).toBe(200);
+    expect(page.body).toBe(INDEX);
+    expect(page.headers["content-type"]).toBe("text/html; charset=utf-8");
+  });
+
+  // The Worker asks ASSETS for "/", so the shell carries the rules for "/",
+  // never the requested path's.
+  it("sends any other unmatched request to the Worker, which answers the shell", async () => {
+    const response = await fetch(`${plain}/users/42`);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(INDEX);
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.has("x-user")).toBe(false);
+  });
+
+  it("lets the Worker refuse other methods on an unmatched path", async () => {
+    const response = await fetch(`${plain}/work-orders`, { method: "POST" });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET, HEAD");
+    expect(response.headers.get("content-security-policy")).toBe(WORKER_POLICY);
+  });
+
+  it("answers /config.json with the --install config, uncached", async () => {
+    const response = await fetch(`${installed}/config.json`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toStrictEqual(LIVE_CONFIG);
+  });
+
+  it("answers /config.json with the Worker's 500 without --install", async () => {
+    const response = await fetch(`${plain}/config.json`);
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe(INSTALL_SETTINGS_INVALID_TEXT);
+  });
+
+  it("gives the Worker's answers none of the _headers rules", async () => {
+    const response = await fetch(`${installed}/config.json`);
+
+    expect(response.headers.has("x-frame-options")).toBe(false);
+    expect(response.headers.has("x-multi")).toBe(false);
+    expect(response.headers.get("content-security-policy")).toBe(WORKER_POLICY);
+  });
+});
+
+describe("serve-dist.mjs --install control endpoint", () => {
+  const startupVars = workerVarsFor(installConfigSchema.parse(LIVE_CONFIG));
+  const localConfig = {
+    schemaVersion: 1,
+    convexUrl: "http://127.0.0.1:3210",
+    demo: "offered",
+  };
+
+  afterEach(async () => {
+    await control({ reset: true });
+  });
+
+  it("answers GET with the variables the Worker runs with", async () => {
+    const response = await fetch(installed + CONTROL_PATH);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-install-control")).toBe("1");
+    expect(await response.json()).toEqual(startupVars);
+  });
+
+  it("swaps in a config, loopback http included, and resets to --install", async () => {
+    const swapped = await control({ config: localConfig });
+    const served = await (await fetch(`${installed}/config.json`)).json();
+    const reset = await control({ reset: true });
+    const after = await (await fetch(`${installed}/config.json`)).json();
+
+    expect(swapped.status).toBe(200);
+    expect(swapped.headers.get("x-install-control")).toBe("1");
+    expect(served).toMatchObject(localConfig);
+    expect(await reset.json()).toEqual(startupVars);
+    expect(after).toStrictEqual(LIVE_CONFIG);
+  });
+
+  it("sets raw variables, so invalid ones reach the Worker", async () => {
+    const swapped = await control({ vars: { DEMO: "maybe" } });
+    const response = await fetch(`${installed}/config.json`);
+
+    expect(await swapped.json()).toEqual({ DEMO: "maybe" });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe(INSTALL_SETTINGS_INVALID_TEXT);
+  });
+
+  it("refuses a config that does not validate, keeping the variables", async () => {
+    const refused = await control({
+      config: { schemaVersion: 1, convexUrl: "http://ops.example.org" },
+    });
+    const kept = await (await fetch(installed + CONTROL_PATH)).json();
+
+    expect(refused.status).toBe(400);
+    expect(refused.headers.get("x-install-control")).toBe("1");
+    expect(await refused.text()).toBe(`convexUrl: ${BACKEND_URL_RULE}`);
+    expect(kept).toEqual(startupVars);
+  });
+
+  it.each([
+    ["no JSON", "{"],
+    ["no known change", JSON.stringify({ swap: true })],
+    ["variables that are not text", JSON.stringify({ vars: { DEMO: 1 } })],
+  ])("answers a body with %s with a 400", async (_case, body) => {
+    const response = await fetch(installed + CONTROL_PATH, {
+      method: "POST",
+      body,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get("x-install-control")).toBe("1");
+  });
+});
+
+function control(change: object): Promise<Response> {
+  return fetch(installed + CONTROL_PATH, {
+    method: "POST",
+    body: JSON.stringify(change),
+  });
+}
+
+// Node's fetch always sends Sec-Fetch-Mode: cors, so a navigation goes
+// through node:http.
+function navigate(
+  base: string,
+  pathname: string,
+): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
+  return new Promise((resolve, reject) => {
+    const headers = { "Sec-Fetch-Mode": "navigate" };
+    get(base + pathname, { headers }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => (body += chunk));
+      response.on("end", () =>
+        resolve({
+          status: response.statusCode ?? 0,
+          headers: response.headers,
+          body,
+        }),
+      );
+    }).on("error", reject);
+  });
+}
 
 function writeFixture(relativePath: string, text: string) {
   const file = path.join(root, relativePath);

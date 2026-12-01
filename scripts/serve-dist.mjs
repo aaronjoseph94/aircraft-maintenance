@@ -1,36 +1,47 @@
 #!/usr/bin/env node
 /**
- * Responsibility: Serves a production build the way Cloudflare Workers Static
- *   Assets does (wrangler.jsonc), so every browser test runs under the
- *   production Content-Security-Policy.
+ * Responsibility: Serves a production build as Cloudflare Workers Static
+ *   Assets serves an install (wrangler.jsonc), through the real Worker, so
+ *   every browser test runs under production routing and headers.
  * Layer: Script. Local test server only; never deployed.
- * Dependencies: Node.js built-ins (node:http, node:fs, node:path).
+ * Dependencies: Node.js built-ins, esbuild, worker/index.ts,
+ *   worker/installConfig.ts, src/domain/installConfig.ts.
  *
  *   node scripts/serve-dist.mjs [--port 4173] [--host 127.0.0.1] [--dir dist]
- *                               [--report-csp]
+ *                               [--report-csp] [--install <config.json>]
  *
- * Mirrors _headers, .assetsignore, the /index.html -> / redirect, the
- * single-page-app fallback and the Worker's 404 for a missing bundle. --report-csp adds a report-uri, collects reports
- * at GET /__csp-report and allows the local Convex backend (npm run
- * dev:local); the published policy is unchanged.
+ * Mirrors _headers, .assetsignore, the /index.html -> / redirect and
+ * Cloudflare's routing. --install gives the Worker an install config's
+ * variables (loopback http allowed) and opens /__install, where browser specs
+ * swap them; without it /config.json answers 500. --report-csp adds a
+ * report-uri, collects reports at GET /__csp-report and allows the local
+ * Convex backend (npm run dev:local); the published policy is unchanged.
  */
+import { build } from "esbuild";
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const REPORT_PATH = "/__csp-report";
+const CONTROL_PATH = "/__install";
+const CONTROL_USAGE =
+  'Send {"config": <install config>}, {"vars": <text variables>} or ' +
+  '{"reset": true}.';
 const LOCAL_BACKEND =
   "http://127.0.0.1:3210 ws://127.0.0.1:3210 http://127.0.0.1:3211";
 // Cloudflare's default for static assets that _headers does not override.
 const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
-// worker/assets.ts answers a missing bundle under this prefix with this 404;
-// _headers rules apply to static assets only, so none of them is added.
-const BUNDLE_PATH_PREFIX = "/assets/";
-const MISSING_BUNDLE_HEADERS = {
-  "Content-Type": "text/plain; charset=utf-8",
-  "Cache-Control": "no-store",
-  "X-Content-Type-Options": "nosniff",
-};
+const READ_METHODS = ["GET", "HEAD"];
+const REPO = fileURLToPath(new URL("..", import.meta.url));
+// The Worker's TypeScript has extensionless imports that Node cannot load, so
+// it is bundled in memory at start-up, as scripts/bootstrap-admin.mjs does.
+// The Worker comes first: its first import sets zod's jitless mode.
+const WORKER_ENTRY = `
+export { default as worker } from "./worker/index.ts";
+export { workerVarsFor } from "./worker/installConfig.ts";
+export { describeIssues, installConfigSchema } from "./src/domain/installConfig.ts";
+`;
 // Read as configuration, never served as assets.
 const CONFIG_FILES = ["_headers", "_redirects", ".assetsignore"];
 const CONTENT_TYPES = {
@@ -58,19 +69,48 @@ const port = Number(option("--port", "4173"));
 const host = option("--host", "127.0.0.1");
 const root = resolve(option("--dir", "dist"));
 const reportCsp = args.includes("--report-csp");
+const installFile = option("--install", undefined);
 const rules = parseHeaders(readOptional(join(root, "_headers")));
 const ignored = parseAssetsIgnore(readOptional(join(root, ".assetsignore")));
 const reports = [];
+const { worker, workerVarsFor, describeIssues, installConfigSchema } =
+  await loadWorker();
+const startupVars = installFile ? readInstallVars(installFile) : {};
+let vars = startupVars;
+const assets = { fetch: async (request) => answerAsset(request) };
 
-createServer(handleRequest).listen(port, host, () => {
+createServer(serve).listen(port, host, () => {
   console.log(
-    `Serving ${root} at http://${host}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}`,
+    `Serving ${root} at http://${host}:${port} with ${rules.length} _headers rules${reportCsp ? " (collecting CSP reports)" : ""}${installFile ? ` and the install in ${installFile}` : ""}`,
   );
 });
 
 function option(name, fallback) {
   const index = args.indexOf(name);
   return index === -1 ? fallback : args[index + 1];
+}
+
+async function loadWorker() {
+  const bundle = await build({
+    stdin: { contents: WORKER_ENTRY, resolveDir: REPO, loader: "ts" },
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    write: false,
+    logLevel: "silent",
+  });
+  const source = Buffer.from(bundle.outputFiles[0].contents).toString("base64");
+  return import(`data:text/javascript;base64,${source}`);
+}
+
+// A config that does not validate stops the server, as a bad _headers does.
+function readInstallVars(file) {
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  const parsed = installConfigSchema.safeParse(config);
+  if (!parsed.success)
+    throw Error(`--install ${file}: ${describeIssues(parsed.error)}`);
+  return workerVarsFor(parsed.data);
 }
 
 // A build without _headers or .assetsignore is served as if the file were
@@ -140,54 +180,137 @@ function escapeLiteral(text) {
   return text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function handleRequest(request, response) {
+// Cloudflare answers a Worker that throws with its own 500.
+function serve(request, response) {
+  handleRequest(request, response).catch((error) => {
+    console.error(`${request.method} ${request.url}: ${error?.stack ?? error}`);
+    if (!response.headersSent) response.statusCode = 500;
+    response.end();
+  });
+}
+
+async function handleRequest(request, response) {
   const url = new URL(request.url ?? "/", "http://localhost");
   if (reportCsp && url.pathname === REPORT_PATH)
     return handleReports(request, response);
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    response.writeHead(405, { Allow: "GET, HEAD" }).end();
-    return;
-  }
+  if (installFile && url.pathname === CONTROL_PATH)
+    return send(await answerControl(request), response);
+  return send(await route(toFetchRequest(request, url)), response);
+}
+
+// Cloudflare's order without run_worker_first: a file answers first; a
+// navigation that matches none gets index.html (single-page-application);
+// anything else runs the Worker.
+function route(request) {
+  const pathname = decodePath(new URL(request.url).pathname);
+  if (pathname === null) return new Response(null, { status: 400 });
+  const isNavigation = request.headers.get("sec-fetch-mode") === "navigate";
+  if (isNavigation || fileFor(pathname)) return answerAsset(request);
+  return worker.fetch(request, { ...vars, ASSETS: assets });
+}
+
+// The static assets, as served directly and through the ASSETS binding:
+// _headers rules for the path asked for, html_handling, then the
+// single-page-application fallback.
+function answerAsset(request) {
+  const url = new URL(request.url);
   const pathname = decodePath(url.pathname);
-  if (pathname === null) {
-    response.writeHead(400).end();
-    return;
+  if (pathname === null) return new Response(null, { status: 400 });
+  if (!READ_METHODS.includes(request.method)) {
+    const allow = { Allow: READ_METHODS.join(", ") };
+    return new Response(null, { status: 405, headers: allow });
   }
-  if (pathname.startsWith(BUNDLE_PATH_PREFIX) && !fileFor(pathname)) {
-    response.writeHead(404, MISSING_BUNDLE_HEADERS).end("Not found");
-    return;
-  }
-  setRuleHeaders(response, pathname);
+  const headers = buildRuleHeaders(pathname);
   // html_handling "auto-trailing-slash": /index.html -> /, /page.html -> /page.
   const html = pathname.match(/^(.*\/)index\.html$|^(.+)\.html$/);
   if (html && fileFor(pathname)) {
-    response
-      .writeHead(307, { Location: (html[1] ?? html[2]) + url.search })
-      .end();
-    return;
+    headers.set("Location", (html[1] ?? html[2]) + url.search);
+    return new Response(null, { status: 307, headers });
   }
-  // not_found_handling "single-page-application": unknown paths get index.html.
   const found = fileFor(pathname) ?? fileFor("/");
-  if (!found) {
-    response.writeHead(404).end();
-    return;
-  }
-  sendFile(request, response, found);
+  if (!found) return new Response(null, { status: 404, headers });
+  return answerFile(request, found, headers);
 }
 
-function handleReports(request, response) {
+// The Worker reads a fetch Request. The body stays behind: it reads none.
+function toFetchRequest(request, url) {
+  const headers = new Headers();
+  for (const [name, values] of Object.entries(request.headersDistinct))
+    for (const value of values) headers.append(name, value);
+  return new Request(url, { method: request.method, headers });
+}
+
+async function send(answer, response) {
+  const body = answer.body
+    ? Buffer.from(await answer.arrayBuffer())
+    : undefined;
+  response.statusCode = answer.status;
+  for (const [name, value] of answer.headers) response.setHeader(name, value);
+  response.end(body);
+}
+
+// POST swaps the Worker's variables: a config's, raw ones (invalid ones
+// reach the Worker's 500) or the startup ones. Any other method reads them.
+async function answerControl(request) {
+  if (request.method !== "POST") return respondControl(200, vars);
+  const change = resolveChange(parseJson(await readText(request)));
+  if (change.refusal) return respondControl(400, change.refusal);
+  vars = change.vars;
+  return respondControl(200, vars);
+}
+
+function resolveChange(body) {
+  if (body?.reset === true) return { vars: startupVars };
+  if (isTextRecord(body?.vars)) return { vars: body.vars };
+  if (body?.config === undefined) return { refusal: CONTROL_USAGE };
+  const parsed = installConfigSchema.safeParse(body.config);
+  if (!parsed.success) return { refusal: describeIssues(parsed.error) };
+  return { vars: workerVarsFor(parsed.data) };
+}
+
+function isTextRecord(value) {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((item) => typeof item === "string")
+  );
+}
+
+// Variables as JSON; a refusal as its text.
+function respondControl(status, body) {
+  const isText = typeof body === "string";
+  const type = isText ? "text/plain; charset=utf-8" : "application/json";
+  return new Response(isText ? body : JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": type, "X-Install-Control": "1" },
+  });
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Not JSON: refused below as no known change.
+    return undefined;
+  }
+}
+
+async function readText(request) {
+  let text = "";
+  for await (const chunk of request) text += chunk;
+  return text;
+}
+
+async function handleReports(request, response) {
   response.setHeader("X-CSP-Report-Collector", "1");
   if (request.method !== "POST") {
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify(reports));
     return;
   }
-  let body = "";
-  request.on("data", (chunk) => (body += chunk));
-  request.on("end", () => {
-    recordReport(body);
-    response.writeHead(204).end();
-  });
+  recordReport(await readText(request));
+  response.writeHead(204).end();
 }
 
 function recordReport(body) {
@@ -211,13 +334,14 @@ function decodePath(pathname) {
   }
 }
 
-function setRuleHeaders(response, pathname) {
-  response.setHeader("Cache-Control", DEFAULT_CACHE_CONTROL);
+function buildRuleHeaders(pathname) {
+  const headers = new Headers({ "Cache-Control": DEFAULT_CACHE_CONTROL });
   for (const [name, value] of headersFor(pathname)) {
     const isPolicy =
       reportCsp && name.toLowerCase() === "content-security-policy";
-    response.setHeader(name, isPolicy ? withLocalReporting(value) : value);
+    headers.set(name, isPolicy ? withLocalReporting(value) : value);
   }
+  return headers;
 }
 
 // Every matching rule applies in file order; a repeated header is joined
@@ -276,18 +400,16 @@ function statIfPresent(file) {
   }
 }
 
-function sendFile(request, response, { file, stats }) {
+function answerFile(request, { file, stats }, headers) {
   const etag = `"${stats.size.toString(16)}-${Math.round(stats.mtimeMs).toString(16)}"`;
-  response.setHeader(
+  headers.set(
     "Content-Type",
     CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
   );
-  response.setHeader("ETag", etag);
-  if (request.headers["if-none-match"] === etag) {
-    response.writeHead(304).end();
-    return;
-  }
-  response.setHeader("Content-Length", stats.size);
-  response.writeHead(200);
-  response.end(request.method === "HEAD" ? undefined : readFileSync(file));
+  headers.set("ETag", etag);
+  if (request.headers.get("if-none-match") === etag)
+    return new Response(null, { status: 304, headers });
+  headers.set("Content-Length", String(stats.size));
+  const body = request.method === "HEAD" ? null : readFileSync(file);
+  return new Response(body, { headers });
 }
