@@ -56,7 +56,9 @@ it("imports a ForeFlight checklist export without changing its 598 entries and r
   expect(await importFmd(await exported.arrayBuffer())).toEqual(original);
 });
 it("rejects invalid/corrupt files, duplicate identifiers and unsupported versions", async () => {
-  await expect(importFmd(new ArrayBuffer(7))).rejects.toThrow("Invalid FMD");
+  await expect(importFmd(new ArrayBuffer(7))).rejects.toThrow(
+    "not a complete ForeFlight .fmd checklist",
+  );
   await expect(importFmd(new ArrayBuffer(32))).rejects.toThrow(
     "Unable to read",
   );
