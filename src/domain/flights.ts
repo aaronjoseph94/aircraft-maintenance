@@ -451,11 +451,34 @@ export function baselineState(aircraft: Aircraft): Aircraft {
  * what it changed (see {@link rebuildFlights}).
  *
  * @param event - A counter change.
+ * @returns True when it holds `changed`.
  */
 export function isExplicitEvent(
   event: AircraftCounterEvent,
 ): event is ExplicitCounterEvent {
   return Boolean(event.changed);
+}
+
+/**
+ * A counter change with the counters it changed: as recorded, or for one
+ * recorded before 2026-11-03, the counters it holds that differ from the
+ * replay's just before it, with what they read then.
+ *
+ * @param event - The counter change.
+ * @param before - The aircraft just before it, as a replay of the stored
+ *   flights has it.
+ * @returns A copy with `changed`, and `previous` when worked out here.
+ */
+export function explicitEvent(
+  event: AircraftCounterEvent,
+  before: Aircraft,
+): ExplicitCounterEvent {
+  if (isExplicitEvent(event)) return { ...event, changed: event.changed };
+  const changed = counterFields.filter((k) => event[k] !== before[k]);
+  const previous = Object.fromEntries(
+    changed.filter((k) => before[k] !== undefined).map((k) => [k, before[k]]),
+  );
+  return { ...event, changed, previous };
 }
 
 /**
@@ -565,19 +588,9 @@ function resolveExplicitEvents(
       current = applyFlight(current, entry.flight);
       continue;
     }
-    const e = entry.event;
-    const changed =
-      e.changed ?? counterFields.filter((k) => e[k] !== current[k]);
-    const previous = Object.fromEntries(
-      changed
-        .filter((k) => current[k] !== undefined)
-        .map((k) => [k, current[k]]),
-    );
-    explicit.set(
-      e,
-      e.changed ? { ...e, changed } : { ...e, changed, previous },
-    );
-    current = copyCounters(current, e, changed);
+    const e = explicitEvent(entry.event, current);
+    explicit.set(entry.event, e);
+    current = copyCounters(current, e, e.changed);
   }
   return events.map((e) => explicit.get(e)!);
 }
