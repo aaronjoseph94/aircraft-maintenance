@@ -176,7 +176,7 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
     reportProblem("The start's notices could not be shown.", error),
   );
   let root: AppRoot | undefined;
-  const unfollow = followInstallConfig(start.held, () =>
+  const forgetStart = followInstallConfig(start.held, () =>
     root?.render(
       <SettingsChangedElsewhere onReload={() => window.location.reload()} />,
     ),
@@ -186,7 +186,7 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
   } catch (error) {
     // The failure screen takes this start's place: a window that never
     // opened must not refresh or store a copy for the others.
-    unfollow();
+    forgetStart();
     throw error;
   }
   root.render(

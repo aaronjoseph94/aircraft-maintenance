@@ -7,7 +7,8 @@
 Your organization's copy of the app is its **install**. Sometimes the install
 gets new settings, such as a new server address. The app tells you in a notice
 at the top of the screen. You choose when to apply them, so nothing you are
-typing is lost.
+typing is lost. Some settings also apply whenever the app opens or reloads in
+any tab; the app's other open windows then ask you to reload them.
 
 When the app picks up a new name or icon, it shows it in every open window at
 once, with no notice, and you keep working.
