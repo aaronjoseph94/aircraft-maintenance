@@ -1,0 +1,134 @@
+{
+ "admin.first.1x": {
+  "bytes": 69086,
+  "changeLogRanges": 14,
+  "changeLogRows": 53,
+  "distinctRows": 53,
+  "documents": 70,
+  "indexRanges": 33,
+  "isDone": false,
+  "lookupRanges": 0,
+  "returned": 50
+ },
+ "admin.deep.1x": {
+  "bytes": 74556,
+  "changeLogRanges": 15,
+  "changeLogRows": 54,
+  "distinctRows": 54,
+  "documents": 98,
+  "indexRanges": 38,
+  "isDone": false,
+  "lookupRanges": 3,
+  "returned": 50
+ },
+ "admin.last.1x": {
+  "bytes": 44567,
+  "changeLogRanges": 28,
+  "changeLogRows": 32,
+  "distinctRows": 32,
+  "documents": 58,
+  "indexRanges": 48,
+  "isDone": true,
+  "lookupRanges": 0,
+  "returned": 30
+ },
+ "member.first.1x": {
+  "bytes": 210641,
+  "changeLogRanges": 8,
+  "changeLogRows": 157,
+  "distinctRows": 157,
+  "documents": 273,
+  "indexRanges": 145,
+  "isDone": false,
+  "lookupRanges": 117,
+  "returned": 50
+ },
+ "member.deep.1x": {
+  "bytes": 212180,
+  "changeLogRanges": 9,
+  "changeLogRows": 158,
+  "distinctRows": 158,
+  "documents": 277,
+  "indexRanges": 143,
+  "isDone": false,
+  "lookupRanges": 114,
+  "returned": 50
+ },
+ "member.last.1x": {
+  "bytes": 18280,
+  "changeLogRanges": 15,
+  "changeLogRows": 10,
+  "distinctRows": 10,
+  "documents": 36,
+  "indexRanges": 38,
+  "isDone": true,
+  "lookupRanges": 3,
+  "returned": 0
+ },
+ "admin.first.10x": {
+  "bytes": 69086,
+  "changeLogRanges": 14,
+  "changeLogRows": 53,
+  "distinctRows": 53,
+  "documents": 70,
+  "indexRanges": 33,
+  "isDone": false,
+  "lookupRanges": 0,
+  "returned": 50
+ },
+ "admin.deep.10x": {
+  "bytes": 74556,
+  "changeLogRanges": 15,
+  "changeLogRows": 54,
+  "distinctRows": 54,
+  "documents": 98,
+  "indexRanges": 38,
+  "isDone": false,
+  "lookupRanges": 3,
+  "returned": 50
+ },
+ "admin.last.10x": {
+  "bytes": 44567,
+  "changeLogRanges": 28,
+  "changeLogRows": 32,
+  "distinctRows": 32,
+  "documents": 58,
+  "indexRanges": 48,
+  "isDone": true,
+  "lookupRanges": 0,
+  "returned": 30
+ },
+ "member.first.10x": {
+  "bytes": 210641,
+  "changeLogRanges": 8,
+  "changeLogRows": 157,
+  "distinctRows": 157,
+  "documents": 273,
+  "indexRanges": 145,
+  "isDone": false,
+  "lookupRanges": 117,
+  "returned": 50
+ },
+ "member.deep.10x": {
+  "bytes": 212180,
+  "changeLogRanges": 9,
+  "changeLogRows": 158,
+  "distinctRows": 158,
+  "documents": 277,
+  "indexRanges": 143,
+  "isDone": false,
+  "lookupRanges": 114,
+  "returned": 50
+ },
+ "member.last.10x": {
+  "bytes": 18280,
+  "changeLogRanges": 15,
+  "changeLogRows": 10,
+  "distinctRows": 10,
+  "documents": 36,
+  "indexRanges": 38,
+  "isDone": true,
+  "lookupRanges": 3,
+  "returned": 0
+ }
+}
