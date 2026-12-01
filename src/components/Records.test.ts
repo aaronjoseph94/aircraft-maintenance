@@ -2,8 +2,8 @@
  * Responsibility: Pins what the record screens' docs promise: flight order,
  *   search, filters, paging and optional columns, who may correct or resolve,
  *   the report search and counts, the Sync center's entries, discard and its
- *   place for work from an earlier server, the history filter, account rows naming their account, and how an older
- *   refused sign-in reads.
+ *   place for work from an earlier server, the history filter, account rows
+ *   naming their account, and how an older refused sign-in reads.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Records.tsx, Discrepancies.tsx,
  *   src/data/demo.ts, react-dom/server.

@@ -197,8 +197,9 @@ type QueuedEntry = Workspace["queue"][number];
  *   workspace's window leaves out, filtered by aircraft and status on the
  *   server (H2); the search, the status counts and the charts cover the
  *   flights loaded, and a line under the search says so. The status counts
- *   cover every loaded flight matching the search and aircraft. Above a phone's width, two charts show the matching
- *   flights' Hobbs hours and count by week. The collective, flight time log, cycles and engine start
+ *   cover every loaded flight matching the search and aircraft. Above a
+ *   phone's width, two charts show the matching flights' Hobbs hours and
+ *   count by week. The collective, flight time log, cycles and engine start
  *   readings show only when an aircraft or a matching flight has them. Each
  *   flight shows its logbook page photos and, with flight permission, the
  *   control to add one; a flight just saved is offered one at the top.
@@ -382,8 +383,7 @@ function FlightToolbar({
   pending: number;
   view: FlightLogView;
 }) {
-  const { filters, change } = view;
-  const { counts } = view.rows;
+  const { filters, change, rows } = view;
   return (
     <Toolbar
       className="rise"
@@ -408,7 +408,7 @@ function FlightToolbar({
         onChange={(status) => change({ status: status as FlightStatusFilter })}
         options={FLIGHT_FILTERS.map((o) => ({
           ...o,
-          count: counts[o.value] || undefined,
+          count: rows.counts[o.value] || undefined,
         }))}
       />
     </Toolbar>
