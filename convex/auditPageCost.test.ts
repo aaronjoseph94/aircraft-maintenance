@@ -2,7 +2,8 @@
  * Responsibility: Pins what one page of a Flight Program's change log
  *   (History, auditHistory.page) reads at one and ten times the history,
  *   for a program administrator and a member who reads two aircraft: the
- *   first page, one from halfway back, and the last.
+ *   first page, one from halfway back, and the last; and a page from a
+ *   fleet whose rows the program's index misses overlap in time.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex (auditHistory, schema), tests/fixtures/changeLog,
  *   src/domain/auditHistory.
@@ -17,10 +18,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 import schema from "./schema";
 import { page } from "./auditHistory";
 import type { QueryCtx } from "./_generated/server";
-import { AUDIT_PAGE_SIZE, type AuditPage } from "../src/domain/auditHistory";
 import {
+  AUDIT_PAGE_SIZE,
+  MAX_AUDIT_PAGE_SIZE,
+  type AuditPage,
+} from "../src/domain/auditHistory";
+import {
+  FLEET_BOUNDARY,
+  insertFleet,
   insertLog,
   LOG_PROGRAM,
+  overlappingLog,
   seedLogWorld,
   steadyHalfway,
   steadyLog,
@@ -39,9 +47,17 @@ const PAGES = ["first", "deep", "last"] as const;
 // Rows below the last page's cursor: fewer than a page, all from ranges the
 // program's index misses, so each of those ranges is read to its end.
 const LAST_ROWS = 30;
-// Up to about 6,000 rows of 1 KB at ten times; convex-test scans a table for
+// A fleet as large as a big operator's, each aircraft with rows of no
+// program and of both other programs, overlapping in time: 10 rows of each
+// range at one times the history.
+const FLEET_AIRCRAFT = 30;
+const FLEET_RANGE_ROWS = 10;
+// The largest page for the administrator, who sees every missed row; the
+// usual page for the member, who sees two aircraft's.
+const FLEET_PAGE = { admin: MAX_AUDIT_PAGE_SIZE, member: AUDIT_PAGE_SIZE };
+// Up to about 9,000 rows of 1 KB at ten times; convex-test scans a table for
 // each index range.
-const SEED_TIMEOUT_MS = 120_000;
+const SEED_TIMEOUT_MS = 300_000;
 // The plan's bar for a bounded read (ADR-0013): within 10% of the smaller
 // history.
 const FLAT = 1.1;
@@ -73,6 +89,7 @@ const reads = new Map<string, Reads>();
 
 beforeAll(async () => {
   for (const size of SIZES) await measureSize(size);
+  for (const size of SIZES) await measureFleet(size);
 }, SEED_TIMEOUT_MS);
 
 it("matches the recorded reads", async () => {
@@ -120,8 +137,35 @@ describe("one page of the program's change log", () => {
   );
 });
 
+// Each missed range is read only as far as the page takes rows from it, not
+// a page's worth each, so the page fills and reads the same at any size.
+describe("a page from a fleet whose missed rows overlap in time", () => {
+  it.each(SIZES.flatMap((size) => CALLERS.map((caller) => ({ size, caller }))))(
+    "returns a whole page, each row read once: $caller at $size×",
+    ({ size, caller }) => {
+      const read = fleetReadsOf(size, caller);
+      expect(read).toMatchObject({
+        returned: FLEET_PAGE[caller],
+        isDone: false,
+      });
+      expect(read.changeLogRows).toBe(read.distinctRows);
+    },
+  );
+
+  it.each(CALLERS)("reads the same at ten times the history: %s", (caller) => {
+    const [one, ten] = SIZES.map((size) => fleetReadsOf(size, caller));
+    expect(ten.documents).toBeLessThanOrEqual(one.documents * FLAT);
+    expect(ten.bytes).toBeLessThanOrEqual(one.bytes * FLAT);
+    expect(ten.indexRanges).toBeLessThanOrEqual(one.indexRanges * FLAT);
+  });
+});
+
 function readsOf(size: number, caller: Caller, name: PageName): Reads {
   return reads.get(`${caller}.${name}.${size}x`)!;
+}
+
+function fleetReadsOf(size: number, caller: Caller): Reads {
+  return reads.get(`fleet.${caller}.${size}x`)!;
 }
 
 async function measureSize(size: number) {
@@ -145,13 +189,39 @@ async function measureSize(size: number) {
       );
 }
 
+// From the program's first own row down, every row is in a missed range.
+async function measureFleet(size: number) {
+  const t = convexTest(schema, modules);
+  const callers = await t.run(seedLogWorld);
+  const fleet = await t.run((ctx) => insertFleet(ctx, FLEET_AIRCRAFT));
+  const log = overlappingLog(fleet, FLEET_RANGE_ROWS * size);
+  await t.run((ctx) => insertLog(ctx, log));
+  const cursor = await firstRowTime(t, FLEET_BOUNDARY);
+  for (const caller of CALLERS)
+    reads.set(
+      `fleet.${caller}.${size}x`,
+      await measurePage(t, callers[caller as keyof LogCallers], {
+        programUuid: LOG_PROGRAM,
+        cursor,
+        numItems: FLEET_PAGE[caller],
+      }),
+    );
+}
+
 // A cursor halfway back through the history, as the previous page ending
 // there would return.
-async function halfwayBack(
+function halfwayBack(
   t: TestConvex<typeof schema>,
   size: number,
 ): Promise<string> {
-  const entityUuid = steadyHalfway(size);
+  return firstRowTime(t, steadyHalfway(size));
+}
+
+// The creation time of a record's first row, as a cursor.
+async function firstRowTime(
+  t: TestConvex<typeof schema>,
+  entityUuid: string,
+): Promise<string> {
   const first = await t.run((ctx) =>
     ctx.db
       .query("audit")

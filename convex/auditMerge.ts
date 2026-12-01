@@ -36,9 +36,10 @@ type AuditSource = (
 /**
  * A range that holds few of the rows a read needs, such as rows from before
  * a transfer: its first read takes one row, which tells whether the range
- * reaches the page before more is read. Then it reads as much as the page
- * needs: an aircraft's such rows lie in one block older than the program's
- * own, and a listing names its rows without reading them.
+ * reaches the page, and each later read twice the rows it has given the
+ * merge. Such ranges can overlap in time (rows with no program on every
+ * aircraft, a fleet transferred in together), so each reads about what the
+ * page takes from it, never a page of its own.
  */
 interface SparseSource {
   read: AuditSource;
@@ -131,19 +132,20 @@ export class AuditMerge {
     sources: AuditSources,
     below: number | undefined,
   ) {
-    const start = (read: AuditSource, firstTake?: number): Cursor => ({
+    const start = (read: AuditSource, sparse: boolean): Cursor => ({
       read,
       refs: [],
       below,
-      firstTake,
+      sparse,
+      taken: 0,
       done: false,
     });
     this.cursors = [
-      ...sources.dense.map((read) => start(read)),
+      ...sources.dense.map((read) => start(read, false)),
       ...sources.sparse.map(({ read, newest }) =>
         newest && (below === undefined || newest._creationTime < below)
           ? afterFirstRow(read, newest)
-          : start(read, 1),
+          : start(read, true),
       ),
     ];
   }
@@ -158,8 +160,8 @@ export class AuditMerge {
    * the rows no unread row can be newer than. Each call takes at least one
    * row until the merge is finished.
    *
-   * @param take - Rows each read takes this time, but a sparse source's
-   *   first.
+   * @param take - Rows each read takes this time; a sparse source's, at
+   *   most.
    * @returns The rows taken, each once, newest first, with listed rows read
    *   by id; and how many rows and listings the call read.
    */
@@ -174,7 +176,7 @@ export class AuditMerge {
 
   private async readPages(take: number): Promise<number> {
     const waiting = this.cursors.filter((c) => !c.done && !c.refs.length);
-    const sizes = waiting.map((c) => c.firstTake ?? take);
+    const sizes = waiting.map((c) => readRows(c, take));
     const pages = await Promise.all(
       waiting.map((c, n) => c.read(c.below, sizes[n])),
     );
@@ -182,7 +184,6 @@ export class AuditMerge {
       c.refs = pages[n];
       c.done = pages[n].length < sizes[n];
       c.below = pages[n].at(-1)?.time ?? c.below;
-      c.firstTake = undefined;
     });
     return pages.reduce((sum, page) => sum + page.length, 0);
   }
@@ -192,14 +193,7 @@ export class AuditMerge {
   private takeComplete(): AuditRef[] {
     const open = this.cursors.filter((c) => !c.done);
     const edge = Math.max(...open.map((c) => c.below ?? Infinity), -Infinity);
-    const byId = new Map<string, AuditRef>();
-    for (const c of this.cursors) {
-      const left = c.refs.filter((ref) => ref.time < edge);
-      for (const ref of c.refs.slice(0, c.refs.length - left.length))
-        if (!byId.get(ref.id)?.row) byId.set(ref.id, ref);
-      c.refs = left;
-    }
-    return [...byId.values()].sort((a, b) => b.time - a.time);
+    return onceNewestFirst(this.cursors.flatMap((c) => takeAbove(c, edge)));
   }
 }
 
@@ -209,8 +203,9 @@ interface Cursor {
   refs: AuditRef[];
   /** The oldest row read's creation time; the next read starts below it. */
   below: number | undefined;
-  /** A sparse source's first read size; later reads take what `next` asks. */
-  firstTake?: number;
+  sparse: boolean;
+  /** Rows the merge has taken from this source. */
+  taken: number;
   done: boolean;
 }
 
@@ -224,8 +219,33 @@ function afterFirstRow(read: AuditSource, newest: Doc<"audit">): Cursor {
     read,
     refs: refsOf([newest]),
     below: newest._creationTime,
+    sparse: true,
+    taken: 0,
     done: false,
   };
+}
+
+// A dense source reads what the round asks; a sparse one twice what it has
+// given the merge, one row at first.
+function readRows(c: Cursor, take: number): number {
+  return c.sparse ? Math.min(take, Math.max(1, 2 * c.taken)) : take;
+}
+
+// Takes a source's rows at or above `edge`, leaving the rest for later.
+function takeAbove(c: Cursor, edge: number): AuditRef[] {
+  const left = c.refs.filter((ref) => ref.time < edge);
+  const taken = c.refs.slice(0, c.refs.length - left.length);
+  c.refs = left;
+  c.taken += taken.length;
+  return taken;
+}
+
+// Each row once, newest first; where a listing and a range both hold a row,
+// the copy read whole.
+function onceNewestFirst(refs: AuditRef[]): AuditRef[] {
+  const byId = new Map<string, AuditRef>();
+  for (const ref of refs) if (!byId.get(ref.id)?.row) byId.set(ref.id, ref);
+  return [...byId.values()].sort((a, b) => b.time - a.time);
 }
 
 function programRange(
