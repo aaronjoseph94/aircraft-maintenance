@@ -81,6 +81,7 @@ export function ownStrandedWork(
  * @param userId - The signed-in user.
  * @returns `name` "earlier-server-entries.json", and `text`: their share as
  *   {@link allStrandedWorkFile} writes it.
+ * @throws The browser's error when a photo's bytes cannot be read.
  */
 export async function strandedWorkFile(work: StrandedWork, userId: string) {
   const { text } = await allStrandedWorkFile(ownStrandedWork(work, userId));
@@ -96,6 +97,7 @@ export async function strandedWorkFile(work: StrandedWork, userId: string) {
  *   indented by two spaces with `entries` as stored, `photos` with their
  *   bytes as a `dataUrl` in place of the blob, and `flightSessions` with
  *   their parsed `sessions`, or the `text` as stored when it does not parse.
+ * @throws The browser's error when a photo's bytes cannot be read.
  */
 export async function allStrandedWorkFile(work: StrandedWork) {
   const photos = await Promise.all(work.photos.map(withDataUrl));

@@ -305,6 +305,7 @@ export async function unsyncedCounts(): Promise<Map<string, number>> {
  * @returns `entries` and `photos`, each oldest `queuedAt` first and each with
  *   the namespace stored with it ({@link UNKNOWN_NAMESPACE} when there is
  *   none), photo bytes included.
+ * @throws The IndexedDB error when either database cannot be read.
  */
 export async function readUnsyncedIn(namespaces: readonly string[]) {
   const wanted = new Set(namespaces);
