@@ -1,12 +1,14 @@
 /**
  * Responsibility: Pins live branding: the product name until an install's
- *   branding is applied, the new name for subscribers, versioned icon links.
+ *   branding is applied, the new name for subscribers, the page title,
+ *   versioned icon links.
  * Layer: Test. Vitest suite over a fake page; never shipped in the build.
  * Dependencies: src/components/installBranding.ts,
- *   src/domain/productIdentity.ts, vitest (mocks react's store hook).
+ *   src/domain/productIdentity.ts, vitest (mocks react's store and effect
+ *   hooks).
  */
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 
 interface ExternalStore {
@@ -20,6 +22,8 @@ const hook = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
+  // Run at once, as after each render.
+  useEffect: (effect: () => unknown) => void effect(),
   useSyncExternalStore: (
     subscribe: ExternalStore["subscribe"],
     read: ExternalStore["read"],
@@ -30,7 +34,11 @@ vi.mock("react", async (original) => ({
 }));
 
 // Each test starts from a fresh module, as a page load does.
-beforeEach(() => vi.resetModules());
+beforeEach(() => {
+  vi.resetModules();
+  vi.stubGlobal("document", { title: "" });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("useInstallAppName", () => {
   it("names the product until the install's branding is applied", async () => {
@@ -60,6 +68,38 @@ describe("useInstallAppName", () => {
       pageWith([]),
     );
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useInstallTitle", () => {
+  it("titles a screen with the install's name, after the page's own title when it has one", async () => {
+    const { applyInstallBranding, useInstallTitle } =
+      await import("./installBranding");
+    useInstallTitle();
+    expect(document.title).toBe(PRODUCT_NAME);
+
+    applyInstallBranding(
+      { appName: "Hangar Test Records", iconsVersion: "default" },
+      pageWith([]),
+    );
+    useInstallTitle();
+    expect(document.title).toBe("Hangar Test Records");
+    useInstallTitle("Overview");
+    expect(document.title).toBe("Overview · Hangar Test Records");
+  });
+
+  // Applying branding never titles the page itself: a new icons version
+  // alone would leave a workspace page titled with the bare name.
+  it("keeps a page's title when only the icons version changes", async () => {
+    const { applyInstallBranding, useInstallTitle } =
+      await import("./installBranding");
+    useInstallTitle("Overview");
+
+    applyInstallBranding(
+      { appName: PRODUCT_NAME, iconsVersion: "a1b2c3" },
+      pageWith([]),
+    );
+    expect(document.title).toBe(`Overview · ${PRODUCT_NAME}`);
   });
 });
 

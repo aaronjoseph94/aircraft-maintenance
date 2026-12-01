@@ -1,14 +1,15 @@
 /**
  * Responsibility: Applies the install's name and icons version while the app
- *   runs: the name to its subscribers, the version to the page's icon links.
- * Layer: UI. Module state read through a React hook, and the page's <link>s.
+ *   runs: the name to its subscribers and the page title, the version to the
+ *   page's icon links.
+ * Layer: UI. Module state read through React hooks, and the page's <link>s.
  * Dependencies: react, src/domain/installConfig.ts (InstallConfig),
  *   src/domain/productIdentity.ts (PRODUCT_NAME).
  *
  * Browsers cache an icon by its URL, so a new version in the query makes them
  * fetch the install's current icons.
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { InstallConfig } from "../domain/installConfig";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 
@@ -46,6 +47,21 @@ export function applyInstallBranding(
  */
 export function useInstallAppName(): string {
   return useSyncExternalStore(subscribe, readAppName, readAppName);
+}
+
+/**
+ * Titles the page with the install's name, after the screen's own title when
+ * it has one, again whenever the name changes. Browser history, tabs and
+ * screen-reader page announcements tell pages apart by the title.
+ *
+ * @param screen - The screen's title, such as "Overview"; none on the screens
+ *   before the workspace.
+ */
+export function useInstallTitle(screen?: string): void {
+  const appName = useInstallAppName();
+  useEffect(() => {
+    document.title = screen === undefined ? appName : `${screen} · ${appName}`;
+  }, [screen, appName]);
 }
 
 function versionHref(link: HTMLLinkElement, iconsVersion: string): void {

@@ -9,7 +9,7 @@
  *   ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
  *   ./KeyboardShortcuts, ./ui, ./design.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, rootRouteId, useRouterState } from "@tanstack/react-router";
 import {
   Airplane,
@@ -65,7 +65,7 @@ import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
 import { FlightForm } from "./FlightForm";
 import { OutboxLine } from "./OutboxLine";
-import { useInstallAppName } from "./installBranding";
+import { useInstallTitle } from "./installBranding";
 import {
   ShortcutsHelp,
   hasKeyboardPointer,
@@ -828,7 +828,7 @@ function TopBar({ items, phone }: { items: NavItem[]; phone: boolean }) {
     select: (r) => r.matches.at(-1)?.routeId === rootRouteId,
   });
   const title = unknown ? "Page not found" : shellTitle(s, items, pathname);
-  useDocumentTitle(title);
+  useInstallTitle(title);
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -941,15 +941,6 @@ function shellTitle(s: Snapshot, items: NavItem[], pathname: string) {
 function reducedViewTitle(s: Snapshot) {
   if (isBoardView(s) && !isOwnerView(s)) return "Board view";
   return isOwnerView(s) ? "Owner portal" : undefined;
-}
-
-// Browser history, tabs and screen-reader page announcements tell pages
-// apart by the document title.
-function useDocumentTitle(title: string) {
-  const appName = useInstallAppName();
-  useEffect(() => {
-    document.title = `${title} · ${appName}`;
-  }, [title, appName]);
 }
 
 function topBarTitle(items: NavItem[], pathname: string) {
