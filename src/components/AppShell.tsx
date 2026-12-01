@@ -349,15 +349,10 @@ export function AppShell({
   exit: () => void;
   children: ReactNode;
 }) {
-  const s = useWorkspace((x) => x.snapshot)!;
   const items = useNavigation();
   const breakpoint = useBreakpoint();
   const [more, setMore] = useMoreSheet(breakpoint);
-  const [logging, setLogging] = useState(false);
-  const canLog = canLogFlight(s);
-  const shortcuts = useKeyboardShortcuts(
-    canLog ? () => setLogging(true) : undefined,
-  );
+  const logFlight = useLogFlight();
   return (
     <div className={"app-layout " + breakpoint}>
       <SkipLink />
@@ -375,18 +370,34 @@ export function AppShell({
         <TabBar
           items={items}
           onMore={() => setMore(true)}
-          onLog={canLog ? () => setLogging(true) : undefined}
+          onLog={logFlight.open}
         />
       )}
       {more && breakpoint !== "desktop" && (
         <MoreSheet items={items} onClose={() => setMore(false)} exit={exit} />
       )}
+      {logFlight.dialogs}
+    </div>
+  );
+}
+
+// Log flight opens from the phone's tab bar and, on computers, with N; both
+// are absent for those who may not log one.
+function useLogFlight(): { open?: () => void; dialogs: ReactNode } {
+  const s = useWorkspace((x) => x.snapshot)!;
+  const [logging, setLogging] = useState(false);
+  const canLog = canLogFlight(s);
+  const open = canLog ? () => setLogging(true) : undefined;
+  const shortcuts = useKeyboardShortcuts(open);
+  const dialogs = (
+    <>
       {logging && <LogFlightModal onClose={() => setLogging(false)} />}
       {shortcuts.help && (
         <ShortcutsHelp canLog={canLog} onClose={shortcuts.closeHelp} />
       )}
-    </div>
+    </>
   );
+  return { open, dialogs };
 }
 
 // The sheet only exists below the desktop breakpoint. Close it when the
