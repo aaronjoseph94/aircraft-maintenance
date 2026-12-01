@@ -333,8 +333,9 @@ function submitError(result) {
     : "status " + result.value.status;
 }
 
-// Worst-case review: a held flight early in the oldest loaded year of an
-// aircraft is accepted, so the server replays every flight of that aircraft.
+// A held flight early in the oldest loaded year of an aircraft is accepted:
+// the worst case while a review replayed every flight of the aircraft (S9).
+// The bounded replay reads from the flight before it to the next one.
 async function measureHeldFlightReview() {
   const aircraft = accounts.aircraft[1];
   const current = live[aircraft.uuid];
