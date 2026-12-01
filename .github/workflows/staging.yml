@@ -1,0 +1,46 @@
+# Responsibility: Deploys the vendor's staging install after every green CI
+#   push to main, from the release build that CI run kept.
+# Layer: Tooling (release workflow). A trigger only; Deploy an install does
+#   the deploy and every check on it.
+# Dependencies: ci.yml (by its name, CI), deploy-install.yml, and the staging
+#   GitHub environment.
+#
+# workflow_run runs main's copy of this file with the repository's secrets
+# whatever run finished, a fork's pull request included, so the job runs only
+# for a successful push run of CI on main in this repository. It names that
+# run, which Deploy an install checks with GitHub before deploying its build;
+# a run that a newer push overtook deploys nothing.
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy staging
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # What Deploy an install's job asks for: a called workflow can narrow
+    # the caller's token, never widen it.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy-install.yml
+    # ci_run_id is a string, as the input is declared, and never empty, so
+    # Deploy an install runs as a called deploy: it checks this run with
+    # GitHub, and asks for no backup box.
+    with:
+      environment: staging
+      ci_run_id: ${{ format('{0}', github.event.workflow_run.id) }}
+      commit: ${{ github.event.workflow_run.head_sha }}
+    # Repository secrets (the vendor's Sentry token). The staging
+    # environment's own secrets reach the deploy job through its environment.
+    secrets: inherit

@@ -1,15 +1,17 @@
 /**
  * Responsibility: Pins what may start the release workflows: Nightly backup
  *   only by hand, Deploy an install only by hand or from another workflow,
- *   and no single-deployment Deploy workflow.
+ *   Deploy staging only after a green CI push to main, and no
+ *   single-deployment Deploy workflow.
  * Layer: Test. Reads the workflow files as text; never contacts GitHub.
- * Dependencies: vitest, node:fs, node:path, .github/workflows/backup.yml and
- *   deploy-install.yml.
+ * Dependencies: vitest, node:fs, node:path, tests/fixtures/workflowFile.ts,
+ *   the files in .github/workflows.
  *
  * A push, pull-request or schedule trigger would export or deploy an install
  * without a person or a green CI run behind it. Deploy an install's own steps
  * hold a manual run to green CI and a customer's backup box; a caller vouches
- * for both. The old deploy.yml built on the runner and published that build;
+ * for both. Only the staging install, which holds fictional data, deploys
+ * itself. The old deploy.yml built on the runner and published that build;
  * every install now runs the build CI tested (ADR-0016).
  *
  * @vitest-environment node
@@ -17,6 +19,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { blockUnder, readWorkflow } from "../tests/fixtures/workflowFile";
 
 const WORKFLOWS = path.resolve(__dirname, "../.github/workflows");
 
@@ -46,6 +49,81 @@ describe("triggersOf", () => {
 
   it("refuses a workflow without a top-level on: key", () => {
     expect(() => triggersOf("name: CI\n")).toThrow(/no top-level on:/);
+  });
+});
+
+// A workflow_run job runs main's copy of staging.yml with the repository's
+// secrets, whatever run finished: a fork's pull request included.
+describe("staging.yml", () => {
+  const staging = () => readWorkflow("staging.yml");
+  const deployInstall = () => readWorkflow("deploy-install.yml");
+
+  it("runs only when a CI run on main completes", () => {
+    const ci = readWorkflow("ci.yml")
+      .find((line) => line.startsWith("name: "))
+      ?.slice("name: ".length);
+
+    expect(triggersOf(staging().join("\n"))).toEqual(["workflow_run"]);
+    expect(blockUnder(staging(), "on:")).toEqual([
+      "  workflow_run:",
+      `    workflows: [${ci}]`,
+      "    types: [completed]",
+      "    branches: [main]",
+    ]);
+  });
+
+  it("has one job, which deploys only for a green push run of CI on main in this repository", () => {
+    const conditions = blockUnder(staging(), "    if: >-")
+      .map((line) => line.trim())
+      .join(" ")
+      .split("&&")
+      .map((condition) => condition.trim());
+
+    expect(blockKeys(blockUnder(staging(), "jobs:"))).toEqual(["deploy"]);
+    expect(conditions.sort()).toEqual([
+      "github.event.workflow_run.conclusion == 'success'",
+      "github.event.workflow_run.event == 'push'",
+      "github.event.workflow_run.head_branch == 'main'",
+      "github.event.workflow_run.head_repository.full_name == github.repository",
+    ]);
+  });
+
+  // An empty ci_run_id would make the deploy a manual one, which needs green
+  // CI of its own. GitHub wants a string where Deploy an install declares
+  // one, and the run id is a number.
+  it("deploys the staging install from that CI run's release build and commit", () => {
+    const lines = staging();
+
+    expect(lines).toContain("    uses: ./.github/workflows/deploy-install.yml");
+    expect(blockUnder(lines, "    with:")).toEqual([
+      "      environment: staging",
+      "      ci_run_id: ${{ format('{0}', github.event.workflow_run.id) }}",
+      "      commit: ${{ github.event.workflow_run.head_sha }}",
+    ]);
+    expect(lines).toContain("    secrets: inherit");
+  });
+
+  it("passes every input Deploy an install takes from a caller", () => {
+    const passed = blockKeys(blockUnder(staging(), "    with:"));
+    const declared = blockUnder(deployInstall(), "  workflow_call:");
+
+    expect(blockKeys(blockUnder(declared, "    inputs:"))).toEqual(passed);
+  });
+
+  // A called job may narrow the caller's token, never widen it.
+  it("grants the token exactly the permissions the deploy job asks for", () => {
+    const granted = blockUnder(staging(), "    permissions:");
+
+    expect(staging()).toContain("permissions: {}");
+    expect(granted).toEqual(blockUnder(deployInstall(), "    permissions:"));
+    expect(granted).toEqual(["      contents: read", "      actions: read"]);
+  });
+
+  // Deploy an install's own group serialises every deploy of staging.
+  it("leaves concurrency to Deploy an install", () => {
+    expect(staging().filter((line) => /^\s*concurrency:/.test(line))).toEqual(
+      [],
+    );
   });
 });
 
