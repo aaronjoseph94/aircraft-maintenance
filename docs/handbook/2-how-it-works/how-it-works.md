@@ -47,13 +47,13 @@ Also held: a flight whose aircraft was grounded only by problems reported after 
 
 ## The life of a problem report
 
-| Step       | What happens                                                                                                                                                                                                              | Detail                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1. Report  | **Report a problem**, or the flight form's problem field. Works offline. The report is the discrepancy.                                                                                                                   | [Glossary: Problem report](../../../GLOSSARY.md)        |
-| 2. Open    | It shows on **Discrepancies**. One marked grounding grounds the aircraft and sends an urgent alert.                                                                                                                       | [Alerts](../../alerts.md)                               |
-| 3a. Defer  | **Defer (MEL / 91.213)**: under an MEL item and category, or as 14 CFR 91.213(d) inoperative equipment, with placard text. An MEL deferral has a repair deadline counted from the day the defect was found (decision D4). | [Maintenance workflows](../../maintenance-workflows.md) |
-| 3b. Work   | **Add to work order**, so the repair is planned and signed off there.                                                                                                                                                     | [Work orders](../../work-orders.md)                     |
-| 4. Resolve | **Record resolution** closes it, with who and when.                                                                                                                                                                       | [Maintenance workflows](../../maintenance-workflows.md) |
+| Step       | What happens                                                                                                                                                                                                | Detail                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1. Report  | **Report a problem**, or the flight form's problem field. Works offline. The report is the discrepancy.                                                                                                     | [Glossary: Problem report](../../../GLOSSARY.md)        |
+| 2. Open    | It shows on **Discrepancies**. One marked grounding grounds the aircraft and sends an urgent alert.                                                                                                         | [Alerts](../../alerts.md)                               |
+| 3a. Defer  | **Defer (MEL / 91.213)**: under an MEL item and category, or as 14 CFR 91.213(d) inoperative equipment, with placard text. An MEL deferral has a repair deadline counted from the day the defect was found. | [Maintenance workflows](../../maintenance-workflows.md) |
+| 3b. Work   | **Add to work order**, so the repair is planned and signed off there.                                                                                                                                       | [Work orders](../../work-orders.md)                     |
+| 4. Resolve | **Record resolution** closes it, with who and when.                                                                                                                                                         | [Maintenance workflows](../../maintenance-workflows.md) |
 
 Deferring and resolving both need the `resolve` permission. A report's standing, as the Discrepancies screen labels it:
 
@@ -75,7 +75,7 @@ stateDiagram-v2
 
 **Grounds aircraft** and **Deferral expired** ground the aircraft; **Deferred** lets it fly with the placard. A deferred report still counts as open.
 
-One member may hold at most **200 open problem reports**, or **512 KiB** of their text, in a program; deferred reports do not count. Past that, a new report is refused. Administrators are alerted at half of either limit (decision D2, [maintenance workflows](../../maintenance-workflows.md)).
+One member may hold at most **200 open problem reports**, or **512 KiB** of their text, in a program; deferred reports do not count. Past that, a new report is refused. Administrators are alerted at half of either limit ([maintenance workflows](../../maintenance-workflows.md)).
 
 ## The life of a work order and job card
 
@@ -136,15 +136,15 @@ flowchart TD
 
 The second line of a box is the request's status at that point. The steps, and who does each:
 
-| Step           | What happens                                                                                                                                            | Who                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 1. Request     | **Parts / repair requests** from a problem report, inspection, task, job card, component or stock item. The source is carried in.                       | Maintenance; a Flight Program administrator for a stock request |
-| 2. Check stock | On-hand, reserved and available stock by location. Expired stock is never available.                                                                    | Anyone who can see it                                           |
-| 3a. From stock | Reserve, then **issue** reserved parts. An issue to a work order records the unit cost on the order's administrator-only cost record (decision D13).    | Flight Program administrator                                    |
-| 3b. To order   | **Add selected to purchase order** (same vendor, currency and ship-to).                                                                                 | Flight Program administrator                                    |
-| 4. PO          | **Save draft PO** → **Issue PO** → **Record shipment** → **Receive parts** → **Close PO**. A receipt cannot be dated before the order was issued (D19). | Flight Program administrator                                    |
-| 5. Arrive      | Parts received for a request are reserved for it; issue them when used. A stock request reads **Fulfilled** once its parts arrive (D18).                | Flight Program administrator                                    |
-| Repair         | Send an uninstalled serialized component out on a repair PO; it reads **Out for repair** until it is received back.                                     | Flight Program administrator                                    |
+| Step           | What happens                                                                                                                                      | Who                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1. Request     | **Parts / repair requests** from a problem report, inspection, task, job card, component or stock item. The source is carried in.                 | Maintenance; a Flight Program administrator for a stock request |
+| 2. Check stock | On-hand, reserved and available stock by location. Expired stock is never available.                                                              | Anyone who can see it                                           |
+| 3a. From stock | Reserve, then **issue** reserved parts. An issue to a work order records the unit cost on the order's administrator-only cost record.             | Flight Program administrator                                    |
+| 3b. To order   | **Add selected to purchase order** (same vendor, currency and ship-to).                                                                           | Flight Program administrator                                    |
+| 4. PO          | **Save draft PO** → **Issue PO** → **Record shipment** → **Receive parts** → **Close PO**. A receipt cannot be dated before the order was issued. | Flight Program administrator                                    |
+| 5. Arrive      | Parts received for a request are reserved for it; issue them when used. A stock request reads **Fulfilled** once its parts arrive.                | Flight Program administrator                                    |
+| Repair         | Send an uninstalled serialized component out on a repair PO; it reads **Out for repair** until it is received back.                               | Flight Program administrator                                    |
 
 The purchasing screens and messages say "inventory administrator" for the Flight Program administrator; there is no separate inventory permission.
 
@@ -238,10 +238,10 @@ The device and every screen hold a **window** of history, not all of it. Older r
 | Device push          | The same urgent alerts | Devices switched on under **Alert this device**                                                    | Right after the change |
 
 - **Urgent** means: aircraft grounded, inspection or AD overdue, component past its limit, a date expired, one member's problem reports piling up.
-- At most **60 urgent emails a day** for the whole deployment, so the digest fits Resend's free 100 a day. Each program gets a fair share, at least 10 (decision D9).
+- At most **60 urgent emails a day** for the whole deployment, so the digest fits Resend's free 100 a day. Each program gets a fair share, at least 10.
 - **Expiring dates** (insurance, registration, keys, `security.txt`) are records with their own alerts, from 60 days before.
 - The server judges "today" in the records time zone (`RECORDS_TIME_ZONE`: `America/New_York` when unset). New work order and job card numbers take their year from it too.
-- System administrators also get "Off-site backups" in the digest when the newest backup is more than 26 hours old (D10).
+- System administrators also get "Off-site backups" in the digest when the newest backup is more than 26 hours old.
 
 Detail: [alerts](../../alerts.md), [ADR-0012](../../adr/0012-urgent-alerts-by-web-push-and-immediate-email.md), [monitoring runbook](../../runbooks/monitoring.md#alerts-by-email-and-on-devices).
 

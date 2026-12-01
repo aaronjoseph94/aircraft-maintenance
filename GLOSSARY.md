@@ -1,6 +1,6 @@
-# Angel One
+# Glossary
 
-Maintenance-records and operations tracker for a mission flight program's aircraft. It holds the records a US operator must keep under 14 CFR Part 91 and the day-to-day work that produces them. Seeded 2026-11-01 from `docs/*.md` and the code, and checked against the code and the screens' wording on 2026-11-20; sharpen terms with `/domain-modeling` as decisions land. Terms are alphabetical within each section.
+Maintenance-records and operations tracker for an FAA-regulated operator's aircraft. It holds the records a US operator must keep under 14 CFR Part 91 and the day-to-day work that produces them. Sharpen terms with `/domain-modeling` as decisions land. Terms are alphabetical within each section.
 
 The app's **Glossary** page and its term tips explain these words, and the aviation abbreviations on screen, for readers outside aviation. Their plain-language text lives in `src/domain/glossaryTerms.ts`; keep it consistent with the meanings here. The handbook's glossary page (`docs/handbook/1-start-here/glossary.md`) is a copy of this file from the first section on, and a test keeps the two the same.
 
@@ -14,7 +14,7 @@ A Flight Program administrator's or system administrator's check of a certificat
 
 **Flight Program**:
 The organization unit that owns aircraft, inventory locations, stock and memberships. The first access boundary: every record belongs to exactly one, or is unassigned.
-_Avoid_: tenant, organization, customer
+_Avoid_: tenant, organization, customer (the install's one organization contains its Flight Programs)
 
 **Flight Program administrator**:
 A member whose group grants management of an entire Flight Program, its people included: they create its accounts, change members' access to it and edit its permission groups. The inventory and purchasing screens and their messages call the same role an "inventory administrator"; there is no separate inventory permission.
@@ -165,7 +165,7 @@ The rows that hold the work order and job card numbers in use, so a save finds t
 _Avoid_: counter, sequence
 
 **Records package**:
-The on-demand ZIP of everything Angel One holds for one aircraft: the status sheet, flights, discrepancies, work orders with their frozen logbook entries, AD compliance history, components, Form 337 copies and the change log, as a printable PDF, one CSV per table and the stored files. For an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an insurer; the signed logbooks remain the maintenance record.
+The on-demand ZIP of everything the app holds for one aircraft: the status sheet, flights, discrepancies, work orders with their frozen logbook entries, AD compliance history, components, Form 337 copies and the change log, as a printable PDF, one CSV per table and the stored files. For an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an insurer; the signed logbooks remain the maintenance record.
 _Avoid_: export bundle, dump, records dump
 
 **Release statement**:
@@ -184,7 +184,7 @@ A save refused because the record changed since the form loaded it: someone else
 _Avoid_: conflict, collision, race, version mismatch
 
 **Status record**:
-One of the six permanent records 14 CFR 91.417(a)(2) requires an operator to keep and transfer with the aircraft: total time in service, life-limited part status, time since overhaul, inspection status, AD compliance status, and Form 337 copies. Angel One is the system of record for them.
+One of the six permanent records 14 CFR 91.417(a)(2) requires an operator to keep and transfer with the aircraft: total time in service, life-limited part status, time since overhaul, inspection status, AD compliance status, and Form 337 copies. The app is the system of record for them.
 _Avoid_: permanent record, aircraft history
 
 **Summary**:
@@ -291,6 +291,9 @@ The hourly job that finds stored files no record refers to and that are more tha
 One page of the older records the retention window leaves out, loaded newest first under **Load older**: flights, problem reports, work orders, parts requests, purchase orders, flight plans and the change log. It needs a connection.
 _Avoid_: archive
 
+**Install**:
+One deployed copy of the product for one customer, with its own Convex deployment, Cloudflare site and storage. An install holds one organization and its Flight Programs; installs never share data.
+
 **Monthly archive**:
 The first off-site copy of each month, kept forever for life-of-aircraft retention and tamper evidence.
 
@@ -300,6 +303,9 @@ A backup stored outside Convex, in the program's R2 bucket, locked against delet
 **Preview deployment**:
 A short-lived Convex deployment for testing a change or a restore rehearsal, deleted afterwards. Previews for each change are not set up yet.
 _Avoid_: staging server
+
+**Product vendor**:
+The party that supplies the product and deploys its releases to each install. Not a **Vendor** in the purchasing sense.
 
 **Production deployment**:
 The one Convex deployment that holds real records. Every other deployment (development, preview, scratch) holds test data or a short-lived restored copy.
@@ -323,9 +329,6 @@ What the server sends a signed-in device: the active Flight Program's records th
 _Avoid_: snapshot (in user-facing text), dataset
 
 ## Project shorthand
-
-**D1–D25**:
-Numbered decisions taken during pre-release testing; docs and code comments cite them by number.
 
 **Fleet-year**:
 One year of records for the size test's fleet of six aircraft; capacity is measured at 1, 3, 10 and 20 fleet-years.

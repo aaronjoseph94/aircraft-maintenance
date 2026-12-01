@@ -100,7 +100,7 @@ Rules that hold everywhere:
 - One deployment holds every program. The server filters every read and checks every write by program.
 - Flights, problem reports and inspections follow their aircraft. Stock belongs to its location's program.
 - A user can belong to several programs with different permissions in each, and picks the active one at the top of the sidebar (under **All sections** on a phone). Switching needs a connection.
-- Only a system administrator moves records between programs (**Transfer record** on **Flight Programs**), with a reason. Cost records stay with the program that paid (decision D14).
+- Only a system administrator moves records between programs (**Transfer record** on **Flight Programs**), with a reason. Cost records stay with the program that paid.
 - Isolation is tested: `convex/tenantIsolation.test.ts` attacks every public function from another program.
 
 ## Roles and permissions

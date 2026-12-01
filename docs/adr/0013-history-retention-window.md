@@ -36,7 +36,7 @@ The decisions set the details:
 | H4  | The records package always pages full history; one made offline is marked partial.                                                                                                                                 |
 | H5  | Parts requests, purchase orders and flight plans stay complete for now, with a size-guard test. Revised 20 Nov 2026 to option A: closed ones leave the workspace like other history, with Load older for the rest. |
 | H6  | The Weekly summary's fix is part of the bounded saves.                                                                                                                                                             |
-| H7  | D2 keeps detect-and-alert, plus a limit on how much one member can have open at once, since open items are always kept.                                                                                            |
+| H7  | Detect-and-alert stays, plus a limit on how much one member can have open at once (200 reports or 512 KiB, `how-it-works.md`), since open items are always kept.                                                   |
 
 The work is staged S0 to S9 in the history-paging plan; the window is turned on only after the bounded saves, the ledger and every screen's paging are in.
 
