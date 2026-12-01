@@ -326,6 +326,76 @@ describe("maintenance and inventory domain", () => {
       "A stock lot holds at most 1,000,000 units.",
     );
   });
+  // The demo applies these commands to its snapshot, mirroring the server.
+  it("takes edits, an archive and an issue that leave a stored value past its cap as it is", () => {
+    const s = setupStock();
+    const lot = () => s.management!.find((r) => r.uuid === "stock") as Stock;
+    lot().quantity = 2_000_000;
+    const legacy = {
+      uuid: "legacy-inspection",
+      version: 1,
+      aircraftUuid: s.aircraft[0].uuid,
+      reference: "",
+      description: "Legacy calendar inspection",
+      materials: "",
+      archived: false,
+      intervalMonths: 9_999,
+      lastDate: "0026-05-01",
+      dueDate: "2759-08-31",
+    };
+    s.inspections.push(legacy);
+    const inspection = () => s.inspections.find((i) => i.uuid === legacy.uuid)!;
+    const saveInspection = (fields: Partial<typeof legacy>) =>
+      applyManagement(s, {
+        ...common(),
+        action: "inspection.save",
+        record: { ...legacy, version: inspection().version!, ...fields },
+      });
+    const saveLot = (fields: Partial<Stock>) =>
+      applyManagement(s, {
+        ...common(),
+        action: "record.save",
+        record: { ...lot(), ...fields },
+      });
+    const move = (operation: "receive" | "issue", quantity: number) =>
+      applyManagement(s, {
+        ...common(),
+        action: "stock.move",
+        uuid: "stock",
+        version: lot().version,
+        operation,
+        quantity,
+      });
+    expect(() => saveInspection({ intervalMonths: 9_998 })).toThrow(
+      "Enter a calendar interval of at most 1,200 months.",
+    );
+    expect(() => saveInspection({ lastDate: "0027-05-01" })).toThrow(
+      "Service dates cannot be before 17 December 1903. Check the year.",
+    );
+    expect(() => saveLot({ quantity: 1_999_999 })).toThrow(
+      "Quantity must be a whole number from 0 to 1,000,000.",
+    );
+    const annotated = { reference: "Logbook p. 12" };
+    saveInspection(annotated);
+    saveInspection({ ...annotated, archived: true });
+    saveLot({ description: "Oil, 1 qt" });
+    move("issue", 10);
+    expect(() => move("receive", 1)).toThrow(
+      "A stock lot holds at most 1,000,000 units.",
+    );
+    expect(inspection()).toMatchObject({
+      version: 3,
+      archived: true,
+      reference: "Logbook p. 12",
+      intervalMonths: 9_999,
+      lastDate: "0026-05-01",
+    });
+    expect(lot()).toMatchObject({
+      version: 3,
+      description: "Oil, 1 qt",
+      quantity: 1_999_990,
+    });
+  });
   it("denies pilots maintenance writes and inventory access", () => {
     const s = demoSnapshot();
     s.user = s.members.find((m) => !m.isAdmin)!;

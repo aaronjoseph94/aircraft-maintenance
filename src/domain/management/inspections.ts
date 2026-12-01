@@ -35,12 +35,13 @@ type InspectionRecord = CommandOf<"inspection.save">["record"];
  *   exemption."; "Create a new schedule with verified baselines to change its
  *   time source."; as {@link validateRequiredParts}; "Create a new schedule
  *   to change the tracked component."; as {@link inspectionCounters}; "Enter
- *   at least one due limit or recurring interval."; "Enter inspection hours,
- *   cycles and landings of at most 1,000,000."; "Enter a calendar interval of
- *   at most 1,200 months."; "Service dates cannot be in the future."; "Service
- *   dates cannot be before 17 December 1903. Check the year."; "Last
- *   compliance cannot exceed aircraft totals."; "Each interval requires its
- *   last compliance reading or date.".
+ *   at least one due limit or recurring interval."; for a new or changed
+ *   limit, "Enter inspection hours, cycles and landings of at most
+ *   1,000,000." and "Enter a calendar interval of at most 1,200 months.";
+ *   for a new or changed last compliance date, "Service dates cannot be in
+ *   the future." and "Service dates cannot be before 17 December 1903. Check
+ *   the year."; "Last compliance cannot exceed aircraft totals."; "Each
+ *   interval requires its last compliance reading or date.".
  */
 export function saveInspection(
   s: Snapshot,
@@ -64,7 +65,7 @@ export function saveInspection(
       "Create a new schedule to change the tracked component.",
     );
   const counters = inspectionCounters(r, ctx.aircraft!, ctx.records);
-  assertInspectionLimits(r, counters, ctx.now);
+  assertInspectionLimits(r, prior, counters, ctx.now);
   return withScheduledDue(r);
 }
 
@@ -183,6 +184,7 @@ function stampCalendarExemption(
 
 function assertInspectionLimits(
   r: Inspection,
+  prior: Inspection | undefined,
   counters: ReturnType<typeof inspectionCounters>,
   now: number,
 ) {
@@ -198,8 +200,9 @@ function assertInspectionLimits(
   ];
   if (!r.archived && !limits.some((v) => v !== undefined))
     throw new Rejection("Enter at least one due limit or recurring interval.");
-  assertLimitSizes(r);
-  if (r.lastDate) checkDate(r.lastDate, now);
+  assertLimitSizes(r, prior);
+  // A stored date left as it is passes, as a stored limit does.
+  if (r.lastDate && r.lastDate !== prior?.lastDate) checkDate(r.lastDate, now);
   if (
     (r.lastSeconds !== undefined &&
       counters.seconds !== undefined &&
@@ -219,23 +222,36 @@ function assertInspectionLimits(
     );
 }
 
-// A recurring interval sets its own due point, so the interval is what was
-// entered; otherwise the absolute due is.
-function assertLimitSizes(r: Inspection) {
-  const hours = r.intervalSeconds ?? r.dueSeconds;
-  const counts = [
-    r.intervalCycles ?? r.dueCycles,
-    r.intervalLandings ?? r.dueLandings,
-  ];
+// The caps came after schedules were stored, so, as with component usage, a
+// limit left as stored passes and only a new or changed one must meet them.
+function assertLimitSizes(r: Inspection, prior: Inspection | undefined) {
+  const entered = enteredLimits(r);
+  const stored = prior && enteredLimits(prior);
+  const exceeds = (key: keyof typeof entered, max: number) => {
+    const value = entered[key];
+    return value !== undefined && value > max && value !== stored?.[key];
+  };
   if (
-    (hours !== undefined && hours > MAX_ENTERED_COUNT * SECONDS_PER_HOUR) ||
-    counts.some((n) => n !== undefined && n > MAX_ENTERED_COUNT)
+    exceeds("seconds", MAX_ENTERED_COUNT * SECONDS_PER_HOUR) ||
+    exceeds("cycles", MAX_ENTERED_COUNT) ||
+    exceeds("landings", MAX_ENTERED_COUNT)
   )
     throw new Rejection(
       "Enter inspection hours, cycles and landings of at most 1,000,000.",
     );
-  if (r.intervalMonths !== undefined && r.intervalMonths > MAX_INTERVAL_MONTHS)
+  if (exceeds("months", MAX_INTERVAL_MONTHS))
     throw new Rejection(INTERVAL_MONTHS_MESSAGE);
+}
+
+// A recurring interval sets its own due point, so the interval is what was
+// entered; otherwise the absolute due is.
+function enteredLimits(r: Inspection) {
+  return {
+    seconds: r.intervalSeconds ?? r.dueSeconds,
+    cycles: r.intervalCycles ?? r.dueCycles,
+    landings: r.intervalLandings ?? r.dueLandings,
+    months: r.intervalMonths,
+  };
 }
 
 function withScheduledDue(r: InspectionRecord): Inspection {

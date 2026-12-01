@@ -36,8 +36,9 @@ import { existingOfKind, type Context } from "./context";
  *   "Record type cannot change."; "Initial aircraft setup is only for a new,
  *   already-installed component."; a component's repair or installation
  *   refusals; "Movement history is immutable. Use component actions."; a
- *   requirement's changed component; a stock lot's reservation or location
- *   refusals; as {@link validateComponent}, {@link saveRequirement} and
+ *   requirement's changed component; a stock lot's new or changed count past
+ *   {@link stockLimitsSchema}, and its reservation or location refusals; as
+ *   {@link validateComponent}, {@link saveRequirement} and
  *   {@link validateRequiredParts}.
  */
 export function saveRecord(
@@ -79,9 +80,9 @@ export function saveRecord(
  *
  * @throws {Rejection} "Stock item not found."; "Movement quantity must be
  *   positive." for a receipt or issue of 0; as {@link assertNotExpired} for
- *   an issue; "A stock lot holds at most 1,000,000 units." past
- *   {@link STOCK_MAX_QUANTITY}; "Insufficient stock or invalid quantity." below the reserved
- *   quantity.
+ *   an issue; "A stock lot holds at most 1,000,000 units." for a move that
+ *   raises a lot past {@link STOCK_MAX_QUANTITY}; "Insufficient stock or
+ *   invalid quantity." below the reserved quantity.
  */
 export function moveStock(c: CommandOf<"stock.move">, ctx: Context): Stock {
   const existing = existingOfKind(ctx.existing, "stock");
@@ -90,7 +91,8 @@ export function moveStock(c: CommandOf<"stock.move">, ctx: Context): Stock {
     throw new Rejection("Movement quantity must be positive.");
   if (c.operation === "issue") assertNotExpired(existing, ctx.now);
   const quantity = movedQuantity(c, existing.quantity);
-  if (quantity > STOCK_MAX_QUANTITY)
+  // A lot stored past the cap may still be issued or counted down.
+  if (quantity > STOCK_MAX_QUANTITY && quantity > existing.quantity)
     throw new Rejection("A stock lot holds at most 1,000,000 units.");
   if (
     !Number.isSafeInteger(quantity) ||
@@ -169,8 +171,7 @@ function prepareStock(
   prior: Stock | undefined,
   records: ManagedRecord[],
 ) {
-  const limits = stockLimitsSchema.safeParse(r);
-  if (!limits.success) throw new Rejection(validationText(limits.error));
+  assertStockLimits(r, prior);
   const reserved = prior?.reservedQuantity ?? 0;
   if (r.reservedQuantity !== undefined && r.reservedQuantity !== reserved)
     throw new Rejection("Change reservations through Parts requests.");
@@ -186,6 +187,17 @@ function prepareStock(
     throw new Rejection("Select an existing stock location.");
   if (prior && r.locationUuid !== prior.locationUuid)
     throw new Rejection("Location is fixed for each stock lot.");
+}
+
+// The caps came after lots were stored, so, as with component usage, a count
+// left as stored passes and only a new or changed one must meet them.
+function assertStockLimits(r: Stock, prior: Stock | undefined) {
+  const entered = (key: "quantity" | "minimum") =>
+    prior && r[key] === prior[key] ? undefined : r[key];
+  const limits = stockLimitsSchema
+    .partial()
+    .safeParse({ quantity: entered("quantity"), minimum: entered("minimum") });
+  if (!limits.success) throw new Rejection(validationText(limits.error));
 }
 
 function movedQuantity(c: CommandOf<"stock.move">, onHand: number) {

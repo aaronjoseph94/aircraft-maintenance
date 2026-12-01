@@ -1115,3 +1115,130 @@ it("refuses a new stock save above the cap but still loads a stored lot above it
     ]),
   );
 });
+
+// Like components, an inspection or stock lot stored before a cap may be past
+// it. Edits that leave that value as stored must still save, so it can be
+// annotated, archived or drawn down; a changed value must meet the cap.
+it("saves edits, an archive and an issue that leave a stored value past its cap as it is", async () => {
+  const { t, admin, ids } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const inspection = {
+    uuid: "legacy-inspection",
+    version: 1,
+    aircraftUuid: ids.a.uuid,
+    reference: "",
+    description: "Legacy calendar inspection",
+    materials: "",
+    archived: false,
+    intervalMonths: 9_999,
+    lastDate: "0026-05-01",
+    dueDate: "2759-08-31",
+  };
+  const lot = {
+    kind: "stock",
+    uuid: "legacy-lot",
+    version: 1,
+    programUuid: "demo-program",
+    partNumber: "P",
+    description: "Rivet",
+    alternates: "",
+    category: "part",
+    condition: "new",
+    locationUuid: "L",
+    quantity: 2_000_000,
+    minimum: 0,
+  };
+  await execute({
+    ...common(),
+    action: "record.save",
+    record: {
+      kind: "location",
+      uuid: "L",
+      version: 0,
+      name: "Store",
+      address: "",
+      contact: "",
+    },
+  });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("inspections", inspection);
+    await ctx.db.insert("management", {
+      uuid: lot.uuid,
+      programUuid: lot.programUuid,
+      kind: "stock",
+      payload: JSON.stringify(lot),
+    });
+  });
+  const saveInspection = (version: number, fields: object) =>
+    execute({
+      ...common(),
+      action: "inspection.save",
+      record: { ...inspection, version, ...fields },
+    });
+  const saveLot = (version: number, fields: object) =>
+    execute({
+      ...common(),
+      action: "record.save",
+      record: { ...lot, version, ...fields },
+    });
+  await expect(
+    saveInspection(1, { intervalMonths: 9_998 }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Enter a calendar interval of at most 1,200 months.",
+  });
+  await expect(
+    saveInspection(1, { lastDate: "0027-05-01" }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Service dates cannot be before 17 December 1903. Check the year.",
+  });
+  await expect(saveLot(1, { quantity: 1_999_999 })).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Quantity must be a whole number from 0 to 1,000,000.",
+  });
+  const annotated = { reference: "Logbook p. 12" };
+  await saveInspection(1, annotated);
+  await saveInspection(2, { ...annotated, archived: true });
+  await saveLot(1, { description: "Rivet, solid" });
+  await execute({
+    ...common(),
+    action: "stock.move",
+    uuid: lot.uuid,
+    version: 2,
+    operation: "issue",
+    quantity: 10,
+  });
+  await expect(
+    execute({
+      ...common(),
+      action: "stock.move",
+      uuid: lot.uuid,
+      version: 3,
+      operation: "receive",
+      quantity: 1,
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "A stock lot holds at most 1,000,000 units.",
+  });
+  const state = await admin.query(api.operations.snapshot);
+  expect(
+    state?.inspections.find((i) => i.uuid === inspection.uuid),
+  ).toMatchObject({
+    version: 3,
+    archived: true,
+    reference: "Logbook p. 12",
+    intervalMonths: 9_999,
+    lastDate: "0026-05-01",
+  });
+  expect(state?.management?.find((r) => r.uuid === lot.uuid)).toMatchObject({
+    version: 3,
+    description: "Rivet, solid",
+    quantity: 1_999_990,
+  });
+});

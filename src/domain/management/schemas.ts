@@ -4,7 +4,7 @@
  *   that change them.
  * Layer: Domain. Zod schemas and their types; no I/O, no React.
  * Dependencies: zod; ../addresses, ../requiredParts, ../manuals,
- *   ../components, ../ata.
+ *   ../components, ../ata, ../fieldRules.
  */
 import { z } from "zod";
 import { addressSchema } from "../addresses";
@@ -125,9 +125,9 @@ export const stockSchema = z.object({
 });
 
 /**
- * The limits a stock lot's counts must meet when someone saves it. They are
- * kept off {@link stockSchema} so a lot stored under older rules still
- * decodes when records load.
+ * The limits a stock lot's counts must meet when a save enters or changes
+ * them. They are kept off {@link stockSchema} so a lot stored under older
+ * rules still decodes when records load.
  *
  * @throws {z.ZodError} From `parse()` with "Quantity must be a whole number
  *   from 0 to 1,000,000." or the same for "Reorder level".
