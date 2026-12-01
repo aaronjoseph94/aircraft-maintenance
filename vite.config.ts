@@ -2,23 +2,25 @@
  * Responsibility: Builds and serves the app: the eval-free zod alias, the
  *   PDF.js files published beside the bundle, the offline PWA from its own
  *   service worker (src/sw.ts), Sentry source maps when the release build
- *   has an upload token, and no build at all in Cloudflare's Git builder.
+ *   has an upload token, /config.json in development from .env.local, and
+ *   no build at all in Cloudflare's Git builder.
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
  *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
  *   src/data/pdfCompatibility.js, scripts/cloudflareBuildGuard.ts,
- *   src/domain/productIdentity.ts.
+ *   scripts/devInstallConfig.ts, src/domain/productIdentity.ts.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
-import { defineConfig, type Plugin, type PluginOption } from "vite";
+import { defineConfig, loadEnv, type Plugin, type PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { assertNotCloudflareGitBuild } from "./scripts/cloudflareBuildGuard";
+import { serveDevInstallConfig } from "./scripts/devInstallConfig";
 import { PRODUCT_NAME } from "./src/domain/productIdentity";
 
 const PDF_ROOT = dirname(
@@ -74,6 +76,11 @@ export default defineConfig({
     injectProductName(),
     publishPdfViewerFiles(),
     retireOfflineWorkerInDevelopment(),
+    // .env.local sits beside this file. loadEnv lets process variables win,
+    // so `npm run dev:demo` still opens only the demo.
+    serveDevInstallConfig((mode) =>
+      loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_"),
+    ),
     react(),
     VitePWA({
       registerType: "prompt",
