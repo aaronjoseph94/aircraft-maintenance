@@ -102,6 +102,8 @@ older**. "Ordered on the orders listed" totals the issued and closed orders
 shown, by currency. Drafts and cancelled orders do not count; load older
 orders to include them.
 
+![A vendor's Orders dialog](images/vendor-orders.png)
+
 ### Aircraft Spruce
 
 Link the program's Aircraft Spruce account in
