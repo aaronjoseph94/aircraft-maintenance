@@ -209,6 +209,15 @@ describe("the Costs screen's report from the ledger", () => {
     });
   });
 
+  it("leaves flight hours and cost per flight hour empty in the total row when nothing was flown", () => {
+    const report = { ...ledgerCostReport(rows, [], YEAR), budgets: [] };
+    const total = ledgerReportCsvRows(costReportView(report, 0)).at(-1);
+    expect(total).toMatchObject({
+      "Flight hours": "",
+      "Cost per flight hour": "",
+    });
+  });
+
   it("lets only a program administrator read an aircraft the program shows", () => {
     const { s, order } = fixture();
     expect(() => assertCostReportReader(s, order.aircraftUuid)).not.toThrow();

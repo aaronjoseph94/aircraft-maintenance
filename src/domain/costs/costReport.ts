@@ -131,8 +131,9 @@ export function costReportView(
 
 /**
  * The rows of the report's CSV export: one per work order, then a total row
- * with the period, flight hours and cost per flight hour ("—" when nothing
- * was flown). Money is in dollars and time in hours.
+ * with the period under Status, flight hours and cost per flight hour (both
+ * empty, as in the order rows, when nothing was flown). Money is in dollars
+ * and time in hours.
  *
  * @param report - The report as the screen shows it.
  */
@@ -159,10 +160,10 @@ export function ledgerReportCsvRows(report: CostReportView) {
       Parts: money(report.partsCents),
       Other: money(report.otherCents),
       Total: money(report.totalCents),
-      "Flight hours": hours(report.flightSeconds),
+      "Flight hours": report.flightSeconds ? hours(report.flightSeconds) : "",
       "Cost per flight hour":
         report.costPerHourCents === undefined
-          ? "—"
+          ? ""
           : money(report.costPerHourCents),
     },
   ];
