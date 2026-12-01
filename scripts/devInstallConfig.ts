@@ -6,9 +6,10 @@
  *
  * Imports only types from vite, so a script can bundle this file without it.
  */
-import type { Plugin } from "vite";
+import type { Logger, Plugin } from "vite";
 import {
   INSTALL_CONFIG_SCHEMA_VERSION,
+  INSTALL_SETTINGS_INVALID_TEXT,
   describeIssues,
   installConfigSchema,
   type InstallConfig,
@@ -35,13 +36,9 @@ export interface DevEnv {
  *   followed by the {@link describeIssues} line.
  */
 export function devInstallConfig(env: DevEnv): InstallConfig {
-  const parsed = installConfigSchema.safeParse(devShapeOf(env));
-  if (!parsed.success)
-    throw new Error(
-      "The development settings in .env.local are not valid: " +
-        describeIssues(parsed.error),
-    );
-  return parsed.data;
+  const read = readDevConfig(env);
+  if ("problem" in read) throw new Error(read.problem);
+  return read.config;
 }
 
 /**
@@ -52,8 +49,9 @@ export function devInstallConfig(env: DevEnv): InstallConfig {
  * @param readEnv - Reads the development inputs for the dev server's mode.
  *   Called at each request, so a value `npx convex dev` writes later applies
  *   without a restart.
- * @returns A plugin for the dev server only. An invalid input throws from
- *   the request, into Vite's error handling.
+ * @returns A plugin for the dev server only. Invalid inputs get the Worker's
+ *   500, a plain-text {@link INSTALL_SETTINGS_INVALID_TEXT}, so the app shows
+ *   its set-up screen; the dev server's log names the problem.
  */
 export function serveDevInstallConfig(
   readEnv: (mode: string) => DevEnv,
@@ -62,15 +60,48 @@ export function serveDevInstallConfig(
     name: "serve-dev-install-config",
     apply: "serve",
     configureServer(server) {
-      const { mode } = server.config;
+      const { mode, logger } = server.config;
       server.middlewares.use((request, response, next) => {
         if (request.url?.split("?")[0] !== CONFIG_PATH) return next();
-        const body = JSON.stringify(devInstallConfig(readEnv(mode)));
-        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        const answer = configAnswerFor(readEnv(mode), logger);
+        response.statusCode = answer.status;
+        response.setHeader("Content-Type", `${answer.type}; charset=utf-8`);
         response.setHeader("Cache-Control", "no-store");
-        response.end(body);
+        response.end(answer.body);
       });
     },
+  };
+}
+
+function readDevConfig(
+  env: DevEnv,
+): { config: InstallConfig } | { problem: string } {
+  const parsed = installConfigSchema.safeParse(devShapeOf(env));
+  if (parsed.success) return { config: parsed.data };
+  return {
+    problem:
+      "The development settings in .env.local are not valid: " +
+      describeIssues(parsed.error),
+  };
+}
+
+// As worker/index.ts answers, so development shows the same screens.
+function configAnswerFor(
+  env: DevEnv,
+  logger: Logger,
+): { status: number; type: string; body: string } {
+  const read = readDevConfig(env);
+  if ("config" in read)
+    return {
+      status: 200,
+      type: "application/json",
+      body: JSON.stringify(read.config),
+    };
+  logger.error(read.problem);
+  return {
+    status: 500,
+    type: "text/plain",
+    body: INSTALL_SETTINGS_INVALID_TEXT,
   };
 }
 

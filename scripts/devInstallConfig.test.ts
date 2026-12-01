@@ -15,9 +15,16 @@ import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createServer as createViteServer } from "vite";
+import {
+  createLogger,
+  createServer as createViteServer,
+  type Logger,
+} from "vite";
 import { describe, expect, it } from "vitest";
-import { BACKEND_URL_RULE } from "../src/domain/installConfig";
+import {
+  BACKEND_URL_RULE,
+  INSTALL_SETTINGS_INVALID_TEXT,
+} from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import {
   devInstallConfig,
@@ -114,6 +121,31 @@ describe("serveDevInstallConfig", () => {
     );
   });
 
+  it("answers invalid settings as the Worker does, and logs why", async () => {
+    const logged: string[] = [];
+    const logger = createLogger("silent");
+    logger.error = (message) => logged.push(message);
+
+    await withDevServer(
+      () => ({ VITE_CONVEX_URL: "https://x.convex.cloud:8443" }),
+      async (origin) => {
+        const response = await fetch(`${origin}/config.json`);
+
+        expect(response.status).toBe(500);
+        expect(response.headers.get("content-type")).toBe(
+          "text/plain; charset=utf-8",
+        );
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.text()).toBe(INSTALL_SETTINGS_INVALID_TEXT);
+      },
+      logger,
+    );
+    expect(logged).toEqual([
+      "The development settings in .env.local are not valid: " +
+        `convexUrl: ${BACKEND_URL_RULE}`,
+    ]);
+  });
+
   it("passes every other path on", async () => {
     await withDevServer(
       () => ({}),
@@ -132,6 +164,7 @@ describe("serveDevInstallConfig", () => {
 async function withDevServer(
   readEnv: (mode: string) => DevEnv,
   check: (origin: string) => Promise<void>,
+  customLogger?: Logger,
 ): Promise<void> {
   const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
   const vite = await createViteServer({
@@ -139,6 +172,7 @@ async function withDevServer(
     root,
     mode: "staging",
     logLevel: "silent",
+    customLogger,
     appType: "custom",
     optimizeDeps: { noDiscovery: true },
     server: { middlewareMode: true, hmr: false, watch: null },
