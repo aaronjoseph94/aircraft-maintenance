@@ -16,7 +16,8 @@ export type ApplyUpdate = () => Promise<void>;
 
 // The registration reloads the page once the new worker takes control. If it
 // never does (another tab already applied the update, so this page has no
-// waiting worker to switch), reload anyway: the new worker serves the page.
+// waiting worker to switch, or the apply itself hangs), reload anyway, so
+// Reload now never leaves the page as it was.
 const RELOAD_FALLBACK_MS = 4000;
 
 let offered: ApplyUpdate | null = null;
@@ -34,8 +35,9 @@ export function offerAppUpdate(apply: ApplyUpdate) {
 }
 
 /**
- * Asks the server for a newer version of the app, and waits until the one it
- * finds is offered, so {@link applyWaitingUpdate} can apply it.
+ * Asks the server for a newer version of the app, and waits until an update
+ * is offered, so {@link applyWaitingUpdate} can apply it. An update offered
+ * earlier in this page counts, even while a newer version installs.
  *
  * @returns Once an update is offered, or at once when the server has no newer
  *   version or the browser has no service worker. A version still installing
@@ -53,8 +55,9 @@ export async function checkForAppUpdate(): Promise<void> {
 }
 
 /**
- * Applies the offered update: the waiting worker takes control, and the page
- * reloads into the new version.
+ * Applies the offered update: the waiting worker takes control, and this page
+ * reloads into the new version, as does every other open window that was
+ * offered it. This page reloads within 4 s even if that never happens.
  *
  * @returns True when an update was offered and applied; false, with nothing
  *   done, when none is.
@@ -62,11 +65,8 @@ export async function checkForAppUpdate(): Promise<void> {
 export async function applyWaitingUpdate(): Promise<boolean> {
   const apply = offered;
   if (apply === null) return false;
-  try {
-    await apply();
-  } finally {
-    setTimeout(() => location.reload(), RELOAD_FALLBACK_MS);
-  }
+  setTimeout(() => location.reload(), RELOAD_FALLBACK_MS);
+  await apply();
   return true;
 }
 

@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the app update's check and apply: a check waits until
  *   the version it finds is offered, and applying reloads the page even when
- *   the new version never takes control.
+ *   the new version never takes control or the apply hangs.
  * Layer: Test. Vitest suite over a fake service-worker registration; never
  *   shipped in the build.
  * Dependencies: src/components/appUpdate.tsx, vitest.
@@ -96,6 +96,20 @@ describe("applyWaitingUpdate", () => {
     expect(apply).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(4_000);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("reloads after 4 000 ms even when applying the update hangs", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const { applyWaitingUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(() => new Promise(() => {}));
+
+    void applyWaitingUpdate();
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(reload).toHaveBeenCalledOnce();
   });
 
