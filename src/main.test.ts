@@ -59,6 +59,9 @@ const live = vi.hoisted(() => ({
   clientUrl: undefined as string | undefined,
   configAtClient: undefined as string | null | undefined,
   startFailure: undefined as Error | undefined,
+  clientFailure: undefined as Error | undefined,
+  appRootFailure: undefined as Error | undefined,
+  screenAtStart: undefined as ReactElement | null | undefined,
   workspace: {} as Record<string, unknown>,
   rootOptions: undefined as unknown,
   workerOptions: undefined as unknown,
@@ -84,12 +87,18 @@ vi.mock("./components/appUpdate", () => ({
 }));
 vi.mock("react-dom/client", () => ({
   createRoot: (_element: unknown, options: unknown) => {
+    if (options === ROOT_HOOKS && live.appRootFailure)
+      throw live.appRootFailure;
     const root: TestRoot = {
       options,
       element: null,
       unmounted: false,
+      rootsAtUnmount: undefined,
       render: (element) => void (root.element = element),
-      unmount: () => void (root.unmounted = true),
+      unmount: () => {
+        root.unmounted = true;
+        root.rootsAtUnmount = live.roots.length;
+      },
     };
     live.rootOptions = options;
     live.roots.push(root);
@@ -104,16 +113,19 @@ vi.mock("./data/installConfig", async (original) => {
     ...loader,
     startInstallConfig: (
       ...args: Parameters<typeof loader.startInstallConfig>
-    ) =>
-      live.startFailure
+    ) => {
+      live.screenAtStart = live.roots.at(-1)?.element ?? null;
+      return live.startFailure
         ? Promise.reject(live.startFailure)
-        : loader.startInstallConfig(...args),
+        : loader.startInstallConfig(...args);
+    },
   };
 });
 vi.mock("./data/errorReporting", () => live.reporting);
 vi.mock("convex/react", () => ({
   ConvexReactClient: class {
     constructor(url: string) {
+      if (live.clientFailure) throw live.clientFailure;
       live.clientsMade += 1;
       live.clientUrl = url;
       live.configAtClient = localStorage.getItem(INSTALL_CONFIG_KEY);
@@ -204,17 +216,27 @@ beforeEach(async () => {
 afterEach(() => {
   live.workspaceUpdates = [];
   live.startFailure = undefined;
+  live.clientFailure = undefined;
+  live.appRootFailure = undefined;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("starting from the install config", () => {
-  it("loads in a root of its own, then opens the app in a root with the error hooks", () => {
+  it("loads in a root of its own, unmounted before the app's root with the error hooks is made", () => {
     expect(live.roots.map((root) => root.options)).toEqual([
       undefined,
       ROOT_HOOKS,
     ]);
-    expect(live.roots[0].unmounted).toBe(true);
+    expect(live.roots[0].rootsAtUnmount).toBe(1);
+  });
+
+  // A start can wait seconds on a count or on the server's check of a
+  // backend change.
+  it("shows loading before it asks the loader for a config", () => {
+    expect(renderToStaticMarkup(live.screenAtStart!)).toContain(
+      "Opening your workspace…",
+    );
   });
 
   it("registers the service worker and guards number entry while a first load waits", async () => {
@@ -266,6 +288,37 @@ describe("starting from the install config", () => {
     await startWith(LIVE_CONFIG);
     expect(await setupScreen()).toContain("Time to connect.");
     expect(live.reporting.captureError).toHaveBeenCalledWith(live.startFailure);
+  });
+
+  it.each([
+    ["the backend's client", "clientFailure"],
+    ["the app's root", "appRootFailure"],
+  ] as const)(
+    "reports a failure to make %s, and shows the failure screen",
+    async (made, failure) => {
+      const error = new Error(`Could not make ${made}.`);
+      live[failure] = error;
+      await startWith(LIVE_CONFIG);
+      await vi.waitFor(() =>
+        expect(live.reporting.captureError).toHaveBeenCalledWith(error),
+      );
+      expect(bootMarkup()).toContain("Something went wrong.");
+      expect(appRoot()).toBeUndefined();
+    },
+  );
+
+  it("guards a start that Try again begins in the same way", async () => {
+    await startWith(null, () => Promise.reject(new TypeError("offline")));
+    await setupScreen();
+    vi.stubGlobal("fetch", vi.fn(answer(200, JSON.stringify(LIVE_CONFIG))));
+    live.appRootFailure = new Error("Could not make the app's root.");
+    live.onRetry!();
+    await vi.waitFor(() =>
+      expect(bootMarkup()).toContain("Something went wrong."),
+    );
+    expect(live.reporting.captureError).toHaveBeenCalledWith(
+      live.appRootFailure,
+    );
   });
 
   it("stores the config before it makes the backend's client", async () => {
@@ -634,6 +687,7 @@ async function importMain() {
     configAtClient: undefined,
     workerOptions: undefined,
     onRetry: undefined,
+    screenAtStart: undefined,
   });
   live.guardNumberEntry.mockClear();
   live.reporting.initErrorReporting.mockClear();
@@ -711,6 +765,8 @@ interface TestRoot {
   options: unknown;
   element: ReactElement | null;
   unmounted: boolean;
+  /** How many roots had been made when this one was unmounted. */
+  rootsAtUnmount: number | undefined;
   render(element: ReactElement): void;
   unmount(): void;
 }

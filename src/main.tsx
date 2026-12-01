@@ -9,9 +9,10 @@
  *   pushDevice, errorReporting, installConfig), src/domain (model.ts,
  *   installConfig.ts), src/App.tsx, src/components.
  *
- * The client is made only after the loader returns, and the loader stores a
- * fetched config first whenever storage allows, so a device that holds an
- * outbox also holds the config naming its backend (ADR-0016).
+ * The Convex client is made only after the loader returns, and the loader
+ * stores a fetched config first whenever storage allows; so, storage
+ * permitting, nothing is queued for a backend whose config the device never
+ * stored.
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -113,13 +114,22 @@ async function boot(element: HTMLElement): Promise<void> {
   if (result.status !== "ready") {
     const retry = () => {
       root.unmount();
-      void boot(element);
+      bootOrShowFailure(element);
     };
     root.render(<SetupProblem status={result.status} onRetry={retry} />);
     return;
   }
   root.unmount();
   startApp(element, result.held);
+}
+// Making the client or the app's root comes after loading unmounts, so a
+// throw there would otherwise leave an empty page. startApp makes the app's
+// root last, so the failure screen never replaces a running app.
+function bootOrShowFailure(element: HTMLElement): void {
+  boot(element).catch((error: unknown) => {
+    captureError(error);
+    createRoot(element).render(<FailureScreen />);
+  });
 }
 // The loader settles every failure it knows; anything else still ends on
 // Try again rather than an empty page, and is reported.
@@ -136,13 +146,7 @@ async function startOrAskToConnect(): Promise<StartResult> {
 function startApp(element: HTMLElement, held: HeldConfig): void {
   const live = liveConnectionFor(held.config);
   createRoot(element, reactErrorHandlers()).render(
-    <ErrorBoundary
-      fallback={
-        <Welcome>
-          <RenderFailure />
-        </Welcome>
-      }
-    >
+    <ErrorBoundary fallback={<FailureScreen />}>
       <Root config={held.config} live={live} />
     </ErrorBoundary>,
   );
@@ -589,6 +593,13 @@ function Welcome({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+function FailureScreen() {
+  return (
+    <Welcome>
+      <RenderFailure />
+    </Welcome>
+  );
+}
 function Loading() {
   return (
     <div className="loading" role="status">
@@ -617,4 +628,4 @@ const applyUpdate = registerSW({
   onRegisterError: captureError,
 });
 guardNumberEntry(document);
-void boot(document.getElementById("root")!);
+bootOrShowFailure(document.getElementById("root")!);
