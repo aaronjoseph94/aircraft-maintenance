@@ -62,7 +62,7 @@ async function prime() {
     .getByRole("link", { name: "Overview", exact: true })
     .waitFor({ timeout: SIGN_IN_TIMEOUT_MS });
   await page
-    .getByText("N501LT")
+    .getByText("N501LF")
     .first()
     .waitFor({ timeout: SIGN_IN_TIMEOUT_MS });
   await page.waitForTimeout(PRIME_SETTLE_MS);

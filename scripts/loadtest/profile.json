@@ -1,5 +1,5 @@
 {
-  "note": "Volume model for the Angel One load test. Rates are per aircraft per year unless marked.",
+  "note": "Volume model for the load test. Rates are per aircraft per year unless marked.",
   "now": "2026-11-09T12:00:00Z",
   "aircraftCount": 6,
   "yearsGenerated": 20,

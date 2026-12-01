@@ -88,7 +88,7 @@ async function createLookupProgram() {
     action: "aircraft.save",
     aircraft: {
       uuid: aircraftUuid,
-      registration: `N9${RUN_TAG}LT`,
+      registration: `N9${RUN_TAG}LF`,
       make: "Cessna",
       model: "172",
       serial: "LOOKUP",

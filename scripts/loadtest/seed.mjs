@@ -32,12 +32,12 @@ const OWNED_AIRCRAFT_COUNT = 2;
 const PARTIAL_PILOT_AIRCRAFT = 2;
 // Readings at the START of the 20-year timeline: these become the baselines.
 const FLEET = [
-  ["N501LT", "Cessna", "208B Grand Caravan", "208B5001", 2200, true],
-  ["N502LT", "Cessna", "208B Grand Caravan", "208B5002", 1800, true],
-  ["N503LT", "Cessna", "206H Stationair", "20608503", 900, false],
-  ["N504LT", "Cessna", "206H Stationair", "20608504", 1200, false],
-  ["N505LT", "Quest", "Kodiak 100", "100-0505", 400, true],
-  ["N506LT", "Quest", "Kodiak 100", "100-0506", 650, true],
+  ["N501LF", "Cessna", "208B Grand Caravan", "208B5001", 2200, true],
+  ["N502LF", "Cessna", "208B Grand Caravan", "208B5002", 1800, true],
+  ["N503LF", "Cessna", "206H Stationair", "20608503", 900, false],
+  ["N504LF", "Cessna", "206H Stationair", "20608504", 1200, false],
+  ["N505LF", "Quest", "Kodiak 100", "100-0505", 400, true],
+  ["N506LF", "Quest", "Kodiak 100", "100-0506", 650, true],
 ];
 const USERS = [
   ["pilot", "Pat Pilot", "pilots"],
