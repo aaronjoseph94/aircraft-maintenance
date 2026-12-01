@@ -52,6 +52,7 @@ Everything about the app in one place: what it is, who uses it and how it works.
 | Rules of each feature        | [`docs/*.md`](../), listed in [Features](2-how-it-works/features.md)                              |
 | Why something was decided    | [`docs/adr/`](../adr/)                                                                            |
 | Step-by-step procedures      | [`docs/runbooks/`](../runbooks/)                                                                  |
+| What an error report holds   | [Error reports](../error-reports.md)                                                              |
 | Reporting a security problem | [SECURITY.md](../../SECURITY.md)                                                                  |
 | Code follow-ups              | [REFACTOR_ROADMAP.md](../../REFACTOR_ROADMAP.md)                                                  |
 | The developer's map          | [README](../../README.md), [CONTEXT.md](../../CONTEXT.md), [CONSTRAINTS.md](../../CONSTRAINTS.md) |

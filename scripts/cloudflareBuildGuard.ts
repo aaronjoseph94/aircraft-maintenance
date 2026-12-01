@@ -17,7 +17,7 @@ export const WORKERS_BUILDS_VARIABLE = "WORKERS_CI";
 
 /** Why a build in Cloudflare's Git builder is refused. */
 export const CLOUDFLARE_BUILD_REFUSAL =
-  "This site is published only by the GitHub Deploy workflow; Cloudflare's Git build must stay disconnected.";
+  "This site is published only by the GitHub workflow Deploy an install; Cloudflare's Git build must stay disconnected.";
 
 /**
  * Stops a build that runs inside Cloudflare's Git builder.

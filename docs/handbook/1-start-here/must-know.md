@@ -76,8 +76,8 @@ The few rules that matter most, by who you are. Each links to the page with the 
 
 ## The vendor
 
-- **Releases run only by hand.** Once CI has passed on `main`, take a Convex backup, then run the **Deploy** workflow. Merging alone deploys nothing until the multi-install pipeline exists.
-- **Convex can't roll back.** Revert on `main` and run **Deploy** from `main`; the website rolls back in Cloudflare.
+- **A release reaches a customer only through Deploy an install.** It deploys CI's release build of the newest commit on `main` to one install. Run by hand for a customer install, it needs green CI and asks you to confirm a Convex backup, so take one first. Merging alone deploys no customer install.
+- **Convex can't roll back.** Revert on `main` and run **Deploy an install** from `main` for each install; the website rolls back in Cloudflare.
 - **After any restore, and after a deploy that adds derived columns or keys, run the three migrations** (`backfillHistoryColumns`, `rebuildRecordNumbers`, `rebuildCostLedger`) until each returns `missing: 0`; then `reconcileCostLedger` must return `differing: 0`. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)).
-- **Never reconnect Cloudflare's own Git build.** Only the GitHub Deploy workflow publishes the website.
+- **Never reconnect Cloudflare's own Git build.** Only the GitHub workflow **Deploy an install** publishes an install's website.
 - **Follow [CONSTRAINTS.md](../../../CONSTRAINTS.md)** and run `npm run check` and `npm run test:e2e` before a change ships.

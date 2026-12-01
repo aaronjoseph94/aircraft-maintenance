@@ -133,7 +133,7 @@ flowchart TB
   end
   Ext["Outside services<br/>FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
   subgraph GH["GitHub Actions"]
-    CI["CI"] -->|green on main| Deploy["Deploy"]
+    CI["CI"] -->|green on main| Deploy["Deploy an install"]
     Nightly["Nightly backup<br/>by hand"]
   end
   R2[("Cloudflare R2<br/>backups")]
@@ -155,11 +155,11 @@ flowchart TB
 | App          | React, Vite, TanStack Router and Zustand; charts by Recharts (MIT), loaded only when a chart is shown; icons by Phosphor (MIT); a PWA with a service worker and an offline copy in IndexedDB |
 | Shared rules | TypeScript domain modules and zod schemas in `src/domain`, used by both the browser and the server                                                                                           |
 | Backend      | Convex: database, file storage, functions, scheduled jobs and Convex Auth                                                                                                                    |
-| Hosting      | Cloudflare Workers Static Assets, configured in `wrangler.jsonc`, with security headers in `public/_headers`                                                                                 |
+| Hosting      | Cloudflare Workers Static Assets, configured from the template `wrangler.jsonc`, with security headers in `public/_headers`                                                                  |
 | Checks       | TypeScript, oxlint, Vitest and Playwright                                                                                                                                                    |
-| Pipeline     | GitHub Actions: CI, Deploy, Nightly backup and First-time setup                                                                                                                              |
+| Pipeline     | GitHub Actions: CI, Deploy an install, Nightly backup and First-time setup                                                                                                                   |
 
-The browser talks only to the website and Convex. Every outside service is called from Convex.
+The browser talks only to the website, Convex and the vendor's Sentry, which receives [scrubbed error reports](docs/error-reports.md). Every other outside service is called from Convex.
 
 For the full system map, the layers and the rules between them, read [CONTEXT.md](CONTEXT.md). The standing decisions are in [`docs/adr/`](docs/adr/).
 
@@ -307,19 +307,30 @@ npm run test:e2e
 
 _Departure: how a change reaches the hangar._
 
-The website runs on Cloudflare (Workers Static Assets, configured in `wrangler.jsonc`, with the security headers in `public/_headers`) and the backend on Convex.
+Every install runs the same release build and reads its own settings at load time ([ADR-0016](docs/adr/0016-one-release-for-every-install-and-a-staging-install.md)). An install's website runs on Cloudflare (Workers Static Assets, configured from the template `wrangler.jsonc`, with the security headers in `public/_headers`) and its backend on Convex.
 
-| Step              | What happens                                                                                                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A push to `main`  | **CI** runs the checks, the backup job's tests and the browser tests, with a dependency audit and a secret scan alongside                                                                                                                                                                         |
-| A release by hand | Run the **Deploy** workflow from `main` once CI has passed for that commit; it refuses unless you confirm a backup was taken and CI has passed for the newest commit. It deploys the Convex functions, builds the site against that deployment with demo mode off, and publishes it to Cloudflare |
-| A backup by hand  | **Nightly backup** copies production off-site to Cloudflare R2, encrypted with `age` when a backup key is set ([ADR-0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)), plus an optional readable Excel workbook in Dropbox                                                               |
+| Step             | What happens                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A push to `main` | **CI** runs the checks, the backup job's tests and the browser tests, with a dependency audit and a secret scan alongside. It builds once and keeps that build for 30 days: the site as `release-site` and its hidden source maps as `release-sourcemaps`                                                                                                                                     |
+| A deploy         | **Deploy an install** deploys the newest commit on `main` to one install, named by its GitHub environment. It downloads CI's release build of that commit and checks it, writes the install's files from its settings, deploys the Convex functions (if the install has a backend), uploads the source maps to the vendor's Sentry, publishes the site to Cloudflare and checks the live site |
+| A backup by hand | **Nightly backup** copies production off-site to Cloudflare R2, encrypted with `age` when a backup key is set ([ADR-0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)), plus an optional readable Excel workbook in Dropbox                                                                                                                                                           |
 
-- Deploys and backups run only by hand, from the Deploy and Nightly backup workflows, until the multi-install pipeline exists.
-- A new, empty production deployment needs no terminal: run the manual **First-time setup** workflow once, before the first Deploy.
+- **Deploy an install** runs by hand from `main`, or from a workflow that calls it with the CI run to deploy. Run by hand, it needs a green CI run for the commit (or its emergency option), and for a customer install a ticked box confirming a backup. **Nightly backup** runs only by hand.
+- **An install's GitHub environment** holds its settings: the variable `INSTALL_SETTINGS` (JSON, checked against `installSettingsSchema` in `src/domain/installConfig.ts`) and the secrets `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The vendor's security contact and Sentry DSN come from the repository variables `VENDOR_SECURITY_CONTACT` and `VENDOR_SENTRY_DSN`, never from the settings.
+- **Check settings before you deploy them.** This prints the install's addresses, or the reason the deploy would refuse the settings:
+
+  ```sh
+  node scripts/install-overlay.mjs --check --kind customer \
+    --vendor-contact mailto:security@vendor.example.test \
+    --settings-file tests/fixtures/install-settings/customer.json
+  ```
+
+  Use `--kind vendor` for the vendor's own installs (`staging`, `demo`), and `--settings-file -` to read the settings from standard input.
+
+- A new, empty Convex deployment needs no terminal: run the manual **First-time setup** workflow once, before its first deploy.
 - Rolling back a bad release is in the incident runbook's [Bad deploy](docs/runbooks/incident-response.md#bad-deploy).
-- Only Deploy publishes the site: keep Cloudflare's own Git build disconnected; a production build refuses to run there.
-- Before deploying by hand, take a Convex backup (dashboard > Backups).
+- Only **Deploy an install** publishes a site: keep Cloudflare's own Git build disconnected; a build refuses to run there.
+- Before deploying a customer install by hand, take a Convex backup (dashboard > Backups).
 - Backups are encrypted with `age` when a backup key is set ([ADR-0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)). Running the backup by hand, checking it and restoring are in the [backup runbook](docs/runbooks/backup-restore.md); `npm run test:backup` tests it without credentials.
 - The settings that are set on the deployment are listed under [Settings that live on the deployment](#settings-that-live-on-the-deployment).
 - Never upload `.env.*`, local backend state, or test credentials. No production deployment is performed by the setup scripts.
@@ -365,6 +376,7 @@ The workspace loads a retention window of history, and older records page in ([h
 | Back up, check a backup or restore                 | [Backup and restore](docs/runbooks/backup-restore.md)                  |
 | Keep the readable Excel copy of the records        | [Dropbox records copy](docs/runbooks/dropbox-records-copy.md)          |
 | Switch on error reporting, uptime checks or alerts | [Monitoring](docs/runbooks/monitoring.md)                              |
+| See what error reports hold, or delete them        | [Error reports](docs/error-reports.md)                                 |
 | Respond to an incident                             | [Incident response](docs/runbooks/incident-response.md)                |
 | Get in when every administrator is locked out      | [Break-glass administrator access](docs/runbooks/break-glass-admin.md) |
 | Reach the production database                      | [Production database access](docs/runbooks/database-access.md)         |
@@ -398,11 +410,11 @@ _Stowage: where things are kept._
 | `src/data`       | The workspace store, the offline outbox, the demo backend, and PDF and export writers              |
 | `src/styles`     | Design tokens and per-screen styles                                                                |
 | `convex`         | The backend: schema, sign-in, every function, permission checks, the change log and scheduled jobs |
-| `scripts`        | Setup scripts, the local smoke test, the production-headers server, and the backup job             |
+| `scripts`        | Setup scripts, the install overlay, the local test server and smoke test, and the backup job       |
 | `tests`          | Browser tests and shared fixtures; unit and server tests sit beside the code they test             |
 | `docs`           | The handbook, the user guide, feature pages, decisions and runbooks                                |
 | `public`         | Security headers, icons and fonts                                                                  |
-| `.github`        | CI, Deploy, Nightly backup, First-time setup and dependency updates                                |
+| `.github`        | CI, Deploy an install, Nightly backup, First-time setup and dependency updates                     |
 
 ## Working on the code
 

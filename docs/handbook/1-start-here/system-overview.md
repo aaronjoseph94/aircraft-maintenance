@@ -31,7 +31,7 @@ App users cost nothing; only whoever administers Convex needs a Convex seat ([AD
 flowchart LR
   People["Pilots, mechanics, administrators,<br/>owners, board<br/>phones, tablets, desktops"]
   subgraph CF["Cloudflare"]
-    Site["Website: app.example.com<br/>static files + a small 404 Worker"]
+    Site["Website: app.example.com<br/>static files + the install's Worker"]
     R2[("R2 bucket<br/>backups")]
   end
   subgraph CX["Convex (Pro)"]
@@ -44,7 +44,7 @@ flowchart LR
     Ext["FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
   end
   subgraph GH["GitHub Actions"]
-    CI["CI"] --> Deploy["Deploy"]
+    CI["CI"] --> Deploy["Deploy an install"]
     Nightly["Nightly backup<br/>by hand"]
   end
   BS["Better Stack<br/>uptime + heartbeat"]
@@ -66,18 +66,18 @@ flowchart LR
   BS -.->|checks| Fns
 ```
 
-| Part            | What it is                                                                   | Where it is set up                                                                                                                          |
-| --------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser app     | React 19, Vite, TanStack Router, Zustand; keeps an offline copy in IndexedDB | [`src/`](../../../src/)                                                                                                                     |
-| Shared rules    | TypeScript and zod schemas used by both the browser and the server           | [`src/domain/`](../../../src/domain/)                                                                                                       |
-| Backend         | Convex: database, files, functions, sign-in (Convex Auth), scheduled jobs    | [`convex/`](../../../convex/)                                                                                                               |
-| Website hosting | Cloudflare Workers Static Assets; security headers                           | [`wrangler.jsonc`](../../../wrangler.jsonc), [`public/_headers`](../../../public/_headers), [`worker/assets.ts`](../../../worker/assets.ts) |
-| Pipeline        | CI, Deploy, Nightly backup, First-time setup                                 | [`.github/workflows/`](../../../.github/workflows/)                                                                                         |
-| Demo            | The same app on fictional data, in the browser only                          | [`src/data/demoBackend.ts`](../../../src/data/demoBackend.ts)                                                                               |
+| Part            | What it is                                                                                                             | Where it is set up                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Browser app     | React 19, Vite, TanStack Router, Zustand; keeps an offline copy in IndexedDB                                           | [`src/`](../../../src/)                                                                                                   |
+| Shared rules    | TypeScript and zod schemas used by both the browser and the server                                                     | [`src/domain/`](../../../src/domain/)                                                                                     |
+| Backend         | Convex: database, files, functions, sign-in (Convex Auth), scheduled jobs                                              | [`convex/`](../../../convex/)                                                                                             |
+| Website hosting | Cloudflare Workers Static Assets; security headers; the Worker that answers the install's settings, manifest and icons | [`wrangler.jsonc`](../../../wrangler.jsonc), [`public/_headers`](../../../public/_headers), [`worker/`](../../../worker/) |
+| Pipeline        | CI, Deploy an install, Nightly backup, First-time setup                                                                | [`.github/workflows/`](../../../.github/workflows/)                                                                       |
+| Demo            | The same app on fictional data, in the browser only                                                                    | [`src/data/demoBackend.ts`](../../../src/data/demoBackend.ts)                                                             |
 
 Rules that hold everywhere:
 
-- The browser talks only to the website and Convex. Every outside service is called from Convex ([CONTEXT.md §5](../../../CONTEXT.md#5-module-boundary-rules)).
+- The browser talks only to the website, Convex and the vendor's Sentry, which receives [scrubbed error reports](../../error-reports.md). Every other outside service is called from Convex ([CONTEXT.md §5](../../../CONTEXT.md#5-module-boundary-rules)).
 - The server checks every permission. Hidden buttons are convenience only.
 - No secret reaches the browser.
 

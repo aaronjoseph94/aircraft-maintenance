@@ -30,11 +30,11 @@ browser ──GET <deployment>.convex.site/files/v1/<token>──► HTTP action
 
 ## Content-Security-Policy (`public/_headers`)
 
-| Directive     | Today                                      | Needed                                                                                                                                                                                                                                                                      |
-| ------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `img-src`     | `'self' data: blob: https://*.convex.site` | Only the site host, for thumbnails and photos drawn straight from a link; no image loads from storage on `*.convex.cloud`. `scripts/check-csp-origin.mjs` checks the deployment's site host here before a deploy, and `scripts/pin-csp-origin.mjs` pins it to production's. |
-| `connect-src` | already allows `https://*.convex.site`     | No change: PDF.js, the records package and Keep on this device fetch from it.                                                                                                                                                                                               |
-| `frame-src`   | `'self'`                                   | No change: no file is framed. PDFs render in PDF.js or open in a new tab, which the app's CSP does not govern.                                                                                                                                                              |
+| Directive     | Today                                      | Needed                                                                                                                                                                                                         |
+| ------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `img-src`     | `'self' data: blob: https://*.convex.site` | Only the site host, for thumbnails and photos drawn straight from a link; no image loads from storage on `*.convex.cloud`. Each deploy pins it to the install's own site host (`scripts/install-overlay.mjs`). |
+| `connect-src` | already allows `https://*.convex.site`     | No change: PDF.js, the records package and Keep on this device fetch from it.                                                                                                                                  |
+| `frame-src`   | `'self'`                                   | No change: no file is framed. PDFs render in PDF.js or open in a new tab, which the app's CSP does not govern.                                                                                                 |
 
 ## Who may open what
 

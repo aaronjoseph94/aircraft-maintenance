@@ -25,17 +25,17 @@ No. Records are kept for the life of the aircraft (14 CFR 91.417(b)(2)); old one
 
 The vendor deploys releases to each install.
 
-**Why did Deploy say "is not the newest commit on main"?**
-Deploy only moves production forward: it releases only the newest commit on `main`. A re-run of an older Deploy run names an older commit, so it stops with that message. Run **Deploy** again from `main` once CI has passed for the newest commit. Nothing is wrong.
+**Why did Deploy an install say "is not the newest commit on main"?**
+It only moves an install forward: it deploys only the newest commit on `main`. A re-run of an older run names an older commit, so a run by hand stops with that message; a run another workflow started deploys nothing and says the commit was superseded. Run **Deploy an install** again from `main` once CI has passed for the newest commit. Nothing is wrong.
 
 **How do I undo a bad release?**
-Screens: roll the website back in Cloudflare, instantly. Data or functions: Convex can't roll back, so revert the commit on `main` and run **Deploy** from `main` to release the revert ([bad deploy](../../runbooks/incident-response.md#bad-deploy)).
+Screens: roll the website back in Cloudflare, instantly. Data or functions: Convex can't roll back, so revert the commit on `main` and run **Deploy an install** from `main` for each install to release the revert ([bad deploy](../../runbooks/incident-response.md#bad-deploy)).
 
 **Do I need to run anything after a deploy?**
 Normally no. A release that needs a one-off command names it in its pull request and in the README ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)). After a release that adds derived columns or keys, and after any restore, run the three history migrations until each returns `missing: 0`, then `reconcileCostLedger` until it returns `differing: 0`, as the same README section lists. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first.
 
-**Deploy refused because of the Content-Security-Policy. Why?**
-The Convex URL (or a Sentry host, if Sentry is ever switched on) is not allowed by `public/_headers`. It stops before anything changes in production.
+**Deploy an install refused the settings or the Content-Security-Policy. Why?**
+Its step **Write the install's files** checks `INSTALL_SETTINGS` and pins the policy from `public/_headers` to the install's own hosts. It stops before anything is deployed when a Convex or Sentry address cannot be named exactly in the policy (plain http, a port, a wildcard or an IP address), or when the release's policy has lost a wildcard it pins. The message names the field or the source. Check settings before a deploy as the README's [Deployment](../../../README.md#deployment) shows.
 
 ## Outages
 
