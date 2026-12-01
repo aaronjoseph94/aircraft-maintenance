@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins check-release-build.mjs, the gate CI runs on the build
- *   it keeps: each refusal and its exact message, all listed in one run.
+ *   it keeps and a deploy on the build it downloads: each refusal and its
+ *   exact message, all listed in one run.
  * Layer: Test. Runs the script in a child process on fixture builds written
  *   to a temporary folder.
  * Dependencies: vitest, node:child_process, node:fs, node:os, node:path,
- *   scripts/check-release-build.mjs.
+ *   scripts/check-release-build.mjs, worker/paths.ts.
  *
  * @vitest-environment node
  */
@@ -19,6 +20,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  CONFIG_PATH,
+  ICON_PATHS,
+  MANIFEST_PATH,
+  isWorkerPath,
+} from "../worker/paths";
 
 const SCRIPT = path.resolve(__dirname, "check-release-build.mjs");
 const RELEASE = "0123456789abcdef0123456789abcdef01234567";
@@ -35,7 +42,17 @@ const GOOD_BUILD: Readonly<Record<string, string>> = {
   "assets/index-AbC.js": 'import("./sentry-CjBXnYKc.js");',
   [SENTRY_CHUNK]: "export {};",
   "sw.js": SERVICE_WORKER,
+  ".assetsignore": "SOURCE.md\n",
+  ".well-known/security.txt": "Contact: mailto:security@example.com\n",
+  "default-icons/icon-192.png": "png",
 };
+// Every path the Worker answers, and one it answers with a 404.
+const WORKER_PATHS = [
+  CONFIG_PATH,
+  MANIFEST_PATH,
+  ...Object.values(ICON_PATHS),
+  "/icons/unknown.png",
+];
 
 let root: string;
 let build: string;
@@ -140,6 +157,41 @@ describe("check-release-build.mjs", () => {
       "index.html holds a build-time value (%VITE_APP_NAME%): an install's settings come from /config.json.",
     ]);
   });
+
+  // upload-artifact leaves hidden files out unless include-hidden-files is set.
+  it.each([".assetsignore", ".well-known/security.txt"])(
+    "refuses a build without %s, as a copy without hidden files is",
+    (file) => {
+      unlinkSync(path.join(build, file));
+
+      expect(refusals()).toEqual([
+        `The build has no ${file}, which a copy without hidden files loses (upload-artifact needs include-hidden-files).`,
+      ]);
+    },
+  );
+
+  // Cloudflare runs the Worker only for a path no file matches.
+  it.each(WORKER_PATHS)(
+    "refuses a file at the Worker's path %s",
+    (pathname) => {
+      expect(isWorkerPath(pathname)).toBe(true);
+      writeBuild({ [pathname.slice(1)]: "a file" });
+
+      expect(refusals()).toEqual([
+        `Files at the Worker's paths would be answered in its place: ${pathname.slice(1)}.`,
+      ]);
+    },
+  );
+
+  it.each(["assets/config.json", "icons.png", "default-icons/icon-512.png"])(
+    "passes %s, a path the Worker does not answer",
+    (file) => {
+      expect(isWorkerPath(`/${file}`)).toBe(false);
+      writeBuild({ [file]: "a file" });
+
+      expect(check().status).toBe(0);
+    },
+  );
 
   it("lists every problem in one run", () => {
     writeBuild({
