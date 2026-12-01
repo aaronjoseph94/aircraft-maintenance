@@ -31,9 +31,7 @@ const MANUAL_PAGES = [
 test("reviews manual suggestions inline, saves an inspection and creates a component with its life limit", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/manuals");
   await uploadManual(page);
   await openFinder(page);

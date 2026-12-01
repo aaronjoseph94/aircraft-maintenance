@@ -23,9 +23,7 @@ const BULK_ROWS = 150;
 test("sets up an aircraft from the two templates after a dry run, then resumes and chips the fleet", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   await page
     .getByRole("link", { name: "Set up an aircraft", exact: true })
@@ -164,9 +162,7 @@ test("sets up an aircraft from the two templates after a dry run, then resumes a
 test("keeps one commit per aircraft when the Save step is left and reopened", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft/setup/demo-206?step=inspections");
   const rows = Array.from(
     { length: BULK_ROWS },
@@ -249,9 +245,7 @@ async function savedBulkCounts() {
 test("holds the commit until an AD number a spreadsheet rewrote is confirmed", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft/setup/demo-206?step=ads");
   await page
     .getByLabel("AD compliance rows (CSV)")

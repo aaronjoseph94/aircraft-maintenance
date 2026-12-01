@@ -83,9 +83,7 @@ test("system administrators see all five sections with the moved panels", async 
     .locator("#system")
     .getByRole("button", { name: "Download aircraft.csv", exact: true })
     .click();
-  expect((await download).suggestedFilename()).toMatch(
-    /^aircraft-.+\.csv$/,
-  );
+  expect((await download).suggestedFilename()).toMatch(/^aircraft-.+\.csv$/);
   // Settings is the last Manage link and sits beside My certifications.
   await expect(page.locator("#nav-group-manage a").last()).toHaveText(
     "Settings",
@@ -282,9 +280,9 @@ test("Match this device follows the device's light or dark setting live (B9)", a
   await expect(html).not.toHaveClass(/\bdark\b/);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveClass(/\bdark\b/);
-  expect(
-    await page.evaluate(() => localStorage.getItem("mr-theme")),
-  ).toBe("system");
+  expect(await page.evaluate(() => localStorage.getItem("mr-theme"))).toBe(
+    "system",
+  );
   await page.reload();
   await expectSettings(page);
   await expect(matchDevice).toHaveAttribute("aria-pressed", "true");
@@ -497,9 +495,7 @@ interface MemberGroup {
 }
 
 async function openDemo(page: Page, path = "/settings") {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
 }
 

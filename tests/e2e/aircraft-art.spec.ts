@@ -23,9 +23,7 @@ for (const viewport of VIEWPORTS) {
     test("each aircraft's detail header shows the aircraft picture", async ({
       page,
     }) => {
-      await page.addInitScript(() =>
-        sessionStorage.setItem("mr-demo", "true"),
-      );
+      await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
       await page.goto("/");
       for (const registration of DEMO_FLEET) {
         await openDetail(page, registration);

@@ -16,9 +16,7 @@ type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 test("aircraft details exports a readable PDF status sheet", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page
     .getByRole("button", { name: /View aircraft/i })
@@ -85,9 +83,7 @@ async function pdfText(doc: PdfDocument): Promise<string> {
 test("keeps Form 337 copies on the aircraft record and lists them in the status sheet", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page
     .getByRole("article")

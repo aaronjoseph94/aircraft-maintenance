@@ -17,9 +17,7 @@ test("uploads a manual from an aircraft, persists it and opens a saved inspectio
   page,
 }) => {
   test.setTimeout(120000);
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   await page
     .getByRole("button", { name: "Manuals", exact: true })

@@ -11,9 +11,7 @@ import { test, expect } from "@playwright/test";
 test("searches DRS suggestions, saves custom profile values and uses the FAA model override", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })
@@ -63,9 +61,7 @@ test("searches DRS suggestions, saves custom profile values and uses the FAA mod
 test("Escape in the make field closes its list first, then the aircraft dialog", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   await page
     .getByRole("list", { name: "Aircraft", exact: true })

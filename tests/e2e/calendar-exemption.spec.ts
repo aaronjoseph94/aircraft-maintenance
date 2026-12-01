@@ -10,9 +10,7 @@ import { test, expect } from "@playwright/test";
 test("calendar exemption persists and can be removed without changing its interval", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspections");
   await page
     .getByRole("button", { name: "Details", exact: true })

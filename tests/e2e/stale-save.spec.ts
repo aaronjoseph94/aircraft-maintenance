@@ -24,9 +24,7 @@ const DEFECT = "Left brake pedal soft on rollout";
 test("saving an inspection two people changed shows the differences and keeps mine", async ({
   context,
 }) => {
-  await context.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await context.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   const mine = await context.newPage();
   await openDemo(mine);
   await createInspection(mine);
@@ -80,9 +78,7 @@ test("saving an inspection two people changed shows the differences and keeps mi
 test("keeping an AD edit made while someone recorded compliance keeps the new next due", async ({
   context,
 }) => {
-  await context.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await context.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   const mine = await context.newPage();
   await openDemo(mine);
   await createAD(mine);
@@ -123,9 +119,7 @@ test("keeping an AD edit made while someone recorded compliance keeps the new ne
 test("keeping a work order edit leaves a task's parts delay saved meanwhile", async ({
   context,
 }) => {
-  await context.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await context.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   const mine = await context.newPage();
   await openDemo(mine);
   await createWorkOrder(mine);
@@ -172,9 +166,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await openDemo(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;

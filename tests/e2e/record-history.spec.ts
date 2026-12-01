@@ -11,9 +11,7 @@ for (const button of ["Complete", "Details"])
   test(`an inspection's ${button} dialog shows an empty history as empty`, async ({
     page,
   }) => {
-    await page.addInitScript(() =>
-      sessionStorage.setItem("mr-demo", "true"),
-    );
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
     await page.goto("/inspections");
     await page
       .getByRole("button", { name: button, exact: true })

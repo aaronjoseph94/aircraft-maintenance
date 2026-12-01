@@ -79,9 +79,7 @@ test("Enter in a field of a refused form returns focus to that field", async ({
 });
 
 async function openDemo(page: Page, path: string) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
   await expect(page.locator("main").first()).toBeVisible();
 }

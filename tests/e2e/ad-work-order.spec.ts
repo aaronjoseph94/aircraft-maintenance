@@ -9,9 +9,7 @@ import { test, expect } from "@playwright/test";
 test("adds scheduled AD actions from the register and details without duplicates", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await page
     .getByRole("button", { name: "Open work order", exact: true })

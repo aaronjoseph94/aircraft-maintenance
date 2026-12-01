@@ -17,9 +17,7 @@ test("a preflight saved from a plan resumes offline, ends and syncs", async ({
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flight-plans");
   await importPlanFor(page, 1);
   await importPlanFor(page, 2);

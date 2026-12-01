@@ -10,9 +10,7 @@ test("program directory and aircraft total-time setup persist through editing an
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page
     .getByRole("link", { name: "Flight Programs", exact: true })

@@ -12,9 +12,7 @@ import { existsSync } from "node:fs";
 // where a local copy exists.
 const adReport = path.resolve("tests/fixtures/sample-status-report.docx");
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/airworthiness");
   await expect(
     page.getByRole("heading", {

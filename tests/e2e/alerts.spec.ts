@@ -9,9 +9,7 @@ import { test, expect } from "@playwright/test";
 test("alerts group by severity, mark read one at a time or all at once, and open their screen", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/alerts");
   await expect(
     page.getByRole("heading", { name: "What needs attention.", exact: true }),

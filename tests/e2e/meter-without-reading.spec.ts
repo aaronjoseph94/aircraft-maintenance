@@ -17,9 +17,7 @@ const N206 = "demo-206";
 const N208 = "demo-208";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("article", { name: "N208DF", exact: true }),

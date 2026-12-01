@@ -10,9 +10,7 @@ import { test, expect } from "@playwright/test";
 test("adds an already installed component from its aircraft without a work order", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })

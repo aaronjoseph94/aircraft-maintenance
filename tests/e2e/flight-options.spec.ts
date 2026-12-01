@@ -13,9 +13,7 @@ const HOUR_MS = 60 * 60 * 1000;
 test("shows only the fields selected by each aircraft option combination", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   for (const options of [
     [],
     ["Twin"],
@@ -44,9 +42,7 @@ test("preserves both turbine starts and sea/land landings through offline sync, 
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   const registration = await configure(page, ["Twin", "Turbine", "Amphibious"]);
   let dialog = await openFlight(page, registration);
   await dialog
@@ -116,9 +112,7 @@ test("preserves both turbine starts and sea/land landings through offline sync, 
 test("resets the ending readings typed for one aircraft when the pilot switches aircraft", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flights");
   const dialog = await openFlight(page, "N206DF");
   await dialog

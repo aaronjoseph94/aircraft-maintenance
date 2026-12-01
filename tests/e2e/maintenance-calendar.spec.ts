@@ -83,9 +83,7 @@ test("becomes an agenda by day on phones", async ({ page }) => {
 });
 
 async function openDemo(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

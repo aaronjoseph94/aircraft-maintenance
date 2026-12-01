@@ -114,10 +114,8 @@ it("records a copy and shows the newest one, with the newest monthly copy, to sy
 
 it("records a copy stored unencrypted, named .unencrypted.zip (ADR-0014)", async () => {
   const { t, system } = await setup();
-  const objectKey =
-    "daily/2026/11/20/records-20261120T084112Z.unencrypted.zip";
-  const monthlyKey =
-    "monthly/2026-11/records-20261120T084112Z.unencrypted.zip";
+  const objectKey = "daily/2026/11/20/records-20261120T084112Z.unencrypted.zip";
+  const monthlyKey = "monthly/2026-11/records-20261120T084112Z.unencrypted.zip";
   await record(t, { objectKey, monthlyKey, envUploaded: false });
   expect(await system.query(api.backups.latestOffsiteCopy, {})).toMatchObject({
     objectKey,

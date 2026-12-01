@@ -13,9 +13,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 test("adds and removes labor and other costs and keeps the totals in step", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await openNewOrder(page);
   let costs = await openCosts(page);

@@ -24,9 +24,7 @@ test("renders a linked PDF page and supports tablet navigation, zoom and reload 
     });
   });
   await page.setViewportSize(TABLET_PORTRAIT);
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await uploadFromAircraft(page, "Reader test", "TEST", {
     name: "reader.pdf",
     mimeType: "application/pdf",
@@ -88,9 +86,7 @@ test("renders visible scanned manual content with the packaged image decoders", 
     "Set PDF_READER_MANUAL to a local scanned PDF and PDF_READER_PAGE to its page (default 198).",
   );
   test.setTimeout(120000);
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.setViewportSize(TABLET_PORTRAIT);
   await uploadFromAircraft(
     page,

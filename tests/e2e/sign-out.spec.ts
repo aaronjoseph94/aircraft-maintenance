@@ -75,9 +75,7 @@ test("signs out at once when everything has synced", async ({ page }) => {
  * loads after an offline sign-out reloads it.
  */
 async function openDemo(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   const home = page.getByRole("heading", { name: HOME });
   await expect(home).toBeVisible();

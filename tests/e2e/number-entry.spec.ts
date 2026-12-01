@@ -13,9 +13,7 @@ const COMMA_MESSAGE =
   "Use a point for decimals, as in 2342.5, and leave out thousands commas.";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

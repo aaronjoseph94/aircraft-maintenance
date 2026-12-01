@@ -58,8 +58,6 @@ test("Administration has no sign-in methods dialog, also on a phone", async ({
 });
 
 async function openDemo(page: Page, path: string) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
 }

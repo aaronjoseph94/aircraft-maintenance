@@ -13,9 +13,7 @@ const PHONE = { width: 390, height: 844 };
 test("charts work orders by status, and costs by month and by category", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await expect(
     page.getByRole("figure", { name: "Work orders by status" }),

@@ -150,9 +150,7 @@ test("seven-day expiry locks cached data without deleting pending entries", asyn
   ).not.toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export my pending entries" }).click();
-  expect((await download).suggestedFilename()).toBe(
-    "pending-entries.json",
-  );
+  expect((await download).suggestedFilename()).toBe("pending-entries.json");
 });
 
 test("administration creates aircraft, groups and user access in demo", async ({
@@ -250,9 +248,7 @@ test("starting readings follow aircraft selection and show historical values whe
  */
 async function demo(page: Page) {
   const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(home).toBeVisible();
   await page.evaluate(async () => {

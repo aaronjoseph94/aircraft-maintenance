@@ -10,9 +10,7 @@ import { test, expect, type Page } from "@playwright/test";
 test("pilot view keeps flight and discrepancy tools while hiding maintenance management", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

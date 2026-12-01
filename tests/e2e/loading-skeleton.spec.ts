@@ -66,9 +66,7 @@ async function holdChunk(page: Page, url: RegExp): Promise<() => void> {
 }
 
 async function openDemo(page: Page, path: string) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
   await expect(page.locator("main").first()).toBeVisible();
 }

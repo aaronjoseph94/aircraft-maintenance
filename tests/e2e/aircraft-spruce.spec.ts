@@ -9,9 +9,7 @@ import { test, expect } from "@playwright/test";
 test("program vendor settings explain the live connection and prevent saving credentials in demo mode", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   // The account panel moved from Vendors to Settings → Flight Program.
   await page.goto("/vendors");
   await page

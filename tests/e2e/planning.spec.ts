@@ -30,9 +30,7 @@ const UTF8_BOM = "﻿";
 test("filters the forecast, updates its stats and exports the shown items as CSV", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/planning");
   await expect(
     page.getByRole("heading", { name: "Planning", exact: true }),

@@ -17,9 +17,7 @@ const THUMBNAIL = { name: "Open logbook photo icon-192.png", exact: true };
 test("offers a photo after a flight saves, shows it on the row and archives it with a reason", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flights");
   await logFlight(page, "PHOTO-ONLINE");
   const prompt = page.locator(".lp-prompt");
@@ -55,9 +53,7 @@ test("keeps a photo on the device while the flight waits offline and uploads it 
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flights");
   // Offline once the screen has loaded, so only the save itself is offline.
   await logFlight(page, "PHOTO-OFFLINE", () => context.setOffline(true));

@@ -15,9 +15,7 @@ import type { RequiredPart } from "../../src/domain/requiredParts";
 test("inspection vendor POs ship, receive once, attach documents and retain history", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/purchase-orders");
   await expect(
     page.getByRole("heading", { name: "Purchase orders", exact: true }),

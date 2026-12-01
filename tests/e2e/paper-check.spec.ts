@@ -14,9 +14,7 @@ const MONTH = "2026-03";
 test("saves an aircraft's paper check for a month as CSV and PDF", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page
     .getByRole("button", { name: /View aircraft/i })
@@ -55,9 +53,7 @@ test("saves an aircraft's paper check for a month as CSV and PDF", async ({
 test("offers the paper check with an aircraft choice in the flight log", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flights");
   await page
     .getByRole("button", { name: "Paper check (month)", exact: true })

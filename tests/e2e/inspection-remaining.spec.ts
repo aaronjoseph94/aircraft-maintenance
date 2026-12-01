@@ -9,9 +9,7 @@ import { test, expect, type Locator } from "@playwright/test";
 test("aircraft inspection schedules display remaining units and offer numeric sorting", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page
     .getByRole("button", { name: /View aircraft/i })

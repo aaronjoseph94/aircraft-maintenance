@@ -40,9 +40,7 @@ for (const rangeOil of [false, true])
     page,
     context,
   }) => {
-    await page.addInitScript(() =>
-      sessionStorage.setItem("mr-demo", "true"),
-    );
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
     await page.goto("/flight-plans");
     await page
       .getByLabel("Upload Flight Plan PDF")

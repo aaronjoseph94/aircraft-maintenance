@@ -16,9 +16,7 @@ const DAY_MS = 86400000;
 const AVERAGE_MONTH_DAYS = 30.4375;
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

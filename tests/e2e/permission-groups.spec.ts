@@ -281,9 +281,7 @@ function groupSavedSource(at: string, before: string, after: string) {
 }
 
 async function openAdmin(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/admin");
   await expect(
     page.getByRole("heading", { name: "Administration", exact: true }),

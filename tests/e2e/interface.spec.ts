@@ -426,9 +426,7 @@ test.describe("theme before first paint (ui-2)", () => {
 });
 
 async function demo(page: Page, path = "/") {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
 }
 

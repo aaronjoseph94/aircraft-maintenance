@@ -10,9 +10,7 @@ import { test, expect } from "@playwright/test";
 test("creates and persists a 500-landing template and inspection with selected tracking fields", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspection-templates");
   await page.getByRole("button", { name: "New template", exact: true }).click();
   const editor = page.getByRole("dialog", {

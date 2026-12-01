@@ -14,9 +14,7 @@ const HOUR_MS = 60 * 60 * 1000;
 test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/flight-plans");
   await expect(
     page.getByRole("heading", { name: "Flight plans", exact: true }),

@@ -14,9 +14,7 @@ const FIRST_TASK_REFERENCE = "DEMO-1 page 1 · PDF page 7";
 test("imports the sample task file to one template or inspection, retains metadata and blocks duplicate batches", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspection-templates");
   const editor = await createHourTemplate(page);
   const dialog = await openTaskImport(page);

@@ -136,9 +136,7 @@ test("selects component times and adds component service and discrepancy records
 });
 
 async function openWorkOrders(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await expect(
     page.getByRole("heading", { name: "Work orders", exact: true }),

@@ -31,9 +31,7 @@ test("prints two-inch labels and tags with decodable item links, including insta
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await expect(
     page.getByRole("heading", { name: "Inventory", exact: true }),

@@ -15,9 +15,7 @@ import { expandTask } from "../fixtures/workOrderTasks";
 test("requests installation and removal within a work order, excluding other aircraft", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await expect(
     page.getByRole("heading", { name: "Work orders", exact: true }),

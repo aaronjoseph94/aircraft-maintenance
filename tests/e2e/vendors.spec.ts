@@ -10,9 +10,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 test("PO vendor quick add, full details and directory edits preserve the order", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/purchase-orders");
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const dialog = page.getByRole("dialog").last();

@@ -141,9 +141,7 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
 
 /** Opens the demo with the service worker controlling the page. */
 async function openDemo(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
   await expect(home).toBeVisible();

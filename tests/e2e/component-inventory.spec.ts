@@ -14,9 +14,7 @@ import { openMovementOrder } from "../fixtures/workOrderTasks";
 test("routes tracked inventory components and returns the same item to its location after removal", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();
   await page

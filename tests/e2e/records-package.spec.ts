@@ -20,9 +20,7 @@ const EXPORT = { name: "Export records package", exact: true };
 test("maintenance users export a complete records package for one aircraft", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await openAircraft(page);
   const detail = page.getByRole("dialog", { name: "N206DF" });

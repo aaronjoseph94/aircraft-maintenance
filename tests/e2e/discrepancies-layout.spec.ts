@@ -122,9 +122,7 @@ function scrollWidth(page: Page) {
  * text and names, two resolved), and opens the screen.
  */
 async function openSeeded(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

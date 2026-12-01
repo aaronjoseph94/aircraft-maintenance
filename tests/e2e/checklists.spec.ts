@@ -15,9 +15,7 @@ import { checklistCounts } from "../../src/domain/checklists";
 const SAMPLE_FMD = path.resolve("tests/fixtures/sample-checklist.fmd");
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/checklists");
   await expect(
     page.getByRole("heading", { name: "Checklists", exact: true }),

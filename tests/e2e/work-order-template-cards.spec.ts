@@ -30,9 +30,7 @@ test("copies job card templates into an order, permits execution only on copies 
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspections");
   await expect(
     page.getByRole("heading", { name: "Inspections", exact: true }),

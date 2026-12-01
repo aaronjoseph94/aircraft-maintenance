@@ -22,9 +22,7 @@ for (const viewport of VIEWPORTS) {
     page,
   }) => {
     await page.setViewportSize(viewport);
-    await page.addInitScript(() =>
-      sessionStorage.setItem("mr-demo", "true"),
-    );
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
     await page.goto("/flights");
     await startFlight(page);
     await reportGroundingProblem(page);

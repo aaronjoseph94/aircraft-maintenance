@@ -54,9 +54,7 @@ const REPAIR_RECORDS: Snapshot["management"] = [
 test("inspection request reserves stock, orders the shortage, receives and issues it", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/parts-requests");
   await expect(
     page.getByRole("heading", { name: "Parts & repair requests", exact: true }),
@@ -159,9 +157,7 @@ test("inspection request reserves stock, orders the shortage, receives and issue
 test("repair request produces shipping documents and returns the original component", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await expect(
     page.getByRole("heading", { name: "Inventory", exact: true }),

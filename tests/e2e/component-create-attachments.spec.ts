@@ -13,9 +13,7 @@ for (const scenario of ["/components", "/inventory", "retry"]) {
   test(`attaches an 8130 during component creation from ${scenario}`, async ({
     page,
   }) => {
-    await page.addInitScript(() =>
-      sessionStorage.setItem("mr-demo", "true"),
-    );
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
     await createLocation(page, "Certificate store");
     await page.goto(route);
     await page

@@ -9,9 +9,7 @@ import { test, expect } from "@playwright/test";
 test("imports recommended components as incomplete setups and completes a verified entry", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/components");
   await page
     .getByRole("link", { name: "Imported components", exact: true })

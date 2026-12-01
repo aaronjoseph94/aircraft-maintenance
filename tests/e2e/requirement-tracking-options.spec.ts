@@ -10,9 +10,7 @@ import { test, expect, type Locator } from "@playwright/test";
 test("selects requirement tracking and excludes hidden limits when saving", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   await page
     .getByRole("list", { name: "Aircraft", exact: true })

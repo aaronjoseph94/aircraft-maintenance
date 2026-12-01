@@ -16,9 +16,7 @@ import { toCsv } from "../../src/domain/csv";
 test("imports reviewed inspection, component requirement and linked draft task with persistence and duplicate checks", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/manuals");
   await uploadSourceManual(page);
   await page

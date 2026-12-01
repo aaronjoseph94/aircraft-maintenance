@@ -12,9 +12,7 @@ import { templateDeletionFixture } from "../fixtures/templateDeletion";
 test("selects templates, previews the cascade, cancels safely and deletes associated reusable cards", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspection-templates");
   await expect(
     page.getByRole("heading", { name: "Inspection templates", exact: true }),

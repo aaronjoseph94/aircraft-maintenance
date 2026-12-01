@@ -18,9 +18,7 @@ test("uploads photos and PDFs to inventory and keeps them after reload and stock
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await expect(
     page.getByRole("heading", { name: "Inventory", exact: true }),
@@ -84,9 +82,7 @@ for (const retry of [false, true]) {
   test(`attaches files while creating stock${retry ? " and retries a failed upload without duplicates" : ""}`, async ({
     page,
   }) => {
-    await page.addInitScript(() =>
-      sessionStorage.setItem("mr-demo", "true"),
-    );
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
     await createLocation(page, "Attachments store");
     await page
       .getByRole("button", { name: "New stock item", exact: true })

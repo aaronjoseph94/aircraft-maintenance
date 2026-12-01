@@ -107,9 +107,7 @@ test("the update notice can be dismissed from the keyboard", async ({
  * installed service worker controls the page.
  */
 async function openControlledDemo(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(origin + "/");
   await expect(
     page.getByText("App installed for offline use.", { exact: true }),

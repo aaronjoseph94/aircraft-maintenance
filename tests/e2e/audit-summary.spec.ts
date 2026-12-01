@@ -12,9 +12,7 @@ import { readFile } from "node:fs/promises";
 test("the Summary tab counts the session's changes by person and exports CSV", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/discrepancies");
   await page
     .getByRole("button", { name: "Report a problem", exact: true })

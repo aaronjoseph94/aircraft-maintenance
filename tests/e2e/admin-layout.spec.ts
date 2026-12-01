@@ -8,9 +8,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 /** Opens Administration in the demo, signed in as its system administrator. */
 async function openAdmin(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/admin");
   await expect(
     page.getByRole("heading", { name: "Administration", exact: true }),
@@ -65,9 +63,7 @@ test("administration tabs drive the primary action; backups and keys are in Sett
     .getByRole("region", { name: "System", exact: true })
     .getByRole("button", { name: "Download aircraft.csv", exact: true })
     .click();
-  expect((await download).suggestedFilename()).toMatch(
-    /^aircraft-.+\.csv$/,
-  );
+  expect((await download).suggestedFilename()).toMatch(/^aircraft-.+\.csv$/);
   for (const heading of [
     "CSV extract (partial)",
     "FAA API key and renewal",

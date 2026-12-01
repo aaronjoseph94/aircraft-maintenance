@@ -12,9 +12,7 @@ const isoDate = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
 async function openSettings(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/settings");
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),

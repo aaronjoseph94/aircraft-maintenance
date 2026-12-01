@@ -37,9 +37,7 @@ const PROGRAM_GROUPS = [
 test("program administrators add users only to their current program", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/admin");
   await expect(
     page.getByRole("heading", { name: "Administration", exact: true }),

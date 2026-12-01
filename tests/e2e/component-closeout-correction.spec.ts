@@ -23,9 +23,7 @@ const ISO_TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/;
 test("corrects an overhaul to a repair with a preview, keeps the original close-out and offers the addendum", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await expect(
     page.getByRole("heading", { name: "Work orders", exact: true }),

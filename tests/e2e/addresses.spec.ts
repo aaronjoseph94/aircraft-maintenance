@@ -9,9 +9,7 @@ import { test, expect } from "@playwright/test";
 test("location addresses retain separate contact fields and autofill PO shipping", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();
   let dialog = page.getByRole("dialog").last();

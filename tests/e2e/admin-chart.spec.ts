@@ -10,9 +10,7 @@ import { test, expect, type Page } from "@playwright/test";
 const CHART = "Active users by permission group";
 
 async function openAdmin(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/admin");
   await expect(
     page.getByRole("heading", { name: "Administration", exact: true }),

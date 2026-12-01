@@ -12,9 +12,7 @@ const MINUTE_MS = 60 * 1000;
 test("configures Flight time log and records a flight without Hobbs or tach readings", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/aircraft");
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })

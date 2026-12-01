@@ -10,9 +10,7 @@ import path from "node:path";
 test("aircraft photo persists on dashboard and can be removed", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await page.getByRole("link", { name: "Aircraft", exact: true }).click();
   const row = page

@@ -83,9 +83,7 @@ test("Planning charts the items due in each of the next twelve months", async ({
 });
 
 async function openDemo(page: Page, route: string) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(route);
 }
 

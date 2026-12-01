@@ -19,9 +19,7 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
   page,
 }) => {
   const fixture = recurringPartsFixture();
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspections");
   await expect(
     page.getByRole("heading", { name: "Inspections", exact: true }),

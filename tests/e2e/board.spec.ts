@@ -12,9 +12,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 test("board preview shows the read-only fleet summary and nothing else", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),

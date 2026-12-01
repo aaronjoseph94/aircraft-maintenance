@@ -38,9 +38,7 @@ interface QrFrame {
 test("refuses blank, foreign and unknown codes, then opens typed codes and label links", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await denyCamera(page);
   await createStockItem(page, TYPED_PART);
   await page.goto("/scan");
@@ -78,9 +76,7 @@ test("refuses blank, foreign and unknown codes, then opens typed codes and label
 test("reports a camera code that matches nothing, then opens the item once it exists", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await streamQrCode(page, CAMERA_PART);
   await page.goto("/scan");
   // OD-9: the camera stops on the label it cannot open and says why on its

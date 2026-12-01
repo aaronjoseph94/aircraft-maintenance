@@ -71,9 +71,7 @@ for (const [size, viewport] of [
 }
 
 async function openDemo(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/inspections");
   await expect(
     page.getByRole("button", { name: "New inspection", exact: true }),

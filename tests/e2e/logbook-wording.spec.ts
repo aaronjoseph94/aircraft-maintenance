@@ -16,9 +16,7 @@ const OPERATIONALLY_CHECKED_LINE =
 test("saves custom wording and generates selected work with the reference fallback", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
   await page
     .getByRole("button", { name: "Open work order", exact: true })

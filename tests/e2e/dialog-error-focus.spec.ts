@@ -59,9 +59,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 async function openAirworthiness(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("mr-demo", "true"),
-  );
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/airworthiness");
   await expect(
     page.getByRole("heading", { name: "Airworthiness directives" }),
