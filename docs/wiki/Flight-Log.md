@@ -12,22 +12,17 @@ Those totals drive every hours-based limit. You can log flights offline.
 
 **What this is for:** to look up a flight you or someone else logged.
 
-**Example:** Jordan Lee wants last month's flights on N206DF. In the log,
-choose **Aircraft**, pick N206DF, and read the list.
+**Example:** Jordan Lee wants last month's flights on N206DF. Choose
+**Aircraft**, pick N206DF, and read the list.
 
-1. Choose **Flight log** under **Fly**.
-2. Type in the search box, or use the filters below.
+Choose **Flight log** under **Fly**, then type in the search box (it matches
+registration, crew, airports, remarks and dates such as `2026-11-03`) or use
+the filters: **Aircraft**, and a status of **Accepted**, **Needs review** or
+**Rejected**. **Show more** adds 50 flights already loaded. **Load older** brings
+in flights older than 6 months
+([how](Flight-Log-Imports-and-Corrections.md#load-older)).
 
-| Control        | Does                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| Search         | Matches registration, pilot, copilot, origin, destination, remarks and date (`2026-11-03` or `Nov 3, 2026`) |
-| **Aircraft**   | One aircraft, or **All aircraft**                                                                           |
-| Status         | **All flights**, **Accepted**, **Needs review**, **Rejected**                                               |
-| **Show more**  | Shows 50 more of the flights already loaded                                                                 |
-| **Load older** | Loads flights older than the last 6 months ([how](Flight-Log-Imports-and-Corrections.md#load-older))        |
-
-**What you'll see afterwards:** only the flights that match. A held flight shows
-**Needs review** until an administrator decides.
+A held flight shows **Needs review** until an administrator decides.
 
 ## Log a flight
 
@@ -36,26 +31,22 @@ choose **Aircraft**, pick N206DF, and read the list.
 **Example:** Jordan Lee flew N206DF from KFDK for 1.4 hours and logs it on a
 phone. The steps are in the [Pilot guide](Pilot.md#log-a-flight).
 
-Start from **Log a completed flight** on the Flight log, **Log a flight** on the
-Overview, **Log flight** on an aircraft card or in the phone's bottom bar, or
-press **N** on a keyboard.
+Start from **Log a completed flight** on the Flight log, **Log flight** on an
+aircraft card or the phone's bottom bar, or press **N** on a keyboard.
 
-| Field                   | Rule                                                                                                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Starting Hobbs and tach | Read-only, from the aircraft's totals. Check them against the meters.                                                                                      |
-| Ending readings         | Required for the aircraft's tracking meter. Use a point for decimals.                                                                                      |
-| Flight date & time      | Your time zone is shown; the flight is stored with a UTC timestamp. A date far in the past is refused or held for review, so check the year.               |
-| Fuel and oil            | Starting level is before additions. Enter 0 when none was added. Changing a unit does not convert values.                                                  |
-| Engine oil from stock   | **Use inventory for engine oil** issues oil an administrator marked **Engine oil**. It is deducted once when the flight syncs, even if the flight is held. |
-| Discrepancy             | Opens a linked problem report, even if the flight needs review.                                                                                            |
+| Field                   | Rule                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting Hobbs and tach | Read-only, from the aircraft's totals. Check them against the meters.                                                                     |
+| Ending readings         | Required for the aircraft's tracking meter. Use a point for decimals, not a comma or thousands separator: the message names the field.    |
+| Flight date & time      | Stored as UTC. A date far in the past is refused or held for review, so check the year.                                                   |
+| Fuel and oil            | Starting level is before additions. Enter 0 when none was added.                                                                          |
+| Engine oil from stock   | **Use inventory for engine oil** issues oil marked **Engine oil**. It is deducted once when the flight syncs, even if the flight is held. |
+| Discrepancy             | Opens a linked problem report, even if the flight needs review.                                                                           |
 
-Aircraft options add fields. Turbine aircraft get cycles, engine start time and
-maximum start EGT. Twins get left and right. Amphibians get **Landing surface**
-(Sea or Land). Helicopters get the **Collective hourmeter**. An aircraft with
-**Flight time log** on adds that reading.
-
-The **Origin** and **Destination** fields suggest the program's eight
-most-used places. **Same as last flight** fills crew and route, never readings.
+Aircraft options add fields: cycles and start EGT for turbines, left and right
+for twins, **Landing surface** for amphibians, **Collective hourmeter** for
+helicopters, and a reading for **Flight time log**. **Same as last flight**
+fills crew and route, never readings.
 
 ### Start flight and End flight
 
@@ -66,24 +57,16 @@ landing.
 same phone an hour later.
 
 1. Choose **Start flight** on the Flight log.
-2. Check the aircraft's maintenance status and starting readings, tick both
+2. Check the maintenance status and starting readings, tick both
    confirmations, and choose **Verified — continue to flight information**.
-3. Enter the flight details and preflight fuel and oil, then **Save preflight
-   & start flight**.
-4. After landing, choose **End flight** beside the started flight on the
-   Flight log.
-5. Enter the ending readings and choose **End flight & save**.
+3. Enter the flight details, then **Save preflight & start flight**.
+4. After landing, choose **End flight** beside the flight, enter the ending
+   readings and choose **End flight & save**.
 
-**What you'll see afterwards:** the flight in the log with its hours added.
-"Preflight is saved in this browser on this device." Return on the same device
-to end the flight. Both buttons work offline.
-
-A flight started from a flight plan can also be ended with **Start / resume
-flight** on the plan. Starting one from a plan needs a connection
+The started flight is kept only on the device that started it, so end it
+there. Both buttons work offline. **Cancel flight** removes it and records no
+hours. A flight started from a flight plan can also be ended from the plan
 ([Flight plans](Flight-Plans-and-Checklists.md#fly-copy-or-remove-a-plan)).
-
-**If something goes wrong:** **Cancel flight** removes a started flight and
-records no hours. A started flight is kept only on the device that started it.
 
 ### Import a logbook
 
@@ -160,26 +143,17 @@ lower than the current counter." The pilot typed 2332.6 for 2342.6.
 decisions keep the original values and the explanation in Change history.
 Accepting rebuilds the totals and later flights.
 
-### Number formats
-
-Number fields refuse a decimal comma: "Use a point for decimals, as in 2342.5,
-and leave out thousands commas." The message names the field.
-
 ## Logbook page photos
 
-While your organisation keeps paper logbooks, attach a photo of the handwritten
-line:
+While your organization keeps paper logbooks, attach a photo of the handwritten
+line. Choose **Add a photo of the logbook line** in the **Flight saved** notice,
+or in the flight's **Logbook page** column later. On a computer, choose "All
+files" in the picker to attach a PDF.
 
-1. Choose **Add a photo of the logbook line** in the **Flight saved** notice, or
-   in the flight's **Logbook page** column later.
-2. On a phone the camera opens. On a computer a file picker opens and shows
-   images only: to attach a PDF, choose "All files" in the picker.
-
-| Rule     | Detail                                                                                               |
-| -------- | ---------------------------------------------------------------------------------------------------- |
-| Who      | Members with flight permission on the aircraft                                                       |
-| Files    | JPEG, PNG, WebP or PDF, up to 7 MiB. HEIC is refused ([fix](Troubleshooting.md#a-photo-is-refused)). |
-| Offline  | The photo waits on the device, marked **Waiting**, and uploads after its flight syncs                |
-| Removing | Photos are never deleted. **Archive photo** asks for a reason.                                       |
+Anyone with flight permission on the aircraft can add one. Files are JPEG,
+PNG, WebP or PDF up to 7 MiB; HEIC is refused
+([fix](Troubleshooting.md#a-photo-is-refused)). Offline, the photo waits marked
+**Waiting** and uploads after its flight syncs. Photos are never deleted;
+**Archive photo** asks for a reason.
 
 More on the log: [import, correct and compare with paper](Flight-Log-Imports-and-Corrections.md).

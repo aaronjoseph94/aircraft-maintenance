@@ -20,18 +20,28 @@
 **Fly**
 
 - [Overview and aircraft](Overview-and-Aircraft.md)
+- [Aircraft page](Aircraft-Page.md)
 - [Flight log](Flight-Log.md)
+- [Imports and corrections](Flight-Log-Imports-and-Corrections.md)
 - [Flight plans and checklists](Flight-Plans-and-Checklists.md)
+- [Guided flight trial](Guided-Flight-Trial.md)
 - [Discrepancies](Discrepancies.md)
+- [Discrepancy limits and extras](Discrepancy-Limits-and-Extras.md)
 
 **Maintain**
 
 - [Inspections and ADs](Inspections-and-ADs.md)
+- [AD statuses and FAA monitoring](AD-Statuses-and-FAA-Monitoring.md)
 - [Planning and due items](Planning-and-Due-Items.md)
 - [Work orders](Work-Orders.md)
+- [Work order costs](Work-Order-Costs.md)
+- [Logbook entries](Logbook-Entries.md)
 - [Job cards and sign-off](Job-Cards.md)
+- [Job card sign-off rules](Job-Card-Signoff-Rules.md)
 - [Components](Components.md)
 - [Inventory and parts requests](Inventory-and-Parts-Requests.md)
+- [Stock labels and scanning](Stock-Labels-and-Scanning.md)
+- [Receive parts](Receive-Parts.md)
 
 **Manage**
 
@@ -43,6 +53,7 @@
 - [Reference library](Reference-Library.md)
 - [Settings](Settings.md)
 - [Administration](Administration.md)
+- [Aircraft and transfers](Administration-Aircraft-and-Transfers.md)
 
 **Help**
 

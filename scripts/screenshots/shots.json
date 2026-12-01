@@ -212,32 +212,6 @@
     ]
   },
   {
-    "file": "docs/wiki/images/log-flight.png",
-    "route": "/",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "article",
-        "name": "N182DF"
-      },
-      {
-        "do": "click",
-        "role": "button",
-        "name": "Log a flight"
-      },
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "Log a flight",
-        "in": "dialog"
-      }
-    ]
-  },
-  {
     "file": "docs/wiki/images/flight-log.png",
     "route": "/flights",
     "viewport": {
@@ -423,51 +397,6 @@
         "do": "wait",
         "text": "Required for technician and inspection signoff — today or earlier. Completing without one is refused.",
         "in": "dialog"
-      }
-    ]
-  },
-  {
-    "file": "docs/wiki/images/parts-requests.png",
-    "route": "/parts-requests",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "No requests yet"
-      }
-    ]
-  },
-  {
-    "file": "docs/wiki/images/purchase-orders.png",
-    "route": "/purchase-orders",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "No purchase orders"
-      }
-    ]
-  },
-  {
-    "file": "docs/wiki/images/reference-library.png",
-    "route": "/manuals",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "No manuals found"
       }
     ]
   },

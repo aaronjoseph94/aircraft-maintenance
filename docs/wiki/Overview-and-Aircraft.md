@@ -17,33 +17,28 @@ has three aircraft: N206DF, N208DF and N182DF. Alex wants to know which can fly
 and what is coming due.
 
 1. Tap or click **Overview** under **Fly**.
-2. Read the counts at the top: aircraft in your fleet, inspections approaching,
-   open discrepancies and flights awaiting review.
-3. Scroll to the aircraft cards. Each shows a status and **OK to fly** or
-   **Not OK to fly**.
-4. Choose **View aircraft** on a card for the full detail.
+2. Read the counts at the top, then the aircraft cards. Each shows a status
+   and **OK to fly** or **Not OK to fly**.
+3. Choose **View aircraft** on a card for the full detail.
 
-**What you'll see afterwards:** N206DF reads **Due soon** with the line "100-hour
-inspection due soon", and still **OK to fly**. N208DF reads **Airworthy**. N182DF
-reads **Setup incomplete** because its records are not finished. One
-discrepancy is open: the left landing light on N208DF. It does not ground the
-aircraft.
+**What you'll see afterwards:** N206DF reads **Due soon** ("100-hour
+inspection due soon") and still **OK to fly**. N208DF reads **Airworthy**.
+N182DF reads **Setup incomplete** because its records are not finished. One
+discrepancy is open, the left landing light on N208DF, and it does not ground
+the aircraft.
 
-| Part                     | Shows                                                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- |
-| Counts                   | Aircraft, inspections due within 10 hours or cycles or 30 days, open discrepancies, flights to review |
-| Aircraft cards           | Status, **OK to fly** line, totals, Hobbs, tach, landings, hours this week, next inspection           |
-| Hours flown              | Accepted flights over the last 8 weeks                                                                |
-| Fleet readiness          | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                               |
-| Airworthiness directives | AD alerts                                                                                             |
-| Maintenance outlook      | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)               |
+| Part                | Shows                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| Counts              | Aircraft, inspections due soon, open discrepancies, flights to review                       |
+| Aircraft cards      | Status, **OK to fly** line, totals, Hobbs, tach, landings, hours this week, next inspection |
+| Hours flown         | Accepted flights over the last 8 weeks                                                      |
+| Fleet readiness     | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                     |
+| Maintenance outlook | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)     |
 
-The order changes by role: pilots see their aircraft first, mechanics the
-maintenance outlook first, administrators the fleet summary first. Use the star
-on a card to make an aircraft a favorite. Favorites are kept on this device.
-
-**If something goes wrong:** an aircraft you expect is missing. You see only the
-aircraft your groups can access. Ask an administrator.
+The order changes by role. Use the star on a card to make an aircraft a
+favorite; favorites are kept on this device. If an aircraft you expect is
+missing, you see only the aircraft your groups can access. Ask an
+administrator.
 
 ## Aircraft status
 
@@ -74,15 +69,12 @@ aircraft can read Airworthy.
 
 ### OK to fly
 
-Each card and the aircraft detail open with one line:
-
-- **Not OK to fly** exactly when the aircraft is grounded. You cannot log a
-  flight on it ([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
-- **OK to fly** otherwise, with an amber note when something is due soon.
-
-It names one reason, chosen in this order: a missing setup step, grounded in the
-aircraft profile, an open grounding problem, a deferral, then inspections, ADs
-and component limits. "+N more" counts the rest.
+**Not OK to fly** appears exactly when the aircraft is grounded, and you
+cannot log a flight on it ([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
+Otherwise it reads **OK to fly**, with an amber note when something is due
+soon. One reason is named, in this order: a missing setup step, grounded in
+the profile, an open grounding problem, a deferral, then inspections, ADs and
+component limits. "+N more" counts the rest.
 
 ### When a limit is overdue
 
@@ -116,15 +108,11 @@ inspection due soon".
 
 ![The aircraft detail dialog](images/view-aircraft.png)
 
-| Section                        | What you can do                                                                                                                           |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Status notes                   | Read every reason behind the status                                                                                                       |
-| Hours flown                    | Accepted flights, last 6 months                                                                                                           |
-| Inspection schedules           | Sort by name or what remains; **Manage** opens Inspections (not in the pilot view)                                                        |
-| Airworthiness directives       | AD alerts; **Manage ADs and compliance reports**                                                                                          |
-| Form 337 copies                | **Upload Form 337 copy** (PDF, JPEG, PNG or WebP, up to 7 MiB)                                                                            |
-| Maintenance parts availability | Shortages for open maintenance (not in the pilot view)                                                                                    |
-| Buttons                        | **Export status sheet**, **Export records package** (maintenance permission), **Paper check (month)**, **Flight history**, **Log flight** |
+You can also sort **Inspection schedules**, open **Manage ADs and compliance
+reports**, **Upload Form 337 copy** (PDF, JPEG, PNG or WebP, up to 7 MiB), and
+check parts shortages for open maintenance. The buttons are **Export status
+sheet**, **Export records package** (maintenance permission), **Paper check
+(month)**, **Flight history** and **Log flight**.
 
 **What you'll see afterwards:** the reasons that explain the status. The
 exports are in [Records package and exports](Records-Package-and-Exports.md).

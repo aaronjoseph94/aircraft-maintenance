@@ -15,16 +15,11 @@ button works. The demo has three aircraft: N206DF, N208DF and N182DF.
 
 ## The rule that matters most: you add, you never change
 
-These are safety records. Nobody can go back and change what was recorded.
-
-- To fix a mistake, add a **correction** with a **reason**. The original stays
-  visible, with the correction beside it.
-- This is why a closed work order is read-only, a compliance entry is never
-  edited, and a signoff that was cleared stays in the card's history.
-- A work order's number cannot change after its first save.
-
-You will meet this as **Revise work order**, **Correct entry** and **Reason for
-change**.
+These are safety records. To fix a mistake, add a **correction** with a
+**reason**. The original stays visible. That is why a closed work order is
+read-only and a cleared signoff stays in the card's history. A work order's
+number cannot change after its first save. You will meet this as **Revise work
+order**, **Correct entry** and **Reason for change**.
 
 ## A work order's life
 
@@ -38,8 +33,8 @@ flowchart LR
   E -.->|"mistake found later"| G["Revise with a reason"]
 ```
 
-Closing is the point of no return. Before it, you can still change tasks and
-cards. After it, you can only add a revision.
+Before closing, you can still change tasks and cards. After it, you can only
+add a revision.
 
 ## See what is due
 
@@ -48,15 +43,13 @@ cards. After it, you can only add a revision.
 **Example:** The 100-hour inspection on N206DF is due at 2350 hours, and the
 aircraft has 2341.2. You check **Planning** to see when it will be reached.
 
-1. Open **Planning** under **Maintain**. Choose **Next 30 days**.
+1. Open **Planning** under **Maintain** and choose **Next 30 days**.
 2. Read the tiles: **Next 30 days**, **Overdue**, **Aircraft affected**.
-3. Open the **Maintenance calendar** for the month view.
 
 ![Planning: counts and the projected workload](images/planning.png)
 
-You will see each item with what remains. Dates for hours limits are
-estimates. More in [Planning and due items](Planning-and-Due-Items.md). If
-nothing shows for an aircraft, it may have no flights yet to project from.
+Dates for hours limits are estimates. More in
+[Planning and due items](Planning-and-Due-Items.md).
 
 ## Open a work order
 
@@ -65,15 +58,14 @@ nothing shows for an aircraft, it may have no flights yet to project from.
 **Example:** N208DF has an open problem report: the left landing light is
 intermittent. You open a work order for it.
 
-1. Choose **Open work order** on **Work orders**.
-2. Choose **N208DF**. Leave **Work order number** blank.
-3. Enter the **Date opened**, **Supervisor** and **Priority**.
-4. Under **Requested work**, add the problem report, then **Add selected
-   work**.
-5. Choose **Open work order**.
+1. Choose **Open work order** on **Work orders**, then choose **N208DF**.
+   Leave **Work order number** blank.
+2. Enter **Date opened**, **Supervisor** and **Priority**.
+3. Under **Requested work**, add the problem report, then **Add selected
+   work**, then **Open work order**.
 
-You will see the new order, such as `WO-2026-0001`, in the list. Steps and
-fixes: [Work orders](Work-Orders.md#open-a-work-order).
+The new order, such as `WO-2026-0001`, appears in the list. Fixes:
+[Work orders](Work-Orders.md#open-a-work-order).
 
 ## Add an inspection and its tasks
 
@@ -111,13 +103,9 @@ You will see both signoffs on the card. Details and every refusal message:
 
 ## Install or remove a component
 
-**What this is for:** keeping each serial number's hours with the part.
-
-**Example:** The engine on N206DF goes to a shop. You plan its removal.
-
-1. Open **Components**, then **Details** on the engine.
-2. Choose **Move / service**. Pick the work order and the storage location.
-3. Choose **Add movement to work order**.
+**Example:** The engine on N206DF goes to a shop. In **Components**, choose
+**Details** on the engine, then **Move / service**, pick the work order and
+storage location, and choose **Add movement to work order**.
 
 ![Component service: planning a movement on a work order](images/mech-component-service.png)
 

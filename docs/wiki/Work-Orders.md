@@ -21,13 +21,9 @@ flowchart LR
 
 ## The list
 
-| Control                        | Does                                                       |
-| ------------------------------ | ---------------------------------------------------------- |
-| Tiles                          | Open, In progress, Closed this month                       |
-| Search                         | Number, registration, supervisor, scope and requested work |
-| **Aircraft**                   | One aircraft or all                                        |
-| **Include closed work orders** | Shows completed and cancelled orders                       |
-| **Load older**                 | Fetches older closed orders ([below](#load-older))         |
+Use the tiles (Open, In progress, Closed this month), the search box and the
+**Aircraft** filter. Tick **Include closed work orders** to see completed and
+cancelled orders, and **Load older** to fetch more ([below](#load-older)).
 
 ## Open a work order
 
@@ -51,29 +47,25 @@ You open a work order for it.
 6. Choose **Open work order**.
 
 You will see the order in the list with its tasks. Opening records the
-aircraft's current readings; later flights do not change them.
+aircraft's current readings; later flights do not change them. On a problem
+report, inspection, AD action or component requirement, **Add to work order**
+offers only open orders on that aircraft.
 
-On a problem report, inspection, AD action or component requirement, **Add to
-work order** offers only open orders on that aircraft.
-
-If something goes wrong:
-
-- A field is refused: the message names the field. Fix it and save again.
-- No aircraft to pick: you need maintenance permission on it.
-- "Preparing job cards: X of Y": wait, or choose **Resume preparation** if it
-  stops.
+If something goes wrong: a refused field is named in the message. If no
+aircraft can be picked, you need maintenance permission on it. If "Preparing
+job cards: X of Y" stops, choose **Resume preparation**.
 
 ## Work the order
 
-| Task                         | How                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Track each task              | Status: requested, in progress, delayed for parts, completed, cancelled                              |
-| Reorder tasks                | **Move up**, **Move down**, then **Save work order**                                                 |
-| Job cards                    | Open one to record work and signoffs ([Job cards](Job-Cards.md))                                     |
-| Add job cards from templates | **Add missing job card templates**; it never makes duplicates                                        |
-| Request parts                | **Request parts for task** on a saved task ([Parts](Inventory-and-Parts-Requests.md#parts-requests)) |
-| Attach records               | PDF, JPEG or PNG, up to 7 MiB each, after the order is opened                                        |
-| Costs                        | **Add labor**: mechanics and administrators. **Add cost** and totals: Flight Program administrators. |
+- **Tasks:** set each status (requested, in progress, delayed for parts,
+  completed, cancelled) and reorder with **Move up** and **Move down**.
+- **Job cards:** open one to record work and signoffs
+  ([Job cards](Job-Cards.md)). **Add missing job card templates** never makes
+  duplicates.
+- **Parts:** **Request parts for task** on a saved task
+  ([Parts](Inventory-and-Parts-Requests.md#parts-requests)).
+- **Records:** attach PDF, JPEG or PNG files up to 7 MiB each after opening.
+- **Costs:** see [Work order costs](Work-Order-Costs.md).
 
 You set the order's own **Status**; it does not follow its tasks.
 
@@ -118,12 +110,9 @@ release statement or work description you leave empty is refused.
 | Resets TSR on repair, TSO on overhaul                 | Change the aircraft's status by itself |
 | Freezes readings, work performed and your certificate | Sign the paper logbook                 |
 
-If something goes wrong:
-
-- A reading is refused: it is outside the opening and current totals. Check
-  for a typo.
-- Completion date refused: it cannot be before a completed card's date.
-- A component needs review: it changed after you opened the order.
+If something goes wrong: a reading outside the opening and current totals is
+refused, so check for a typo. A completion date before a completed card's date
+is refused. A component marked for review changed after you opened the order.
 
 ## Logbook entry
 

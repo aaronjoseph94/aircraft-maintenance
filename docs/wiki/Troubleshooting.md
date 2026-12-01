@@ -6,8 +6,8 @@ Find the message you see, then follow the fix. Messages are quoted as the app
 shows them.
 
 **Example.** Jordan Lee saved a flight in N206DF and the Sync center showed
-**Needs attention**. The reason said the aircraft readings had changed. Jordan
-chose **Edit and retry**, checked the new starting readings, and saved again.
+**Needs attention** because the aircraft readings had changed. Jordan chose
+**Edit and retry**, checked the new starting readings, and saved again.
 
 Where to start:
 
@@ -46,12 +46,9 @@ flowchart TD
 "This build has no backend configured (VITE_CONVEX_URL is missing), so sign-in
 and synchronization are unavailable. Contact your administrator."
 
-The website was published wrongly. Nothing on your device is lost.
-
-1. Reload the page.
-2. If the message stays, tell your administrator.
-3. Do not clear the browser's data. Entries waiting on the device send once
-   the site is fixed.
+The website was published wrongly. Nothing on your device is lost. Reload the
+page and, if the message stays, tell your administrator. Do not clear the
+browser's data: entries waiting on the device send once the site is fixed.
 
 ## Logging a flight
 
@@ -102,32 +99,20 @@ many. For example, "HEIC photos are not accepted." on an iPhone means you
 should set Camera > Formats to Most Compatible and take the photo again. The
 messages, fixes and size limits are in [Files and photos](Troubleshooting-Files.md).
 
-## Signing a job card
+Job card signoff messages are in [Job cards](Job-Cards.md#who-can-sign).
 
-The inspection signoff messages are listed in
-[Job cards](Job-Cards.md#who-can-sign).
+## Access and administration
 
-## Access
-
-| Message                                                                       | Fix                                                       |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------- |
-| "You do not have permission for this aircraft."                               | Ask your Flight Program administrator for the right group |
-| "Aircraft owner access is read-only." / "Board access is read-only."          | These views cannot change records                         |
-| "Records packages are for users with maintenance permission on the aircraft." | Ask a mechanic or administrator for the package           |
-| "Administration requires a connection."                                       | Connect                                                   |
-| "Older records need a connection"                                             | Connect, then **Load older**                              |
-| "The cost report needs a connection."                                         | Connect                                                   |
-| "Cached work orders are available. Reconnect to make changes."                | Connect                                                   |
-| A screen is missing from your menu                                            | Your groups decide what you see ([roles](Home.md#roles))  |
-
-## Administration
-
-| Message                                                                               | Fix                                                       |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| "This certificate changed since you opened it. Review it again."                      | Reopen and check the certificate before approving         |
-| "This expiring date changed. Refresh and try again."                                  | Reload, then edit again                                   |
-| "An inspection with this name is already on the aircraft."                            | The setup row is already saved; correct it on Inspections |
-| "This browser's alert service is not supported. Use Chrome, Edge, Firefox or Safari." | Use a supported browser for device alerts                 |
+| Message                                                                                                                                                                                        | Fix                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| "You do not have permission for this aircraft."                                                                                                                                                | Ask your Flight Program administrator for the right group |
+| "Aircraft owner access is read-only." / "Board access is read-only."                                                                                                                           | These views cannot change records                         |
+| "Records packages are for users with maintenance permission on the aircraft."                                                                                                                  | Ask a mechanic or administrator for the package           |
+| "Administration requires a connection." and similar ("Older records need a connection", "The cost report needs a connection.", "Cached work orders are available. Reconnect to make changes.") | Connect, then try again                                   |
+| A screen is missing from your menu                                                                                                                                                             | Your groups decide what you see ([roles](Home.md#roles))  |
+| "This certificate changed since you opened it. Review it again."                                                                                                                               | Reopen and check the certificate before approving         |
+| "This expiring date changed. Refresh and try again."                                                                                                                                           | Reload, then edit again                                   |
+| "This browser's alert service is not supported. Use Chrome, Edge, Firefox or Safari."                                                                                                          | Use a supported browser for device alerts                 |
 
 Still stuck? Choose **Export pending entries** in Sync center before trying
 anything that might lose data, and contact your Flight Program administrator.

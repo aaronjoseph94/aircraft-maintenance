@@ -27,7 +27,7 @@ chose **Most Compatible**, took the photo again, and it saved.
 | ----------------------------------------------------------------------------------------------------------------- | ------- |
 | Aircraft documents, logbook page photos, Form 337 copies, job-card and work-order evidence, stock and order files | 7 MiB   |
 | Aircraft photos                                                                                                   | 5 MiB   |
-| Certificate and licence copies                                                                                    | 5 MiB   |
+| Certificate and license copies                                                                                    | 5 MiB   |
 | Reference library manuals (PDF)                                                                                   | 200 MiB |
 | Flight-plan PDFs                                                                                                  | 10 MiB  |
 | AD reports (Word .docx)                                                                                           | 10 MiB  |

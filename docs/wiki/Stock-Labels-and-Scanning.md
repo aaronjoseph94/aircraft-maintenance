@@ -29,7 +29,7 @@ you rarely need step 2. See [Receive parts](Receive-Parts.md).
 
 **If something goes wrong**
 
-- **New stock item** is greyed out: add a location first, and check you are
+- **New stock item** is grayed out: add a location first, and check you are
   online.
 - An item counts under **At or below reorder** once its quantity is at or
   below **Reorder at or below**. Set that number high enough to leave time to

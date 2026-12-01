@@ -47,17 +47,12 @@ flowchart LR
   A2 --> R
 ```
 
-Example groups you might make for Demo Flight Operations:
-
-| Group      | Can do                                                        | Aircraft |
-| ---------- | ------------------------------------------------------------- | -------- |
-| Pilots     | Read, add flights, report discrepancies                       | All      |
-| Mechanics  | Read, report and resolve discrepancies, manage maintenance    | All      |
-| Inspectors | Read, report discrepancies, manage inspections and components | All      |
-| Office     | Flight Program administrator (purchasing and costs need it)   | All      |
-
-The app starts each program with six groups. The demo ships one, **Pilots**.
-Make the others under **Administration → Permission groups → Add group**.
+For Demo Flight Operations you might make **Pilots** (read, add flights,
+report discrepancies), **Mechanics** (also resolve discrepancies and manage
+maintenance), **Inspectors** (manage inspections and components) and **Office**
+(Flight Program administrator, needed for purchasing and costs). The demo ships
+one group, **Pilots**. Make the others under **Administration → Permission
+groups → Add group**.
 
 ## Add a person and give them access
 
@@ -76,11 +71,9 @@ existing user**.
 
 ![Administration: users and their groups](images/administration.png)
 
-If it goes wrong:
-
-- "Keep at least one active administrator." is not about the new user. See
-  [your own access](#you-cannot-remove-your-own-last-administrator-access).
-- A refused password is too short or too common. Pick a longer one.
+If it goes wrong: a refused password is too short or too common. "Keep at
+least one active administrator." is about
+[your own access](#you-cannot-remove-your-own-last-administrator-access).
 
 More: [Administration](Administration.md#add-a-user).
 
@@ -137,13 +130,10 @@ Nothing in the log can be edited or deleted. More:
 
 ## Export data
 
-Most exports are on the page they describe: the records package per aircraft,
-the board summary, costs and the planning list. The full list is in
-[Records package and exports](Records-Package-and-Exports.md).
-
-The **CSV extract** under **Settings** covers only some tables. It is not a
-backup. Backups are nightly and off-site (see
-[Settings → System](Settings.md#system)).
+Most exports are on the page they describe. The full list is in
+[Records package and exports](Records-Package-and-Exports.md). The **CSV
+extract** under **Settings** covers only some tables and is not a backup.
+Backups are nightly and off-site (see [Settings → System](Settings.md#system)).
 
 ## Set integration keys
 
@@ -159,11 +149,9 @@ Flight Program → Aircraft Spruce account**. Steps are in
 ## You cannot remove your own last administrator access
 
 If you are the only administrator, the app refuses to remove, disable or
-demote you. It says "Keep at least one active administrator."
-
-This is on purpose. Without an administrator, nobody could approve
-certificates, fix access or reset passwords. Make a second administrator first. Then change your
-own access.
+demote you: "Keep at least one active administrator." Without one, nobody could
+approve certificates, fix access or reset passwords. Make a second
+administrator first.
 
 ## Your regular checks
 
