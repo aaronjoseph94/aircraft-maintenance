@@ -10,9 +10,9 @@
  *     [--tz America/New_York] [--date YYYY-MM-DD]
  *
  * The Dropbox app is limited to its own App folder; paths are inside it:
- *   /Daily/Angel One records YYYY-MM-DD.xlsx   every night, removed after 90 days
- *   /Monthly/Angel One records YYYY-MM.xlsx    first successful night of a month,
- *                                              never removed
+ *   /Daily/Maintenance records YYYY-MM-DD.xlsx   every night, removed after 90 days
+ *   /Monthly/Maintenance records YYYY-MM.xlsx    first successful night of a month,
+ *                                                never removed
  * Files are added, never overwritten. Only /Daily/ is pruned, and only files
  * named as above. Retries on 429 and 5xx, honouring Retry-After.
  * Exit codes: 0 done, 1 Dropbox or file error, 2 setup.
@@ -21,8 +21,8 @@ import { open, readFile, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 const KEEP_DAILY_DAYS = 90;
-const NAME = "Angel One records";
-const DAILY = /^Angel One records (\d{4}-\d{2}-\d{2})\.xlsx$/;
+const NAME = "Maintenance records";
+const DAILY = /^Maintenance records (\d{4}-\d{2}-\d{2})\.xlsx$/;
 const MAX_ATTEMPTS = 6;
 const MAX_BACKOFF_MS = 60_000;
 const RUNBOOK = "docs/runbooks/dropbox-records-copy.md";

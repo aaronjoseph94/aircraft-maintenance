@@ -133,59 +133,64 @@ describe("dropbox-upload", () => {
     const uploads = calls.filter((c) => c.path === "/2/files/upload");
     expect(uploads.map((c) => c.arg)).toEqual([
       {
-        path: "/Daily/Angel One records 2026-11-04.xlsx",
+        path: "/Daily/Maintenance records 2026-11-04.xlsx",
         mode: "add",
         autorename: false,
         mute: true,
       },
       {
-        path: "/Monthly/Angel One records 2026-11.xlsx",
+        path: "/Monthly/Maintenance records 2026-11.xlsx",
         mode: "add",
         autorename: false,
         mute: true,
       },
     ]);
     for (const c of uploads) expect(c.auth).toBe(`Bearer ${ACCESS}`);
-    expect(files.get("/Daily/Angel One records 2026-11-04.xlsx")).toEqual(
+    expect(files.get("/Daily/Maintenance records 2026-11-04.xlsx")).toEqual(
       uploads[0].body,
     );
     expect(r.out).toContain(
-      "Uploaded /Daily/Angel One records 2026-11-04.xlsx",
+      "Uploaded /Daily/Maintenance records 2026-11-04.xlsx",
     );
-    expect(r.out).toContain("Uploaded /Monthly/Angel One records 2026-11.xlsx");
+    expect(r.out).toContain(
+      "Uploaded /Monthly/Maintenance records 2026-11.xlsx",
+    );
     noSecrets(r.out + r.err);
   });
 
   it("keeps the month's first copy and never replaces it", async () => {
-    files.set("/Monthly/Angel One records 2026-11.xlsx", Buffer.from("first"));
+    files.set(
+      "/Monthly/Maintenance records 2026-11.xlsx",
+      Buffer.from("first"),
+    );
     const r = await upload(["--file", file, "--date", "2026-11-05"]);
     expect(r.status).toBe(0);
     expect(
-      files.get("/Monthly/Angel One records 2026-11.xlsx")!.toString(),
+      files.get("/Monthly/Maintenance records 2026-11.xlsx")!.toString(),
     ).toBe("first");
     expect(
       calls.filter((c) => c.path === "/2/files/upload").map((c) => c.arg!.path),
-    ).toEqual(["/Daily/Angel One records 2026-11-05.xlsx"]);
+    ).toEqual(["/Daily/Maintenance records 2026-11-05.xlsx"]);
     expect(r.out).toContain("already exists; left it unchanged");
     // Next month starts a new monthly copy.
     calls = [];
     const next = await upload(["--file", file, "--date", "2026-12-01"]);
     expect(next.status).toBe(0);
-    expect(files.has("/Monthly/Angel One records 2026-12.xlsx")).toBe(true);
+    expect(files.has("/Monthly/Maintenance records 2026-12.xlsx")).toBe(true);
   });
 
   it("removes only daily copies older than 90 days, reading every page", async () => {
     pageSize = 2;
     const old = [
-      "/Daily/Angel One records 2026-07-01.xlsx",
-      "/Daily/Angel One records 2026-08-05.xlsx",
+      "/Daily/Maintenance records 2026-07-01.xlsx",
+      "/Daily/Maintenance records 2026-08-05.xlsx",
     ];
     const kept = [
-      "/Daily/Angel One records 2026-08-06.xlsx",
-      "/Daily/Angel One records 2026-10-30.xlsx",
+      "/Daily/Maintenance records 2026-08-06.xlsx",
+      "/Daily/Maintenance records 2026-10-30.xlsx",
       "/Daily/Notes from the board.xlsx",
-      "/Monthly/Angel One records 2025-01.xlsx",
-      "/Monthly/Angel One records 2026-11.xlsx",
+      "/Monthly/Maintenance records 2025-01.xlsx",
+      "/Monthly/Maintenance records 2026-11.xlsx",
     ];
     for (const p of [...old, ...kept]) files.set(p, Buffer.from(p));
     const r = await upload(["--file", file, "--date", "2026-11-04"]);
@@ -210,7 +215,7 @@ describe("dropbox-upload", () => {
     expect(r.ms).toBeGreaterThanOrEqual(1000);
     expect(calls.filter((c) => c.path === "/2/files/upload").length).toBe(3);
     expect(r.out).toContain("Dropbox answered 429");
-    expect(files.has("/Daily/Angel One records 2026-11-04.xlsx")).toBe(true);
+    expect(files.has("/Daily/Maintenance records 2026-11-04.xlsx")).toBe(true);
     busy = { path: "/2/files/get_metadata", times: 1, status: 503 };
     files.clear();
     const again = await upload(["--file", file, "--date", "2026-11-04"]);
@@ -230,20 +235,20 @@ describe("dropbox-upload", () => {
     expect(paths).toContain("/2/files/upload_session/append_v2");
     expect(paths).toContain("/2/files/upload_session/finish");
     expect(paths).not.toContain("/2/files/upload");
-    expect(files.get("/Daily/Angel One records 2026-11-04.xlsx")).toEqual(
+    expect(files.get("/Daily/Maintenance records 2026-11-04.xlsx")).toEqual(
       await readFile(file),
     );
   });
 
   it("leaves an existing daily copy alone", async () => {
     files.set(
-      "/Daily/Angel One records 2026-11-04.xlsx",
+      "/Daily/Maintenance records 2026-11-04.xlsx",
       Buffer.from("earlier"),
     );
     const r = await upload(["--file", file, "--date", "2026-11-04"]);
     expect(r.status).toBe(0);
     expect(
-      files.get("/Daily/Angel One records 2026-11-04.xlsx")!.toString(),
+      files.get("/Daily/Maintenance records 2026-11-04.xlsx")!.toString(),
     ).toBe("earlier");
     expect(r.out).toContain("already exists; left it unchanged");
   });

@@ -20,10 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Under node_modules so the bundle's imports (exceljs, zod, fflate) resolve.
-const cache = path.resolve(
-  here,
-  "../../node_modules/.cache/angel-one-records-workbook",
-);
+const cache = path.resolve(here, "../../node_modules/.cache/records-workbook");
 // Named per process, so concurrent runs never import each other's bundle.
 const bundle = path.join(cache, `records-workbook-${process.pid}.mjs`);
 try {
