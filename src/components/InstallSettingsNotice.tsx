@@ -17,6 +17,7 @@ import {
   classifyChange,
   defaultInstallConfigDeps,
   outboxNamespaceOf,
+  type HeldConfig,
   type StartResult,
   type WaitingChange,
 } from "../data/installConfig";
@@ -44,20 +45,25 @@ import {
 } from "./StrandedWork";
 import { download } from "./ui";
 
-/** A changed install config a refresh found waiting for a start. */
+/**
+ * A changed install config a refresh found waiting for a start: its
+ * `restart` result as it is.
+ */
 export interface InstallRestart {
+  /** The config this page runs on; the notice shows only on its namespace. */
+  held: HeldConfig;
   next: InstallConfig;
   /** It moves the device to another backend (outbox namespace). */
   namespaceChange: boolean;
-  /** The namespace this page runs on: `outboxNamespaceOf(held.config)`. */
-  activeNamespace: string;
 }
 
 const READY_LINE = "This install's settings changed. Reload to apply.";
 const WINDOWS_LINE =
   "Save any open form first. Other open windows of the app reload too, or pause until you reload them.";
 
-type Offered = InstallRestart & {
+type Offered = Pick<InstallRestart, "next" | "namespaceChange"> & {
+  /** The namespace this page runs on: `outboxNamespaceOf(held.config)`. */
+  activeNamespace: string;
   /** Why the start kept it waiting; none when a refresh found it. */
   reason?: WaitingChange["reason"];
   unfinished: boolean;
@@ -117,13 +123,13 @@ export function offerStartReport(
  * Shows a change a refresh found. The change a start already reported is
  * kept as it was, with the start's reason for keeping it waiting.
  *
- * @param change - A refresh's `restart` change, with this page's namespace.
+ * @param change - A refresh's `restart` result.
  */
 export function offerInstallRestart(change: InstallRestart): void {
   const shown = state.offered;
   if (shown !== null && classifyChange(shown.next, change.next) === "same")
     return;
-  const { activeNamespace } = change;
+  const activeNamespace = outboxNamespaceOf(change.held.config);
   update({
     offered: { ...pickChange(change, activeNamespace), unfinished: false },
   });

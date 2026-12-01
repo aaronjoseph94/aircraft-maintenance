@@ -159,9 +159,15 @@ function signIn(id: string, isAdmin: boolean, overrides = {}) {
   };
 }
 
-// A refresh found the change; Task 20 passes the page's namespace with it.
-function refresh(change: { next: InstallConfig; namespaceChange: boolean }) {
-  notice.offerInstallRestart({ ...change, activeNamespace: ACTIVE_NAMESPACE });
+// A refresh found the change while the page runs on `held`.
+function refresh(
+  change: { next: InstallConfig; namespaceChange: boolean },
+  held = ACTIVE,
+) {
+  notice.offerInstallRestart({
+    ...change,
+    held: { config: held, stored: JSON.stringify(held) },
+  });
 }
 
 // A ready start on `held`, keeping `waiting` when given.
@@ -597,6 +603,14 @@ describe("only in the workspace the start ran on", () => {
 
     expect(render()).toBe("STRANDED NOTICE");
     expect([...ui.clicks.keys()]).toEqual([]);
+  });
+
+  it("takes a refresh's namespace from the config the page runs on", () => {
+    refresh(backendChange, DEMO_ONLY);
+    expect(render()).toBe("STRANDED NOTICE");
+
+    openDemo({ queue: [] });
+    expect(render()).toContain(READY);
   });
 
   it("never judges the live change by the demo's outbox", () => {
