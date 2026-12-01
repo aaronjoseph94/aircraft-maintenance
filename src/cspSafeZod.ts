@@ -11,8 +11,10 @@
  * module defines one; every such module imports "zod", so it imports this
  * module, which runs first.
  */
-import { z } from "zod/v4";
+// config, not z.config: the z namespace would keep all of zod, its locales
+// included, in a bundle that imports this module only for the setting.
+import { config } from "zod/v4";
 
-z.config({ jitless: true });
+config({ jitless: true });
 
 export * from "zod/v4";
