@@ -1,20 +1,12 @@
 /**
- * Responsibility: Loads this install's config at start-up, keeps it current
- *   while the app is open, and decides when a changed config is adopted.
- * Layer: Data. Device and session storage, the device cache's count and one
- *   fetch, behind injectable deps; no React. Window storage events only.
- * Dependencies: zod, src/domain/installConfig.ts (schema, describeIssues, the
- *   Worker's settings error text), src/data/local.ts (unsyncedCounts).
+ * Responsibility: Loads the install's config at start-up, refreshes it while
+ *   open, and decides when a changed config is adopted.
+ * Layer: Data. Storage, counts and fetch behind injectable deps; no React.
+ * Dependencies: zod, src/domain/installConfig.ts, src/data (local,
+ *   flightSessionDrafts).
  *
- * Pilots open the app offline, so a device holding a valid copy never waits on
- * the network. A first load stores the server's copy before it resolves, so a
- * device holding a snapshot or an outbox also holds the config naming their
- * backend, except when its storage could not be read or refused the write:
- * the app then runs on the fetched copy in memory, and the next start fetches.
- * A new backend means a new namespace, with no snapshot or sign-in and the old
- * one's entries left behind (ADR-0016), so it is adopted only at an online
- * start the person asked for, with nothing waiting; and no window writes over
- * a copy another window changed.
+ * A new backend is adopted only when the server confirms it, the person asked
+ * and nothing is left behind (ADR-0016); no window overwrites another's copy.
  */
 import { z } from "zod";
 import {
@@ -24,6 +16,7 @@ import {
   type InstallConfig,
 } from "../domain/installConfig";
 import { UNKNOWN_NAMESPACE, unsyncedCounts } from "./local";
+import { countOpenFlightSessions } from "./flightSessionDrafts";
 
 /** The localStorage key of the copy this device starts from. */
 export const INSTALL_CONFIG_KEY = "mr-install-config";
@@ -39,8 +32,14 @@ export const REFRESH_TIMEOUT_MS = 8_000;
  */
 export const UNSYNCED_COUNT_TIMEOUT_MS = 3_000;
 /**
+ * How long a start about to adopt a new backend waits for the server to
+ * confirm the waiting copy. It runs only after Reload now.
+ */
+export const ADOPTION_CHECK_TIMEOUT_MS = 5_000;
+/**
  * The sessionStorage key Reload now writes to ask the next start in this tab
- * to adopt a waiting backend change; that start removes it.
+ * to adopt a waiting backend change. That start removes it, unless it could
+ * not reach the server.
  */
 export const ADOPT_REQUEST_KEY = "mr-install-adopt";
 
@@ -79,11 +78,14 @@ export interface InstallConfigDeps {
   fetchConfig(signal: AbortSignal): Promise<Response>;
   /** What waits to sync on the device, per namespace (local.ts). */
   unsyncedCounts(): Promise<Map<string, number>>;
+  /** Open Start-flight sessions per namespace (flightSessionDrafts.ts). */
+  openFlightSessions(): ReadonlyMap<string, number>;
 }
 
 /**
  * The browser's localStorage and sessionStorage, `navigator.onLine`,
- * `/config.json` past the HTTP cache, and the device cache's own count.
+ * `/config.json` past the HTTP cache, the device cache's own count, and the
+ * flights open in localStorage.
  */
 export const defaultInstallConfigDeps: InstallConfigDeps = {
   storage: () => reachStorage(() => localStorage),
@@ -91,6 +93,7 @@ export const defaultInstallConfigDeps: InstallConfigDeps = {
   isOnline: () => navigator.onLine,
   fetchConfig: (signal) => fetch(CONFIG_PATH, { cache: "no-store", signal }),
   unsyncedCounts,
+  openFlightSessions: () => countOpenFlightSessions(localStorage),
 };
 
 /** The config this tab runs on, and what it knows its storage holds. */
@@ -104,24 +107,33 @@ export interface HeldConfig {
 }
 
 /**
- * A waiting config a start kept for later, and why: `offline`;
- * `not-requested` (no Reload now for this exact copy, or the copy could not
- * be stored as the active one); `unsynced` (entries or photos wait in the
- * active namespace, or under no known one); `count-timeout` (the count failed
- * or passed {@link UNSYNCED_COUNT_TIMEOUT_MS}). Only `not-requested` applies
- * to a change that keeps the namespace.
+ * A waiting config a start kept for later, and why: `offline` (no
+ * connection, or the server did not confirm the copy); `not-requested` (no
+ * Reload now for this exact copy, another window changed the copies, or the
+ * server now serves another copy, which then waits); `unsynced` (entries or
+ * photos in the active namespace, or under no known one); `open-flight` (a
+ * Start-flight session in the active namespace); `count-timeout` (a count
+ * failed or passed {@link UNSYNCED_COUNT_TIMEOUT_MS}); `cannot-store`
+ * (storage refused the copy).
  */
 export interface WaitingChange {
   next: InstallConfig;
   namespaceChange: boolean;
-  reason: "offline" | "not-requested" | "unsynced" | "count-timeout";
+  reason:
+    | "offline"
+    | "not-requested"
+    | "unsynced"
+    | "open-flight"
+    | "count-timeout"
+    | "cannot-store";
 }
 
 /**
  * How a start ended: ready to boot, or a set-up screen with Try again.
  * `ready` names any change kept waiting, and the namespaces other than the
- * active one and the demo's that still hold entries or photos, with their
- * counts. `invalid` carries what was wrong with the config, for diagnosis.
+ * active one and the demo's that still hold entries or photos (`stranded`)
+ * or open flights (`strandedFlights`), with their counts. `invalid` carries
+ * what was wrong with the config, for diagnosis.
  */
 export type StartResult =
   | {
@@ -129,6 +141,7 @@ export type StartResult =
       held: HeldConfig;
       waiting?: WaitingChange;
       stranded: ReadonlyMap<string, number>;
+      strandedFlights: ReadonlyMap<string, number>;
     }
   | { status: "offline" }
   | { status: "invalid"; problem: string };
@@ -139,7 +152,8 @@ export type ConfigChange = "same" | "live" | "restart";
 /**
  * How a refresh ended. `live`: the new name or icons are stored and apply
  * now. `restart`: the new config waits for a start, and its live fields
- * apply now. `changed-elsewhere`: another window changed the stored copy, so
+ * apply now. `cannot-store`: storage refused the new config, so no reload can
+ * apply it. `changed-elsewhere`: another window changed the stored copy, so
  * this one must stop. `unreachable` also covers storage that cannot be read.
  */
 export type RefreshResult =
@@ -153,9 +167,15 @@ export type RefreshResult =
       next: InstallConfig;
       namespaceChange: boolean;
     }
+  | { status: "cannot-store" }
   | { status: "changed-elsewhere" };
 
+type Ready = Extract<StartResult, { status: "ready" }>;
+type Reason = WaitingChange["reason"];
 type Counts = ReadonlyMap<string, number> | undefined;
+// What waits on the device: entries and photos, and open flights; a count
+// that failed is undefined.
+type Pending = { entries: Counts; flights: Counts };
 type StoredCopy = { config: InstallConfig; text: string };
 
 type Fetched =
@@ -225,7 +245,8 @@ export function changesNamespace(
  *
  * @param next - The waiting config the person saw.
  * @param options.override - A system administrator's choice, after exporting
- *   every pending entry, to adopt with entries or photos still waiting.
+ *   every pending entry, to adopt with work still waiting. It holds for this
+ *   exact copy only, the one the export was made for.
  * @param deps - Session storage; the browser's by default. When it is
  *   blocked nothing is stored, and the next start keeps the active copy.
  */
@@ -234,34 +255,29 @@ export function requestAdoption(
   options: { override: boolean },
   deps: Pick<InstallConfigDeps, "session"> = defaultInstallConfigDeps,
 ): void {
-  const request: AdoptRequest = {
+  storeAdoptRequest(deps, {
     fingerprint: fingerprintOf(next),
     override: options.override,
-  };
-  try {
-    deps.session()?.setItem(ADOPT_REQUEST_KEY, JSON.stringify(request));
-  } catch {
-    // Storage that refuses the request leaves the change waiting: the next
-    // start keeps the active copy and the notice offers Reload now again.
-  }
+  });
 }
 
 /**
  * Finds the config to start with: a valid stored copy at once, else
  * `/config.json` within {@link FIRST_LOAD_TIMEOUT_MS}; a corrupt or invalid
  * copy counts as none. A waiting copy is adopted unless it changes the
- * namespace; a backend change also needs a connection, this tab's
- * {@link requestAdoption} for that exact copy (used up here), and nothing
- * waiting in the active namespace or under no known one, or the override.
+ * namespace. A backend change also needs this tab's {@link requestAdoption}
+ * for that exact copy, nothing waiting or open in the active namespace (or
+ * the override), and the server confirming the copy within
+ * {@link ADOPTION_CHECK_TIMEOUT_MS}.
  *
- * @param deps - Storage, the connection, fetch and the count; the browser's.
+ * @param deps - Storage, the connection, fetch and the counts; the browser's.
  * @param onWaiting - Called once, before a first-load fetch, to show loading.
- * @returns `ready` with the held config, any change kept `waiting`, and the
- *   `stranded` counts, counted within {@link UNSYNCED_COUNT_TIMEOUT_MS}. A
- *   first load stores the server's exact text and drops a waiting copy,
- *   unless the stored copy could not be read; blocked storage still gives
- *   `ready`. `invalid` for the Worker's settings error or a config failing
- *   the schema; `offline` for any other failure.
+ * @returns `ready` with the held config, any change kept `waiting`, and what
+ *   is stranded, counted within {@link UNSYNCED_COUNT_TIMEOUT_MS}. A first
+ *   load stores the server's exact text and drops a waiting copy, unless the
+ *   stored copy could not be read or another window stored one meanwhile.
+ *   `invalid` for the Worker's settings error or a config failing the schema;
+ *   `offline` for any other failure.
  */
 export async function startInstallConfig(
   deps: InstallConfigDeps = defaultInstallConfigDeps,
@@ -274,9 +290,9 @@ export async function startInstallConfig(
   const fetched = await fetchInstallConfig(deps, FIRST_LOAD_TIMEOUT_MS);
   if (fetched.status === "unreachable") return { status: "offline" };
   if (fetched.status === "invalid") return fetched;
-  const stored =
-    read.state === "unknown" ? null : storeFirstCopy(deps, fetched, read.text);
-  return ready(fetched.config, stored, await countUnsynced(deps));
+  if (read.state === "unknown")
+    return ready(fetched.config, null, await countPending(deps));
+  return storeFirstCopy(deps, fetched, read.text);
 }
 
 /**
@@ -337,62 +353,140 @@ export function watchInstallConfig(
   return () => target.removeEventListener("storage", listener);
 }
 
+// A start that could not reach the server keeps the request for one that can.
 async function startFromStored(
   deps: InstallConfigDeps,
   active: StoredCopy,
   request: AdoptRequest | undefined,
-): Promise<StartResult> {
+): Promise<Ready> {
+  const result = await settleWaiting(deps, active, request);
+  if (request !== undefined && result.waiting?.reason === "offline")
+    storeAdoptRequest(deps, request);
+  return result;
+}
+
+async function settleWaiting(
+  deps: InstallConfigDeps,
+  active: StoredCopy,
+  request: AdoptRequest | undefined,
+): Promise<Ready> {
   const next = takeWaitingCopy(deps, active);
-  const counts = await countUnsynced(deps);
-  if (next === undefined) return ready(active.config, active.text, counts);
-  const namespaceChange = changesNamespace(active.config, next.config);
-  const reason = namespaceChange
-    ? holdReason(deps.isOnline(), request, next, counts, active)
-    : undefined;
-  if (reason === undefined && replaceStored(deps, active.text, next.text)) {
-    removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
-    return ready(next.config, next.text, counts);
-  }
-  const waiting: WaitingChange = {
-    next: next.config,
-    namespaceChange,
-    reason: reason ?? "not-requested",
-  };
-  return { ...ready(active.config, active.text, counts), waiting };
+  const pending = await countPending(deps);
+  if (next === undefined) return ready(active.config, active.text, pending);
+  if (!changesNamespace(active.config, next.config))
+    return adopt(deps, active, next, pending);
+  const reason = holdReason(deps.isOnline(), request, next, pending, active);
+  if (reason !== undefined) return keep(active, next, reason, pending);
+  return confirmAndAdopt(deps, active, next, pending);
 }
 
 // Correction 3 (review M1, S2): the new namespace has no snapshot and no
-// sign-in, so only an online start may move to it, only when the person asked,
-// and only when nothing would be left behind. A photo under no known
-// namespace may be the active one's. The override is an administrator's,
-// made after exporting every pending entry on the device.
+// sign-in, so only a start the person asked for may move to it, and only when
+// nothing would be left behind. A photo under no known namespace may be the
+// active one's. The override is an administrator's, after an export.
 function holdReason(
   online: boolean,
   request: AdoptRequest | undefined,
   next: StoredCopy,
-  counts: Counts,
+  pending: Pending,
   active: StoredCopy,
-): WaitingChange["reason"] | undefined {
+): Reason | undefined {
   if (!online) return "offline";
   if (request?.fingerprint !== fingerprintOf(next.config))
     return "not-requested";
   if (request.override) return undefined;
-  if (counts === undefined) return "count-timeout";
-  const waiting =
-    (counts.get(outboxNamespaceOf(active.config)) ?? 0) +
-    (counts.get(UNKNOWN_NAMESPACE) ?? 0);
-  return waiting > 0 ? "unsynced" : undefined;
+  const { entries, flights } = pending;
+  if (entries === undefined || flights === undefined) return "count-timeout";
+  const namespace = outboxNamespaceOf(active.config);
+  const unsynced =
+    (entries.get(namespace) ?? 0) + (entries.get(UNKNOWN_NAMESPACE) ?? 0);
+  if (unsynced > 0) return "unsynced";
+  return (flights.get(namespace) ?? 0) > 0 ? "open-flight" : undefined;
+}
+
+// Review I1: navigator.onLine is true on Wi-Fi with no uplink or behind a
+// captive portal, and the server may have withdrawn the copy since it was
+// stored; only the server's own answer settles both.
+async function confirmAndAdopt(
+  deps: InstallConfigDeps,
+  active: StoredCopy,
+  next: StoredCopy,
+  pending: Pending,
+): Promise<Ready> {
+  const served = await fetchInstallConfig(deps, ADOPTION_CHECK_TIMEOUT_MS);
+  if (served.status !== "valid") return keep(active, next, "offline", pending);
+  if (fingerprintOf(served.config) !== fingerprintOf(next.config))
+    return replaceWaiting(deps, active, next, served, pending);
+  return adopt(deps, active, next, pending);
+}
+
+async function adopt(
+  deps: InstallConfigDeps,
+  active: StoredCopy,
+  next: StoredCopy,
+  pending: Pending,
+): Promise<Ready> {
+  if (!unchangedSince(deps, active.text, next.text))
+    return keep(active, next, "not-requested", pending);
+  if (!writeStored(deps, INSTALL_CONFIG_KEY, next.text))
+    return keep(active, next, "cannot-store", pending);
+  removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
+  if (!changesNamespace(active.config, next.config))
+    return ready(next.config, next.text, pending);
+  // Another window may have queued under the old namespace after the count.
+  const after = await countPending(deps);
+  return ready(next.config, next.text, {
+    entries: after.entries ?? pending.entries,
+    flights: after.flights ?? pending.flights,
+  });
+}
+
+// The server moved on since Reload now: a withdrawn copy is dropped, and what
+// it serves instead waits for a fresh press.
+function replaceWaiting(
+  deps: InstallConfigDeps,
+  active: StoredCopy,
+  next: StoredCopy,
+  served: StoredCopy,
+  pending: Pending,
+): Ready {
+  if (!unchangedSince(deps, active.text, next.text))
+    return keep(active, next, "not-requested", pending);
+  if (classifyChange(active.config, served.config) === "same") {
+    removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
+    return ready(active.config, active.text, pending);
+  }
+  const stored = writeStored(deps, NEXT_INSTALL_CONFIG_KEY, served.text);
+  return keep(
+    active,
+    served,
+    stored ? "not-requested" : "cannot-store",
+    pending,
+  );
+}
+
+function keep(
+  active: StoredCopy,
+  next: StoredCopy,
+  reason: Reason,
+  pending: Pending,
+): Ready {
+  const namespaceChange = changesNamespace(active.config, next.config);
+  const waiting = { next: next.config, namespaceChange, reason };
+  return { ...ready(active.config, active.text, pending), waiting };
 }
 
 function ready(
   config: InstallConfig,
   stored: string | null,
-  counts: Counts,
-): Extract<StartResult, { status: "ready" }> {
+  pending: Pending,
+): Ready {
+  const active = outboxNamespaceOf(config);
   return {
     status: "ready",
     held: { config, stored },
-    stranded: strandedIn(counts, outboxNamespaceOf(config)),
+    stranded: strandedIn(pending.entries, active),
+    strandedFlights: strandedIn(pending.flights, active),
   };
 }
 
@@ -411,7 +505,9 @@ function storeRestart(
   held: HeldConfig,
   fetched: StoredCopy,
 ): RefreshResult {
-  writeStored(deps, NEXT_INSTALL_CONFIG_KEY, fetched.text);
+  // A restart offered on a copy that was never stored loops on Reload now.
+  if (!writeStored(deps, NEXT_INSTALL_CONFIG_KEY, fetched.text))
+    return { status: "cannot-store" };
   return {
     status: "restart",
     held: withLiveFields(deps, held, fetched.config),
@@ -448,15 +544,28 @@ function mergeText(
   return JSON.stringify({ ...JSON.parse(stored), ...live });
 }
 
-// The server's fresh copy supersedes any waiting copy left from before.
-function storeFirstCopy(
+// The server's fresh copy supersedes any waiting copy left from before, but
+// never a copy another window stored during the fetch.
+async function storeFirstCopy(
   deps: InstallConfigDeps,
   fetched: StoredCopy,
   previous: string | null,
-): string | null {
-  if (!writeStored(deps, INSTALL_CONFIG_KEY, fetched.text)) return previous;
-  removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
-  return fetched.text;
+): Promise<StartResult> {
+  if (!unchangedSince(deps, previous)) return startFromNewer(deps, fetched);
+  const written = writeStored(deps, INSTALL_CONFIG_KEY, fetched.text);
+  if (written) removeStored(deps, NEXT_INSTALL_CONFIG_KEY);
+  const stored = written ? fetched.text : previous;
+  return ready(fetched.config, stored, await countPending(deps));
+}
+
+async function startFromNewer(
+  deps: InstallConfigDeps,
+  fetched: StoredCopy,
+): Promise<StartResult> {
+  const now = readStored(deps, INSTALL_CONFIG_KEY);
+  if (now.state === "stored") return startFromStored(deps, now, undefined);
+  const stored = now.state === "unknown" ? null : now.text;
+  return ready(fetched.config, stored, await countPending(deps));
 }
 
 // A waiting copy equal to the active one is stale: the server went back.
@@ -491,6 +600,20 @@ function parseAdoptRequest(text: string): AdoptRequest | undefined {
     return adoptRequestSchema.parse(JSON.parse(text));
   } catch {
     // A request cut short or edited by hand adopts nothing.
+    return undefined;
+  }
+}
+
+async function countPending(deps: InstallConfigDeps): Promise<Pending> {
+  return { entries: await countUnsynced(deps), flights: countFlights(deps) };
+}
+
+function countFlights(deps: InstallConfigDeps): Counts {
+  try {
+    return deps.openFlightSessions();
+  } catch {
+    // Storage whose keys cannot be listed: nothing is known, so no backend
+    // change is adopted on it.
     return undefined;
   }
 }
@@ -605,16 +728,19 @@ function readText(
   }
 }
 
-// Compare-and-set: another window may have adopted, or taken a new name,
-// since this tab read the active copy.
-function replaceStored(
+// Compare-and-set: another window may have adopted, dropped the waiting copy
+// or taken a new name since this tab read them. localStorage has no
+// transactions, so this narrows the race; watchInstallConfig is the backstop.
+function unchangedSince(
   deps: InstallConfigDeps,
-  expected: string,
-  text: string,
+  active: string | null,
+  next?: string,
 ): boolean {
   const current = readText(deps, INSTALL_CONFIG_KEY);
-  if (current.state === "unknown" || current.text !== expected) return false;
-  return writeStored(deps, INSTALL_CONFIG_KEY, text);
+  if (current.state === "unknown" || current.text !== active) return false;
+  if (next === undefined) return true;
+  const waiting = readText(deps, NEXT_INSTALL_CONFIG_KEY);
+  return waiting.state === "read" && waiting.text === next;
 }
 
 function removeStored(
@@ -656,8 +782,21 @@ function reachStorage(
   }
 }
 
-// Key-sorted, so the request matches the waiting copy whatever the order of
-// the server's text. The config is flat: the key list covers every field.
+// Key-sorted: zod emits keys in schema order, which another release may
+// change, and Reload now may apply a new release before the start that reads
+// the request. The config is flat, so the key list covers every field.
 function fingerprintOf(config: InstallConfig): string {
   return JSON.stringify(config, Object.keys(config).sort());
+}
+
+function storeAdoptRequest(
+  deps: Pick<InstallConfigDeps, "session">,
+  request: AdoptRequest,
+): void {
+  try {
+    deps.session()?.setItem(ADOPT_REQUEST_KEY, JSON.stringify(request));
+  } catch {
+    // Storage that refuses the request leaves the change waiting: the next
+    // start keeps the active copy and the notice offers Reload now again.
+  }
 }
