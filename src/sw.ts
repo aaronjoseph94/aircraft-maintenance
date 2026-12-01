@@ -53,12 +53,26 @@ const ALERTS_URL = "/alerts";
 const ICON = "/icons/192.png";
 const ICONS_DIR = "/icons/";
 const MANIFEST_PATH = "/manifest.webmanifest";
+const INSTALL_BRANDING_PATHS = [
+  MANIFEST_PATH,
+  ICON,
+  "/icons/512.png",
+  "/icons/maskable-512.png",
+  "/icons/apple-touch.png",
+];
 const INSTALL_BRANDING_CACHE = "install-branding";
 // Each icon keeps one entry, so four today: room for more icons, and a cap
 // whatever the Worker answers under /icons/.
 const INSTALL_BRANDING_MAX_ENTRIES = 8;
 // A weak signal must not hold up the manifest when a copy is cached.
 const MANIFEST_TIMEOUT_SECONDS = 3;
+
+// The first visit runs before this worker controls the page, so the routes
+// below cache nothing then; without this, the first offline start would have
+// no icon or manifest, which the precache used to give it.
+self.addEventListener("install", (event) => {
+  event.waitUntil(cacheInstallBranding());
+});
 
 // The page's registerSW posts this to apply an update (prompt strategy).
 self.addEventListener("message", (event) => {
@@ -180,6 +194,30 @@ async function openApp(href: string): Promise<void> {
     return;
   }
   await self.clients.openWindow(href);
+}
+
+async function cacheInstallBranding(): Promise<void> {
+  const cache = await self.caches.open(INSTALL_BRANDING_CACHE);
+  await Promise.all(
+    INSTALL_BRANDING_PATHS.map((path) => cacheBrandingFile(cache, path)),
+  );
+}
+
+// A storage failure still fails the install, as it does the precache's.
+async function cacheBrandingFile(cache: Cache, path: string): Promise<void> {
+  const url = new URL(path, self.location.href).href;
+  let answer: Response;
+  try {
+    answer = await self.fetch(url);
+  } catch {
+    // Installing offline. The shell must still install; the routes above
+    // cache this file at the first online start the worker controls.
+    return;
+  }
+  // The Worker is down or refused: an error page is no icon to keep.
+  if (!answer.ok) return;
+  await cache.put(url, answer);
+  await keepOnlyLatestVersion(cache, url);
 }
 
 // match() with ignoreSearch returns a path's oldest entry (the Cache API

@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the service worker's push cards (one card per program,
  *   the fallback for a message it cannot read), where a tapped card opens,
- *   the update message, and how it caches each kind of request it takes.
+ *   the update message, how it caches each kind of request it takes, and
+ *   the install's manifest and icons it fetches when it installs.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/sw.ts (workbox modules mocked),
  *   src/domain/productIdentity.ts.
@@ -23,6 +24,13 @@ import { PRODUCT_NAME } from "./domain/productIdentity";
 const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
 const BRANDING = "install-branding";
+const BRANDING_PATHS = [
+  "/manifest.webmanifest",
+  "/icons/192.png",
+  "/icons/512.png",
+  "/icons/maskable-512.png",
+  "/icons/apple-touch.png",
+];
 
 type Handler = (event: unknown) => void;
 type Matcher = (request: { url: URL; sameOrigin: boolean }) => boolean;
@@ -90,7 +98,13 @@ const network = vi.fn(async (url: string) => {
 // ignoreSearch a path's earliest version wins.
 class FakeCache {
   entries: { url: string; response: Response }[] = [];
+  full = false;
   async put(request: RequestInfo, response: Response): Promise<void> {
+    if (this.full)
+      throw new DOMException(
+        "The quota has been exceeded.",
+        "QuotaExceededError",
+      );
     const url = urlOf(request);
     this.entries = this.entries.filter((entry) => entry.url !== url);
     this.entries.push({ url, response });
@@ -133,6 +147,7 @@ beforeAll(async () => {
     clients: { matchAll, openWindow },
     skipWaiting,
     caches,
+    fetch: network,
     addEventListener: (type: string, handler: Handler) =>
       worker.handlers.set(type, handler),
   });
@@ -318,6 +333,51 @@ describe("the install's manifest and icons, which its Worker answers", () => {
   });
 });
 
+describe("installing the worker", () => {
+  it("caches the install's manifest and icons, unversioned, for the first offline start", async () => {
+    await install();
+
+    const cached = (await caches.open(BRANDING)).entries;
+    expect(cached.map((entry) => entry.url).sort()).toEqual(
+      BRANDING_PATHS.map((path) => ORIGIN + path).sort(),
+    );
+    expect(await cached[0].response.text()).toBe(
+      new URL(cached[0].url).pathname,
+    );
+  });
+
+  it("replaces an icon an earlier version left in the cache", async () => {
+    const icons = await caches.open(BRANDING);
+    await icons.put(`${ORIGIN}/icons/192.png?v=old`, new Response("old"));
+
+    await install();
+
+    expect(icons.entries.map((entry) => entry.url)).toContain(
+      `${ORIGIN}/icons/192.png`,
+    );
+    expect(icons.entries.map((entry) => entry.url)).not.toContain(
+      `${ORIGIN}/icons/192.png?v=old`,
+    );
+  });
+
+  it("still installs, caching what it could, when the Worker or the network is down", async () => {
+    network.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    network.mockResolvedValueOnce(new Response("down", { status: 503 }));
+
+    await install();
+
+    expect((await caches.open(BRANDING)).entries).toHaveLength(
+      BRANDING_PATHS.length - 2,
+    );
+  });
+
+  it("fails the install when the device cannot store the files", async () => {
+    (await caches.open(BRANDING)).full = true;
+
+    await expect(install()).rejects.toThrow("The quota has been exceeded.");
+  });
+});
+
 // The handler of the one route that takes a request for href, or null when
 // none does (the precache and the navigation route aside).
 function handlerFor(href: string): Built | null {
@@ -342,6 +402,12 @@ async function cacheIcon(path: string): Promise<void> {
     { cacheDidUpdate?: (param: object) => Promise<void> }[] | undefined;
   for (const plugin of plugins ?? [])
     await plugin.cacheDidUpdate?.({ cacheName: BRANDING, request });
+}
+
+async function install(): Promise<void> {
+  const waited: Promise<unknown>[] = [];
+  handler("install")({ waitUntil: (p: Promise<unknown>) => waited.push(p) });
+  await Promise.all(waited);
 }
 
 function urlOf(request: RequestInfo): string {
