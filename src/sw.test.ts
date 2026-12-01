@@ -13,7 +13,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "./domain/productIdentity";
 
-const ORIGIN = "https://angelone.example";
+const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
 
 type Handler = (event: unknown) => void;

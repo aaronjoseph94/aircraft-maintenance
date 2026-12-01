@@ -118,7 +118,7 @@ export type AlertWorld = Awaited<ReturnType<typeof seedAlertProgram>>;
  */
 export function stubResend(status = 200) {
   vi.stubEnv("RESEND_API_KEY", "re_test");
-  vi.stubEnv("RESEND_FROM", "Angel One <alerts@example.test>");
+  vi.stubEnv("RESEND_FROM", "Maintenance Records <alerts@example.test>");
   vi.stubEnv("SITE_URL", "https://app.example.test");
   const request = vi
     .fn<typeof fetch>()

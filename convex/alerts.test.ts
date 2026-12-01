@@ -138,7 +138,7 @@ it("tells signed-in members whether alert email is set up", async () => {
   vi.stubEnv("RESEND_API_KEY", "re_test");
   vi.stubEnv("RESEND_FROM", "");
   expect(await reader.query(api.alerts.emailEnabled, {})).toBe(false);
-  vi.stubEnv("RESEND_FROM", "Angel One <alerts@example.test>");
+  vi.stubEnv("RESEND_FROM", "Maintenance Records <alerts@example.test>");
   expect(await reader.query(api.alerts.emailEnabled, {})).toBe(true);
   vi.stubEnv("RESEND_API_KEY", "");
   expect(await reader.query(api.alerts.emailEnabled, {})).toBe(false);
@@ -171,7 +171,7 @@ it("refuses an invalid set of alert keys as a ConvexError", async () => {
 
 function stubResend(status = 200) {
   vi.stubEnv("RESEND_API_KEY", "re_test");
-  vi.stubEnv("RESEND_FROM", "Angel One <alerts@example.test>");
+  vi.stubEnv("RESEND_FROM", "Maintenance Records <alerts@example.test>");
   vi.stubEnv("SITE_URL", "https://app.example.test");
   const request = vi
     .fn<typeof fetch>()
@@ -200,7 +200,7 @@ it("emails one digest per opted-in member, scoped to their program, without rese
     return JSON.parse(String(init?.body));
   });
   const ours = bodies.find((b) => b.to[0] === "admin@example.test")!;
-  expect(ours.from).toBe("Angel One <alerts@example.test>");
+  expect(ours.from).toBe("Maintenance Records <alerts@example.test>");
   // The overdue item also grounds the aircraft, adding its summary alert.
   expect(ours.subject).toBe("Demo Flight Operations: 2 maintenance alerts");
   expect(ours.html).toContain("Annual N206DF");
