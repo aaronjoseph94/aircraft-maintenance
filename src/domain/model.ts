@@ -401,7 +401,9 @@ export const operationSchema = z.discriminatedUnion("kind", [
     authorId: z.string(),
     aircraftUuid: z.string(),
     flightUuid: z.string().optional(),
-    description: z.string().trim().min(1).max(NOTE_MAX_LENGTH),
+    // Trimmed here; a blank one is refused by submitOperation with a plain
+    // FlightRejection, which the device can show (a ZodError it cannot).
+    description: z.string().trim().max(NOTE_MAX_LENGTH),
     grounding: z.boolean().optional(),
   }),
 ]);

@@ -813,6 +813,9 @@ it("refuses entries the device may not queue", async () => {
   await expect(
     workspace.getState().enqueue({ ...own, aircraftUuid: "elsewhere" }),
   ).rejects.toThrow("You cannot add entries for this aircraft.");
+  await expect(
+    workspace.getState().enqueue({ ...own, description: " \n " }),
+  ).rejects.toThrow("Describe what was observed in 1\u20135000 characters.");
   expect(await readQueue("enqueue-refusals-test")).toEqual([]);
   vi.unstubAllGlobals();
 });

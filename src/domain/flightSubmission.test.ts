@@ -441,6 +441,19 @@ describe("submitting a problem report", () => {
     grounding: true,
     ...over,
   });
+  it("refuses a blank or whitespace-only description, grounding or not", () => {
+    const s = world();
+    for (const description of ["", "   ", " \n\t \n"])
+      for (const grounding of [true, false]) {
+        const refused = rejection(() =>
+          submitOperation(s, report(s, { description, grounding }), options),
+        );
+        expect(refused).toBeInstanceOf(FlightRejection);
+        expect((refused as Error).message).toBe(
+          "Describe what was observed in 1\u20135000 characters.",
+        );
+      }
+  });
   it("files and audits the report", () => {
     const s = world();
     const op = report(s);

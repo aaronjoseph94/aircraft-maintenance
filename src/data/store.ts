@@ -16,7 +16,10 @@
  */
 import { validateChecklistFlight } from "../domain/flightChecklistLink";
 import { validatePlanFlight } from "../domain/flightPlans";
-import { aircraftAfterPendingFlights } from "../domain/flightSubmission";
+import {
+  aircraftAfterPendingFlights,
+  assertReportDescription,
+} from "../domain/flightSubmission";
 import { create } from "zustand";
 import { ConvexError } from "convex/values";
 import type { Operation, QueuedOperation, Snapshot } from "../domain/model";
@@ -558,6 +561,8 @@ function assertEntryAllowed(snapshot: Snapshot, operation: Operation) {
     : operation.aircraftUuid;
   if (!can(snapshot, aircraftUuid, flight ? "flight" : "discrepancy"))
     throw new Error("You cannot add entries for this aircraft.");
+  if (operation.kind === "discrepancy")
+    assertReportDescription(operation.description);
 }
 
 // Checks the server's submitOperation makes too, refused here before the

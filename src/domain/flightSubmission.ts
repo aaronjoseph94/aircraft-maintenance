@@ -11,6 +11,7 @@
  */
 import {
   flightInputSchema,
+  NOTE_MAX_LENGTH,
   type Aircraft,
   type AuditEntry,
   type Discrepancy,
@@ -196,6 +197,7 @@ function submitDiscrepancy(
     return resubmitted(existing, op, sameReport(existing, op), {
       status: "accepted",
     });
+  assertReportDescription(op.description);
   assertLinkedFlight(s, op);
   assertReportRoom(s, op.authorId, op.description);
   const report = reportRecord(op, now);
@@ -294,6 +296,21 @@ function sameReport(existing: Discrepancy, op: DiscrepancyOperation) {
     sameValue(existing.grounding, op.grounding) &&
     sameValue(existing.flightUuid, op.flightUuid)
   );
+}
+
+/**
+ * Refuses a problem report with no text, whitespace included: a grounding
+ * report with nothing to read would ground the aircraft with no reason.
+ *
+ * @param description - The text the reporter entered.
+ * @throws {FlightRejection} "Describe what was observed in 1–5000
+ *   characters." when it is empty after trimming.
+ */
+export function assertReportDescription(description: string): void {
+  if (description.trim() === "")
+    throw new FlightRejection(
+      `Describe what was observed in 1\u2013${NOTE_MAX_LENGTH} characters.`,
+    );
 }
 
 function assertLinkedFlight(s: Snapshot, op: DiscrepancyOperation) {

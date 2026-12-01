@@ -90,7 +90,26 @@ async function fixture() {
         },
         (error: unknown) => error,
       );
-  return { ids, refusal };
+  const reportRefusal = (description: string) =>
+    pilot
+      .mutation(api.operations.submit, {
+        operation: {
+          programUuid: "demo-program",
+          kind: "discrepancy" as const,
+          uuid: crypto.randomUUID(),
+          authorId: ids.user,
+          aircraftUuid: a.uuid,
+          description,
+          grounding: true,
+        },
+      })
+      .then(
+        () => {
+          throw new Error("Expected a refusal.");
+        },
+        (error: unknown) => error,
+      );
+  return { ids, refusal, reportRefusal };
 }
 
 // Production shows a user only a ConvexError's data; any other server error
@@ -117,6 +136,13 @@ describe("a refused flight reaches the Sync center with its reason", () => {
     expect(await refusal({ startTime: ahead })).toMatchObject({
       name: "ConvexError",
       data: "Flight time cannot be in the future.",
+    });
+  });
+  it("a problem report with only spaces", async () => {
+    const { reportRefusal } = await fixture();
+    expect(await reportRefusal("  \n  ")).toMatchObject({
+      name: "ConvexError",
+      data: "Describe what was observed in 1\u20135000 characters.",
     });
   });
   it("a reading the aircraft's meter now requires", async () => {
