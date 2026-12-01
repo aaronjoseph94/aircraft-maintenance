@@ -1,16 +1,17 @@
 /**
  * Responsibility: The weekly summary of the change log for Flight Program
  *   administrators: action families, per-actor counts over a period, the
- *   notable events worth a second look, the CSV rows of the table, and the
- *   families as parts of a whole for the summary's bar.
+ *   notable events worth a second look, the CSV rows of the table, the
+ *   families as parts of a whole for the summary's bar, and the period check.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./model (types, localDate).
+ * Dependencies: ./model (types, localDate), ./rejection.
  *
  * Older `user.sign_in_refused` entries, from the sign-in ADR-0015 removed,
  * are left out: they carry the email a stranger typed, and the count of them
  * was dropped on 23 Nov 2026. The change log still lists them (ADR-0005).
  */
 import { localDate, type AuditEntry } from "./model";
+import { Rejection } from "./rejection";
 
 /** The kinds of work the summary groups actions into. */
 export type ActionFamily =
@@ -128,6 +129,7 @@ export interface AuditSummaryResult {
 
 const DAY_MS = 86_400_000;
 const PERIOD_DAYS = { "7d": 7, "30d": 30 } as const;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const REFUSED_SIGN_IN = "user.sign_in_refused";
 const DISPATCH_OVERRIDE = "flight.dispatch_override";
 const ACCOUNT_ACTIONS: readonly string[] = [
@@ -165,6 +167,23 @@ export function summaryPeriod(
   const end = Date.parse(today + "T00:00:00Z");
   const start = end - (PERIOD_DAYS[kind] - 1) * DAY_MS;
   return { from: new Date(start).toISOString().slice(0, 10), to: today };
+}
+
+/**
+ * Refuses a period the summary cannot read.
+ *
+ * @param period - The first and last date, as YYYY-MM-DD.
+ * @throws {Rejection} "Choose a start and end date." unless both are dates;
+ *   "Choose a start date on or before the end date." for a reversed period.
+ */
+export function assertSummaryPeriod({
+  from,
+  to,
+}: Pick<SummaryPeriod, "from" | "to">): void {
+  if (!ISO_DATE.test(from) || !ISO_DATE.test(to))
+    throw new Rejection("Choose a start and end date.");
+  if (from > to)
+    throw new Rejection("Choose a start date on or before the end date.");
 }
 
 /**

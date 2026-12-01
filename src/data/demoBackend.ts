@@ -126,7 +126,7 @@ import {
   HISTORY_NOT_FOUND,
   pageAuditEntries,
 } from "../domain/auditHistory";
-import { summarizeAudit } from "../domain/auditSummary";
+import { assertSummaryPeriod, summarizeAudit } from "../domain/auditSummary";
 import {
   applyEngineTrendCommand,
   defaultEngineLimits,
@@ -1197,6 +1197,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         current.snapshot!;
       if (!programPermission(s, "admin"))
         throw new Error("Flight Program administrator required.");
+      assertSummaryPeriod(period);
       const canSee = auditVisible(s);
       return {
         summary: summarizeAudit(s.audit.filter(canSee), period),

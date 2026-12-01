@@ -6,8 +6,8 @@
  *   visibility rules let the caller see, loading the cost records, parts
  *   requests and purchase orders that rule reads only as rows name them.
  * Dependencies: convex/programContext, convex/collections,
- *   convex/recordsDate, src/domain (programs, auditHistory, auditSummary,
- *   model).
+ *   convex/recordsDate, convex/userErrors, src/domain (programs,
+ *   auditHistory, auditSummary, model).
  */
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
@@ -31,10 +31,12 @@ import {
   readsAccountWideAudit,
 } from "../src/domain/programs";
 import {
+  assertSummaryPeriod,
   summarizeAudit,
   type AuditSummaryResult,
   type SummaryPeriod,
 } from "../src/domain/auditSummary";
+import { exposeRejections } from "./userErrors";
 import {
   canPageAuditFilter,
   clampAuditPageSize,
@@ -68,7 +70,6 @@ const HOUR_MS = 3_600_000;
 // The furthest any time zone's midnight lies from UTC midnight (UTC+14 and
 // UTC-12): local day bounds further than this do not belong to their date.
 const MAX_UTC_OFFSET_MS = 14 * HOUR_MS;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type CanSee = (entry: AuditEntry) => boolean;
 /** The records the visibility rule looks up by uuid, as rows name them. */
@@ -324,10 +325,7 @@ async function programRecordsByUuid(
 
 function parsePeriod(period: SummaryPeriod): Required<SummaryPeriod> {
   const { from, to, fromMs, toMs } = period;
-  if (!ISO_DATE.test(from) || !ISO_DATE.test(to))
-    throw new ConvexError("Choose a start and end date.");
-  if (from > to)
-    throw new ConvexError("Choose a start date on or before the end date.");
+  exposeRejections(() => assertSummaryPeriod(period));
   // A caller that sends no day bounds gets the records time zone's days,
   // the same days the server's alerts use, for the scan and the counts.
   if (fromMs === undefined && toMs === undefined)

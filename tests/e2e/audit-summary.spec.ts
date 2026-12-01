@@ -2,7 +2,8 @@
  * Responsibility: Pins the Summary tab of Change history in the demo:
  *   a change made in the session is counted for its author, the period
  *   switches, account-wide entries are pointed to rather than counted, no
- *   refused sign-ins count is shown, and the table exports as CSV.
+ *   refused sign-ins count is shown, the table exports as CSV, and a
+ *   reversed custom range is refused.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs.
  */
@@ -58,4 +59,21 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
   expect(csv).toContain('"Actor","Flights and discrepancies"');
   expect(csv).toContain('"Alex Morgan"');
   expect(csv).not.toContain("Refused sign-ins");
+});
+
+test("the Summary tab says a reversed custom range is reversed instead of counting nothing", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("angel-one-demo", "true"),
+  );
+  await page.goto("/history");
+  await page.getByRole("button", { name: "Summary", exact: true }).click();
+  await page.getByRole("button", { name: "Custom", exact: true }).click();
+  await page.getByLabel("From", { exact: true }).fill("2026-12-31");
+  await page.getByLabel("To", { exact: true }).fill("2026-01-01");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Choose a start date on or before the end date.",
+  );
+  await expect(page.getByText(/2026-12-31 to 2026-01-01/)).toHaveCount(0);
 });
