@@ -345,6 +345,24 @@ export function assertGroupNameFree(
 }
 
 /**
+ * Checks a name an administrator saves on an existing account and gives it
+ * as stored.
+ *
+ * @param name - The name as typed.
+ * @returns The name trimmed.
+ * @throws {Rejection} "Enter a name of up to 150 characters." for a name
+ *   blank or longer than {@link ACCOUNT_NAME_MAX_LENGTH} after trimming.
+ */
+export function normalizeMemberName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > ACCOUNT_NAME_MAX_LENGTH)
+    throw new Rejection(
+      `Enter a name of up to ${ACCOUNT_NAME_MAX_LENGTH} characters.`,
+    );
+  return trimmed;
+}
+
+/**
  * Checks a new account's email and name and gives them as stored.
  *
  * @returns The email trimmed and lower-cased, and the name trimmed.

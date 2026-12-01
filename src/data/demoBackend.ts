@@ -22,6 +22,7 @@ import {
   assertProgramGroups,
   normalizeAccount,
   normalizeGroup,
+  normalizeMemberName,
   programGroupIds,
 } from "../domain/accountRules";
 import {
@@ -1142,6 +1143,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       }),
     updateUser: (input) =>
       modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
         const previous = s.members.find((m) => m.id === input.id);
         const user = structuredClone({
           ...previous,
@@ -1150,8 +1152,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           licenseNumber: previous?.licenseNumber,
           certificateType: previous?.certificateType,
         });
-        if (!s.user.isAdmin) throw Error("Administrator permission required.");
         assertKnownGroups(s.groups, user.groupIds);
+        user.name = normalizeMemberName(input.name);
         if (user.id === s.user.id && (!user.isAdmin || !user.active))
           throw new Error("Keep the demo administrator active.");
         s.members = s.members.map((m) => (m.id === user.id ? user : m));

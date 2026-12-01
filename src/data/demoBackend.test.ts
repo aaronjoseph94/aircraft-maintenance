@@ -10,8 +10,8 @@
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), src/domain (model, flights, airworthiness, rejection, attachments,
  *   checklists, taskCards, flightPlans, deleteInspectionTemplates,
- *   workOrders, purchaseOrders, manuals, addresses, faa, reportBacklog),
- *   convex/values (ConvexError), tests/fixtures.
+ *   workOrders, purchaseOrders, manuals, addresses, faa, reportBacklog,
+ *   accountRules), convex/values (ConvexError), tests/fixtures.
  *
  * Before Batch 269 the demo resolved without the resolve permission or a
  * length limit, stored the text untrimmed, said "Describe the repair." and
@@ -35,7 +35,8 @@
  * untrimmed and with repeats. Before a later fix it logged no FAA
  * command or program selection, said "Permission denied." and had no monitor
  * cap, let anyone create an account unnormalized, kept unknown group ids,
- * said "PO access denied." and logged evidence without the card.
+ * said "PO access denied." and logged evidence without the card, and saved
+ * an Edit access name untrimmed, blank or over 150 characters.
  */
 import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
@@ -52,6 +53,7 @@ import {
 } from "../domain/airworthiness";
 import { ConvexError } from "convex/values";
 import { Rejection } from "../domain/rejection";
+import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
 import { MAX_ATTACHMENTS } from "../domain/attachments";
 import {
   MAX_OPEN_REPORTS_PER_MEMBER,
@@ -1340,6 +1342,21 @@ it("refuses a group id no group has, as the server does", async () => {
   expect(error).toBeInstanceOf(Rejection);
   expect(error).toMatchObject({ message: "Group not found." });
   expect(await stored()).toEqual(before);
+});
+
+it("trims a name saved under Edit access and refuses a blank or long one, as the server does", async () => {
+  const { backend, stored } = await demo("demo-member-name");
+  const before = await stored();
+  const pilot = before.members.find((m) => !m.isAdmin)!;
+  for (const name of ["   ", "x".repeat(ACCOUNT_NAME_MAX_LENGTH + 1)])
+    await expect(backend.updateUser({ ...pilot, name })).rejects.toThrow(
+      "Enter a name of up to 150 characters.",
+    );
+  expect(await stored()).toEqual(before);
+  await backend.updateUser({ ...pilot, name: " Jordan Q. Lee " });
+  expect((await stored()).members.find((m) => m.id === pilot.id)?.name).toBe(
+    "Jordan Q. Lee",
+  );
 });
 
 // The seed plus a write-only group in the program and a group elsewhere.

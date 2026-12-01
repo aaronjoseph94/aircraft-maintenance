@@ -36,13 +36,13 @@ import { syncMemberships } from "./memberships";
 import { forgetDevices } from "./pushSubscriptions";
 import { permission } from "./validators";
 import {
-  ACCOUNT_NAME_MAX_LENGTH,
   assertGroupNameFree,
   assertKeepsOwnAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
   normalizeAccount,
   normalizeGroup,
+  normalizeMemberName,
   observersGroup,
   type AdministrationView,
   type GroupFields,
@@ -320,9 +320,11 @@ export const updateUser = mutation({
     if (!before) throw new ConvexError("User not found.");
     await assertAdministratorRemains(ctx, before, args);
     const groupIds = await chooseGroups(ctx, args.groupIds, args.programUuids);
-    const name = args.name?.trim();
-    if (name !== undefined && (!name || name.length > ACCOUNT_NAME_MAX_LENGTH))
-      throw new ConvexError("Enter a name of up to 150 characters.");
+    const typed = args.name;
+    const name =
+      typed === undefined
+        ? undefined
+        : exposeRejections(() => normalizeMemberName(typed));
     const payload = args.certificationsPayload;
     const certifications =
       payload === undefined
