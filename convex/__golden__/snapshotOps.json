@@ -13,9 +13,9 @@
    "indexRanges": 237
   },
   "pilot": {
-   "bytes": 4517256,
-   "documents": 3353,
-   "gets": 4,
+   "bytes": 4517061,
+   "documents": 3352,
+   "gets": 3,
    "indexRanges": 237
   },
   "owner": {
@@ -45,9 +45,9 @@
    "indexRanges": 237
   },
   "pilot": {
-   "bytes": 4519005,
-   "documents": 3353,
-   "gets": 4,
+   "bytes": 4518810,
+   "documents": 3352,
+   "gets": 3,
    "indexRanges": 237
   },
   "owner": {

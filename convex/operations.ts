@@ -517,7 +517,8 @@ function withProgramNames(state: ProgramState) {
 
 // System administrators manage every account; everyone else sees the active
 // program's members (via the memberships index), themselves, and pilots
-// recorded on this program's flights.
+// recorded on this program's flights. A pilot already among them is not
+// read again: each read is a separate db.get.
 async function snapshotMembers(
   ctx: QueryCtx,
   user: Doc<"users">,
@@ -525,14 +526,15 @@ async function snapshotMembers(
   flights: Flight[],
 ) {
   if (user.isAdmin) return ctx.db.query("users").collect();
+  const known = [user, ...(program ? await programUsers(ctx, program) : [])];
+  const read = new Set<string>(known.map((u) => u._id));
   const pilots = await Promise.all(
-    [...new Set(flights.flatMap((f) => [f.pilotId, f.copilotId]))].map((id) =>
-      id ? existingUser(ctx, id) : null,
-    ),
+    [...new Set(flights.flatMap((f) => [f.pilotId, f.copilotId]))]
+      .filter((id): id is string => !!id && !read.has(id))
+      .map((id) => existingUser(ctx, id)),
   );
   const users = [
-    user,
-    ...(program ? await programUsers(ctx, program) : []),
+    ...known,
     ...pilots.filter((p): p is Doc<"users"> => p !== null),
   ];
   return [...new Map(users.map((u) => [u._id, u])).values()];

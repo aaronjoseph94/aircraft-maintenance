@@ -18,19 +18,19 @@
  },
  "snapshot.pilot": {
   "1": {
-   "bytes": 4515797,
-   "documents": 3353,
-   "indexRanges": 241
+   "bytes": 4515602,
+   "documents": 3352,
+   "indexRanges": 240
   },
   "2": {
-   "bytes": 4517546,
-   "documents": 3353,
-   "indexRanges": 241
+   "bytes": 4517351,
+   "documents": 3352,
+   "indexRanges": 240
   },
   "3": {
-   "bytes": 4517546,
-   "documents": 3353,
-   "indexRanges": 241
+   "bytes": 4517351,
+   "documents": 3352,
+   "indexRanges": 240
   }
  },
  "snapshot.owner": {
