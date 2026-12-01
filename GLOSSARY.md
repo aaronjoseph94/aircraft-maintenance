@@ -292,7 +292,10 @@ One page of the older records the retention window leaves out, loaded newest fir
 _Avoid_: archive
 
 **Install**:
-One deployed copy of the product, for one customer or for the vendor's own testing (the staging install), with its own Convex deployment, Cloudflare site and storage. An install holds one organization and its Flight Programs; installs never share data.
+One deployed copy of the product, for one customer or for the vendor's own use (the staging and demo installs), with its own Cloudflare site and, except the demo install, its own Convex deployment and storage. An install holds one organization and its Flight Programs; installs never share data.
+
+**Install config**:
+What an install's Worker answers at `/config.json` and each device stores: the browser's part of the install settings, plus the deploy's Sentry DSN and install id, and the icons version (`installConfigSchema`).
 
 **Install settings**:
 The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
@@ -325,7 +328,7 @@ _Avoid_: archive, cutoff (bare)
 An account refusing sign-in after 10 failed password attempts within an hour, regaining one attempt every 6 minutes; a system administrator's password reset clears it at once.
 
 **Staging install**:
-The vendor's own install, deployed from every green `main`, holding fictional data only.
+The vendor's own install, deployed after every green push to `main` once switched on (`STAGING_ENABLED`), holding fictional data only.
 _Avoid_: staging server
 
 **Unencrypted backup**:
