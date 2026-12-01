@@ -5,13 +5,15 @@
  *   tests/e2e/flight-plans.spec.ts covers it.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/FlightPlans.tsx, src/data/demo.ts
- *   (demoSnapshot), react-dom/server, tests/fixtures/dueFleet.ts.
+ *   (demoSnapshot), react-dom/server, tests/fixtures (dueFleet,
+ *   pinnedClock).
  */
 // @vitest-environment node
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
+import { pinClock } from "../../tests/fixtures/pinnedClock";
 import { demoSnapshot } from "../data/demo";
 import type { FlightPlan } from "../domain/flightPlans";
 import type { Snapshot } from "../domain/model";
@@ -68,6 +70,10 @@ const workspace = {
   backend: { savePlan: vi.fn(async () => {}) },
 };
 vi.mock("../data/store", () => ({ useWorkspace: () => workspace }));
+
+// The plans depart in November 2026, and the queue leaves out a plan that
+// departed before the six months of flights the workspace keeps.
+pinClock("2026-11-19T00:00:00Z");
 
 const plan = (n: number): FlightPlan =>
   ({

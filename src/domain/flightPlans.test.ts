@@ -5,10 +5,11 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/flightPlans.ts, pdf/icao.ts, model.ts,
  *   components.ts, programs.ts, rejection.ts, src/data/demo.ts and
- *   tests/fixtures (icao-text.json, the due fleet).
+ *   tests/fixtures (icao-text.json, the due fleet, pinnedClock).
  */
 import { describe, it, expect } from "vitest";
 import { dueFleet, withoutMeterReading } from "../../tests/fixtures/dueFleet";
+import { pinClock } from "../../tests/fixtures/pinnedClock";
 import items from "../../tests/fixtures/icao-text.json";
 import { parseIcao } from "./pdf/icao";
 import { demoSnapshot } from "../data/demo";
@@ -28,6 +29,12 @@ import { Rejection } from "./rejection";
 import { totalSeconds, type Flight } from "./model";
 import { componentSchema, requirementSchema } from "./components";
 import { scopedSnapshot } from "./programs";
+
+// The plans below depart in autumn 2026, and the queue leaves out a plan that
+// departed before the six months of flights the workspace keeps.
+const QUEUE_NOW = "2026-11-19T00:00:00Z";
+pinClock(QUEUE_NOW);
+
 const draft = () =>
   flightPlanSchema.parse({
     ...parseIcao(items),
@@ -502,7 +509,7 @@ describe("plan refusals and queue order", () => {
     ]);
   });
   it("leaves out a plan departing before the window's flights unless one there flew it", () => {
-    const now = Date.UTC(2026, 10, 19);
+    const now = Date.parse(QUEUE_NOW);
     const s = demoSnapshot();
     const plan = draft();
     const old = { ...plan, departureAt: "2026-05-01T12:00:00Z" };
