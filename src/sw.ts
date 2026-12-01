@@ -10,7 +10,8 @@
  *
  * The caching here is the same as the generateSW worker it replaced
  * (vite.config.ts "workbox" options before ADR-0012); keep it so, since the
- * offline and PWA browser specs pin it. Only the push handlers are new.
+ * offline and PWA browser specs pin it. Only the push handlers, and caching
+ * error reporting on first use, are new.
  */
 /// <reference lib="webworker" />
 import {
@@ -61,13 +62,14 @@ registerRoute(
   }),
 );
 
-// The PDF viewer, PDF export and the print font are cached the first time
-// they are used online instead of at install (see globIgnores).
+// The PDF viewer, PDF export, the print font and error reporting are cached
+// the first time they are used online instead of at install (see
+// globIgnores).
 registerRoute(
   ({ url }) =>
     url.pathname.startsWith("/pdfjs/") ||
     url.pathname.startsWith("/fonts/") ||
-    /^\/assets\/(pdfRuntime-|jspdf|html2canvas-)/.test(url.pathname),
+    /^\/assets\/(pdfRuntime-|jspdf|html2canvas-|sentry-)/.test(url.pathname),
   new CacheFirst({
     cacheName: ON_DEMAND_CACHE,
     plugins: [new ExpirationPlugin({ maxEntries: ON_DEMAND_MAX_ENTRIES })],

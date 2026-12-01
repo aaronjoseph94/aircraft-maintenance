@@ -159,7 +159,7 @@ it("keeps the disclosure files out of the app shell's navigation route", () => {
   expect(denylist.some((re) => re.test("/fleet"))).toBe(false);
 });
 
-it("caches only the PDF viewer, PDF export and print font on first use", () => {
+it("caches only the PDF viewer, PDF export, print font and error reporting on first use", () => {
   const matches = worker.routes.find(
     (route): route is Matcher => typeof route === "function",
   );
@@ -169,6 +169,7 @@ it("caches only the PDF viewer, PDF export and print font on first use", () => {
   expect(cached("/assets/pdfRuntime-abc.js")).toBe(true);
   expect(cached("/assets/jspdf.es.min-abc.js")).toBe(true);
   expect(cached("/assets/html2canvas-abc.js")).toBe(true);
+  expect(cached("/assets/sentry-abc.js")).toBe(true);
   expect(cached("/assets/index-abc.js")).toBe(false);
   expect(cached("/fleet")).toBe(false);
 });
