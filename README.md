@@ -24,7 +24,7 @@ The app keeps the maintenance and status records a 14 CFR Part 91 operator must 
 
 - **Any FAA-regulated operator.** The app is built for FAA records only.
 - **One organisation per install.** An install holds one organisation; its Flight Programs are internal divisions. Installs never share a deployment or data.
-- **The customer's own accounts.** Each install runs on the customer's own Convex Cloud, Cloudflare, Resend and R2 accounts, set up with a guided setup (planned).
+- **The customer's own accounts.** Each customer's install runs on the customer's own Convex Cloud, Cloudflare, Resend and R2 accounts, set up with a guided setup (planned). The vendor's own installs (staging and the demo) run on the vendor's accounts, with fictional data only.
 - **The vendor deploys releases.** The customer's administrator runs the install; the vendor supplies and deploys releases.
 - **Proprietary.** Customers receive the running app, not the source.
 
@@ -38,7 +38,7 @@ The app keeps the maintenance and status records a 14 CFR Part 91 operator must 
 | Taxi              | [Connect Convex and create accounts](#connect-convex-and-create-accounts) | Add a real backend, sign-in and the first administrator |
 | Off the grid      | [Offline and installation](#offline-and-installation)                     | Install it on a phone and learn what works offline      |
 | Run-up            | [Verification](#verification)                                             | Run the checks before a change ships                    |
-| Departure         | [Deployment](#deployment)                                                 | Release to production and back it up                    |
+| Departure         | [Deployment](#deployment)                                                 | Deploy a release to each install and back it up         |
 | En route          | [Operations](#operations)                                                 | Find the runbook for the job at hand                    |
 | Charts            | [Documentation map](#documentation-map)                                   | Find any feature page, decision or review               |
 | Stowage           | [Repository layout](#repository-layout)                                   | Find where the code lives                               |
@@ -133,7 +133,8 @@ flowchart TB
   end
   Ext["Outside services<br/>FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
   subgraph GH["GitHub Actions"]
-    CI["CI"] -->|green on main| Deploy["Deploy an install"]
+    CI["CI"] -->|green push on main| Staging["Deploy staging"]
+    Staging -->|staging install| Deploy["Deploy an install<br/>by hand for other installs"]
     Nightly["Nightly backup<br/>by hand"]
   end
   R2[("Cloudflare R2<br/>backups")]
@@ -157,7 +158,7 @@ flowchart TB
 | Backend      | Convex: database, file storage, functions, scheduled jobs and Convex Auth                                                                                                                    |
 | Hosting      | Cloudflare Workers Static Assets, configured from the template `wrangler.jsonc`, with security headers in `public/_headers`                                                                  |
 | Checks       | TypeScript, oxlint, Vitest and Playwright                                                                                                                                                    |
-| Pipeline     | GitHub Actions: CI, Deploy an install, Nightly backup and First-time setup                                                                                                                   |
+| Pipeline     | GitHub Actions: CI, Deploy an install, Deploy staging, Nightly backup and First-time setup                                                                                                   |
 
 The browser talks only to the website, Convex and the vendor's Sentry, which receives [scrubbed error reports](docs/error-reports.md). Every other outside service is called from Convex.
 
@@ -311,11 +312,11 @@ Every install runs the same release build and reads its own settings at load tim
 
 | Step             | What happens                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A push to `main` | **CI** runs the checks, the backup job's tests and the browser tests, with a dependency audit and a secret scan alongside. It builds once and keeps that build for 30 days: the site as `release-site` and its hidden source maps as `release-sourcemaps`                                                                                                                                     |
+| A push to `main` | **CI** runs the checks, the backup job's tests and the browser tests, with a dependency audit and a secret scan alongside. It builds once and keeps that build for 90 days: the site as `release-site` and its hidden source maps as `release-sourcemaps`                                                                                                                                     |
 | A deploy         | **Deploy an install** deploys the newest commit on `main` to one install, named by its GitHub environment. It downloads CI's release build of that commit and checks it, writes the install's files from its settings, deploys the Convex functions (if the install has a backend), uploads the source maps to the vendor's Sentry, publishes the site to Cloudflare and checks the live site |
 | A backup by hand | **Nightly backup** copies production off-site to Cloudflare R2, encrypted with `age` when a backup key is set ([ADR-0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)), plus an optional readable Excel workbook in Dropbox                                                                                                                                                           |
 
-- **Deploy an install** runs by hand from `main`, or from a workflow that calls it with the CI run to deploy. Run by hand, it needs a green CI run for the commit (or its emergency option), and for a customer install a ticked box confirming a backup. **Nightly backup** runs only by hand.
+- **Deploy an install** runs by hand from `main`, or from a workflow that calls it with the CI run to deploy. Run by hand, it needs a green CI run for the commit (or its emergency option), and for a customer install a ticked box confirming a backup. **Deploy staging** calls it for the `staging` install after every green CI push to `main`, once the repository variable `STAGING_ENABLED` is `true`; until then it runs nothing. **Nightly backup** runs only by hand.
 - **An install's GitHub environment** holds its settings: the variable `INSTALL_SETTINGS` (JSON, checked against `installSettingsSchema` in `src/domain/installConfig.ts`) and the secrets `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The vendor's security contact and Sentry DSN come from the repository variables `VENDOR_SECURITY_CONTACT` and `VENDOR_SENTRY_DSN`, never from the settings.
 - **Check settings before you deploy them.** This prints the install's addresses, or the reason the deploy would refuse the settings:
 
@@ -415,7 +416,7 @@ _Stowage: where things are kept._
 | `tests`          | Browser tests and shared fixtures; unit and server tests sit beside the code they test             |
 | `docs`           | The handbook, the user guide, feature pages, decisions and runbooks                                |
 | `public`         | Security headers, icons and fonts                                                                  |
-| `.github`        | CI, Deploy an install, Nightly backup, First-time setup and dependency updates                     |
+| `.github`        | CI, Deploy an install, Deploy staging, Nightly backup, First-time setup and dependency updates     |
 
 ## Working on the code
 
