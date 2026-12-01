@@ -1,12 +1,13 @@
 /**
  * Responsibility: Pins the install config development answers at
  *   /config.json, from .env.local and the environment, and the plugin that
- *   serves it from the dev server and from vite preview.
+ *   serves it, the manifest and the icons from the dev server and from vite
+ *   preview.
  * Layer: Test. Runs the plugin inside a real Vite dev server in middleware
  *   mode, behind a local HTTP server, and inside a real vite preview server.
  * Dependencies: vitest, vite, node:fs, node:http, node:os, node:path,
  *   scripts/devInstallConfig.ts, src/domain/installConfig.ts,
- *   src/domain/productIdentity.ts.
+ *   src/domain/productIdentity.ts, worker/manifest.ts, worker/paths.ts.
  *
  * @vitest-environment node
  */
@@ -27,6 +28,8 @@ import {
   INSTALL_SETTINGS_INVALID_TEXT,
 } from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
+import { manifestFor } from "../worker/manifest";
+import { ICON_FILES } from "../worker/paths";
 import {
   devInstallConfig,
   serveDevInstallConfig,
@@ -43,6 +46,7 @@ const DEFAULTS = {
 const OFFERED = { ...DEFAULTS, demo: "offered" };
 // The build vite preview serves: its shell answers any unknown path.
 const SHELL = "<h1>app</h1>";
+const INVALID_ENV = { VITE_CONVEX_URL: "https://x.convex.cloud:8443" };
 
 describe("devInstallConfig", () => {
   it("forces the demo when VITE_DEMO_MODE is true, even with a backend", () => {
@@ -158,7 +162,7 @@ describe.each(SERVERS)("serveDevInstallConfig in $name", (server) => {
     logger.error = (message) => logged.push(message);
 
     await withServer(
-      () => ({ VITE_CONVEX_URL: "https://x.convex.cloud:8443" }),
+      () => INVALID_ENV,
       async (origin) => {
         const response = await fetch(`${origin}/config.json`);
 
@@ -175,6 +179,53 @@ describe.each(SERVERS)("serveDevInstallConfig in $name", (server) => {
       "The development settings in .env.local are not valid: " +
         `convexUrl: ${BACKEND_URL_RULE}`,
     ]);
+  });
+
+  it("answers the Worker's manifest for the product, whatever the settings", async () => {
+    await withServer(
+      () => INVALID_ENV,
+      async (origin) => {
+        const response = await fetch(`${origin}/manifest.webmanifest`);
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(
+          "application/manifest+json",
+        );
+        expect(response.headers.get("cache-control")).toBe("no-cache");
+        expect(await response.json()).toEqual(
+          manifestFor({ appName: PRODUCT_NAME, iconsVersion: "default" }),
+        );
+      },
+    );
+  });
+
+  it("answers each of the Worker's icon paths with its default icon", async () => {
+    await withServer(
+      () => ({}),
+      async (origin) => {
+        for (const [iconPath, file] of ICON_FILES) {
+          const response = await fetch(`${origin}${iconPath}?v=default`);
+
+          expect(response.status, iconPath).toBe(200);
+          expect(response.headers.get("content-type")).toBe("image/png");
+          expect(response.headers.get("cache-control")).toBe("no-cache");
+          expect(await response.text()).toBe(file);
+        }
+      },
+    );
+  });
+
+  it("answers an icon the Worker does not know with a 404, never the shell", async () => {
+    await withServer(
+      () => ({}),
+      async (origin) => {
+        const response = await fetch(`${origin}/icons/unknown.png`);
+
+        expect(response.status).toBe(404);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.text()).toBe("Not found");
+      },
+    );
   });
 
   it("passes every other path on", async () => {
@@ -206,13 +257,15 @@ describe("serveDevInstallConfig in vite preview", () => {
 });
 
 // A dev server in middleware mode, behind an HTTP server whose last handler
-// answers 404 "passed on" for anything no middleware answered.
+// answers 404 "passed on" for anything no middleware answered. Its default
+// icons sit in public/, where development keeps them.
 async function withDevServer(
   readEnv: (mode: string) => DevEnv,
   check: (origin: string) => Promise<void>,
   customLogger?: Logger,
 ): Promise<void> {
   const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
+  writeDefaultIcons(path.join(root, "public"));
   const vite = await createViteServer({
     configFile: false,
     root,
@@ -241,14 +294,14 @@ async function withDevServer(
   }
 }
 
-// vite preview of a build that holds only its shell.
+// vite preview of a build that holds only its shell and the default icons.
 async function withPreviewServer(
   readEnv: (mode: string) => DevEnv,
   check: (origin: string) => Promise<void>,
   customLogger?: Logger,
 ): Promise<void> {
   const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
-  mkdirSync(path.join(root, "dist"));
+  writeDefaultIcons(path.join(root, "dist"));
   writeFileSync(path.join(root, "dist", "index.html"), SHELL);
   try {
     const server = await startPreview(root, readEnv, customLogger);
@@ -277,4 +330,12 @@ function startPreview(
     preview: { host: "127.0.0.1", port: 0, strictPort: true },
     plugins: [serveDevInstallConfig(readEnv)],
   });
+}
+
+// Each default icon holds its own file name, so a test can tell them apart.
+function writeDefaultIcons(staticDir: string): void {
+  const iconsDir = path.join(staticDir, "default-icons");
+  mkdirSync(iconsDir, { recursive: true });
+  for (const file of ICON_FILES.values())
+    writeFileSync(path.join(iconsDir, file), file);
 }
