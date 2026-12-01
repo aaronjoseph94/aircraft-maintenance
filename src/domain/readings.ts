@@ -1,6 +1,7 @@
 /**
  * Responsibility: Meter readings as people type and read them (decimal hours)
- *   and as records store them (whole seconds in tenths of an hour).
+ *   and as records store them (whole seconds in tenths of an hour), and the
+ *   largest usage and intervals people may enter.
  * Layer: Domain. Pure functions and a zod schema; no I/O, no React.
  * Dependencies: zod, ./rejection.
  *
@@ -21,6 +22,17 @@ const TENTH_HOUR_SECONDS = SECONDS_PER_HOUR / 10;
  * cap in months.
  */
 export const MAX_ENTERED_COUNT = 1_000_000;
+
+/**
+ * The longest calendar interval an inspection may repeat at, in months: 100
+ * years is past any maintenance interval, and it keeps the due date in a
+ * four-digit year (99,999 months printed one as "+010359-04").
+ */
+export const MAX_INTERVAL_MONTHS = 1200;
+
+/** The refusal of a longer inspection interval, typed or imported. */
+export const INTERVAL_MONTHS_MESSAGE =
+  "Enter a calendar interval of at most 1,200 months.";
 
 /**
  * A stored meter reading: whole, non-negative seconds in tenths of an hour.

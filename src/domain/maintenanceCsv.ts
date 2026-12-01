@@ -8,7 +8,11 @@
 import type { Manual } from "./manuals";
 import type { ManualCandidate } from "./manualDiscovery";
 import { z } from "zod";
-import { MAX_ENTERED_COUNT } from "./readings";
+import {
+  INTERVAL_MONTHS_MESSAGE,
+  MAX_ENTERED_COUNT,
+  MAX_INTERVAL_MONTHS,
+} from "./readings";
 import { Rejection } from "./rejection";
 
 const INSPECTION_TEXT_MAX = 2000;
@@ -287,16 +291,19 @@ const id = z
   );
 const short = z.string().trim().min(1).max(200);
 const text = z.string().trim().max(10000);
+const PLAIN_NUMBER = /^\d+(?:\.\d+)?$/;
 
-// Blank reads as undefined. Hours take one decimal place; counts are whole.
-const numeric = (integer = false) =>
+// Blank reads as undefined; otherwise `issue` says what is wrong, if anything.
+const numberCell = (issue: (s: string) => string | undefined) =>
   z.string().transform((s, ctx) => {
     if (!s.trim()) return undefined;
-    const message = numberIssue(s, integer);
+    const message = issue(s);
     if (!message) return Number(s);
     ctx.addIssue({ code: "custom", message });
     return z.NEVER;
   });
+// Hours take one decimal place; counts are whole.
+const numeric = (integer = false) => numberCell((s) => numberIssue(s, integer));
 
 const common = {
   id,
@@ -317,7 +324,7 @@ const inspectionRow = z.object({
   initial_cycles: numeric(true),
   repeat_hours: numeric(),
   repeat_cycles: numeric(true),
-  repeat_months: numeric(true),
+  repeat_months: numberCell(monthsIssue),
 });
 const componentRow = z.object({
   ...common,
@@ -348,7 +355,7 @@ const taskRow = z.object({
 type CommonRow = { pdf_page: number; section: string; printed_page: string };
 
 function numberIssue(s: string, integer: boolean) {
-  if (!/^\d+(?:\.\d+)?$/.test(s.trim()))
+  if (!PLAIN_NUMBER.test(s.trim()))
     return "Use a plain positive number without units or thousands separators.";
   const n = Number(s);
   const stepOk = integer ? Number.isInteger(n) : Number.isInteger(n * 10);
@@ -356,6 +363,17 @@ function numberIssue(s: string, integer: boolean) {
   return integer
     ? "Use a positive whole number, at most 1,000,000."
     : "Use positive hours with at most one decimal place, at most 1,000,000.";
+}
+
+// Saving an inspection refuses a longer repeat, so the preview refuses it
+// too, in the same words, rather than show the row as valid.
+function monthsIssue(s: string) {
+  const n = Number(s);
+  const tooLong =
+    PLAIN_NUMBER.test(s.trim()) &&
+    Number.isInteger(n) &&
+    n > MAX_INTERVAL_MONTHS;
+  return tooLong ? INTERVAL_MONTHS_MESSAGE : numberIssue(s, true);
 }
 
 function parseImportFile(

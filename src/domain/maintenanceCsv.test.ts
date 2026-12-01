@@ -416,3 +416,29 @@ it("accepts hours, cycles and calendar values up to the entered-count limit", ()
       "Use a positive whole number, at most 1,000,000.",
     );
 });
+
+it("refuses an inspection repeat longer than saving allows, in its words", () => {
+  const inspection = (repeat_months: string) =>
+    parseMaintenanceCsv(
+      {
+        inspections: csv("inspections", [
+          {
+            id: "annual",
+            name: "Annual",
+            description: "Inspect",
+            pdf_page: 1,
+            repeat_months,
+          },
+        ]),
+      },
+      manual,
+    );
+  expect(inspection("1200").inspections[0].months).toBe(1200);
+  for (const months of ["1201", "1201.0", "1000000", "2000000"])
+    expect(inspection(months).errors).toEqual([
+      "inspections, row 2: repeat_months: Enter a calendar interval of at most 1,200 months.",
+    ]);
+  expect(inspection("12.5").errors[0]).toContain(
+    "Use a positive whole number, at most 1,000,000.",
+  );
+});

@@ -13,7 +13,12 @@ import {
   type Snapshot,
 } from "../model";
 import { endOfDueMonth } from "../maintenance";
-import { MAX_ENTERED_COUNT, SECONDS_PER_HOUR } from "../readings";
+import {
+  INTERVAL_MONTHS_MESSAGE,
+  MAX_ENTERED_COUNT,
+  MAX_INTERVAL_MONTHS,
+  SECONDS_PER_HOUR,
+} from "../readings";
 import { validateRequiredParts } from "../requiredParts";
 import { Rejection } from "../rejection";
 import type { CommandOf } from "./schemas";
@@ -21,10 +26,6 @@ import type { Context } from "./context";
 import { inspectionCounters } from "./counters";
 
 type InspectionRecord = CommandOf<"inspection.save">["record"];
-
-// 100 years: past any maintenance interval, and it keeps the due date in a
-// four-digit year (99,999 months printed one as "+010359-04").
-const MAX_INTERVAL_MONTHS = 1200;
 
 /**
  * Saves an aircraft or component inspection schedule, stamped with its
@@ -234,7 +235,7 @@ function assertLimitSizes(r: Inspection) {
       "Enter inspection hours, cycles and landings of at most 1,000,000.",
     );
   if (r.intervalMonths !== undefined && r.intervalMonths > MAX_INTERVAL_MONTHS)
-    throw new Rejection("Enter a calendar interval of at most 1,200 months.");
+    throw new Rejection(INTERVAL_MONTHS_MESSAGE);
 }
 
 function withScheduledDue(r: InspectionRecord): Inspection {
