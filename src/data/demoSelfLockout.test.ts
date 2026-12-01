@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins that the demo, as the server does, refuses a Flight
- *   Program administrator's change that would end their own administrator
- *   access, and leaves the stored demo as it was.
+ *   Program or system administrator's change that would end their own
+ *   administrator access, and leaves the stored demo as it was.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/store.ts, src/data/local.ts, src/data/demo.ts,
  *   src/domain/accountRules.
@@ -10,9 +10,12 @@ import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSnapshot, saveSnapshot } from "./local";
 import { demoSnapshot } from "./demo";
-import { OWN_ADMINISTRATION_REQUIRED } from "../domain/accountRules";
+import type { Snapshot } from "../domain/model";
+import {
+  OWN_ADMINISTRATION_REQUIRED,
+  OWN_SYSTEM_ADMINISTRATION_REQUIRED,
+} from "../domain/accountRules";
 
-const NAMESPACE = "demo-self-lockout-test";
 const PROGRAM = "demo-program";
 const ADMIN_GROUP = {
   id: "program-admin",
@@ -27,23 +30,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// The demo signed in as a program administrator who is not a system one.
-async function programAdministrator() {
+// The demo, its seed changed by `edit`, signed in as its first user.
+async function demoAs(namespace: string, edit: (s: Snapshot) => void) {
   vi.stubGlobal("navigator", { onLine: true });
   const s = demoSnapshot();
-  s.groups.push(ADMIN_GROUP);
-  s.user = { ...s.user, isAdmin: false, groupIds: [ADMIN_GROUP.id] };
+  edit(s);
   s.members = s.members.map((m) => (m.id === s.user.id ? s.user : m));
-  await saveSnapshot(NAMESPACE + ":all", s);
+  await saveSnapshot(namespace + ":all", s);
   const { useWorkspace } = await import("./store");
-  await useWorkspace.getState().initialize(NAMESPACE, true);
+  await useWorkspace.getState().initialize(namespace, true);
   useWorkspace.setState({ online: true });
-  return { backend: useWorkspace.getState().backend!, userId: s.user.id };
+  const stored = () => readSnapshot(namespace + ":all");
+  return { backend: useWorkspace.getState().backend!, user: s.user, stored };
 }
 
 it("refuses the demo program administrator's changes that end their own administrator access", async () => {
-  const { backend, userId } = await programAdministrator();
-  const before = await readSnapshot(NAMESPACE + ":all");
+  const { backend, user, stored } = await demoAs("demo-own-program", (s) => {
+    s.groups.push(ADMIN_GROUP);
+    s.user = { ...s.user, isAdmin: false, groupIds: [ADMIN_GROUP.id] };
+  });
+  const userId = user.id;
+  const before = await stored();
   const attempts = [
     () => backend.updateProgramAccess(userId, PROGRAM, [], true),
     () => backend.updateProgramAccess(userId, PROGRAM, ["demo-pilots"], false),
@@ -54,8 +61,19 @@ it("refuses the demo program administrator's changes that end their own administ
         allAircraft: true,
       }),
     () => backend.previewGroupDeletion(ADMIN_GROUP.id),
+    () => backend.deleteGroup(ADMIN_GROUP.id, ""),
   ];
   for (const attempt of attempts)
     await expect(attempt()).rejects.toThrow(OWN_ADMINISTRATION_REQUIRED);
-  expect(await readSnapshot(NAMESPACE + ":all")).toEqual(before);
+  expect(await stored()).toEqual(before);
+});
+
+it("refuses the demo system administrator's own demotion or disabling", async () => {
+  const { backend, user, stored } = await demoAs("demo-own-system", () => {});
+  const before = await stored();
+  for (const change of [{ isAdmin: false }, { active: false }])
+    await expect(backend.updateUser({ ...user, ...change })).rejects.toThrow(
+      OWN_SYSTEM_ADMINISTRATION_REQUIRED,
+    );
+  expect(await stored()).toEqual(before);
 });

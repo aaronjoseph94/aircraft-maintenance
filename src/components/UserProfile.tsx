@@ -3,8 +3,9 @@
  *   their license copies, and the signed-in user's own certifications button.
  * Layer: UI. React components; saves and files go through the workspace
  *   backend.
- * Dependencies: react-dom, src/data/store.ts, src/data/backend.ts (types),
- *   src/domain (certifications, model, taskCards, accountRules), ./ui.tsx.
+ * Dependencies: react-dom, @phosphor-icons/react, src/data/store.ts,
+ *   src/data/backend.ts (types), src/domain (certifications, model,
+ *   taskCards, accountRules), ./ui.tsx, ./design.tsx.
  */
 import { createPortal } from "react-dom";
 import {
@@ -29,10 +30,14 @@ import type { Group, Member, Snapshot } from "../domain/model";
 import type { Program } from "../domain/fleet";
 import { certificationsEffect } from "../domain/taskCards";
 import {
+  endsOwnSystemAdministration,
+  OWN_SYSTEM_ADMINISTRATION_REQUIRED,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "../domain/accountRules";
+import { Warning } from "@phosphor-icons/react";
 import { AsyncForm, Field, Modal, errorText } from "./ui";
+import { NoticeBar } from "./design";
 
 // Legacy airframe, powerplant and IA rows and copies belong to the mechanic
 // certificate (normalizeCertifications).
@@ -93,6 +98,7 @@ export function UserProfileForm({
         await saveProfile(form.save, data);
         onDone();
       }}
+      onChange={form.watchOwnAccess}
     >
       <AccountFields initial={initial} self={self} created={form.created} />
       {!self && (
@@ -101,6 +107,7 @@ export function UserProfileForm({
           initial={initial}
           selected={form.save.groupIds}
           onSelect={form.setGroupIds}
+          locksOut={form.locksOut}
         />
       )}
       {self && (
@@ -154,6 +161,7 @@ function useProfileForm(initial: Member | undefined, self: boolean) {
   const copies = useLicenseCopies(backend, userId);
   const [groupIds, setGroupIds] = useState(initial?.groupIds ?? []);
   const s = snapshot!;
+  const ownAccess = useOwnAccessWarning(s, initial, self);
   const save = {
     backend: backend!,
     initial,
@@ -165,7 +173,29 @@ function useProfileForm(initial: Member | undefined, self: boolean) {
   };
   const live = online && connected;
   const created = !!createdId;
-  return { snapshot: s, save, editor, copies, live, created, setGroupIds };
+  const fields = { snapshot: s, save, editor, copies, live, created };
+  return { ...fields, setGroupIds, ...ownAccess };
+}
+
+// Whether the flags chosen would clear the signed-in system administrator's
+// own administrator flag or disable their own account, which the server
+// refuses. My certifications has no access fields, so it never warns.
+function useOwnAccessWarning(
+  s: Snapshot,
+  initial: Member | undefined,
+  self: boolean,
+) {
+  const [locksOut, setLocksOut] = useState(false);
+  const watchOwnAccess = (d: FormData) =>
+    setLocksOut(
+      !self &&
+        !!initial &&
+        endsOwnSystemAdministration(s.user.id, initial.id, {
+          isAdmin: d.has("admin"),
+          active: d.has("active"),
+        }),
+    );
+  return { locksOut, watchOwnAccess };
 }
 
 function useCertificationEditor(initial?: Member) {
@@ -371,15 +401,22 @@ function AccessFields({
   initial,
   selected,
   onSelect,
+  locksOut,
 }: {
   snapshot: Snapshot;
   initial?: Member;
   selected: string[];
   onSelect: Dispatch<SetStateAction<string[]>>;
+  locksOut: boolean;
 }) {
   return (
     <>
       <AccountFlags initial={initial} />
+      {locksOut && (
+        <NoticeBar tone="warn" icon={Warning} role="status">
+          {OWN_SYSTEM_ADMINISTRATION_REQUIRED}
+        </NoticeBar>
+      )}
       <h3>Flight Program access</h3>
       <p className="muted">
         Select permission groups under each Flight Program. Choose Observers for

@@ -72,6 +72,13 @@ export const ACCOUNT_NAME_MAX_LENGTH = 150;
 export const OWN_ADMINISTRATION_REQUIRED =
   "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change.";
 
+/**
+ * The refusal for a system administrator removing their own administrator
+ * flag or disabling their own account.
+ */
+export const OWN_SYSTEM_ADMINISTRATION_REQUIRED =
+  "You cannot remove your own system administrator access. Ask another administrator to make this change.";
+
 /** The refusal for a group name its Flight Program already uses. */
 export const GROUP_NAME_TAKEN =
   "Group name already exists in this Flight Program.";
@@ -245,8 +252,12 @@ export function endsOwnAdministration(
  * administrator from being left without one. System administrators
  * administer every program.
  *
- * @throws {Rejection} {@link OWN_ADMINISTRATION_REQUIRED} when
- *   {@link endsOwnAdministration}.
+ * @param programUuid - The program the change is made in.
+ * @param before - The actor and the groups as stored.
+ * @param after - The actor and the groups as the change would leave them.
+ * @throws {Rejection} "You cannot remove your own Flight Program
+ *   administrator access. Ask another administrator to make this change."
+ *   when {@link endsOwnAdministration}.
  */
 export function assertKeepsOwnAdministration(
   programUuid: string,
@@ -255,6 +266,45 @@ export function assertKeepsOwnAdministration(
 ): void {
   if (endsOwnAdministration(programUuid, before, after))
     throw new Rejection(OWN_ADMINISTRATION_REQUIRED);
+}
+
+/**
+ * Refuses a system administrator's change to their own account that would
+ * end their administrator access: clearing their administrator flag or
+ * disabling the account. Another administrator makes that change.
+ *
+ * @param actorId - The system administrator saving the account.
+ * @param userId - The account saved.
+ * @param next - The account's administrator flag and status as saved.
+ * @throws {Rejection} "You cannot remove your own system administrator
+ *   access. Ask another administrator to make this change." when
+ *   {@link endsOwnSystemAdministration}.
+ */
+export function assertKeepsOwnSystemAdministration(
+  actorId: string,
+  userId: string,
+  next: Pick<Member, "isAdmin" | "active">,
+): void {
+  if (endsOwnSystemAdministration(actorId, userId, next))
+    throw new Rejection(OWN_SYSTEM_ADMINISTRATION_REQUIRED);
+}
+
+/**
+ * Tells whether a system administrator's save of an account clears their own
+ * administrator flag or disables their own account.
+ *
+ * @param actorId - The system administrator saving the account.
+ * @param userId - The account saved.
+ * @param next - The account's administrator flag and status as saved.
+ * @returns True for the save {@link assertKeepsOwnSystemAdministration}
+ *   refuses.
+ */
+export function endsOwnSystemAdministration(
+  actorId: string,
+  userId: string,
+  next: Pick<Member, "isAdmin" | "active">,
+): boolean {
+  return actorId === userId && (!next.isAdmin || !next.active);
 }
 
 /**
@@ -326,7 +376,7 @@ export function normalizeGroup(
  *   ignored.
  * @param fields - The group as it will be stored.
  * @param existing - The stored group; undefined for a new one.
- * @throws {Rejection} {@link GROUP_NAME_TAKEN}.
+ * @throws {Rejection} "Group name already exists in this Flight Program."
  */
 export function assertGroupNameFree(
   groups: Pick<Group, "id" | "programUuid" | "name">[],

@@ -38,6 +38,7 @@ import { permission } from "./validators";
 import {
   assertGroupNameFree,
   assertKeepsOwnAdministration,
+  assertKeepsOwnSystemAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
   normalizeAccount,
@@ -297,7 +298,9 @@ export const recordPasswordReset = internalMutation({
  * @param programUuids - The programs the groups must belong to, when given.
  * @param certificationsPayload - JSON, as `certificationsSchema`.
  * @throws {ConvexError} As `admin`; "User not found."; "Keep at least one
- *   active administrator."; "Group not found."; "Flight Program not found.";
+ *   active administrator."; "You cannot remove your own system administrator
+ *   access. Ask another administrator to make this change." for the caller's
+ *   own account; "Group not found."; "Flight Program not found.";
  *   "Permission groups must belong to the selected Flight Programs."; "Select
  *   an existing permission group for this Flight Program."; "Enter a name of
  *   up to 150 characters." (counted after trimming); the issue text of
@@ -319,6 +322,9 @@ export const updateUser = mutation({
     const before = await ctx.db.get(args.id);
     if (!before) throw new ConvexError("User not found.");
     await assertAdministratorRemains(ctx, before, args);
+    exposeRejections(() =>
+      assertKeepsOwnSystemAdministration(actor._id, args.id, args),
+    );
     const groupIds = await chooseGroups(ctx, args.groupIds, args.programUuids);
     const typed = args.name;
     const name =
@@ -361,10 +367,12 @@ export const updateUser = mutation({
  *   them "A permission group cannot be moved to another Flight Program.",
  *   "Group name is required.", "Write permissions also require read access."
  *   and "Select a Flight Program for this group." (also for a program that
- *   does not exist); OWN_ADMINISTRATION_REQUIRED for an edit that would end
- *   a Flight Program administrator's own access; "Group aircraft must belong
- *   to its Flight Program."; GROUP_NAME_TAKEN for a name the program already
- *   uses (any case).
+ *   does not exist); "You cannot remove your own Flight Program
+ *   administrator access. Ask another administrator to make this change."
+ *   for an edit that would end a Flight Program administrator's own access;
+ *   "Group aircraft must belong to its Flight Program."; "Group name already
+ *   exists in this Flight Program." for a name the program already uses (any
+ *   case).
  */
 export const saveGroup = mutation({
   args: groupArgs,

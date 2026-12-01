@@ -16,6 +16,7 @@ import {
   assertAccountAdministrator,
   assertGroupNameFree,
   assertKeepsOwnAdministration,
+  assertKeepsOwnSystemAdministration,
   assertKnownGroups,
   assertAccessGroups,
   assertGrantsRead,
@@ -1154,8 +1155,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         });
         assertKnownGroups(s.groups, user.groupIds);
         user.name = normalizeMemberName(input.name);
-        if (user.id === s.user.id && (!user.isAdmin || !user.active))
-          throw new Error("Keep the demo administrator active.");
+        assertKeepsOwnSystemAdministration(s.user.id, user.id, user);
         s.members = s.members.map((m) => (m.id === user.id ? user : m));
         if (user.id === s.user.id) s.user = user;
         audit(s, "user.permissions_changed", user.id);

@@ -1,12 +1,14 @@
 /**
  * Responsibility: Pins permission-group aircraft access (#34): every program
  *   aircraft only by explicit choice, a group whose aircraft left kept
- *   restricted, the notice for groups an earlier edit opened, and the
- *   Disabled badge on a disabled administrator (#53).
+ *   restricted, the notice for groups an earlier edit opened, the Disabled
+ *   badge on a disabled administrator (#53), and the warning and refusal
+ *   when a system administrator edits their own access.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, src/domain/accountRules.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { OWN_SYSTEM_ADMINISTRATION_REQUIRED } from "../../src/domain/accountRules";
 
 const CHOOSE_AIRCRAFT =
   "Choose the aircraft this group can access, or choose all aircraft in this program.";
@@ -129,6 +131,42 @@ test("a new permission group needs an explicit aircraft access choice (#34)", as
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).not.toBeVisible();
+});
+
+test("a system administrator is warned, then refused, before removing their own access", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  await page
+    .locator(".adm-row")
+    .filter({ hasText: "alex@example.test" })
+    .getByRole("button", { name: "Edit access", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const warning = dialog
+    .getByRole("status")
+    .filter({ hasText: OWN_SYSTEM_ADMINISTRATION_REQUIRED });
+  const flag = (name: string) =>
+    dialog.getByRole("checkbox", { name, exact: true });
+  await expect(warning).toHaveCount(0);
+  await flag("Global administrator (all aircraft and settings)").uncheck();
+  await expect(warning).toBeVisible();
+  await flag("Global administrator (all aircraft and settings)").check();
+  await expect(warning).toHaveCount(0);
+  await flag("Account active").uncheck();
+  await expect(warning).toBeVisible();
+  await dialog.getByRole("button", { name: "Save user", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    OWN_SYSTEM_ADMINISTRATION_REQUIRED,
+  );
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page.reload();
+  await expect(
+    page
+      .locator(".adm-row")
+      .filter({ hasText: "alex@example.test" })
+      .locator(".adm-badge"),
+  ).toHaveText("Administrator");
 });
 
 test("a disabled administrator is badged Disabled (#53)", async ({ page }) => {
