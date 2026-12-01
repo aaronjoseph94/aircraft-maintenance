@@ -78,8 +78,8 @@ const RENAMED_TEXT =
   '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud",' +
   '"appName":"Ramp Records"}';
 const EARLIER_NAMESPACE = "live:https://earlier-tern-321.convex.cloud";
-// Copies another window adopts at any start, with the stored copy's backend
-// (correction 3): this window must stop for each, never take it as its own.
+// Copies another window adopts at any start, with the stored copy's backend:
+// this window must stop for each, never take it as its own.
 const SAME_BACKEND_RESTARTS: [string, string][] = (
   [
     ["another environment", { environment: "staging" }],
@@ -172,9 +172,9 @@ describe("startInstallConfig", () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  // Review Focus 5: a missing Worker route, the free plan's rate limit, a
-  // gateway failure or Cloudflare's page for a Worker that threw must offer
-  // Try again, never "needs attention".
+  // A missing Worker route, the free plan's rate limit, a gateway failure or
+  // Cloudflare's page for a Worker that threw must offer Try again, never
+  // "needs attention".
   it.each([
     [404, "Not found"],
     [429, "Error 1015: You are being rate limited"],
@@ -214,7 +214,7 @@ describe("startInstallConfig", () => {
     },
   );
 
-  // Review Focus 5: blocked storage must never block the start.
+  // Blocked storage must never block the start.
   it.each([
     ["no storage", null],
     ["a storage that refuses writes", refusingStorage("setItem")],
@@ -275,8 +275,8 @@ describe("startInstallConfig", () => {
     expect(reach).toHaveBeenCalledTimes(3);
   });
 
-  // Group B review I2: a copy that cannot be parsed hides the old backend, so
-  // the first load moves on; the entries left behind must still show.
+  // A copy that cannot be parsed hides the old backend, so the first load
+  // moves on; the entries left behind must still show.
   it("reports the entries left under the old backend when a corrupt copy gives way to another server", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: "{" });
     const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT), {
@@ -291,8 +291,8 @@ describe("startInstallConfig", () => {
     );
   });
 
-  // Review M3 (c): an entry under any backend but the active one and the
-  // demo's is shown at every start, never hidden.
+  // An entry under any backend but the active one and the demo's is shown at
+  // every start, never hidden.
   it("reports the entries waiting in every other namespace but the demo's", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
     const deps = depsFor(storage, () => answer(200, STORED_TEXT), {
@@ -314,7 +314,6 @@ describe("startInstallConfig", () => {
     );
   });
 
-  // Controller decision: a flight opened under an earlier backend is shown.
   it("reports the flights left open in every other namespace but the demo's", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
     const deps = depsFor(storage, () => answer(200, STORED_TEXT));
@@ -347,7 +346,7 @@ describe("startInstallConfig", () => {
     expect(storage.items.size).toBe(0);
   });
 
-  // Review M2 (Q2a, Q2b): a first load is a compare-and-set too.
+  // A first load is a compare-and-set too.
   it.each([
     ["another window stores a copy during the fetch", false],
     ["storage was out of reach at the read", true],
@@ -374,8 +373,8 @@ describe("startInstallConfig", () => {
     },
   );
 
-  // Group B review, API note 3: a count blocked behind another tab's
-  // database upgrade must never leave a blank page.
+  // A count blocked behind another tab's database upgrade must never leave a
+  // blank page.
   it("boots after 3 000 ms when the count never finishes", async () => {
     vi.useFakeTimers();
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
@@ -401,8 +400,8 @@ describe("startInstallConfig", () => {
     );
   });
 
-  // Group B review, API note 4: the server's fresh copy supersedes any
-  // waiting copy an earlier start or release left behind.
+  // The server's fresh copy supersedes any waiting copy an earlier start or
+  // release left behind.
   it.each([
     ["no stored copy", undefined, OTHER_BACKEND_TEXT],
     ["a corrupt copy", "{", OTHER_BACKEND_TEXT],
@@ -445,8 +444,8 @@ describe("startInstallConfig", () => {
 describe("startInstallConfig with a waiting backend change", () => {
   const KEPT = readyOn(STORED_CONFIG, STORED_TEXT);
 
-  // Review M1: the new namespace has no snapshot and no sign-in yet, so
-  // adopting it in a hangar with no signal would lock the pilot out.
+  // The new namespace has no snapshot and no sign-in yet, so adopting it in a
+  // hangar with no signal would lock the pilot out.
   it("keeps the active copy at an offline start, even with an empty outbox and an adopt request", async () => {
     const { storage, deps } = waitingDevice();
     deps.isOnline.mockReturnValue(false);
@@ -496,8 +495,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(deps.fetchConfig).toHaveBeenCalledTimes(1);
   });
 
-  // Review I1: navigator.onLine is true on Wi-Fi with no uplink or behind a
-  // captive portal, so only the server's own answer confirms a connection.
+  // navigator.onLine is true on Wi-Fi with no uplink or behind a captive
+  // portal, so only the server's own answer confirms a connection.
   it.each([
     ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
     ["an invalid config", () => answer(200, '{"schemaVersion":1}')],
@@ -537,8 +536,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(await start).toEqual({ ...KEPT, waiting: waitingFor("offline") });
   });
 
-  // Review I1, STALE: a device offline since the press may hold a copy the
-  // server withdrew long ago.
+  // A device offline since the press may hold a copy the server withdrew long
+  // ago.
   it("never adopts a waiting copy the server withdrew, and drops it", async () => {
     const { storage, deps } = waitingDevice();
     deps.fetchConfig.mockImplementation(() => answer(200, STORED_TEXT));
@@ -590,7 +589,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     });
   });
 
-  // Review I1, g2: another window's refresh may withdraw the copy meanwhile.
+  // Another window's refresh may withdraw the copy meanwhile.
   it("never adopts a waiting copy another window withdrew during the count", async () => {
     const { storage, deps } = waitingDevice();
     deps.unsyncedCounts.mockImplementationOnce(async () => {
@@ -608,7 +607,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     });
   });
 
-  // Review I2 (G10), M4: the override follows an export made for one copy.
+  // The override follows an export made for one copy.
   it("never adopts a newer waiting copy on an override made for an older one", async () => {
     const { storage, deps } = waitingDevice({ [STORED_NAMESPACE]: 2 });
     requestAdoption(THIRD_BACKEND_CONFIG, { override: true }, deps);
@@ -620,7 +619,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
   });
 
-  // Review I2 (G23), controller decision: holding on them syncs nothing.
+  // Holding the change for entries in another namespace syncs nothing.
   it("adopts with entries waiting in another namespace, and reports them stranded", async () => {
     const { storage, deps } = waitingDevice({ [EARLIER_NAMESPACE]: 3 });
     requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
@@ -633,7 +632,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
   });
 
-  // Review M3 (a): another window may queue an entry after the count.
+  // Another window may queue an entry after the count.
   it("reports at once an entry queued under the old namespace while the start adopted", async () => {
     const { deps } = waitingDevice();
     const empty = new Map([[STORED_NAMESPACE, 0]]);
@@ -650,8 +649,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     );
   });
 
-  // Re-review m1: the server may take up to 5 s to answer, and the outbox is
-  // counted again once it has, right before the adoption.
+  // The server may take up to 5 s to answer, and the outbox is counted again
+  // once it has, right before the adoption.
   it.each([
     ["an entry", "unsynced"],
     ["a flight", "open-flight"],
@@ -678,8 +677,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     },
   );
 
-  // Controller decision: a preflight saved with Start flight is work in
-  // progress under the active namespace, like an unsynced entry.
+  // A preflight saved with Start flight is work in progress under the active
+  // namespace, like an unsynced entry.
   it("keeps the active copy while a flight is open in the active namespace", async () => {
     const { storage, deps } = waitingDevice();
     deps.openFlightSessions.mockReturnValue(new Map([[STORED_NAMESPACE, 1]]));
@@ -738,8 +737,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     });
   });
 
-  // Correction 3: every author's entries and photos count, not only the
-  // signed-in user's, as the sign-out warning counts them.
+  // Every author's entries and photos count, not only the signed-in user's, as
+  // the sign-out warning counts them.
   it.each([
     [
       "an entry by another author",
@@ -767,7 +766,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     });
   });
 
-  // Review S2: an IndexedDB open can block behind another tab's upgrade.
+  // An IndexedDB open can block behind another tab's upgrade.
   it("keeps the active copy and still boots when the count never finishes", async () => {
     vi.useFakeTimers();
     const { deps } = waitingDevice();
@@ -798,7 +797,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
   });
 
-  // Review S2: entries that can never sync must not hold a device for good.
+  // Entries that can never sync must not hold a device for good.
   it("adopts on an administrator's override with entries still queued, and lists them as stranded then and at the next start", async () => {
     const counts = { [STORED_NAMESPACE]: 2, [OTHER_NAMESPACE]: 0 };
     const { storage, deps } = waitingDevice(counts);
@@ -823,8 +822,8 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
   });
 
-  // Re-review m3: an override follows an export made in the same page load;
-  // kept for a later start it would move over entries logged since.
+  // An override follows an export made in the same page load; kept for a later
+  // start it would move over entries logged since.
   it.each([
     ["offline", () => false, () => answer(200, OTHER_BACKEND_TEXT)],
     [
@@ -849,8 +848,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     },
   );
 
-  // Review M3: another window may adopt, or take a new name, while this
-  // start counts.
+  // Another window may adopt, or take a new name, while this start counts.
   it("never writes over a copy another window stored during the count", async () => {
     const { storage, deps } = waitingDevice();
     deps.unsyncedCounts.mockImplementationOnce(async () => {
@@ -884,7 +882,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
   });
 
-  // Review M1 (e1): offering Reload now again would loop.
+  // Offering Reload now again would loop.
   it("keeps the active and waiting copies, and says so, when storage refuses the write", async () => {
     const { storage, deps } = waitingDevice();
     storage.setItem = () => refuse("setItem");
@@ -910,8 +908,8 @@ describe("startInstallConfig with a waiting backend change", () => {
 });
 
 describe("startInstallConfig with a waiting change that keeps the namespace", () => {
-  // Review S1: only a change of namespace can strand entries, so the rest
-  // apply at the next start, offline and unrequested included.
+  // Only a change of namespace can strand entries, so the rest apply at the
+  // next start, offline and unrequested included.
   it.each([
     ["offered→off with the same backend", { demo: "offered" }, {}],
     ["a new sentryDsn", {}, { sentryDsn: "https://key@o1.ingest.sentry.io/2" }],
@@ -1123,7 +1121,7 @@ describe("refreshInstallConfig", () => {
     expect(writes.mock.calls).toEqual([[NEXT_INSTALL_CONFIG_KEY, served]]);
   });
 
-  // Review M1 (e2): a restart offered on a copy that was never stored loops.
+  // A restart offered on a copy that was never stored loops.
   it("says the device cannot store a restart change rather than offer it", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
     storage.setItem = () => refuse("setItem");
@@ -1184,8 +1182,8 @@ describe("refreshInstallConfig", () => {
     expect(await refresh).toEqual({ status: "unreachable" });
   });
 
-  // Review M3: a window still on the old copy must never write it back over
-  // another window's adoption.
+  // A window still on the old copy must never write it back over another
+  // window's adoption.
   it.each([
     ["a new name", () => answer(200, RENAMED_TEXT)],
     ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
@@ -1206,8 +1204,8 @@ describe("refreshInstallConfig", () => {
     },
   );
 
-  // Review I1 of Task 20: a new name or icons version another window stored
-  // leaves this window's backend, environment and reporting as they are.
+  // A new name or icons version another window stored leaves this window's
+  // backend, environment and reporting as they are.
   it("takes as its own a copy another window stored with only a new name", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: RENAMED_TEXT });
     const deps = depsFor(storage, () => answer(200, RENAMED_TEXT));
@@ -1260,8 +1258,8 @@ describe("refreshInstallConfig", () => {
     },
   );
 
-  // Review I2 of Task 20: a window that missed the storage event must not
-  // run on a replaced copy for as long as its fetch takes.
+  // A window that missed the storage event must not run on a replaced copy for
+  // as long as its fetch takes.
   it("finds a copy another window stored before it fetches", async () => {
     const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT });
     const deps = depsFor(storage, () => new Promise<Response>(() => {}));
@@ -1284,8 +1282,8 @@ describe("refreshInstallConfig", () => {
     expect(writes).not.toHaveBeenCalled();
   });
 
-  // Review M1: a refresh only stores the change; the outbox is counted when
-  // the next start adopts it.
+  // A refresh only stores the change; the outbox is counted when the next start
+  // adopts it.
   it("adopts at a start, not at the refresh, so an entry queued in between holds the change", async () => {
     const served =
       '{"schemaVersion":1,"convexUrl":"https://other-heron-456.convex.cloud",' +
@@ -1333,8 +1331,8 @@ describe("watchInstallConfig", () => {
     expect(watch.onLiveChange).not.toHaveBeenCalled();
   });
 
-  // Review I1 of Task 20: a rename stopped every other window, losing what
-  // it was typing, for settings that leave the backend as it is.
+  // Stopping every other window on a rename would lose what it was typing, for
+  // settings that leave the backend as it is.
   it("hands over a copy another window stored with only a new name, without stopping", () => {
     const target = new EventTarget();
     const watch = { onChangedElsewhere: vi.fn(), onLiveChange: vi.fn() };

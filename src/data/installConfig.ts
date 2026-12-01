@@ -398,8 +398,8 @@ function liveCopyOf(
 }
 
 // A start that could not reach the server keeps a request for one that can.
-// An override never outlives its start (re-review m3): it follows an export
-// made in that page load, and entries logged later must hold the change.
+// An override never outlives its start: it follows an export made in that page
+// load, and entries logged later must hold the change.
 async function startFromStored(
   deps: InstallConfigDeps,
   active: StoredCopy,
@@ -427,10 +427,10 @@ async function settleWaiting(
   return confirmAndAdopt(deps, active, next, request);
 }
 
-// Correction 3 (review M1, S2): the new namespace has no snapshot and no
-// sign-in, so only a start the person asked for may move to it, and only when
-// nothing would be left behind. A photo under no known namespace may be the
-// active one's. The override is an administrator's, after an export.
+// The new namespace has no snapshot and no sign-in, so only a start the person
+// asked for may move to it, and only when nothing would be left behind. A photo
+// under no known namespace may be the active one's. The override is an
+// administrator's, after an export.
 function holdReason(
   online: boolean,
   request: AdoptRequest | undefined,
@@ -454,9 +454,9 @@ function workReason(pending: Pending, active: StoredCopy): Reason | undefined {
   return (flights.get(namespace) ?? 0) > 0 ? "open-flight" : undefined;
 }
 
-// Review I1: navigator.onLine is true on Wi-Fi with no uplink or behind a
-// captive portal, and the server may have withdrawn the copy since it was
-// stored; only the server's own answer settles both.
+// navigator.onLine is true on Wi-Fi with no uplink or behind a captive portal,
+// and the server may have withdrawn the copy since it was stored; only the
+// server's own answer settles both.
 async function confirmAndAdopt(
   deps: InstallConfigDeps,
   active: StoredCopy,
@@ -465,7 +465,7 @@ async function confirmAndAdopt(
 ): Promise<Ready> {
   const served = await fetchInstallConfig(deps, ADOPTION_CHECK_TIMEOUT_MS);
   // Counted again right before adopting: the server may take seconds to
-  // answer, and work queued meanwhile must hold the change (re-review m1).
+  // answer, and work queued meanwhile must hold the change.
   const pending = await countPending(deps);
   if (served.status !== "valid") return keep(active, next, "offline", pending);
   if (fingerprintOf(served.config) !== fingerprintOf(next.config))
@@ -673,8 +673,8 @@ function countFlights(deps: InstallConfigDeps): Counts {
   }
 }
 
-// An IndexedDB open can block behind another tab's upgrade (review S2), and a
-// start must never leave a blank page.
+// An IndexedDB open can block behind another tab's upgrade, and a start must
+// never leave a blank page.
 async function countUnsynced(deps: InstallConfigDeps): Promise<Counts> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UNSYNCED_COUNT_TIMEOUT_MS);
