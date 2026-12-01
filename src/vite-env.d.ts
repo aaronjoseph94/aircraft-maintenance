@@ -12,3 +12,10 @@
  * time by vite.config.ts; not defined under Vitest.
  */
 declare const __PDF_VIEWER_FILES__: string[];
+
+/**
+ * The build's release id (scripts/releaseBuild.ts), `"development"` when the
+ * build names none; replaced at build time by vite.config.ts; not defined
+ * under Vitest.
+ */
+declare const __RELEASE_ID__: string;

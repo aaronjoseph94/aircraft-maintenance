@@ -33,7 +33,8 @@ interface QuoteKind {
 }
 
 const TEXT = "[text]";
-const REFUSAL = "[refusal]";
+/** What a refusal's text, written for the user, becomes in a report. */
+export const REFUSAL = "[refusal]";
 const VALUE = "[value]";
 const CUSTOM_CATEGORY = "custom";
 
