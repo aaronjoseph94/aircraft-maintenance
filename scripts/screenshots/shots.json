@@ -1,0 +1,443 @@
+[
+  {
+    "file": "docs/previews/desktop.png",
+    "route": "/",
+    "viewport": { "width": 1440, "height": 1060, "deviceScaleFactor": 1.25 },
+    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+  },
+  {
+    "file": "docs/previews/mobile.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 664,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+  },
+  {
+    "file": "docs/previews/flight-entry.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 664,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      { "do": "wait", "role": "article", "name": "N182DF" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Log flight",
+        "in": "navigation"
+      },
+      { "do": "wait", "role": "heading", "name": "Log a flight" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/overview.png",
+    "route": "/",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "article", "name": "N182DF" }]
+  },
+  {
+    "file": "docs/wiki/images/view-aircraft.png",
+    "route": "/",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "View aircraft", "nth": 0 },
+      { "do": "wait", "role": "heading", "name": "N206DF", "in": "dialog" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/administration.png",
+    "route": "/admin",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "text": "jordan@example.test · Pilots" }]
+  },
+  {
+    "file": "docs/wiki/images/settings.png",
+    "route": "/settings",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "heading", "name": "My account" }]
+  },
+  {
+    "file": "docs/wiki/images/sync-center.png",
+    "route": "/sync",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "Everything is synchronized" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/alerts.png",
+    "route": "/alerts",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "heading", "name": "Coming due" }]
+  },
+  {
+    "file": "docs/wiki/images/weekly-summary.png",
+    "route": "/history",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Summary" },
+      { "do": "wait", "role": "heading", "name": "Notable events" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/owner-portal.png",
+    "route": "/",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Preview owner portal" },
+      { "do": "wait", "role": "heading", "name": "Your aircraft" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/board-view.png",
+    "route": "/board",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "heading", "name": "Fleet summary" }]
+  },
+  {
+    "file": "docs/wiki/images/log-flight.png",
+    "route": "/",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "article", "name": "N182DF" },
+      { "do": "click", "role": "button", "name": "Log a flight" },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Log a flight",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/flight-log.png",
+    "route": "/flights",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "No flights in this view" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/discrepancies.png",
+    "route": "/discrepancies",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "button", "name": "Defer (MEL / 91.213)" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/defer.png",
+    "route": "/discrepancies",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Defer (MEL / 91.213)" },
+      { "do": "wait", "role": "heading", "name": "Defer discrepancy" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/components.png",
+    "route": "/components",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "text": "Engine", "nth": 0 }]
+  },
+  {
+    "file": "docs/wiki/images/inspections.png",
+    "route": "/inspections",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "button", "name": "Complete", "nth": 0 }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/airworthiness.png",
+    "route": "/airworthiness",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "Airworthiness directives" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/planning.png",
+    "route": "/planning",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "Projected workload" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/maintenance-calendar.png",
+    "route": "/planning/calendar",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "Due by hours, no date" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/open-work-order.png",
+    "route": "/work-orders",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Open work order" },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Open work order",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/job-card.png",
+    "route": "/task-cards",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "New job card" },
+      {
+        "do": "fill",
+        "label": "Title",
+        "in": "dialog",
+        "value": "Inspect left landing light connector"
+      },
+      {
+        "do": "click",
+        "text": "Instructions and maintenance data",
+        "in": "dialog"
+      },
+      { "do": "click", "text": "Linked records", "in": "dialog" },
+      { "do": "click", "text": "Notes / remarks", "in": "dialog", "nth": 0 },
+      {
+        "do": "wait",
+        "text": "Required for technician and inspection signoff — today or earlier. Completing without one is refused.",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/parts-requests.png",
+    "route": "/parts-requests",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "heading", "name": "No requests yet" }]
+  },
+  {
+    "file": "docs/wiki/images/purchase-orders.png",
+    "route": "/purchase-orders",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "wait", "role": "heading", "name": "No purchase orders" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/reference-library.png",
+    "route": "/manuals",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [{ "do": "wait", "role": "heading", "name": "No manuals found" }]
+  },
+  {
+    "file": "docs/wiki/images/flight-plans.png",
+    "route": "/flight-plans",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      {
+        "do": "upload",
+        "label": "Upload flight plan PDF",
+        "file": "tests/fixtures/icao-flight-plan.pdf"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "check",
+        "label": "Aircraft differs from the PDF: confirm reassignment",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save flight plan",
+        "in": "dialog"
+      },
+      { "do": "wait", "text": "MYNN → KTPA" }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/vendor-orders.png",
+    "route": "/saved-addresses",
+    "viewport": { "width": 1280, "height": 800 },
+    "actions": [
+      { "do": "click", "role": "button", "name": "Add new address" },
+      { "do": "fill", "label": "Address name", "value": "Demo hangar" },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      { "do": "click", "role": "button", "name": "Save address" },
+      { "do": "click", "role": "link", "name": "Inventory" },
+      { "do": "click", "role": "button", "name": "New location" },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "in": "dialog",
+        "value": "Main hangar"
+      },
+      { "do": "click", "role": "button", "name": "Save", "in": "dialog" },
+      { "do": "click", "role": "link", "name": "Purchase orders" },
+      { "do": "click", "role": "button", "name": "New PO" },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "in": "dialog",
+        "value": "Example Aviation Supply"
+      },
+      { "do": "click", "role": "button", "name": "Quick add", "in": "dialog" },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "in": "dialog",
+        "option": "Demo hangar — Receiving desk"
+      },
+      {
+        "do": "select",
+        "label": "Part 1 inventory location",
+        "in": "dialog",
+        "option": "Main hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 number",
+        "in": "dialog",
+        "value": "DEMO-1001"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 description",
+        "in": "dialog",
+        "value": "Oil filter"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 quantity",
+        "in": "dialog",
+        "value": "4"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "in": "dialog",
+        "value": "18.50"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      { "do": "click", "role": "button", "name": "New PO" },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "in": "dialog",
+        "value": "Example Aviation Supply"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "in": "dialog",
+        "option": "Demo hangar — Receiving desk"
+      },
+      {
+        "do": "select",
+        "label": "Part 1 inventory location",
+        "in": "dialog",
+        "option": "Main hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 number",
+        "in": "dialog",
+        "value": "DEMO-2002"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 description",
+        "in": "dialog",
+        "value": "Spark plug"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 quantity",
+        "in": "dialog",
+        "value": "12"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "in": "dialog",
+        "value": "29.00"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      { "do": "click", "role": "button", "name": "PO-00001" },
+      { "do": "click", "role": "button", "name": "Issue PO", "in": "dialog" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      { "do": "wait", "role": "heading", "name": "PO-00001 · Issued" },
+      { "do": "goto", "route": "/vendors" },
+      { "do": "click", "role": "button", "name": "Orders" },
+      { "do": "wait", "text": "PO-00002", "in": "dialog" }
+    ]
+  }
+]

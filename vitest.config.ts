@@ -16,6 +16,7 @@ export default defineConfig({
       "convex/**/*.test.ts",
       "scripts/*.test.ts",
       "scripts/backup/*.test.ts",
+      "scripts/screenshots/*.test.ts",
     ],
     environment: "edge-runtime",
   },
