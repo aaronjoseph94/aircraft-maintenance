@@ -22,6 +22,7 @@ import { PRODUCT_NAME } from "./domain/productIdentity";
 
 const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
+const BRANDING = "install-branding";
 
 type Handler = (event: unknown) => void;
 type Matcher = (request: { url: URL; sameOrigin: boolean }) => boolean;
@@ -78,6 +79,45 @@ const showNotification = vi.fn(async () => {});
 const skipWaiting = vi.fn(async () => {});
 const matchAll = vi.fn(async (): Promise<FakeWindow[]> => []);
 const openWindow = vi.fn(async () => null);
+// The Worker's answer: each file's body is its own path and query.
+const network = vi.fn(async (url: string) => {
+  const { pathname, search } = new URL(url);
+  return new Response(pathname + search);
+});
+
+// The Cache API's order, as Chromium keeps it: a put replaces the entry for
+// the same URL and appends; keys and match go oldest first, so with
+// ignoreSearch a path's earliest version wins.
+class FakeCache {
+  entries: { url: string; response: Response }[] = [];
+  async put(request: RequestInfo, response: Response): Promise<void> {
+    const url = urlOf(request);
+    this.entries = this.entries.filter((entry) => entry.url !== url);
+    this.entries.push({ url, response });
+  }
+  async keys(request: RequestInfo, options?: CacheQueryOptions) {
+    return this.entries
+      .filter((entry) => sameEntry(entry.url, urlOf(request), options))
+      .map((entry) => new Request(entry.url));
+  }
+  async match(request: RequestInfo, options?: CacheQueryOptions) {
+    const url = urlOf(request);
+    return this.entries.find((entry) => sameEntry(entry.url, url, options))
+      ?.response;
+  }
+  async delete(request: RequestInfo): Promise<boolean> {
+    const before = this.entries.length;
+    this.entries = this.entries.filter((entry) => entry.url !== urlOf(request));
+    return this.entries.length < before;
+  }
+}
+const cacheStorage = new Map<string, FakeCache>();
+const caches = {
+  open: async (name: string) => {
+    if (!cacheStorage.has(name)) cacheStorage.set(name, new FakeCache());
+    return cacheStorage.get(name) as FakeCache;
+  },
+};
 
 interface FakeWindow {
   url: string;
@@ -92,13 +132,17 @@ beforeAll(async () => {
     registration: { showNotification },
     clients: { matchAll, openWindow },
     skipWaiting,
+    caches,
     addEventListener: (type: string, handler: Handler) =>
       worker.handlers.set(type, handler),
   });
   await import("./sw");
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  cacheStorage.clear();
+});
 
 describe("an urgent push message", () => {
   it("shows one card per program that replaces the last and still sounds", async () => {
@@ -235,14 +279,33 @@ describe("the install's manifest and icons, which its Worker answers", () => {
       expect(handler?.options).toEqual({
         cacheName: "install-branding",
         matchOptions: { ignoreSearch: true },
-        plugins: [expect.any(ExpirationPlugin)],
+        plugins: [
+          { cacheDidUpdate: expect.any(Function) },
+          expect.any(ExpirationPlugin),
+        ],
       });
       const plugins = handler?.options.plugins as Built[] | undefined;
-      expect(plugins?.map((plugin) => plugin.options)).toEqual([
+      const expiration = plugins?.filter((p) => p instanceof ExpirationPlugin);
+      expect(expiration?.map((plugin) => plugin.options)).toEqual([
         { maxEntries: 8 },
       ]);
     },
   );
+
+  it("answers an icon with the version cached last, not the first", async () => {
+    const icons = await caches.open(BRANDING);
+
+    await cacheIcon("/icons/192.png?v=old");
+    await cacheIcon("/icons/192.png?v=new");
+
+    const match = await icons.match(`${ORIGIN}/icons/192.png?v=new`, {
+      ignoreSearch: true,
+    });
+    expect(await match?.text()).toBe("/icons/192.png?v=new");
+    expect(icons.entries.map((entry) => entry.url)).toEqual([
+      `${ORIGIN}/icons/192.png?v=new`,
+    ]);
+  });
 
   it("leaves /config.json to the network: the page keeps its own copy", () => {
     expect(handlerFor("/config.json")).toBeNull();
@@ -268,6 +331,32 @@ function handlerFor(href: string): Built | null {
   if (taking.length > 1)
     throw new Error(`${href}: ${taking.length} routes take it.`);
   return (taking[0]?.handler as Built | undefined) ?? null;
+}
+
+// What the icon route does on a fetch: store the answer, then call its
+// plugins' cacheDidUpdate.
+async function cacheIcon(path: string): Promise<void> {
+  const request = new Request(ORIGIN + path);
+  await (await caches.open(BRANDING)).put(request, await network(request.url));
+  const plugins = handlerFor(path)?.options.plugins as
+    { cacheDidUpdate?: (param: object) => Promise<void> }[] | undefined;
+  for (const plugin of plugins ?? [])
+    await plugin.cacheDidUpdate?.({ cacheName: BRANDING, request });
+}
+
+function urlOf(request: RequestInfo): string {
+  return typeof request === "string"
+    ? new URL(request, ORIGIN).href
+    : request.url;
+}
+
+function sameEntry(
+  stored: string,
+  asked: string,
+  options?: CacheQueryOptions,
+): boolean {
+  if (!options?.ignoreSearch) return stored === asked;
+  return stored.split("?")[0] === asked.split("?")[0];
 }
 
 function handler(type: string): Handler {

@@ -54,7 +54,8 @@ const ICON = "/icons/192.png";
 const ICONS_DIR = "/icons/";
 const MANIFEST_PATH = "/manifest.webmanifest";
 const INSTALL_BRANDING_CACHE = "install-branding";
-// Two copies of each of the four icons: one icon set and the one before it.
+// Each icon keeps one entry, so four today: room for more icons, and a cap
+// whatever the Worker answers under /icons/.
 const INSTALL_BRANDING_MAX_ENTRIES = 8;
 // A weak signal must not hold up the manifest when a copy is cached.
 const MANIFEST_TIMEOUT_SECONDS = 3;
@@ -107,6 +108,10 @@ registerRoute(
     cacheName: INSTALL_BRANDING_CACHE,
     matchOptions: { ignoreSearch: true },
     plugins: [
+      {
+        cacheDidUpdate: async ({ cacheName, request }) =>
+          keepOnlyLatestVersion(await self.caches.open(cacheName), request.url),
+      },
       new ExpirationPlugin({ maxEntries: INSTALL_BRANDING_MAX_ENTRIES }),
     ],
   }),
@@ -175,4 +180,16 @@ async function openApp(href: string): Promise<void> {
     return;
   }
   await self.clients.openWindow(href);
+}
+
+// match() with ignoreSearch returns a path's oldest entry (the Cache API
+// keeps them in the order they were stored), so a new icon set would not
+// show while an earlier one is cached: keep only the version stored last.
+async function keepOnlyLatestVersion(cache: Cache, url: string): Promise<void> {
+  const versions = await cache.keys(url, { ignoreSearch: true });
+  await Promise.all(
+    versions
+      .filter((version) => version.url !== url)
+      .map((version) => cache.delete(version)),
+  );
 }
