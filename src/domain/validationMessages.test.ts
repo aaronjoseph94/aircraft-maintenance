@@ -464,6 +464,12 @@ describe("parts request messages", () => {
 
 describe("job card messages", () => {
   const card = () => taskCardCommand().fields;
+  const reference = {
+    manualUuid: UUID,
+    section: "5-10",
+    printedPage: "12",
+    pdfPage: 3,
+  };
   const step = (change: object) => {
     const fields = card();
     return { ...fields, steps: [{ ...fields.steps[0], ...change }] };
@@ -546,6 +552,38 @@ describe("job card messages", () => {
       "step lower limit",
       step({ lowerLimit: Infinity }),
       "Step lower limit must be a number.",
+    ],
+    [
+      "logbook phrase",
+      { ...card(), logbookPhrase: " " },
+      "Enter the logbook phrase.",
+    ],
+    ["ATA chapter", { ...card(), ataChapter: "99X" }, "Select an ATA chapter."],
+    [
+      "manual",
+      { ...card(), manualReference: { ...reference, manualUuid: "" } },
+      "Select the manual.",
+    ],
+    [
+      "manual section",
+      {
+        ...card(),
+        manualReference: { ...reference, section: "s".repeat(201) },
+      },
+      "Manual section can be at most 200 characters.",
+    ],
+    [
+      "printed page label",
+      {
+        ...card(),
+        manualReference: { ...reference, printedPage: "p".repeat(101) },
+      },
+      "Printed page label can be at most 100 characters.",
+    ],
+    [
+      "PDF page number",
+      { ...card(), manualReference: { ...reference, pdfPage: 0 } },
+      "PDF page number must be a whole number of 1 or more.",
     ],
     ["part number", part({ partNumber: " " }), "Enter the part number."],
     [

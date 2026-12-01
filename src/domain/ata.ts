@@ -128,7 +128,10 @@ export const ATA_CHAPTERS = ATA_GROUPS.flatMap((group) => [...group.chapters]);
  *
  * @throws {z.ZodError} From `parse()` on a code outside the catalog.
  */
-export const ataChapterSchema = z.enum(ATA_CHAPTERS.map(([code]) => code));
+export const ataChapterSchema = z.enum(
+  ATA_CHAPTERS.map(([code]) => code),
+  "Select an ATA chapter.",
+);
 
 /** A catalog chapter code, such as "05". */
 export type AtaChapter = z.infer<typeof ataChapterSchema>;

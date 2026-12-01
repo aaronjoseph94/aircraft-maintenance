@@ -128,7 +128,7 @@ describe("errorText for validation errors", () => {
       logbookPhrasesSchema.parse([" ", "x".repeat(PHRASE_MAX_LENGTH + 1)]),
     );
     expect(errorText(error)).toBe(
-      "Too small: expected string to have >=1 characters\nToo big: expected string to have <=200 characters",
+      "Enter the logbook phrase.\nLogbook phrase can be at most 200 characters.",
     );
   });
 

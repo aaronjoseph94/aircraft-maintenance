@@ -2,9 +2,10 @@
  * Responsibility: Logbook-entry wording: the phrases users pick from, a task's
  *   logbook choice, and the work line a selected task adds to the entry.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod. No internal imports.
+ * Dependencies: zod, ./fieldRules.
  */
 import { z } from "zod";
+import { requiredText } from "./fieldRules";
 
 const PHRASE_MAX_LENGTH = 200;
 const DEFAULT_PHRASE = "Performed";
@@ -13,7 +14,7 @@ const DEFAULT_PHRASE = "Performed";
 // and practices (AC 43.13, under 14 CFR 43.13(a)).
 const STANDARD_PRACTICE_REFERENCE = "Standard Practice found in AC43.13";
 
-const phraseSchema = z.string().trim().min(1).max(PHRASE_MAX_LENGTH);
+const phraseSchema = requiredText("logbook phrase", PHRASE_MAX_LENGTH);
 
 /**
  * The standard phrases, in menu order: the list a user starts with, and the

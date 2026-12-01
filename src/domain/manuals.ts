@@ -3,11 +3,16 @@
  *   to, the rules for editing one, the PDF file rule, and references to a
  *   manual's pages.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, src/domain/model.ts, src/domain/rejection.ts.
+ * Dependencies: zod, src/domain/model.ts, src/domain/rejection.ts,
+ *   src/domain/fieldRules.ts.
  */
 import { z } from "zod";
 import { can, type Snapshot } from "./model";
 import { Rejection } from "./rejection";
+import { optionalText } from "./fieldRules";
+
+const MANUAL_REQUIRED = "Select the manual.";
+const PDF_PAGE = "PDF page number must be a whole number of 1 or more.";
 
 /** The largest manual PDF accepted: 200 MiB. */
 export const MAX_MANUAL_BYTES = 200 * 1024 * 1024;
@@ -53,10 +58,10 @@ export interface Manual extends ManualInput {
 
 /** A section, printed page and PDF page in a manual. */
 export const manualReferenceSchema = z.object({
-  manualUuid: z.string().uuid(),
-  section: z.string().trim().max(200),
-  printedPage: z.string().trim().max(100),
-  pdfPage: z.number().int().positive(),
+  manualUuid: z.string(MANUAL_REQUIRED).uuid(MANUAL_REQUIRED),
+  section: optionalText("manual section", 200),
+  printedPage: optionalText("printed page label", 100),
+  pdfPage: z.number(PDF_PAGE).int(PDF_PAGE).positive(PDF_PAGE),
 });
 
 /** A parsed {@link manualReferenceSchema} reference. */
