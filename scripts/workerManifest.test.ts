@@ -264,6 +264,7 @@ function manifestNamed(name: string, iconsVersion: string): object {
     name,
     short_name: name,
     description: "Aircraft flights, discrepancies, and maintenance status",
+    lang: "en",
     theme_color: "#ffffff",
     background_color: "#ffffff",
     display: "standalone",

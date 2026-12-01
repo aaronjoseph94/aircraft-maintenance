@@ -19,6 +19,7 @@ export interface WebAppManifest {
   name: string;
   short_name: string;
   description: string;
+  lang: string;
   theme_color: string;
   background_color: string;
   display: "standalone";
@@ -37,9 +38,9 @@ export interface WebAppManifest {
  *
  * @param branding - The install's name and icons version, each valid under
  *   the config schema.
- * @returns The app named `appName` (full and short), opening standalone at
- *   `/`, with its 192 and 512 px icons and a maskable 512 px icon, in that
- *   order, each at its Worker path with `?v=<iconsVersion>`.
+ * @returns The app named `appName` (full and short), in English, opening
+ *   standalone at `/`, with its 192 and 512 px icons and a maskable 512 px
+ *   icon, in that order, each at its Worker path with `?v=<iconsVersion>`.
  */
 export function manifestFor(branding: Branding): WebAppManifest {
   const { appName, iconsVersion } = branding;
@@ -47,6 +48,7 @@ export function manifestFor(branding: Branding): WebAppManifest {
     name: appName,
     short_name: appName,
     description: "Aircraft flights, discrepancies, and maintenance status",
+    lang: "en",
     theme_color: "#ffffff",
     background_color: "#ffffff",
     display: "standalone",
