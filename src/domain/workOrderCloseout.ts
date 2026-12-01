@@ -12,5 +12,6 @@ export {
 export {
   completeWorkOrder,
   previewComponentCloseout,
+  WORK_PERFORMED_REQUIRED,
   type ComponentCloseoutPreview,
 } from "./work-order-closeout/closeout";

@@ -1,6 +1,6 @@
 /**
- * Responsibility: Opens a work order's tasks, and the single open movement
- *   order.
+ * Responsibility: Opens a work order's tasks, chooses one for the logbook
+ *   entry, and opens the single open movement order.
  * Layer: Test. Playwright helpers against the demo.
  * Dependencies: @playwright/test.
  */
@@ -16,6 +16,20 @@ export async function expandTask(dialog: Locator, n: number) {
   if ((await task.getAttribute("open")) === null)
     await task.locator("> summary").click();
   await expect(task).toHaveAttribute("open", "");
+}
+
+/**
+ * Opens task `n` (1-based) and ticks its Include in log book entry, which
+ * closing needs on at least one completed task or job card.
+ * @param dialog - The work order's dialog.
+ */
+export async function includeTaskInLogbook(dialog: Locator, n: number) {
+  await expandTask(dialog, n);
+  await dialog
+    .locator("details.work-order-task-details")
+    .nth(n - 1)
+    .getByLabel("Include in log book entry")
+    .check();
 }
 
 /**

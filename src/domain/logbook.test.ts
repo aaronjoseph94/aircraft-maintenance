@@ -13,6 +13,7 @@ import { licenseSchema, logbookRecordText, logbookText } from "./logbook";
 import { Rejection } from "./rejection";
 import { validationText } from "./validationText";
 import {
+  newWorkTask,
   saveWorkOrder,
   workOrderFieldsSchema,
   type WorkOrder,
@@ -20,10 +21,18 @@ import {
 
 const now = Date.parse("2026-10-02T12:00:00Z");
 const signer = { name: "Alex", licenseNumber: "123", certificateType: "A&P" };
+// The open order form's prompt, which only a preview prints.
+const WORDING_PROMPT =
+  "[Select Include in log book entry on a task or job card to see its wording here.]";
 
+// Closed with one item chosen for the entry, as closing requires.
 function closedOrder() {
   const s = demoSnapshot();
-  const order = saveWorkOrder(s, workOrderCommand(), now);
+  const task = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Inspect cabin"),
+    includeInLogbook: true,
+  };
+  const order = saveWorkOrder(s, { ...workOrderCommand(), tasks: [task] }, now);
   const final = saveWorkOrder(
     s,
     {
@@ -37,7 +46,7 @@ function closedOrder() {
         completionDate: "2026-10-02",
         releaseOutcome: "Approved for return to service.",
       },
-      tasks: [],
+      tasks: [{ ...task, status: "completed" }],
     },
     now,
   );
@@ -294,18 +303,27 @@ describe("logbook entry", () => {
       undefined,
       true,
     );
-    expect(draft).toContain(
-      "\nWork performed:\n[Select Include in log book entry on a task or job card to see its wording here.]\n",
-    );
+    expect(draft).toContain(`\nWork performed:\n${WORDING_PROMPT}\n`);
   });
 
-  it("prints the wording prompt for a blank close-out or revised wording", () => {
+  // Closing now needs wording, but close-outs and revisions stored blank
+  // before keep their stored text; their entry and records copy say plainly
+  // that none was recorded, never the form's prompt.
+  it("says no work description was recorded for a blank close-out, revised wording or historical order", () => {
     const { s, final } = closedOrder();
-    const prompted =
-      "\nWork performed:\n[Select Include in log book entry on a task or job card to see its wording here.]\n\nApproved for return to service.\n";
-    expect(final.closeout!.workPerformed).toBe("");
-    expect(logbookText(s, final, "maintenance", signer)).toContain(prompted);
+    const unrecorded =
+      "\nWork performed:\nNo description of the work performed was recorded.\n\nApproved for return to service.\n";
+    const blank = {
+      ...final,
+      closeout: { ...final.closeout!, workPerformed: "" },
+    };
     const revised = { ...final, revisedWorkPerformed: " " };
-    expect(logbookText(s, revised, "maintenance", signer)).toContain(prompted);
+    const historical = { ...final, closeout: undefined, tasks: [] };
+    for (const order of [blank, revised, historical]) {
+      const entry = logbookText(s, order, "maintenance", signer);
+      expect(entry).toContain(unrecorded);
+      expect(entry).not.toContain(WORDING_PROMPT);
+      expect(logbookRecordText(s, order)).toContain(unrecorded);
+    }
   });
 });

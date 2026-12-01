@@ -12,6 +12,7 @@ import { describe, it, expect } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import {
   addInspectionTask,
+  assertWorkOrderClosable,
   isPreparingJobCards,
   saveWorkOrder,
   newWorkTask,
@@ -162,7 +163,10 @@ describe("work orders", () => {
     const s = demoSnapshot(),
       command = workOrderCommand();
     command.tasks = [
-      newWorkTask({ kind: "manual", uuid: "manual" }, "Check cabin"),
+      {
+        ...newWorkTask({ kind: "manual", uuid: "manual" }, "Check cabin"),
+        includeInLogbook: true,
+      },
     ];
     saveWorkOrder(s, command, now);
     expect(() => saveWorkOrder(s, command, now)).toThrow("changed");
@@ -451,12 +455,16 @@ describe("saveWorkOrder refusals", () => {
     throw new Error("Expected a refusal.");
   }
 
-  // An open order on the first aircraft with one manual task, and the engine.
+  // An open order on the first aircraft with one manual task, chosen for the
+  // logbook entry, and the engine.
   function opened() {
     const s = demoSnapshot();
     s.management = [workOrderComponent()];
     const command = workOrderCommand();
-    const manual = newWorkTask({ kind: "manual", uuid: "manual" }, "Check");
+    const manual = {
+      ...newWorkTask({ kind: "manual", uuid: "manual" }, "Check"),
+      includeInLogbook: true,
+    };
     command.tasks = [manual];
     const order = saveWorkOrder(s, command, now);
     return { s, command: { ...command, version: order.version }, manual };
@@ -542,6 +550,41 @@ describe("saveWorkOrder refusals", () => {
     cases.push(["This item is already on the work order.", twice]);
     for (const [message, { s, command }] of cases)
       expect(refusal(s, command).message).toBe(message);
+  });
+
+  // docs/logbook-entries.md: new tasks start out of the entry and the user
+  // selects what it describes, so closing needs that choice.
+  it("refuses to close an order whose logbook entry would describe no work", () => {
+    const { s, command, manual } = opened();
+    const closing = (
+      include: boolean,
+    ): Extract<WorkOrderCommand, { action: "save" }> => ({
+      ...command,
+      tasks: [
+        {
+          ...manual,
+          status: "completed",
+          notes: "Performed per AMM 05-20",
+          includeInLogbook: include,
+        },
+      ],
+      fields: {
+        ...command.fields,
+        status: "completed",
+        completionDate: "2026-10-01",
+        releaseOutcome: "Released",
+      },
+    });
+    expect(refusal(s, closing(false)).message).toBe(
+      "Include a completed task or job card in the log book entry before closing.",
+    );
+    expect(() => assertWorkOrderClosable(s, closing(false))).toThrow(
+      new Rejection(
+        "Include a completed task or job card in the log book entry before closing.",
+      ),
+    );
+    const order = saveWorkOrder(s, closing(true), now);
+    expect(order.closeout!.workPerformed).toContain("Task #1 Check");
   });
 
   it("refuses a stale, moved, duplicate or unfinished change to an order", () => {

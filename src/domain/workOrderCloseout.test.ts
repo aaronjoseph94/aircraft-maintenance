@@ -44,8 +44,12 @@ function setup() {
     lastCycles: 1,
   });
   const cmd = workOrderCommand();
+  // Chosen for the logbook entry, as closing requires.
   cmd.tasks = [
-    newWorkTask({ kind: "inspection", uuid: i.uuid }, i.description),
+    {
+      ...newWorkTask({ kind: "inspection", uuid: i.uuid }, i.description),
+      includeInLogbook: true,
+    },
   ];
   return { s, cmd, i };
 }
@@ -163,10 +167,13 @@ it.each([false, true])(
     };
     s.management = [c, req, life];
     cmd.tasks = [
-      newWorkTask(
-        { kind: "componentRequirement", uuid: req.uuid },
-        req.description,
-      ),
+      {
+        ...newWorkTask(
+          { kind: "componentRequirement", uuid: req.uuid },
+          req.description,
+        ),
+        includeInLogbook: true,
+      },
       newWorkTask(
         { kind: "componentRequirement", uuid: life.uuid },
         "Life limit check",

@@ -312,6 +312,38 @@ describe("work order form", () => {
     expect(render()).not.toContain("Save work order");
   });
 
+  it.each([
+    [
+      "an unfinished task",
+      { status: "requested" as const, includeInLogbook: true },
+      "Complete or cancel every task and enter a completion date and release outcome before closing.",
+    ],
+    [
+      "no work chosen for the log book entry",
+      { status: "completed" as const, includeInLogbook: false },
+      "Include a completed task or job card in the log book entry before closing.",
+    ],
+  ])(
+    "says what closing would refuse, for %s, before asking to confirm",
+    async (_, task, message) => {
+      const open = order(["Wash"]);
+      open.tasks = [{ ...open.tasks[0], ...task }];
+      act("Details");
+      act("Status", { target: { value: "completed" } });
+      const close = ui.forms.get("Save work order")!(
+        formData([
+          ["dateOpened", open.dateOpened],
+          ["priority", "routine"],
+          ["completionDate", "2026-10-02"],
+          ["releaseOutcome", "Released"],
+        ]),
+      );
+      await expect(close).rejects.toThrow(message);
+      expect(ui.confirm).not.toHaveBeenCalled();
+      expect(backend.workOrder).not.toHaveBeenCalled();
+    },
+  );
+
   it("shows a saved order's number read-only", () => {
     const numberInput = (html: string) =>
       html.match(/<input[^>]*name="number"[^>]*>/)?.[0];
@@ -323,6 +355,9 @@ describe("work order form", () => {
 
   it("closes an order only once confirmed, with readings in seconds", async () => {
     const open = order(["Wash"]);
+    open.tasks = [
+      { ...open.tasks[0], status: "completed", includeInLogbook: true },
+    ];
     act("Details");
     act("Status", { target: { value: "completed" } });
     const html = render();

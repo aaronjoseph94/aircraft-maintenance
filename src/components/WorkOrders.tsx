@@ -64,6 +64,7 @@ import {
 } from "../domain/model";
 import type { Component } from "../domain/components";
 import {
+  assertWorkOrderClosable,
   componentReading,
   installedComponents,
   isOpenWorkOrder,
@@ -1129,8 +1130,9 @@ function workOrderAttempt(
 }
 
 // Closing needs the user's confirmation, listing the tracking each
-// component's repair or overhaul will reset. `version` is the one the save
-// is checked against: the order's, or the current one when the user keeps a
+// component's repair or overhaul will reset; what saving would refuse about
+// the close is said before it is asked. `version` is the one the save is
+// checked against: the order's, or the current one when the user keeps a
 // stale draft, which then saves `merged` (only the user's changes over the
 // current order) instead of the form as it stands.
 async function submitWorkOrder(
@@ -1146,9 +1148,8 @@ async function submitWorkOrder(
     componentWork: view.selectedComponentWork,
     componentUuids: draft.componentUuids,
   };
-  if (view.closing && !window.confirm(closeConfirmation(draft, view))) return;
-  await backend.workOrder({
-    action: "save",
+  const command = {
+    action: "save" as const,
     uuid: draft.uuid,
     version: save.version,
     fields: workOrderFieldsSchema.parse(edit),
@@ -1161,7 +1162,12 @@ async function submitWorkOrder(
       ? selectedWork(s, save.merged)
       : edit.componentWork,
     tasks: edit.tasks,
-  });
+  };
+  if (view.closing) {
+    assertWorkOrderClosable(s, command);
+    if (!window.confirm(closeConfirmation(draft, view))) return;
+  }
+  await backend.workOrder(command);
   save.onDone();
 }
 

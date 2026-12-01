@@ -10,6 +10,8 @@ import type { WorkOrder, WorkTask } from "../workOrders";
 import { logbookWorkLine } from "../logbookWording";
 import { taskCardMatchesWorkItem } from "../workOrderCards";
 
+type EntryOrder = Pick<WorkOrder, "uuid" | "tasks">;
+
 /**
  * Each distinct technician who signed a job card included in the entry, in
  * signing order: the persons who performed the work (14 CFR 43.9(a)(3)).
@@ -40,6 +42,7 @@ export function logbookPerformers(
  * The work-performed text of a work order's logbook entry: each work item in
  * order with its job cards, then job cards linked to no item.
  *
+ * @param order - The order, or a draft of it: its uuid and items.
  * @param preview - Also includes items and job cards not yet completed,
  *   except cancelled ones.
  * @returns One paragraph per item or card, separated by blank lines. An item
@@ -47,7 +50,7 @@ export function logbookPerformers(
  */
 export function workPerformedText(
   s: Snapshot,
-  order: WorkOrder,
+  order: EntryOrder,
   preview = false,
 ) {
   const cards = entryCards(s, order, preview);
@@ -98,7 +101,7 @@ const revisionText = (card: Card) =>
   card.referenceRevision ? `, revision ${card.referenceRevision}` : "";
 
 // Job cards whose work the logbook entry describes.
-const entryCards = (s: Snapshot, order: WorkOrder, preview: boolean) =>
+const entryCards = (s: Snapshot, order: EntryOrder, preview: boolean) =>
   (s.taskCards ?? []).filter(
     (t) =>
       t.workOrderUuid === order.uuid &&
@@ -137,7 +140,7 @@ function itemSummary(task: WorkTask, index: number, linked: Card[]) {
   return [task.description, task.notes].filter(Boolean).join("\n");
 }
 
-function cardText(s: Snapshot, order: WorkOrder, card: Card) {
+function cardText(s: Snapshot, order: EntryOrder, card: Card) {
   if (card.includeInLogbook === false) return "";
   const libraryReference = manualReferenceText(s, card);
   if (card.includeInLogbook === true)
@@ -171,7 +174,7 @@ function manualReferenceText(s: Snapshot, card: Card) {
 }
 
 function selectedCardText(
-  order: WorkOrder,
+  order: EntryOrder,
   card: Card,
   libraryReference: string,
 ) {

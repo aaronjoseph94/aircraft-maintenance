@@ -13,6 +13,7 @@ import {
   workOrderComponent,
 } from "../../tests/fixtures/workOrders";
 import {
+  newWorkTask,
   saveWorkOrder,
   workOrderFieldsSchema,
   type WorkOrder,
@@ -64,12 +65,19 @@ function setup(
   s.management = [c, requirement];
   const cmd = workOrderCommand();
   cmd.componentUuids = [c.uuid];
+  // Chosen for the logbook entry, as closing requires.
+  const bench = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Bench check"),
+    includeInLogbook: true,
+  };
+  cmd.tasks = [bench];
   const open = saveWorkOrder(s, cmd, now);
   const closed = saveWorkOrder(
     s,
     {
       ...cmd,
       version: open.version,
+      tasks: [{ ...bench, status: "completed" }],
       fields: {
         ...workOrderFieldsSchema.parse(open),
         status: "completed",

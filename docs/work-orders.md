@@ -16,7 +16,7 @@ Track each task as requested, in progress, delayed for parts, completed or cance
 
 Upload maintenance records as PDF, JPEG or PNG attachments, up to 7 MiB each, after opening the order. Attachments remain available with closed orders.
 
-To complete an order, complete or cancel every task and supply a completion date and release outcome. Confirm the completion aircraft total time, Hobbs, tach and cycles. Readings must fall between the opening snapshot and current totals; backdated closeout requires explicit readings. Completion cannot predate a completed job card.
+To complete an order, complete or cancel every task, include at least one completed task or job card in the log book entry (or record component work that is repaired, overhauled, installed or removed, which writes its own line), and supply a completion date and release outcome. Closing with nothing to describe the work performed is refused with "Include a completed task or job card in the log book entry before closing." ([logbook entries](logbook-entries.md#procedure-wording-and-inclusion)). Confirm the completion aircraft total time, Hobbs, tach and cycles. Readings must fall between the opening snapshot and current totals; backdated closeout requires explicit readings. Completion cannot predate a completed job card.
 
 Closeout saves an immutable snapshot of completion readings, serviced component identifiers and tracking totals, work performed, completing user and their saved license details. Inspection compliance and the closeout commit atomically. Routine intervals advance from the recorded compliance; existing absolute component limits stay fixed. Cancelled tasks are excluded. One-time inspections with no recurring interval follow the existing archive behavior. Component repair and overhaul counters reset only when explicitly selected in closeout. Lifetime usage, aircraft operational status and discrepancy resolution are not reset.
 
@@ -26,7 +26,7 @@ Completed and cancelled orders are read-only and excluded from the list unless *
 
 Maintenance permission and an online connection are required to create or change an order or upload an attachment. Readable orders are scoped to the aircraft’s current Flight Program and aircraft access. Concurrent edits are rejected with a request to reopen the order. Saved orders and attachments persist in the demo cache; connected deployments store orders and file references in Convex, with files in Convex storage. Downloads require a connection outside demo mode.
 
-Closed orders retain a view-only requested-work list with nested job cards that can still be opened. Saving a completed or cancelled status shows a permanent-close warning and confirmation; dismissing it leaves the order unsaved and editable.
+Closed orders retain a view-only requested-work list with nested job cards that can still be opened. Saving a completed or cancelled status shows a permanent-close warning and confirmation; dismissing it leaves the order unsaved and editable. The form first checks what closing needs (every task and linked job card completed or cancelled, a completion date and release outcome, and log book wording for a completion) and shows the refusal instead of asking; readings are checked when the order saves.
 
 ## Component repair and overhaul at closeout
 

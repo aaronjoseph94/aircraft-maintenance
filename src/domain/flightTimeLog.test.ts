@@ -19,7 +19,11 @@ import {
   workOrderCommand,
   workOrderComponent,
 } from "../../tests/fixtures/workOrders";
-import { saveWorkOrder, workOrderFieldsSchema } from "./workOrders";
+import {
+  newWorkTask,
+  saveWorkOrder,
+  workOrderFieldsSchema,
+} from "./workOrders";
 import { componentTotals } from "./components";
 const NOW = Date.parse("2026-10-02T12:00:00Z");
 const HOUR_SECONDS = 3600;
@@ -139,6 +143,13 @@ it("uses flight time log hours for installed components and freezes flight time 
   const cmd = workOrderCommand();
   cmd.fields.aircraftUuid = a.uuid;
   cmd.componentUuids = [c.uuid];
+  // Chosen for the logbook entry, as closing requires: service alone writes
+  // no line of its own.
+  const check = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Engine check"),
+    includeInLogbook: true,
+  };
+  cmd.tasks = [check];
   const open = saveWorkOrder(s, cmd, NOW);
   const flown = applyFlight(a, flight);
   s.aircraft = s.aircraft.map((old) => (old.uuid === a.uuid ? flown : old));
@@ -148,6 +159,7 @@ it("uses flight time log hours for installed components and freezes flight time 
   const completion = {
     ...cmd,
     version: open.version,
+    tasks: [{ ...check, status: "completed" as const }],
     fields: {
       ...workOrderFieldsSchema.parse(open),
       status: "completed" as const,

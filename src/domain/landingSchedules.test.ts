@@ -253,7 +253,10 @@ it("captures backdated work-order landing compliance and rejects missing or out-
   const { record } = activateTemplate(s, input);
   const cmd = workOrderCommand();
   cmd.tasks = [
-    newWorkTask({ kind: "inspection", uuid: record.uuid }, "Phase 34"),
+    {
+      ...newWorkTask({ kind: "inspection", uuid: record.uuid }, "Phase 34"),
+      includeInLogbook: true,
+    },
   ];
   const order = saveWorkOrder(s, cmd, now);
   a.landings = 1400;

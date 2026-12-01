@@ -42,6 +42,14 @@ import { logbookPerformers, workPerformedText } from "./logbookText";
 const HOUR_SECONDS = 3600;
 
 /**
+ * The refusal of a close-out whose logbook entry would describe no work: no
+ * completed task or job card is chosen for the entry and no component work
+ * writes a line.
+ */
+export const WORK_PERFORMED_REQUIRED =
+  "Include a completed task or job card in the log book entry before closing.";
+
+/**
  * Completes a work order inside its transaction: checks the readings at
  * completion, records compliance for each completed inspection and routine
  * component inspection, applies the chosen component work, and returns the
@@ -59,7 +67,8 @@ const HOUR_SECONDS = 3600;
  *   work-order completion date cannot precede its completed job cards."; a
  *   serviced component moved after completion; an unavailable inspection or
  *   requirement; component compliance before existing compliance; then as
- *   {@link applyManagement} and {@link applyWorkOrderComponentWork}.
+ *   {@link applyManagement} and {@link applyWorkOrderComponentWork}; last,
+ *   {@link WORK_PERFORMED_REQUIRED} when the entry would describe no work.
  * @throws {Error} As {@link completionReadings} for a missing meter reading.
  * @throws {z.ZodError} On invalid readings.
  */
@@ -199,6 +208,12 @@ function closeoutRecord(
 ) {
   const license = memberLicense(s.user, order.completionDate || undefined);
   const work = componentWorkLines(serviceResults, components, finalAircraft);
+  const workPerformed = [workPerformedText(s, order), ...work]
+    .filter(Boolean)
+    .join("\n\n");
+  // Items start out of the entry and the user chooses what it describes
+  // (docs/logbook-entries.md); a blank close-out freezes an entry with no work.
+  if (!workPerformed.trim()) throw new Rejection(WORK_PERFORMED_REQUIRED);
   return closeoutSchema.parse({
     componentWork: serviceResults,
     recordedAt: now,
@@ -215,9 +230,7 @@ function closeoutRecord(
       licenseNumber: license.licenseNumber,
       certificateType: license.certificateType,
     },
-    workPerformed: [workPerformedText(s, order), ...work]
-      .filter(Boolean)
-      .join("\n\n"),
+    workPerformed,
     performers: logbookPerformers(s, order),
     components,
     compliance,

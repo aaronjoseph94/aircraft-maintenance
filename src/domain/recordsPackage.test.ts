@@ -32,7 +32,11 @@ import {
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { statusSheet, type StatusSection } from "./statusSheet";
-import { saveWorkOrder, workOrderFieldsSchema } from "./workOrders";
+import {
+  newWorkTask,
+  saveWorkOrder,
+  workOrderFieldsSchema,
+} from "./workOrders";
 
 const TODAY = "2026-06-15";
 const HOUR = 3600;
@@ -99,8 +103,13 @@ function form337(
   };
 }
 
+// Closed with one item chosen for the logbook entry, as closing requires.
 function completedOrder(s: Snapshot) {
-  const opened = saveWorkOrder(s, workOrderCommand(), AT);
+  const task = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Inspect cabin"),
+    includeInLogbook: true,
+  };
+  const opened = saveWorkOrder(s, { ...workOrderCommand(), tasks: [task] }, AT);
   return saveWorkOrder(
     s,
     {
@@ -114,7 +123,7 @@ function completedOrder(s: Snapshot) {
         completionDate: "2026-06-02",
         releaseOutcome: "Approved for return to service.",
       },
-      tasks: [],
+      tasks: [{ ...task, status: "completed" }],
     },
     AT + DAY_MS,
   );
@@ -296,10 +305,23 @@ describe("buildRecordsPackage", () => {
       "Supervisor",
       "Approved for return to service.",
     ]);
-    expect(rows[0][8]).toContain("Work performed:");
+    expect(rows[0][8]).toContain("Work performed:\nTask #1 Inspect cabin");
     expect(rows[0][8]).not.toContain("Signature");
     expect(rows[1].slice(2, 4)).toEqual(["-", "open"]);
     expect(rows[1][8]).toBe("-");
+  });
+
+  // Close-outs stored blank before closing required wording keep their text;
+  // the package says none was recorded, never the work order form's prompt.
+  it("writes a close-out stored without wording as having none recorded", () => {
+    const s = demoSnapshot();
+    const closed = completedOrder(s);
+    closed.closeout!.workPerformed = "";
+    const entry = section(s, "workOrders").rows[0][8];
+    expect(entry).toContain(
+      "Work performed:\nNo description of the work performed was recorded.\n",
+    );
+    expect(entry).not.toContain("Select Include in log book entry");
   });
 
   it("lists every AD compliance entry, naming corrections and the superseded", () => {

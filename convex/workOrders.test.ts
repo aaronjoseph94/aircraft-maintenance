@@ -27,6 +27,7 @@ import { decode, encode } from "./collections";
 import { syncRecordNumber } from "./recordNumbers";
 import { recordsMidnight } from "./recordsDate";
 import { LATER_WORK_REVIEW } from "../src/domain/workOrderComponentCorrections";
+import { logbookRecordText } from "../src/domain/logbook";
 import { mergeKeepMine } from "../src/domain/recordMerge";
 import {
   WORK_ORDER_KEEP_MINE,
@@ -376,11 +377,15 @@ it("closes an order with atomic compliance persistence and a frozen logbook snap
   });
   const { newWorkTask, workOrderFieldsSchema } =
     await import("../src/domain/workOrders");
+  // Chosen for the logbook entry, as closing requires.
   command.tasks = [
-    newWorkTask(
-      { kind: "inspection", uuid: inspectionId },
-      "Routine inspection",
-    ),
+    {
+      ...newWorkTask(
+        { kind: "inspection", uuid: inspectionId },
+        "Routine inspection",
+      ),
+      includeInLogbook: true,
+    },
   ];
   await tech.mutation(api.workOrders.save, {
     programUuid: PROGRAM,
@@ -438,6 +443,74 @@ it("closes an order with atomic compliance persistence and a frozen logbook snap
   ).rejects.toThrow("closed");
   expect((await tech.query(api.operations.snapshot, {}))!.inspections).toEqual(
     after.inspections,
+  );
+});
+
+// A close-out never freezes a placeholder as the work performed: closing needs
+// a task or job card chosen for the entry (docs/logbook-entries.md). A blank
+// close-out stored before that rule stays as stored.
+it("refuses to close an order with no work for its logbook entry, and leaves a blank close-out stored before as it is", async () => {
+  const { t, tech } = await fixture();
+  const { newWorkTask } = await import("../src/domain/workOrders");
+  const command = workOrderCommand();
+  command.tasks = [
+    newWorkTask({ kind: "manual", uuid: "manual" }, "Inspect cabin fittings"),
+  ];
+  const save = (payload: unknown) =>
+    tech.mutation(api.workOrders.save, {
+      programUuid: PROGRAM,
+      payload: JSON.stringify(payload),
+    });
+  const closing = (includeInLogbook: boolean) => ({
+    ...command,
+    version: 1,
+    fields: {
+      ...command.fields,
+      status: "completed",
+      completionDate: today(),
+      releaseOutcome: "Approved for return to service.",
+    },
+    tasks: command.tasks.map((task) => ({
+      ...task,
+      status: "completed",
+      notes: "Performed per AMM 05-20",
+      includeInLogbook,
+    })),
+  });
+  const stored = () =>
+    t.run(async (ctx) => ({
+      workOrders: await ctx.db.query("workOrders").collect(),
+      inspections: await ctx.db.query("inspections").collect(),
+      audit: await ctx.db.query("audit").collect(),
+    }));
+  await save(command);
+  const open = await stored();
+  expect(await refusal(save(closing(false)))).toMatchObject({
+    name: "ConvexError",
+    data: "Include a completed task or job card in the log book entry before closing.",
+  });
+  expect(await stored()).toEqual(open);
+  await save(closing(true));
+  const [row] = (await stored()).workOrders;
+  const closed = decode("workOrders", [row])[0];
+  expect(closed.closeout!.workPerformed).toContain(
+    "Task #1 Inspect cabin fittings",
+  );
+  const blank = { ...closed.closeout!, workPerformed: "" };
+  await t.run((ctx) =>
+    ctx.db.replace(
+      row._id,
+      encode("workOrders", { ...closed, closeout: blank }),
+    ),
+  );
+  const legacy = await t.run((ctx) => ctx.db.get(row._id));
+  await save(workOrderCommand());
+  const snapshot = (await tech.query(api.operations.snapshot, {}))!;
+  expect(await t.run((ctx) => ctx.db.get(row._id))).toEqual(legacy);
+  const order = snapshot.workOrders!.find((w) => w.uuid === command.uuid)!;
+  expect(order.closeout!.workPerformed).toBe("");
+  expect(logbookRecordText(snapshot, order)).toContain(
+    "\nWork performed:\nNo description of the work performed was recorded.\n",
   );
 });
 
@@ -577,7 +650,14 @@ it("commits component resets and movement history with closeout and rejects repe
 
 it("persists closed-order revisions and their reasons without changing inspections", async () => {
   const { t, tech, reader } = await fixture();
+  const { newWorkTask } = await import("../src/domain/workOrders");
   const command = workOrderCommand();
+  // Chosen for the logbook entry, as closing requires.
+  const check = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Cabin check"),
+    includeInLogbook: true,
+  };
+  command.tasks = [check];
   const send = (payload: unknown) =>
     tech.mutation(api.workOrders.save, {
       programUuid: PROGRAM,
@@ -587,6 +667,7 @@ it("persists closed-order revisions and their reasons without changing inspectio
   await send({
     ...command,
     version: 1,
+    tasks: [{ ...check, status: "completed" }],
     fields: {
       ...command.fields,
       status: "completed",

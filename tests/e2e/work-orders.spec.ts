@@ -1,18 +1,25 @@
 /**
  * Responsibility: Pins the work-order lifecycle: opening an order, adding
  *   work from the Inspections, Components and Discrepancies screens, task
- *   status and parts delays, a record attachment, closing with review, and
- *   the component times shown when the order opens.
+ *   status and parts delays, a record attachment, the number kept once
+ *   saved, closing with review, and the component times shown when the
+ *   order opens.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, src/domain/model (localDate),
  *   tests/fixtures (workOrders, workOrderTasks).
  */
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Dialog,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import path from "node:path";
 import { localDate } from "../../src/domain/model";
 import type { Component } from "../../src/domain/components";
 import { workOrderComponent } from "../fixtures/workOrders";
-import { expandTask } from "../fixtures/workOrderTasks";
+import { expandTask, includeTaskInLogbook } from "../fixtures/workOrderTasks";
 
 // Columns of the work-order list; the scope column was removed.
 const OUTSTANDING_DISCREPANCIES_COLUMN = 4;
@@ -57,6 +64,10 @@ test("opens an order, adds an inspection, tracks tasks, attaches a record and cl
   await expect(row).toContainText("0 of 2 tasks");
   await page.reload();
   await row.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(dialog.getByLabel("Work order number")).toHaveValue(
+    "WO-BROWSER-1",
+  );
+  await expect(dialog.getByLabel("Work order number")).not.toBeEditable();
   await expandTask(dialog, 1);
   await dialog.getByLabel("Task 1 status").selectOption("parts-delay");
   await dialog
@@ -214,7 +225,11 @@ async function attachMaintenanceRecord(dialog: Locator) {
   ).toBeVisible();
 }
 
-/** Completes both tasks and the order, accepting the permanence warning. */
+/**
+ * Completes both tasks and the order. With no task in the logbook entry the
+ * form refuses before asking to confirm; with Task 1 in it, the permanence
+ * warning is accepted.
+ */
 async function closeOrder(page: Page, dialog: Locator) {
   await expandTask(dialog, 1);
   await expandTask(dialog, 2);
@@ -223,6 +238,21 @@ async function closeOrder(page: Page, dialog: Locator) {
   await dialog.getByLabel("Work order status").selectOption("completed");
   await dialog.getByLabel("Completion date").fill(localDate());
   await dialog.getByLabel("Release outcome").fill("Maintenance completed");
+  const asked: string[] = [];
+  const dismiss = (prompt: Dialog) => {
+    asked.push(prompt.message());
+    void prompt.dismiss();
+  };
+  page.on("dialog", dismiss);
+  await saveOrderButton(dialog).click();
+  await expect(
+    dialog.getByText(
+      "Include a completed task or job card in the log book entry before closing.",
+    ),
+  ).toBeVisible();
+  page.off("dialog", dismiss);
+  expect(asked).toEqual([]);
+  await includeTaskInLogbook(dialog, 1);
   page.once("dialog", (confirm) => confirm.accept());
   await saveOrderButton(dialog).click();
   await expect(dialog).not.toBeVisible();

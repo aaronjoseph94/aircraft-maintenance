@@ -28,11 +28,13 @@ Work-order tasks and inspection, discrepancy, and service job-card templates hav
 
 **Manage log book phrases** adds or edits the dropdown choices, one per line, and saves them to your account for use across tasks. Initial choices are Performed, Inspected, Repaired, Complied with, Installed, Removed, and Updated. Changing the list does not change wording already selected on another task. Template selections carry into independent work-order job cards. Work-item and job-card selections control their own lines, so select both only when both descriptions should appear.
 
-Older records without an explicit selection retain their original summaries. Closed work orders retain their frozen entry text. Phrase and inclusion changes apply when saving open work and do not change compliance tracking.
+Closing a work order needs something for the entry to describe: at least one completed task or job card included in the log book entry, or component work that writes its own line (repaired, overhauled, installed or removed). Without it, closing is refused with "Include a completed task or job card in the log book entry before closing." A placeholder is never frozen as the work performed.
+
+Older records without an explicit selection retain their original summaries. Closed work orders retain their frozen entry text. A close-out saved before closing required wording may hold none; it stays as stored, and its generated entry and the records package print "No description of the work performed was recorded." in its place. **Revise work order** adds the wording. Phrase and inclusion changes apply when saving open work and do not change compliance tracking.
 
 ## Live sample in the work-order form
 
-Open work orders show a **Sample log book entry** below closeout fields. Task inclusion, wording, references, work-order number, release outcome, completion date and readings update the sample before saving. **Include unfinished work in sample** is enabled initially so you can preview selected planned work; turn it off to see completed work only. The sample uses the maintenance format and saved profile credentials. It is read-only; adjust the source fields above it. It does not close the order or record compliance. The final exported entry still requires completion and uses the frozen closeout snapshot.
+Open work orders show a **Sample log book entry** below closeout fields. Task inclusion, wording, references, work-order number, release outcome, completion date and readings update the sample before saving. **Include unfinished work in sample** is enabled initially so you can preview selected planned work; turn it off to see completed work only. The sample uses the maintenance format and saved profile credentials. It is read-only; adjust the source fields above it. Until a task is included it shows a prompt to select one; only the sample shows that prompt. It does not close the order or record compliance. The final exported entry still requires completion and uses the frozen closeout snapshot.
 
 ## Reusable release statements
 

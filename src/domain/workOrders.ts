@@ -25,7 +25,11 @@ import {
   closeoutSchema,
   completionReadingsSchema,
 } from "./workOrderCloseoutSchema";
-import { completeWorkOrder, workPerformedText } from "./workOrderCloseout";
+import {
+  completeWorkOrder,
+  workPerformedText,
+  WORK_PERFORMED_REQUIRED,
+} from "./workOrderCloseout";
 import {
   copyWorkOrderTemplates,
   isPreparingJobCards,
@@ -649,6 +653,29 @@ export function saveWorkOrder(
     next = closeOrder(isolated, next, command, now);
   commitOrder(s, isolated, next.status === "completed");
   return next;
+}
+
+/**
+ * Checks, before the user confirms closing a work order for good, what saving
+ * refuses about the close itself, so the form can say it first. Saving checks
+ * the work performed last, against the close-out it composes.
+ *
+ * @param s - The snapshot.
+ * @param command - The save that closes the order.
+ * @throws {Rejection} "Complete or cancel every task and enter a completion
+ *   date and release outcome before closing."; "Complete or cancel linked job
+ *   cards before closing the work order."; and, completing it,
+ *   {@link WORK_PERFORMED_REQUIRED} when no completed task or job card is
+ *   chosen for the logbook entry and no component work writes a line.
+ */
+export function assertWorkOrderClosable(s: Snapshot, command: SaveCommand) {
+  assertClosable(s, command);
+  if (command.fields.status !== "completed") return;
+  const writesComponentLine = (command.componentWork ?? []).some(
+    (work) => work.action !== "service",
+  );
+  if (!writesComponentLine && !workPerformedText(s, command).trim())
+    throw new Rejection(WORK_PERFORMED_REQUIRED);
 }
 
 /** A file attached to a work order, as listed for it. */

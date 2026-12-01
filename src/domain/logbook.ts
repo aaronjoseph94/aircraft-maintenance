@@ -24,6 +24,9 @@ const NOT_RECORDED = "Not recorded";
 const SIGNER_FIELD_MAX_LENGTH = 100;
 const WORDING_PROMPT =
   "[Select Include in log book entry on a task or job card to see its wording here.]";
+// What a finished entry says in place of blank wording: close-outs and
+// revisions stored blank before closing required wording keep their text.
+const NO_WORK_RECORDED = "No description of the work performed was recorded.";
 
 /**
  * The certificate type and license number a signer enters, trimmed.
@@ -263,8 +266,9 @@ function describeInspection(inspection: InspectionEntry) {
   return `Completed ${annual ? "an" : "a"} ${annual ? "Annual" : "100-Hour"} inspection of this aircraft in accordance with the scope and detail of 14 CFR Part 43, Appendix D, and ${inspection.checklist.trim() || "[manufacturer's inspection checklist]"}. Service Bulletins and Airworthiness Directives checked through ${inspection.reviewedThrough.trim() || "[review date / bi-weekly issue]"}.`;
 }
 
-// A blank frozen wording keeps the prompt, so an entry is never printed for
-// signature with an empty line where the work should be described.
+// An entry is never printed for signature with an empty line where the work
+// should be described. Only an open order's preview prompts for wording; a
+// finished entry or records copy says none was recorded.
 function describeWork(
   s: Snapshot,
   order: WorkOrder,
@@ -273,7 +277,7 @@ function describeWork(
 ) {
   const frozen = order.revisedWorkPerformed ?? order.closeout?.workPerformed;
   if (frozen === undefined) return draftWork(s, order, preview, workLines);
-  return frozen.trim() ? frozen : WORDING_PROMPT;
+  return frozen.trim() ? frozen : NO_WORK_RECORDED;
 }
 
 // The close-out writes its component work lines after the wording; without
@@ -285,10 +289,9 @@ function draftWork(
   workLines: string[],
 ) {
   const wording = workPerformedText(s, order, preview);
-  const parts = wording
-    ? [wording, ...workLines]
-    : [...workLines, WORDING_PROMPT];
-  return parts.join("\n\n");
+  if (wording) return [wording, ...workLines].join("\n\n");
+  if (!preview) return NO_WORK_RECORDED;
+  return [...workLines, WORDING_PROMPT].join("\n\n");
 }
 
 // Without a close-out, the components' readings are those taken when the order

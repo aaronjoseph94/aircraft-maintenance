@@ -57,12 +57,16 @@ beforeEach(() => {
   };
 });
 
-// A completed order for the first demo inspection, revised `count` times.
+// A completed order for the first demo inspection, chosen for the logbook
+// entry, revised `count` times.
 function closedOrder(count = 0) {
   const command = workOrderCommand();
   const inspection = s.inspections[0];
   command.tasks = [
-    newWorkTask({ kind: "inspection", uuid: inspection.uuid }, "Inspect"),
+    {
+      ...newWorkTask({ kind: "inspection", uuid: inspection.uuid }, "Inspect"),
+      includeInLogbook: true,
+    },
   ];
   const open = saveWorkOrder(s, command, NOW);
   let order = saveWorkOrder(

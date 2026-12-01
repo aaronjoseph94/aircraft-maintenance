@@ -42,10 +42,18 @@ function setup(action: ComponentWork["action"] = "both") {
   s.management = [c];
   const cmd = workOrderCommand();
   cmd.componentUuids = [c.uuid];
+  // Chosen for the logbook entry, as closing requires: service alone writes
+  // no line of its own.
+  const bench = {
+    ...newWorkTask({ kind: "manual", uuid: "manual" }, "Bench check"),
+    includeInLogbook: true,
+  };
+  cmd.tasks = [bench];
   const order = saveWorkOrder(s, cmd, now);
   const completion = {
     ...cmd,
     version: order.version,
+    tasks: [{ ...bench, status: "completed" as const }],
     fields: {
       ...workOrderFieldsSchema.parse(order),
       status: "completed" as const,

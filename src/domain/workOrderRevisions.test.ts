@@ -19,15 +19,21 @@ import {
 import { logbookText } from "./logbook";
 const NOW = Date.parse("2026-10-02T12:00:00Z");
 
-/** A work order for the first demo inspection, opened and closed today. */
+/**
+ * A work order for the first demo inspection, chosen for the logbook entry,
+ * opened and closed today.
+ */
 function setup() {
   const s = demoSnapshot();
   const command = workOrderCommand();
   command.tasks = [
-    newWorkTask(
-      { kind: "inspection", uuid: s.inspections[0].uuid },
-      s.inspections[0].description,
-    ),
+    {
+      ...newWorkTask(
+        { kind: "inspection", uuid: s.inspections[0].uuid },
+        s.inspections[0].description,
+      ),
+      includeInLogbook: true,
+    },
   ];
   const open = saveWorkOrder(s, command, NOW);
   const order = saveWorkOrder(
