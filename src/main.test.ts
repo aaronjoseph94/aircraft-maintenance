@@ -367,6 +367,10 @@ describe("starting from the install config", () => {
       expect(bootMarkup()).toContain("Something went wrong.");
       expect(appRoot()).toBeUndefined();
       expect(mountedRoots()).toHaveLength(1);
+      // A start that never opened follows nothing: no listener, no refresh
+      // that could store a copy for the other windows.
+      expect(listenersLeft()).toBe(0);
+      expect(fetch).not.toHaveBeenCalled();
     },
   );
 
@@ -618,7 +622,9 @@ describe("following the install config while open", () => {
 
   // Two at once would each find the copy the other stored, and this window
   // would stop as if another had changed it.
-  it("refreshes one at a time, from the copy the last one stored", async () => {
+  // A flapping connection fires online again and again, and each refresh can
+  // wait 8 s on a hung network.
+  it("refreshes one at a time, from the copy the last one stored, with at most one waiting", async () => {
     let answerFirst = noop;
     const first = new Promise<void>((resolve) => (answerFirst = resolve));
     const renamed = answer(200, RENAMED_TEXT);
@@ -634,9 +640,10 @@ describe("following the install config while open", () => {
 
     answerFirst();
     await vi.waitFor(() =>
-      expect(live.notice.withdrawInstallRestart).toHaveBeenCalledTimes(3),
+      expect(live.notice.withdrawInstallRestart).toHaveBeenCalledTimes(2),
     );
-    expect(fetch).toHaveBeenCalledTimes(3);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
     expect(localStorage.getItem(INSTALL_CONFIG_KEY)).toBe(RENAMED_TEXT);
   });
@@ -755,7 +762,9 @@ describe("following the install config while open", () => {
     expect(live.workspaceUpdates).toContainEqual({ blocked: true });
     const markup = renderToStaticMarkup(appRoot()!.element!);
     expect(markup).toContain(CHANGED_ELSEWHERE);
-    expect(markup).toContain("Reload to keep working with the new settings.");
+    expect(markup).toContain(
+      '<p role="alert">Reload to keep working with the new settings.</p>',
+    );
     expect(markup).toContain(
       "Until then this window doesn&#x27;t sync. Entries waiting on this device are kept.",
     );
@@ -1196,6 +1205,10 @@ function replaceCopyAfterStartRead(text: string) {
       return found;
     },
   });
+}
+
+function listenersLeft() {
+  return [...live.listeners.values()].reduce((sum, set) => sum + set.size, 0);
 }
 
 function listenersOf(type: string) {

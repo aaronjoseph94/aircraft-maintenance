@@ -125,6 +125,8 @@ interface Following {
   onOnline: () => void;
   /** The refresh running now, or the last one: the next waits for it. */
   refreshed: Promise<void>;
+  /** A refresh waits for the running one: another adds nothing. */
+  waiting: boolean;
   onChangedElsewhere: () => void;
 }
 
@@ -178,12 +180,19 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
     reportProblem("The start's notices could not be shown.", error),
   );
   let root: AppRoot | undefined;
-  followInstallConfig(start.held, () =>
+  const unfollow = followInstallConfig(start.held, () =>
     root?.render(
       <SettingsChangedElsewhere onReload={() => window.location.reload()} />,
     ),
   );
-  root = createRoot(element, reactErrorHandlers());
+  try {
+    root = createRoot(element, reactErrorHandlers());
+  } catch (error) {
+    // The failure screen takes this start's place: a window that never
+    // opened must not refresh or store a copy for the others.
+    unfollow();
+    throw error;
+  }
   root.render(
     <ErrorBoundary fallback={<FailureScreen />}>
       <Root config={config} live={live} />
@@ -196,24 +205,32 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
 function followInstallConfig(
   held: HeldConfig,
   onChangedElsewhere: () => void,
-): void {
+): () => void {
   const following: Following = {
     held,
     stopped: false,
     unwatch: noop,
     onOnline: () => refreshFollowing(following),
     refreshed: Promise.resolve(),
+    waiting: false,
     onChangedElsewhere,
   };
   watchFrom(following, held);
   window.addEventListener("online", following.onOnline);
   refreshFollowing(following);
+  return () => unfollow(following);
 }
-// One refresh at a time: two at once would each find the copy the other
-// stored, and stop this window as if another had changed it.
+// One refresh at a time, each from the copy the last one stored, and at most
+// one waiting: a flapping connection fires online again and again, and a
+// refresh can wait REFRESH_TIMEOUT_MS on a hung network.
 function refreshFollowing(following: Following): void {
+  if (following.waiting) return;
+  following.waiting = true;
   following.refreshed = following.refreshed
-    .then(() => refreshOnce(following))
+    .then(() => {
+      following.waiting = false;
+      return refreshOnce(following);
+    })
     .catch((error: unknown) =>
       reportProblem("The install config could not be refreshed.", error),
     );
@@ -270,11 +287,14 @@ function watchFrom(following: Following, held: HeldConfig): void {
 // it runs on settings the device no longer holds (correction 3).
 function stopFollowing(following: Following): void {
   if (following.stopped) return;
+  unfollow(following);
+  useWorkspace.setState({ blocked: true });
+  following.onChangedElsewhere();
+}
+function unfollow(following: Following): void {
   following.stopped = true;
   following.unwatch();
   window.removeEventListener("online", following.onOnline);
-  useWorkspace.setState({ blocked: true });
-  following.onChangedElsewhere();
 }
 // Both keys come from convexUrl, which the schema reduces to the backend's
 // origin, so a URL written with a trailing slash keys the same outbox and
