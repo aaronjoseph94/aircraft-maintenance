@@ -583,7 +583,7 @@ function Sidebar({ items, exit }: { items: NavItem[]; exit: () => void }) {
   return (
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${PRODUCT_NAME}: overview`}>
-        <Wordmark width={148} />
+        <Wordmark />
         <small>AIRCRAFT OPERATIONS</small>
       </Link>
       <ProgramSwitcher />
@@ -811,7 +811,7 @@ function TopBar({ items, phone }: { items: NavItem[]; phone: boolean }) {
       <div className="topbar-title">
         {phone ? (
           <Link to="/" aria-label={`${PRODUCT_NAME} overview`}>
-            <Wordmark height={24} />
+            <Wordmark size="sm" />
           </Link>
         ) : (
           <span>{title}</span>

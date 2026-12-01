@@ -951,16 +951,21 @@ html:has(dialog.ds-dialog[open]) {
 /* ---------- Wordmark ---------- */
 .ds-wordmark {
   display: block;
-  height: auto;
+  font-family: var(--font);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
-.ds-wordmark-white {
-  display: none;
+.ds-wordmark-sm {
+  font-size: 20px;
 }
-.dark .ds-wordmark.auto.ds-wordmark-white {
-  display: block;
+.ds-wordmark-md {
+  font-size: 24px;
 }
-.dark .ds-wordmark.auto.ds-wordmark-navy {
-  display: none;
+.ds-wordmark-lg {
+  font-size: 28px;
 }
 
 /* ---------- Toolbar row (filters + search above lists) ---------- */

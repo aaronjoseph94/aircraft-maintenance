@@ -483,7 +483,7 @@ function Welcome({ children }: { children: React.ReactNode }) {
   return (
     <div className="welcome">
       <main className="welcome-card">
-        <Wordmark width={176} />
+        <Wordmark size="lg" />
         {children}
       </main>
     </div>

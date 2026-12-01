@@ -1,9 +1,10 @@
 /**
  * Responsibility: The design system's shared building blocks: layout, status
- *   and data display, loading placeholders, controls, dialogs, brand images,
+ *   and data display, loading placeholders, controls, dialogs, the wordmark,
  *   breakpoint and theme.
  * Layer: UI. Presentational React components and hooks; no workspace data.
- * Dependencies: react, @phosphor-icons/react, src/styles/design.css.
+ * Dependencies: react, @phosphor-icons/react, src/domain/productIdentity.ts,
+ *   src/styles/design.css.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -25,6 +26,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { MagnifyingGlass, X, type IconWeight } from "@phosphor-icons/react";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
@@ -35,11 +37,6 @@ const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 const THEME_SWITCHING_CLASS = "theme-switching";
 const INLINE_ICON_SIZE = 18;
 const TILE_ICON_SIZES = { lg: 22, md: 20, sm: 18 } as const;
-const WORDMARK_SRC = {
-  navy: "/branding/angelone.png",
-  white: "/branding/angelone-white.png",
-} as const;
-const WORDMARK_WIDTH = 156;
 const AIRCRAFT_SRC = "/branding/aircraft.webp";
 // The picture's pixel size; the img reserves its box before it loads.
 const AIRCRAFT_PIXELS = { width: 640, height: 250 } as const;
@@ -886,45 +883,16 @@ function DialogPanel({
 /* ───────────────────────────── Brand ───────────────────────────── */
 
 /**
- * The Angel One wordmark.
+ * The product name as the brand mark, set in the app font.
  *
- * @param props.variant - navy, white, or auto (the default): navy in the
- *   light theme and white in the dark one.
- * @param props.width - In pixels; 156 unless only a height is given.
+ * @param props.size - Phone top bar (sm), sidebar (md, the default) or the
+ *   signed-out card (lg).
  */
-export function Wordmark({
-  variant = "auto",
-  className,
-  ...size
-}: WordmarkProps) {
-  // Auto renders both images; CSS shows the one that suits the theme.
-  const themed = (kind: "navy" | "white") => (
-    <WordmarkImage
-      key={kind}
-      kind={kind}
-      {...size}
-      className={cx(
-        "ds-wordmark",
-        variant === "auto" && "auto",
-        "ds-wordmark-" + kind,
-        className,
-      )}
-    />
-  );
-  if (variant === "navy") return themed("navy");
-  if (variant === "white")
-    return (
-      <WordmarkImage
-        kind="white"
-        {...size}
-        className={cx("ds-wordmark", className)}
-      />
-    );
+export function Wordmark({ size = "md", className }: WordmarkProps) {
   return (
-    <>
-      {themed("navy")}
-      {themed("white")}
-    </>
+    <span className={cx("ds-wordmark", "ds-wordmark-" + size, className)}>
+      {PRODUCT_NAME}
+    </span>
   );
 }
 
@@ -961,9 +929,7 @@ export function AircraftArt({
 }
 
 type WordmarkProps = {
-  variant?: "auto" | "navy" | "white";
-  width?: number;
-  height?: number;
+  size?: "sm" | "md" | "lg";
   className?: string;
 };
 type RowContent = {
@@ -1295,27 +1261,5 @@ function DialogHeader(props: {
       </div>
       <RoundButton label={props.closeLabel} onClick={props.onClose} />
     </div>
-  );
-}
-
-function WordmarkImage(
-  props: Pick<WordmarkProps, "width" | "height"> & {
-    kind: "navy" | "white";
-    className: string;
-  },
-) {
-  const { width, height } = props;
-  return (
-    <img
-      src={WORDMARK_SRC[props.kind]}
-      alt="Angel One"
-      className={props.className}
-      style={{
-        width: width ?? (height ? "auto" : WORDMARK_WIDTH),
-        height: height ?? "auto",
-      }}
-      width={width}
-      height={height}
-    />
   );
 }
