@@ -1,35 +1,35 @@
 {
  "snapshot.admin": {
   "1": {
-   "bytes": 7187734,
-   "documents": 5224,
+   "bytes": 7190545,
+   "documents": 5225,
    "indexRanges": 557
   },
   "2": {
-   "bytes": 7189483,
-   "documents": 5224,
+   "bytes": 7192294,
+   "documents": 5225,
    "indexRanges": 557
   },
   "3": {
-   "bytes": 7189483,
-   "documents": 5224,
+   "bytes": 7192294,
+   "documents": 5225,
    "indexRanges": 557
   }
  },
  "snapshot.pilot": {
   "1": {
-   "bytes": 4157053,
-   "documents": 3233,
+   "bytes": 4159864,
+   "documents": 3234,
    "indexRanges": 240
   },
   "2": {
-   "bytes": 4158802,
-   "documents": 3233,
+   "bytes": 4161613,
+   "documents": 3234,
    "indexRanges": 240
   },
   "3": {
-   "bytes": 4158802,
-   "documents": 3233,
+   "bytes": 4161613,
+   "documents": 3234,
    "indexRanges": 240
   }
  },
@@ -358,18 +358,18 @@
  },
  "snapshot.window": {
   "1": {
-   "bytes": 4014379,
-   "documents": 2375,
+   "bytes": 4017217,
+   "documents": 2376,
    "indexRanges": 277
   },
   "2": {
-   "bytes": 4014379,
-   "documents": 2375,
+   "bytes": 4017217,
+   "documents": 2376,
    "indexRanges": 277
   },
   "3": {
-   "bytes": 4014379,
-   "documents": 2375,
+   "bytes": 4017217,
+   "documents": 2376,
    "indexRanges": 277
   }
  },

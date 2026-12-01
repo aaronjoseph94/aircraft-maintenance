@@ -345,8 +345,8 @@ export default defineSchema({
     // every bounded save reads (ADR-0013).
     .index("aircraftWorkOrder", ["aircraftUuid", "workOrderUuid"])
     .index("closed", ["aircraftUuid", "closedAt"])
-    // A kept work order's cards closed before the window, which the snapshot
-    // has not read with the open and recent ones (convex/historyWindow.ts).
+    // A kept work order's cards not closed in the window, which the snapshot
+    // has not read with the recently closed ones (convex/historyWindow.ts).
     .index("workOrderClosed", ["workOrderUuid", "closedAt"])
     .index("number", ["aircraftUuid", "numberKey"]),
   taskEvidence: defineTable({

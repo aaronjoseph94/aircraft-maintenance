@@ -344,9 +344,10 @@ async function changedCardDocs(ctx: Ctx, fleet: Fleet, cutoff: number) {
   return inLoadOrder([...rows, ...(await looseCardDocs(ctx, fleet))], fleet);
 }
 
-// The orders' job cards closed before the cutoff: changedCardDocs read the
-// rest on the same aircraft (open, closed from the cutoff on, or without the
-// column), so reading every card of each order read those twice.
+// The orders' job cards not closed from the cutoff on: changedCardDocs read
+// those on the same aircraft, and every open one, so reading every card of
+// each order read them twice. The open cards still are, as an absent
+// closedAt sorts first.
 async function earlierCardDocs(
   ctx: Ctx,
   orderUuids: string[],
@@ -359,10 +360,7 @@ async function earlierCardDocs(
       ctx.db
         .query("taskCards")
         .withIndex("workOrderClosed", (q) =>
-          q
-            .eq("workOrderUuid", uuid)
-            .gt("closedAt", undefined)
-            .lt("closedAt", cutoff),
+          q.eq("workOrderUuid", uuid).lt("closedAt", cutoff),
         )
         .collect(),
     ),
