@@ -313,11 +313,13 @@ jobs:
             echo "::notice::No VENDOR_SENTRY_AUTH_TOKEN, so no source maps were uploaded."
             exit 0
           fi
-          # The CLI pairs each file with the <file>.map beside it.
+          # The CLI pairs each file with the <file>.map beside it and matches
+          # them by the debug ID the build stamped (vite.config.ts). It works on
+          # copies outside dist/: it would stamp a file that lacked an ID.
           staged="$RUNNER_TEMP/sourcemaps"
           if cp -R dist-sourcemaps/. "$staged" && cp dist/assets/*.js "$staged/assets/" &&
             npx --no-install sentry sourcemap upload "$staged/assets" \
-              --release "$DEPLOY_SHA" --no-rewrite --url-prefix '~/assets/'; then
+              --release "$DEPLOY_SHA" --url-prefix '~/assets/'; then
             echo "Uploaded the source maps of ${DEPLOY_SHA::12} to the vendor's Sentry."
           else
             echo "::warning::The source maps of ${DEPLOY_SHA::12} were not uploaded (source-map download: $MAPS_DOWNLOAD), so Sentry shows this release's stack traces minified. The deploy goes on."

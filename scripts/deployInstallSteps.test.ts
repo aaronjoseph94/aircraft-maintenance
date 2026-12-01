@@ -87,13 +87,15 @@ describe("Deploy an install: source maps for the vendor's Sentry", () => {
     expect(readLog("npx-calls.log")).toEqual([]);
   });
 
+  // No --no-rewrite: with it, the CLI uploads every file without the debug
+  // ID the build stamped on it, and only the release then matches the maps.
   it("uploads each JS file beside its map, for the commit, outside the site", () => {
     const run = runUploadStep({ SENTRY_AUTH_TOKEN: "token" });
     const staged = path.join(dir, "runner-temp", "sourcemaps", "assets");
 
     expect(run.status).toBe(0);
     expect(readLog("npx-calls.log")).toEqual([
-      `--no-install sentry sourcemap upload ${staged} --release ${newest} --no-rewrite --url-prefix ~/assets/`,
+      `--no-install sentry sourcemap upload ${staged} --release ${newest} --url-prefix ~/assets/`,
     ]);
     expect(readLog("npx-staged.log")).toEqual([
       "index-abc.js",
