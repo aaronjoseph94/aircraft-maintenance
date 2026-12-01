@@ -969,17 +969,21 @@ function programOrders(s: Snapshot, a: Aircraft): WorkOrder[] {
 }
 
 // Numbers are unique within the Flight Program, ignoring case. A blank one
-// takes the first free WO-<year>-<nnnn> of the year of `today`.
+// takes the first free WO-<year>-<nnnn> of the year of `today`. A saved number
+// never changes, not even its case (docs/work-orders.md): logbook entries and
+// the records package name the order by it. A blank save keeps it.
 function orderNumber(
   numbers: readonly NumberedRecord[],
   command: SaveCommand,
   existing: WorkOrder | undefined,
   today: string,
 ): string {
-  const number =
-    command.fields.number ||
-    existing?.number ||
-    firstFreeNumber(numbers, today);
+  const entered = command.fields.number;
+  if (existing?.number && entered && entered !== existing.number)
+    throw new Rejection(
+      "A work order number cannot change after the order is saved.",
+    );
+  const number = entered || existing?.number || firstFreeNumber(numbers, today);
   const taken = numbers.some(
     (w) => w.uuid !== command.uuid && isSameNumber(w.number, number),
   );

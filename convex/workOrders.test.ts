@@ -1049,10 +1049,8 @@ it("numbers a blank order as the program scan did: the year's first free number,
     await ctx.db.insert("workOrders", row);
     await syncRecordNumber(ctx, "workOrders", row);
   });
-  const save = async (number: string, uuid?: string) => {
-    const command = workOrderCommand();
-    const version = uuid ? 1 : 0;
-    const saved = { ...command, uuid: uuid ?? command.uuid, version };
+  const save = async (number: string) => {
+    const saved = workOrderCommand();
     saved.fields.number = number;
     await tech.mutation(api.workOrders.save, {
       programUuid: PROGRAM,
@@ -1069,10 +1067,11 @@ it("numbers a blank order as the program scan did: the year's first free number,
     );
     return decode("workOrders", [row!])[0].number;
   };
+  // A saved number never changes, so the gap is the one numbers entered
+  // ahead of the sequence leave.
   const first = await save("");
-  const second = await save("");
+  const second = await save("WO-SPECIAL");
   await save("wo-2026-0004");
-  await save("WO-SPECIAL", second);
   const gap = await save("");
   const next = await save("");
   expect(await Promise.all([first, second, gap, next].map(numberOf))).toEqual([
@@ -1133,6 +1132,45 @@ it("numbers a blank order with the year of the records time zone, and never renu
     "WO-2027-0001",
   ]);
   await expectRecordNumbers(t, "workOrders", uuids);
+});
+
+// docs/work-orders.md: "A number, once saved, never changes." Logbook entries,
+// the records package and attachments name the order by it.
+it("refuses to change a saved work order's number, even its case, and writes nothing", async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 1, 12), toFake: ["Date"] });
+  const { t, tech } = await fixture();
+  const command = workOrderCommand();
+  const save = (number: string, version: number) =>
+    tech.mutation(api.workOrders.save, {
+      programUuid: PROGRAM,
+      payload: JSON.stringify({
+        ...command,
+        version,
+        fields: { ...command.fields, number },
+      }),
+    });
+  const stored = () =>
+    t.run(async (ctx) => ({
+      workOrders: await ctx.db.query("workOrders").collect(),
+      audit: await ctx.db.query("audit").collect(),
+      recordNumbers: await ctx.db.query("recordNumbers").collect(),
+    }));
+  await save("", 0);
+  const saved = await stored();
+  for (const renamed of ["RENAMED-X", "wo-2026-0001"])
+    expect(await refusal(save(renamed, 1))).toMatchObject({
+      name: "ConvexError",
+      data: "A work order number cannot change after the order is saved.",
+    });
+  expect(await stored()).toEqual(saved);
+  await save("WO-2026-0001", 1);
+  await save("", 2);
+  const row = (await stored()).workOrders[0];
+  expect(decode("workOrders", [row])[0]).toMatchObject({
+    number: "WO-2026-0001",
+    version: 3,
+  });
+  await expectRecordNumbers(t, "workOrders", [command.uuid]);
 });
 
 // A component correction reads the later close-outs it checks from the closed

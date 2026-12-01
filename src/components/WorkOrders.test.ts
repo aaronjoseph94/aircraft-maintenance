@@ -312,6 +312,15 @@ describe("work order form", () => {
     expect(render()).not.toContain("Save work order");
   });
 
+  it("shows a saved order's number read-only", () => {
+    const numberInput = (html: string) =>
+      html.match(/<input[^>]*name="number"[^>]*>/)?.[0];
+    order();
+    expect(numberInput(act("Details"))).toContain('readOnly=""');
+    act("Close dialog");
+    expect(numberInput(act("Open work order"))).not.toContain("readOnly");
+  });
+
   it("closes an order only once confirmed, with readings in seconds", async () => {
     const open = order(["Wash"]);
     act("Details");

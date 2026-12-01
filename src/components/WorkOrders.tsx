@@ -1310,7 +1310,12 @@ function WorkOrderHeaderFields({ s, initial, draft }: FormProps) {
         <input
           name="number"
           placeholder="Automatic if blank"
-          title="Leave blank to assign the next available number."
+          title={
+            initial
+              ? "A saved work order number never changes."
+              : "Leave blank to assign the next available number."
+          }
+          readOnly={!!initial}
           defaultValue={initial?.number}
           maxLength={WORK_ORDER_NUMBER_MAX_LENGTH}
         />

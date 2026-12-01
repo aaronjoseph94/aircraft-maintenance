@@ -564,6 +564,12 @@ describe("saveWorkOrder refusals", () => {
     expect(
       refused({
         ...command,
+        fields: { ...command.fields, number: "WO-RENAMED" },
+      }),
+    ).toBe("A work order number cannot change after the order is saved.");
+    expect(
+      refused({
+        ...command,
         tasks: [{ ...manual, source: { kind: "manual", uuid: "other" } }],
       }),
     ).toBe("A task cannot change its source.");
