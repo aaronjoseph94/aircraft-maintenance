@@ -6,7 +6,8 @@
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
  *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
- *   src/data/pdfCompatibility.js, scripts/cloudflareBuildGuard.ts.
+ *   src/data/pdfCompatibility.js, scripts/cloudflareBuildGuard.ts,
+ *   src/domain/productIdentity.ts.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -18,6 +19,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { assertNotCloudflareGitBuild } from "./scripts/cloudflareBuildGuard";
+import { PRODUCT_NAME } from "./src/domain/productIdentity";
 
 const PDF_ROOT = dirname(
   createRequire(import.meta.url).resolve("pdfjs-dist/package.json"),
@@ -69,6 +71,7 @@ export default defineConfig({
   },
   plugins: [
     refuseCloudflareGitBuild(),
+    injectProductName(),
     publishPdfViewerFiles(),
     retireOfflineWorkerInDevelopment(),
     react(),
@@ -81,8 +84,8 @@ export default defineConfig({
       filename: "sw.ts",
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "Angel One Aircraft Operations",
-        short_name: "Angel One",
+        name: PRODUCT_NAME,
+        short_name: PRODUCT_NAME,
         description: "Aircraft flights, discrepancies, and maintenance status",
         theme_color: "#ffffff",
         background_color: "#ffffff",
@@ -158,6 +161,26 @@ function refuseCloudflareGitBuild(): Plugin {
       assertNotCloudflareGitBuild(process.env);
     },
   };
+}
+
+// index.html cannot import the product name, so it carries a token. "pre"
+// runs before Vite's own %ENV% replacement, which would not know it.
+function injectProductName(): Plugin {
+  return {
+    name: "inject-product-name",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) =>
+        html.replaceAll("%PRODUCT_NAME%", escapeHtml(PRODUCT_NAME)),
+    },
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
 }
 
 // PDF.js image decoders and its worker, keyed by the path the app fetches.

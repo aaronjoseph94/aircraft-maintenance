@@ -5,6 +5,8 @@
   Layer: UI. Vite's build entry; no inline script, which the CSP in
     public/_headers would block.
   Dependencies: /theme-init.js (saved theme before first paint), src/main.tsx.
+    The token %PRODUCT_NAME% is filled from src/domain/productIdentity.ts by
+    vite.config.ts, because a page cannot import a module.
 -->
 <html lang="en">
   <head>
@@ -24,11 +26,11 @@
     />
     <meta
       name="description"
-      content="Angel One aircraft flight and maintenance tracker"
+      content="%PRODUCT_NAME%: aircraft flight and maintenance tracker"
     />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Angel One · Aircraft operations</title>
+    <title>%PRODUCT_NAME%</title>
     <script src="/theme-init.js"></script>
   </head>
   <body>
