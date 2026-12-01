@@ -6,7 +6,7 @@
  *   no React.
  * Dependencies: zod; ./model, ./programs, ./addresses, ./aircraftSpruce,
  *   ./currencyCode, ./adOwnership, ./adCompliance, ./shelfLife, ./changeLog,
- *   ./costs/issuePrices, ./rejection; types from ./purchaseOrders,
+ *   ./costs/issuePrices, ./rejection, ./fieldRules; types from ./purchaseOrders,
  *   ./management, ./components, ./workOrders.
  */
 import { adAircraftUuid } from "./adOwnership";
@@ -28,6 +28,13 @@ import { SERVICEABLE_CONDITIONS, assertNotExpired } from "./shelfLife";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { recordIssuedPart } from "./costs/issuePrices";
 import { Rejection } from "./rejection";
+import {
+  centsAmount,
+  optionalDate,
+  optionalText,
+  requiredText,
+  wholeNumber,
+} from "./fieldRules";
 import type { PurchaseOrder } from "./purchaseOrders";
 import type { Stock } from "./management";
 import type { Component, ComponentRequirement } from "./components";
@@ -54,6 +61,8 @@ const ADDRESS_FIELDS = [
 const text = z.string().trim().max(TEXT_MAX_LENGTH);
 const id = z.string().min(1).max(200);
 const count = z.number().int().nonnegative().max(MAX_QUANTITY);
+const quantity = wholeNumber("Quantity", 1, MAX_QUANTITY);
+const note = (noun: string) => optionalText(noun, TEXT_MAX_LENGTH).default("");
 
 /**
  * What a request is for: a maintenance item, a component, or stock. `uuid` is
@@ -82,24 +91,27 @@ export type RequestSource = z.infer<typeof requestSourceSchema>;
  * One requested part. A repair line names its serialized component, whose
  * serial, TSN and TSO are stamped on the line when the request is saved.
  *
- * @throws {z.ZodError} From `parse()` on an invalid field.
+ * @throws {z.ZodError} From `parse()` on an invalid field, in that field's
+ *   own sentence, such as "Enter the part number."
  */
 export const requestLineSchema = z.object({
   sprucePart: sprucePartSchema.optional(),
   uuid: id,
-  partNumber: text.min(1),
-  alternateNumber: text.default(""),
-  description: text.min(1),
-  quantity: count.positive(),
-  ipcReference: text.default(""),
+  partNumber: requiredText("part number", TEXT_MAX_LENGTH),
+  alternateNumber: note("alternate part number"),
+  description: requiredText("part name", TEXT_MAX_LENGTH),
+  quantity,
+  ipcReference: note("IPC or manual reference"),
   componentUuid: z.string().default(""),
   componentSerial: text.optional(),
   componentTSN: z.number().int().nonnegative().optional(),
   componentTSO: z.number().int().nonnegative().nullable().optional(),
-  service: z.enum(["repair", "overhaul", "inspection"]).default("repair"),
-  defect: text.default(""),
-  workRequested: text.default(""),
-  quotedCents: z.number().int().nonnegative().max(MAX_QUOTED_CENTS).default(0),
+  service: z
+    .enum(["repair", "overhaul", "inspection"], "Select the work type.")
+    .default("repair"),
+  defect: note("defect"),
+  workRequested: note("work requested"),
+  quotedCents: centsAmount("Quoted cost", 0, MAX_QUOTED_CENTS).default(0),
 });
 
 /**
@@ -113,28 +125,37 @@ export const requestDraftSchema = z.object({
   version: count,
   source: requestSourceSchema,
   recurring: z.boolean().optional(),
-  mode: z.enum(["parts", "repair"]),
-  date: z.iso.date(),
-  engineer: text.min(1),
-  base: text.default(""),
-  priority: z.enum(["P1 AOG", "P2 Routine", "P3 Stock"]),
-  requiredBy: z.union([z.iso.date(), z.literal("")]),
-  timeframe: text.default(""),
-  vendor: text.default(""),
+  mode: z.enum(["parts", "repair"], "Select the request type."),
+  date: z.iso.date("Enter the request date."),
+  engineer: requiredText("engineer or requester", TEXT_MAX_LENGTH),
+  base: note("inventory location"),
+  priority: z.enum(
+    ["P1 AOG", "P2 Routine", "P3 Stock"],
+    "Select the priority.",
+  ),
+  requiredBy: optionalDate("required-by date"),
+  timeframe: note("anticipated timeframe"),
+  vendor: note("preferred vendor"),
   vendorAddressDetails: addressSchema.optional(),
   shipToDetails: addressSchema.optional(),
   shipFromDetails: addressSchema.optional(),
   billToDetails: addressSchema.optional(),
-  vendorAddress: text.default(""),
+  vendorAddress: note("vendor address"),
   currency: currencyCodeSchema,
-  shipTo: text.default(""),
-  billTo: text.default(""),
-  shipFrom: text.default(""),
-  aircraftYear: text.default(""),
-  notes: text.default(""),
-  shippingInstructions: text.default(""),
-  returnInstructions: text.default(""),
-  lines: z.array(requestLineSchema).min(1).max(MAX_REQUEST_LINES),
+  shipTo: note("delivery or return address"),
+  billTo: note("bill-to address"),
+  shipFrom: note("ship-from address"),
+  aircraftYear: note("aircraft year"),
+  notes: note("notes"),
+  shippingInstructions: note("shipping instructions"),
+  returnInstructions: note("return instructions"),
+  lines: z
+    .array(requestLineSchema)
+    .min(1, "Add at least one part.")
+    .max(
+      MAX_REQUEST_LINES,
+      `A request can list at most ${MAX_REQUEST_LINES} parts.`,
+    ),
 });
 
 /**
@@ -209,7 +230,7 @@ export const requestCommandSchema = z.discriminatedUnion("kind", [
     version: count,
     lineUuid: id,
     stockUuid: id,
-    quantity: count.positive(),
+    quantity,
     alternateConfirmed: z.boolean().default(false),
     date: z.iso.date().optional(),
   }),
@@ -218,7 +239,7 @@ export const requestCommandSchema = z.discriminatedUnion("kind", [
     requestUuid: id,
     uuid: id,
     version: count,
-    reason: text.min(1),
+    reason: requiredText("cancellation reason", TEXT_MAX_LENGTH),
   }),
 ]);
 /** A parsed parts-request command. */

@@ -722,3 +722,49 @@ it("labels a request from its work-order task, job card or problem report, each 
     await labelOf("on-report", { kind: "discrepancy", uuid: "report-1" }),
   ).toBe("Landing light flickers");
 });
+
+it("shows a refused request field as its field-named sentence, and writes nothing", async () => {
+  const t = convexTest(schema, modules);
+  const subject = await t.run(async (ctx) => {
+    await ctx.db.insert("programs", demoSnapshot().programs![0]);
+    const userId = await ctx.db.insert("users", {
+      name: "Buyer",
+      active: true,
+      isAdmin: true,
+      groupIds: [],
+    });
+    const sessionId = await ctx.db.insert("authSessions", {
+      userId,
+      expirationTime: Date.now() + DAY_MS,
+    });
+    return `${userId}|${sessionId}`;
+  });
+  const draft = {
+    uuid: "r1",
+    version: 0,
+    source: { kind: "stock" },
+    mode: "parts",
+    date: new Date().toISOString().slice(0, 10),
+    engineer: "Tech",
+    priority: "P2 Routine",
+    requiredBy: "",
+    currency: "USD",
+    lines: [{ uuid: "l", partNumber: " ", description: "Part", quantity: 1 }],
+  };
+  const stored = () =>
+    t.run(async (ctx) => ({
+      requests: await ctx.db.query("partsRequests").collect(),
+      audit: await ctx.db.query("audit").collect(),
+    }));
+  const before = await stored();
+  await expect(
+    t.withIdentity({ subject }).mutation(api.partsRequests.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify({ kind: "save", requestUuid: "s1", draft }),
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Enter the part number.",
+  });
+  expect(await stored()).toEqual(before);
+});

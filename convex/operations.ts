@@ -18,7 +18,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { runCommand, hydrate, errorsOf, requestOf } from "./runCommand";
+import { runCommand, hydrate, requestOf, validationErrors } from "./runCommand";
 import { Rejection } from "../src/domain/rejection";
 import { decode, decodeFlight, flightColumns } from "./collections";
 import {
@@ -55,7 +55,6 @@ import { programUsers } from "./memberships";
 import { flightFields, operationValidator } from "./validators";
 import {
   submitOperation,
-  FlightRejection,
   type SubmissionChanges,
 } from "../src/domain/flightSubmission";
 import {
@@ -158,33 +157,35 @@ export const signedInUser = query({
  * (convex/urgentAlerts.ts).
  *
  * @returns The entry's status.
- * @throws {ConvexError} A FlightRejection's message, the program refusals of
- *   checkContext, or "You do not have permission for this aircraft."
+ * @throws {ConvexError} A FlightRejection's message; a malformed field's
+ *   plain message, such as "Landings must be a whole number from 0 to
+ *   1,000."; the program refusals of checkContext, or "You do not have
+ *   permission for this aircraft."
  * @throws {Error} The session refusal, or "This offline entry belongs to a
  *   different user. Sign in with the original account."
  */
 export const submit = mutation({
   args: { operation: operationValidator },
   handler: async (ctx, { operation: raw }) => {
-    const operation = operationSchema.parse(raw);
     const submitted = await runCommand(ctx, {
-      programUuid: operation.programUuid,
-      parse: () => operation,
-      load: ({ ctx, state }) => submissionState(ctx, state, operation),
-      apply: ({ snapshot }) =>
+      programUuid: raw.programUuid,
+      parse: () => operationSchema.parse(raw),
+      load: ({ ctx, state }, operation) =>
+        submissionState(ctx, state, operation),
+      apply: ({ snapshot }, operation) =>
         submitOperation(snapshot, operation, {
           now: Date.now(),
           // The earliest zone's date never rejects what the device accepted.
           today: earliestLocalDate(),
         }),
-      expose: errorsOf(FlightRejection),
+      expose: validationErrors,
       persist: ({ ctx }, { aircraft, management }, { changes }) =>
         persistSubmission(ctx, aircraft, management, changes),
       audit: (log, _, { changes }) => log.replay(changes?.audit ?? []),
       returns: ({ status }) => ({ status }),
     });
     // New hours or a grounding report can make an alert urgent.
-    await scheduleUrgentAlerts(ctx, operation.programUuid);
+    await scheduleUrgentAlerts(ctx, raw.programUuid);
     return submitted;
   },
 });
@@ -273,7 +274,9 @@ const reviewArgs = {
  * @throws {ConvexError} The refusals of checkContext; "Flight Program
  *   administrator required."; "You do not have permission for this
  *   aircraft."; then reviewFlight's refusals, such as "Flight not found.";
- *   "Request identifier already used." for an id spent on another review.
+ *   a corrected field's plain message, such as "Origin can be at most 100
+ *   characters."; "Request identifier already used." for an id spent on
+ *   another review.
  * @throws {Error} checkContext's session refusal.
  */
 export const reviewFlight = mutation({
@@ -285,6 +288,7 @@ export const reviewFlight = mutation({
       request: () => requestOf(requestUuid, JSON.stringify(review)),
       load: ({ ctx, state }) => loadReview(ctx, state, review),
       apply: ({ snapshot }) => applyReview(snapshot, review),
+      expose: validationErrors,
       persist: ({ ctx }, working, changes) =>
         persistReview(ctx, working, review.uuid, changes),
       audit: (log, _, { audit }) => log.replay(audit),

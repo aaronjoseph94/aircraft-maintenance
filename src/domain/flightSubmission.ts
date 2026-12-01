@@ -11,7 +11,7 @@
  */
 import {
   flightInputSchema,
-  NOTE_MAX_LENGTH,
+  REPORT_LENGTH_MESSAGE,
   type Aircraft,
   type AuditEntry,
   type Discrepancy,
@@ -316,9 +316,7 @@ function sameReport(existing: Discrepancy, op: DiscrepancyOperation) {
  */
 export function assertReportDescription(description: string): void {
   if (description.trim() === "")
-    throw new FlightRejection(
-      `Describe what was observed in 1\u2013${NOTE_MAX_LENGTH} characters.`,
-    );
+    throw new FlightRejection(REPORT_LENGTH_MESSAGE);
 }
 
 function assertLinkedFlight(s: Snapshot, op: DiscrepancyOperation) {

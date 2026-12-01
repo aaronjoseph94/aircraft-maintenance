@@ -13,31 +13,13 @@ import {
   type TaskCardFields,
 } from "./taskCards";
 
-// Fields not listed are named from their key: "maintenanceReference" reads
-// "maintenance Reference".
-const FIELD_LABELS: Record<string, string> = {
-  aircraftUuid: "Aircraft",
-  title: "Title",
-  cardNumber: "Card number",
-  completionDate: "Completion date",
-  instruction: "Instruction",
-  partNumber: "Part number",
-  quantity: "Quantity",
-  estimatedLabor: "Estimated labor",
-  actualLabor: "Actual labor",
-  referenceDate: "Reference date",
-  stockUuid: "Stock item",
-  locationUuid: "Inventory location",
-};
-
 /**
  * The messages a job card form shows for a refused save.
  *
  * @param error - What the parse or save threw.
- * @returns For a ZodError, one message per issue naming the field, prefixed
- *   "Step N: " or "Part N: " inside those lists ("<Field> is required." for
- *   an empty text); for another Error, its message lines; else "Unable to
- *   save the job card."
+ * @returns For a ZodError, each issue's message, which names its field,
+ *   prefixed "Step N: " or "Part N: " inside those lists; for another
+ *   Error, its message lines; else "Unable to save the job card."
  */
 export function taskCardValidationMessages(error: unknown): string[] {
   if (error instanceof ZodError) return error.issues.map(describeIssue);
@@ -118,12 +100,7 @@ export function taskCardSigningWarnings(
 }
 
 function describeIssue(issue: ZodError["issues"][number]) {
-  const key = String(issue.path.at(-1) ?? "field");
-  const field = FIELD_LABELS[key] ?? key.replace(/([A-Z])/g, " $1");
-  const prefix = listItemPrefix(issue.path);
-  if (issue.code === "too_small" && issue.origin === "string")
-    return `${prefix}${field} is required.`;
-  return `${prefix}${field}: ${issue.message}`;
+  return `${listItemPrefix(issue.path)}${issue.message}`;
 }
 
 function listItemPrefix([list, index]: PropertyKey[]) {

@@ -38,8 +38,45 @@ function capitalize(noun: string): string {
  */
 export function requiredText(noun: string, max: number) {
   const missing = `Enter the ${noun}.`;
-  const tooLong = `${capitalize(noun)} can be at most ${formatNumber(max)} characters.`;
-  return z.string(missing).trim().min(1, missing).max(max, tooLong);
+  return z
+    .string(missing)
+    .trim()
+    .min(1, missing)
+    .max(max, textTooLong(noun, max));
+}
+
+/**
+ * Text a user may leave blank: trimmed, with a length limit.
+ *
+ * @param noun - The field in lower case, as in "notes".
+ * @param max - The longest text kept, in characters.
+ * @returns A rule refusing long text with {@link textTooLong}'s sentence.
+ */
+export function optionalText(noun: string, max: number) {
+  return z.string().trim().max(max, textTooLong(noun, max));
+}
+
+/**
+ * The refusal of text past its length limit.
+ *
+ * @param noun - The field in lower case, as in "origin".
+ * @param max - The longest text kept, in characters.
+ * @returns "<Noun> can be at most <max> characters."
+ */
+export function textTooLong(noun: string, max: number): string {
+  return `${capitalize(noun)} can be at most ${formatNumber(max)} characters.`;
+}
+
+/**
+ * A calendar date a user may leave blank.
+ *
+ * @param noun - The field in lower case, as in "completion date".
+ * @returns A rule taking YYYY-MM-DD or "", refusing anything else with
+ *   "Enter the <noun> as a date, or leave it blank."
+ */
+export function optionalDate(noun: string) {
+  const message = `Enter the ${noun} as a date, or leave it blank.`;
+  return z.union([z.iso.date(message), z.literal("", message)], message);
 }
 
 /**
@@ -52,6 +89,30 @@ export function requiredText(noun: string, max: number) {
 export function wholeNumber(label: string, min: number, max: number) {
   const message = `${label} must be a whole number from ${formatNumber(min)} to ${formatNumber(max)}.`;
   return z.number(message).int(message).min(min, message).max(max, message);
+}
+
+/**
+ * A number of zero or more, fractions allowed, such as hours of labor.
+ *
+ * @param label - The field as a sentence starts, as in "Actual labor".
+ * @param unit - Its unit, plural, as in "hours".
+ * @returns A rule refusing anything else with "<Label> must be zero or more
+ *   <unit>."
+ */
+export function zeroOrMore(label: string, unit: string) {
+  const message = `${label} must be zero or more ${unit}.`;
+  return z.number(message).finite(message).nonnegative(message);
+}
+
+/**
+ * Any finite number, such as a measurement that may be negative.
+ *
+ * @param label - The field as a sentence starts, as in "Step measurement".
+ * @returns A rule refusing anything else with "<Label> must be a number."
+ */
+export function finiteNumber(label: string) {
+  const message = `${label} must be a number.`;
+  return z.number(message).finite(message);
 }
 
 /**

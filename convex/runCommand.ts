@@ -255,7 +255,7 @@ export const plainErrors = (error: unknown) =>
 /**
  * An `expose` policy that shows a zod refusal as the issue text the browser
  * shows for it ({@link validationText}). Opt-in, so a command that wants its
- * parser errors kept hidden, as the offline outbox does, keeps them hidden.
+ * parser errors kept hidden keeps them hidden.
  *
  * @returns That text for a ZodError with issues, else undefined.
  */

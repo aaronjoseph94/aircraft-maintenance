@@ -33,6 +33,7 @@ import {
   runCommand,
   hydrate,
   requestOf,
+  validationErrors,
   writeChanged,
   type ProgramContext,
 } from "./runCommand";
@@ -82,7 +83,8 @@ const NO_EVIDENCE = "Evidence not found.";
  * @returns The card's uuid; nothing for a replay.
  * @throws {ConvexError} "Archived job cards are read-only."; "Record belongs
  *   to another Flight Program." for a card uuid outside the program; a
- *   domain Rejection; runCommand's program refusals.
+ *   domain Rejection; a refused field's plain message, such as "Enter the
+ *   title."; runCommand's program refusals.
  */
 export const save = mutation({
   args: { payload: v.string(), programUuid: v.optional(v.string()) },
@@ -94,6 +96,7 @@ export const save = mutation({
       load: ({ ctx, state }, command) => loadCard(ctx, state, command),
       apply: ({ snapshot, now, numbering }, command) =>
         applyTaskCardCommand(snapshot, command, now, numbering),
+      expose: validationErrors,
       persist: async ({ ctx }, { docs }, next) => {
         const prior = decode(
           "taskCards",

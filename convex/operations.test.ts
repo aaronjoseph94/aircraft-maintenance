@@ -5,14 +5,13 @@
  *   plans, profiles, checklists, oil, and a flight's derived start.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations.ts, convex/schema.ts, convex/collections.ts,
- *   convex/values, zod, src/domain (model, management), src/data/demo.ts and
+ *   convex/values, src/domain (model, management), src/data/demo.ts and
  *   tests/fixtures/derivedColumns.ts (fixtures).
  */
 import type { ManagedRecord } from "../src/domain/management";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { ConvexError } from "convex/values";
-import { ZodError } from "zod";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
@@ -489,20 +488,42 @@ describe("flight submissions and reviews", () => {
     );
   });
 
-  // The outbox decides hold or retry by class (outboxRefusals.test.ts), so
-  // showing zod refusals elsewhere (Batch 422) must not reach this path.
-  it("characterizes current behaviour: refuses an entry its schema refuses with zod's own error", async () => {
+  // The outbox holds a ConvexError and a production "Server Error" alike
+  // (outboxRefusals.test.ts); only the ConvexError says why, so a schema
+  // refusal is shown in its own words.
+  it("refuses an entry its schema refuses with the schema's plain message", async () => {
     const { pilot, op } = await fixture();
     const invalid = op();
     invalid.input.fuel = { unit: "L", start: 10, added: 0, end: 20 };
     const error = await pilot
       .mutation(api.operations.submit, { operation: invalid })
       .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ZodError);
-    expect(error).not.toBeInstanceOf(ConvexError);
+    expect(error).toBeInstanceOf(ConvexError);
+    expect(error).toMatchObject({
+      data: "Shutdown level exceeds the starting level plus additions. Check the readings or quantity added.",
+    });
   });
 });
 describe("flight review on runCommand", () => {
+  it("shows a correction's refused field as its plain message", async () => {
+    const { pilot, admin, op } = await fixture();
+    const held = op();
+    held.baseVersion = 1;
+    await pilot.mutation(api.operations.submit, { operation: held });
+    await expect(
+      admin.mutation(api.operations.reviewFlight, {
+        programUuid: "demo-program",
+        requestUuid: crypto.randomUUID(),
+        uuid: held.uuid,
+        decision: "accept",
+        reason: "Checked",
+        input: { ...held.input, origin: "K".repeat(101) },
+      }),
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Origin can be at most 100 characters.",
+    });
+  });
   it("shows review refusals as ConvexError, in order, and writes nothing", async () => {
     const { t, pilot, admin, op, a } = await fixture();
     const held = op();
@@ -618,7 +639,7 @@ describe("flight review on runCommand", () => {
     expect(await flights()).toEqual(before);
   });
 
-  it("characterizes current behaviour: a malformed correction stays a plain error", async () => {
+  it("shows a malformed correction's schema message", async () => {
     const { pilot, admin, op, a } = await fixture();
     const held = op();
     held.baseVersion = 1;
@@ -633,8 +654,10 @@ describe("flight review on runCommand", () => {
         input: { ...held.input, hobbsOn: a.currentHobbs + 1800 + 180 },
       })
       .catch((e: Error) => e);
-    expect(error).toMatchObject({ message: /tenths of an hour/ });
-    expect(error).not.toMatchObject({ name: "ConvexError" });
+    expect(error).toMatchObject({
+      name: "ConvexError",
+      data: "Meter readings must use tenths of an hour",
+    });
   });
 
   it("stores the reviewed flight over its row and logs it with its system fields", async () => {

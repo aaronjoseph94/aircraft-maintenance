@@ -822,3 +822,15 @@ it("reads each prerequisite it checks: a card on another work order is refused a
     }),
   ).rejects.toThrow("Task prerequisites cannot form a cycle.");
 });
+
+it("shows a refused job card field as its field-named sentence", async () => {
+  const { tech } = await fixture();
+  const command = taskCardCommand();
+  command.fields.title = "  ";
+  await expect(
+    tech.mutation(api.taskCards.save, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    }),
+  ).rejects.toMatchObject({ name: "ConvexError", data: "Enter the title." });
+});

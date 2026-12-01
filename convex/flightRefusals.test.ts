@@ -138,9 +138,23 @@ describe("a refused flight reaches the Sync center with its reason", () => {
       data: "Flight time cannot be in the future.",
     });
   });
+  it("a landing count that is not a whole number, in plain words", async () => {
+    const { refusal } = await fixture();
+    expect(await refusal({ landings: 1.5 })).toMatchObject({
+      name: "ConvexError",
+      data: "Landings must be a whole number from 0 to 1,000.",
+    });
+  });
   it("a problem report with only spaces", async () => {
     const { reportRefusal } = await fixture();
     expect(await reportRefusal("  \n  ")).toMatchObject({
+      name: "ConvexError",
+      data: "Describe what was observed in 1\u20135000 characters.",
+    });
+  });
+  it("a problem report past 5,000 characters, in the report's words", async () => {
+    const { reportRefusal } = await fixture();
+    expect(await reportRefusal("x".repeat(5001))).toMatchObject({
       name: "ConvexError",
       data: "Describe what was observed in 1\u20135000 characters.",
     });

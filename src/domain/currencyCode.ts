@@ -13,12 +13,15 @@ import { z } from "zod";
  * whole value.
  */
 export const CURRENCY_CODE_PATTERN = "[A-Z]{3}";
+const CURRENCY_CODE_MESSAGE =
+  "Enter the currency as a three-letter code, such as USD.";
 
 /**
  * A stored currency code, matching {@link CURRENCY_CODE_PATTERN} in full.
  *
- * @throws {z.ZodError} From `parse()` on anything else, such as "usd" or "US".
+ * @throws {z.ZodError} From `parse()` on anything else, such as "usd" or "US":
+ *   "Enter the currency as a three-letter code, such as USD."
  */
 export const currencyCodeSchema = z
-  .string()
-  .regex(new RegExp(`^${CURRENCY_CODE_PATTERN}$`));
+  .string(CURRENCY_CODE_MESSAGE)
+  .regex(new RegExp(`^${CURRENCY_CODE_PATTERN}$`), CURRENCY_CODE_MESSAGE);

@@ -89,8 +89,8 @@ it("lists missing save fields and all completion blockers without changing store
     steps: cmd.fields.steps.map((step) => ({ ...step, instruction: "" })),
   };
   expect(taskCardSaveWarnings(s, cmd.uuid, fields)).toEqual([
-    "Title is required.",
-    "Step 1: Instruction is required.",
+    "Enter the title.",
+    "Step 1: Enter the step instruction.",
   ]);
   expect(s).toEqual(snapshot);
   const card = saveTaskCard(s, cmd, now);
@@ -109,31 +109,32 @@ it("lists missing save fields and all completion blockers without changing store
   expect(warnings).toContain("inspection signoff");
 });
 
-it("names each refused field, inside its step or part, and falls back for other errors", () => {
-  const error = new ZodError([
-    {
-      code: "too_small",
-      origin: "string",
-      minimum: 1,
-      inclusive: true,
-      path: ["partsUsed", 1, "partNumber"],
-      message: "Too small",
-    },
-    {
-      code: "too_small",
-      origin: "number",
-      minimum: 1,
-      inclusive: true,
-      path: ["partsUsed", 1, "quantity"],
-      message: "Too small",
-    },
-    { code: "custom", path: ["maintenanceReference"], message: "Too long" },
+it("shows each refused field's own message, inside its step or part, and falls back for other errors", () => {
+  const { fields } = taskCardCommand();
+  const part = {
+    uuid: crypto.randomUUID(),
+    partNumber: "P1",
+    description: "",
+    quantity: 1,
+    serialLot: "",
+    removedComponent: "",
+    installedComponent: "",
+  };
+  const refused = taskCardFieldsSchema.safeParse({
+    ...fields,
+    maintenanceReference: "m".repeat(10001),
+    partsUsed: [part, { ...part, partNumber: " ", quantity: 0 }],
+  });
+  expect(taskCardValidationMessages(refused.error)).toEqual([
+    "Maintenance-data reference can be at most 10,000 characters.",
+    "Part 2: Enter the part number.",
+    "Part 2: Part quantity must be more than zero.",
   ]);
-  expect(taskCardValidationMessages(error)).toEqual([
-    "Part 2: Part number is required.",
-    "Part 2: Quantity: Too small",
-    "maintenance Reference: Too long",
-  ]);
+  expect(
+    taskCardValidationMessages(
+      new ZodError([{ code: "custom", path: ["title"], message: "Too long" }]),
+    ),
+  ).toEqual(["Too long"]);
   expect(taskCardValidationMessages(Error("First\nSecond"))).toEqual([
     "First",
     "Second",

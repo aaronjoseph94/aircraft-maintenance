@@ -20,21 +20,22 @@ const BALANCE_TOLERANCE = 0.000001;
 // joins "single" to another, and zod checks the cap first.
 const ENGINE_LAYOUT = "Use a single engine or separate left/right engines.";
 
-const quantity = z.number().finite().nonnegative().max(READING_MAX);
-const readings = {
-  start: quantity.optional(),
-  added: quantity.optional(),
-  end: quantity.optional(),
-};
+const STOCK_UNITS = "Oil stock units used must be a whole number of 1 or more.";
+const ADDED_UNIT = "Select a unit for the quantity of oil added.";
+const OIL_STOCK = "Select the oil stock lot to draw from.";
 
 /**
  * A fuel reading in one unit, each level from 0 to 1,000,000.
  *
- * @throws {z.ZodError} From `parse()`, including "Shutdown level exceeds the
+ * @throws {z.ZodError} From `parse()`: "Fuel levels must be from 0 to
+ *   1,000,000." for a level outside that range; "Shutdown level exceeds the
  *   starting level plus additions. …" on `end` when the levels do not balance.
  */
 export const fuelSchema = z
-  .object({ unit: z.enum(["US gal", "L", "lb", "kg"]), ...readings })
+  .object({
+    unit: z.enum(["US gal", "L", "lb", "kg"], "Select the fuel unit."),
+    ...readingsOf("Fuel"),
+  })
   .superRefine(checkBalance);
 
 /** The oil bands a range reading records, from Add to Full, in form order. */
@@ -62,17 +63,21 @@ export function oilLevelLabel(reading: OilReading, level?: number) {
 
 /** Oil drawn from a stock lot at a location, in whole units. */
 export const oilInventorySchema = z.object({
-  locationUuid: z.string().min(1),
-  stockUuid: z.string().min(1),
-  quantity: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  locationUuid: z.string(OIL_STOCK).min(1, OIL_STOCK),
+  stockUuid: z.string(OIL_STOCK).min(1, OIL_STOCK),
+  quantity: z
+    .number(STOCK_UNITS)
+    .int(STOCK_UNITS)
+    .positive(STOCK_UNITS)
+    .max(Number.MAX_SAFE_INTEGER, STOCK_UNITS),
 });
 
 const oilReadingFields = z.object({
   engine: z.enum(["single", "left", "right"]),
   inventory: oilInventorySchema.optional(),
-  unit: z.enum(["US qt", "L", "range"]),
-  addedUnit: z.enum(["US qt", "L"]).optional(),
-  ...readings,
+  unit: z.enum(["US qt", "L", "range"], "Select the oil unit."),
+  addedUnit: z.enum(["US qt", "L"], ADDED_UNIT).optional(),
+  ...readingsOf("Oil"),
 });
 
 /**
@@ -224,6 +229,18 @@ export function oilUseSincePreviousStart(
   });
 }
 
+// A fluid's start, added and end levels, each from 0 to READING_MAX.
+function readingsOf(fluid: string) {
+  const message = `${fluid} levels must be from 0 to ${READING_MAX.toLocaleString("en-US")}.`;
+  const level = z
+    .number(message)
+    .finite(message)
+    .nonnegative(message)
+    .max(READING_MAX, message)
+    .optional();
+  return { start: level, added: level, end: level };
+}
+
 function checkBalance(
   v: { start?: number; added?: number; end?: number },
   ctx: z.RefinementCtx,
@@ -257,6 +274,6 @@ function checkRangeReading(
     ctx.addIssue({
       code: "custom",
       path: ["addedUnit"],
-      message: "Select a unit for the quantity of oil added.",
+      message: ADDED_UNIT,
     });
 }

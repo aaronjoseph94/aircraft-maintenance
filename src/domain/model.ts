@@ -5,13 +5,20 @@
  *   rules.
  * Layer: Domain. Pure types, zod schemas and functions; no I/O, no React.
  * Dependencies: zod; src/domain/flightFluids.ts, flightChecklistSchema.ts,
- *   programs.ts, readings.ts and rejection.ts; types from the feature modules.
+ *   programs.ts, readings.ts, rejection.ts and fieldRules.ts; types from the
+ *   feature modules.
  */
 import { fuelSchema, oilSchema } from "./flightFluids";
 import { checklistFlightSchema } from "./flightChecklistSchema";
 import { ownsActive, activeProgram, groupCoversAircraft } from "./programs";
 import { meterReadingSchema } from "./readings";
 import { Rejection } from "./rejection";
+import {
+  finiteNumber,
+  textTooLong,
+  wholeNumber,
+  zeroOrMore,
+} from "./fieldRules";
 import { z } from "zod";
 
 /** Typed hours as stored seconds; see ./readings, kept here for importers. */
@@ -39,11 +46,21 @@ const FURTHEST_AHEAD_OF_UTC_MS = 14 * HOUR_MS;
 
 /** The longest flight remark, flight discrepancy or problem report. */
 export const NOTE_MAX_LENGTH = 5000;
+/** The refusal of a problem report with no text, or with too much. */
+export const REPORT_LENGTH_MESSAGE = `Describe what was observed in 1\u2013${NOTE_MAX_LENGTH} characters.`;
 /** The most landings, or cycles, that one flight may log. */
 export const FLIGHT_COUNT_MAX = 1000;
 /** The longest origin or destination a flight may name. */
 export const FLIGHT_PLACE_MAX_LENGTH = 100;
 const ENGINE_START_CYCLES_MODEL = "R66";
+const ENGINE_LAYOUT =
+  "Use either a single engine or distinct left and right engines.";
+const DISPATCH_OVERRIDE_MAX_LENGTH = 1000;
+const AIRCRAFT_REQUIRED = "Select the aircraft.";
+const PILOT_REQUIRED = "Select the pilot.";
+// Flight text is kept as typed; only its length is checked.
+const flightText = (noun: string, max: number) =>
+  z.string().max(max, textTooLong(noun, max));
 
 /**
  * The permissions a group grants over its aircraft (GLOSSARY "Permission
@@ -147,8 +164,8 @@ export interface Aircraft {
 /** One engine start logged with a flight: the engine, duration and peak EGT. */
 export const engineStartSchema = z.object({
   engine: z.enum(["single", "left", "right"]),
-  durationSeconds: z.number().finite().nonnegative().optional(),
-  maxEgtC: z.number().finite().optional(),
+  durationSeconds: zeroOrMore("Engine start time", "seconds").optional(),
+  maxEgtC: finiteNumber("Engine start max EGT").optional(),
 });
 
 /** A parsed engine start. */
@@ -158,8 +175,9 @@ export type EngineStart = z.infer<typeof engineStartSchema>;
  * A flight as the pilot logs it. Meter readings are seconds in whole tenths of
  * an hour; engine starts name one single engine, or distinct left and right.
  *
- * @throws {z.ZodError} From `parse()` on a missing or malformed field,
- *   including "Meter readings must use tenths of an hour".
+ * @throws {z.ZodError} From `parse()` on a missing or malformed field, in
+ *   that field's own sentence, such as "Landings must be a whole number from
+ *   0 to 1,000." or "Meter readings must use tenths of an hour".
  */
 export const flightInputSchema = z.object({
   fuel: fuelSchema.optional(),
@@ -167,32 +185,38 @@ export const flightInputSchema = z.object({
   checklistRun: checklistFlightSchema.optional(),
   engineStarts: z
     .array(engineStartSchema)
-    .max(2)
+    .max(2, ENGINE_LAYOUT)
     .refine(
       (starts) =>
         new Set(starts.map((s) => s.engine)).size === starts.length &&
         !(starts.length > 1 && starts.some((s) => s.engine === "single")),
-      "Use either a single engine or distinct left and right engines.",
+      ENGINE_LAYOUT,
     )
     .optional(),
-  landingSurface: z.enum(["sea", "land"]).nullable().optional(),
+  landingSurface: z
+    .enum(["sea", "land"], "Select sea or land.")
+    .nullable()
+    .optional(),
   flightPlanUuid: z.string().uuid().optional(),
-  aircraftUuid: z.string().min(1),
-  pilotId: z.string().min(1),
+  aircraftUuid: z.string(AIRCRAFT_REQUIRED).min(1, AIRCRAFT_REQUIRED),
+  pilotId: z.string(PILOT_REQUIRED).min(1, PILOT_REQUIRED),
   copilotId: z.string().optional(),
-  startTime: z.iso.datetime({ offset: true }),
+  startTime: z.iso.datetime({
+    offset: true,
+    error: "Enter the flight date and time.",
+  }),
   hobbsOn: meterReadingSchema.optional(),
   tachOn: meterReadingSchema.optional(),
   cyclicHobbsOn: meterReadingSchema.optional(),
   flightTimeLogOn: meterReadingSchema.optional(),
-  landings: z.number().int().nonnegative().max(FLIGHT_COUNT_MAX),
-  cycles: z.number().int().nonnegative().max(FLIGHT_COUNT_MAX),
-  origin: z.string().max(FLIGHT_PLACE_MAX_LENGTH),
-  destination: z.string().max(FLIGHT_PLACE_MAX_LENGTH),
-  operation: z.enum(FLIGHT_OPERATIONS),
-  flightRules: z.enum(["VFR", "IFR"]),
-  remarks: z.string().max(NOTE_MAX_LENGTH),
-  discrepancy: z.string().max(NOTE_MAX_LENGTH),
+  landings: wholeNumber("Landings", 0, FLIGHT_COUNT_MAX),
+  cycles: wholeNumber("Cycles", 0, FLIGHT_COUNT_MAX),
+  origin: flightText("origin", FLIGHT_PLACE_MAX_LENGTH),
+  destination: flightText("destination", FLIGHT_PLACE_MAX_LENGTH),
+  operation: z.enum(FLIGHT_OPERATIONS, "Select the type of operation."),
+  flightRules: z.enum(["VFR", "IFR"], "Select VFR or IFR."),
+  remarks: flightText("remarks", NOTE_MAX_LENGTH),
+  discrepancy: flightText("discrepancy", NOTE_MAX_LENGTH),
 });
 
 /** A parsed flight log entry. */
@@ -392,7 +416,13 @@ export const operationSchema = z.discriminatedUnion("kind", [
     authorId: z.string(),
     baseVersion: z.number().int().nonnegative(),
     input: flightInputSchema,
-    dispatchOverrideReason: z.string().max(1000).optional(),
+    dispatchOverrideReason: z
+      .string()
+      .max(
+        DISPATCH_OVERRIDE_MAX_LENGTH,
+        textTooLong("dispatch override reason", DISPATCH_OVERRIDE_MAX_LENGTH),
+      )
+      .optional(),
     // Set by the logbook import, whose old flights skip the one-year hold.
     imported: z.boolean().optional(),
   }),
@@ -403,9 +433,9 @@ export const operationSchema = z.discriminatedUnion("kind", [
     authorId: z.string(),
     aircraftUuid: z.string(),
     flightUuid: z.string().optional(),
-    // Trimmed here; a blank one is refused by submitOperation with a plain
-    // FlightRejection, which the device can show (a ZodError it cannot).
-    description: z.string().trim().max(NOTE_MAX_LENGTH),
+    // Trimmed here; submitOperation refuses a blank one with a
+    // FlightRejection, in the same words.
+    description: z.string().trim().max(NOTE_MAX_LENGTH, REPORT_LENGTH_MESSAGE),
     grounding: z.boolean().optional(),
   }),
 ]);

@@ -584,6 +584,40 @@ it("refuses a report past the member's open-report limit as a ConvexError, as th
   );
 });
 
+it("refuses a queued flight's malformed field in plain words, as the server does", async () => {
+  const { backend, stored } = await demo("demo-flight-field");
+  const before = await stored();
+  const { user, aircraft } = before;
+  const refused = await backend
+    .submit({
+      programUuid: "demo-program",
+      uuid: crypto.randomUUID(),
+      authorId: user.id,
+      kind: "flight",
+      baseVersion: aircraft[0].version,
+      input: {
+        aircraftUuid: aircraft[0].uuid,
+        pilotId: user.id,
+        startTime: new Date(Date.now() - 3600000).toISOString(),
+        hobbsOn: aircraft[0].currentHobbs + 3600,
+        landings: 1.5,
+        cycles: 0,
+        origin: "AAA",
+        destination: "BBB",
+        operation: "Private (Part 91)",
+        flightRules: "VFR",
+        remarks: "",
+        discrepancy: "",
+      },
+    })
+    .catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({
+    data: "Landings must be a whole number from 0 to 1,000.",
+  });
+  expect(await stored()).toEqual(before);
+});
+
 // The server receives FlightForm's cleared fields absent; the demo, undefined.
 it.each([
   ["left out", {}],

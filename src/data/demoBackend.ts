@@ -3,8 +3,8 @@
  *   domain rules on the full fictional snapshot kept on the device.
  * Layer: Data. Browser only; no Convex server, no React.
  * Dependencies: ./backend, ./store (types), ./local, ./demoAircraftFiles,
- *   ./demoFileLinks, ./demoHistory, convex/values (ConvexError), and the
- *   src/domain modules it runs.
+ *   ./demoFileLinks, ./demoHistory, ./errors, convex/values (ConvexError),
+ *   and the src/domain modules it runs.
  */
 import {
   groupDeletionPlan,
@@ -146,6 +146,7 @@ import { groupAccessReports } from "../domain/groupAccessReview";
 import type { Backend } from "./backend";
 import { demoFileLinks } from "./demoFileLinks";
 import { demoHistoryCalls, demoWorkspaceView } from "./demoHistory";
+import { errorText } from "./errors";
 import type { Workspace } from "./store";
 type DemoWorkspace = { getState(): Workspace };
 /**
@@ -186,14 +187,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     return run;
   }
   // Demo validation failures behave like server rejections: resending the
-  // same entry cannot succeed, so the Sync center marks it for attention.
+  // same entry cannot succeed, so the Sync center marks it for attention,
+  // with a malformed field's own sentence as the server gives it.
   const rejectPermanently = (fn: (s: Snapshot) => void) => (s: Snapshot) => {
     try {
       fn(s);
     } catch (error) {
-      throw new ConvexError(
-        error instanceof Error ? error.message : "Entry rejected.",
-      );
+      throw new ConvexError(errorText(error, "Entry rejected."));
     }
   };
   function audit(

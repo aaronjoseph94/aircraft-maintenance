@@ -7,7 +7,7 @@
  *   left to its default reads the clock).
  * Dependencies: zod; ./logbookWording, ./programs, ./manuals, ./model,
  *   ./certifications, ./ata, ./workOrders, ./shelfLife, ./management (types),
- *   ./commandRequest, ./rejection, ./changeLog.
+ *   ./commandRequest, ./rejection, ./changeLog, ./fieldRules.
  */
 import { logbookSelectionFields } from "./logbookWording";
 import { recordProgram } from "./programs";
@@ -34,6 +34,13 @@ import type { Stock } from "./management";
 import { requestUuidField } from "./commandRequest";
 import { Rejection } from "./rejection";
 import { auditEntry } from "./changeLog";
+import {
+  finiteNumber,
+  optionalDate,
+  optionalText,
+  requiredText,
+  zeroOrMore,
+} from "./fieldRules";
 
 /**
  * The most characters a job card's text fields hold, such as its title,
@@ -50,10 +57,10 @@ const RESULT_TEXT_FIELDS = [
   "functionalTestResults",
 ] as const;
 
-const text = z.string().trim().max(TASK_TEXT_MAX_LENGTH);
+const note = (noun: string) => optionalText(noun, TASK_TEXT_MAX_LENGTH);
 const optionalId = z.string().max(200);
-const number = z.number().finite();
-const date = z.union([z.iso.date(), z.literal("")]);
+const PART_QUANTITY = "Part quantity must be more than zero.";
+const AIRCRAFT_REQUIRED = "Select the aircraft.";
 
 /** A job card's statuses, in the order work moves through them. */
 export const taskCardStatuses = [
@@ -118,14 +125,14 @@ const signatureSchema = z.object({
  */
 const stepSchema = z.object({
   uuid: z.string().uuid(),
-  instruction: text.min(1),
-  requiredResult: text,
-  result: text,
+  instruction: requiredText("step instruction", TASK_TEXT_MAX_LENGTH),
+  requiredResult: note("step required result"),
+  result: note("step result"),
   measurementRequired: z.boolean(),
-  measurement: number.nullable(),
-  units: z.string().trim().max(100),
-  lowerLimit: number.nullable(),
-  upperLimit: number.nullable(),
+  measurement: finiteNumber("Step measurement").nullable(),
+  units: optionalText("step units", 100),
+  lowerLimit: finiteNumber("Step lower limit").nullable(),
+  upperLimit: finiteNumber("Step upper limit").nullable(),
   signoffRequired: z.boolean(),
 });
 
@@ -134,58 +141,72 @@ const partSchema = z.object({
   stockUuid: optionalId.optional(),
   locationUuid: optionalId.optional(),
   uuid: z.string().uuid(),
-  partNumber: text.min(1),
-  description: text,
-  quantity: number.positive(),
-  serialLot: text,
-  removedComponent: text,
-  installedComponent: text,
+  partNumber: requiredText("part number", TASK_TEXT_MAX_LENGTH),
+  description: note("part description"),
+  quantity: z
+    .number(PART_QUANTITY)
+    .finite(PART_QUANTITY)
+    .positive(PART_QUANTITY),
+  serialLot: note("serial or lot number"),
+  removedComponent: note("removed component"),
+  installedComponent: note("installed component"),
 });
 
 /**
  * The fields of a job card a user edits: its links, instructions, steps,
  * recorded work, parts used, prerequisites and status.
  *
- * @throws {z.ZodError} From `parse()` on a missing or invalid field.
+ * @throws {z.ZodError} From `parse()` on a missing or invalid field, in that
+ *   field's own sentence, such as "Enter the title."
  */
 export const taskCardFieldsSchema = z.object({
   ...logbookSelectionFields,
   itemCode: z.string().max(100).optional(),
   sourceKey: z.string().max(300).optional(),
-  aircraftUuid: z.string().min(1).max(200),
-  cardNumber: z.string().trim().max(CARD_NUMBER_MAX_LENGTH),
-  title: text.min(1),
+  aircraftUuid: z
+    .string(AIRCRAFT_REQUIRED)
+    .min(1, AIRCRAFT_REQUIRED)
+    .max(200, AIRCRAFT_REQUIRED),
+  cardNumber: optionalText("card number", CARD_NUMBER_MAX_LENGTH),
+  title: requiredText("title", TASK_TEXT_MAX_LENGTH),
   ataChapter: ataChapterSchema.optional(),
   workOrderUuid: optionalId,
   inspectionUuid: optionalId,
   componentUuid: optionalId,
   requirementUuid: optionalId,
   discrepancyUuid: optionalId,
-  description: text,
+  description: note("description"),
   manualReference: manualReferenceSchema.nullable().optional(),
-  maintenanceReference: text,
-  referenceRevision: text,
-  referenceDate: date,
-  applicability: text,
-  notesRemarks: text.optional(),
-  steps: z.array(stepSchema).max(200),
-  assignedTechnician: text,
-  estimatedLabor: number.nonnegative().nullable(),
-  requiredParts: text,
-  requiredTools: text,
-  prerequisiteUuids: z.array(z.string().uuid()).max(100),
-  prerequisites: text,
-  findings: text,
-  actualWork: text,
-  measurements: text,
-  actualLabor: number.nonnegative().nullable(),
-  completionDate: date,
-  partsUsed: z.array(partSchema).max(200),
+  maintenanceReference: note("maintenance-data reference"),
+  referenceRevision: note("reference revision"),
+  referenceDate: optionalDate("reference date"),
+  applicability: note("applicability"),
+  notesRemarks: note("notes and remarks").optional(),
+  steps: z.array(stepSchema).max(200, "A job card can have at most 200 steps."),
+  assignedTechnician: note("assigned technician"),
+  estimatedLabor: zeroOrMore("Estimated labor", "hours").nullable(),
+  requiredParts: note("required parts"),
+  requiredTools: note("required tools"),
+  prerequisiteUuids: z
+    .array(z.string().uuid())
+    .max(100, "A job card can have at most 100 prerequisite cards."),
+  prerequisites: note("prerequisites"),
+  findings: note("findings"),
+  actualWork: note("actual work performed"),
+  measurements: note("measurements"),
+  actualLabor: zeroOrMore("Actual labor", "hours").nullable(),
+  completionDate: optionalDate("completion date"),
+  partsUsed: z
+    .array(partSchema)
+    .max(200, "A job card can list at most 200 parts."),
   inspectionSignoffRequired: z.boolean(),
   functionalTestRequired: z.boolean(),
-  functionalTestOutcome: z.enum(["pending", "pass", "fail", "not-required"]),
-  functionalTestResults: text,
-  status: z.enum(taskCardStatuses),
+  functionalTestOutcome: z.enum(
+    ["pending", "pass", "fail", "not-required"],
+    "Select the functional test outcome.",
+  ),
+  functionalTestResults: note("functional test results"),
+  status: z.enum(taskCardStatuses, "Select the task status."),
 });
 type CardLinks = Pick<
   TaskCardFields,

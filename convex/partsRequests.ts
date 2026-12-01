@@ -13,6 +13,7 @@ import { v } from "convex/values";
 import {
   runCommand,
   hydrate,
+  validationErrors,
   writeChanged,
   type ProgramContext,
 } from "./runCommand";
@@ -55,7 +56,8 @@ import type { ManagedRecord } from "../src/domain/management";
  *
  * @param payload - The request command, as JSON.
  * @returns The uuid of the request the command changed.
- * @throws {ConvexError} A domain Rejection; "Record belongs to another Flight
+ * @throws {ConvexError} A domain Rejection; a refused field's plain message,
+ *   such as "Enter the part number."; "Record belongs to another Flight
  *   Program." for a request uuid another Flight Program holds; runCommand's
  *   program refusals.
  */
@@ -67,6 +69,7 @@ export const execute = mutation({
       parse: () => JSON.parse(args.payload),
       load: ({ ctx, state }, command) => loadRequest(ctx, state, command),
       apply: ({ snapshot }, command) => applyRequestCommand(snapshot, command),
+      expose: validationErrors,
       persist: async ({ ctx }, { snapshot: s, docs }, r) => {
         await writeChanged(
           ctx,
