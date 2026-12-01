@@ -19,7 +19,7 @@ import { addDays as shelfLifeAddDays } from "./shelfLife";
 // of it hide.
 const ZONES: [string, number][] = [
   ["UTC", 0],
-  ["America/Edmonton", 360],
+  ["America/Chicago", 300],
   ["America/New_York", 240],
   ["Pacific/Auckland", -720],
 ];

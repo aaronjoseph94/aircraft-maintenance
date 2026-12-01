@@ -736,10 +736,10 @@ it("numbers a blank card as the program scan did: the year's first free number, 
 });
 
 // The year is the records time zone's (decision of 23 Nov 2026), not UTC's:
-// Edmonton's New Year's Eve evening is already 1 January in UTC. The times
+// Chicago's New Year's Eve evening is already 1 January in UTC. The times
 // come from the zone's own midnight, whatever its offset in the tz data.
 it("numbers a blank card with the year of the records time zone, and never renumbers one", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Edmonton");
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
   const newYear = recordsMidnight("2027-01-01");
   vi.useFakeTimers({ now: newYear - 12 * HOUR_MS, toFake: ["Date"] });
   const { t, tech } = await fixture();

@@ -407,10 +407,10 @@ it.each([
   },
 );
 
-// 23:30 on 31 Dec in Edmonton is already 2027 in UTC; the card takes the
+// 23:30 on 31 Dec in Chicago is already 2027 in UTC; the card takes the
 // records time zone's year (decision of 23 Nov 2026).
 it("numbers an activation's job card with the year of the records time zone", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Edmonton");
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
   const newYear = recordsMidnight("2027-01-01");
   vi.useFakeTimers({ now: newYear - HALF_HOUR_MS, toFake: ["Date"] });
   const { t, activate } = await activationFixture(false);

@@ -57,8 +57,8 @@ it("starts a records day at the zone's midnight, across daylight saving", () => 
 });
 
 it("starts a records day in RECORDS_TIME_ZONE", () => {
-  // Alberta keeps UTC-6 all year from 2026 in the time zone database.
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Edmonton");
+  // Chicago is on standard time (UTC-6) in November.
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
   expect(recordsMidnight("2026-11-10")).toBe(
     Date.parse("2026-11-10T06:00:00Z"),
   );

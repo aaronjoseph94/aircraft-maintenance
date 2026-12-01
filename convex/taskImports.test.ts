@@ -187,10 +187,10 @@ it("imports once per request id: a replay returns nothing and writes nothing", a
   ).rejects.toMatchObject({ data: "Request identifier already used." });
 });
 
-// 23:30 on 31 Dec in Edmonton is already 2027 in UTC; the cards take the
+// 23:30 on 31 Dec in Chicago is already 2027 in UTC; the cards take the
 // records time zone's year (decision of 23 Nov 2026).
 it("numbers imported job cards with the year of the records time zone", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Edmonton");
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
   const newYear = recordsMidnight("2027-01-01");
   vi.useFakeTimers({ now: newYear - HALF_HOUR_MS, toFake: ["Date"] });
   const { t, ids, input, args } = await setup();
