@@ -17,8 +17,10 @@ import { validateRequiredParts } from "../requiredParts";
 import { assertNotExpired } from "../shelfLife";
 import type { Snapshot } from "../model";
 import { Rejection } from "../rejection";
+import { validationText } from "../validationText";
 import {
   STOCK_MAX_QUANTITY,
+  stockLimitsSchema,
   type CommandOf,
   type ManagedRecord,
   type Stock,
@@ -167,6 +169,8 @@ function prepareStock(
   prior: Stock | undefined,
   records: ManagedRecord[],
 ) {
+  const limits = stockLimitsSchema.safeParse(r);
+  if (!limits.success) throw new Rejection(validationText(limits.error));
   const reserved = prior?.reservedQuantity ?? 0;
   if (r.reservedQuantity !== undefined && r.reservedQuantity !== reserved)
     throw new Rejection("Change reservations through Parts requests.");

@@ -7,7 +7,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { poCommandSchema, poDraftSchema } from "./purchaseOrders";
-import { managementCommandSchema, stockSchema } from "./management/schemas";
+import {
+  managementCommandSchema,
+  stockLimitsSchema,
+  stockSchema,
+} from "./management/schemas";
 import { vendorSchema } from "./management/schemas";
 import { costCommandSchema } from "./costs/records";
 import { validationText } from "./validationText";
@@ -155,19 +159,19 @@ describe("inventory messages", () => {
     ],
     [
       "quantity",
-      stockSchema,
+      stockLimitsSchema,
       { ...stock, quantity: -1 },
       "Quantity must be a whole number from 0 to 1,000,000.",
     ],
     [
       "reorder level",
-      stockSchema,
+      stockLimitsSchema,
       { ...stock, minimum: 1.5 },
       "Reorder level must be a whole number from 0 to 1,000,000.",
     ],
     [
       "quantity limit (L3)",
-      stockSchema,
+      stockLimitsSchema,
       { ...stock, quantity: 1_000_000_000 },
       "Quantity must be a whole number from 0 to 1,000,000.",
     ],

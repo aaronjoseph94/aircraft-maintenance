@@ -120,6 +120,19 @@ export const stockSchema = z.object({
   condition: z.enum(["new", "overhauled", "as removed", "core"]),
   locationUuid: text,
   reservedQuantity: count.optional(),
+  quantity: count,
+  minimum: count,
+});
+
+/**
+ * The limits a stock lot's counts must meet when someone saves it. They are
+ * kept off {@link stockSchema} so a lot stored under older rules still
+ * decodes when records load.
+ *
+ * @throws {z.ZodError} From `parse()` with "Quantity must be a whole number
+ *   from 0 to 1,000,000." or the same for "Reorder level".
+ */
+export const stockLimitsSchema = z.object({
   quantity: stockQuantity("Quantity"),
   minimum: stockQuantity("Reorder level"),
 });

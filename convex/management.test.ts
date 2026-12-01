@@ -12,6 +12,7 @@ import type { ManagementCommand } from "../src/domain/management";
 import { convexTest } from "convex-test";
 import { expect, it } from "vitest";
 import schema from "./schema";
+import { decode } from "./collections";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import {
@@ -808,4 +809,86 @@ it("logs an inspection that follows its component under the aircraft's program",
     ["component.baseline", "tracked", "demo-program"],
   ]);
   expect(rows[1].aircraftUuid).toBe(ids.a.uuid);
+});
+
+it("shows a refused stock quantity as its field-named sentence", async () => {
+  const { admin } = await fixture();
+  await expect(
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify({
+        ...common(),
+        action: "stock.move",
+        uuid: "S",
+        version: 1,
+        operation: "issue",
+        quantity: -2,
+      }),
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Quantity must be a whole number from 0 to 1,000,000.",
+  });
+});
+
+it("refuses a new stock save above the cap but still loads a stored lot above it", async () => {
+  const { t, admin } = await fixture();
+  const lot = (quantity: number) => ({
+    kind: "stock",
+    uuid: "BIG",
+    version: 0,
+    partNumber: "P",
+    description: "Part",
+    category: "part",
+    condition: "new",
+    locationUuid: "L",
+    quantity,
+    minimum: 0,
+    alternates: "",
+  });
+  await admin.mutation(api.management.execute, {
+    programUuid: "demo-program",
+    payload: JSON.stringify({
+      ...common(),
+      action: "record.save",
+      record: {
+        kind: "location",
+        uuid: "L",
+        version: 0,
+        name: "Store",
+        address: "",
+        contact: "",
+      },
+    }),
+  });
+  await expect(
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify({
+        ...common(),
+        action: "record.save",
+        record: lot(1_000_000_000),
+      }),
+    }),
+  ).rejects.toMatchObject({
+    data: "Quantity must be a whole number from 0 to 1,000,000.",
+  });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("management", {
+      uuid: "BIG",
+      programUuid: "demo-program",
+      kind: "stock",
+      payload: JSON.stringify({
+        ...lot(1_000_000_000),
+        version: 1,
+        programUuid: "demo-program",
+      }),
+    });
+  });
+  const rows = await t.run((ctx) => ctx.db.query("management").collect());
+  expect(decode("management", rows)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ quantity: 1_000_000_000 }),
+    ]),
+  );
 });

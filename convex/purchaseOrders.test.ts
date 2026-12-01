@@ -685,3 +685,56 @@ it("checks a line's work order on save and on issue, reading it by its uuid", as
     "Work order does not match the aircraft.",
   );
 });
+
+it("shows a refused order field as its field-named sentence", async () => {
+  const t = convexTest(schema, modules);
+  const identity = await t.run(async (ctx) => {
+    await ctx.db.insert("programs", demoSnapshot().programs![0]);
+    const user = await ctx.db.insert("users", {
+      name: "Admin",
+      active: true,
+      isAdmin: true,
+      groupIds: [],
+    });
+    const session = await ctx.db.insert("authSessions", {
+      userId: user,
+      expirationTime: Date.now() + DAY_MS,
+    });
+    return { subject: `${user}|${session}` };
+  });
+  const line = {
+    uuid: "line",
+    locationUuid: "store",
+    partNumber: "P",
+    description: "Part",
+    quantity: 1.5,
+    unitCents: 100,
+    kind: "part",
+  };
+  await expect(
+    t.withIdentity(identity).mutation(api.purchaseOrders.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify({
+        kind: "save",
+        requestUuid: crypto.randomUUID(),
+        drafts: [
+          {
+            uuid: "po",
+            version: 0,
+            vendor: "V",
+            vendorContact: "",
+            shipTo: "Hangar",
+            expectedDate: "",
+            currency: "USD",
+            shippingCents: 0,
+            notes: "",
+            lines: [line],
+          },
+        ],
+      }),
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Part quantity must be a whole number from 1 to 1,000,000.",
+  });
+});

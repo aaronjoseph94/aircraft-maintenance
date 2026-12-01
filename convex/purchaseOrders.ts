@@ -15,6 +15,7 @@ import {
   runCommand,
   hydrate,
   plainErrors,
+  validationErrors,
   writeChanged,
   type ProgramContext,
 } from "./runCommand";
@@ -61,7 +62,7 @@ export const execute = mutation({
       apply: ({ snapshot }, command) => applyPOCommand(snapshot, command),
       // Explicit domain validation messages are safe, actionable user feedback.
       // Unexpected parser/schema/runtime errors retain server-side details only.
-      expose: plainErrors,
+      expose: (error) => plainErrors(error) ?? validationErrors(error),
       persist: async ({ ctx }, { snapshot: s, docs }, changes) => {
         await writeChanged(ctx, "purchaseOrders", docs.purchaseOrders, changes);
         await writeChanged(

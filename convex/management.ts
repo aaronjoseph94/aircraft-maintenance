@@ -12,6 +12,7 @@ import { ConvexError, v } from "convex/values";
 import { currentUser } from "./access";
 import {
   runCommand,
+  validationErrors,
   hydrate,
   writeChanged,
   RECORD_TAKEN,
@@ -47,6 +48,7 @@ export const execute = mutation({
   handler: async (ctx, { payload, programUuid }) => {
     await runCommand(ctx, {
       programUuid,
+      expose: validationErrors,
       actor: await currentUser(ctx),
       parse: () => managementCommandSchema.parse(JSON.parse(payload)),
       request: (command) => ({ uuid: command.requestUuid, payload }),

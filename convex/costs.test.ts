@@ -621,3 +621,13 @@ async function boardMember(t: ReturnType<typeof convexTest>, program: string) {
     return { subject: `${user}|${session}` };
   });
 }
+
+it("shows a refused cost field as its field-named sentence, not Server Error", async () => {
+  const { admin } = await fixture();
+  await expect(
+    run(admin, { action: "settings.laborRate", laborRateCents: 7555.5 }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Labor rate must be from $0.00 to $100,000.00 an hour.",
+  });
+});

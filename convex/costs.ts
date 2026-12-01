@@ -13,6 +13,7 @@ import { managementDocs } from "./programContext";
 import {
   runCommand,
   plainErrors,
+  validationErrors,
   requestOf,
   writeChanged,
   type ProgramContext,
@@ -62,7 +63,7 @@ export const execute = mutation({
       },
       apply: ({ s }, command) => applyCostCommand(s, command),
       // Explicit domain validation messages are safe, actionable feedback.
-      expose: plainErrors,
+      expose: (error) => plainErrors(error) ?? validationErrors(error),
       persist: async ({ ctx }, { docs }, next) => {
         await writeChanged(ctx, "costs", docs, [next]);
         if (next.kind === "workOrder")
