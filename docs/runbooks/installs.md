@@ -1,6 +1,6 @@
 # Installs: settings, staging and set-up
 
-An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, first-time setup, and changing an install's backend address.
+An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, first-time setup, changing an install's backend address, and the vendor's demo install.
 
 ## An install's settings
 
@@ -226,3 +226,49 @@ Nothing is ever deleted from a device. In order:
 1. **Let it sync.** Keep the device online. Each person's entries send when they sign in on it; an open flight ends with **End flight**. Anyone can save a copy of their own with **Export my pending entries**.
 2. **A system administrator moves it on.** Signed in on that device: **Export all pending entries on this device**, keep the file, then **Move to the new settings anyway**, which appears only after that export in the same page load. If someone saves a new entry in between, export again.
 3. **What stays behind.** Entries left on the device after a move show in the Sync center under **From an earlier server**, with **Export my entries from the earlier server** (and **Export all entries from the earlier server** for a system administrator), and a notice at every start says how many remain. They never sync. Enter again, as new entries, what the exported files hold and the records lack, after checking Change history.
+
+## The demo install
+
+The vendor's public demo, for the marketing site: the app with fictional data, running entirely in the visitor's browser, with no backend and no sign-in. What a visitor enters stays in their browser; only scrubbed error reports leave it.
+
+### Set the demo up
+
+1. **The environment.** Create the GitHub environment `demo`, restricted to `main`; it deploys as a vendor install. Add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the vendor's Cloudflare account. It needs no `CONVEX_DEPLOY_KEY` and no First-time setup: there is no Convex deployment, and Deploy an install skips its Convex step.
+2. **The settings.** Save these as `INSTALL_SETTINGS`:
+
+   ```json
+   {
+     "schemaVersion": 1,
+     "demo": "only",
+     "workerName": "records-demo",
+     "host": "records-demo.<subdomain>.workers.dev",
+     "securityContacts": ["mailto:<vendor security address>"]
+   }
+   ```
+
+   - No `convexUrl`: the settings refuse one beside `"demo": "only"`, and the policy allows no Convex host.
+   - The vendor's security address, so the site publishes `security.txt`. Without `securityContacts` the deploy leaves both security files out.
+   - The deploy adds the vendor's DSN from `VENDOR_SENTRY_DSN`, as for every install, so the demo's errors reach the vendor's Sentry under `installId:records-demo`. Its environment stays `production`: no staging label, and no `noindex`.
+
+   Check them first. The repository's demo fixture (without contacts) gives an empty `convex-url=` and the site's address:
+
+   ```sh
+   node scripts/install-overlay.mjs --check --kind vendor \
+     --vendor-contact mailto:security@vendor.example.test \
+     --settings-file tests/fixtures/install-settings/demo.json
+   ```
+
+   ```
+   convex-url=
+   convex-site-url=
+   site-url=https://records-demo.vendor.workers.dev
+   ```
+
+3. **[Check the environment](#check-an-installs-environment).**
+4. **Deploy it by hand:** run **Deploy an install** from `main` with `environment` set to `demo`. It deploys the newest commit on `main` once CI has passed for it, and asks for no backup. Nothing deploys the demo by itself.
+5. **Open the site.** The demo opens without sign-in.
+
+### Keep the demo current
+
+- **Which version.** Deploy the demo from the newest `main` until releases carry tags; then the demo follows the latest release tag, which needs Deploy an install to accept a tag first.
+- **Link to it, never frame it.** The marketing site links to the demo's address. Every page carries `frame-ancestors 'none'`, so a browser refuses to show it inside another site's page.
