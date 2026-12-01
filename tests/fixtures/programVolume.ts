@@ -248,6 +248,82 @@ export async function addOlderHistory(
   }
 }
 
+/**
+ * Links each flight to the flight plan filed for its departure, as a pilot
+ * logging a planned flight does: every fifth flight, like the load test's
+ * generator. A flight already linked keeps its plan.
+ *
+ * @returns How many flights it linked.
+ */
+export async function linkVolumeFlightPlans(ctx: MutationCtx) {
+  let linked = 0;
+  for (let n = 0; n < VOLUME.aircraft; n++) {
+    const { uuid } = demoAircraft(n);
+    const plans = new Map<number, string>();
+    for (const plan of await ctx.db
+      .query("flightPlans")
+      .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
+      .collect())
+      plans.set(plan.departedAt!, plan.uuid);
+    for (const flight of await ctx.db
+      .query("flights")
+      .withIndex("aircraft", (q) => q.eq("aircraftUuid", uuid))
+      .collect()) {
+      const plan = plans.get(Date.parse(flight.startTime));
+      if (!plan || flight.flightPlanUuid) continue;
+      await ctx.db.patch(flight._id, { flightPlanUuid: plan });
+      linked++;
+    }
+  }
+  return linked;
+}
+
+/**
+ * Adds a job card on no work order to the first aircraft, as a template
+ * kept since the program began is, created at `at`.
+ *
+ * @returns The card's uuid.
+ */
+export async function addCardTemplate(ctx: MutationCtx, at: number) {
+  const gen = new Generator(at, "f");
+  gen.users = { admin: "admin", pilot: "pilot", owner: "owner", board: "" };
+  const card = gen.taskCard(demoAircraft(0).uuid, "", 0, false);
+  await ctx.db.insert("taskCards", encode("taskCards", card));
+  return card.uuid;
+}
+
+/**
+ * Adds a mechanic on the second and third aircraft: maintenance without
+ * money, so their cost records lose rates and other costs.
+ *
+ * @param sessionEnd - When the mechanic's session expires.
+ * @returns The mechanic's convex-test identity subject.
+ */
+export async function seedVolumeMechanic(
+  ctx: MutationCtx,
+  sessionEnd: number,
+): Promise<string> {
+  const group = await ctx.db.insert("groups", {
+    programUuid: VOLUME_PROGRAM,
+    name: "Mechanics",
+    aircraftIds: [demoAircraft(1).uuid, demoAircraft(2).uuid],
+    permissions: ["read", "maintenance"],
+  });
+  const id = await ctx.db.insert("users", {
+    name: "Mechanic",
+    email: "mechanic@example.test",
+    active: true,
+    isAdmin: false,
+    activeProgramUuid: VOLUME_PROGRAM,
+    groupIds: [group],
+  });
+  const session = await ctx.db.insert("authSessions", {
+    userId: id,
+    expirationTime: sessionEnd,
+  });
+  return `${id}|${session}`;
+}
+
 // The cost ledger rows the app writes beside each work order's cost record,
 // from the record and the purchasing edges' requests on the order or its job
 // cards, which the cost rules count toward it.

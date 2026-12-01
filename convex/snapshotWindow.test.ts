@@ -21,6 +21,7 @@ import type { MutationCtx } from "./_generated/server";
 import { decode, derivedColumns } from "./collections";
 import {
   seedProgramVolume,
+  seedVolumeMechanic,
   VOLUME_PROGRAM,
 } from "../tests/fixtures/programVolume";
 import { legacySnapshot } from "../tests/fixtures/legacySnapshot";
@@ -209,29 +210,8 @@ const HALVED = [
   "flightPlans",
 ] as const;
 
-// A mechanic on the second and third aircraft: maintenance without money,
-// so their cost records lose rates and other costs.
-async function seedMechanic(ctx: MutationCtx): Promise<string> {
-  const group = await ctx.db.insert("groups", {
-    programUuid: VOLUME_PROGRAM,
-    name: "Mechanics",
-    aircraftIds: ["volume-aircraft-2", "volume-aircraft-3"],
-    permissions: ["read", "maintenance"],
-  });
-  const id = await ctx.db.insert("users", {
-    name: "Mechanic",
-    email: "mechanic@example.test",
-    active: true,
-    isAdmin: false,
-    activeProgramUuid: VOLUME_PROGRAM,
-    groupIds: [group],
-  });
-  const session = await ctx.db.insert("authSessions", {
-    userId: id,
-    expirationTime: SEEDED_AT + DAY,
-  });
-  return `${id}|${session}`;
-}
+const seedMechanic = (ctx: MutationCtx) =>
+  seedVolumeMechanic(ctx, SEEDED_AT + DAY);
 
 // Strips the derived columns from every row that has them, and the
 // purchasing lookup keys, as rows written before S2 were stored; the
