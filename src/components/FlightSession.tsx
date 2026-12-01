@@ -4,13 +4,15 @@
  *   name the flight plans whose preflight can be resumed.
  * Layer: UI. React components; sessions live in this browser's localStorage
  *   until the completed flight is queued.
- * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
- *   (model, programs, flightPlans, flights, flightSession), ./FlightForm.tsx,
- *   ./PreflightMaintenance.tsx, ./FlightParts.tsx, ./design.tsx, ./ui.tsx.
+ * Dependencies: react, @phosphor-icons/react, src/data (store,
+ *   flightSessionDrafts), src/domain (model, programs, flightPlans, flights,
+ *   flightSession), ./FlightForm.tsx, ./PreflightMaintenance.tsx,
+ *   ./FlightParts.tsx, ./design.tsx, ./ui.tsx.
  */
 import { useState, type ReactNode } from "react";
 import { type FlightPlan, validatePlanFlight } from "../domain/flightPlans";
 import { useWorkspace } from "../data/store";
+import { flightSessionsKey } from "../data/flightSessionDrafts";
 import {
   can,
   hours,
@@ -43,8 +45,6 @@ import {
   CloudSlash,
   WarningCircle,
 } from "@phosphor-icons/react";
-
-const SESSIONS_KEY = "mr-flight-sessions";
 
 type FlightSessionsProps = {
   plan?: FlightPlan;
@@ -129,7 +129,7 @@ function useSessionFlow(props: FlightSessionsProps) {
 
 // Preflights are kept per device namespace, pilot and Flight Program.
 function sessionsKey(namespace: string, s: Snapshot) {
-  return `${SESSIONS_KEY}:${namespace}:${s.user.id}:${activeProgram(s)}`;
+  return flightSessionsKey(namespace, s.user.id, activeProgram(s));
 }
 
 // A session's flight is recorded once it is in the log or the outbox.
