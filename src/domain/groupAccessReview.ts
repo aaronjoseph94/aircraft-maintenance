@@ -3,7 +3,7 @@
  *   log cannot justify, and describes each for an administrator to review.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: src/domain/model.ts (types), groupAircraft.ts,
- *   defaultPermissionGroups.ts.
+ *   defaultPermissionGroups.ts, productIdentity.ts.
  *
  * Follow-up to #34: before that fix, editing a group whose restricted aircraft
  * had left its Flight Program saved an empty list, which means every aircraft.
@@ -13,6 +13,7 @@
 import type { Aircraft, AuditEntry, Group, Member, Snapshot } from "./model";
 import { listsAllAircraft } from "./groupAircraft";
 import { defaultPermissionGroups } from "./defaultPermissionGroups";
+import { PRODUCT_NAME } from "./productIdentity";
 
 const UNKNOWN_USER = "an unknown user";
 
@@ -392,7 +393,7 @@ function resolveAircraftBefore(
 function describeListedAircraft(
   a: GroupAccessReport["aircraftBefore"][number],
 ) {
-  if (!a.registration) return "an aircraft no longer in Angel One";
+  if (!a.registration) return `an aircraft no longer in ${PRODUCT_NAME}`;
   if (!a.transferredAway) return a.registration;
   return `${a.registration} (now in ${a.programName ?? "no Flight Program"})`;
 }

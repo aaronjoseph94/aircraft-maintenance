@@ -2,7 +2,8 @@
  * Responsibility: Tests the review of groups an edit before #34 may have
  *   silently opened to every aircraft in their Flight Program.
  * Layer: Test. Vitest over pure domain functions.
- * Dependencies: vitest; src/data/demo.ts, src/domain/groupAccessReview.ts.
+ * Dependencies: vitest; src/data/demo.ts, src/domain/groupAccessReview.ts,
+ *   src/domain/productIdentity.ts.
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -14,6 +15,7 @@ import {
   groupAccessSummary,
   sortReports,
 } from "./groupAccessReview";
+import { PRODUCT_NAME } from "./productIdentity";
 
 const DAY = 86400000;
 const group = (fields: Partial<Group> = {}): Group => ({
@@ -314,7 +316,7 @@ describe("groupAccessReports", () => {
       ],
     });
     expect(groupAccessSummary(report, () => "Nov 3, 2026")).toBe(
-      "Limited to N206DF (now in Second program), N208DF and an aircraft no longer in Angel One until Alex Morgan saved it with no aircraft on Nov 3, 2026.",
+      `Limited to N206DF (now in Second program), N208DF and an aircraft no longer in ${PRODUCT_NAME} until Alex Morgan saved it with no aircraft on Nov 3, 2026.`,
     );
   });
 
