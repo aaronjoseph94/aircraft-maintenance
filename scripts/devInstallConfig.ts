@@ -1,12 +1,16 @@
 /**
  * Responsibility: Turns the development inputs (.env.local and the process
- *   environment) into the install config the dev server answers.
+ *   environment) into the install config the dev server and vite preview
+ *   answer.
  * Layer: Script. Development tooling only; nothing here ships in the bundle.
- * Dependencies: vite (types only), src/domain/installConfig.ts.
+ * Dependencies: node:fs, node:path, vite (types only),
+ *   src/domain/installConfig.ts.
  *
  * Imports only types from vite, so a script can bundle this file without it.
  */
-import type { Logger, Plugin } from "vite";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import type { Connect, Logger, Plugin, ResolvedConfig } from "vite";
 import {
   INSTALL_CONFIG_SCHEMA_VERSION,
   INSTALL_SETTINGS_INVALID_TEXT,
@@ -42,16 +46,17 @@ export function devInstallConfig(env: DevEnv): InstallConfig {
 }
 
 /**
- * The dev server plugin that answers `/config.json` with
- * {@link devInstallConfig}, uncached, so development reads the install
+ * The plugin that answers `/config.json` with {@link devInstallConfig},
+ * uncached, so development and a preview of the build read the install
  * contract the Worker serves in production.
  *
- * @param readEnv - Reads the development inputs for the dev server's mode.
- *   Called at each request, so a value `npx convex dev` writes later applies
- *   without a restart.
- * @returns A plugin for the dev server only. Invalid inputs get the Worker's
- *   500, a plain-text {@link INSTALL_SETTINGS_INVALID_TEXT}, so the app shows
- *   its set-up screen; the dev server's log names the problem.
+ * @param readEnv - Reads the development inputs for the server's mode
+ *   (`production` for `vite preview`). Called at each request, so a value
+ *   `npx convex dev` writes later applies without a restart.
+ * @returns A plugin for the dev server and `vite preview` only. Invalid inputs
+ *   get the Worker's 500, a plain-text {@link INSTALL_SETTINGS_INVALID_TEXT},
+ *   so the app shows its set-up screen; the server's log names the problem.
+ *   Previewing a build that does not exist throws Vite's own error.
  */
 export function serveDevInstallConfig(
   readEnv: (mode: string) => DevEnv,
@@ -60,17 +65,36 @@ export function serveDevInstallConfig(
     name: "serve-dev-install-config",
     apply: "serve",
     configureServer(server) {
-      const { mode, logger } = server.config;
-      server.middlewares.use((request, response, next) => {
-        if (request.url?.split("?")[0] !== CONFIG_PATH) return next();
-        const answer = configAnswerFor(readEnv(mode), logger);
-        response.statusCode = answer.status;
-        response.setHeader("Content-Type", `${answer.type}; charset=utf-8`);
-        response.setHeader("Cache-Control", "no-store");
-        response.end(answer.body);
-      });
+      server.middlewares.use(answerConfigRequests(readEnv, server.config));
+    },
+    // Ahead of preview's single-page fallback, which would answer the shell.
+    configurePreviewServer(server) {
+      assertBuilt(server.config);
+      server.middlewares.use(answerConfigRequests(readEnv, server.config));
     },
   };
+}
+
+function answerConfigRequests(
+  readEnv: (mode: string) => DevEnv,
+  { mode, logger }: ResolvedConfig,
+): Connect.NextHandleFunction {
+  return (request, response, next) => {
+    if (request.url?.split("?")[0] !== CONFIG_PATH) return next();
+    const answer = configAnswerFor(readEnv(mode), logger);
+    response.statusCode = answer.status;
+    response.setHeader("Content-Type", `${answer.type}; charset=utf-8`);
+    response.setHeader("Cache-Control", "no-store");
+    response.end(answer.body);
+  };
+}
+
+// Vite skips this check of its own once any plugin configures preview.
+function assertBuilt({ root, build }: ResolvedConfig): void {
+  if (existsSync(path.resolve(root, build.outDir))) return;
+  throw new Error(
+    `The directory "${build.outDir}" does not exist. Did you build your project?`,
+  );
 }
 
 function readDevConfig(

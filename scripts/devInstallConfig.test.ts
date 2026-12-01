@@ -1,16 +1,16 @@
 /**
  * Responsibility: Pins the install config development answers at
- *   /config.json, from .env.local and the environment, and the dev server
- *   plugin that serves it.
+ *   /config.json, from .env.local and the environment, and the plugin that
+ *   serves it from the dev server and from vite preview.
  * Layer: Test. Runs the plugin inside a real Vite dev server in middleware
- *   mode, behind a local HTTP server.
+ *   mode, behind a local HTTP server, and inside a real vite preview server.
  * Dependencies: vitest, vite, node:fs, node:http, node:os, node:path,
  *   scripts/devInstallConfig.ts, src/domain/installConfig.ts,
  *   src/domain/productIdentity.ts.
  *
  * @vitest-environment node
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,6 +18,7 @@ import path from "node:path";
 import {
   createLogger,
   createServer as createViteServer,
+  preview,
   type Logger,
 } from "vite";
 import { describe, expect, it } from "vitest";
@@ -40,6 +41,8 @@ const DEFAULTS = {
   iconsVersion: "default",
 };
 const OFFERED = { ...DEFAULTS, demo: "offered" };
+// The build vite preview serves: its shell answers any unknown path.
+const SHELL = "<h1>app</h1>";
 
 describe("devInstallConfig", () => {
   it("forces the demo when VITE_DEMO_MODE is true, even with a backend", () => {
@@ -82,7 +85,35 @@ describe("devInstallConfig", () => {
   });
 });
 
-describe("serveDevInstallConfig", () => {
+type WithServer = (
+  readEnv: (mode: string) => DevEnv,
+  check: (origin: string) => Promise<void>,
+  customLogger?: Logger,
+) => Promise<void>;
+
+// A path the plugin passes on reaches the test's last handler behind the dev
+// server, and the build's shell in vite preview: its fallback had answered
+// /config.json with that shell too, which the app read as invalid settings.
+const SERVERS: {
+  name: string;
+  withServer: WithServer;
+  passedOn: { status: number; body: string };
+}[] = [
+  {
+    name: "the dev server",
+    withServer: withDevServer,
+    passedOn: { status: 404, body: "passed on" },
+  },
+  {
+    name: "vite preview",
+    withServer: withPreviewServer,
+    passedOn: { status: 200, body: SHELL },
+  },
+];
+
+describe.each(SERVERS)("serveDevInstallConfig in $name", (server) => {
+  const { withServer, passedOn } = server;
+
   it("answers /config.json, uncached, from the server's mode", async () => {
     const modes: string[] = [];
     const readEnv = (mode: string) => {
@@ -90,7 +121,7 @@ describe("serveDevInstallConfig", () => {
       return { VITE_CONVEX_URL: CONVEX_URL };
     };
 
-    await withDevServer(readEnv, async (origin) => {
+    await withServer(readEnv, async (origin) => {
       const response = await fetch(`${origin}/config.json?t=1`);
 
       expect(response.status).toBe(200);
@@ -109,7 +140,7 @@ describe("serveDevInstallConfig", () => {
   it("reads the settings again at each request", async () => {
     const envs: DevEnv[] = [{}, { VITE_DEMO_MODE: "true" }];
 
-    await withDevServer(
+    await withServer(
       () => envs.shift() ?? {},
       async (origin) => {
         const first = await fetch(`${origin}/config.json`);
@@ -126,7 +157,7 @@ describe("serveDevInstallConfig", () => {
     const logger = createLogger("silent");
     logger.error = (message) => logged.push(message);
 
-    await withDevServer(
+    await withServer(
       () => ({ VITE_CONVEX_URL: "https://x.convex.cloud:8443" }),
       async (origin) => {
         const response = await fetch(`${origin}/config.json`);
@@ -147,15 +178,31 @@ describe("serveDevInstallConfig", () => {
   });
 
   it("passes every other path on", async () => {
-    await withDevServer(
+    await withServer(
       () => ({}),
       async (origin) => {
         const response = await fetch(`${origin}/config.json.bak`);
 
-        expect(response.status).toBe(404);
-        expect(await response.text()).toBe("passed on");
+        expect(response.status).toBe(passedOn.status);
+        expect(await response.text()).toBe(passedOn.body);
       },
     );
+  });
+});
+
+describe("serveDevInstallConfig in vite preview", () => {
+  // Vite makes this check itself only while no plugin configures preview.
+  it("refuses a build that does not exist, as Vite does", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
+    try {
+      await expect(startPreview(root, () => ({}))).rejects.toThrow(
+        new Error(
+          'The directory "dist" does not exist. Did you build your project?',
+        ),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -193,4 +240,42 @@ async function withDevServer(
     await vite.close();
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+// vite preview of a build that holds only its shell.
+async function withPreviewServer(
+  readEnv: (mode: string) => DevEnv,
+  check: (origin: string) => Promise<void>,
+  customLogger?: Logger,
+): Promise<void> {
+  const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
+  mkdirSync(path.join(root, "dist"));
+  writeFileSync(path.join(root, "dist", "index.html"), SHELL);
+  try {
+    const server = await startPreview(root, readEnv, customLogger);
+    const { port } = server.httpServer.address() as AddressInfo;
+    try {
+      await check(`http://127.0.0.1:${port}`);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function startPreview(
+  root: string,
+  readEnv: (mode: string) => DevEnv,
+  customLogger?: Logger,
+) {
+  return preview({
+    configFile: false,
+    root,
+    mode: "staging",
+    logLevel: "silent",
+    customLogger,
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+    plugins: [serveDevInstallConfig(readEnv)],
+  });
 }

@@ -2,8 +2,8 @@
  * Responsibility: Builds and serves the app: the eval-free zod alias, the
  *   PDF.js files published beside the bundle, the offline PWA from its own
  *   service worker (src/sw.ts), Sentry source maps when the release build
- *   has an upload token, /config.json in development from .env.local, and
- *   no build at all in Cloudflare's Git builder.
+ *   has an upload token, /config.json in development and preview from
+ *   .env.local, and no build at all in Cloudflare's Git builder.
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
  *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
