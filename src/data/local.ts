@@ -1,7 +1,8 @@
 /**
  * Responsibility: Keeps the device's copy of the workspace in IndexedDB:
  *   snapshots, the offline outbox, queued logbook page photos, small
- *   settings and the demo's manual files, and clears a user's share of it.
+ *   settings and the demo's manual files; counts what waits to sync and
+ *   clears a user's share of it.
  * Layer: Data. Browser storage only; no React, no network.
  * Dependencies: idb, src/domain/model.ts (types),
  *   src/domain/workOrderCleanup.ts, src/data/logbookPhotos.ts (types).
@@ -64,6 +65,8 @@ const photoDb = shareConnection<PhotoSchema>(
     db.createObjectStore("photos");
   },
 );
+
+const UNCLAIMED_PHOTOS = "?";
 
 /**
  * Reads a namespace's cached snapshot, without the retired work-order fields
@@ -250,6 +253,36 @@ export async function readPendingPhotos(
   return (await (await photoDb()).getAll("photos"))
     .filter((p) => p.namespace === namespace)
     .sort((a, b) => a.queuedAt - b.queuedAt);
+}
+
+/**
+ * Counts what waits to sync on this device in each namespace: every author's
+ * outbox entries and queued photos, refused ones included.
+ *
+ * @returns Each namespace with outbox entries or a cached snapshot, mapped to
+ *   its count (0 when nothing waits). A photo counts for the longest
+ *   namespace whose `<namespace>:` prefix starts its key; a photo none
+ *   claims (its namespace's snapshot cleared at a sign-out or session end,
+ *   and no entry left) counts under "?".
+ */
+export async function unsyncedCounts(): Promise<Map<string, number>> {
+  const cache = await cacheDb();
+  const counts = new Map<string, number>();
+  for (const namespace of await cache.getAllKeys("snapshots"))
+    counts.set(namespace, 0);
+  for (const { namespace } of await cache.getAll("outbox"))
+    counts.set(namespace, (counts.get(namespace) ?? 0) + 1);
+  // Longest first: "live:http://localhost:" also starts the keys of
+  // "live:http://localhost:3210".
+  const namespaces = [...counts.keys()].sort((a, b) => b.length - a.length);
+  // Keys only: a photo record carries its image.
+  for (const key of await (await photoDb()).getAllKeys("photos")) {
+    const owner =
+      namespaces.find((namespace) => key.startsWith(namespace + ":")) ??
+      UNCLAIMED_PHOTOS;
+    counts.set(owner, (counts.get(owner) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**

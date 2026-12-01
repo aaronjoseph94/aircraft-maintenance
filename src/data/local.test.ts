@@ -1,13 +1,13 @@
 /**
  * Responsibility: Pins the device cache: its database, store and key names,
- *   queue order, the queued photo store, and connection release on another
- *   tab's upgrade.
+ *   queue order, the queued photo store, the unsynced counts per namespace,
+ *   and connection release on another tab's upgrade.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/local.ts, src/data/demo.ts, fake-indexeddb, idb.
  */
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
-import { it, expect } from "vitest";
+import { it, expect, onTestFinished } from "vitest";
 import {
   readQueue,
   persistOperation,
@@ -25,6 +25,7 @@ import {
   favoritesKey,
   alertReadsKey,
   clearUserData,
+  unsyncedCounts,
 } from "./local";
 import { demoSnapshot } from "./demo";
 
@@ -40,6 +41,22 @@ function discrepancy(queuedAt: number, uuid: string, authorId = "user-a") {
     },
   };
 }
+
+function queuedPhoto(key: string, authorId: string) {
+  return {
+    key,
+    aircraftUuid: "aircraft",
+    linkedKind: "flight" as const,
+    linkedUuid: "flight-1",
+    authorId,
+    name: key,
+    type: "image/jpeg",
+    size: 1,
+    queuedAt: 1,
+    blob: new Blob([new Uint8Array([1])], { type: "image/jpeg" }),
+  };
+}
+
 it("persists idempotent offline operations separately from snapshots and deployments", async () => {
   const entry = {
     queuedAt: 123,
@@ -111,29 +128,49 @@ it("rewrites a cached snapshot that still holds retired work-order fields", asyn
   await expect(removeOperation("retired", "missing")).resolves.toBeUndefined();
 });
 
-// Keep last: upgrades the shared database past the version this module opens.
+it("counts every author's unsynced entries and photos in each namespace", async () => {
+  const near = "live:http://127.0.0.1:3210";
+  const far = "live:http://127.0.0.1:32101";
+  const bare = "live:http://localhost";
+  const ported = "live:http://localhost:3210";
+  const cleared = "live:http://127.0.0.1:32102";
+  // The photo store test lists every key the store holds, so these go even
+  // when an assertion fails.
+  onTestFinished(async () => {
+    const photos = await openDB("mr-logbook-photos-v1", 1);
+    await photos.clear("photos");
+    photos.close();
+  });
+  await persistOperation(near, discrepancy(1, "near-a"));
+  await persistOperation(near, discrepancy(2, "near-b", "user-b"));
+  await persistOperation(far, discrepancy(3, "far-a"));
+  await savePendingPhoto(near, queuedPhoto("near.jpg", "user-b"));
+  await savePendingPhoto(far, queuedPhoto("far-a.jpg", "user-a"));
+  await savePendingPhoto(far, queuedPhoto("far-b.jpg", "user-b"));
+  await saveSnapshot(bare, demoSnapshot());
+  await saveSnapshot(ported, demoSnapshot());
+  await savePendingPhoto(ported, queuedPhoto("ported.jpg", "user-a"));
+  await savePendingPhoto(cleared, queuedPhoto("orphan.jpg", "user-a"));
+
+  expect(Object.fromEntries(await unsyncedCounts())).toMatchObject({
+    [near]: 3,
+    [far]: 3,
+    [bare]: 0,
+    [ported]: 1,
+    "?": 1,
+  });
+});
+
 it("clears one user's device data but keeps other authors' unsynced work and the demo's own records", async () => {
   const ns = "wipe";
-  const photo = (key: string, authorId: string) => ({
-    key,
-    aircraftUuid: "aircraft",
-    linkedKind: "flight" as const,
-    linkedUuid: "flight-1",
-    authorId,
-    name: key,
-    type: "image/jpeg",
-    size: 1,
-    queuedAt: 1,
-    blob: new Blob([new Uint8Array([1])], { type: "image/jpeg" }),
-  });
   await saveSnapshot(ns, demoSnapshot());
   await saveSnapshot(`${ns}:all`, demoSnapshot());
   await persistOperation(ns, discrepancy(1, "mine"));
   await persistOperation(ns, discrepancy(2, "theirs", "user-b"));
   await persistOperation("other", discrepancy(3, "elsewhere"));
-  await savePendingPhoto(ns, photo("mine.jpg", "user-a"));
-  await savePendingPhoto(ns, photo("theirs.jpg", "user-b"));
-  await savePendingPhoto("other", photo("elsewhere.jpg", "user-a"));
+  await savePendingPhoto(ns, queuedPhoto("mine.jpg", "user-a"));
+  await savePendingPhoto(ns, queuedPhoto("theirs.jpg", "user-b"));
+  await savePendingPhoto("other", queuedPhoto("elsewhere.jpg", "user-a"));
   await saveFavorites(favoritesKey(ns, "user-a"), ["N1"]);
   await saveFavorites(favoritesKey(ns, "user-b"), ["N2"]);
   await saveFavorites(alertReadsKey(ns, "user-a", "program"), ["due"]);
@@ -170,6 +207,8 @@ it("clears one user's device data but keeps other authors' unsynced work and the
   await removePendingPhoto("other", "elsewhere.jpg");
 });
 
+// Keep after every test that reads mr-v1: it upgrades that database past the
+// version this module opens.
 it("releases its shared connection when another tab upgrades the database", async () => {
   await readQueue("upgrade-test");
   const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
