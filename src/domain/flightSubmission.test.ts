@@ -136,6 +136,13 @@ describe("submitting a flight", () => {
       options,
     );
     expect(imported.status).toBe("accepted");
+    expect(
+      imported.changes!.audit.find((a) => a.action === "flight.created")
+        ?.reason,
+    ).toBe("Logbook import");
+    expect(
+      manual.changes!.audit.find((a) => a.action === "flight.held")?.reason,
+    ).toBeUndefined();
     const impossible = rejection(() =>
       submitOperation(
         s,

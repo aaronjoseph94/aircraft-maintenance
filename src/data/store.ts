@@ -25,7 +25,7 @@ import { ConvexError } from "convex/values";
 import type { Operation, QueuedOperation, Snapshot } from "../domain/model";
 import { can, localDate, offlineValid } from "../domain/model";
 import { dispatchGate, groundedDuringFlight } from "../domain/aircraftStatus";
-import { validateFlight } from "../domain/flights";
+import { assertPlausibleStart, validateFlight } from "../domain/flights";
 import {
   assertAircraftFileWriter,
   hasAircraftFileTarget,
@@ -577,6 +577,7 @@ function assertFlightEntry(
     snapshot.aircraft.find((a) => a.uuid === input.aircraftUuid)!,
     input,
   );
+  assertPlausibleStart(input);
   validateChecklistFlight(snapshot, input);
   assertDispatchable(snapshot, operation);
   if (!input.flightPlanUuid) return;

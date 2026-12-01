@@ -24,6 +24,7 @@ import {
 import { programIds, programPermission } from "./programs";
 import {
   formatUtcMinute,
+  assertPlausibleStart,
   rebuildFlights,
   resequenceReason,
   resequencedFlights,
@@ -194,7 +195,10 @@ export function reviewFlight(s: Snapshot, review: FlightReview): ReviewChanges {
   const flight = findFlight(s, review.uuid);
   assertLinksKept(s, flight, review);
   assertCrew(s, aircraft, flight, review.input);
-  refuseAs(() => validateFlight(aircraft, review.input));
+  refuseAs(() => {
+    validateFlight(aircraft, review.input);
+    assertPlausibleStart(review.input);
+  });
   const entries = listCorrectedEntries(flight, review.input);
   const next: Flight = {
     ...flight,

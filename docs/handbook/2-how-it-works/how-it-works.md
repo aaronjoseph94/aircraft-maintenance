@@ -41,7 +41,10 @@ A flight is held, not refused, when, in this order:
 2. it predates a counter change;
 3. it is backdated or duplicates a time;
 4. a meter reading is lower than the current counter;
-5. a meter reading is **more than 24 hours** past the current counter (almost always a missed decimal point).
+5. it starts **more than a year** before today (almost always a mistyped year; a logbook import is exempt);
+6. a meter reading is **more than 24 hours** past the current counter (almost always a missed decimal point).
+
+A start before 17 December 1903, the first powered flight, is refused rather than held.
 
 Also held: a flight whose aircraft was grounded only by problems reported after it began ("The aircraft was grounded during this flight."). Several legs logged offline by the same pilot on one aircraft are accepted in order ([several legs](../../offline.md#several-legs-logged-offline)).
 

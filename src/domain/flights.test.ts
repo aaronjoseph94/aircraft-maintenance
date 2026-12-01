@@ -6,7 +6,7 @@
  * Dependencies: ./flights, ./model, ./fleet (types), ./rejection,
  *   src/data/demo.ts.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { demoSnapshot } from "../data/demo";
 import type { AircraftCounterEvent } from "./fleet";
@@ -15,6 +15,7 @@ import { Rejection } from "./rejection";
 import {
   MAX_PLAUSIBLE_FLIGHT_SECONDS,
   applyFlight,
+  assertPlausibleStart,
   conflictReason,
   heldReason,
   flightStatusLabels,
@@ -27,6 +28,7 @@ import {
 
 const h = (hours: number) => Math.round(hours * 3600);
 const START = "2026-10-03T09:00:00Z";
+const CLOCK = "2026-12-01T12:00:00Z";
 const LATER = "2026-10-03T11:00:00Z";
 
 // N206DF: Hobbs meter, Hobbs 2341.2, tach 2261.2, 2,194 landings, version 0.
@@ -70,6 +72,10 @@ const event = (at: string, changes: Partial<AircraftCounterEvent>) => ({
   ...changes,
 });
 
+// The one-year hold reads the clock, and these fixtures are dated 2026.
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse(CLOCK), toFake: ["Date"] });
+});
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -149,22 +155,6 @@ describe("validateFlight", () => {
     );
   });
 
-  it("refuses a start before the first powered flight, never a flight", () => {
-    vi.useFakeTimers({ now: Date.parse(START) });
-    const a = n206();
-    const at = (startTime: string) => input(a, { startTime });
-    for (const typo of ["0026-12-01T10:00:00Z", "0001-01-01T00:00:00Z"])
-      expect(() => validateFlight(a, at(typo))).toThrow(
-        "Flight date is before 17 December 1903. Check the year.",
-      );
-    expect(() => validateFlight(a, at("1903-12-16T23:59:00Z"))).toThrow(
-      Rejection,
-    );
-    expect(() => validateFlight(a, at("1903-12-17T00:00:00Z"))).not.toThrow();
-    // Vintage airframes have genuine 1940s history.
-    expect(() => validateFlight(a, at("1946-05-01T10:00:00Z"))).not.toThrow();
-  });
-
   it("parses the input first, then checks the reading, then the clock", () => {
     vi.useFakeTimers({ now: Date.parse(START) });
     const a = n206();
@@ -181,7 +171,46 @@ describe("validateFlight", () => {
   });
 });
 
+describe("assertPlausibleStart", () => {
+  it("refuses a start before the first powered flight, never a flight", () => {
+    const a = n206();
+    const at = (startTime: string) => input(a, { startTime });
+    for (const typo of ["0026-12-01T10:00:00Z", "0001-01-01T00:00:00Z"])
+      expect(() => assertPlausibleStart(at(typo))).toThrow(
+        "Flight date is before 17 December 1903. Check the year.",
+      );
+    expect(() => assertPlausibleStart(at("1903-12-16T23:59:00Z"))).toThrow(
+      Rejection,
+    );
+    expect(() =>
+      assertPlausibleStart(at("1903-12-17T00:00:00Z")),
+    ).not.toThrow();
+    // Vintage airframes have genuine 1940s history.
+    expect(() =>
+      assertPlausibleStart(at("1946-05-01T10:00:00Z")),
+    ).not.toThrow();
+  });
+
+  it("is not part of validateFlight, which replay shares", () => {
+    const a = n206();
+    expect(() =>
+      validateFlight(a, input(a, { startTime: "0026-12-01T10:00:00Z" })),
+    ).not.toThrow();
+  });
+});
+
 describe("heldReason", () => {
+  it("judges age by the clock it is given, not the system clock", () => {
+    const a = n206({ latestFlightAt: undefined });
+    const at = input(a, { startTime: "2026-10-03T09:00:00Z" });
+    const july = Date.parse("2027-07-01T00:00:00Z");
+    const november = Date.parse("2027-11-01T00:00:00Z");
+    expect(heldReason(a, at, 0, { now: july })).toBeUndefined();
+    expect(heldReason(a, at, 0, { now: november })).toMatch(
+      /more than a year in the past/,
+    );
+  });
+
   it("holds a flight that starts more than a year before the clock", () => {
     vi.useFakeTimers({ now: Date.parse(START) });
     const a = n206({ latestFlightAt: undefined });
@@ -234,14 +263,14 @@ describe("heldReason", () => {
     );
   });
 
-  it("replays stored flights that are old, applying only the floor", () => {
+  it("replays stored flights that are old or mistyped, applying no date rule", () => {
     vi.useFakeTimers({ now: Date.parse(START) });
     const a = n206();
     const old = flight(a, { startTime: "1970-01-01T00:00:00Z" });
     expect(conflictReason(a, old, 0)).toBeUndefined();
     expect(rebuildFlights(a, [old]).aircraft.currentHobbs).toBe(old.hobbsOn);
     const impossible = flight(a, { startTime: "1900-01-01T00:00:00Z" });
-    expect(() => rebuildFlights(a, [impossible])).toThrow(Rejection);
+    expect(rebuildFlights(a, [impossible]).flights).toHaveLength(1);
   });
 
   it("leaves the replay rule alone, so an accepted long flight replays", () => {

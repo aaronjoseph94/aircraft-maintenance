@@ -21,7 +21,12 @@ import {
   type Snapshot,
 } from "./model";
 import type { Stock } from "./management";
-import { applyFlight, heldReason, validateFlight } from "./flights";
+import {
+  applyFlight,
+  assertPlausibleStart,
+  heldReason,
+  validateFlight,
+} from "./flights";
 import { validateChecklistFlight } from "./flightChecklistLink";
 import { validatePlanFlight } from "./flightPlans";
 import {
@@ -84,9 +89,10 @@ export interface SubmitOptions {
  * @returns The entry's status, with the changes to store unless resubmitted.
  * @throws {Rejection} Every refusal a user can act on, so the server shows
  *   its reason in the Sync center: a FlightRejection for the crew, an unknown
- *   aircraft, a reused entry id, a bad flight link, the author's open-report
- *   limit, the dispatch gate or the oil stock; a Rejection from the
- *   readings, checklist and flight plan checks.
+ *   aircraft, a reused entry id, a bad flight link, a problem report with
+ *   no text, the author's open-report limit, the dispatch gate or the oil
+ *   stock; a Rejection from the readings, checklist, flight plan and
+ *   flight date (before 17 December 1903) checks.
  */
 export function submitOperation(
   s: Snapshot,
@@ -184,8 +190,10 @@ export function aircraftAfterPendingFlights(
  *
  * @returns As {@link submitOperation}; always `status: "accepted"`.
  * @throws {FlightRejection} "Entry ID already used." for another author's
- *   id; "Linked flight does not belong to this aircraft." for a bad link;
- *   {@link REPORT_LIMIT_REFUSAL} past the author's open-report limit.
+ *   id; "Describe what was observed in 1–5000 characters." for a description
+ *   with no text after trimming; "Linked flight does not belong to this
+ *   aircraft." for a bad link; {@link REPORT_LIMIT_REFUSAL} past the
+ *   author's open-report limit.
  */
 function submitDiscrepancy(
   s: Snapshot,
@@ -327,6 +335,7 @@ function validateEntry(s: Snapshot, input: FlightInput, aircraft: Aircraft) {
   validatePlanFlight(s, input);
   assertCrewInProgram(s, input, aircraft);
   validateFlight(aircraft, input);
+  assertPlausibleStart(input);
   assertActiveCrew(s, input);
 }
 
@@ -416,6 +425,7 @@ function flightOutcome(
     dispatchOverride: gateDispatch(s, op, aircraft, today, now),
     reviewReason: heldReason(aircraft, op.input, op.baseVersion, {
       imported: op.imported,
+      now,
     }),
   };
 }
@@ -462,6 +472,8 @@ function listFlightAudit(
       action: flight.status === "review" ? "flight.held" : "flight.created",
       entityUuid: op.uuid,
       aircraftUuid,
+      // Shows why an old flight was not held for its date.
+      ...(op.imported && { reason: "Logbook import" }),
       after: flight,
     },
     ...optionalRows(op, flight, filed.report),

@@ -7,7 +7,7 @@
  *   convex/schema.ts, src/domain (fleet, model), src/data/demo.ts (fixture).
  */
 import { convexTest } from "convex-test";
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
@@ -111,6 +111,18 @@ async function fixture() {
   const audit = () => t.run((ctx) => ctx.db.query("audit").collect());
   return { t, a, input, log, aircraft, saveAircraft, review, audit };
 }
+// Flights here are dated in 2026 and a flight over a year old is held for
+// review, so the server's clock is pinned rather than left to the calendar.
+beforeEach(() => {
+  vi.useFakeTimers({
+    now: Date.parse("2026-12-01T12:00:00Z"),
+    toFake: ["Date"],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("flight review after aircraft counter changes", () => {
   it("applies a correction of an earlier flight after the Flight time log is enabled", async () => {
     const { a, input, log, aircraft, saveAircraft, review } = await fixture();

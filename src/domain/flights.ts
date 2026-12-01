@@ -168,6 +168,8 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
 
 /**
  * Checks that a flight can be applied to the aircraft, against the clock.
+ * Replay shares it, so it holds no rule about how old a start is: see
+ * {@link assertPlausibleStart}.
  *
  * @param aircraft - The aircraft before the flight.
  * @param input - The flight as logged.
@@ -175,8 +177,7 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
  * @throws {Rejection} "The <meter> reading is required for this aircraft."
  *   when it lacks the reading of the meter in use at its start ("hobbs",
  *   "tach", "Collective hourmeter" or "Flight time log"); "Flight time cannot
- *   be in the future." when it starts more than five minutes from now;
- *   "Flight date is before 17 December 1903. Check the year." when it starts before 17 December 1903. A
+ *   be in the future." when it starts more than five minutes from now. A
  *   Rejection, so the server shows the reason on a refused outbox entry.
  */
 export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
@@ -188,6 +189,19 @@ export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
     );
   if (Date.parse(input.startTime) > Date.now() + FUTURE_START_TOLERANCE_MS)
     throw new Rejection("Flight time cannot be in the future.");
+}
+
+/**
+ * Refuses a flight that starts before the first powered flight, a mistyped
+ * year. Only for a flight arriving or being corrected: replay of stored
+ * flights must not call it, or one flight stored before this rule would block
+ * every later review of the aircraft.
+ *
+ * @param input - The flight as logged.
+ * @throws {Rejection} "Flight date is before 17 December 1903. Check the
+ *   year."
+ */
+export function assertPlausibleStart(input: FlightInput): void {
   if (Date.parse(input.startTime) < Date.parse(EARLIEST_FLIGHT_START))
     throw new Rejection(
       "Flight date is before 17 December 1903. Check the year.",
@@ -241,34 +255,37 @@ export function conflictReason(
 
 /**
  * Why a newly arrived flight is held for review instead of being applied:
- * {@link conflictReason}, else a start more than a year before the clock, else
- * a meter that moved more than {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its
- * current counter. The age and length checks apply only on arrival (sync,
- * logbook import), so an administrator who accepts a long or old flight can
- * still have it replayed into the totals.
+ * {@link conflictReason}, else a start more than a year before the clock
+ * (not for a logbook import), else a meter that moved more than
+ * {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its current counter. These checks
+ * apply only on arrival (sync, import), so an administrator who accepts a
+ * long or old flight can still have it replayed into the totals.
  *
  * @param aircraft - The aircraft as it stands.
  * @param input - The flight as logged.
  * @param baseVersion - The aircraft version the entry was started against.
  * @param options.imported - A logbook import, which is expected to be old and
- *   skips the one-year check.
+ *   skips only the one-year check.
+ * @param options.now - The clock for the one-year check, in epoch ms; the
+ *   system clock by default. The server passes its injected clock.
  * @returns The first reason, as a sentence for the user, or undefined.
  */
 export function heldReason(
   aircraft: Aircraft,
   input: FlightInput,
   baseVersion: number,
-  { imported = false }: { imported?: boolean } = {},
+  options: { imported?: boolean; now?: number } = {},
 ): string | undefined {
+  const { imported = false, now = Date.now() } = options;
   return (
     conflictReason(aircraft, input, baseVersion) ??
-    (imported ? undefined : staleStartReason(input)) ??
+    (imported ? undefined : staleStartReason(input, now)) ??
     implausibleLengthReason(aircraft, input)
   );
 }
 
-function staleStartReason(input: FlightInput) {
-  if (Date.parse(input.startTime) < Date.now() - MAX_BACKDATE_MS)
+function staleStartReason(input: FlightInput, now: number) {
+  if (Date.parse(input.startTime) < now - MAX_BACKDATE_MS)
     return "Flight date is more than a year in the past and requires a chronology review.";
   return undefined;
 }

@@ -64,6 +64,9 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   page,
   context,
 }) => {
+  // The legs are dated early 2026; a flight over a year old is held for its
+  // date, so the page's clock is fixed instead of following the calendar.
+  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
   await demo(page);
   await context.setOffline(true);
   for (const [time, meter] of [

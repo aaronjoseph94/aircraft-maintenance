@@ -24,11 +24,12 @@ const MAX_FMD_BYTES = 2 * 1024 * 1024;
  * @throws {Error} "Invalid FMD file size. Choose a ForeFlight .fmd checklist
  *   under 2 MiB." above 2 MiB; "This is not a complete ForeFlight .fmd
  *   checklist. The file is too short or damaged." under 32 bytes or not a
- *   whole number of AES blocks; "Unable to read this FMD file. It may be damaged or use an
- *   unsupported format." when it does not decrypt to UTF-8 JSON;
- *   "Unsupported checklist content: <first issue>. No checklist was
- *   imported." when the JSON is not a valid checklist; "FMD import/export
- *   requires HTTPS or localhost." without Web Crypto (an insecure context).
+ *   whole number of AES blocks; "Unable to read this FMD file. It may be
+ *   damaged or use an unsupported format." when it does not decrypt to
+ *   UTF-8 JSON; "Unsupported checklist content: <first issue>. No checklist
+ *   was imported." when the JSON is not a valid checklist; "FMD
+ *   import/export requires HTTPS or localhost." without Web Crypto (an
+ *   insecure context).
  */
 export async function importFmd(
   bytes: ArrayBuffer,

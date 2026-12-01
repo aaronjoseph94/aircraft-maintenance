@@ -38,7 +38,11 @@ import {
   guidedFlightLink,
   type GuidedDraft,
 } from "../domain/guidedFlight";
-import { flightOptionalEntries, validateFlight } from "../domain/flights";
+import {
+  assertPlausibleStart,
+  flightOptionalEntries,
+  validateFlight,
+} from "../domain/flights";
 import { plannedFlightRules } from "../domain/flightSession";
 import { isPlanFlightOlder } from "../domain/flightPlans";
 import { aircraftAfterPendingFlights } from "../domain/flightSubmission";
@@ -1323,6 +1327,7 @@ function reviewFlight(
   try {
     const input = flightInput(s, draft, aircraft);
     validateFlight(aircraft!, input);
+    assertPlausibleStart(input);
     d.setReview(input);
     d.setError("");
   } catch (e) {

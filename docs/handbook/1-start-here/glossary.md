@@ -69,7 +69,7 @@ A recorded, reasoned decision to fly despite the dispatch gate; the reason is ke
 A logged flight with starting and ending meter readings; the unit of usage that advances aircraft counters.
 
 **Held flight**:
-A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, a reading is lower than the current counter or more than 24 hours past it, or the aircraft was grounded during the flight. Its hours, landings and cycles wait for conflict review.
+A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, a reading is lower than the current counter or more than 24 hours past it, the start is more than a year before the clock (a logbook import is exempt), or the aircraft was grounded during the flight. A start before 17 December 1903 is refused instead. Its hours, landings and cycles wait for conflict review.
 _Avoid_: rejected flight, failed sync
 
 **OK to fly**:

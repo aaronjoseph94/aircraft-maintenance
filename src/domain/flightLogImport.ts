@@ -10,6 +10,7 @@ import { readCsvRows } from "./maintenanceCsv";
 import { parseExportDate, parseExportTime } from "./engineTrends";
 import {
   applyFlight,
+  assertPlausibleStart,
   heldReason,
   meterAtFlight,
   validateFlight,
@@ -484,6 +485,7 @@ function refusalOf(aircraft: Aircraft, row: LogbookRow, input: FlightInput) {
     return "Turbine aircraft need engine cycles. Add a Cycles column or log this flight manually.";
   try {
     validateFlight(aircraft, input);
+    assertPlausibleStart(input);
     return undefined;
   } catch (e) {
     return describeError(e);

@@ -8,6 +8,23 @@
 import { test, expect, type Page } from "@playwright/test";
 
 const PHONE = { width: 390, height: 844 };
+// The route column's cap in records.css, plus a pixel of rounding.
+const MAX_ROUTE_WIDTH = 281;
+
+test("a 100-character route wraps in its column instead of widening the table", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+  await demo(page);
+  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  const long = "X".repeat(100);
+  await logFlight(page, "2342.2", "2026-01-01T10:00", [long, long]);
+  const route = page.locator(".rec-route").first();
+  await expect(route).toBeVisible();
+  const box = await route.boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(MAX_ROUTE_WIDTH);
+});
 
 test("flight log filters by status, links pending entries to Sync center and stacks cards on phones", async ({
   page,
@@ -134,16 +151,21 @@ async function demo(page: Page) {
   await expect(home).toBeVisible();
 }
 
-/** Logs a KSEA to KBFI flight on the default aircraft at a Hobbs reading. */
-async function logFlight(page: Page, ending: string, time: string) {
+/** Logs a flight (KSEA to KBFI unless told) at a Hobbs reading. */
+async function logFlight(
+  page: Page,
+  ending: string,
+  time: string,
+  route: [string, string] = ["KSEA", "KBFI"],
+) {
   await page
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "Log a flight" });
   await dialog.getByLabel("Ending Hobbs *", { exact: true }).fill(ending);
   await dialog.getByLabel("Flight date & time").fill(time);
-  await dialog.getByLabel("Origin", { exact: true }).fill("KSEA");
-  await dialog.getByLabel("Destination", { exact: true }).fill("KBFI");
+  await dialog.getByLabel("Origin", { exact: true }).fill(route[0]);
+  await dialog.getByLabel("Destination", { exact: true }).fill(route[1]);
   await dialog
     .getByRole("button", { name: "Save flight", exact: true })
     .click();

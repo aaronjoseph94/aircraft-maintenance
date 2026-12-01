@@ -405,6 +405,29 @@ describe("assertReviewer", () => {
 });
 
 describe("reviewFlight changes", () => {
+  it("reviews another flight while a mistyped old one is stored, but not a corrected date before 1903", () => {
+    const { s, held, input, opening } = fixture();
+    // Accepted by an earlier release, before the date floor existed.
+    const typo: Flight = {
+      ...held,
+      uuid: crypto.randomUUID(),
+      status: "accepted",
+      startTime: "0026-12-01T10:00:00Z",
+      hobbsOn: opening.currentHobbs,
+    };
+    s.flights = [typo, ...s.flights];
+    const review = { uuid: held.uuid, decision: "accept", reason: REASON };
+    expect(() =>
+      reviewFlight(s, { ...review, input } as FlightReview),
+    ).not.toThrow();
+    const corrected = { ...input, startTime: "0026-10-03T09:00:00Z" };
+    expect(
+      refusal(s, { ...review, input: corrected } as FlightReview),
+    ).toMatchObject({
+      message: "Flight date is before 17 December 1903. Check the year.",
+    });
+  });
+
   it("accepts a held flight: replays the aircraft, recalculates starts and audits each move", () => {
     const { s, opening, later, held, input } = fixture();
     const unchanged = structuredClone(s);

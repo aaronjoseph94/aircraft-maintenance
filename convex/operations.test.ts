@@ -10,7 +10,7 @@
  */
 import type { ManagedRecord } from "../src/domain/management";
 import { convexTest } from "convex-test";
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { ConvexError } from "convex/values";
 import { ZodError } from "zod";
 import { api } from "./_generated/api";
@@ -118,6 +118,18 @@ async function fixture() {
   });
   return { t, pilot, admin, outsider, ids, a, input, op };
 }
+// Flights here are dated in 2026 and a flight over a year old is held for
+// review, so the server's clock is pinned rather than left to the calendar.
+beforeEach(() => {
+  vi.useFakeTimers({
+    now: Date.parse("2026-12-01T12:00:00Z"),
+    toFake: ["Date"],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("the per-member open-report limit", () => {
   it("refuses a synced report or a flight's report past it, never a resend, and frees room on a resolution", async () => {
     const { t, pilot, admin, ids, a, op } = await fixture();

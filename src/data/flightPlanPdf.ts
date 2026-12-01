@@ -24,9 +24,8 @@ const TEMPLATE_HEIGHT = 841.91998;
  * @returns parseIcao's fields, plus `sourceName` (the file name) and
  *   `sourceHash` (hex SHA-256 of its bytes).
  * @throws {Error} "Choose a file whose name ends in .pdf.", "Choose a PDF
- *   smaller than 10 MiB.", "Upload the single-page
- *   ICAO flight-plan form.", or PDF.js's or parseIcao's errors. The PDF reader
- *   is closed either way.
+ *   smaller than 10 MiB.", "Upload the single-page ICAO flight-plan form.",
+ *   or PDF.js's or parseIcao's errors. The PDF reader is closed either way.
  */
 export async function readFlightPlanPdf(
   file: File,

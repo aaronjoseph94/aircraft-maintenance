@@ -9,7 +9,7 @@
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
@@ -132,6 +132,18 @@ async function fixture() {
   });
   return { t, pilot, admin, ids, a, other, flight, report };
 }
+
+// Flights here are dated in 2026 and a flight over a year old is held for
+// review, so the server's clock is pinned rather than left to the calendar.
+beforeEach(() => {
+  vi.useFakeTimers({
+    now: Date.parse("2026-12-01T12:00:00Z"),
+    toFake: ["Date"],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("dispatch gate at submission", () => {
   it("rejects a grounded aircraft permanently with the reasons", async () => {
