@@ -31,7 +31,8 @@ import { AirplaneTilt, ArrowRight } from "@phosphor-icons/react";
 import { api } from "../convex/_generated/api";
 import { guardNumberEntry } from "./components/numberEntry";
 import { renewDemoAccess, useWorkspace, type Workspace } from "./data/store";
-import { hasKeptManuals } from "./data/deviceManuals";
+import { hasKeptManuals, removeAllKeptManuals } from "./data/deviceManuals";
+import { clearSnapshot } from "./data/local";
 import { warmPdfViewer } from "./data/pdfOffline";
 import { pendingEntriesFile } from "./data/pendingEntries";
 import { convexBackend } from "./data/backend";
@@ -93,6 +94,9 @@ const DEMO_SESSION_KEY = "mr-demo";
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
 const DAY_MS = 86_400_000;
+// A backend's namespace is this and its address (outboxNamespaceOf), the
+// address its sign-in is kept under (authStorageFor).
+const LIVE_NAMESPACE_PREFIX = "live:";
 const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
   offline: {
     heading: "Time to connect.",
@@ -180,6 +184,7 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
     installId: config.installId,
   });
   applyInstallBranding(config);
+  forgetLeftBackend(start.left);
   const live = liveConnectionFor(config);
   offerStartReport(start).catch((error: unknown) =>
     reportProblem("The start's notices could not be shown.", error),
@@ -300,6 +305,29 @@ function unfollow(following: Following): void {
   following.stopped = true;
   following.unwatch();
   window.removeEventListener("online", following.onOnline);
+}
+// The earlier address reaches the same deployment (ADR-0016), so its sign-in
+// still works there, and no sign-out on the new address reaches it: once the
+// device moves, its sign-in, its copy of the records and its kept manuals go
+// (everyone signs in again anyway). The outbox, photos, open flights and form
+// drafts stay: they are people's unsent work, which the earlier-server report
+// and its exports read. A failed removal is reported, not tried again. The
+// demo's namespace is no backend's: the demo opens in it whenever offered.
+function forgetLeftBackend(namespace: string | undefined): void {
+  if (!namespace?.startsWith(LIVE_NAMESPACE_PREFIX)) return;
+  try {
+    authStorageFor(namespace.slice(LIVE_NAMESPACE_PREFIX.length)).removeAll();
+  } catch (error) {
+    reportProblem("The earlier server's sign-in could not be removed.", error);
+  }
+  // Not awaited: an IndexedDB open can wait behind another tab's upgrade, and
+  // nothing in this start reads the namespace it left.
+  clearSnapshot(namespace).catch((error: unknown) =>
+    reportProblem("The earlier server's records could not be removed.", error),
+  );
+  removeAllKeptManuals(namespace).catch((error: unknown) =>
+    reportProblem("The earlier server's manuals could not be removed.", error),
+  );
 }
 // Both keys come from convexUrl, which the schema reduces to the backend's
 // origin, so a URL written with a trailing slash keys the same outbox and

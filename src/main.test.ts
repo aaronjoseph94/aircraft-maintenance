@@ -2,15 +2,17 @@
  * Responsibility: Pins start-up and the live session's rules: the loading and
  *   set-up screens, which root an install's backend and demo settings open,
  *   the keys a backend's data lives under, following the install config
- *   while open (branding, refresh, other windows), the staging label on the
+ *   while open (branding, refresh, other windows), what a move to a new
+ *   backend address removes from the device, the staging label on the
  *   screens outside the workspace, which screen a cached snapshot opens,
  *   when a sign-out clears the device, the sign-in failure message, signing
  *   out offline or with unsynced work, the service worker's notices, and
  *   where error reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
- *   src/domain/installConfig.ts, src/components/installBranding.ts,
- *   scripts/devInstallConfig.ts, react-dom/server, convex/server.
+ *   src/data/flightSessionDrafts.ts, src/domain/installConfig.ts,
+ *   src/components/installBranding.ts, scripts/devInstallConfig.ts,
+ *   react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
  * the Convex and auth hooks are mocked; tests/e2e covers the demo screens.
@@ -21,7 +23,8 @@ import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { outboxNamespaceOf } from "./data/installConfig";
+import { flightSessionsKey } from "./data/flightSessionDrafts";
+import { outboxNamespaceOf, requestAdoption } from "./data/installConfig";
 import {
   INSTALL_SETTINGS_INVALID_TEXT,
   installConfigSchema,
@@ -51,6 +54,7 @@ const RENAMED_TEXT = JSON.stringify({ ...LIVE_CONFIG, appName: NEW_NAME });
 const CHANGED_ELSEWHERE = "Settings changed in another window.";
 const STAGING_CONFIG = { ...LIVE_CONFIG, environment: "staging" };
 const STAGING_LABEL = "Staging · test data only";
+const LEFT_NAMESPACE = `live:${CONVEX_URL}`;
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -73,6 +77,12 @@ const live = vi.hoisted(() => ({
   clientsMade: 0,
   clientUrl: undefined as string | undefined,
   configAtClient: undefined as string | null | undefined,
+  // What the device kept for a backend, as it stood when the client was made.
+  atClient: undefined as AtClient | undefined,
+  forget: {
+    clearSnapshot: vi.fn(async (_namespace: string) => {}),
+    removeAllKeptManuals: vi.fn(async (_namespace: string) => {}),
+  },
   startFailure: undefined as Error | undefined,
   clientFailure: undefined as Error | undefined,
   appRootFailure: undefined as Error | undefined,
@@ -189,6 +199,13 @@ vi.mock("convex/react", () => ({
       live.clientsMade += 1;
       live.clientUrl = url;
       live.configAtClient = localStorage.getItem(INSTALL_CONFIG_KEY);
+      live.atClient = {
+        tokens: Object.keys(localStorage).filter((key) =>
+          key.startsWith("mr-auth:"),
+        ),
+        snapshotsCleared: live.forget.clearSnapshot.mock.calls.flat(),
+        manualsRemoved: live.forget.removeAllKeptManuals.mock.calls.flat(),
+      };
     }
   },
   useConvexAuth: () => live.auth,
@@ -227,7 +244,11 @@ vi.mock("./data/store", () => {
 });
 vi.mock("./data/deviceManuals", () => ({
   hasKeptManuals: async () => false,
-  removeAllKeptManuals: async () => {},
+  removeAllKeptManuals: live.forget.removeAllKeptManuals,
+}));
+vi.mock("./data/local", async (original) => ({
+  ...(await original<typeof import("./data/local")>()),
+  clearSnapshot: live.forget.clearSnapshot,
 }));
 vi.mock("./data/pdfOffline", () => ({ warmPdfViewer: vi.fn() }));
 vi.mock("./components/numberEntry", () => ({
@@ -890,6 +911,100 @@ describe("following the install config while open", () => {
   });
 });
 
+// The earlier address reaches the same deployment, so its sign-in would still
+// work there, and no sign-out on the new address removes it (docs/offline.md).
+describe("what a move to a new backend address leaves on the device", () => {
+  it("removes the earlier address's sign-in, copy and kept manuals before the new client is made", async () => {
+    await startAdopting(NEW_BACKEND_CONFIG);
+    expect(live.clientUrl).toBe(NEW_BACKEND_CONFIG.convexUrl);
+    expect(live.atClient).toEqual({
+      tokens: [OTHER_BACKEND_TOKEN_KEY],
+      snapshotsCleared: [LEFT_NAMESPACE],
+      manualsRemoved: [LEFT_NAMESPACE],
+    });
+    expect(localStorage.getItem("other-key")).toBe("kept");
+  });
+
+  // People's unsent work, which the earlier-server report still reads.
+  it("keeps the earlier address's open flights and form drafts", async () => {
+    const drafts = {
+      [flightSessionsKey(LEFT_NAMESPACE, "pilot", "program")]: "[{}]",
+      [`mr-guided:${LEFT_NAMESPACE}:pilot`]: "{}",
+    };
+    await startAdopting(NEW_BACKEND_CONFIG, LIVE_CONFIG, { keys: drafts });
+    for (const [key, text] of Object.entries(drafts))
+      expect(localStorage.getItem(key)).toBe(text);
+  });
+
+  it.each([
+    ["a start with nothing waiting", undefined],
+    ["a start that adopts a change on the same backend", STAGING_CONFIG],
+  ])("removes nothing at %s", async (_start, waiting) => {
+    await startWith(LIVE_CONFIG, undefined, { waiting });
+    await waitForApp();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+    expect(live.forget.clearSnapshot).not.toHaveBeenCalled();
+    expect(live.forget.removeAllKeptManuals).not.toHaveBeenCalled();
+  });
+
+  // The demo opens under its namespace whenever the install offers it, and
+  // its records are fictional.
+  it("removes nothing when the device leaves the demo for a backend", async () => {
+    await startAdopting(OFFERED_LIVE_CONFIG, {
+      schemaVersion: 1,
+      demo: "offered",
+    });
+    expect(live.clientUrl).toBe(CONVEX_URL);
+    expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+    expect(live.forget.clearSnapshot).not.toHaveBeenCalled();
+    expect(live.forget.removeAllKeptManuals).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the sign-in", "refuseRemoving"],
+    ["the copy of the records", "clearSnapshot"],
+    ["the kept manuals", "removeAllKeptManuals"],
+  ] as const)(
+    "logs and reports %s it could not remove, and still opens on the new address",
+    async (_removal, failing) => {
+      const log = spyOnConsoleError();
+      const error = new Error("The removal failed.");
+      if (failing !== "refuseRemoving")
+        live.forget[failing].mockRejectedValueOnce(error);
+      const device = { refuseRemoving: `mr-auth:${CONVEX_URL}:` };
+      await startAdopting(
+        NEW_BACKEND_CONFIG,
+        LIVE_CONFIG,
+        failing === "refuseRemoving" ? device : {},
+      );
+      const failure =
+        failing === "refuseRemoving" ? expect.any(DOMException) : error;
+      await vi.waitFor(() =>
+        expect(live.reporting.captureError).toHaveBeenCalledWith(failure),
+      );
+      expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+      expect(live.clientUrl).toBe(NEW_BACKEND_CONFIG.convexUrl);
+      expect(live.forget.clearSnapshot).toHaveBeenCalledWith(LEFT_NAMESPACE);
+      expect(live.forget.removeAllKeptManuals).toHaveBeenCalledWith(
+        LEFT_NAMESPACE,
+      );
+    },
+  );
+
+  // Characterizes the decision: only the adopting start names what it left.
+  it("never tries again at a later start what the move could not remove", async () => {
+    spyOnConsoleError();
+    const device = { refuseRemoving: `mr-auth:${CONVEX_URL}:` };
+    await startAdopting(NEW_BACKEND_CONFIG, LIVE_CONFIG, device);
+    vi.clearAllMocks();
+    await importMain();
+    await waitForApp();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+    expect(live.forget.clearSnapshot).not.toHaveBeenCalled();
+    expect(live.reporting.captureError).not.toHaveBeenCalled();
+  });
+});
+
 // The set-up problems come before any config is known, so they never carry
 // the label; every screen after the start does.
 describe("the staging label", () => {
@@ -1158,6 +1273,21 @@ async function startWith(
   await importMain();
 }
 
+// A start that adopts `next` on an administrator's move: the device runs on
+// `active` with `next` waiting, and /config.json confirms it. The move is
+// used because these tests have no device cache to count the outbox in.
+async function startAdopting(
+  next: object,
+  active: object = LIVE_CONFIG,
+  device: Device = {},
+) {
+  stubBrowser(active, { ...device, waiting: next });
+  vi.stubGlobal("fetch", vi.fn(answer(200, JSON.stringify(next))));
+  requestAdoption(installConfigSchema.parse(next), { override: true });
+  await importMain();
+  await waitForApp();
+}
+
 async function importMain() {
   live.generation += 1;
   Object.assign(live, {
@@ -1168,6 +1298,7 @@ async function importMain() {
     clientsMade: 0,
     clientUrl: undefined,
     configAtClient: undefined,
+    atClient: undefined,
     workerOptions: undefined,
     onRetry: undefined,
     onReload: undefined,
@@ -1227,10 +1358,12 @@ function snapshot(userId: string) {
 // A device signed in to the backend, holding `config` as its install config,
 // whose /config.json request never settles.
 function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
-  const storage = new MemoryStorage(device.refuse);
+  const storage = new MemoryStorage(device.refuse, device.refuseRemoving);
   storage.setItem(TOKEN_KEY, "token");
   storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
   storage.setItem("other-key", "kept");
+  for (const [key, text] of Object.entries(device.keys ?? {}))
+    storage.setItem(key, text);
   if (config) storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(config));
   if (device.waiting)
     storage.setItem(NEXT_INSTALL_CONFIG_KEY, JSON.stringify(device.waiting));
@@ -1298,10 +1431,26 @@ function dispatch(type: string, event: object = {}) {
 
 function noop() {}
 
-/** What else the device holds, and a key its storage refuses to write. */
+/**
+ * What else the device holds, a key its storage refuses to write, and the
+ * start of keys it refuses to remove.
+ */
 interface Device {
   waiting?: object;
   refuse?: string;
+  refuseRemoving?: string;
+  /** Other keys the device holds, such as form drafts. */
+  keys?: Record<string, string>;
+}
+
+/** What the device kept for a backend when the client was made. */
+interface AtClient {
+  /** The sign-in keys still in localStorage. */
+  tokens: string[];
+  /** The namespaces whose cached snapshot was cleared by then. */
+  snapshotsCleared: string[];
+  /** The namespaces whose kept manuals were removed by then. */
+  manualsRemoved: string[];
 }
 
 interface TokenStorage {
@@ -1325,8 +1474,9 @@ interface TestRoot {
 // refuses a write with QuotaExceededError.
 class MemoryStorage {
   [key: string]: unknown;
-  constructor(refused?: string) {
+  constructor(refused?: string, refusedRemoving?: string) {
     Object.defineProperty(this, "refused", { value: refused });
+    Object.defineProperty(this, "refusedRemoving", { value: refusedRemoving });
   }
   getItem(key: string) {
     return Object.hasOwn(this, key) ? String(this[key]) : null;
@@ -1340,6 +1490,9 @@ class MemoryStorage {
     this[key] = value;
   }
   removeItem(key: string) {
+    const refused = this.refusedRemoving;
+    if (typeof refused === "string" && key.startsWith(refused))
+      throw new DOMException("The operation is insecure.", "SecurityError");
     delete this[key];
   }
 }
