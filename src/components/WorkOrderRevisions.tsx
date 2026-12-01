@@ -173,7 +173,7 @@ function RevisionFields({ order, workPerformed }: RecordProps) {
         <textarea
           name="workPerformed"
           defaultValue={workPerformed}
-          required={order.status === "completed"}
+          required={order.status === "completed" && !!workPerformed.trim()}
           rows={10}
           maxLength={WORDING_MAX_LENGTH}
         />

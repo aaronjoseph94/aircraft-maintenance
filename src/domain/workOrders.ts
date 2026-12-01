@@ -844,10 +844,12 @@ function reviseOrder(
   return next;
 }
 
-// A completed order's logbook entry needs its release statement and a
-// description of the work; the schema trims, so whitespace-only is blank. The
-// fields compare as JSON, so the prior fields keep the revision schema's key
-// order.
+// A completed order's revision keeps its release statement and may not clear
+// recorded wording; the schema trims, so whitespace-only is blank. Wording
+// stored blank before closing required it may stay blank: demanding wording
+// to fix another field would invite invented text, and the entry says none
+// was recorded. The fields compare as JSON, so the prior fields keep the
+// revision schema's key order.
 function assertRevisable(
   s: Snapshot,
   existing: WorkOrder | undefined,
@@ -857,12 +859,9 @@ function assertRevisable(
     throw new Rejection(
       "Only closed work orders can be revised. Edit open orders normally.",
     );
-  if (existing.status === "completed" && !command.fields.releaseOutcome)
+  const completed = existing.status === "completed";
+  if (completed && !command.fields.releaseOutcome)
     throw new Rejection("A completed work order requires a release statement.");
-  if (existing.status === "completed" && !command.fields.workPerformed)
-    throw new Rejection(
-      "A completed work order requires a description of the work performed.",
-    );
   const prior = {
     supervisor: existing.supervisor,
     scope: existing.scope,
@@ -872,6 +871,10 @@ function assertRevisable(
       existing.closeout?.workPerformed ??
       workPerformedText(s, existing),
   };
+  if (completed && prior.workPerformed.trim() && !command.fields.workPerformed)
+    throw new Rejection(
+      "A completed work order requires a description of the work performed.",
+    );
   if (JSON.stringify(prior) === JSON.stringify(command.fields))
     throw new Rejection("Change at least one field before saving a revision.");
   return existing;

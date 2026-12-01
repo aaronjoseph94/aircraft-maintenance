@@ -28,9 +28,9 @@ const WORDING_PROMPT =
 /**
  * What a finished logbook entry, records copy or closed order's details say
  * in place of blank work-performed wording. It covers any blank wording, such
- * as a historical order's with nothing chosen for the entry, as well as
- * close-outs and revisions stored blank before closing and revising required
- * wording.
+ * as a historical order's with nothing chosen for the entry, as well as a
+ * close-out stored blank before closing required wording and any revision
+ * that leaves it blank.
  */
 export const NO_WORK_RECORDED =
   "No description of the work performed was recorded.";

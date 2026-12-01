@@ -709,8 +709,9 @@ it("persists closed-order revisions and their reasons without changing inspectio
 });
 
 describe("revising a completed order's work performed wording", () => {
-  // An order completed with "Cabin check" in its logbook entry, and a revision
-  // of it to the given wording.
+  // An order completed with "Cabin check" in its logbook entry, a revision of
+  // it to the given wording and supervisor, and a way to blank its stored
+  // close-out wording as a record closed before wording was required.
   async function completedOrder() {
     const { t, tech } = await fixture();
     const { newWorkTask } = await import("../src/domain/workOrders");
@@ -737,23 +738,36 @@ describe("revising a completed order's work performed wording", () => {
         releaseOutcome: "Returned to service",
       },
     });
-    const revise = (workPerformed: string) =>
+    const revise = (
+      workPerformed: string,
+      supervisor = command.fields.supervisor,
+    ) =>
       send({
         action: "revise",
         uuid: command.uuid,
         version: 2,
         reason: "Typo correction",
         fields: {
-          supervisor: command.fields.supervisor,
+          supervisor,
           scope: command.fields.scope,
           releaseOutcome: "Returned to service",
           workPerformed,
         },
       });
-    return { t, tech, revise };
+    const blankStoredWording = async () => {
+      const [row] = await t.run((ctx) => ctx.db.query("workOrders").collect());
+      const [closed] = decode("workOrders", [row]);
+      const closeout = { ...closed.closeout!, workPerformed: "" };
+      await t.run((ctx) =>
+        ctx.db.replace(row._id, encode("workOrders", { ...closed, closeout })),
+      );
+    };
+    const order = async () =>
+      (await tech.query(api.operations.snapshot, {}))!.workOrders![0];
+    return { t, revise, blankStoredWording, order };
   }
 
-  it("refuses blank or whitespace-only wording, and writes nothing", async () => {
+  it("refuses to clear recorded wording to blank or spaces, and writes nothing", async () => {
     const { t, revise } = await completedOrder();
     const stored = () =>
       t.run(async (ctx) => ({
@@ -772,15 +786,38 @@ describe("revising a completed order's work performed wording", () => {
   });
 
   it("saves other wording as a revision that keeps the earlier wording", async () => {
-    const { tech, revise } = await completedOrder();
+    const { revise, order } = await completedOrder();
     await revise("Inspected cabin; no defects found.");
-    const [order] = (await tech.query(api.operations.snapshot, {}))!
-      .workOrders!;
-    expect(order.revisedWorkPerformed).toBe(
+    const revised = await order();
+    expect(revised.revisedWorkPerformed).toBe(
       "Inspected cabin; no defects found.",
     );
-    expect(order.closeout?.workPerformed).toContain("Cabin check");
-    expect(order.revisions).toHaveLength(1);
+    expect(revised.closeout?.workPerformed).toContain("Cabin check");
+    expect(revised.revisions).toHaveLength(1);
+  });
+
+  // Requiring wording to fix another field would invite invented text in the
+  // record; the entry already says no description was recorded.
+  it("keeps a stored blank close-out blank when a revision corrects only the supervisor", async () => {
+    const { revise, blankStoredWording, order } = await completedOrder();
+    await blankStoredWording();
+    await revise("", "Corrected supervisor");
+    expect(await order()).toMatchObject({
+      supervisor: "Corrected supervisor",
+      revisedWorkPerformed: "",
+      closeout: { workPerformed: "" },
+      revisions: [expect.objectContaining({ number: 1 })],
+    });
+  });
+
+  it("adds wording to a stored blank close-out", async () => {
+    const { revise, blankStoredWording, order } = await completedOrder();
+    await blankStoredWording();
+    await revise("Inspected cabin; no defects found.");
+    expect(await order()).toMatchObject({
+      revisedWorkPerformed: "Inspected cabin; no defects found.",
+      closeout: { workPerformed: "" },
+    });
   });
 });
 

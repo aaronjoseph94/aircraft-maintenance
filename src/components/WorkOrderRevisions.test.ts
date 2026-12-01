@@ -137,6 +137,11 @@ describe("WorkOrderRevisions", () => {
     const form = render(order, true);
     expect(form).toMatch(/name="releaseOutcome" required=""/);
     expect(form).toMatch(/name="workPerformed" required=""/);
+    // Wording stored blank before closing required it may stay blank.
+    const closeout = { ...order.closeout!, workPerformed: "" };
+    expect(render({ ...order, closeout }, true)).not.toMatch(
+      /name="workPerformed" required=""/,
+    );
     const data = new FormData();
     for (const name of ["reason", "supervisor", "scope", "releaseOutcome"])
       data.set(name, `New ${name}`);
@@ -170,8 +175,8 @@ describe("WorkOrderRevisions", () => {
     );
   });
 
-  // A revision stored blank before the rule, or a cancelled order's, says what
-  // the logbook entry says.
+  // A revision that left a blank close-out blank, or a cancelled order's, says
+  // what the logbook entry says.
   it("says no description was recorded for blank current wording", () => {
     const order = { ...closedOrder(1), revisedWorkPerformed: " " };
     expect(render(order)).toContain(
