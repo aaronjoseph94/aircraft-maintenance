@@ -119,6 +119,8 @@ const backendChange = { next: NEW_BACKEND, namespaceChange: true };
 const READY = "This install&#x27;s settings changed. Reload to apply.";
 const WINDOWS =
   "Save any open form first. Other open windows of the app reload too, or pause until you reload them.";
+const SIGN_IN_AGAIN =
+  "After the reload, everyone signs in again on this device.";
 const OFFLINE =
   "This install&#x27;s settings changed. Connect to the internet, then reload to apply.";
 const HELD =
@@ -246,14 +248,19 @@ describe("ready", () => {
     expect(html).toContain(WINDOWS);
     expect(html).toContain(">Reload now</button>");
     expect(html).not.toContain(UNFINISHED);
+    expect(html).not.toContain(SIGN_IN_AGAIN);
   });
 
-  it("offers Reload now for a new backend once connected with nothing waiting", () => {
+  // Sign-in is kept per backend address, and it lasts seven days: a pilot who
+  // presses without the password at hand cannot log offline afterwards.
+  it("offers Reload now for a new backend once connected with nothing waiting, and says everyone signs in again", () => {
     refresh(backendChange);
     const html = render();
     expect(html).toContain(READY);
     expect(html).toContain(WINDOWS);
     expect(html).not.toContain(EXPORT_ALL);
+    expect(html.indexOf(READY)).toBeLessThan(html.indexOf(SIGN_IN_AGAIN));
+    expect(html.indexOf(SIGN_IN_AGAIN)).toBeLessThan(html.indexOf(WINDOWS));
   });
 
   it("asks Reload now to adopt the change it shows, then waits disabled", () => {
@@ -326,6 +333,7 @@ describe("held", () => {
     expect(html).toContain(EXPORT_OWN);
     expect(html).not.toContain("Reload now");
     expect(html).not.toContain(EXPORT_ALL);
+    expect(html).not.toContain(SIGN_IN_AGAIN);
   });
 
   it("leaves out Export my pending entries when none of the user's own entries wait", () => {
@@ -449,6 +457,7 @@ describe("a system administrator's way out", () => {
       "Anything still waiting stays on this device, in the Sync center.",
     );
     expect(html).toContain(WINDOWS);
+    expect(html).toContain(SIGN_IN_AGAIN);
 
     vi.resetModules();
     notice = await import("./InstallSettingsNotice");
@@ -536,6 +545,7 @@ describe("the start's reason", () => {
         "This install&#x27;s settings changed, but this device couldn&#x27;t save them. Check that the browser lets this app save data, then reload to apply.",
       );
       expect(html).toContain(">Reload now</button>");
+      expect(html.includes(SIGN_IN_AGAIN)).toBe(namespaceChange);
     },
   );
 

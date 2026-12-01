@@ -25,8 +25,9 @@ the app showed:
 > Yours: 1. Other people's: 0.
 
 A minute later the flight synced. The notice changed to "This install's
-settings changed. Reload to apply." Jordan saved the open form and tapped
-**Reload now**. The app reloaded with the new settings.
+settings changed. Reload to apply. After the reload, everyone signs in again on
+this device." Jordan saved the open form and tapped **Reload now**. The app
+reloaded with the new settings, and Jordan signed in again.
 
 ```mermaid
 flowchart TD
@@ -48,8 +49,10 @@ flowchart TD
    changed in another window." Tap **Reload now** in those windows. Until you
    do, they don't sync. Entries waiting on the device are kept.
 
-Afterwards the notice is gone. After a move to a new server address, sign in
-again on this device.
+Afterwards the notice is gone. For a new server address the notice also says
+"After the reload, everyone signs in again on this device." Have your password
+at hand, and sign in again before you go where there is no signal: the app
+works offline only once you have signed in.
 
 Reloading the page from the browser does not apply a new server address. Use
 **Reload now** in the notice.

@@ -57,6 +57,10 @@ export type InstallRestart = Omit<
 const READY_LINE = "This install's settings changed. Reload to apply.";
 const WINDOWS_LINE =
   "Save any open form first. Other open windows of the app reload too, or pause until you reload them.";
+// Sign-in is kept per backend address (src/main.tsx), so a new address signs
+// everyone out, and nobody can sign in again without a connection.
+const SIGN_IN_LINE =
+  "After the reload, everyone signs in again on this device.";
 
 type Offered = Pick<InstallRestart, "next" | "namespaceChange"> & {
   /** The namespace this page runs on: `outboxNamespaceOf(held.config)`. */
@@ -294,6 +298,7 @@ function linesOf(view: View, change: Offered, viewer: Viewer): string[] {
     ...(viewer.canMove
       ? ["Anything still waiting stays on this device, in the Sync center."]
       : []),
+    ...(reloads && change.namespaceChange ? [SIGN_IN_LINE] : []),
     ...(reloads ? [WINDOWS_LINE] : []),
   ];
 }
