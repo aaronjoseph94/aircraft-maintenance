@@ -5,10 +5,9 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
- * The refusal used to render below the visible part of a long form,
- * under the stuck footer, and focus dropped to <body> when the busy Save
- * button was disabled, so the user saw nothing and a screen reader lost its
- * place.
+ * The refusal used to render below the visible part of a long form, under
+ * the stuck footer, and focus dropped to <body> when the busy Save button was
+ * disabled, so the user saw nothing and a screen reader lost its place.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 

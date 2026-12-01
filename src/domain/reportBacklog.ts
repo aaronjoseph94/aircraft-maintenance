@@ -7,10 +7,10 @@
  *
  * The workspace loads every problem report and the newest 250 change-log rows
  * in one query, which Convex stops at 16 MiB read. One member filed 800
- * maximum-length reports in about a minute and locked everyone out.
- * Paging that history is the real fix; until then one member's
- * open backlog is bounded, so they cannot grow the workspace without an
- * administrator resolving or deferring their reports.
+ * maximum-length reports in about a minute and locked everyone out. Paging
+ * that history is the real fix; until then one member's open backlog is
+ * bounded, so they cannot grow the workspace without an administrator
+ * resolving or deferring their reports.
  */
 import type { Discrepancy, Snapshot } from "./model";
 import { ownsActive } from "./programs";

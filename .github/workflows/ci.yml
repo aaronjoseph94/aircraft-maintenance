@@ -2,8 +2,9 @@
 #   changed files, typecheck, lint, unit and server tests, build, Prettier
 #   formatting, backup-job tests, browser tests, production dependency audit
 #   and secret scan.
-# Layer: Tooling (CI). Needs no secrets and never deploys; deploy.yml, run by
-#   hand, releases a commit only after this workflow passed for it.
+# Layer: Tooling (CI). Needs no secrets and never deploys. deploy.yml, run by
+#   hand, releases a commit only after this workflow passed for it, unless its
+#   emergency input is ticked.
 # Dependencies: npm, Playwright Chromium, age, gitleaks, .gitleaks.toml,
 #   .claude/hooks/check-standards.mjs, scripts/serve-dist.mjs.
 #

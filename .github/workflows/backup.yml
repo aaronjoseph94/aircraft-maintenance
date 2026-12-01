@@ -1,5 +1,5 @@
-# Responsibility: Off-site backup (ADR-0008): exports production with
-#   its files, uploads it to Cloudflare R2 (unencrypted unless
+# Responsibility: Off-site backup (ADR-0008): exports production with its
+#   files, uploads it to Cloudflare R2 (unencrypted unless
 #   BACKUP_AGE_PUBLIC_KEY is set, ADR-0014), records the copy in the app, adds
 #   the readable Excel copy to Dropbox (ADR-0011) and pings the heartbeat.
 # Layer: Tooling (manual workflow). Runs from main only, by hand.
@@ -8,8 +8,8 @@
 #   backup-restore.md, monitoring.md.
 #
 # A failed run emails the person who started it (see the runbook), and Better
-# Stack alerts when the heartbeat is missed. The app also
-# warns when the newest copy is older than 26 hours.
+# Stack alerts when the heartbeat is missed. The app also warns when the
+# newest copy is older than 26 hours.
 #
 # Manual only: automatic backups return when the multi-install pipeline is
 # built.

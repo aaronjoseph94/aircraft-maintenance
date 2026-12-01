@@ -20,9 +20,9 @@
 }
 /* A long unbroken word in a record (a part number, a name, a pasted
    reference) wraps inside its box instead of widening the page past a
-   phone's screen and pushing the tab bar off it. "anywhere",
-   unlike "break-word", also lets flex and grid items shrink below the word;
-   tables keep their own nowrap and scroll inside .table-wrap. */
+   phone's screen and pushing the tab bar off it. "anywhere", unlike
+   "break-word", also lets flex and grid items shrink below the word; tables
+   keep their own nowrap and scroll inside .table-wrap. */
 body {
   overflow-wrap: anywhere;
 }

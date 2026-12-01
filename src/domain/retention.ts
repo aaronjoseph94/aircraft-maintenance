@@ -44,8 +44,8 @@ import { HISTORY_NOT_FOUND } from "./auditHistory";
 import { Rejection } from "./rejection";
 
 /**
- * Days of closed history the workspace keeps (H1). It
- * bounds what the snapshot reads; older records load page by page.
+ * Days of closed history the workspace keeps (H1). It bounds what the
+ * snapshot reads; older records load page by page.
  */
 export const RETENTION_DAYS = 90;
 /**

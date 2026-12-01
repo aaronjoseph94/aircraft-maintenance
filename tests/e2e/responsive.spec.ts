@@ -8,8 +8,8 @@
  * Dependencies: @playwright/test.
  *
  * A long part number, name or reference used to make a page wider than a
- * phone and push the bottom tab bar off-screen. Wide tables
- * must scroll inside their own container instead.
+ * phone and push the bottom tab bar off-screen. Wide tables must scroll
+ * inside their own container instead.
  */
 import { test, expect, type Page } from "@playwright/test";
 

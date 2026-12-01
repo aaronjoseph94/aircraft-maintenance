@@ -5,9 +5,9 @@
  * Dependencies: ./partsRequests, ./purchaseOrders; types from ./model,
  *   ./flightPlans.
  *
- * H5 option A: closed requests, orders and plans leave
- * the workspace like other history (ADR-0013). retention.ts applies these
- * rules beside its own, so the cutoffs arrive as arguments.
+ * H5 option A: closed requests, orders and plans leave the workspace like
+ * other history (ADR-0013). retention.ts applies these rules beside its own,
+ * so the cutoffs arrive as arguments.
  */
 import {
   requestStatus,
