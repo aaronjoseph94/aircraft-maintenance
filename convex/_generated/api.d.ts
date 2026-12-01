@@ -21,6 +21,7 @@ import type * as alerts from "../alerts.js";
 import type * as attachments from "../attachments.js";
 import type * as audit from "../audit.js";
 import type * as auditHistory from "../auditHistory.js";
+import type * as auditMerge from "../auditMerge.js";
 import type * as auth from "../auth.js";
 import type * as authCleanup from "../authCleanup.js";
 import type * as backups from "../backups.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   attachments: typeof attachments;
   audit: typeof audit;
   auditHistory: typeof auditHistory;
+  auditMerge: typeof auditMerge;
   auth: typeof auth;
   authCleanup: typeof authCleanup;
   backups: typeof backups;
