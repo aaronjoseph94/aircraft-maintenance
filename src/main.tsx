@@ -1,7 +1,8 @@
 /**
  * Responsibility: Boots the app: starts error reporting, shows loading or a
  *   set-up screen until the install config is loaded, then chooses the live
- *   or demo backend, signs the user in and mounts the workspace.
+ *   or demo backend, signs the user in and mounts the workspace; keeps
+ *   following the install config while it runs.
  * Layer: UI. The browser entry point; the only module that creates the Convex
  *   client.
  * Dependencies: convex/react, convex/server, @convex-dev/auth/react,
@@ -46,8 +47,11 @@ import {
 } from "./data/errorReporting";
 import {
   outboxNamespaceOf,
+  refreshInstallConfig,
   startInstallConfig,
+  watchInstallConfig,
   type HeldConfig,
+  type RefreshResult,
   type StartResult,
 } from "./data/installConfig";
 import {
@@ -71,6 +75,15 @@ import { WorkspaceUnavailable } from "./components/WorkspaceUnavailable";
 import { ErrorBoundary, RenderFailure } from "./components/ErrorBoundary";
 import { offerAppUpdate } from "./components/appUpdate";
 import { useConfirmedSignOut } from "./components/SignOutConfirm";
+import {
+  applyInstallBranding,
+  useInstallTitle,
+} from "./components/installBranding";
+import {
+  offerInstallRestart,
+  offerStartReport,
+  withdrawInstallRestart,
+} from "./components/InstallSettingsNotice";
 void initErrorReporting();
 initTheme();
 // Convex Auth refuses a wrong email or password, and an account locked after
@@ -93,14 +106,30 @@ const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
     text: "This install is not set up correctly. Contact your administrator.",
   },
 };
+// Fixed words: an error report never carries the config's own values.
+const CONFIG_INVALID_PREFIX = "/config.json is not valid: ";
+const WAITING_COPY_REFUSED =
+  "Install config: the waiting copy could not be stored";
 
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
 type SetupStatus = Exclude<StartResult["status"], "ready">;
+type ReadyStart = Extract<StartResult, { status: "ready" }>;
+type AppRoot = ReturnType<typeof createRoot>;
 interface LiveConnection {
   client: ConvexReactClient;
   authStorage: ReturnType<typeof authStorageFor>;
   namespace: string;
+}
+// What this window follows of the install config while it runs.
+interface Following {
+  held: HeldConfig;
+  stopped: boolean;
+  unwatch: () => void;
+  onOnline: () => void;
+  /** The refresh running now, or the last one: the next waits for it. */
+  refreshed: Promise<void>;
+  onChangedElsewhere: () => void;
 }
 
 // Loading and the set-up screens get a root of their own: the app's root, with
@@ -120,7 +149,7 @@ async function boot(element: HTMLElement): Promise<void> {
     return;
   }
   root.unmount();
-  startApp(element, result.held);
+  startApp(element, result);
 }
 // Making the client or the app's root comes after loading unmounts, so a
 // throw there would otherwise leave an empty page. startApp makes the app's
@@ -146,14 +175,100 @@ async function startOrAskToConnect(): Promise<StartResult> {
   }
 }
 // The connection is made once, before the first render: the auth provider
-// reads its tokens again whenever its client or storage object changes.
-function startApp(element: HTMLElement, held: HeldConfig): void {
-  const live = liveConnectionFor(held.config);
-  createRoot(element, reactErrorHandlers()).render(
+// reads its tokens again whenever its client or storage object changes. The
+// branding is the active copy's, never a waiting one's. The app's root is
+// made last (bootOrShowFailure).
+function startApp(element: HTMLElement, start: ReadyStart): void {
+  const { config } = start.held;
+  const live = liveConnectionFor(config);
+  applyInstallBranding(config);
+  offerStartReport(start).catch(captureError);
+  let root: AppRoot | undefined;
+  followInstallConfig(start.held, () =>
+    root?.render(
+      <SettingsChangedElsewhere onReload={() => window.location.reload()} />,
+    ),
+  );
+  root = createRoot(element, reactErrorHandlers());
+  root.render(
     <ErrorBoundary fallback={<FailureScreen />}>
-      <Root config={held.config} live={live} />
+      <Root config={config} live={live} />
     </ErrorBoundary>,
   );
+}
+// The server and other windows can change the install's settings while this
+// window runs (ADR-0016): it refreshes at boot and whenever the connection
+// returns, and stops once another window changed the stored copy.
+function followInstallConfig(
+  held: HeldConfig,
+  onChangedElsewhere: () => void,
+): void {
+  const following: Following = {
+    held,
+    stopped: false,
+    unwatch: noop,
+    onOnline: () => refreshFollowing(following),
+    refreshed: Promise.resolve(),
+    onChangedElsewhere,
+  };
+  watchFrom(following, held);
+  window.addEventListener("online", following.onOnline);
+  refreshFollowing(following);
+}
+// One refresh at a time: two at once would each find the copy the other
+// stored, and stop this window as if another had changed it.
+function refreshFollowing(following: Following): void {
+  following.refreshed = following.refreshed
+    .then(() => refreshOnce(following))
+    .catch(captureError);
+}
+async function refreshOnce(following: Following): Promise<void> {
+  if (following.stopped) return;
+  const result = await refreshInstallConfig(following.held);
+  if (!following.stopped) handleRefresh(following, result);
+}
+function handleRefresh(following: Following, result: RefreshResult): void {
+  switch (result.status) {
+    case "changed-elsewhere":
+      return stopFollowing(following);
+    case "live":
+      followNewCopy(following, result.held);
+      return withdrawInstallRestart();
+    case "restart":
+      followNewCopy(following, result.held);
+      return offerInstallRestart(result);
+    case "unchanged":
+      return withdrawInstallRestart();
+    case "invalid":
+      return captureError(new Error(CONFIG_INVALID_PREFIX + result.problem));
+    case "cannot-store":
+      // Neither offered nor withdrawn: any notice shown still names the copy
+      // that is stored, and the next refresh tries again.
+      return captureError(new Error(WAITING_COPY_REFUSED));
+    case "unreachable":
+      return;
+  }
+}
+// A refresh that stored a new copy applies its name and icons at once, and
+// from then on only another copy means another window changed it.
+function followNewCopy(following: Following, held: HeldConfig): void {
+  applyInstallBranding(held.config);
+  watchFrom(following, held);
+}
+function watchFrom(following: Following, held: HeldConfig): void {
+  following.unwatch();
+  following.held = held;
+  following.unwatch = watchInstallConfig(held, () => stopFollowing(following));
+}
+// Blocked, nothing more can be queued here and this window stops syncing:
+// it runs on settings the device no longer holds (correction 3).
+function stopFollowing(following: Following): void {
+  if (following.stopped) return;
+  following.stopped = true;
+  following.unwatch();
+  window.removeEventListener("online", following.onOnline);
+  useWorkspace.setState({ blocked: true });
+  following.onChangedElsewhere();
 }
 // Both keys come from convexUrl, which the schema reduces to the backend's
 // origin, so a URL written with a trailing slash keys the same outbox and
@@ -229,6 +344,23 @@ function SetupProblem({
       <p role="alert">{text}</p>
       <button className="button primary" onClick={onRetry}>
         Try again
+      </button>
+    </Welcome>
+  );
+}
+// The window stopped following (stopFollowing): it neither queues nor syncs
+// until it reloads, and a reload starts it on the stored copy.
+function SettingsChangedElsewhere({ onReload }: { onReload: () => void }) {
+  return (
+    <Welcome>
+      <h1>Settings changed in another window.</h1>
+      <p role="alert">Reload to keep working with the new settings.</p>
+      <p>
+        Until then this window doesn&apos;t sync. Entries waiting on this device
+        are kept.
+      </p>
+      <button className="button primary" onClick={onReload}>
+        Reload now
       </button>
     </Welcome>
   );
@@ -588,6 +720,7 @@ function PasswordField() {
   );
 }
 function Welcome({ children }: { children: React.ReactNode }) {
+  useInstallTitle();
   return (
     <div className="welcome">
       <main className="welcome-card">
@@ -604,6 +737,7 @@ function FailureScreen() {
     </Welcome>
   );
 }
+function noop() {}
 function Loading() {
   return (
     <div className="loading" role="status">

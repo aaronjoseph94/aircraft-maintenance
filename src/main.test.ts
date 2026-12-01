@@ -1,14 +1,15 @@
 /**
  * Responsibility: Pins start-up and the live session's rules: the loading and
  *   set-up screens, which root an install's backend and demo settings open,
- *   the keys a backend's data lives under, which screen a cached snapshot
- *   opens, when a sign-out clears the device, the sign-in failure message,
- *   signing out offline or with unsynced work, the service worker's notices,
- *   and where error reporting and the number field guard are wired in.
+ *   the keys a backend's data lives under, following the install config
+ *   while open (branding, refresh, other windows), which screen a cached
+ *   snapshot opens, when a sign-out clears the device, the sign-in failure
+ *   message, signing out offline or with unsynced work, the service worker's
+ *   notices, and where error reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
- *   src/domain/installConfig.ts, scripts/devInstallConfig.ts,
- *   react-dom/server, convex/server.
+ *   src/domain/installConfig.ts, src/components/installBranding.ts,
+ *   scripts/devInstallConfig.ts, react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
  * the Convex and auth hooks are mocked; tests/e2e covers the demo screens.
@@ -23,6 +24,7 @@ import { outboxNamespaceOf } from "./data/installConfig";
 import {
   INSTALL_SETTINGS_INVALID_TEXT,
   installConfigSchema,
+  type InstallConfig,
 } from "./domain/installConfig";
 import { devInstallConfig } from "../scripts/devInstallConfig";
 
@@ -37,6 +39,14 @@ const INSTALL_CONFIG_KEY = "mr-install-config";
 const LIVE_CONFIG = { schemaVersion: 1, convexUrl: CONVEX_URL };
 const OFFERED_LIVE_CONFIG = { ...LIVE_CONFIG, demo: "offered" };
 const SLASHED_CONFIG = { schemaVersion: 1, convexUrl: `${CONVEX_URL}/` };
+const NEXT_INSTALL_CONFIG_KEY = "mr-install-config-next";
+const NEW_BACKEND_CONFIG = {
+  schemaVersion: 1,
+  convexUrl: "https://ops.example.org",
+};
+const NEW_NAME = "Hangar Test Records";
+const RENAMED_TEXT = JSON.stringify({ ...LIVE_CONFIG, appName: NEW_NAME });
+const CHANGED_ELSEWHERE = "Settings changed in another window.";
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -54,6 +64,7 @@ const live = vi.hoisted(() => ({
   onExit: undefined as (() => void) | undefined,
   onDemo: undefined as (() => void) | undefined,
   onRetry: undefined as (() => void) | undefined,
+  onReload: undefined as (() => void) | undefined,
   authStorage: undefined as TokenStorage | undefined,
   clientsMade: 0,
   clientUrl: undefined as string | undefined,
@@ -69,6 +80,20 @@ const live = vi.hoisted(() => ({
   offerAppUpdate: vi.fn(),
   workspaceUpdates: [] as unknown[],
   guardNumberEntry: vi.fn(),
+  // The window's listeners, and how many roots existed when each was added.
+  listeners: new Map<string, Set<(event: unknown) => void>>(),
+  added: [] as { type: string; roots: number }[],
+  brandings: [] as { appName: string; roots: number }[],
+  rootsAtReport: undefined as number | undefined,
+  // Each start of main.tsx gets its own; see the loader's mock.
+  generation: 0,
+  notice: {
+    offerStartReport: vi.fn(async (_report: unknown) => {
+      live.rootsAtReport = live.roots.length;
+    }),
+    offerInstallRestart: vi.fn(),
+    withdrawInstallRestart: vi.fn(),
+  },
   reporting: {
     initErrorReporting: vi.fn(async () => {}),
     reactErrorHandlers: () => ROOT_HOOKS,
@@ -106,7 +131,8 @@ vi.mock("react-dom/client", () => ({
   },
 }));
 // The real loader settles every failure it knows (src/data/installConfig.ts);
-// startFailure stands in for one it does not.
+// startFailure stands in for one it does not. A refresh still running when
+// its start is replaced never settles, so it cannot reach a later test.
 vi.mock("./data/installConfig", async (original) => {
   const loader = await original<typeof import("./data/installConfig")>();
   return {
@@ -118,6 +144,33 @@ vi.mock("./data/installConfig", async (original) => {
       return live.startFailure
         ? Promise.reject(live.startFailure)
         : loader.startInstallConfig(...args);
+    },
+    refreshInstallConfig: (
+      ...args: Parameters<typeof loader.refreshInstallConfig>
+    ) => {
+      const generation = live.generation;
+      return loader
+        .refreshInstallConfig(...args)
+        .then((result) =>
+          generation === live.generation ? result : new Promise<never>(noop),
+        );
+    },
+  };
+});
+vi.mock("./components/InstallSettingsNotice", () => live.notice);
+vi.mock("./components/installBranding", async (original) => {
+  const branding =
+    await original<typeof import("./components/installBranding")>();
+  return {
+    ...branding,
+    applyInstallBranding: (
+      ...args: Parameters<typeof branding.applyInstallBranding>
+    ) => {
+      live.brandings.push({
+        appName: args[0].appName,
+        roots: live.roots.length,
+      });
+      branding.applyInstallBranding(...args);
     },
   };
 });
@@ -197,12 +250,14 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       onSubmit?: never;
       onDemo?: never;
       onRetry?: never;
+      onReload?: never;
     };
     // The form footer gets the label too, without the handler.
     if (form.submitLabel === "Sign in" && form.onSubmit)
       live.onSubmit = form.onSubmit;
     if (form.onDemo) live.onDemo = form.onDemo;
     if (form.onRetry) live.onRetry = form.onRetry;
+    if (form.onReload) live.onReload = form.onReload;
     return runtime.jsxDEV(type, props, ...rest);
   };
   return { ...runtime, jsxDEV };
@@ -214,6 +269,7 @@ beforeEach(async () => {
   await waitForApp();
 });
 afterEach(() => {
+  live.generation += 1;
   live.workspaceUpdates = [];
   live.startFailure = undefined;
   live.clientFailure = undefined;
@@ -493,6 +549,255 @@ describe("the connection", () => {
   });
 });
 
+describe("following the install config while open", () => {
+  it("applies the active copy's branding, reports the start and watches, all before the app's root", async () => {
+    await startWith({ ...LIVE_CONFIG, appName: "Active Hangar" }, undefined, {
+      waiting: { ...NEW_BACKEND_CONFIG, appName: "Waiting Hangar" },
+    });
+    await waitForApp();
+    expect(live.brandings).toEqual([{ appName: "Active Hangar", roots: 1 }]);
+    expect(live.notice.offerStartReport).toHaveBeenCalledOnce();
+    expect(reported()).toMatchObject({
+      status: "ready",
+      held: { config: { appName: "Active Hangar" } },
+      waiting: { namespaceChange: true, reason: "not-requested" },
+    });
+    expect(live.rootsAtReport).toBe(1);
+    expect(live.added).toEqual([
+      { type: "storage", roots: 1 },
+      { type: "online", roots: 1 },
+    ]);
+  });
+
+  it("titles the screens before the workspace with the install's name", async () => {
+    await startWith({ ...LIVE_CONFIG, appName: NEW_NAME });
+    await waitForApp();
+    expect(opened()).toContain("Welcome back.");
+    expect(document.title).toBe(NEW_NAME);
+  });
+
+  // The notices show only in the workspace on the start's namespace, so a
+  // workspace keyed any other way would hide them without a sound.
+  it.each([
+    ["a backend", LIVE_CONFIG, false],
+    ["a backend written with a trailing slash", SLASHED_CONFIG, false],
+    ["a demo-only install", { schemaVersion: 1, demo: "only" }, false],
+    [
+      "an install without a backend",
+      { schemaVersion: 1, demo: "offered" },
+      true,
+    ],
+  ])(
+    "opens the namespace the start reported, on %s",
+    async (_install, config, chooseDemo) => {
+      await startWith(config);
+      await waitForApp();
+      if (chooseDemo) sessionStorage.setItem(DEMO_TAB_KEY, "true");
+      opened();
+      const namespace = outboxNamespaceOf(reported().held.config);
+      expect(live.workspace.initialize).toHaveBeenCalledWith(
+        namespace,
+        expect.any(Boolean),
+      );
+    },
+  );
+
+  it("refreshes once at boot and again whenever the connection returns", async () => {
+    await startWith(LIVE_CONFIG, answer(200, JSON.stringify(LIVE_CONFIG)));
+    const { withdrawInstallRestart } = live.notice;
+    await vi.waitFor(() => expect(withdrawInstallRestart).toHaveBeenCalled());
+    expect(fetch).toHaveBeenCalledOnce();
+
+    dispatch("online");
+    await vi.waitFor(() =>
+      expect(withdrawInstallRestart).toHaveBeenCalledTimes(2),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  // Two at once would each find the copy the other stored, and this window
+  // would stop as if another had changed it.
+  it("refreshes one at a time, from the copy the last one stored", async () => {
+    let answerFirst = noop;
+    const first = new Promise<void>((resolve) => (answerFirst = resolve));
+    const renamed = answer(200, RENAMED_TEXT);
+    await startWith(LIVE_CONFIG, async () => {
+      if (vi.mocked(fetch).mock.calls.length === 1) await first;
+      return renamed();
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    dispatch("online");
+    dispatch("online");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(fetch).toHaveBeenCalledOnce();
+
+    answerFirst();
+    await vi.waitFor(() =>
+      expect(live.notice.withdrawInstallRestart).toHaveBeenCalledTimes(3),
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
+    expect(localStorage.getItem(INSTALL_CONFIG_KEY)).toBe(RENAMED_TEXT);
+  });
+
+  it("applies and stores a new name at once", async () => {
+    await startWith(LIVE_CONFIG, answer(200, RENAMED_TEXT));
+    await vi.waitFor(() => expect(live.brandings).toHaveLength(2));
+    expect(live.brandings[1].appName).toBe(NEW_NAME);
+    expect(localStorage.getItem(INSTALL_CONFIG_KEY)).toBe(RENAMED_TEXT);
+    expect(live.notice.withdrawInstallRestart).toHaveBeenCalledOnce();
+    expect(live.notice.offerInstallRestart).not.toHaveBeenCalled();
+  });
+
+  it("offers a change that waits for a start, applying the name it carries now", async () => {
+    const served = { ...NEW_BACKEND_CONFIG, appName: NEW_NAME };
+    await startWith(LIVE_CONFIG, answer(200, JSON.stringify(served)));
+    const { offerInstallRestart } = live.notice;
+    await vi.waitFor(() => expect(offerInstallRestart).toHaveBeenCalledOnce());
+    expect(offerInstallRestart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        next: installConfigSchema.parse(served),
+        namespaceChange: true,
+        held: expect.objectContaining({
+          config: installConfigSchema.parse({
+            ...LIVE_CONFIG,
+            appName: NEW_NAME,
+          }),
+        }),
+      }),
+    );
+    expect(live.brandings.at(-1)?.appName).toBe(NEW_NAME);
+    expect(localStorage.getItem(NEXT_INSTALL_CONFIG_KEY)).toBe(
+      JSON.stringify(served),
+    );
+    expect(live.notice.withdrawInstallRestart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "a config that is not valid",
+      answer(200, "<html>"),
+      {},
+      "/config.json is not valid: /config.json is not JSON.",
+    ],
+    [
+      "a change this device cannot store",
+      answer(200, JSON.stringify(NEW_BACKEND_CONFIG)),
+      { refuse: NEXT_INSTALL_CONFIG_KEY },
+      "Install config: the waiting copy could not be stored",
+    ],
+  ])(
+    "reports %s in fixed words, and offers nothing",
+    async (_case, served, device, message) => {
+      await startWith(LIVE_CONFIG, served, device);
+      const { captureError } = live.reporting;
+      await vi.waitFor(() => expect(captureError).toHaveBeenCalled());
+      expect(captureError).toHaveBeenCalledWith(new Error(message));
+      expect(live.notice.offerInstallRestart).not.toHaveBeenCalled();
+      expect(live.notice.withdrawInstallRestart).not.toHaveBeenCalled();
+    },
+  );
+
+  it("changes nothing while the server cannot be reached", async () => {
+    await startWith(LIVE_CONFIG, () =>
+      Promise.reject(new TypeError("offline")),
+    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(live.reporting.captureError).not.toHaveBeenCalled();
+    expect(live.notice.offerInstallRestart).not.toHaveBeenCalled();
+    expect(live.notice.withdrawInstallRestart).not.toHaveBeenCalled();
+    expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
+  });
+
+  it("stops this window, and asks for a reload, once another window changes the stored copy", async () => {
+    await startWith(LIVE_CONFIG);
+    await waitForApp();
+    dispatch("storage", {
+      key: INSTALL_CONFIG_KEY,
+      newValue: JSON.stringify(NEW_BACKEND_CONFIG),
+    });
+    expect(live.workspaceUpdates).toContainEqual({ blocked: true });
+    const markup = renderToStaticMarkup(appRoot()!.element!);
+    expect(markup).toContain(CHANGED_ELSEWHERE);
+    expect(markup).toContain("Reload to keep working with the new settings.");
+    expect(markup).toContain(
+      "Until then this window doesn&#x27;t sync. Entries waiting on this device are kept.",
+    );
+    expect(markup).not.toContain("Welcome back.");
+    live.onReload!();
+    expect(location.reload).toHaveBeenCalled();
+  });
+
+  it("follows no more once stopped", async () => {
+    await startWith(LIVE_CONFIG, answer(200, JSON.stringify(LIVE_CONFIG)));
+    await vi.waitFor(() =>
+      expect(live.notice.withdrawInstallRestart).toHaveBeenCalled(),
+    );
+    expect(live.listeners.get("storage")?.size).toBe(1);
+
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: "{}" });
+    dispatch("online");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(live.listeners.get("storage")?.size).toBe(0);
+    expect(live.listeners.get("online")?.size).toBe(0);
+  });
+
+  it("lets no refresh running or queued when it stopped change anything", async () => {
+    let answerFirst = noop;
+    const first = new Promise<void>((resolve) => (answerFirst = resolve));
+    await startWith(LIVE_CONFIG, async () => {
+      await first;
+      return new Response(RENAMED_TEXT);
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    dispatch("online");
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: "{}" });
+
+    answerFirst();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(live.brandings).toHaveLength(1);
+    expect(live.notice.withdrawInstallRestart).not.toHaveBeenCalled();
+    expect(live.listeners.get("storage")?.size).toBe(0);
+  });
+
+  it("stops the same way when its own refresh finds the stored copy changed", async () => {
+    let answerRefresh = noop;
+    const changed = new Promise<void>((resolve) => (answerRefresh = resolve));
+    await startWith(LIVE_CONFIG, async () => {
+      await changed;
+      return new Response(JSON.stringify(LIVE_CONFIG));
+    });
+    await waitForApp();
+    // Another window stored a copy before this one watched for it.
+    localStorage.setItem(
+      INSTALL_CONFIG_KEY,
+      JSON.stringify(NEW_BACKEND_CONFIG),
+    );
+    answerRefresh();
+    await vi.waitFor(() =>
+      expect(live.workspaceUpdates).toContainEqual({ blocked: true }),
+    );
+    expect(renderToStaticMarkup(appRoot()!.element!)).toContain(
+      CHANGED_ELSEWHERE,
+    );
+  });
+
+  it("watches from the copy a refresh stored", async () => {
+    await startWith(LIVE_CONFIG, answer(200, RENAMED_TEXT));
+    await vi.waitFor(() => expect(live.brandings).toHaveLength(2));
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: RENAMED_TEXT });
+    expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
+    dispatch("storage", {
+      key: INSTALL_CONFIG_KEY,
+      newValue: JSON.stringify(LIVE_CONFIG),
+    });
+    expect(live.workspaceUpdates).toContainEqual({ blocked: true });
+  });
+});
+
 describe("which screen a cached snapshot opens", () => {
   it("opens offline, or with the socket down, even when signed out", () => {
     expect(screen({ online: false }, SIGNED_OUT)).toContain("Workspace open");
@@ -626,6 +931,14 @@ describe("app updates", () => {
   });
 });
 
+// The start's result, as main.tsx handed it to the notices.
+function reported() {
+  const [report] = live.notice.offerStartReport.mock.calls[0] as [
+    { held: { config: InstallConfig } },
+  ];
+  return report;
+}
+
 function worker() {
   return live.workerOptions as {
     onNeedRefresh: () => void;
@@ -682,24 +995,30 @@ function opened() {
 async function startWith(
   stored: object | null,
   served?: () => Promise<Response>,
+  device: Device = {},
 ) {
-  stubBrowser(stored);
+  stubBrowser(stored, device);
   if (served) vi.stubGlobal("fetch", vi.fn(served));
   await importMain();
 }
 
 async function importMain() {
+  live.generation += 1;
   Object.assign(live, {
     roots: [],
+    brandings: [],
+    rootsAtReport: undefined,
     clientsMade: 0,
     clientUrl: undefined,
     configAtClient: undefined,
     workerOptions: undefined,
     onRetry: undefined,
+    onReload: undefined,
     screenAtStart: undefined,
   });
   live.guardNumberEntry.mockClear();
   live.reporting.initErrorReporting.mockClear();
+  for (const offer of Object.values(live.notice)) offer.mockClear();
   vi.resetModules();
   await import("./main");
 }
@@ -750,12 +1069,14 @@ function snapshot(userId: string) {
 
 // A device signed in to the backend, holding `config` as its install config,
 // whose /config.json request never settles.
-function stubBrowser(config: object | null = LIVE_CONFIG) {
-  const storage = new MemoryStorage();
+function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
+  const storage = new MemoryStorage(device.refuse);
   storage.setItem(TOKEN_KEY, "token");
   storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
   storage.setItem("other-key", "kept");
   if (config) storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(config));
+  if (device.waiting)
+    storage.setItem(NEXT_INSTALL_CONFIG_KEY, JSON.stringify(device.waiting));
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal(
     "fetch",
@@ -764,13 +1085,44 @@ function stubBrowser(config: object | null = LIVE_CONFIG) {
   vi.stubGlobal("sessionStorage", new MemoryStorage());
   vi.stubGlobal("navigator", { onLine: true });
   vi.stubGlobal("location", { href: "https://app.test/", reload: vi.fn() });
+  live.listeners = new Map();
+  live.added = [];
   vi.stubGlobal("window", {
     location,
     history: { replaceState() {} },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, listener: (event: unknown) => void) {
+      live.added.push({ type, roots: live.roots.length });
+      listenersOf(type).add(listener);
+    },
+    removeEventListener(type: string, listener: (event: unknown) => void) {
+      listenersOf(type).delete(listener);
+    },
   });
-  vi.stubGlobal("document", { getElementById: () => ({}) });
+  vi.stubGlobal("document", {
+    getElementById: () => ({}),
+    querySelectorAll: () => [],
+    title: "",
+  });
+}
+
+function listenersOf(type: string) {
+  const listeners = live.listeners.get(type) ?? new Set();
+  live.listeners.set(type, listeners);
+  return listeners;
+}
+
+// What the browser delivers to the window: "online", or "storage" from
+// another window.
+function dispatch(type: string, event: object = {}) {
+  for (const listener of [...listenersOf(type)]) listener(event);
+}
+
+function noop() {}
+
+/** What else the device holds, and a key its storage refuses to write. */
+interface Device {
+  waiting?: object;
+  refuse?: string;
 }
 
 interface TokenStorage {
@@ -790,13 +1142,22 @@ interface TestRoot {
 }
 
 // Like the browser's Storage, the stored keys are the object's own keys, so
-// Object.keys lists them, as signing out relies on.
+// Object.keys lists them, as signing out relies on. A full browser storage
+// refuses a write with QuotaExceededError.
 class MemoryStorage {
   [key: string]: unknown;
+  constructor(refused?: string) {
+    Object.defineProperty(this, "refused", { value: refused });
+  }
   getItem(key: string) {
     return Object.hasOwn(this, key) ? String(this[key]) : null;
   }
   setItem(key: string, value: string) {
+    if (key === this.refused)
+      throw new DOMException(
+        "The quota has been exceeded.",
+        "QuotaExceededError",
+      );
     this[key] = value;
   }
   removeItem(key: string) {
