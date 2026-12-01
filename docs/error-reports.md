@@ -33,17 +33,18 @@ The scrubber (`src/data/errorScrub.ts`) builds each report afresh from the field
 
 In what it keeps, it replaces:
 
-| Found                                                                                                                               | Sent as                                                             |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| In a message: text in quote marks of any kind and length, from the first opening mark to the last closing one                       | `[value]`                                                           |
-| In a message: the text after `ConvexError:` or `Rejection:`                                                                         | `[refusal]`                                                         |
-| In a message: a web address                                                                                                         | its scheme and host only; the app's own `/assets/` files stay whole |
-| An email address                                                                                                                    | `[email]`                                                           |
-| A UUID or a Convex record id                                                                                                        | `[id]`                                                              |
-| A US registration mark (an N-number, 14 CFR 47.15)                                                                                  | `[tail]`                                                            |
-| 40 or more base64 characters (a file link's token, a sign-in token)                                                                 | `[token]`                                                           |
-| In an address: a path segment that is a record id, a registration mark or a number, holds an email, or is longer than 64 characters | `:id`                                                               |
-| A `data:` address                                                                                                                   | its media type only                                                 |
+| Found                                                                                                                                     | Sent as                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| In a message: text in quote marks of any kind and length, from the first opening mark to the last closing one                             | `[value]`                                                                   |
+| In a message: the text after `ConvexError:` or `Rejection:`                                                                               | `[refusal]`                                                                 |
+| In a message: a `data:` address, up to the next space                                                                                     | its media type only (`data:image/png`), or bare `data:`                     |
+| In a message: a web address                                                                                                               | its scheme and host only; the app's own `/assets/` files stay whole         |
+| A `data:` address                                                                                                                         | its media type only, or bare `data:`                                        |
+| In an address: a whole path segment that is a record id, a registration mark or a number, holds an email, or is longer than 64 characters | `:id`                                                                       |
+| An email address, in the rest of a message, an address or a clicked element's id or class                                                 | `[email]`                                                                   |
+| A UUID or a Convex record id, in the same places                                                                                          | `[id]`, also inside a longer address segment (`/files/report-[id].pdf`)     |
+| A US registration mark (an N-number, 14 CFR 47.15), in the same places                                                                    | `[tail]`, also inside a longer address segment (`/aircraft/[tail]-logbook`) |
+| 40 or more base64 characters (a file link's token, a sign-in token), in the same places                                                   | `[token]`                                                                   |
 
 ### Limits
 
@@ -52,6 +53,7 @@ The scrubber reads the shape of text, not its meaning, so some text can still pa
 - a browser or engine error that repeats a value without quote marks, such as `Cannot redefine property: <value>`;
 - an error the app's own code raises under an engine error's type (such as `RangeError`), which keeps its message, scrubbed as above;
 - a name, a work-order number or a non-US registration mark in an address segment or in a clicked element's id or class, unless it has an id's shape;
+- the rest of a `data:` address in a message after a space the browser left unencoded;
 - component names and code locations in the React component stack.
 
 ## Nothing else is sent
@@ -62,7 +64,7 @@ Scrubbed error reports are the only thing that leaves the device: no visit or se
 
 - **Who.** The vendor, in one Sentry project. Sentry stores the reports for the vendor in the data region the vendor chose when it created its Sentry organization, which cannot change afterwards. People with access to that organization can read them.
 - **Route.** From the device straight to Sentry; the customer's servers take no part. Each install's Content-Security-Policy allows exactly that one Sentry host.
-- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports leave the device per page load (each time the app is opened or reloaded), so one install cannot use up the vendor's monthly Sentry quota. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online.
+- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports are made per page load (each time the app is opened or reloaded), which limits how much one noisy device can send; a crash-and-reload loop, or many devices, can still send more. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online, on top of that page load's own reports.
 - **How long.** Sentry keeps reports for the period of the vendor's Sentry plan ([retention](runbooks/monitoring.md#sentry-reports-by-install-and-retention)).
 - **Switching off.** Reporting is on for every install the vendor deploys while its deploy names the Sentry project; there is no switch for one install. Without it (development, tests), the app loads no Sentry code.
 
@@ -76,7 +78,7 @@ Each report carries its install's `installId`, so the vendor can list and delete
 
 The paragraph a customer adds to its privacy notice. Fill in the placeholders.
 
-> **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. The app sends nothing else to `<vendor name>`: no record of your visits, no performance data and no recordings of your screen. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report and is not stored.
+> **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. The app sends nothing else to `<vendor name>`: no record of your visits, no performance data and no recordings of your screen. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report, and Sentry is set not to store it.
 
 ## Customer agreement note
 
@@ -86,9 +88,10 @@ The point the customer agreement covers. Fill in the placeholders.
 
 > **Error reports.** The software sends error reports from devices that use the customer's install to the vendor's error-tracking service, Sentry, as described in `<reference to the error-report description>`. The vendor processes those reports for the customer under this agreement, to find and fix faults in the software. The vendor keeps them with Sentry in `<Sentry data region>` for `<retention period>`, and deletes the reports of the customer's install `<on the customer's request, or when this agreement ends>`. Error reports are separate from the customer's maintenance records, which stay in the customer's own accounts; error reporting is designed to carry no record content.
 
-### Facts to settle before either draft is used
+## Facts to settle before either draft is used
 
 - `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
 - `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
+- "Is designed to remove" and "designed to carry no record content" rest on the scrubber, whose gaps are listed under [Limits](#limits).
 - There is no way for one customer to turn error reporting off in this version.
 - Server errors from the customer's Convex deployment are not reported until that is decided, and neither draft covers them.
