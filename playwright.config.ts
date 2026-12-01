@@ -1,21 +1,23 @@
 /**
  * Responsibility: Runs the browser tests in tests/e2e against a production
- *   build served on a local port, as an install that offers the demo.
+ *   build served on a local port, as an install that offers the demo, beside
+ *   the backend .env.local names, if any.
  * Layer: Config. Test runner only; the app and its build never load it.
- * Dependencies: @playwright/test, node:fs, scripts/serve-dist.mjs,
- *   tests/csp-report.ts, tests/fixtures/install-e2e.json.
+ * Dependencies: @playwright/test, node:fs, scripts/browserSuiteInstall.ts,
+ *   scripts/serve-dist.mjs, tests/csp-report.ts.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { browserSuiteInstallFlag } from "./scripts/browserSuiteInstall";
 
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-// The demo the specs sign in to is offered either way. A .env.local, which
-// npm run dev:local writes, adds its backend, so tests/e2e/live.spec.ts can
-// reach it; without one, as in CI, the install has no backend.
-const INSTALL = existsSync(new URL(".env.local", import.meta.url))
-  ? "--install-from-env .env.local"
-  : "--install tests/fixtures/install-e2e.json";
+const ENV_FILE = new URL(".env.local", import.meta.url);
+// The backend that npm run dev:local writes lets tests/e2e/live.spec.ts reach
+// it; a demo-only or invalid file stops the run before the build.
+const INSTALL = browserSuiteInstallFlag(
+  existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : null,
+);
 
 /** One Chromium worker against the production build, served with the demo. */
 export default defineConfig({
