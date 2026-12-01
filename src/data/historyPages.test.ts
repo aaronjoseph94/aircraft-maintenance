@@ -348,7 +348,7 @@ function flight(uuid: string, remarks = ""): Flight {
     cycles: 0,
     origin: "KSEA",
     destination: "KBFI",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks,
     discrepancy: "",

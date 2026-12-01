@@ -70,7 +70,7 @@ function flight(s: Snapshot, over: Partial<Flight>): Flight {
     cycles: 1,
     origin: "KMIA",
     destination: "MYNN",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "Smooth",
     discrepancy: "",

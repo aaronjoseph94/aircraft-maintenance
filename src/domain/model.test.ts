@@ -124,7 +124,7 @@ describe("flight entry rules", () => {
     cycles: 0,
     origin: "",
     destination: "",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

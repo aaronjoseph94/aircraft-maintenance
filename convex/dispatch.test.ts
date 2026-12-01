@@ -106,7 +106,7 @@ async function fixture() {
     cycles: 1,
     origin: "AAA",
     destination: "BBB",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

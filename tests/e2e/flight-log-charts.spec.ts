@@ -99,7 +99,7 @@ async function storeFlights(page: Page) {
       cycles: 0,
       origin: "KSEA",
       destination: "KBFI",
-      operation: "Mission",
+      operation: "Private (Part 91)",
       flightRules: "VFR",
       remarks: "",
       discrepancy: "",

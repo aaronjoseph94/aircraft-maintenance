@@ -48,7 +48,7 @@ function flight(aircraftUuid: string, over: Partial<Flight>): Flight {
     cycles: 2,
     origin: "A",
     destination: "B",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

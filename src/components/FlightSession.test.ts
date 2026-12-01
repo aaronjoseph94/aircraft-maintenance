@@ -143,7 +143,7 @@ function input(aircraftUuid: string, fields: Partial<FlightInput> = {}) {
     landings: 1,
     cycles: 0,
     flightRules: "VFR",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     remarks: "",
     discrepancy: "",
     fuel: { unit: "US gal", start: 50, added: 0 },

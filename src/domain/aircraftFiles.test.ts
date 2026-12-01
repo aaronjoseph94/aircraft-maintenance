@@ -45,7 +45,7 @@ function flight(s: Snapshot, uuid: string): Flight {
     cycles: 1,
     origin: "A",
     destination: "B",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

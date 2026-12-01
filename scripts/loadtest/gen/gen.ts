@@ -623,11 +623,11 @@ function buildFlight(leg: Leg) {
     origin: leg.origin,
     destination: leg.destination,
     operation: pick(`op:${plane.uuid}:${i}`, [
-      "Mission",
-      "Mission medical",
-      "Mission",
-      "Private",
-      "Gov medical",
+      "Commercial (Part 135)",
+      "Private (Part 91)",
+      "Commercial (Part 135)",
+      "Training (Part 61/141)",
+      "Maintenance/ferry",
     ]),
     flightRules: i % EVERY.ifr === 0 ? "IFR" : "VFR",
     remarks:

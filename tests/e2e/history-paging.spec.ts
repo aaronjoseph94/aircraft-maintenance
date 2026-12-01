@@ -385,7 +385,7 @@ function olderFlights() {
     cycles: 0,
     origin,
     destination: "KBFI",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

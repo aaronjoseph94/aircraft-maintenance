@@ -32,7 +32,7 @@ const input: FlightInput = {
   landings: 1,
   cycles: 1,
   flightRules: "VFR",
-  operation: "Mission",
+  operation: "Private (Part 91)",
   remarks: "",
   discrepancy: "",
   fuel: { unit: "US gal", start: 50, added: 0 },

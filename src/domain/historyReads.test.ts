@@ -234,7 +234,7 @@ function flight(
     cycles: 1,
     origin: "KCHA",
     destination: "KAVL",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

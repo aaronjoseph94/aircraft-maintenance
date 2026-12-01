@@ -150,7 +150,7 @@ async function storeFlights(page: Page, count: number) {
         cycles: 0,
         origin: `KF${String(n).padStart(3, "0")}`,
         destination: tenth ? "KPAE" : "KBFI",
-        operation: "Mission",
+        operation: "Private (Part 91)",
         flightRules: "VFR",
         remarks: n === 7 ? "Medevac to Spokane" : "",
         discrepancy: "",

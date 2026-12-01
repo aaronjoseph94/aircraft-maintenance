@@ -194,7 +194,7 @@ describe("aircraft and programs", () => {
       landings: 1,
       origin: "",
       destination: "",
-      operation: "Mission",
+      operation: "Private (Part 91)",
       flightRules: "VFR",
       remarks: "",
       discrepancy: "",

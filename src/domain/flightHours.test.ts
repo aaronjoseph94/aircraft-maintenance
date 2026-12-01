@@ -39,7 +39,7 @@ function flight(n: number, date: string, aircraftUuid: string, hours: number) {
     cycles: 1,
     origin: "",
     destination: "",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

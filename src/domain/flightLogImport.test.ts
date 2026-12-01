@@ -20,7 +20,7 @@ const fixture = (name: string) =>
 const h = (hours: number) => Math.round(hours * 3600);
 const options = {
   pilotId: "demo-admin",
-  operation: "Private" as const,
+  operation: "Private (Part 91)" as const,
   flightRules: "VFR" as const,
 };
 function snapshotWithFlight(): Snapshot {
@@ -39,7 +39,7 @@ function snapshotWithFlight(): Snapshot {
     cycles: 0,
     origin: "kpao",
     destination: "KSQL ",
-    operation: "Private",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",
@@ -127,7 +127,7 @@ describe("logbook import planning", () => {
       cycles: 0,
       origin: "KSQL",
       destination: "KHAF",
-      operation: "Private",
+      operation: "Private (Part 91)",
       flightRules: "VFR",
     });
     expect(localDate(Date.parse(ready.input!.startTime))).toBe("2026-09-15");

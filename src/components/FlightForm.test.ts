@@ -73,7 +73,7 @@ const flightData = () => {
     origin: "AAA",
     destination: "BBB",
     landings: "1",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     rules: "VFR",
     reason: "Counter corrected",
   }))
@@ -144,7 +144,7 @@ it("retains the plan link when ending a restored session without the plan object
     destination: "BBB",
     cycles: "1",
     landings: "1",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     rules: "VFR",
   }))
     data.set(key, value);
@@ -289,7 +289,7 @@ it("opens behind the user's own unsynced leg on its ending readings and version"
           cycles: 0,
           origin: "AAA",
           destination: "BBB",
-          operation: "Mission",
+          operation: "Private (Part 91)",
           flightRules: "VFR",
           remarks: "",
           discrepancy: "",

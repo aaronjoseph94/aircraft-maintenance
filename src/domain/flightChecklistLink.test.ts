@@ -25,7 +25,7 @@ const unlinkedFlight: FlightInput = {
   landings: 1,
   origin: "A",
   destination: "B",
-  operation: "Private",
+  operation: "Private (Part 91)",
   flightRules: "VFR",
   remarks: "",
   discrepancy: "",

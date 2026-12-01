@@ -87,7 +87,7 @@ async function preview(contents: string) {
   render();
   const data = new FormData();
   data.set("logbook", new File([contents], "logbook.csv"));
-  data.set("operation", "Mission");
+  data.set("operation", "Training (Part 61/141)");
   data.set("rules", "IFR");
   await hooks.forms.get("Preview flights")!(data);
   return render();
@@ -163,7 +163,11 @@ describe("FlightLogImportButton", () => {
     const label = html.match(/Import \d+ selected flights?/)![0];
     await hooks.forms.get(label)!(new FormData());
     expect(queued).toMatchObject([
-      { kind: "flight", authorId: s.user.id, input: { operation: "Mission" } },
+      {
+        kind: "flight",
+        authorId: s.user.id,
+        input: { operation: "Training (Part 61/141)" },
+      },
     ]);
     const after = render();
     expect(after).toContain("1 flight saved on this device");
@@ -188,7 +192,7 @@ function loggedFlight(date: string, hobbsHours: number) {
     cycles: 0,
     origin: "KPAO",
     destination: "KSQL",
-    operation: "Mission" as const,
+    operation: "Training (Part 61/141)" as const,
     flightRules: "VFR" as const,
     remarks: "",
     discrepancy: "",

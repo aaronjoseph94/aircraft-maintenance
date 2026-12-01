@@ -506,7 +506,7 @@ function heldFlight(a: EdgeAnchors, uuid: string, planUuid: string): Flight {
     cycles: 1,
     origin: "KCHA",
     destination: "KAVL",
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

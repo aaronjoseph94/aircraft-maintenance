@@ -266,7 +266,7 @@ function flightInput(aircraftUuid, fields) {
     pilotId: user("pilot").id,
     landings: 1,
     cycles: 1,
-    operation: "Mission",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     discrepancy: "",
     ...fields,

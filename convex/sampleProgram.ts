@@ -753,7 +753,7 @@ function sampleFlight(
     landings: 1,
     origin: plan.origin,
     destination: plan.destination,
-    operation: "Private",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: NOTE,
     discrepancy: "",

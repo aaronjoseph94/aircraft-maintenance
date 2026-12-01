@@ -146,7 +146,7 @@ describe("the per-member limit on new reports", () => {
         cycles: 1,
         origin: "AAA",
         destination: "BBB",
-        operation: "Mission",
+        operation: "Private (Part 91)",
         flightRules: "VFR",
         remarks: "",
         discrepancy,

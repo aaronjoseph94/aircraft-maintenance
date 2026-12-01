@@ -54,7 +54,7 @@ function flight(
     cycles: 1,
     origin: "",
     destination: "",
-    operation: "Private",
+    operation: "Private (Part 91)",
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",

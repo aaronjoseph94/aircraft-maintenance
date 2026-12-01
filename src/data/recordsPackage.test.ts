@@ -239,7 +239,11 @@ describe("exportRecordsPackage", () => {
         ...{ uuid: "old", aircraftUuid: a.uuid, authorId: "demo-admin" },
         ...{ pilotId: "demo-admin", submittedAt: 0, status: "accepted" },
         ...{ startTime: "2019-04-02T15:00:00Z", landings: 1, cycles: 0 },
-        ...{ origin: "KOLD", destination: "KBFI", operation: "Mission" },
+        ...{
+          origin: "KOLD",
+          destination: "KBFI",
+          operation: "Private (Part 91)",
+        },
         ...{ flightRules: "VFR", remarks: "", discrepancy: "" },
       },
     ];

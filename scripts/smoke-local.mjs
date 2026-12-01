@@ -176,7 +176,7 @@ function flightOperation(programUuid, aircraftUuid, userId) {
       cycles: 1,
       origin: "TEST-A",
       destination: "TEST-B",
-      operation: "Mission",
+      operation: "Private (Part 91)",
       flightRules: "VFR",
       remarks: "Automated local smoke test",
       discrepancy: "Test landing light report",
