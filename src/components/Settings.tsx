@@ -5,7 +5,7 @@
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, memberRole, model, programs, taskCards), the panels
+ *   costs, memberRole, model, programs, taskCards, productIdentity), the panels
  *   it embeds (./AddressVerificationSettings, ./AircraftSpruce, ./DemoBackup,
  *   ./DeviceAlerts, ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
  *   ./SettingsExtracts, ./SettingsSystem, ./UserProfile),
@@ -75,6 +75,7 @@ import {
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import { AsyncForm, Field, errorText, safeHref, value } from "./ui";
 import {
   Facts,
@@ -125,7 +126,7 @@ const SECTION_META: Record<
   device: {
     label: "This device",
     icon: DeviceMobile,
-    description: "How Angel One looks and what it keeps on this device.",
+    description: `How ${PRODUCT_NAME} looks and what it keeps on this device.`,
   },
   program: {
     label: "Flight Program",
@@ -372,7 +373,7 @@ function AlertEmailBlock({ email }: { email?: boolean }) {
         <p className="set-empty">
           Email alerts are not turned on for this deployment. Alerts still
           appear under the bell; a system administrator can ask whoever deploys
-          Angel One to set up email.
+          {PRODUCT_NAME} to set up email.
         </p>
       ) : (
         <AlertEmailSwitches />

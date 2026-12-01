@@ -3,7 +3,7 @@
  *   features the deployment has turned on, and the off-site backup status.
  * Layer: UI. React components; system administrators only (Settings checks).
  * Dependencies: react, src/data (store, deviceManuals), src/domain (alerts,
- *   model, offsiteBackups), ./design, ./SettingsBlock,
+ *   model, offsiteBackups, productIdentity), ./design, ./SettingsBlock,
  *   ./useDeploymentFeatures.
  */
 import { useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { useWorkspace } from "../data/store";
 import { formatBytes } from "../data/deviceManuals";
 import type { Snapshot } from "../domain/model";
 import { wantsAlertEmails } from "../domain/alerts";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   offsiteFreshness,
   OFFSITE_STALE_AFTER_MS,
@@ -43,7 +44,7 @@ export function DeploymentStatus({
   return (
     <Block
       title="Deployment status"
-      description="Whoever deploys Angel One turns these on, together with the site address used in email links and the key that encrypts saved credentials. Ask them to follow “Settings that live on the deployment” in the README."
+      description={`Whoever deploys ${PRODUCT_NAME} turns these on, together with the site address used in email links and the key that encrypts saved credentials. Ask them to follow “Settings that live on the deployment” in the README.`}
     >
       {demo ? (
         <p className="set-empty">

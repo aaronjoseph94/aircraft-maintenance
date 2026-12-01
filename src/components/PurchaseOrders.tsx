@@ -5,7 +5,7 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, historyPages, backend type; poPdf and partsRequestPdf
  *   on demand), src/domain (model, vendors, management, addresses,
- *   programs, purchaseOrders, purchaseOrderRules, purchasingWindow,
+ *   productIdentity, programs, purchaseOrders, purchaseOrderRules, purchasingWindow,
  *   shelfLife, aircraftSpruce, costs/units), ./AircraftSpruce, ./Vendors,
  *   ./CoreReturns, ./SavedAddresses, ./ShopList, ./NumberInput, ./ui,
  *   ./design, ./FileLink, ./WorkOrderNumber, ./HistoryPager, CSS.
@@ -41,6 +41,7 @@ import { allocatedRequests } from "../domain/purchasingWindow";
 import { HistoryPager, windowSummary } from "./HistoryPager";
 import type { Backend } from "../data/backend";
 import { programPermission } from "../domain/programs";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   poAttachmentRemovable,
   poStatus,
@@ -1755,9 +1756,9 @@ function ActionNotices({ po, kind }: { po: PurchaseOrder; kind: OrderAction }) {
     <>
       {kind === "issue" && (
         <p>
-          Finalize this draft and mark its parts as on order in Angel One. This
-          does not send the PO or place an order with {po.vendor}. Place the
-          order with the vendor separately, using this PO number. Inventory
+          Finalize this draft and mark its parts as on order in {PRODUCT_NAME}.
+          This does not send the PO or place an order with {po.vendor}. Place
+          the order with the vendor separately, using this PO number. Inventory
           increases only after you confirm receipt.
         </p>
       )}
