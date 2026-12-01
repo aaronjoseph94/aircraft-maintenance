@@ -559,6 +559,11 @@ describe("settings", () => {
   it("reports the newest off-site backup or why it cannot", async () => {
     expect(render(h(Settings))).toContain("Checking off-site backups…");
     const html = await runEffects();
+    // Backups run only when started by hand (.github/workflows/backup.yml).
+    expect(html).toContain(
+      "Each backup run uploads a copy of all records and files",
+    );
+    expect(html).not.toMatch(/nightly|every night/i);
     expect(html).toContain("Last off-site backup 1 hour ago.");
     expect(html).toContain("<dd>3.0 MB</dd>");
     expect(html).toContain("<dd>None yet</dd>");

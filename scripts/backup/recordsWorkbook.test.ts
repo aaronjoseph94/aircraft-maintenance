@@ -323,6 +323,9 @@ describe("records workbook", () => {
     expect(readMe).toContain("fixture deployment");
     expect(readMe).toContain("Eastern Time (America/New_York)");
     expect(readMe).toContain("3 uploaded files");
+    // Backups run only when started by hand (.github/workflows/backup.yml).
+    expect(readMe).toContain("made by each backup run");
+    expect(readMe).not.toMatch(/nightly|every night/i);
     const ws = sheet("Read me");
     const counts = new Map<string, number>();
     ws.eachRow((row) => {

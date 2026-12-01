@@ -6,7 +6,7 @@
  * Dependencies: src/domain (csv, model), ./ProgramUsers (CsvExportCard), ./ui.
  *
  * Work orders, job cards, AD compliance, costs, purchasing and files are not
- * in the extracts: the nightly off-site copy holds everything (ADR-0008), and
+ * in the extracts: the off-site backup copy holds everything (ADR-0008), and
  * an aircraft's records package holds its complete record.
  */
 import { toCsv } from "../domain/csv";
@@ -104,8 +104,8 @@ export function SystemExtract({ s }: { s: Snapshot }) {
         }
       >
         A spreadsheet extract of some tables in this device&apos;s snapshot, for
-        analysis. {extractLimits(s)} The nightly off-site copies are the
-        backups. Pending entries are exported in Sync center.
+        analysis. {extractLimits(s)} The off-site copies are the backups.
+        Pending entries are exported in Sync center.
       </CsvExportCard>
     </div>
   );

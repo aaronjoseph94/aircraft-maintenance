@@ -64,8 +64,8 @@ export function DeploymentStatus({
   );
 }
 
-/** The newest nightly off-site backup (ADR-0008), which the backup job
- * records through backups:recordOffsiteCopy. */
+/** The newest off-site backup (ADR-0008), which the backup job records
+ * through backups:recordOffsiteCopy. */
 export function OffsiteBackups() {
   const { snapshot, connected, demo } = useWorkspace();
   const s = snapshot!;
@@ -74,7 +74,7 @@ export function OffsiteBackups() {
   return (
     <Block
       title="Off-site backups"
-      description={`Every night a copy of all records and files is uploaded to Cloudflare R2 (not encrypted unless a backup key is set). If the newest copy is more than ${STALE_HOURS} hours old, this panel shows a warning; system administrators who get the daily alert email are also emailed, when email is set up.`}
+      description={`Each backup run uploads a copy of all records and files to Cloudflare R2 (not encrypted unless a backup key is set). For now, whoever runs the deployment starts each run by hand. If the newest copy is more than ${STALE_HOURS} hours old, this panel shows a warning; system administrators who get the daily alert email are also emailed, when email is set up.`}
     >
       {demo ? (
         <p className="set-empty">

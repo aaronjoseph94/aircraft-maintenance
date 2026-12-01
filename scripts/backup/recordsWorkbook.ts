@@ -1,6 +1,6 @@
 /**
  * Responsibility: Builds the readable records copy (ADR-0011), one formatted
- *   Excel workbook, from the nightly Convex export.
+ *   Excel workbook, from the backup job's Convex export.
  * Layer: Script. Node only: reads the export ZIP, writes one .xlsx file.
  * Dependencies: ./exportSnapshot, ./xlsxWriter, src/domain (statuses,
  *   labels, rules and productIdentity).
@@ -1959,7 +1959,7 @@ const COLOUR_LEGEND: [Tone, string, string][] = [
 const INTRO_FACTS: [string, string][] = [
   [
     "What this file is",
-    `A readable copy of the ${PRODUCT_NAME} system, made automatically every night from the same export as the off-site backup. It opens in Excel, Numbers or Google Sheets.`,
+    `A readable copy of the ${PRODUCT_NAME} system, made by each backup run from the same export as the off-site backup. It opens in Excel, Numbers or Google Sheets.`,
   ],
   [
     "Official records",

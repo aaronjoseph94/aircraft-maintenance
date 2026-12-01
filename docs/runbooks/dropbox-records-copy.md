@@ -1,11 +1,11 @@
 # Dropbox records copy
 
-Policy: [ADR-0011](../adr/0011-readable-records-copy-in-dropbox.md). The nightly backup job ([backup and restore](backup-restore.md)) turns the Convex export into one formatted Excel workbook and adds it to a Dropbox folder. It is a copy for reading; the aircraft logbooks and the R2 backup are the records. A sample built from the demo program is in [`docs/samples/records-sample.xlsx`](../samples/records-sample.xlsx).
+Policy: [ADR-0011](../adr/0011-readable-records-copy-in-dropbox.md). Each run of the backup job ([backup and restore](backup-restore.md)), started by hand for now, turns the Convex export into one formatted Excel workbook and adds it to a Dropbox folder. It is a copy for reading; the aircraft logbooks and the R2 backup are the records. A sample built from the demo program is in [`docs/samples/records-sample.xlsx`](../samples/records-sample.xlsx).
 
-| File in the app folder                      | Made                                 | Kept                             |
-| ------------------------------------------- | ------------------------------------ | -------------------------------- |
-| `Daily/Maintenance records YYYY-MM-DD.xlsx` | Every night                          | 90 days, then the job removes it |
-| `Monthly/Maintenance records YYYY-MM.xlsx`  | First successful night of each month | Forever                          |
+| File in the app folder                      | Made                               | Kept                             |
+| ------------------------------------------- | ---------------------------------- | -------------------------------- |
+| `Daily/Maintenance records YYYY-MM-DD.xlsx` | First successful run of each day   | 90 days, then the job removes it |
+| `Monthly/Maintenance records YYYY-MM.xlsx`  | First successful run of each month | Forever                          |
 
 The scripts are `scripts/backup/records-workbook.mjs` (builds the workbook) and `scripts/backup/dropbox-upload.mjs` (uploads it and removes old daily copies). The step is skipped while `DROPBOX_REFRESH_TOKEN` is not set.
 
@@ -72,25 +72,25 @@ The workbook holds everything the app holds except passwords, credentials and up
 
 - Share the `Apps/Maintenance records` folder **view-only**, with **named people**: system and Flight Program administrators, a board member who needs it, and an inspector or auditor for the time of an inspection. Do not create "anyone with the link" links.
 - Remove people when they leave or the inspection ends. Review the list at each quarterly restore rehearsal.
-- Nobody needs edit access. Changes made in the folder are not saved in the app and do not carry into the next night's file. Deleting a file there loses only that convenience copy; the R2 archive is unaffected.
+- Nobody needs edit access. Changes made in the folder are not saved in the app and do not carry into the next run's file. Deleting a file there loses only that convenience copy; the R2 archive is unaffected.
 
 ## If the job reports a Dropbox error
 
-The Dropbox step runs after the R2 copy is uploaded and recorded, so a Dropbox error never means the backup is missing. Each night's workbook is complete, so a missed night needs no catching up.
+The Dropbox step runs after the R2 copy is uploaded and recorded, so a Dropbox error never means the backup is missing. Each run's workbook is complete, so a missed run needs no catching up.
 
-| Message                                                | Cause                                                                 | What to do                                                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `DROPBOX_... is not set`                               | A secret is missing from the `backups` environment                    | Add it (step 3), or remove all three to turn the copy off                                                           |
-| `Dropbox refused the app key, secret or refresh token` | The token was revoked, the app secret regenerated, or the app deleted | Repeat step 2 and replace `DROPBOX_REFRESH_TOKEN` (and the other secrets if they changed)                           |
-| `Dropbox refused the access token ... missing_scope`   | A permission is missing                                               | Tick the permissions in step 1, then repeat step 2: an old token keeps its old permissions                          |
-| `Dropbox kept answering 429` or `5xx`                  | Dropbox is busy or down (the job already retried with back-off)       | Nothing; the next night tries again. Check [Dropbox status](https://status.dropbox.com) or rerun the workflow later |
-| `... insufficient_space`                               | The Dropbox account is full                                           | Free space or upgrade the plan                                                                                      |
-| `... already exists; left it unchanged`                | Not an error: the workflow ran twice that day or month                | Nothing. Files are added, never replaced                                                                            |
-| `records-workbook: ...`                                | The workbook could not be built from the export                       | Open an issue with the message. The export is untouched in R2                                                       |
+| Message                                                | Cause                                                                 | What to do                                                                                                        |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `DROPBOX_... is not set`                               | A secret is missing from the `backups` environment                    | Add it (step 3), or remove all three to turn the copy off                                                         |
+| `Dropbox refused the app key, secret or refresh token` | The token was revoked, the app secret regenerated, or the app deleted | Repeat step 2 and replace `DROPBOX_REFRESH_TOKEN` (and the other secrets if they changed)                         |
+| `Dropbox refused the access token ... missing_scope`   | A permission is missing                                               | Tick the permissions in step 1, then repeat step 2: an old token keeps its old permissions                        |
+| `Dropbox kept answering 429` or `5xx`                  | Dropbox is busy or down (the job already retried with back-off)       | Nothing; the next run tries again. Check [Dropbox status](https://status.dropbox.com) or rerun the workflow later |
+| `... insufficient_space`                               | The Dropbox account is full                                           | Free space or upgrade the plan                                                                                    |
+| `... already exists; left it unchanged`                | Not an error: the workflow ran twice that day or month                | Nothing. Files are added, never replaced                                                                          |
+| `records-workbook: ...`                                | The workbook could not be built from the export                       | Open an issue with the message. The export is untouched in R2                                                     |
 
 ## Making a workbook from an older backup
 
-To see the records as they were on a given night, decrypt that night's R2 archive ([backup and restore](backup-restore.md)) and build the workbook on your computer:
+To see the records as they were on a given day, decrypt that day's R2 archive ([backup and restore](backup-restore.md)) and build the workbook on your computer:
 
 ```sh
 npm ci

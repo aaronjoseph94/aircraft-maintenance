@@ -75,16 +75,18 @@ Users and access are in [Administration](Administration.md).
 
 ## System
 
-| Item                      | Does                                                                                                                                                                                                              |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployment status         | What the deployment has turned on (alert email, device alerts, browser error reporting)                                                                                                                           |
-| FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                     |
-| Address verification      | The address lookup key (**Update…**)                                                                                                                                                                              |
-| Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                              |
-| Off-site backups          | The nightly copy of all records and files to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old |
-| CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                         |
+| Item                      | Does                                                                                                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployment status         | What the deployment has turned on (alert email, device alerts, browser error reporting)                                                                                                                                                |
+| FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                          |
+| Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                   |
+| Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                   |
+| Off-site backups          | The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old |
+| CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                              |
 
-Until the first nightly copy is recorded, Off-site backups reads "No off-site
+Backups do not run on a schedule yet: whoever runs the deployment starts each
+run by hand, so the warning shows once the newest copy is more than 26 hours
+old. Until the first copy is recorded, Off-site backups reads "No off-site
 backup has been recorded yet."
 
 Keys are stored on the server and never shown again or kept offline. The demo

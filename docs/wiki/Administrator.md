@@ -137,7 +137,9 @@ Nothing in the log can be edited or deleted. More:
 Most exports are on the page they describe. The full list is in
 [Records package and exports](Records-Package-and-Exports.md). The **CSV
 extract** under **Settings** covers only some tables and is not a backup.
-Backups are nightly and off-site (see [Settings → System](Settings.md#system)).
+Backups are copies kept off-site. Each backup run makes one; for now, whoever
+runs the deployment starts each run by hand (see
+[Settings → System](Settings.md#system)).
 
 ## Set integration keys
 
