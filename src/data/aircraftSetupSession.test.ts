@@ -19,7 +19,7 @@ import {
   type SetupCommitPorts,
 } from "./aircraftSetupSession";
 
-const KEY = "angel-one-setup:test:aircraft-1";
+const KEY = "mr-setup:test:aircraft-1";
 let stored: Map<string, string>;
 let keyNumber = 0;
 

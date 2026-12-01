@@ -981,9 +981,9 @@ it("clears what the device keeps for the user on sign-out, except other people's
   const namespace = "sign-out-test";
   const userId = demoSnapshot().user.id;
   const storage: Record<string, string> = {
-    [`angel-one-guided:${namespace}:user`]: "{}",
-    [`angel-one-checks:${namespace}:user:list`]: "{}",
-    "angel-one-guided:other:user": "{}",
+    [`mr-guided:${namespace}:user`]: "{}",
+    [`mr-checks:${namespace}:user:list`]: "{}",
+    "mr-guided:other:user": "{}",
     "mr-theme": "dark",
   };
   Object.defineProperty(storage, "removeItem", {
@@ -1003,7 +1003,7 @@ it("clears what the device keeps for the user on sign-out, except other people's
   await workspace.getState().signOutLocal();
 
   expect(Object.keys(storage).sort()).toEqual([
-    "angel-one-guided:other:user",
+    "mr-guided:other:user",
     "mr-theme",
   ]);
   const state = workspace.getState();

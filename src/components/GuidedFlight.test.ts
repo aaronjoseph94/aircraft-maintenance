@@ -73,7 +73,7 @@ vi.stubGlobal("localStorage", {
   },
 });
 
-const KEY = "angel-one-guided:ns:demo-admin:demo-program";
+const KEY = "mr-guided:ns:demo-admin:demo-program";
 const aircraft = workspace.snapshot.aircraft[0];
 const checklist = (uuid: string, titles: string[]): ChecklistRecord => ({
   uuid,

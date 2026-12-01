@@ -132,7 +132,7 @@ function PrintInventory({
 function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
   const { snapshot } = useWorkspace();
   const s = snapshot!;
-  const key = `angel-one-inventory-print:${s.activeProgramUuid ?? "unassigned"}`;
+  const key = `mr-inventory-print:${s.activeProgramUuid ?? "unassigned"}`;
   const [settings, setSettings] = useState(() => savedSettings(key));
   const [edited, setTag] = useState(() =>
     item.kind === "component" ? inventoryTagFields(s, item) : undefined,

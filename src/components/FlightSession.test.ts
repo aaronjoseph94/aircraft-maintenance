@@ -130,7 +130,7 @@ function textOf(node: unknown): string {
 }
 
 function key() {
-  return `angel-one-flight-sessions:demo:${s.user.id}:${s.activeProgramUuid}`;
+  return `mr-flight-sessions:demo:${s.user.id}:${s.activeProgramUuid}`;
 }
 
 function input(aircraftUuid: string, fields: Partial<FlightInput> = {}) {

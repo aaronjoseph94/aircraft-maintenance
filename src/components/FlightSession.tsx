@@ -44,7 +44,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 
-const SESSIONS_KEY = "angel-one-flight-sessions";
+const SESSIONS_KEY = "mr-flight-sessions";
 
 type FlightSessionsProps = {
   plan?: FlightPlan;

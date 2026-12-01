@@ -67,7 +67,7 @@ import { Modal } from "./ui";
 import "../styles/screens/setup.css";
 
 // src/data/store.ts clears localStorage keys with this prefix on sign-out.
-const DRAFT_KEY_PREFIX = "angel-one-setup";
+const DRAFT_KEY_PREFIX = "mr-setup";
 const STEP_LABELS: Record<SetupStep, string> = {
   aircraft: "Aircraft",
   components: "Components installed",

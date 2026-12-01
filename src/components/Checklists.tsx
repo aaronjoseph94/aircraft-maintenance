@@ -225,7 +225,7 @@ function useReader(props: ReaderProps) {
 
 function useStoredProgress({ record, progress, onProgress }: ReaderProps) {
   const { namespace, snapshot: s } = useWorkspace();
-  const key = `angel-one-checks:${namespace}:${s!.user.id}:${record.uuid}:${record.version}`;
+  const key = `mr-checks:${namespace}:${s!.user.id}:${record.uuid}:${record.version}`;
   const [stored, setStored] = useState<Progress>(() => readProgress(key));
   const [error, setError] = useState("");
   const persist = (next: Progress) => {

@@ -226,10 +226,10 @@ let receiveSequence = 0;
 // the guided-flight, flight-session, checklist and aircraft-setup screens;
 // cleared on sign-out.
 const DRAFT_PREFIXES = [
-  "angel-one-guided:",
-  "angel-one-flight-sessions:",
-  "angel-one-checks:",
-  "angel-one-setup:",
+  "mr-guided:",
+  "mr-flight-sessions:",
+  "mr-checks:",
+  "mr-setup:",
 ];
 function clearDeviceDrafts(namespace: string) {
   let keys: string[];

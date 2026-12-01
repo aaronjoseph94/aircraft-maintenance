@@ -135,7 +135,7 @@ function stub(name: string) {
   };
 }
 
-const KEY = "angel-one-checks:demo:demo-admin:c1:2";
+const KEY = "mr-checks:demo:demo-admin:c1:2";
 let s: Snapshot;
 let storage: Map<string, string>;
 let failWrites: boolean;

@@ -67,7 +67,7 @@ import { DispatchGate, dispatchBlocked } from "./AircraftStatus";
 import { download, errorText } from "./ui";
 
 // src/data/store.ts clears localStorage keys with this prefix on sign-out.
-const DRAFT_KEY_PREFIX = "angel-one-guided";
+const DRAFT_KEY_PREFIX = "mr-guided";
 const START_SECTION = {
   label: "Engine start section (optional)",
   none: "Do not include engine start fields",
