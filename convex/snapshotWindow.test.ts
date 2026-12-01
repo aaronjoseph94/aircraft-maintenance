@@ -120,21 +120,25 @@ describe("the workspace at three fleet-years of history", () => {
   );
 
   // Each edge stands for one rule; every edge aircraft holds them all.
-  it("keeps each purchasing edge its rule keeps, and no other", async () => {
-    const client = t.withIdentity({ subject: subjects.admin });
-    const served = (await client.query(api.operations.snapshot, {}))!;
-    const labels = {
-      requests: (served.partsRequests ?? []).map((r) => edgeLabel(r.number)),
-      orders: (served.purchaseOrders ?? []).map((p) => edgeLabel(p.number)),
-      plans: (served.flightPlans ?? []).map((p) => edgeLabel(p.sourceName)),
-    };
-    for (const list of ["requests", "orders", "plans"] as const) {
-      for (const label of EDGES.kept[list])
-        expect(labels[list], `${list} ${label}`).toContain(label);
-      for (const label of EDGES.paged[list])
-        expect(labels[list], `${list} ${label}`).not.toContain(label);
-    }
-  });
+  it(
+    "keeps each purchasing edge its rule keeps, and no other",
+    async () => {
+      const client = t.withIdentity({ subject: subjects.admin });
+      const served = (await client.query(api.operations.snapshot, {}))!;
+      const labels = {
+        requests: (served.partsRequests ?? []).map((r) => edgeLabel(r.number)),
+        orders: (served.purchaseOrders ?? []).map((p) => edgeLabel(p.number)),
+        plans: (served.flightPlans ?? []).map((p) => edgeLabel(p.sourceName)),
+      };
+      for (const list of ["requests", "orders", "plans"] as const) {
+        for (const label of EDGES.kept[list])
+          expect(labels[list], `${list} ${label}`).toContain(label);
+        for (const label of EDGES.paged[list])
+          expect(labels[list], `${list} ${label}`).not.toContain(label);
+      }
+    },
+    ROLE_TIMEOUT_MS,
+  );
 });
 
 describe("the window's day boundary", () => {

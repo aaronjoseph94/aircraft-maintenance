@@ -95,7 +95,7 @@ export async function windowedHistory(
   const held = new Set(reduced.workOrders.map((w) => w.uuid));
   const named = await workOrderDocsByUuid(
     ctx,
-    namedOrders(cards, costs).filter((uuid) => !held.has(uuid)),
+    namedOrders(cards, costs, readable).filter((uuid) => !held.has(uuid)),
     readable,
   );
   const orders = inLoadOrder([...reduced.workOrders, ...named], readable);
@@ -139,11 +139,21 @@ export async function windowedReducedHistory(
 
 // The work orders changed job cards and cost records belong to, from their
 // records: a row written before its columns has no workOrderUuid column.
-function namedOrders(cards: Doc<"taskCards">[], costs: Doc<"costs">[]) {
+// The cost records are the program's; a record's aircraft is its order's,
+// which never changes, so an order the caller may not read is not looked up
+// (one range each, for a pilot of two aircraft most of them).
+function namedOrders(
+  cards: Doc<"taskCards">[],
+  costs: Doc<"costs">[],
+  readable: Fleet,
+) {
+  const ids = new Set(readable.map((a) => a.uuid));
   return [
     ...decode("taskCards", cards).map((c) => c.workOrderUuid),
     ...decode("costs", costs).flatMap((c) =>
-      c.kind === "workOrder" ? [c.workOrderUuid] : [],
+      c.kind === "workOrder" && ids.has(c.aircraftUuid)
+        ? [c.workOrderUuid]
+        : [],
     ),
   ];
 }
@@ -262,30 +272,35 @@ async function windowedOrderDocs(ctx: Ctx, fleet: Fleet, cutoff: number) {
 }
 
 // Every completed order from the fifth latest completion date on, so orders
-// tied with the fifth are all read (recentCompletionFloor).
+// tied with the fifth are all read (recentCompletionFloor): one range, newest
+// first, to the first order past the ties. Reading the five, then the range
+// from their floor, cost two.
 async function latestCompletedDocs(ctx: Ctx, aircraftUuid: string) {
-  const completed = () =>
-    ctx.db
-      .query("workOrders")
-      .withIndex("status", (q) =>
-        q.eq("aircraftUuid", aircraftUuid).eq("status", "completed"),
-      );
-  const latest = await completed()
-    .order("desc")
-    .take(RECENT_COMPLETED_WORK_ORDERS);
-  const floor = recentCompletionFloor(
-    latest.map((w) => w.completionDate ?? ""),
-  );
-  if (floor === undefined) return [];
-  return ctx.db
+  const newestFirst = ctx.db
     .query("workOrders")
     .withIndex("status", (q) =>
-      q
-        .eq("aircraftUuid", aircraftUuid)
-        .eq("status", "completed")
-        .gte("completionDate", floor),
+      q.eq("aircraftUuid", aircraftUuid).eq("status", "completed"),
     )
-    .collect();
+    .order("desc");
+  const rows: Doc<"workOrders">[] = [];
+  let floor: string | undefined;
+  for await (const row of newestFirst) {
+    if (floor !== undefined && !completedFrom(row, floor)) break;
+    rows.push(row);
+    if (rows.length === RECENT_COMPLETED_WORK_ORDERS) floor = floorOf(rows);
+  }
+  const from = floor ?? floorOf(rows);
+  return from === undefined ? [] : rows.filter((w) => completedFrom(w, from));
+}
+
+// As the five latest were read, an absent date counting as "".
+function floorOf(rows: Doc<"workOrders">[]) {
+  return recentCompletionFloor(rows.map((w) => w.completionDate ?? ""));
+}
+
+// Within the index range from `floor` on, which holds no absent date.
+function completedFrom(w: Doc<"workOrders">, floor: string) {
+  return w.completionDate !== undefined && w.completionDate >= floor;
 }
 
 // Open job cards, those closed from the cutoff on (a closed card takes no

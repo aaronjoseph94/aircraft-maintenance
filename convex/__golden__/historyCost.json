@@ -1,70 +1,70 @@
 {
  "snapshot.admin": {
   "1": {
-   "bytes": 8330731,
-   "documents": 5675,
-   "indexRanges": 635
+   "bytes": 8308879,
+   "documents": 5651,
+   "indexRanges": 629
   },
   "2": {
-   "bytes": 8332480,
-   "documents": 5675,
-   "indexRanges": 635
+   "bytes": 8310628,
+   "documents": 5651,
+   "indexRanges": 629
   },
   "3": {
-   "bytes": 8332480,
-   "documents": 5675,
-   "indexRanges": 635
+   "bytes": 8310628,
+   "documents": 5651,
+   "indexRanges": 629
   }
  },
  "snapshot.pilot": {
   "1": {
-   "bytes": 4583557,
-   "documents": 3433,
-   "indexRanges": 315
+   "bytes": 4532837,
+   "documents": 3377,
+   "indexRanges": 265
   },
   "2": {
-   "bytes": 4585306,
-   "documents": 3433,
-   "indexRanges": 315
+   "bytes": 4534586,
+   "documents": 3377,
+   "indexRanges": 265
   },
   "3": {
-   "bytes": 4585306,
-   "documents": 3433,
-   "indexRanges": 315
+   "bytes": 4534586,
+   "documents": 3377,
+   "indexRanges": 265
   }
  },
  "snapshot.owner": {
   "1": {
-   "bytes": 1092969,
-   "documents": 1759,
-   "indexRanges": 75
+   "bytes": 1071117,
+   "documents": 1735,
+   "indexRanges": 69
   },
   "2": {
-   "bytes": 1092969,
-   "documents": 1759,
-   "indexRanges": 75
+   "bytes": 1071117,
+   "documents": 1735,
+   "indexRanges": 69
   },
   "3": {
-   "bytes": 1092969,
-   "documents": 1759,
-   "indexRanges": 75
+   "bytes": 1071117,
+   "documents": 1735,
+   "indexRanges": 69
   }
  },
  "snapshot.board": {
   "1": {
-   "bytes": 1114478,
-   "documents": 1838,
-   "indexRanges": 83
+   "bytes": 1092626,
+   "documents": 1814,
+   "indexRanges": 77
   },
   "2": {
-   "bytes": 1114478,
-   "documents": 1838,
-   "indexRanges": 83
+   "bytes": 1092626,
+   "documents": 1814,
+   "indexRanges": 77
   },
   "3": {
-   "bytes": 1114478,
-   "documents": 1838,
-   "indexRanges": 83
+   "bytes": 1092626,
+   "documents": 1814,
+   "indexRanges": 77
   }
  },
  "workOrder.save": {
@@ -358,19 +358,19 @@
  },
  "snapshot.window": {
   "1": {
-   "bytes": 5157472,
-   "documents": 2826,
-   "indexRanges": 355
+   "bytes": 5135620,
+   "documents": 2802,
+   "indexRanges": 349
   },
   "2": {
-   "bytes": 5157472,
-   "documents": 2826,
-   "indexRanges": 355
+   "bytes": 5135620,
+   "documents": 2802,
+   "indexRanges": 349
   },
   "3": {
-   "bytes": 5157472,
-   "documents": 2826,
-   "indexRanges": 355
+   "bytes": 5135620,
+   "documents": 2802,
+   "indexRanges": 349
   }
  },
  "auditHistory.summary.7d": {
