@@ -338,7 +338,39 @@ export const inspectionTemplateDocs = (ctx: Ctx, programUuid?: string) =>
     .collect();
 
 /**
- * Change-log rows a transfer listed for the program (see transferredAudit).
+ * The program's listings of change-log rows a transfer brought in (see
+ * transferredAudit), which name each row and its creation time.
+ *
+ * @param take - The most listings to return.
+ * @param before - Only rows whose audit `_creationTime` is below this.
+ * @param from - Only rows whose audit `_creationTime` is at or above this.
+ * @returns Newest row first; none without a program.
+ */
+export async function transferredAuditLinks(
+  ctx: Ctx,
+  programUuid: string | undefined,
+  take: number,
+  before?: number,
+  from?: number,
+) {
+  if (!programUuid) return [];
+  return ctx.db
+    .query("transferredAudit")
+    .withIndex("program", (q) => {
+      const eq = q.eq("programUuid", programUuid);
+      if (from === undefined)
+        return before === undefined ? eq : eq.lt("auditCreationTime", before);
+      const after = eq.gte("auditCreationTime", from);
+      return before === undefined
+        ? after
+        : after.lt("auditCreationTime", before);
+    })
+    .order("desc")
+    .take(take);
+}
+
+/**
+ * Change-log rows a transfer listed for the program, read by id.
  *
  * @param take - The most rows to return.
  * @param before - Only rows whose audit `_creationTime` is below this.
@@ -352,20 +384,13 @@ export async function transferredAuditDocs(
   before?: number,
   from?: number,
 ) {
-  if (!programUuid) return [];
-  const links = await ctx.db
-    .query("transferredAudit")
-    .withIndex("program", (q) => {
-      const eq = q.eq("programUuid", programUuid);
-      if (from === undefined)
-        return before === undefined ? eq : eq.lt("auditCreationTime", before);
-      const after = eq.gte("auditCreationTime", from);
-      return before === undefined
-        ? after
-        : after.lt("auditCreationTime", before);
-    })
-    .order("desc")
-    .take(take);
+  const links = await transferredAuditLinks(
+    ctx,
+    programUuid,
+    take,
+    before,
+    from,
+  );
   return (await Promise.all(links.map((l) => ctx.db.get(l.auditId)))).filter(
     (d): d is Doc<"audit"> => d !== null,
   );
