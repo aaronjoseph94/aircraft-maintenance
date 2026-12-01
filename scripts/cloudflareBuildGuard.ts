@@ -4,8 +4,9 @@
  * Layer: Script. Read by vite.config.ts at build time; nothing here ships.
  * Dependencies: none.
  *
- * Workers Builds builds `main` without VITE_CONVEX_URL, so a site it published
- * would show "Configuration error" until the Deploy workflow replaced it.
+ * A site Workers Builds published would have no install settings: its Worker
+ * would answer /config.json with a 500, and the app would show "This install
+ * needs attention." until a deploy replaced it.
  */
 
 /**

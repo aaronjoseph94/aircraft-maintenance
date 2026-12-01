@@ -29,8 +29,8 @@ export const REPO_ROOT = path.resolve(
 );
 
 /**
- * Where `node scripts/serve-dist.mjs --report-csp --port 4391` serves the
- * build.
+ * Where `node scripts/serve-dist.mjs --report-csp --install-from-env
+ * .env.local --port 4391` serves the build.
  */
 export const DEFAULT_APP_URL = "http://127.0.0.1:4391/";
 
