@@ -1,9 +1,11 @@
 /**
  * Responsibility: Pins the screenshot shot list: the committed list passes
  *   and covers every user-guide image, and capture.mjs --check refuses a bad
- *   entry, naming the shot (and action) by its index.
+ *   entry, naming the shot (and action) by its index. Also pins the install
+ *   the pictures are taken on.
  * Layer: Test. Runs capture.mjs --check on temporary shot lists; no browser.
- * Dependencies: vitest, scripts/screenshots/capture.mjs, shots.json.
+ * Dependencies: vitest, scripts/screenshots/capture.mjs, shots.json,
+ *   install-demo.json, src/domain/installConfig.ts.
  *
  * @vitest-environment node
  */
@@ -18,9 +20,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { installConfigSchema } from "../../src/domain/installConfig";
 
 const CAPTURE = path.resolve(__dirname, "capture.mjs");
 const SHOTS = path.resolve(__dirname, "shots.json");
+const INSTALL = path.resolve(__dirname, "install-demo.json");
 const REPO = path.resolve(__dirname, "../..");
 const IMAGE_DIRS = ["docs/wiki/images", "docs/previews"];
 const VIEWPORT = { width: 1280, height: 800 };
@@ -50,6 +54,15 @@ describe("the committed shot list", () => {
         .map((name) => `${folder}/${name}`),
     );
     expect(listed.map((shot) => shot.file).sort()).toEqual(images.sort());
+  });
+});
+
+// The pictures show the demo's fictional fleet, opened with no sign-in.
+describe("the screenshot install", () => {
+  it("is a valid install config that opens only the demo", () => {
+    const install = JSON.parse(readFileSync(INSTALL, "utf8"));
+
+    expect(installConfigSchema.parse(install).demo).toBe("only");
   });
 });
 

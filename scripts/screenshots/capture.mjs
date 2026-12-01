@@ -3,17 +3,19 @@
  * Responsibility: Retakes the user-guide screenshots listed in shots.json
  *   from the demo app, each at its own viewport and pixel size.
  * Layer: Script. Documentation tooling, run by hand; nothing imports it.
- * Dependencies: playwright, vite, scripts/serve-dist.mjs, node built-ins.
+ * Dependencies: playwright, vite, scripts/serve-dist.mjs,
+ *   scripts/screenshots/install-demo.json, node built-ins.
  *
  *   node scripts/screenshots/capture.mjs [--only overview.png,...] \
  *     [--port 4174]
  *   node scripts/screenshots/capture.mjs --check [--shots <file>]
  *
- * VITE_DEMO_MODE opens the demo with no sign-in and no browser-storage flag.
- * The build goes to a temporary folder, so dist/ is left alone. Each shot
- * gets a fresh browser context, so it starts from the demo's fictional seed;
- * whatever else a picture needs, its actions enter through the app's screens.
- * CHROMIUM_PATH names the browser when Playwright cannot find its own.
+ * The build is served as a demo-only install (install-demo.json), which opens
+ * the demo with no sign-in and no browser-storage flag. The build goes to a
+ * temporary folder, so dist/ is left alone. Each shot gets a fresh browser
+ * context, so it starts from the demo's fictional seed; whatever else a
+ * picture needs, its actions enter through the app's screens. CHROMIUM_PATH
+ * names the browser when Playwright cannot find its own.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +28,9 @@ const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const VITE = path.join(REPO, "node_modules/vite/bin/vite.js");
 const SERVE_DIST = path.join(REPO, "scripts/serve-dist.mjs");
 const DEFAULT_SHOTS = fileURLToPath(new URL("./shots.json", import.meta.url));
+const DEMO_INSTALL = fileURLToPath(
+  new URL("./install-demo.json", import.meta.url),
+);
 const DEFAULT_PORT = "4174";
 // Pictures land only in the user guide's image folders.
 const OUTPUT_DIRS = ["docs/wiki/images/", "docs/previews/"];
@@ -243,7 +248,7 @@ async function withDemoServer(port, run) {
   const dir = mkdtempSync(path.join(tmpdir(), "screenshots-demo-"));
   let server;
   try {
-    buildDemo(dir);
+    buildApp(dir);
     server = await startServer(dir, port);
     await run(`http://127.0.0.1:${port}`);
   } finally {
@@ -252,27 +257,20 @@ async function withDemoServer(port, run) {
   }
 }
 
-// Empty values override any .env file, so the pictures never depend on a
-// developer's backend or error-reporting settings.
-function buildDemo(outDir) {
+// The empty value overrides any .env file, so the pictures never depend on a
+// developer's error-reporting settings; the install gives everything else.
+function buildApp(outDir) {
   const result = spawnSync(
     process.execPath,
     [VITE, "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"],
     {
       cwd: REPO,
       stdio: "inherit",
-      env: {
-        ...process.env,
-        VITE_DEMO_MODE: "true",
-        VITE_CONVEX_URL: "",
-        VITE_SENTRY_DSN: "",
-      },
+      env: { ...process.env, VITE_SENTRY_DSN: "" },
     },
   );
   if (result.status !== 0)
-    throw new Error(
-      `The demo build failed (${result.status ?? result.signal}).`,
-    );
+    throw new Error(`The build failed (${result.status ?? result.signal}).`);
 }
 
 // serve-dist prints its first line once it listens; exiting first means the
@@ -280,7 +278,7 @@ function buildDemo(outDir) {
 function startServer(dir, port) {
   const child = spawn(
     process.execPath,
-    [SERVE_DIST, "--port", port, "--dir", dir],
+    [SERVE_DIST, "--port", port, "--dir", dir, "--install", DEMO_INSTALL],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   return new Promise((resolve, reject) => {
