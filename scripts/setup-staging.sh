@@ -398,11 +398,9 @@ stage_install_settings() {
   settings=$(staging_settings)
   printf '%s\n' "$settings" | sed 's/^/    /'
   verify "the deploy accepts these settings" settings_pass "$settings"
-  if confirm "Save them as INSTALL_SETTINGS on the staging environment?"; then
-    set_env_var "$STAGING" INSTALL_SETTINGS "$settings"
-  fi
+  save_install_settings "$settings"
   verify "staging's INSTALL_SETTINGS holds these settings" \
-    holds_value INSTALL_SETTINGS "$settings" "$STAGING"
+    holds_settings "$settings"
 }
 
 stage_names_in_place() {
@@ -732,6 +730,80 @@ staging_settings() {
     console.log(JSON.stringify(settings, null, 2));
   ' "$STAGING_CONVEX_URL" "$STAGING_WORKER_NAME" "$STAGING_WORKERS_SUBDOMAIN" \
     "$VENDOR_SECURITY_CONTACT"
+}
+
+# save_install_settings SETTINGS saves them on staging after a yes. Over
+# settings staging already holds, it first shows each field that would change,
+# and stops at a change of backend or address: on a live install that is a
+# new install, or the three-deploy change (docs/runbooks/installs.md).
+save_install_settings() {
+  local stored change=0
+  if lacks variable INSTALL_SETTINGS "$STAGING"; then
+    offer_settings "$1"
+    return 0
+  fi
+  stored=$(gh variable get INSTALL_SETTINGS --env "$STAGING") ||
+    stop_wizard "Could not read staging's INSTALL_SETTINGS; nothing was saved."
+  say "Compared with the settings staging holds:"
+  settings_change "$stored" "$1" || change=$?
+  case $change in
+    0) say "  Nothing differs: staging already holds these settings." ;;
+    1) offer_settings "$1" ;;
+    *) refuse_settings_change ;;
+  esac
+}
+
+offer_settings() {
+  if confirm "Save them as INSTALL_SETTINGS on the staging environment?"; then
+    set_env_var "$STAGING" INSTALL_SETTINGS "$1"
+  fi
+}
+
+refuse_settings_change() {
+  warn "Nothing was saved: these answers move staging to another backend or"
+  say "  address. Another Convex deployment is a new install, and a new address"
+  say "  takes three deploys: docs/runbooks/installs.md,"
+  say "  \"Change an install's backend address\". To finish set-up, run the"
+  say "  wizard again with the answers staging holds. If staging was never"
+  say "  deployed, delete its INSTALL_SETTINGS first."
+  exit 1
+}
+
+# settings_change STORED NEW prints each top-level field whose value differs
+# (settings hold no secret). It exits 0 when none does, 1 when only fields a
+# deploy may change do, and 2 when one moves the install to another backend
+# or address, or STORED is not a JSON object.
+settings_change() {
+  node -e '
+    const MOVES = ["convexUrl", "convexSiteUrl", "additionalConvexDeployments",
+      "workerName", "host"];
+    const [storedText, nextText] = process.argv.slice(1);
+    const next = JSON.parse(nextText);
+    let stored;
+    try { stored = JSON.parse(storedText); } catch { stored = null; }
+    if (stored === null || typeof stored !== "object" || Array.isArray(stored)) {
+      console.log("    The settings staging holds are not a JSON object.");
+      process.exit(2);
+    }
+    let change = 0;
+    for (const key of new Set([...Object.keys(stored), ...Object.keys(next)])) {
+      const was = JSON.stringify(stored[key]) ?? "(none)";
+      const now = JSON.stringify(next[key]) ?? "(none)";
+      if (was === now) continue;
+      console.log(`    ${key}: ${was} -> ${now}`);
+      change = Math.max(change, MOVES.includes(key) ? 2 : 1);
+    }
+    process.exit(change);
+  ' "$1" "$2"
+}
+
+# holds_settings SETTINGS: staging's INSTALL_SETTINGS has the same fields and
+# values, in any order.
+holds_settings() {
+  local stored
+  stored=$(gh variable get INSTALL_SETTINGS --env "$STAGING" 2>/dev/null) ||
+    return 1
+  settings_change "$stored" "$1" >/dev/null
 }
 
 # settings_pass SETTINGS: the deploy's overlay accepts them with the vendor's

@@ -146,11 +146,12 @@ The answers (addresses and names, never a secret) are kept in `.env.staging-wiza
 Run it again at any time, for example after a step you skipped:
 
 - **Enter keeps each saved answer.** A GitHub variable changes only after you say yes.
+- **Staging's settings.** When `INSTALL_SETTINGS` already exists, stage 10 shows each field your answers would change, and saves only after a yes. It refuses, and stops, when the change would touch `convexUrl`, `convexSiteUrl`, `additionalConvexDeployments`, `workerName` or `host`: on a live install, another deployment is a new install, and a new address takes [three deploys](#change-an-installs-backend-address).
 - **Every check runs again,** and passes at once for work already done.
 - **A check you skip** is listed at the end as still to do.
 - **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow).
 
-To change a staging setting later, rerun the wizard, or follow [Change a setting](#change-a-setting).
+A rerun finishes set-up; it never moves a live staging. Change a live staging's settings as for any install: [Change a setting](#change-a-setting).
 
 ### After staging exists: measure the load on Convex Cloud
 
