@@ -1,27 +1,42 @@
 /**
- * Responsibility: Pins that accepting a held flight reads the same with ten
- *   times the aircraft's flight history around it, and stores what replaying
- *   every flight stores.
+ * Responsibility: Pins what accepting a held flight costs: the same reads with
+ *   ten times the aircraft's history around it, a bounded number of replays
+ *   when a meter it moves is never read again, and what replaying every
+ *   flight stores.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/operations.ts (submit, reviewFlight), convex/schema.ts,
- *   convex/collections.ts (flightColumns, decodeFlight), src/data/demo.ts
- *   (fixture), src/domain/model.ts (types), tests/fixtures/flightHistory.ts.
+ * Dependencies: convex/schema.ts, src/data/demo.ts, src/domain/flightReplay.ts
+ *   (counted), tests/fixtures/flightLine.ts.
  *
  * The load test measured this review growing by about 410 documents a year
  * until it passed Convex's one second (docs/history-paging.md, S9). The
  * counts are convex-test's transaction metrics, as in historyCost.test.ts.
  */
-import { convexTest, type TestConvex } from "convex-test";
+import { convexTest } from "convex-test";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
-import { reviewFlight } from "./operations";
-import { decodeFlight, flightColumns } from "./collections";
 import { demoSnapshot } from "../src/data/demo";
-import type { Aircraft, Flight, FlightInput } from "../src/domain/model";
-import type { FlightReview } from "../src/domain/flightReview";
-import { reviewInFull } from "../tests/fixtures/flightHistory";
+import {
+  acceptHeld,
+  seedFlightLine,
+  LINE_NOW,
+  type Accepted,
+} from "../tests/fixtures/flightLine";
+
+// Counts the bounded replays the loader and the review run.
+const replays = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../src/domain/flightReplay", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/domain/flightReplay")>();
+  return {
+    ...actual,
+    replayFromCheckpoint: (
+      ...args: Parameters<typeof actual.replayFromCheckpoint>
+    ) => {
+      replays.count++;
+      return actual.replayFromCheckpoint(...args);
+    },
+  };
+});
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -29,41 +44,25 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
-const NOW = Date.parse("2026-12-01T12:00:00Z");
-const FIRST_FLIGHT = Date.parse("2024-01-01T09:00:00Z");
-const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 const FLIGHT_SECONDS = 3600;
 // One history and ten times it; the held flight sits after the first tenth,
 // so the flights before it and after it both grow tenfold.
 const BASE_FLIGHTS = 30;
 const SCALES = [1, 10] as const;
 const HELD_AFTER_SHARE = 0.1;
-const SEED_TIMEOUT_MS = 60_000;
+// Flights after the held one that never read its tach again: the loader
+// once replayed after each of them, quadratic in their number.
+const UNREAD_TACH_FLIGHTS = 400;
+const TENTH_HOUR = 360;
+const SEED_TIMEOUT_MS = 120_000;
 
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-
-interface Measured {
-  documents: number;
-  indexRanges: number;
-  landings: number;
-  currentHobbs: number;
-  /** What the review stored, and what the full replay stores. */
-  stored: StoredState;
-  expected: StoredState;
-}
-
-/** The aircraft's totals and each flight's status and starting readings. */
-interface StoredState {
-  totals: Partial<Aircraft>;
-  flights: Partial<Flight>[];
-}
-
-const measured = new Map<number, Measured>();
+const measured = new Map<number, Accepted>();
+let unreadTach: Accepted & { replays: number };
 
 beforeAll(async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  vi.useFakeTimers({ now: LINE_NOW, toFake: ["Date"] });
   for (const scale of SCALES) measured.set(scale, await measure(scale));
+  unreadTach = await measureUnreadTach();
 }, SEED_TIMEOUT_MS);
 
 afterAll(() => vi.useRealTimers());
@@ -85,155 +84,44 @@ it("adds the held flight's landing and leaves the meters at the latest flight", 
   for (const scale of SCALES) {
     const flights = BASE_FLIGHTS * scale;
     const opening = demoSnapshot().aircraft[0];
-    expect(measured.get(scale)).toMatchObject({
+    expect(measured.get(scale)!.aircraft).toMatchObject({
       landings: opening.landings + flights + 1,
       currentHobbs: opening.currentHobbs + flights * FLIGHT_SECONDS,
     });
   }
 });
 
-// Seeds the aircraft's history and a held flight, then accepts it inside one
-// transaction, so the metrics are the review's own.
-async function measure(scale: number): Promise<Measured> {
-  const t = convexTest(schema, modules);
-  const { admin, held } = await seedHistory(t, BASE_FLIGHTS * scale);
-  const review: FlightReview = {
-    uuid: held.uuid,
-    decision: "accept",
-    reason: "Paper log checked against the tech log.",
-    input: held.input,
-  };
-  const full = reviewInFull(
-    { ...demoSnapshot(), ...(await workspaceOf(t, held.input.aircraftUuid)) },
-    review,
-  );
-  const reads = await admin.mutation(async (ctx) => {
-    await (reviewFlight as unknown as { _handler: Handler })._handler(ctx, {
-      ...review,
-      programUuid: "demo-program",
-      requestUuid: crypto.randomUUID(),
-    });
-    return ctx.meta.getTransactionMetrics();
-  });
-  const after = await workspaceOf(t, held.input.aircraftUuid);
-  return {
-    documents: reads.documentsRead.used,
-    indexRanges: reads.databaseQueries.used,
-    landings: after.aircraft[0].landings,
-    currentHobbs: after.aircraft[0].currentHobbs,
-    stored: storedState(after.aircraft[0], after.flights),
-    expected: storedState(full.aircraft, full.flights),
-  };
+// A held flight logs tach after flight 1, and no later flight logs it, so
+// the window runs to the latest flight. The loader asks the replay again only
+// at doubling counts of later flights, once after the last, once after
+// reading the latest instant whole, and the review asks once more.
+it("replays a logarithmic number of times when a meter it moves is not read again", () => {
+  const asks = Math.ceil(Math.log2(UNREAD_TACH_FLIGHTS)) + 1;
+  expect(unreadTach.replays).toBeLessThanOrEqual(asks + 3);
+  expect(unreadTach.documents).toBeGreaterThan(UNREAD_TACH_FLIGHTS);
+  expect(unreadTach.stored).toEqual(unreadTach.expected);
+});
+
+function measure(scale: number): Promise<Accepted> {
+  const count = BASE_FLIGHTS * scale;
+  const heldAfter = Math.floor(count * HELD_AFTER_SHARE);
+  return seedAndAccept({ count, heldAfter });
 }
 
-// The aircraft and its flights as the domain holds them.
-function workspaceOf(t: TestConvex<typeof schema>, aircraftUuid: string) {
-  return t.run(async (ctx) => {
-    const aircraft = await ctx.db
-      .query("aircraft")
-      .withIndex("uuid", (q) => q.eq("uuid", aircraftUuid))
-      .unique();
-    const flights = await ctx.db
-      .query("flights")
-      .withIndex("aircraft", (q) => q.eq("aircraftUuid", aircraftUuid))
-      .collect();
-    return { aircraft: [aircraft!], flights: flights.map(decodeFlight) };
+async function measureUnreadTach() {
+  const accepted = await seedAndAccept({
+    count: UNREAD_TACH_FLIGHTS + 2,
+    heldAfter: 1,
+    withoutTach: (i) => i > 1,
+    heldTachSeconds: TENTH_HOUR,
   });
+  return { ...accepted, replays: replays.count };
 }
 
-function storedState(aircraft: Aircraft, flights: Flight[]): StoredState {
-  const { currentHobbs, currentTach, landings, cycles, latestFlightAt } =
-    aircraft;
-  return {
-    totals: { currentHobbs, currentTach, landings, cycles, latestFlightAt },
-    flights: flights.map(({ uuid, status, startTime, hobbsOff, tachOff }) => ({
-      uuid,
-      status,
-      startTime,
-      hobbsOff,
-      tachOff,
-    })),
-  };
-}
-
-async function seedHistory(t: TestConvex<typeof schema>, count: number) {
-  const opening = demoSnapshot().aircraft[0];
-  const ids = await t.run(async (ctx) => {
-    await ctx.db.insert("programs", demoSnapshot().programs![0]);
-    const adminId = await ctx.db.insert("users", {
-      name: "Admin",
-      email: "admin@example.test",
-      active: true,
-      isAdmin: true,
-      groupIds: [],
-    });
-    const session = await ctx.db.insert("authSessions", {
-      userId: adminId,
-      expirationTime: NOW + DAY_MS,
-    });
-    return { adminId, session };
-  });
-  const input = (i: number): FlightInput => ({
-    aircraftUuid: opening.uuid,
-    pilotId: ids.adminId,
-    startTime: new Date(FIRST_FLIGHT + i * DAY_MS).toISOString(),
-    hobbsOn: opening.currentHobbs + (i + 1) * FLIGHT_SECONDS,
-    tachOn: opening.currentTach + (i + 1) * FLIGHT_SECONDS,
-    landings: 1,
-    cycles: 1,
-    origin: "AAA",
-    destination: "BBB",
-    operation: "Private (Part 91)",
-    flightRules: "VFR",
-    remarks: "",
-    discrepancy: "",
-  });
-  await t.run(async (ctx) => {
-    for (let i = 0; i < count; i++) {
-      const flight = {
-        ...input(i),
-        uuid: crypto.randomUUID(),
-        authorId: ids.adminId,
-        submittedAt: FIRST_FLIGHT + i * DAY_MS + HOUR_MS,
-        status: "accepted" as const,
-        hobbsOff: opening.currentHobbs + i * FLIGHT_SECONDS,
-        tachOff: opening.currentTach + i * FLIGHT_SECONDS,
-      };
-      await ctx.db.insert("flights", { ...flight, ...flightColumns(flight) });
-    }
-    await ctx.db.insert("aircraft", {
-      ...opening,
-      currentHobbs: opening.currentHobbs + count * FLIGHT_SECONDS,
-      currentTach: opening.currentTach + count * FLIGHT_SECONDS,
-      landings: opening.landings + count,
-      cycles: opening.cycles + count,
-      latestFlightAt: input(count - 1).startTime,
-      version: count,
-    });
-  });
-  const admin = t.withIdentity({ subject: `${ids.adminId}|${ids.session}` });
-  const before = input(Math.floor(count * HELD_AFTER_SHARE));
-  // Logged late with the readings of the flight before it, as the load test
-  // does: held as backdated.
-  const heldInput: FlightInput = {
-    ...before,
-    startTime: new Date(Date.parse(before.startTime) + 2 * HOUR_MS)
-      .toISOString()
-      .replace(".000Z", "Z"),
-    tachOn: before.tachOn,
-    remarks: "Late entry found in the paper log",
-  };
-  const uuid = crypto.randomUUID();
-  const submitted = await admin.mutation(api.operations.submit, {
-    operation: {
-      programUuid: "demo-program",
-      kind: "flight",
-      uuid,
-      authorId: ids.adminId,
-      baseVersion: count,
-      input: heldInput,
-    },
-  });
-  expect(submitted).toEqual({ status: "review" });
-  return { admin, held: { uuid, input: heldInput } };
+async function seedAndAccept(
+  options: Parameters<typeof seedFlightLine>[1],
+): Promise<Accepted> {
+  const line = await seedFlightLine(convexTest(schema, modules), options);
+  replays.count = 0;
+  return acceptHeld(line);
 }
