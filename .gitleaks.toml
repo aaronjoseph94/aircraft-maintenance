@@ -43,3 +43,10 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^convex/(push|webPushProtocol)\.test\.ts$''']
 regexes = ['''^BTBZMqHH6r4Tts7J_aSIgg$''']
+
+[[allowlists]]
+description = "Not a key: a test's regex asserting the generated key's PEM header"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^scripts/configureAuth\.test\.ts$''']
+regexes = ['''^-----BEGIN PRIVATE KEY----- \\S/\);''']
