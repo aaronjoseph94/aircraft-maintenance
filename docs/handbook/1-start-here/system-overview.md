@@ -44,7 +44,8 @@ flowchart LR
     Ext["FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
   end
   subgraph GH["GitHub Actions"]
-    CI["CI"] --> Deploy["Deploy an install"]
+    CI["CI"] -->|green push on main| Staging["Deploy staging"]
+    Staging -->|staging install| Deploy["Deploy an install<br/>by hand for other installs"]
     Nightly["Nightly backup<br/>by hand"]
   end
   BS["Better Stack<br/>uptime + heartbeat"]
@@ -72,7 +73,7 @@ flowchart LR
 | Shared rules    | TypeScript and zod schemas used by both the browser and the server                                                     | [`src/domain/`](../../../src/domain/)                                                                                     |
 | Backend         | Convex: database, files, functions, sign-in (Convex Auth), scheduled jobs                                              | [`convex/`](../../../convex/)                                                                                             |
 | Website hosting | Cloudflare Workers Static Assets; security headers; the Worker that answers the install's settings, manifest and icons | [`wrangler.jsonc`](../../../wrangler.jsonc), [`public/_headers`](../../../public/_headers), [`worker/`](../../../worker/) |
-| Pipeline        | CI, Deploy an install, Nightly backup, First-time setup                                                                | [`.github/workflows/`](../../../.github/workflows/)                                                                       |
+| Pipeline        | CI, Deploy an install, Deploy staging, Nightly backup, First-time setup                                                | [`.github/workflows/`](../../../.github/workflows/)                                                                       |
 | Demo            | The same app on fictional data, in the browser only                                                                    | [`src/data/demoBackend.ts`](../../../src/data/demoBackend.ts)                                                             |
 
 Rules that hold everywhere:
