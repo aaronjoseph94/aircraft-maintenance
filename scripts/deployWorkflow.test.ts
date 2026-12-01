@@ -3,8 +3,9 @@
  *   only the newest commit on main, only the release build CI kept and
  *   checked for it, and gives secrets only to the steps that need them.
  * Layer: Test. Runs steps' shell from deploy-install.yml against throwaway
- *   git repositories, fixture builds and fake `gh` and `npx`, and reads the
- *   steps' conditions and variables; never contacts GitHub.
+ *   git repositories, fixture builds and fake `gh`, `npx`, `curl` and `node`,
+ *   and reads the job's settings and the steps' conditions; never contacts
+ *   GitHub.
  * Dependencies: vitest, git, bash, jq, scripts/check-release-build.mjs,
  *   .github/workflows/deploy-install.yml.
  *
@@ -34,14 +35,18 @@ const WORKFLOW = path.resolve(
   __dirname,
   "../.github/workflows/deploy-install.yml",
 );
+const BACKUP_STEP = "Require a backup first";
+const COMMIT_STEP = "Require a commit on main";
 const NEWEST_STEP = "Require the newest commit on main";
 const GREEN_CI_STEP = "Require green CI for a manual run";
 const FIND_STEP = "Find the release build";
 const CHECK_STEP = "Check the release build";
+const OVERLAY_STEP = "Write the install's files";
 const CONVEX_STEP = "Deploy Convex";
 const UPLOAD_STEP = "Upload source maps to the vendor's Sentry";
 const PUBLISH_STEP = "Publish the site to Cloudflare";
 const SMOKE_STEP = "Smoke check the install";
+const SUMMARY_STEP = "Summary";
 const SUPERSEDED_SKIPS = "steps.newest.outputs.superseded != 'true'";
 const REPOSITORY = "example-org/example-repo";
 const OTHER_SHA = "f".repeat(40);
@@ -132,6 +137,16 @@ const WORKER_HEADERS = {
 };
 const DEPLOYER = "deployer@vendor.example.test";
 const KEY_SECRET = "s3cret-part-of-the-key";
+const VENDOR_CONTACT = "mailto:security@vendor.example.test";
+const SENTRY_DSN = "https://key@o1.ingest.sentry.io/2";
+// What install-overlay.mjs prints for a customer install.
+const OVERLAY_LINES = `convex-url=${CONVEX_URL}\nconvex-site-url=https://happy-otter-123.convex.site\nsite-url=https://records.acme.example.test\n`;
+// `node scripts/install-overlay.mjs ...`: records the call and prints the
+// overlay's three lines.
+const FAKE_NODE = `#!/bin/sh
+echo "$*" >> "$FAKE_DIR/node-calls.log"
+printf '%s' '${OVERLAY_LINES}'
+`;
 
 /** What GitHub answers for one workflow run, reduced to what the step reads. */
 interface GivenRun {
@@ -477,12 +492,16 @@ describe("Deploy an install: source maps for the vendor's Sentry", () => {
     expect(run.output).toContain("::warning::");
   });
 
-  it("only warns when the source maps were not downloaded", () => {
+  it("only warns when the source maps were not downloaded, and says so", () => {
     rmSync(path.join(dir, "dist-sourcemaps"), { recursive: true });
-    const run = runUploadStep({ SENTRY_AUTH_TOKEN: "token" });
+    const run = runUploadStep({
+      SENTRY_AUTH_TOKEN: "token",
+      MAPS_DOWNLOAD: "failure",
+    });
 
     expect(run.status).toBe(0);
     expect(run.output).toContain("::warning::");
+    expect(run.output).toContain("(source-map download: failure)");
     expect(readLog("npx-calls.log")).toEqual([]);
   });
 });
@@ -633,6 +652,152 @@ describe("Deploy an install: the smoke check", () => {
   });
 });
 
+// GitHub reads these from the YAML; no step's shell can show them working.
+describe("Deploy an install: the guards the job's settings hold", () => {
+  it("runs every step's script in bash with pipefail, as these tests do", () => {
+    expect(settingsUnder(jobLines(), "defaults:")).toEqual([
+      "run:",
+      "shell: bash",
+    ]);
+  });
+
+  it("gives the token nothing by default, and the job read access only", () => {
+    expect(jobLines()).toContain("permissions: {}");
+    expect(settingsUnder(jobLines(), "    permissions:")).toEqual([
+      "contents: read",
+      "actions: read",
+    ]);
+  });
+
+  it("runs one deploy of an install at a time, in a group no caller shares", () => {
+    expect(settingsUnder(jobLines(), "    concurrency:")).toEqual([
+      "group: deploy-${{ inputs.environment }}",
+      "cancel-in-progress: false",
+    ]);
+  });
+
+  it("deploys the caller's commit, treats only staging and demo as the vendor's, and counts a run as called only with a CI run", () => {
+    expect(settingsUnder(jobLines(), "    env:")).toEqual([
+      "DEPLOY_SHA: ${{ inputs.commit || github.sha }}",
+      "INSTALL_KIND: ${{ (inputs.environment == 'staging' || inputs.environment == 'demo') && 'vendor' || 'customer' }}",
+      "CALLED: ${{ inputs.ci_run_id && 'true' || 'false' }}",
+    ]);
+  });
+
+  it("asks a manual customer deploy for a backup, and any manual deploy for green CI", () => {
+    expect(stepCondition(BACKUP_STEP)).toBe(
+      "${{ env.INSTALL_KIND == 'customer' && env.CALLED != 'true' && !inputs.backup_taken }}",
+    );
+    expect(stepCondition(GREEN_CI_STEP)).toBe(
+      `\${{ env.CALLED != 'true' && ${SUPERSEDED_SKIPS} }}`,
+    );
+  });
+
+  // With --keep-vars, a variable edited in the Cloudflare dashboard survives.
+  it("publishes the Worker with the settings' variables only", () => {
+    expect(partsReading("--keep-vars")).toEqual([]);
+  });
+
+  it("downloads the source maps beside the site, never into it, before the build is checked", () => {
+    const names = stepNames();
+    const downloads = names.filter((name) =>
+      stepLines(name).some((line) =>
+        line.includes("uses: actions/download-artifact@"),
+      ),
+    );
+
+    expect(
+      downloads.map((name) =>
+        settingsUnder(stepLines(name), `${STEP_KEY_INDENT}with:`).filter(
+          (setting) => /^(name|path):/.test(setting),
+        ),
+      ),
+    ).toEqual([
+      ["name: release-site", "path: dist"],
+      ["name: release-sourcemaps", "path: dist-sourcemaps"],
+    ]);
+    for (const name of downloads)
+      expect(names.indexOf(name)).toBeLessThan(names.indexOf(CHECK_STEP));
+  });
+});
+
+describe("Deploy an install: a commit on main", () => {
+  it("passes a commit on main", () => {
+    expect(runStep(COMMIT_STEP, { DEPLOY_SHA: older }).status).toBe(0);
+  });
+
+  it("stops for a commit main does not hold", () => {
+    git("checkout", "--quiet", "-b", "topic");
+    const side = commit("not merged");
+    const run = runStep(COMMIT_STEP, { DEPLOY_SHA: side });
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(
+      `::error::Commit ${side.slice(0, 12)} is not on main`,
+    );
+  });
+
+  // Git resolves either, but the newest-commit check would read it as
+  // superseded and let a called run end green, deploying nothing.
+  it.each<[string, () => string]>([
+    ["a short commit id", () => newest.slice(0, 12)],
+    ["a branch name", () => "origin/main"],
+  ])("stops for %s", (_case, commitId) => {
+    const run = runStep(COMMIT_STEP, { DEPLOY_SHA: commitId() });
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(
+      "::error::The commit to deploy must be a full 40-character commit id",
+    );
+  });
+});
+
+describe("Deploy an install: writing the install's files", () => {
+  it("hands the overlay the job's install kind and the vendor's names", () => {
+    const run = runOverlayStep("customer", SENTRY_DSN);
+
+    expect(run.status).toBe(0);
+    expect(run.output).not.toContain("::warning::");
+    expect(readLog("node-calls.log")).toEqual([
+      `scripts/install-overlay.mjs --kind customer --vendor-contact ${VENDOR_CONTACT} --sentry-dsn ${SENTRY_DSN}`,
+    ]);
+    expect(stepOutput()).toBe(OVERLAY_LINES);
+  });
+
+  // An unset repository variable would stop every install's error reports.
+  it("warns, and tells the Summary, when VENDOR_SENTRY_DSN is empty", () => {
+    const run = runOverlayStep("vendor", "");
+
+    expect(run.status).toBe(0);
+    expect(run.output).toContain(
+      "::warning::Error reporting is off: VENDOR_SENTRY_DSN is empty.",
+    );
+    expect(stepOutput()).toBe(`error-reporting=off\n${OVERLAY_LINES}`);
+  });
+});
+
+describe("Deploy an install: the Summary", () => {
+  it("says when error reporting is off and when the public checks were skipped", () => {
+    const summary = runSummaryStep({
+      ERROR_REPORTING: "off",
+      PUBLIC_CHECKS: "skipped",
+    });
+
+    expect(summary).toContain(
+      "- Error reporting is off: VENDOR_SENTRY_DSN is empty.",
+    );
+    expect(summary).toContain("- The public checks were skipped:");
+  });
+
+  it("says neither otherwise", () => {
+    const summary = runSummaryStep({ ERROR_REPORTING: "", PUBLIC_CHECKS: "" });
+
+    expect(summary).toContain(`### Deploy ${newest.slice(0, 12)} to staging`);
+    expect(summary).not.toContain("Error reporting is off");
+    expect(summary).not.toContain("public checks were skipped");
+  });
+});
+
 describe("Deploy an install: secrets", () => {
   // npm ci runs dependencies' install scripts, so no secret sits on the job.
   it("hands secrets only to the steps that deploy, upload or smoke-check", () => {
@@ -718,6 +883,33 @@ function runAgainstGitHub(
   return { ...run, ghCalls: readLog("gh-calls.log") };
 }
 
+// A fake `node` ahead of the real one, for this step's script only.
+function runOverlayStep(kind: string, sentryDsn: string) {
+  const bin = path.join(dir, "node-bin");
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, "node"), FAKE_NODE);
+  chmodSync(path.join(bin, "node"), 0o755);
+  return runStep(OVERLAY_STEP, {
+    PATH: [bin, path.join(dir, "bin"), process.env.PATH].join(path.delimiter),
+    INSTALL_KIND: kind,
+    VENDOR_SECURITY_CONTACT: VENDOR_CONTACT,
+    VENDOR_SENTRY_DSN: sentryDsn,
+  });
+}
+
+function runSummaryStep(env: NodeJS.ProcessEnv): string {
+  const summary = path.join(dir, "summary.md");
+  const run = runStep(SUMMARY_STEP, {
+    GITHUB_STEP_SUMMARY: summary,
+    DEPLOY_SHA: newest,
+    DEPLOY_ENVIRONMENT: "staging",
+    JOB_STATUS: "success",
+    ...env,
+  });
+  expect(run.status).toBe(0);
+  return readFileSync(summary, "utf8");
+}
+
 // The deployment `convex deploy` reaches with the key: named in the key.
 function runConvexStep(key: string, expectedUrl: string) {
   const name = key.slice(key.indexOf(":") + 1, key.indexOf("|"));
@@ -801,11 +993,12 @@ function runUploadStep(env: NodeJS.ProcessEnv) {
   return runStep(UPLOAD_STEP, {
     DEPLOY_SHA: newest,
     RUNNER_TEMP: path.join(dir, "runner-temp"),
+    MAPS_DOWNLOAD: "success",
     ...env,
   });
 }
 
-// GitHub runs a step's `run:` script with these bash options on Linux.
+// deploy-install.yml sets `shell: bash`, which GitHub runs with these options.
 function runStep(name: string, env: NodeJS.ProcessEnv) {
   const result = spawnSync(
     "bash",
@@ -889,6 +1082,18 @@ function stepLines(name: string): string[] {
   return step.lines;
 }
 
+// The lines before the first step: the triggers and the job's settings.
+function jobLines(): string[] {
+  return workflowParts()[0].lines;
+}
+
+// The settings under a key, trimmed, without blank lines or comments.
+function settingsUnder(lines: readonly string[], key: string): string[] {
+  return linesUnder(lines, key)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
 // The parts whose lines, comments aside, mention the text.
 function partsReading(text: string): string[] {
   return workflowParts()
@@ -917,14 +1122,18 @@ function stepEnvNames(name: string): string[] {
     .filter((key): key is string => key !== undefined);
 }
 
-// The lines under one of a step's keys, up to the next line indented less.
 function blockUnder(name: string, key: string): string[] {
-  const lines = stepLines(name);
-  const start = lines.indexOf(`${STEP_KEY_INDENT}${key}`);
-  if (start < 0) throw new Error(`Step "${name}" has no ${key}.`);
+  return linesUnder(stepLines(name), `${STEP_KEY_INDENT}${key}`);
+}
+
+// The lines under a key line, up to the next line indented no deeper.
+function linesUnder(lines: readonly string[], key: string): string[] {
+  const start = lines.indexOf(key);
+  if (start < 0) throw new Error(`deploy-install.yml has no "${key.trim()}".`);
+  const inner = " ".repeat(key.search(/\S/) + 2);
   const body = lines.slice(start + 1);
   const end = body.findIndex(
-    (line) => line.trim() !== "" && !line.startsWith(BLOCK_INDENT),
+    (line) => line.trim() !== "" && !line.startsWith(inner),
   );
   return body.slice(0, end < 0 ? body.length : end);
 }

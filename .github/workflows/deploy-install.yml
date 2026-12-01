@@ -1,17 +1,16 @@
-# Responsibility: Deploys one install from the release build CI kept: its
-#   Convex functions, its source maps to the vendor's Sentry, then its site on
+# Responsibility: Deploys one install from the site build CI kept: its Convex
+#   functions, its source maps to the vendor's Sentry, then its site on
 #   Cloudflare, written from the install's own settings.
-# Layer: Tooling (release workflow). Called after green CI on main, or run by
-#   hand for one environment; deploys only the newest commit on main.
-# Dependencies: actions/checkout, actions/setup-node,
-#   actions/download-artifact, the gh, Convex, sentry and wrangler CLIs,
-#   scripts/install-overlay.mjs, scripts/assert-convex-url.mjs, and the
-#   install's GitHub environment.
+# Layer: Tooling (release workflow); deploys only the newest commit on main.
+# Dependencies: actions/checkout, setup-node and download-artifact; the gh,
+#   Convex, sentry and wrangler CLIs; scripts/check-release-build.mjs,
+#   install-overlay.mjs and assert-convex-url.mjs.
 #
-# Every install runs the bytes CI tested, so this never builds (ADR-0016).
-# Restrict each install's environment to main: a run started from another
-# branch runs that branch's copy of this file. Runbooks: incident-response.md
-# for rollback, monitoring.md for Sentry.
+# Every install runs the site build CI tested (ADR-0016); wrangler bundles the
+# Worker from the same commit. A called run skips the backup box: its caller
+# vouches for a customer install's backup. Restrict each install's environment
+# to main: a run started from another branch runs that branch's copy of this
+# file. Runbooks: incident-response.md for rollback, monitoring.md for Sentry.
 name: Deploy an install
 
 on:
@@ -46,6 +45,14 @@ on:
         required: false
         default: false
 
+# A job added later gets no token permissions unless it asks.
+permissions: {}
+
+# GitHub runs a step without a shell as `bash -e`; this adds pipefail.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   deploy:
     name: Deploy ${{ inputs.environment }}
@@ -53,8 +60,8 @@ jobs:
     timeout-minutes: 30
     environment: ${{ inputs.environment }}
     # On the job, not the workflow, so a caller never shares the group and
-    # waits on itself. Two deploys of one install never overlap, and a newer
-    # run replaces one still waiting.
+    # waits on itself. Two deploys of one install never overlap, and the run
+    # queued last replaces one still waiting, whichever commit each names.
     concurrency:
       group: deploy-${{ inputs.environment }}
       cancel-in-progress: false
@@ -86,9 +93,14 @@ jobs:
           fetch-depth: 0
 
       # This check runs before npm ci, the first step that executes code from
-      # the checkout.
+      # the checkout. A short id or a ref name would read as superseded below,
+      # and a called run would end green having deployed nothing.
       - name: Require a commit on main
         run: |
+          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::The commit to deploy must be a full 40-character commit id, so nothing was deployed."
+            exit 1
+          }
           git merge-base --is-ancestor "$DEPLOY_SHA" refs/remotes/origin/main || {
             echo "::error::Commit ${DEPLOY_SHA::12} is not on main; Deploy an install only deploys commits on main."
             exit 1
@@ -207,6 +219,7 @@ jobs:
       # Kept apart from dist/, which is published. Missing maps cost readable
       # stack traces, never the deploy.
       - name: Download the release build's source maps
+        id: maps
         if: ${{ steps.newest.outputs.superseded != 'true' }}
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -237,11 +250,14 @@ jobs:
           INSTALL_SETTINGS: ${{ vars.INSTALL_SETTINGS }}
           VENDOR_SECURITY_CONTACT: ${{ vars.VENDOR_SECURITY_CONTACT }}
           VENDOR_SENTRY_DSN: ${{ vars.VENDOR_SENTRY_DSN }}
-        run: >-
-          node scripts/install-overlay.mjs --kind "$INSTALL_KIND"
-          --vendor-contact "$VENDOR_SECURITY_CONTACT"
-          --sentry-dsn "$VENDOR_SENTRY_DSN"
-          >> "$GITHUB_OUTPUT"
+        run: |
+          if [ -z "$VENDOR_SENTRY_DSN" ]; then
+            echo "::warning::Error reporting is off: VENDOR_SENTRY_DSN is empty."
+            echo "error-reporting=off" >> "$GITHUB_OUTPUT"
+          fi
+          node scripts/install-overlay.mjs --kind "$INSTALL_KIND" \
+            --vendor-contact "$VENDOR_SECURITY_CONTACT" \
+            --sentry-dsn "$VENDOR_SENTRY_DSN" >> "$GITHUB_OUTPUT"
 
       # Convex first: if it fails, the site stays as it was. The key must be a
       # production key for the deployment INSTALL_SETTINGS names. The --cmd
@@ -277,6 +293,7 @@ jobs:
           SENTRY_ORG: ${{ vars.VENDOR_SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.VENDOR_SENTRY_PROJECT }}
           SENTRY_CLI_NO_TELEMETRY: "1"
+          MAPS_DOWNLOAD: ${{ steps.maps.outcome }}
         run: |
           if [ -z "$SENTRY_AUTH_TOKEN" ]; then
             echo "::notice::No VENDOR_SENTRY_AUTH_TOKEN, so no source maps were uploaded."
@@ -289,7 +306,7 @@ jobs:
               --release "$DEPLOY_SHA" --no-rewrite --url-prefix '~/assets/'; then
             echo "Uploaded the source maps of ${DEPLOY_SHA::12} to the vendor's Sentry."
           else
-            echo "::warning::The source maps of ${DEPLOY_SHA::12} were not uploaded, so Sentry shows this release's stack traces minified. The deploy goes on."
+            echo "::warning::The source maps of ${DEPLOY_SHA::12} were not uploaded (source-map download: $MAPS_DOWNLOAD), so Sentry shows this release's stack traces minified. The deploy goes on."
           fi
 
       # Without --keep-vars: the install's settings are the Worker's only
@@ -385,6 +402,8 @@ jobs:
           RUN_ID: ${{ steps.release.outputs.run_id }}
           SITE_URL: ${{ steps.overlay.outputs.site-url }}
           CONVEX_URL: ${{ steps.overlay.outputs.convex-url }}
+          ERROR_REPORTING: ${{ steps.overlay.outputs.error-reporting }}
+          PUBLIC_CHECKS: ${{ steps.smoke.outputs.public-checks }}
         run: |
           {
             echo "### Deploy ${DEPLOY_SHA::12} to $DEPLOY_ENVIRONMENT: $JOB_STATUS"
@@ -393,6 +412,12 @@ jobs:
             echo "- Site: ${SITE_URL:-not reached}"
             echo "- Convex deployment: ${CONVEX_URL:-none, or not reached}"
             echo "- Cloudflare Worker version tag: ${DEPLOY_SHA::12}"
+            if [ "$ERROR_REPORTING" = "off" ]; then
+              echo "- Error reporting is off: VENDOR_SENTRY_DSN is empty."
+            fi
+            if [ "$PUBLIC_CHECKS" = "skipped" ]; then
+              echo "- The public checks were skipped: the site answered this runner 403, so no check saw it serve this release or name its backend."
+            fi
             echo ""
             echo "Roll back the website with Cloudflare (Workers > the install's Worker > Deployments). Convex cannot be rolled back: fix forward."
           } >> "$GITHUB_STEP_SUMMARY"
