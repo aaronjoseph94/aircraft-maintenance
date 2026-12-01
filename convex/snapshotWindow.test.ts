@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
-import { decode, derivedColumns } from "./collections";
+import { decode, derivedColumns, encode } from "./collections";
 import {
   seedProgramVolume,
   seedVolumeMechanic,
@@ -46,6 +46,8 @@ const modules = import.meta.glob([
 const SEEDED_AT = Date.UTC(2026, 10, 3, 12);
 const DAY = 86_400_000;
 const MINUTE = 60_000;
+// Older than the window's 90 days, so only its order finds the record.
+const OLDER_COST_DAYS = 200;
 const YEARS = 3;
 // About 22,000 rows on a shared machine, then the backfill.
 const SEED_TIMEOUT_MS = 240_000;
@@ -204,6 +206,46 @@ describe("before the backfill", () => {
   );
 });
 
+// Before the backfill the bounded cost save misses an order's record written
+// before its columns, so a cost entry makes a second one (REFACTOR_ROADMAP.md).
+// The second, dated before the window, is found only by its order.
+describe("a kept work order with two cost records", () => {
+  it(
+    "shows both to every role that sees costs",
+    async () => {
+      const fresh = convexTest(schema, modules);
+      const { accounts } = await fresh.run((ctx) =>
+        seedProgramVolume(ctx, SEEDED_AT, 1),
+      );
+      const mechanic = await fresh.run(seedMechanic);
+      await fresh.action(internal.migrations.backfillHistoryColumns, {});
+      const pairs = await fresh.run(async (ctx) => [
+        await addOlderCostRecord(ctx, "volume-aircraft-1"),
+        await addOlderCostRecord(ctx, "volume-aircraft-2"),
+      ]);
+      const roles: Record<Role, string> = { ...accounts, mechanic };
+      for (const role of ROLES) {
+        const client = fresh.withIdentity({ subject: roles[role] });
+        const served = await client.query(api.operations.snapshot, {});
+        expect(served, role).toEqual(
+          await client.query((ctx) =>
+            legacySnapshot(ctx, (full, today) =>
+              scopedSnapshot(retainedSnapshot(full, SEEDED_AT), today),
+            ),
+          ),
+        );
+        if (role === "owner" || role === "board") continue;
+        const costs = new Set(served!.costs!.map((c) => c.uuid));
+        expect(
+          pairs[1].filter((uuid) => costs.has(uuid)),
+          role,
+        ).toEqual(pairs[1]);
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+});
+
 // The history and purchasing the window cuts to under half at three years.
 const HALVED = [
   "flights",
@@ -216,6 +258,37 @@ const HALVED = [
 
 const seedMechanic = (ctx: MutationCtx) =>
   seedVolumeMechanic(ctx, SEEDED_AT + DAY);
+
+// Gives the aircraft's open work order a second cost record dated before the
+// window, and strips the first one's columns, as a record saved before S2.
+// Returns both records' uuids.
+async function addOlderCostRecord(ctx: MutationCtx, aircraftUuid: string) {
+  const order = (await ctx.db
+    .query("workOrders")
+    .withIndex("closed", (q) =>
+      q.eq("aircraftUuid", aircraftUuid).eq("closedAt", undefined),
+    )
+    .first())!;
+  const row = (await ctx.db
+    .query("costs")
+    .withIndex("workOrder", (q) => q.eq("workOrderUuid", order.uuid))
+    .unique())!;
+  const [first] = decode("costs", [row]);
+  if (first.kind !== "workOrder") throw new Error("Not a work-order record.");
+  const columns = Object.keys(derivedColumns("costs", first));
+  await ctx.db.patch(
+    row._id,
+    Object.fromEntries(columns.map((key) => [key, undefined])),
+  );
+  const at = SEEDED_AT - OLDER_COST_DAYS * DAY;
+  const second = {
+    ...first,
+    uuid: crypto.randomUUID(),
+    labor: [{ ...first.labor[0], uuid: crypto.randomUUID(), createdAt: at }],
+  };
+  await ctx.db.insert("costs", encode("costs", second));
+  return [first.uuid, second.uuid];
+}
 
 // Strips the derived columns from every row that has them, and the
 // purchasing lookup keys, as rows written before S2 were stored; the

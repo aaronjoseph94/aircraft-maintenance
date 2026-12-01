@@ -35,7 +35,6 @@ import {
   retentionCutoff,
   type HistoryRecords,
 } from "../src/domain/retention";
-import type { CostRecord } from "../src/domain/costs";
 
 type Ctx = QueryCtx | MutationCtx;
 /** The Flight Program's aircraft, as the caller's context holds them. */
@@ -92,19 +91,14 @@ export async function windowedHistory(
     changedCardDocs(ctx, readable, cutoff),
     program ? changedCostDocs(ctx, program, cutoff) : [],
   ]);
-  const changed = decode("costs", costs);
   const held = new Set(reduced.workOrders.map((w) => w.uuid));
   const named = await workOrderDocsByUuid(
     ctx,
-    namedOrders(cards, changed, readable).filter((uuid) => !held.has(uuid)),
+    namedOrders(cards, costs, readable).filter((uuid) => !held.has(uuid)),
     readable,
   );
   const orders = inLoadOrder([...reduced.workOrders, ...named], readable);
-  const dependents = await orderDependents(ctx, scope, {
-    orders,
-    costed: costedOrders(changed),
-    cutoff,
-  });
+  const dependents = await orderDependents(ctx, scope, orders, cutoff);
   return {
     flights,
     discrepancies: reduced.discrepancies,
@@ -149,13 +143,13 @@ export async function windowedReducedHistory(
 // (one range each, for a pilot of two aircraft most of them).
 function namedOrders(
   cards: Doc<"taskCards">[],
-  costs: CostRecord[],
+  costs: Doc<"costs">[],
   readable: Fleet,
 ) {
   const ids = new Set(readable.map((a) => a.uuid));
   return [
     ...decode("taskCards", cards).map((c) => c.workOrderUuid),
-    ...costs.flatMap((c) =>
+    ...decode("costs", costs).flatMap((c) =>
       c.kind === "workOrder" && ids.has(c.aircraftUuid)
         ? [c.workOrderUuid]
         : [],
@@ -163,31 +157,21 @@ function namedOrders(
   ];
 }
 
-// The orders whose cost record the window's own range read. A work order
-// has one cost record per program (findWorkOrderCost finds it before a new
-// one is made), so looking theirs up by order would read the same row.
-function costedOrders(costs: CostRecord[]): Set<string> {
-  return new Set(
-    costs.flatMap((c) => (c.kind === "workOrder" ? [c.workOrderUuid] : [])),
-  );
-}
-
 // Every job card, archived job card and cost record of the orders (but the
-// cards changedCardDocs read and the records of the `costed`), the program's
-// budgets and labor rate, and the cost records of aircraft that left the
-// program.
+// cards changedCardDocs read), the program's budgets and labor rate, and the
+// cost records of aircraft that left the program.
 async function orderDependents(
   ctx: Ctx,
   { program, fleet, readable }: WindowScope,
-  loaded: { orders: Doc<"workOrders">[]; costed: Set<string>; cutoff: number },
+  orders: Doc<"workOrders">[],
+  cutoff: number,
 ) {
-  const uuids = loaded.orders.map((w) => w.uuid);
-  const uncosted = uuids.filter((uuid) => !loaded.costed.has(uuid));
+  const uuids = orders.map((w) => w.uuid);
   const [taskCards, archived, unfilled, costs, departed] = await Promise.all([
-    earlierCardDocs(ctx, uuids, readable, loaded.cutoff),
+    earlierCardDocs(ctx, uuids, readable, cutoff),
     archivedCardDocs(ctx, uuids, readable),
     unfilledArchivedDocs(ctx, readable),
-    program ? workOrderCostDocs(ctx, program, uncosted) : [],
+    program ? workOrderCostDocs(ctx, program, uuids) : [],
     program ? departedCostDocs(ctx, program, fleet) : [],
   ]);
   return {
