@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins the keys of the open Start-flight sessions and how
- *   they are counted per namespace.
+ * Responsibility: Pins the keys of the open Start-flight sessions, how they
+ *   are counted per namespace, and how a namespace's lists are read back.
  * Layer: Test. Vitest suite over a memory storage; never shipped.
  * Dependencies: src/data/flightSessionDrafts.ts.
  */
@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   countOpenFlightSessions,
   flightSessionsKey,
+  listFlightSessions,
 } from "./flightSessionDrafts";
 
 describe("flightSessionsKey", () => {
@@ -54,6 +55,24 @@ describe("countOpenFlightSessions", () => {
       });
     },
   );
+});
+
+describe("listFlightSessions", () => {
+  it("lists the namespaces' lists holding a session, each pilot's text as stored", () => {
+    const old = "live:https://old.convex.cloud";
+    const storage = keyedStorage({
+      [flightSessionsKey(old, "a", "p1")]: '[{"uuid":"s1"}]',
+      [flightSessionsKey(old, "b", undefined)]: "{",
+      [flightSessionsKey(old, "c", "p1")]: "[]",
+      [flightSessionsKey("live:https://new.convex.cloud", "a", "p1")]: "[{}]",
+      "mr-guided:live:https://old.convex.cloud:a": "[{}]",
+    });
+
+    expect(listFlightSessions(storage, [old])).toEqual([
+      { namespace: old, userId: "a", programId: "p1", text: '[{"uuid":"s1"}]' },
+      { namespace: old, userId: "b", programId: "undefined", text: "{" },
+    ]);
+  });
 });
 
 function keyedStorage(entries: Record<string, string>) {

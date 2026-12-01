@@ -1,6 +1,6 @@
 /**
- * Responsibility: Names the localStorage keys of open Start-flight sessions
- *   and counts the sessions each namespace holds.
+ * Responsibility: Names the localStorage keys of open Start-flight sessions,
+ *   counts the sessions each namespace holds, and reads a namespace's lists.
  * Layer: Data. localStorage keys and values only; no React.
  * Dependencies: none.
  *
@@ -41,21 +41,62 @@ export function countOpenFlightSessions(
   storage: Pick<Storage, "length" | "key" | "getItem">,
 ): Map<string, number> {
   const counts = new Map<string, number>();
-  for (let index = 0; index < storage.length; index++) {
-    const key = storage.key(index);
-    if (!key?.startsWith(PREFIX)) continue;
-    // The user and program ids hold no ":"; the namespace may ("live:https:").
-    const namespace = key.slice(PREFIX.length).split(":").slice(0, -2);
-    const owner = namespace.join(":");
-    const open = sessionsIn(storage.getItem(key));
-    counts.set(owner, (counts.get(owner) ?? 0) + open);
+  for (const { namespace, text } of sessionLists(storage)) {
+    counts.set(namespace, (counts.get(namespace) ?? 0) + sessionsIn(text));
   }
   return counts;
 }
 
-function sessionsIn(text: string | null): number {
+/** One pilot's stored session list in one namespace and Flight Program. */
+export interface StoredFlightSessions {
+  namespace: string;
+  userId: string;
+  /** The program id as the key holds it: "undefined" for none. */
+  programId: string;
+  /** The list exactly as stored, so an unreadable one is kept whole. */
+  text: string;
+}
+
+/**
+ * Reads the session lists in the given namespaces that hold an open session,
+ * such as those an earlier backend left on the device.
+ *
+ * @param storage - The device's localStorage.
+ * @param namespaces - The namespaces to read.
+ * @returns Each list with a session (an unreadable one counts as one), in
+ *   storage key order.
+ * @throws The storage's error when its keys cannot be read.
+ */
+export function listFlightSessions(
+  storage: Pick<Storage, "length" | "key" | "getItem">,
+  namespaces: readonly string[],
+): StoredFlightSessions[] {
+  const wanted = new Set(namespaces);
+  return sessionLists(storage).filter(
+    (list) => wanted.has(list.namespace) && sessionsIn(list.text) > 0,
+  );
+}
+
+function sessionLists(
+  storage: Pick<Storage, "length" | "key" | "getItem">,
+): StoredFlightSessions[] {
+  const lists: StoredFlightSessions[] = [];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (!key?.startsWith(PREFIX)) continue;
+    // The user and program ids hold no ":"; the namespace may ("live:https:").
+    const parts = key.slice(PREFIX.length).split(":");
+    const [userId, programId] = parts.slice(-2);
+    const namespace = parts.slice(0, -2).join(":");
+    const text = storage.getItem(key) ?? "[]";
+    lists.push({ namespace, userId, programId, text });
+  }
+  return lists;
+}
+
+function sessionsIn(text: string): number {
   try {
-    const sessions: unknown = JSON.parse(text ?? "[]");
+    const sessions: unknown = JSON.parse(text);
     return Array.isArray(sessions) ? sessions.length : 1;
   } catch {
     // An unreadable list is kept by Start flight for recovery.
