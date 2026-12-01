@@ -2,7 +2,7 @@
  * Responsibility: Pins start-up and the live session's rules: the loading and
  *   set-up screens, which root an install's backend and demo settings open,
  *   the keys a backend's data lives under, following the install config
- *   while open (branding, refresh, other windows), what a move to a new
+ *   while open (branding, refreshes, other windows), what a move to a new
  *   backend address removes from the device, the staging label on the
  *   screens outside the workspace, which screen a cached snapshot opens,
  *   when a sign-out clears the device, the sign-in failure message, signing
@@ -600,6 +600,7 @@ describe("following the install config while open", () => {
     expect(live.added).toEqual([
       { type: "storage", roots: 1 },
       { type: "online", roots: 1 },
+      { type: "visibilitychange", roots: 1 },
     ]);
   });
 
@@ -646,6 +647,43 @@ describe("following the install config while open", () => {
     await vi.waitFor(() =>
       expect(withdrawInstallRestart).toHaveBeenCalledTimes(2),
     );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  // A window left open on a steady connection, such as an office PC, would
+  // otherwise show no settings notice until something reloads it.
+  it("refreshes again whenever the page is shown", async () => {
+    await startWith(LIVE_CONFIG, answer(200, JSON.stringify(LIVE_CONFIG)));
+    const { withdrawInstallRestart } = live.notice;
+    await vi.waitFor(() => expect(withdrawInstallRestart).toHaveBeenCalled());
+    showPage("hidden");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(fetch).toHaveBeenCalledOnce();
+
+    showPage("visible");
+    await vi.waitFor(() =>
+      expect(withdrawInstallRestart).toHaveBeenCalledTimes(2),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("queues at most one refresh however often the page is shown meanwhile", async () => {
+    let answerFirst = noop;
+    const first = new Promise<void>((resolve) => (answerFirst = resolve));
+    await startWith(LIVE_CONFIG, async () => {
+      if (vi.mocked(fetch).mock.calls.length === 1) await first;
+      return new Response(JSON.stringify(LIVE_CONFIG));
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    for (const state of ["hidden", "visible", "hidden", "visible"] as const)
+      showPage(state);
+    showPage("visible");
+
+    answerFirst();
+    await vi.waitFor(() =>
+      expect(live.notice.withdrawInstallRestart).toHaveBeenCalledTimes(2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -811,10 +849,12 @@ describe("following the install config while open", () => {
 
     dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: "{}" });
     dispatch("online");
+    showPage("visible");
     await new Promise((resolve) => setTimeout(resolve));
     expect(fetch).toHaveBeenCalledOnce();
     expect(live.listeners.get("storage")?.size).toBe(0);
     expect(live.listeners.get("online")?.size).toBe(0);
+    expect(live.listeners.get("visibilitychange")?.size).toBe(0);
   });
 
   it("lets no refresh running or queued when it stopped change anything", async () => {
@@ -1392,6 +1432,14 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
     getElementById: () => ({}),
     querySelectorAll: () => [],
     title: "",
+    visibilityState: "visible",
+    addEventListener(type: string, listener: (event: unknown) => void) {
+      live.added.push({ type, roots: live.roots.length });
+      listenersOf(type).add(listener);
+    },
+    removeEventListener(type: string, listener: (event: unknown) => void) {
+      listenersOf(type).delete(listener);
+    },
   });
 }
 
@@ -1423,10 +1471,17 @@ function listenersOf(type: string) {
   return listeners;
 }
 
-// What the browser delivers to the window: "online", or "storage" from
-// another window.
+// What the browser delivers to the window ("online", or "storage" from
+// another window) or to the document ("visibilitychange").
 function dispatch(type: string, event: object = {}) {
   for (const listener of [...listenersOf(type)]) listener(event);
+}
+
+// The browser shows or hides the page: another tab, a minimized window, a
+// phone's lock screen.
+function showPage(state: "visible" | "hidden") {
+  Object.assign(document, { visibilityState: state });
+  dispatch("visibilitychange");
 }
 
 function noop() {}

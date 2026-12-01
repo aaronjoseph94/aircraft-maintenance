@@ -124,6 +124,7 @@ interface Following {
   stopped: boolean;
   unwatch: () => void;
   onOnline: () => void;
+  onVisible: () => void;
   /** The refresh running now, or the last one: the next waits for it. */
   refreshed: Promise<void>;
   /** A refresh waits for the running one: another adds nothing. */
@@ -210,8 +211,10 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
   );
 }
 // The server and other windows can change the install's settings while this
-// window runs (ADR-0016): it refreshes at boot and whenever the connection
-// returns, and stops once another window changed the stored copy.
+// window runs (ADR-0016): it refreshes at boot, whenever the connection
+// returns and whenever the page is shown again, so a window left open on a
+// steady connection still learns of a change; it stops once another window
+// changed the stored copy.
 function followInstallConfig(
   held: HeldConfig,
   onChangedElsewhere: () => void,
@@ -221,18 +224,23 @@ function followInstallConfig(
     stopped: false,
     unwatch: noop,
     onOnline: () => refreshFollowing(following),
+    onVisible: () => {
+      if (document.visibilityState === "visible") refreshFollowing(following);
+    },
     refreshed: Promise.resolve(),
     waiting: false,
     onChangedElsewhere,
   };
   watchFrom(following, held);
   window.addEventListener("online", following.onOnline);
+  document.addEventListener("visibilitychange", following.onVisible);
   refreshFollowing(following);
   return () => unfollow(following);
 }
 // One refresh at a time, each from the copy the last one stored, and at most
-// one waiting: a flapping connection fires online again and again, and a
-// refresh can wait REFRESH_TIMEOUT_MS on a hung network.
+// one waiting: a flapping connection fires online again and again, a page can
+// be shown and hidden as quickly, and a refresh can wait REFRESH_TIMEOUT_MS on
+// a hung network.
 function refreshFollowing(following: Following): void {
   if (following.waiting) return;
   following.waiting = true;
@@ -305,6 +313,7 @@ function unfollow(following: Following): void {
   following.stopped = true;
   following.unwatch();
   window.removeEventListener("online", following.onOnline);
+  document.removeEventListener("visibilitychange", following.onVisible);
 }
 // The earlier address reaches the same deployment (ADR-0016), so its sign-in
 // still works there, and no sign-out on the new address reaches it: once the
