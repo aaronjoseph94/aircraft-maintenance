@@ -16,7 +16,7 @@ import { totalSeconds, type Snapshot } from "../domain/model";
 const NOW = new Date("2026-06-15T09:30:00Z");
 const RED = "0.647 0.137 0.137";
 const AMBER = "0.525 0.325 0.";
-const INK = "0.137 0.188 0.169";
+const INK = "0.11 0.141 0.188";
 
 function report(s: Snapshot) {
   return aircraftStatusReport(s, s.aircraft[0].uuid, NOW);

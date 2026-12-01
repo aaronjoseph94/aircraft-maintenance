@@ -38,12 +38,12 @@ const BODY_FONT_PT = 8;
 const CELL_FONT_PT = 8.5;
 // Start a table on a fresh page unless its heading and a few rows fit.
 const TABLE_START_SPACE_MM = 35;
-const BRAND: Rgb = [28, 69, 57];
-const HEADING_FILL: Rgb = [48, 91, 77];
-const STRIPE: Rgb = [239, 246, 241];
+const BRAND: Rgb = [34, 48, 64];
+const HEADING_FILL: Rgb = [60, 76, 96];
+const STRIPE: Rgb = [243, 245, 248];
 const WHITE: Rgb = [255, 255, 255];
-const INK: Rgb = [35, 48, 43];
-const GRID: Rgb = [195, 211, 201];
+const INK: Rgb = [28, 36, 48];
+const GRID: Rgb = [205, 212, 222];
 // Relative column widths; each table spans WIDTH_MM. The Checked column is
 // wide enough for a pen tick.
 const FLIGHT_SHARES = [24, 40, 22, 22, 18, 20, 26, 26, 16, 22];

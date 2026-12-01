@@ -40,20 +40,20 @@
   .planning {
     --bg: #fff;
     --surface: #fff;
-    --surface2: #eef0f6;
+    --surface2: #f1f3f6;
     --border: #c8ccd8;
-    --text: #0b1434;
-    --muted: #4f586f;
-    --faint: #646c82;
+    --text: #111827;
+    --muted: #4b5563;
+    --faint: #5b6472;
     --good: #13773a;
     --good-bg: #dff7e6;
     --warn: #b45309;
     --warn-bg: #fff3d6;
     --danger: #c81e1e;
     --danger-bg: #ffe3e3;
-    --blue: #1830f8;
-    --blue-soft: #e8ebff;
-    --blue-on-soft: #1830f8;
+    --blue: #234f78;
+    --blue-soft: #e9f0f7;
+    --blue-on-soft: #234f78;
     color: var(--text);
   }
   .planning .ds-list-card,

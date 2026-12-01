@@ -72,14 +72,14 @@ const CELL_FONT_PT = 8.5;
 const TABLE_START_SPACE_MM = 35;
 // Keep ordinary rows together; only rows taller than this are split.
 const SPLIT_ROW_MM = 140;
-const BRAND: Rgb = [28, 69, 57];
-const HEADING_FILL: Rgb = [48, 91, 77];
-const STRIPE: Rgb = [239, 246, 241];
+const BRAND: Rgb = [34, 48, 64];
+const HEADING_FILL: Rgb = [60, 76, 96];
+const STRIPE: Rgb = [243, 245, 248];
 const WHITE: Rgb = [255, 255, 255];
 const DANGER: Rgb = [165, 35, 35];
 const CAUTION: Rgb = [134, 83, 0];
-const INK: Rgb = [35, 48, 43];
-const GRID: Rgb = [195, 211, 201];
+const INK: Rgb = [28, 36, 48];
+const GRID: Rgb = [205, 212, 222];
 const TONE_INK: Record<PdfTone, Rgb> = { danger: DANGER, caution: CAUTION };
 const NEGATIVE_NUMBER = /^-\d/;
 
