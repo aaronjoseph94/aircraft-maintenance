@@ -9,6 +9,9 @@ gets new settings, such as a new server address. The app tells you in a notice
 at the top of the screen. You choose when to apply them, so nothing you are
 typing is lost.
 
+When the app picks up a new name or icon, it shows it in every open window at
+once, with no notice, and you keep working.
+
 ## Example
 
 Jordan Lee logged a flight in N206DF at a strip with no signal. Back at KFDK,
@@ -44,7 +47,8 @@ flowchart TD
    changed in another window." Tap **Reload now** in those windows. Until you
    do, they don't sync. Entries waiting on the device are kept.
 
-Afterwards the notice is gone.
+Afterwards the notice is gone. After a move to a new server address, sign in
+again on this device.
 
 Reloading the page from the browser does not apply a new server address. Use
 **Reload now** in the notice.
@@ -102,5 +106,5 @@ now.
   in on this device. If they can't, ask a system administrator.
 - **There is no Reload now button.** Connect to the internet first.
 - **A window says "Settings changed in another window."** Another window of
-  the app saved new settings, even just a new name. Tap **Reload now** in this
-  window.
+  the app started with new settings, such as a new server address. Tap
+  **Reload now** in this window.
