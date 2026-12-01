@@ -93,6 +93,21 @@ interface CiRun {
   readonly conclusion: string | null;
 }
 
+/** One build a CI run kept, as GitHub lists the run's artifacts. */
+interface KeptBuild {
+  readonly name: string;
+  readonly expired: boolean;
+}
+/** A run's kept builds; null when GitHub cannot list them. */
+type KeptBuilds = readonly KeptBuild[] | null;
+type GitHubRun = ReturnType<typeof runAgainstGitHub>;
+
+// What a green push run of ci.yml keeps.
+const KEPT_BY_CI: KeptBuilds = [
+  { name: "release-site", expired: false },
+  { name: "release-sourcemaps", expired: false },
+];
+
 setUpDeployRepository();
 
 describe("Deploy an install: only the newest commit on main", () => {
@@ -194,7 +209,10 @@ describe.skipIf(!jqInstalled)(
       const run = runGivenRun(givenRun({}));
 
       expect(run.status).toBe(0);
-      expect(run.ghCalls).toEqual([`repos/${REPOSITORY}/actions/runs/4242`]);
+      expect(run.ghCalls).toEqual([
+        `repos/${REPOSITORY}/actions/runs/4242`,
+        `repos/${REPOSITORY}/actions/runs/4242/artifacts?name=release-site`,
+      ]);
       expect(stepOutput()).toBe("run_id=4242\n");
     });
 
@@ -274,6 +292,7 @@ describe.skipIf(!jqInstalled)(
       expect(run.status).toBe(0);
       expect(run.ghCalls).toEqual([
         `repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${newest}&per_page=100`,
+        `repos/${REPOSITORY}/actions/runs/13/artifacts?name=release-site`,
       ]);
       expect(stepOutput()).toBe("run_id=13\n");
     });
@@ -300,6 +319,58 @@ describe.skipIf(!jqInstalled)(
 
       expect(run.status).toBe(1);
       expect(run.output).toContain("::error::Could not read the CI runs");
+    });
+  },
+);
+
+// GitHub deletes a kept build after ci.yml's retention, and download-artifact
+// then fails with a bare "artifact not found".
+describe.skipIf(!jqInstalled)(
+  "Deploy an install: a release build GitHub no longer keeps",
+  () => {
+    const findWays: [string, (kept: KeptBuilds) => GitHubRun][] = [
+      ["a caller names", (kept) => runGivenRun(givenRun({}), {}, kept)],
+      ["a manual run finds", (kept) => runFindStep([ciRun({})], {}, kept)],
+    ];
+
+    it.each(findWays)(
+      "stops, saying what to do, when the build %s has expired",
+      (_way, find) => {
+        const run = find([
+          { name: "release-site", expired: true },
+          { name: "playwright-report", expired: false },
+        ]);
+
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(
+          `::error::The release build for ${newest.slice(0, 12)} has expired; push a commit to main so CI builds it again.`,
+        );
+        expect(stepOutput()).toBe("");
+      },
+    );
+
+    // An emergency deploy can pick a run that failed before it kept one.
+    it.each(findWays)(
+      "stops when the run %s kept no release build",
+      (_way, find) => {
+        const run = find([{ name: "release-sourcemaps", expired: false }]);
+
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(
+          `kept no release build of ${newest.slice(0, 12)}, so nothing was deployed.`,
+        );
+        expect(stepOutput()).toBe("");
+      },
+    );
+
+    it("stops when GitHub cannot list the run's kept builds", () => {
+      const run = runFindStep([ciRun({})], {}, null);
+
+      expect(run.status).toBe(1);
+      expect(run.output).toContain(
+        "::error::Could not read the kept builds of CI run 1",
+      );
+      expect(stepOutput()).toBe("");
     });
   },
 );
@@ -587,22 +658,38 @@ function runGreenCiStep(runs: readonly CiRun[], env: NodeJS.ProcessEnv = {}) {
   return runAgainstGitHub(GREEN_CI_STEP, { workflow_runs: runs }, env);
 }
 
-function runFindStep(runs: readonly CiRun[], env: NodeJS.ProcessEnv = {}) {
+function runFindStep(
+  runs: readonly CiRun[],
+  env: NodeJS.ProcessEnv = {},
+  kept: KeptBuilds = KEPT_BY_CI,
+) {
   const answer = { workflow_runs: runs };
-  return runAgainstGitHub(FIND_STEP, answer, { CI_RUN_ID: "", ...env });
+  return runAgainstGitHub(FIND_STEP, answer, { CI_RUN_ID: "", ...env }, kept);
 }
 
-function runGivenRun(run: GivenRun, env: NodeJS.ProcessEnv = {}) {
-  return runAgainstGitHub(FIND_STEP, run, { CI_RUN_ID: "4242", ...env });
+function runGivenRun(
+  run: GivenRun,
+  env: NodeJS.ProcessEnv = {},
+  kept: KeptBuilds = KEPT_BY_CI,
+) {
+  const given = { CI_RUN_ID: "4242", ...env };
+  return runAgainstGitHub(FIND_STEP, run, given, kept);
 }
 
-// The fake `gh` answers every call with this JSON.
+// The fake `gh` answers a run's artifact list with `kept`, and every other
+// call with `answer`.
 function runAgainstGitHub(
   name: string,
   answer: object,
   env: NodeJS.ProcessEnv,
+  kept: KeptBuilds = KEPT_BY_CI,
 ) {
   writeFileSync(path.join(dir, "runs.json"), JSON.stringify(answer));
+  if (kept !== null)
+    writeFileSync(
+      path.join(dir, "artifacts.json"),
+      JSON.stringify({ total_count: kept.length, artifacts: kept }),
+    );
   const run = runStep(name, {
     DEPLOY_SHA: newest,
     GITHUB_REPOSITORY: REPOSITORY,

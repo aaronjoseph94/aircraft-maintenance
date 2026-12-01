@@ -56,14 +56,19 @@ const STEP_START = "      - name: ";
 const BLOCK_INDENT = " ".repeat(10);
 const JOB_PART = "(job)";
 
-// `gh api <url> --jq <filter>`: answers from runs.json through the real jq,
-// so the workflow's own filter is what selects the runs.
+// `gh api <url> --jq <filter>`: answers from runs.json, or a run's artifact
+// list from artifacts.json, through the real jq, so the workflow's own filter
+// is what selects. Without artifacts.json, jq fails as gh does when GitHub
+// cannot answer.
 const FAKE_GH = `#!/bin/sh
 echo "$2" >> "$FAKE_DIR/gh-calls.log"
 if [ -n "$FAKE_GH_FAILS" ]; then
   echo "HTTP 502: Bad Gateway" >&2
   exit 1
 fi
+case "$2" in
+  */artifacts*) exec jq -r "$4" "$FAKE_DIR/artifacts.json" ;;
+esac
 exec jq -r "$4" "$FAKE_DIR/runs.json"
 `;
 // `npx --no-install <tool> ...`: records the call, then acts as the tool

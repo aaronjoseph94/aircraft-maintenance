@@ -176,6 +176,30 @@ jobs:
           CI_RUN_ID: ${{ inputs.ci_run_id }}
           WITHOUT_GREEN_CI: ${{ inputs.deploy_without_green_ci }}
         run: |
+          # GitHub deletes a kept build after ci.yml's retention-days, and
+          # re-runs a run only within 30 days of it, so only a new push to
+          # main builds an expired one again.
+          use_run() {
+            local kept
+            kept=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$1/artifacts?name=release-site" \
+              --jq '[.artifacts[] | select(.name == "release-site")] | if any(.expired | not) then "kept" elif length > 0 then "expired" else "none" end') || {
+              echo "::error::Could not read the kept builds of CI run $1 from GitHub, so nothing was deployed. Run Deploy an install again."
+              exit 1
+            }
+            case "$kept" in
+              kept) ;;
+              expired)
+                echo "::error::The release build for ${DEPLOY_SHA::12} has expired; push a commit to main so CI builds it again."
+                exit 1
+                ;;
+              *)
+                echo "::error::CI run $1 kept no release build of ${DEPLOY_SHA::12}, so nothing was deployed."
+                exit 1
+                ;;
+            esac
+            echo "Deploying the release build of CI run $1."
+            echo "run_id=$1" >> "$GITHUB_OUTPUT"
+          }
           if [ -n "$CI_RUN_ID" ]; then
             [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || {
               echo "::error::ci_run_id must be a number, the id of a CI run, so nothing was deployed."
@@ -190,7 +214,7 @@ jobs:
               echo "::error::CI run $CI_RUN_ID is not a green push of commit ${DEPLOY_SHA::12} to main of $GITHUB_REPOSITORY (it has: $found), so nothing was deployed."
               exit 1
             fi
-            echo "run_id=$CI_RUN_ID" >> "$GITHUB_OUTPUT"
+            use_run "$CI_RUN_ID"
             exit 0
           fi
           wanted='.event == "push" and .head_branch == "main" and .conclusion == "success"'
@@ -207,8 +231,7 @@ jobs:
             echo "::error::No CI run on main can supply the release build of commit ${DEPLOY_SHA::12}, so nothing was deployed. Wait for CI to pass for it, then run Deploy an install again."
             exit 1
           fi
-          echo "Deploying the release build of CI run $run_id."
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          use_run "$run_id"
 
       - name: Set up Node.js 22
         if: ${{ steps.newest.outputs.superseded != 'true' }}
