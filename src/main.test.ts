@@ -26,6 +26,7 @@ import {
   installConfigSchema,
   type InstallConfig,
 } from "./domain/installConfig";
+import { PRODUCT_NAME } from "./domain/productIdentity";
 import { devInstallConfig } from "../scripts/devInstallConfig";
 
 const CONVEX_URL = "https://test.convex.cloud";
@@ -789,12 +790,52 @@ describe("following the install config while open", () => {
     await startWith(LIVE_CONFIG, answer(200, RENAMED_TEXT));
     await vi.waitFor(() => expect(live.brandings).toHaveLength(2));
     dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: RENAMED_TEXT });
+    expect(live.brandings).toHaveLength(2);
     expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
     dispatch("storage", {
       key: INSTALL_CONFIG_KEY,
-      newValue: JSON.stringify(LIVE_CONFIG),
+      newValue: JSON.stringify(NEW_BACKEND_CONFIG),
     });
     expect(live.workspaceUpdates).toContainEqual({ blocked: true });
+  });
+
+  // Review I1: a rename leaves the backend as it is, so stopping would only
+  // lose what this window was typing.
+  it("applies a name another window stored, without stopping, and watches from it", async () => {
+    await startWith(LIVE_CONFIG);
+    await waitForApp();
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: RENAMED_TEXT });
+    expect(live.brandings.map((branding) => branding.appName)).toEqual([
+      PRODUCT_NAME,
+      NEW_NAME,
+    ]);
+    dispatch("storage", { key: INSTALL_CONFIG_KEY, newValue: RENAMED_TEXT });
+    expect(live.brandings).toHaveLength(2);
+    expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
+    expect(live.onReload).toBeUndefined();
+  });
+
+  // Review I2: the storage event came before this window watched for it.
+  it("stops at once when another window replaced the stored copy during its start", async () => {
+    stubBrowser(LIVE_CONFIG);
+    replaceCopyAfterStartRead(JSON.stringify(NEW_BACKEND_CONFIG));
+    await importMain();
+    await vi.waitFor(() =>
+      expect(live.workspaceUpdates).toContainEqual({ blocked: true }),
+    );
+    expect(renderToStaticMarkup(appRoot()!.element!)).toContain(
+      CHANGED_ELSEWHERE,
+    );
+  });
+
+  it("takes a renamed copy another window stored during its start", async () => {
+    stubBrowser(LIVE_CONFIG);
+    replaceCopyAfterStartRead(RENAMED_TEXT);
+    vi.stubGlobal("fetch", vi.fn(answer(200, RENAMED_TEXT)));
+    await importMain();
+    await vi.waitFor(() => expect(live.brandings).toHaveLength(2));
+    expect(live.brandings[1].appName).toBe(NEW_NAME);
+    expect(live.workspaceUpdates).not.toContainEqual({ blocked: true });
   });
 });
 
@@ -1102,6 +1143,24 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
     getElementById: () => ({}),
     querySelectorAll: () => [],
     title: "",
+  });
+}
+
+// Another window stores `text` right after this window's start read its own
+// copy, before this window watches for storage events.
+function replaceCopyAfterStartRead(text: string) {
+  const storage = localStorage as unknown as MemoryStorage;
+  let replaced = false;
+  Object.defineProperty(storage, "getItem", {
+    enumerable: false,
+    value(key: string) {
+      const found = MemoryStorage.prototype.getItem.call(storage, key);
+      if (key === INSTALL_CONFIG_KEY && !replaced) {
+        replaced = true;
+        storage.setItem(key, text);
+      }
+      return found;
+    },
   });
 }
 

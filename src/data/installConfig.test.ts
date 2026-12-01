@@ -1286,34 +1286,55 @@ describe("refreshInstallConfig", () => {
 });
 
 describe("watchInstallConfig", () => {
+  const HELD: HeldConfig = { config: STORED_CONFIG, stored: STORED_TEXT };
+
   it("calls back when another window stores a different copy, until stopped", () => {
     const target = new EventTarget();
-    const onChangedElsewhere = vi.fn();
-    const held = { config: STORED_CONFIG, stored: STORED_TEXT };
+    const watch = { onChangedElsewhere: vi.fn(), onLiveChange: vi.fn() };
 
-    const stop = watchInstallConfig(held, onChangedElsewhere, target);
+    const stop = watchInstallConfig(HELD, watch, target);
     target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, STORED_TEXT));
     target.dispatchEvent(storageEvent(NEXT_INSTALL_CONFIG_KEY, "{}"));
-    expect(onChangedElsewhere).not.toHaveBeenCalled();
+    expect(watch.onChangedElsewhere).not.toHaveBeenCalled();
     target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, OTHER_BACKEND_TEXT));
-    expect(onChangedElsewhere).toHaveBeenCalledTimes(1);
+    expect(watch.onChangedElsewhere).toHaveBeenCalledTimes(1);
     stop();
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, OTHER_BACKEND_TEXT));
     target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, RENAMED_TEXT));
 
-    expect(onChangedElsewhere).toHaveBeenCalledTimes(1);
+    expect(watch.onChangedElsewhere).toHaveBeenCalledTimes(1);
+    expect(watch.onLiveChange).not.toHaveBeenCalled();
   });
-});
 
-describe("watchInstallConfig on a removal", () => {
-  it("calls back when another window removes the stored copy", () => {
+  // Review I1 of Task 20: a rename stopped every other window, losing what
+  // it was typing, for settings that leave the backend as it is.
+  it("hands over a copy another window stored with only a new name, without stopping", () => {
     const target = new EventTarget();
-    const onChangedElsewhere = vi.fn();
-    const held = { config: STORED_CONFIG, stored: STORED_TEXT };
+    const watch = { onChangedElsewhere: vi.fn(), onLiveChange: vi.fn() };
 
-    watchInstallConfig(held, onChangedElsewhere, target);
-    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, null));
+    watchInstallConfig(HELD, watch, target);
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, RENAMED_TEXT));
 
-    expect(onChangedElsewhere).toHaveBeenCalledTimes(1);
+    expect(watch.onLiveChange).toHaveBeenCalledExactlyOnceWith({
+      config: { ...STORED_CONFIG, appName: "Ramp Records" },
+      stored: RENAMED_TEXT,
+    });
+    expect(watch.onChangedElsewhere).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another backend", OTHER_BACKEND_TEXT],
+    ["a copy that is not a config", "{"],
+    ["a removal", null],
+  ])("calls back that another window changed it for %s", (_, newValue) => {
+    const target = new EventTarget();
+    const watch = { onChangedElsewhere: vi.fn(), onLiveChange: vi.fn() };
+
+    watchInstallConfig(HELD, watch, target);
+    target.dispatchEvent(storageEvent(INSTALL_CONFIG_KEY, newValue));
+
+    expect(watch.onChangedElsewhere).toHaveBeenCalledTimes(1);
+    expect(watch.onLiveChange).not.toHaveBeenCalled();
   });
 });
 

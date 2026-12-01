@@ -249,8 +249,8 @@ function handleRefresh(following: Following, result: RefreshResult): void {
       return;
   }
 }
-// A refresh that stored a new copy applies its name and icons at once, and
-// from then on only another copy means another window changed it.
+// A new copy, stored by a refresh or by another window with only a new name
+// or icons, applies at once; from then on only another copy is a change.
 function followNewCopy(following: Following, held: HeldConfig): void {
   applyInstallBranding(held.config);
   watchFrom(following, held);
@@ -258,7 +258,10 @@ function followNewCopy(following: Following, held: HeldConfig): void {
 function watchFrom(following: Following, held: HeldConfig): void {
   following.unwatch();
   following.held = held;
-  following.unwatch = watchInstallConfig(held, () => stopFollowing(following));
+  following.unwatch = watchInstallConfig(held, {
+    onChangedElsewhere: () => stopFollowing(following),
+    onLiveChange: (copy) => followNewCopy(following, copy),
+  });
 }
 // Blocked, nothing more can be queued here and this window stops syncing:
 // it runs on settings the device no longer holds (correction 3).

@@ -335,25 +335,38 @@ export async function refreshInstallConfig(
   return { status: "live", held: { config: fetched.config, stored } };
 }
 
+/** What a window does when another window stores a different copy. */
+export interface InstallConfigWatch {
+  /**
+   * The copy differs in more than the name and icons, is not a config, or
+   * was removed: this window runs on settings the device no longer holds,
+   * so it must stop queueing entries and reload.
+   */
+  onChangedElsewhere(): void;
+  /** The copy differs only in the name or icons: this window runs on it. */
+  onLiveChange(held: HeldConfig): void;
+}
+
 /**
- * Calls back when another window stores a different active copy: this
- * window then runs on settings the device no longer holds, so it must stop
- * queueing entries and reload.
+ * Tells this window when another window stores a different active copy.
  *
  * @param held - The config this tab runs on; watch again with the new one
- *   after a refresh returns it.
- * @param onChangedElsewhere - Called for each such change.
+ *   after a refresh or a live change returns it.
+ * @param watch - What to do for each such copy.
  * @param target - Where `storage` events arrive; the window by default.
  * @returns A function that stops watching.
  */
 export function watchInstallConfig(
   held: HeldConfig,
-  onChangedElsewhere: () => void,
+  watch: InstallConfigWatch,
   target: Pick<Window, "addEventListener" | "removeEventListener"> = window,
 ): () => void {
   const listener = (event: StorageEvent) => {
-    if (event.key === INSTALL_CONFIG_KEY && event.newValue !== held.stored)
-      onChangedElsewhere();
+    if (event.key !== INSTALL_CONFIG_KEY || event.newValue === held.stored)
+      return;
+    const live = liveCopyOf(held, event.newValue);
+    if (live === undefined) watch.onChangedElsewhere();
+    else watch.onLiveChange(live);
   };
   target.addEventListener("storage", listener);
   return () => target.removeEventListener("storage", listener);
