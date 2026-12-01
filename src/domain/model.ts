@@ -19,19 +19,12 @@ export { parseHours } from "./readings";
 
 /**
  * The selectable types of operation for a logged flight, in display order.
- * Stored on every flight, so removing a value would orphan history.
  */
 export const FLIGHT_OPERATIONS = [
   "Private (Part 91)",
   "Training (Part 61/141)",
   "Commercial (Part 135)",
   "Maintenance/ferry",
-  // Retired values, accepted until the fixtures move to the list above.
-  "Gov medical",
-  "Mission medical",
-  "Mission",
-  "Commercial",
-  "Private",
 ] as const;
 
 /** The type of operation a new flight starts with. */
