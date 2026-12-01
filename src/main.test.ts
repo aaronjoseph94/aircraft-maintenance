@@ -86,6 +86,7 @@ const live = vi.hoisted(() => ({
   added: [] as { type: string; roots: number }[],
   brandings: [] as { appName: string; roots: number }[],
   rootsAtReport: undefined as number | undefined,
+  rootsAtReporting: undefined as number | undefined,
   // Each start of main.tsx gets its own; see the loader's mock.
   generation: 0,
   notice: {
@@ -96,7 +97,9 @@ const live = vi.hoisted(() => ({
     withdrawInstallRestart: vi.fn(),
   },
   reporting: {
-    initErrorReporting: vi.fn(async () => {}),
+    initErrorReporting: vi.fn(async (_settings: unknown) => {
+      live.rootsAtReporting = live.roots.length;
+    }),
     reactErrorHandlers: () => ROOT_HOOKS,
     captureError: vi.fn(),
   },
@@ -304,7 +307,8 @@ describe("starting from the install config", () => {
     );
     expect(live.workerOptions).toBeDefined();
     expect(live.guardNumberEntry).toHaveBeenCalledWith(document);
-    expect(live.reporting.initErrorReporting).toHaveBeenCalledOnce();
+    // Only the install config names the DSN reports go to.
+    expect(live.reporting.initErrorReporting).not.toHaveBeenCalled();
     expect(appRoot()).toBeUndefined();
   });
 
@@ -988,6 +992,23 @@ describe("signing in and out", () => {
 });
 
 describe("error reporting", () => {
+  it("starts from the install config's settings, before the app's root", async () => {
+    await startWith({
+      ...LIVE_CONFIG,
+      environment: "staging",
+      sentryDsn: "https://public@o1.ingest.us.sentry.io/1",
+      installId: "acme-records",
+    });
+    await waitForApp();
+    expect(live.reporting.initErrorReporting).toHaveBeenCalledOnce();
+    expect(live.reporting.initErrorReporting).toHaveBeenCalledWith({
+      dsn: "https://public@o1.ingest.us.sentry.io/1",
+      environment: "staging",
+      installId: "acme-records",
+    });
+    expect(live.rootsAtReporting).toBe(1);
+  });
+
   it("starts once and hands its hooks to the React root and the service worker", () => {
     expect(live.reporting.initErrorReporting).toHaveBeenCalledOnce();
     expect(live.rootOptions).toBe(ROOT_HOOKS);
@@ -1092,6 +1113,7 @@ async function importMain() {
     roots: [],
     brandings: [],
     rootsAtReport: undefined,
+    rootsAtReporting: undefined,
     clientsMade: 0,
     clientUrl: undefined,
     configAtClient: undefined,

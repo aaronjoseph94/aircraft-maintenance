@@ -6,9 +6,10 @@
  * Dependencies: react, src/data/store.ts, src/data/backend.ts (types),
  *   src/data/errorReporting.ts.
  *
- * Each feature stays dormant until the install's administrator sets its keys
- * (README "Settings that live on the deployment"), so Settings says so
- * instead of showing a control that does nothing.
+ * Each feature stays dormant until its keys are set, alerts by the install's
+ * administrator (README "Settings that live on the deployment") and error
+ * reporting by the vendor's deploy, so Settings says so instead of showing a
+ * control that does nothing.
  */
 import { useEffect, useState } from "react";
 import type { Backend } from "../data/backend";
@@ -26,7 +27,8 @@ export interface DeploymentFeatures {
  * Loads the deployment's optional features once per backend. A reply after
  * the page closes is dropped, and a feature whose check fails stays unknown.
  *
- * @returns The features; `errorReporting` is known at once, from the build.
+ * @returns The features; `errorReporting` is known at once, from the install
+ *   config this page load started with.
  */
 export function useDeploymentFeatures(): DeploymentFeatures {
   const backend = useWorkspace((s) => s.backend);
@@ -44,7 +46,7 @@ export function useDeploymentFeatures(): DeploymentFeatures {
       active = false;
     };
   }, [backend]);
-  return { ...loaded, errorReporting: errorReportingEnabled };
+  return { ...loaded, errorReporting: errorReportingEnabled() };
 }
 
 // Two independent reads: one that fails leaves only its own feature unknown.

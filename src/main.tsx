@@ -80,7 +80,6 @@ import {
   offerStartReport,
   withdrawInstallRestart,
 } from "./components/InstallSettingsNotice";
-void initErrorReporting();
 initTheme();
 // Convex Auth refuses a wrong email or password, and an account locked after
 // too many tries (convex/auth.ts), with a plain Error that production hides as
@@ -155,7 +154,8 @@ function bootOrShowFailure(element: HTMLElement): void {
   });
 }
 // The loader settles every failure it knows; anything else still ends on
-// Try again rather than an empty page, and is logged and reported.
+// Try again rather than an empty page, and is logged. No config names a DSN
+// yet, so reporting it does nothing.
 async function startOrAskToConnect(): Promise<StartResult> {
   try {
     return await startInstallConfig();
@@ -166,10 +166,16 @@ async function startOrAskToConnect(): Promise<StartResult> {
 }
 // The connection is made once, before the first render: the auth provider
 // reads its tokens again whenever its client or storage object changes. The
-// branding is the active copy's, never a waiting one's. The app's root is
-// made last (bootOrShowFailure).
+// branding is the active copy's, never a waiting one's. Error reporting
+// starts first, so a failure to make the client is reported; the app's root
+// is made last (bootOrShowFailure).
 function startApp(element: HTMLElement, start: ReadyStart): void {
   const { config } = start.held;
+  void initErrorReporting({
+    dsn: config.sentryDsn,
+    environment: config.environment,
+    installId: config.installId,
+  });
   const live = liveConnectionFor(config);
   applyInstallBranding(config);
   offerStartReport(start).catch((error: unknown) =>
@@ -759,8 +765,8 @@ function FailureScreen() {
     </Welcome>
   );
 }
-// Without a DSN (development, the browser tests) nothing is reported, and the
-// console is the only trace.
+// Without a DSN (development, the browser tests), or before the install config
+// names one, nothing is reported, and the console is the only trace.
 function reportProblem(message: string, error: unknown): void {
   console.error(message, error);
   captureError(error);

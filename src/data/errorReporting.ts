@@ -1,16 +1,26 @@
 /**
- * Responsibility: Reports browser errors to Sentry, scrubbed of personal data,
- *   when the build names a DSN; without one it does nothing and loads nothing.
+ * Responsibility: Reports browser errors to the vendor's Sentry, scrubbed and
+ *   tagged with the install, once the install config names a DSN; without one
+ *   it does nothing and loads nothing.
  * Layer: Data. Browser start-up side effect; no rendering, no domain rules.
- * Dependencies: @sentry/react (imported on demand), react-dom/client (types).
+ * Dependencies: @sentry/react (imported on demand), src/data/errorScrub.ts,
+ *   src/domain (installConfig.ts types, rejection.ts), react-dom/client
+ *   (types).
  *
- * No replay, no user identity and no query strings leave the device: a URL's
- * query can name a record or a Flight Program (docs/runbooks/monitoring.md).
+ * Only scrubbed error reports leave the device: no sessions, client reports,
+ * performance data or replays (docs/error-reports.md). The SDK is imported
+ * only on demand: its chunk is not precached, so a static import would stop
+ * an offline start.
  */
 import type { RootOptions } from "react-dom/client";
-import type { Breadcrumb, BrowserOptions, ErrorEvent } from "@sentry/react";
+import type { BrowserOptions, ErrorEvent, EventHint } from "@sentry/react";
+import type { InstallEnvironment } from "../domain/installConfig";
+import { Rejection } from "../domain/rejection";
+import { REFUSAL, scrubBreadcrumb, scrubEvent, scrubPath } from "./errorScrub";
 
 type Sentry = typeof import("@sentry/react");
+// @sentry/react re-exports no Integration type.
+type Integration = ReturnType<Sentry["getDefaultIntegrations"]>[number];
 type Reporter = Pick<Sentry, "captureException" | "reactErrorHandler">;
 type RootErrorHandlers = Pick<RootOptions, "onUncaughtError" | "onCaughtError">;
 // The offline transport reads its settings from transportOptions, which
@@ -19,27 +29,60 @@ type OfflineTransportOptions = Parameters<
   ReturnType<Sentry["makeBrowserOfflineTransport"]>
 >[0];
 
-// Set at build time only by the production deploy, so tests, the demo and
-// builds without keys leave the SDK out of the bundle entirely.
-const DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
-const RELEASE = import.meta.env.VITE_SENTRY_RELEASE as string | undefined;
-const BREADCRUMB_URL_KEYS = ["url", "from", "to"] as const;
+/** What the install config says about error reporting. */
+export interface ErrorReportingSettings {
+  /** The vendor's DSN; without it nothing is reported and no SDK loads. */
+  dsn?: string;
+  environment: InstallEnvironment;
+  /** The install's Worker name, which tags every report. */
+  installId?: string;
+}
 
+// Every error is sent: fleets are small and errors rare, so each one is worth
+// having. MAX_EVENTS_PER_SESSION bounds the volume instead.
+const ERROR_SAMPLE_RATE = 1;
+// Counted per page load and per device: it limits how much one noisy device
+// can send.
+const MAX_EVENTS_PER_SESSION = 10;
+const MAX_BREADCRUMBS = 30;
+const UNKNOWN_INSTALL = "unknown";
+// What scripts/releaseBuild.ts names a build made without a release id, whose
+// source maps never reach Sentry.
+const DEVELOPMENT_RELEASE = "development";
+// BrowserSession sends a visit record that skips the scrubber. Sentry's own
+// internal events skip beforeSend too, and would carry HttpContext's raw page
+// address and CultureContext's locale and time zone.
+const LEFT_OUT_INTEGRATIONS = new Set([
+  "BrowserSession",
+  "HttpContext",
+  "CultureContext",
+]);
+
+let settings: ErrorReportingSettings | undefined;
 let reporter: Promise<Reporter | undefined> | undefined;
-
-/** Whether this build reports browser errors (it names a Sentry DSN). */
-export const errorReportingEnabled = !!DSN;
+let reportsMade = 0;
 
 /**
- * Starts error reporting when the build names a Sentry DSN. Events recorded
- * offline wait in IndexedDB and are sent at the next start-up.
+ * Starts error reporting with the install config's settings. Settings apply
+ * from the next start (ADR-0016), so the first call of a page load wins.
+ * Reports made offline wait in IndexedDB, already scrubbed, and are sent at
+ * the next start online.
  *
- * @returns Resolves once Sentry is running, or at once when reporting is off;
- *   never rejects (an SDK that fails to load leaves reporting off).
+ * @param given - The DSN, environment and install id of the install config,
+ *   recorded at once, so the other functions follow them before Sentry loads.
+ * @returns Resolves once Sentry is running, or at once without a DSN; never
+ *   rejects (an SDK that fails to load leaves reporting off for the page load).
  */
-export async function initErrorReporting(): Promise<void> {
-  if (!DSN) return;
-  await loadSentry(DSN);
+export async function initErrorReporting(
+  given: ErrorReportingSettings,
+): Promise<void> {
+  settings ??= given;
+  await loadSentry();
+}
+
+/** Whether this page load reports errors: its install config names a DSN. */
+export function errorReportingEnabled(): boolean {
+  return !!settings?.dsn;
 }
 
 /**
@@ -50,9 +93,9 @@ export async function initErrorReporting(): Promise<void> {
  *   is off, so React keeps logging them.
  */
 export function reactErrorHandlers(): RootErrorHandlers {
-  if (!DSN) return {};
+  if (!errorReportingEnabled()) return {};
   const forward = (error: unknown, errorInfo: { componentStack?: string }) =>
-    void loadSentry(DSN).then((sentry) =>
+    void loadSentry().then((sentry) =>
       sentry?.reactErrorHandler()(error, errorInfo),
     );
   return { onUncaughtError: forward, onCaughtError: forward };
@@ -60,16 +103,19 @@ export function reactErrorHandlers(): RootErrorHandlers {
 
 /**
  * Sends an error that no React hook or global handler sees, such as a failed
- * service worker registration. Does nothing when reporting is off.
+ * service worker registration. Does nothing when reporting is off, which
+ * includes before the install config is known.
  *
- * @param error The thrown value, sent as is.
+ * @param error - The thrown value, scrubbed before it is sent.
  */
 export function captureError(error: unknown): void {
-  if (!DSN) return;
-  void loadSentry(DSN).then((sentry) => sentry?.captureException(error));
+  void loadSentry().then((sentry) => sentry?.captureException(error));
 }
 
-function loadSentry(dsn: string): Promise<Reporter | undefined> {
+function loadSentry(): Promise<Reporter | undefined> {
+  const started = settings;
+  const dsn = started?.dsn;
+  if (!started || !dsn) return Promise.resolve(undefined);
   // Named exports only, so the bundle keeps what these use and leaves out the
   // SDK's replay and feedback code.
   reporter ??= import("@sentry/react").then(
@@ -81,7 +127,7 @@ function loadSentry(dsn: string): Promise<Reporter | undefined> {
       reactErrorHandler,
     }) => {
       const transport = makeBrowserOfflineTransport(makeFetchTransport);
-      init(sentryOptions(dsn, transport));
+      init(sentryOptions(dsn, started, transport));
       return { captureException, reactErrorHandler };
     },
     (error: unknown) => {
@@ -96,6 +142,7 @@ function loadSentry(dsn: string): Promise<Reporter | undefined> {
 
 function sentryOptions(
   dsn: string,
+  { environment, installId }: ErrorReportingSettings,
   transport: BrowserOptions["transport"],
 ): BrowserOptions {
   const transportOptions: Partial<OfflineTransportOptions> = {
@@ -103,41 +150,65 @@ function sentryOptions(
   };
   return {
     dsn,
-    environment: "production",
-    release: RELEASE || undefined,
+    environment,
+    release: releaseId(),
+    sampleRate: ERROR_SAMPLE_RATE,
+    maxBreadcrumbs: MAX_BREADCRUMBS,
+    initialScope: { tags: { installId: installId ?? UNKNOWN_INSTALL } },
+    sendClientReports: false,
+    integrations: (defaults) => [
+      ...defaults.filter(({ name }) => !LEFT_OUT_INTEGRATIONS.has(name)),
+      scrubbedRequestIntegration(),
+    ],
     // Sentry 11 replaced sendDefaultPii with these settings, and their
     // defaults collect user details, the IP address, cookies, headers and
-    // query strings.
+    // query strings. Sentry reads the browser and device from the User-Agent.
     dataCollection: {
       userInfo: false,
       cookies: false,
-      httpHeaders: false,
+      httpHeaders: { request: { allow: ["User-Agent"] }, response: false },
       httpBodies: [],
       urlQueryParams: false,
     },
     transport,
     transportOptions,
-    beforeSend: scrubEvent,
+    beforeBreadcrumb: scrubBreadcrumb,
+    beforeSend: prepareReport,
   };
 }
 
-function scrubEvent(event: ErrorEvent): ErrorEvent {
-  delete event.user;
-  if (event.request) {
-    if (event.request.url) event.request.url = withoutQuery(event.request.url);
-    delete event.request.cookies;
-    delete event.request.headers;
-    delete event.request.query_string;
-  }
-  event.breadcrumbs?.forEach(scrubBreadcrumb);
-  return event;
+// vite.config.ts defines __RELEASE_ID__ for a build; Vitest does not.
+function releaseId(): string | undefined {
+  if (typeof __RELEASE_ID__ === "undefined") return undefined;
+  return __RELEASE_ID__ === DEVELOPMENT_RELEASE ? undefined : __RELEASE_ID__;
 }
 
-function scrubBreadcrumb({ data }: Breadcrumb): void {
-  for (const key of BREADCRUMB_URL_KEYS)
-    if (typeof data?.[key] === "string") data[key] = withoutQuery(data[key]);
+// Sentry's own internal events still pass preprocessEvent, so this gives
+// every event the page address already scrubbed; scrubEvent reads the page's
+// origin from it.
+function scrubbedRequestIntegration(): Integration {
+  return {
+    name: "ScrubbedRequest",
+    preprocessEvent(event) {
+      event.request = {
+        url: scrubPath(location.href),
+        headers: { "User-Agent": navigator.userAgent },
+      };
+    },
+  };
 }
 
-function withoutQuery(url: string): string {
-  return url.split(/[?#]/, 1)[0];
+function prepareReport(event: ErrorEvent, hint: EventHint): ErrorEvent | null {
+  if (reportsMade >= MAX_EVENTS_PER_SESSION) return null;
+  reportsMade += 1;
+  const report = scrubEvent(event);
+  if (hint.originalException instanceof Rejection) markRefusal(report);
+  return report;
+}
+
+// A Rejection keeps Error's name, so scrubEvent sends its text as a fault's
+// ([text]); only its class tells the vendor it was a refusal.
+function markRefusal(report: ErrorEvent): void {
+  for (const exception of report.exception?.values ?? [])
+    exception.value = REFUSAL;
 }
