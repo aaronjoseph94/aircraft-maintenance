@@ -3,14 +3,14 @@
  *   (inspections, component limits and their tasks) as candidates to review,
  *   and the UTF-8 decoder and RFC 4180 CSV reader the CSV imports share.
  * Layer: Domain. Pure parsing; no I/O, no React.
- * Dependencies: zod, ./manuals, ./manualDiscovery, ./rejection.
+ * Dependencies: zod, ./manuals, ./manualDiscovery, ./readings, ./rejection.
  */
 import type { Manual } from "./manuals";
 import type { ManualCandidate } from "./manualDiscovery";
 import { z } from "zod";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection } from "./rejection";
 
-const NUMBER_MAX = 1000000;
 const INSPECTION_TEXT_MAX = 2000;
 const COMPONENT_TEXT_MAX = 10000;
 
@@ -352,7 +352,7 @@ function numberIssue(s: string, integer: boolean) {
     return "Use a plain positive number without units or thousands separators.";
   const n = Number(s);
   const stepOk = integer ? Number.isInteger(n) : Number.isInteger(n * 10);
-  if (n > 0 && n <= NUMBER_MAX && stepOk) return undefined;
+  if (n > 0 && n <= MAX_ENTERED_COUNT && stepOk) return undefined;
   return integer
     ? "Use a positive whole number, at most 1,000,000."
     : "Use positive hours with at most one decimal place, at most 1,000,000.";

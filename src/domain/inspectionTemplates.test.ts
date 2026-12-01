@@ -3,7 +3,8 @@
  *   messages, save rules and refusals, manual candidates and CSV import.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/inspectionTemplates.ts, src/domain/programs.ts,
- *   src/domain/rejection.ts, src/data/demo.ts (seed), tests/fixtures.
+ *   src/domain/readings.ts, src/domain/rejection.ts, src/data/demo.ts
+ *   (seed), tests/fixtures.
  */
 import { expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -21,6 +22,7 @@ import {
   templateTaskSchema,
 } from "./inspectionTemplates";
 import { scopedSnapshot } from "./programs";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection, STALE_RECORD_MESSAGE } from "./rejection";
 import { readFileSync } from "node:fs";
 const sample = () => ({
@@ -438,3 +440,14 @@ it.each([
 it("reads a template CSV file of up to 2 MiB", () => {
   expect(TEMPLATE_CSV_MAX_BYTES).toBe(2 * 1024 * 1024);
 });
+
+it.each(["hours", "cycles", "landings", "initialCycles", "calendarValue"])(
+  "accepts a %s of up to the entered-count limit",
+  (key) => {
+    const parses = (value: number) =>
+      inspectionTemplateSchema.safeParse({ ...sample(), [key]: value }).success;
+    expect(MAX_ENTERED_COUNT).toBe(1_000_000);
+    expect(parses(MAX_ENTERED_COUNT)).toBe(true);
+    expect(parses(MAX_ENTERED_COUNT + 1)).toBe(false);
+  },
+);

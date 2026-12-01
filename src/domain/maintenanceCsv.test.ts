@@ -3,7 +3,8 @@
  *   and row checks, error labels, limits and the candidates produced.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/maintenanceCsv.ts, ./csv, ./taskCards,
- *   ./rejection, src/data/demo.ts (seed), tests/fixtures/taskCards.ts.
+ *   ./rejection, ./readings, src/data/demo.ts (seed),
+ *   tests/fixtures/taskCards.ts.
  */
 import { expect, it } from "vitest";
 import {
@@ -17,6 +18,7 @@ import {
   type ImportKind,
 } from "./maintenanceCsv";
 import { Rejection } from "./rejection";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { toCsv } from "./csv";
 import { demoSnapshot } from "../data/demo";
 import { taskCardCommand } from "../../tests/fixtures/taskCards";
@@ -379,4 +381,38 @@ it("refuses a Windows-1252 file instead of reading replacement characters", () =
       'This file is not UTF-8 text. Save it as "CSV UTF-8 (Comma delimited)" in Excel, or as CSV with UTF-8 encoding in another spreadsheet, and choose it again.',
     ),
   );
+});
+
+it("accepts hours, cycles and calendar values up to the entered-count limit", () => {
+  const component = (row: Record<string, unknown>) =>
+    parseMaintenanceCsv(
+      {
+        components: csv("components", [
+          {
+            id: "c",
+            name: "Pump",
+            description: "Replace",
+            requirement_type: "life_limit",
+            calendar_unit: "DAYS",
+            time_basis: "TSN",
+            hour_mode: "ABSOLUTE",
+            cycle_mode: "ABSOLUTE",
+            pdf_page: 1,
+            ...row,
+          },
+        ]),
+      },
+      manual,
+    ).errors;
+  const limit = String(MAX_ENTERED_COUNT);
+  expect(MAX_ENTERED_COUNT).toBe(1_000_000);
+  for (const column of ["hour_limit", "cycle_limit", "calendar_value"])
+    expect(component({ [column]: limit })).toEqual([]);
+  expect(component({ hour_limit: "1000000.1" })[0]).toContain(
+    "Use positive hours with at most one decimal place, at most 1,000,000.",
+  );
+  for (const column of ["cycle_limit", "calendar_value"])
+    expect(component({ [column]: "1000001" })[0]).toContain(
+      "Use a positive whole number, at most 1,000,000.",
+    );
 });

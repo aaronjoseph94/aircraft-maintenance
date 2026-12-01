@@ -15,9 +15,10 @@ export const SECONDS_PER_HOUR = 3600;
 const TENTH_HOUR_SECONDS = SECONDS_PER_HOUR / 10;
 
 /**
- * The most hours, cycles or landings a person may enter as a component's
- * usage or an inspection's limit, as the maintenance CSV import allows: more
- * is a typing slip, not a reading.
+ * The most hours, cycles, landings or calendar units a person may enter as a
+ * component's usage or a maintenance limit, typed or imported: more is a
+ * typing slip, not a reading. An inspection's calendar interval has a tighter
+ * cap in months.
  */
 export const MAX_ENTERED_COUNT = 1_000_000;
 

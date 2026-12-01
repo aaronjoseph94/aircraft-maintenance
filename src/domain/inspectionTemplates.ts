@@ -4,7 +4,7 @@
  *   manual candidates or CSV files.
  * Layer: Domain. Zod schemas and an applier; no I/O, no React.
  * Dependencies: zod, ./model, ./programs, ./manuals, ./manualDiscovery,
- *   ./maintenanceCsv, ./rejection, ./changeLog.
+ *   ./maintenanceCsv, ./readings, ./rejection, ./changeLog.
  *
  * A template holds intervals only, never compliance (last done, next due):
  * those belong to the aircraft records made when a template is activated.
@@ -20,10 +20,9 @@ import {
 } from "./manuals";
 import type { ManualCandidate } from "./manualDiscovery";
 import { readCsvRows, type ImportedTask } from "./maintenanceCsv";
+import { MAX_ENTERED_COUNT } from "./readings";
 import { Rejection, StaleRecordRejection } from "./rejection";
 import { auditEntry } from "./changeLog";
-
-const INTERVAL_MAX = 1000000;
 
 // A template is stored whole in one Convex document, which Convex caps at
 // 1 MiB.
@@ -88,11 +87,11 @@ const STATUS_REPORT_NOTE_COLUMNS = [
 // unselected.
 const NOT_APPLICABLE = /not used|not installed|\bna\b|n\/a/i;
 
-const count = z.number().int().positive().max(INTERVAL_MAX);
+const count = z.number().int().positive().max(MAX_ENTERED_COUNT);
 const hours = z
   .number()
   .positive()
-  .max(INTERVAL_MAX)
+  .max(MAX_ENTERED_COUNT)
   .refine((n) => Number.isInteger(n * 10), "Use tenths of an hour.");
 
 const INSTRUCTION_MAX_LENGTH = 9000;
