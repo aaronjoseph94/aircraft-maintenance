@@ -336,6 +336,15 @@ The website runs on Cloudflare (Workers Static Assets, configured in `wrangler.j
 
 Then `migrations:reconcileCostLedger` must answer `differing: 0`. None of them changes a record or writes a change-log row. Why each exists is in [history paging](docs/history-paging.md#before-deploying-s7).
 
+### Data from the original app
+
+This product was built from an app made for a single operator. It cannot load anything that app stored, and there is no migration:
+
+- **Devices.** The workspace, the offline outbox and sign-in sessions are kept under new browser storage names. A device that ran the original app starts empty here, and entries still waiting in its outbox are not sent.
+- **Databases and backups.** The original app's retired flight-operation values are no longer valid, so this build cannot be deployed over its Convex deployment or restore its backups. The backup job also names its R2 objects and Dropbox files differently, and its Dropbox clean-up removes only files with the new names.
+
+No customer is affected: there are no installs yet.
+
 ## Operations
 
 _En route: keeping it flying._
