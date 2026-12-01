@@ -106,11 +106,13 @@ const HTML = { "Content-Type": "text/html; charset=utf-8" };
 const PNG = { "Content-Type": "image/png" };
 const network = vi.fn(brandingAnswer);
 
-// A Cache keyed by URL: a put replaces the entry for the same URL.
+// A Cache keyed by URL: a put reads the whole answer first, and fails with
+// it, as the Cache API's does, then replaces the entry for the same URL.
 class FakeCache {
   entries: { url: string; response: Response }[] = [];
   full = false;
   async put(request: RequestInfo, response: Response): Promise<void> {
+    const body = await response.arrayBuffer();
     if (this.full)
       throw new DOMException(
         "The quota has been exceeded.",
@@ -118,7 +120,11 @@ class FakeCache {
       );
     const url = urlOf(request);
     this.entries = this.entries.filter((entry) => entry.url !== url);
-    this.entries.push({ url, response });
+    const { status, headers } = response;
+    this.entries.push({
+      url,
+      response: new Response(body, { status, headers }),
+    });
   }
   async match(request: RequestInfo) {
     return this.entries.find((entry) => entry.url === urlOf(request))?.response;
@@ -416,6 +422,16 @@ describe("installing the worker", () => {
     );
   });
 
+  it("still installs when a download is cut short", async () => {
+    network.mockImplementation(async (url) =>
+      url.endsWith("/icons/512.png") ? cutShort() : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await cachedUrls()).toHaveLength(BRANDING_PATHS.length - 1);
+  });
+
   it("fails the install when the device cannot store the files", async () => {
     (await caches.open(BRANDING)).full = true;
 
@@ -469,6 +485,17 @@ async function keyFor(
         mode,
       });
   return key;
+}
+
+// An icon whose download stops partway, as a dropped signal leaves it.
+function cutShort(): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+      controller.error(new TypeError("network error"));
+    },
+  });
+  return new Response(body, { headers: PNG });
 }
 
 // The manifest route's network answer, as its plugins pass it on.

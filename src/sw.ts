@@ -216,15 +216,20 @@ async function cacheInstallBranding(): Promise<void> {
   );
 }
 
-// A storage failure still fails the install, as it does the precache's.
+// A failed download leaves the install alone; a storage failure fails it, as
+// it does the precache's.
 async function cacheBrandingFile(cache: Cache, path: string): Promise<void> {
   const url = new URL(path, self.location.href).href;
   let answer: Response;
   try {
     answer = await self.fetch(url);
+    // The whole body, so a download cut short fails here and not in the put,
+    // which then reads this buffered copy.
+    await answer.clone().arrayBuffer();
   } catch {
-    // Installing offline. The shell must still install; the routes above
-    // cache this file at the first online start the worker controls.
+    // The network failed during the install (a dropped signal): the shell
+    // still installs, and the routes above cache this file at the first
+    // online start the worker controls.
     return;
   }
   // The Worker is down or refused, or something else answered: keep nothing.
