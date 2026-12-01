@@ -209,11 +209,14 @@ readonly DEFAULT_WORKER_NAME=records-staging
 # The answers, kept so a rerun offers each one again (Enter keeps it). The
 # file is git-ignored (.env.*) and never holds a secret.
 ENV_FILE=.env.staging-wizard
-# What only an install's own environment may hold. At repository level,
-# Deploy staging's `secrets: inherit` would hand it to an install whose
-# environment lacks its own.
-readonly INSTALL_SECRETS="CONVEX_DEPLOY_KEY CLOUDFLARE_API_TOKEN
-  CLOUDFLARE_ACCOUNT_ID FIRST_ADMIN_PASSWORD"
+# What only an install's own environment may hold. A job reads a repository
+# secret or variable whenever its environment lacks one of that name, so at
+# repository level each would stand in for an install that lacks its own.
+readonly INSTALL_NAMES="CONVEX_DEPLOY_KEY CLOUDFLARE_API_TOKEN
+  CLOUDFLARE_ACCOUNT_ID FIRST_ADMIN_PASSWORD INSTALL_SETTINGS"
+# How far back the run checks look, so another install's later runs never
+# hide staging's.
+readonly RECENT_RUNS=20
 readonly DNS_LABEL='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
 STAGE_FUNCTIONS=(
   stage_vendor_accounts
@@ -228,6 +231,7 @@ STAGE_FUNCTIONS=(
   stage_install_settings
   stage_names_in_place
   stage_first_time_setup
+  stage_admin_password
   stage_first_deploy
   stage_sample_program
   stage_retire_production
@@ -404,7 +408,8 @@ stage_install_settings() {
 stage_names_in_place() {
   stage "Each name in its place"
   say "An environment's secret or variable overrides the repository's of the"
-  say "same name, and Deploy staging passes the repository's secrets on."
+  say "same name, and a job reads the repository's where its environment has"
+  say "none."
   step "No VENDOR_ name on staging: it would redirect staging's error reports"
   say "  or source maps."
   step "No install's secret, nor INSTALL_SETTINGS, at repository level: an"
@@ -419,29 +424,40 @@ stage_first_time_setup() {
   stage "First-time setup for staging"
   say "It readies staging's Convex deployment: sign-in keys, functions, and"
   say "the first system administrator, a vendor staff member."
-  if newest_run_green first-time-setup.yml &&
-    confirm "First-time setup already ran green. Was that run for staging?"; then
-    note "Going on to the clean-up."
-  else
-    run_first_time_setup
+  if ran_green_for first-time-setup.yml "Set up $STAGING"; then
+    say "It has already run green for staging."
+    return 0
   fi
-  step "Delete FIRST_ADMIN_PASSWORD from staging now: only the administrator"
-  say "  keeps it."
+  step "Add the staging environment secret FIRST_ADMIN_PASSWORD: the"
+  say "  administrator's first password."
   open_url "$REPO_URL/settings/environments"
+  verify "staging holds the secret FIRST_ADMIN_PASSWORD" \
+    holds secret FIRST_ADMIN_PASSWORD "$STAGING"
+  step "Run First-time setup from main: environment staging, the"
+  say "  administrator's name and email, and tick the empty-deployment box."
+  open_url "$REPO_URL/actions/workflows/first-time-setup.yml"
+  pause "Press Enter once the run has finished."
+  verify "First-time setup ran green for staging" \
+    ran_green_for first-time-setup.yml "Set up $STAGING"
+}
+
+stage_admin_password() {
+  stage "Delete the first administrator's password"
+  say "First-time setup has used it; now only the administrator keeps it."
+  say "Staging's deploys are not turned on while it is on staging."
+  open_url "$REPO_URL/settings/environments"
+  step "staging: delete the secret FIRST_ADMIN_PASSWORD."
   verify "staging no longer holds FIRST_ADMIN_PASSWORD" \
     lacks secret FIRST_ADMIN_PASSWORD "$STAGING"
 }
 
 stage_first_deploy() {
   stage "The first staging deploy, by hand"
-  say "Deploy staging stays off until the last stage, so the first deploy is"
-  say "Deploy an install, run by hand. CI must have passed for main's newest"
-  say "commit."
-  open_url "$REPO_URL/actions/workflows/deploy-install.yml"
-  step "Run workflow: branch main, environment staging, both boxes unticked."
-  pause "Press Enter once the run has finished."
-  verify "the newest Deploy an install run deployed staging, green" \
-    manual_deploy_green
+  if ran_green_for deploy-install.yml "Deploy $STAGING"; then
+    say "A deploy by hand has already run green for staging."
+  else
+    run_first_deploy
+  fi
   verify "$(site_url) serves staging's settings, with noindex" site_is_staging
   open_url "$(site_url)"
   verify "the site shows the staging label" \
@@ -630,12 +646,11 @@ holds_no_vendor_names() {
 }
 
 repository_holds_no_install_names() {
-  local secrets variables name
-  secrets=$(names_of secret) || return 1
-  variables=$(names_of variable) || return 1
-  if grep -qxF INSTALL_SETTINGS <<<"$variables"; then return 1; fi
-  for name in $INSTALL_SECRETS; do
-    if grep -qxF "$name" <<<"$secrets"; then return 1; fi
+  local names name
+  names=$(names_of secret) || return 1
+  names+=$'\n'$(names_of variable) || return 1
+  for name in $INSTALL_NAMES; do
+    if grep -qxF "$name" <<<"$names"; then return 1; fi
   done
   return 0
 }
@@ -653,9 +668,14 @@ staging_ready() {
     holds variable INSTALL_SETTINGS "$STAGING" || ready=1
   ready_check "staging holds no VENDOR_ name" \
     holds_no_vendor_names "$STAGING" || ready=1
-  ready_check "the newest First-time setup run is green" \
-    newest_run_green first-time-setup.yml || ready=1
-  ready_check "a deploy by hand has passed" manual_deploy_green || ready=1
+  ready_check "staging no longer holds FIRST_ADMIN_PASSWORD" \
+    lacks secret FIRST_ADMIN_PASSWORD "$STAGING" || ready=1
+  ready_check "the repository holds no install's secret or settings" \
+    repository_holds_no_install_names || ready=1
+  ready_check "First-time setup ran green for staging" \
+    ran_green_for first-time-setup.yml "Set up $STAGING" || ready=1
+  ready_check "a deploy by hand for staging ran green" \
+    ran_green_for deploy-install.yml "Deploy $STAGING" || ready=1
   return "$ready"
 }
 
@@ -673,26 +693,20 @@ holds_install_secrets() {
     holds secret CLOUDFLARE_ACCOUNT_ID "$1"
 }
 
-# manual_deploy_green: the newest Deploy an install run on main finished
-# green, and its one job deployed staging (its name is "Deploy <environment>").
-manual_deploy_green() {
-  local run jobs
-  run=$(gh run list --workflow deploy-install.yml --branch main --limit 1 \
-    --json databaseId,status,conclusion \
-    --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"') || return 1
-  [[ $run == *" completed success" ]] || return 1
-  jobs=$(gh run view "${run%% *}" --json jobs --jq '.jobs[].name') || return 1
-  grep -qxF "Deploy $STAGING" <<<"$jobs"
-}
 
-# newest_run_green WORKFLOW_FILE: the newest run of that workflow on main
-# finished green.
-newest_run_green() {
-  local state
-  state=$(gh run list --workflow "$1" --branch main --limit 1 \
-    --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"') ||
-    return 1
-  [[ $state == "completed success" ]]
+# ran_green_for WORKFLOW JOB: among WORKFLOW's newest green runs on main, one
+# has a green job named JOB ("Set up staging", "Deploy staging"): a later run
+# for another install never hides staging's.
+ran_green_for() {
+  local ids id jobs
+  ids=$(gh run list --workflow "$1" --branch main --status success \
+    --limit "$RECENT_RUNS" --json databaseId --jq '.[].databaseId') || return 1
+  for id in $ids; do
+    jobs=$(gh run view "$id" --json jobs \
+      --jq '.jobs[] | select(.conclusion == "success") | .name') || return 1
+    if grep -qxF "$2" <<<"$jobs"; then return 0; fi
+  done
+  return 1
 }
 
 privacy_facts_filled() {
@@ -752,19 +766,17 @@ site_is_staging() {
   grep -qi '^x-robots-tag: noindex' <<<"$headers"
 }
 
-run_first_time_setup() {
-  step "Add the staging environment secret FIRST_ADMIN_PASSWORD: the"
-  say "  administrator's first password."
-  open_url "$REPO_URL/settings/environments"
-  verify "staging holds the secret FIRST_ADMIN_PASSWORD" \
-    holds secret FIRST_ADMIN_PASSWORD "$STAGING"
-  step "Run First-time setup from main: environment staging, the"
-  say "  administrator's name and email, and tick the empty-deployment box."
-  open_url "$REPO_URL/actions/workflows/first-time-setup.yml"
+run_first_deploy() {
+  say "Deploy staging stays off until the last stage, so the first deploy is"
+  say "Deploy an install, run by hand. CI must have passed for main's newest"
+  say "commit."
+  open_url "$REPO_URL/actions/workflows/deploy-install.yml"
+  step "Run workflow: branch main, environment staging, both boxes unticked."
   pause "Press Enter once the run has finished."
-  verify "the newest First-time setup run is green" \
-    newest_run_green first-time-setup.yml
+  verify "a deploy by hand ran green for staging" \
+    ran_green_for deploy-install.yml "Deploy $STAGING"
 }
+
 
 # production_retired: the old single-deployment environment and its two
 # names are gone.

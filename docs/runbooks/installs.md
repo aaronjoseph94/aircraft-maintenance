@@ -64,7 +64,7 @@ Or it prints why it refuses and exits 1, for example `A customer install never o
 Keep the two apart, both ways:
 
 - **No `VENDOR_` name on an install's environment.** An environment's secret or variable overrides the repository's of the same name, so a `VENDOR_SENTRY_DSN` there would send that install's error reports elsewhere, and a `VENDOR_SECURITY_CONTACT` would change whose address its `security.txt` lists first.
-- **No install's name at repository or organisation level.** Deploy staging passes the repository's secrets on, so a `CLOUDFLARE_API_TOKEN` there would fill in for an environment that lacks its own, and publish with it.
+- **No install's name at repository or organisation level:** not `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `FIRST_ADMIN_PASSWORD` or `INSTALL_SETTINGS`. A job reads a repository (or organisation) secret or variable whenever its environment lacks one of that name, whether it was run by hand or called, so a `CLOUDFLARE_API_TOKEN` there would stand in for an install that lacks its own, and publish with it. The wizard refuses to turn staging's deploys on while any of them is there.
 
 ### Check an install's environment
 
@@ -119,7 +119,7 @@ gh auth login
 bash scripts/setup-staging.sh
 ```
 
-It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 16 stages:
+It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
 
 1. The vendor organisation on Convex, Cloudflare and Sentry: Jeff owns each, Aaron is an administrator.
 2. The GitHub environment `staging`, restricted to `main`.
@@ -132,11 +132,12 @@ It never asks for a secret: each one goes from the provider's page straight into
 9. `VENDOR_SECURITY_CONTACT`.
 10. Staging's `INSTALL_SETTINGS`, written from the answers and checked with `install-overlay.mjs --check --kind vendor`.
 11. No `VENDOR_` name on `staging`, and no install's name at repository level.
-12. **First-time setup** for `staging`, then `FIRST_ADMIN_PASSWORD` deleted.
-13. The first deploy, by hand: a green **Deploy an install** run for `staging`, and the site serving staging's settings with `noindex` and the label.
-14. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions). From a shell that holds staging's deploy key, the same is `npx convex run sampleProgram:seed '{"email":"<administrator email>"}'`.
-15. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`, once `main` no longer has `deploy.yml`. Keep the `backups` environment.
-16. `STAGING_ENABLED` set to `true` at repository level, last: only once every check it relies on passes again (the branch rule, the secrets and settings, no `VENDOR_` name, First-time setup, and the deploy by hand). From then on, each green push to `main` deploys staging.
+12. **First-time setup** for `staging`, with `FIRST_ADMIN_PASSWORD`. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
+13. `FIRST_ADMIN_PASSWORD` deleted from `staging`.
+14. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
+15. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions). From a shell that holds staging's deploy key, the same is `npx convex run sampleProgram:seed '{"email":"<administrator email>"}'`.
+16. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`, once `main` no longer has `deploy.yml`. Keep the `backups` environment.
+17. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; and a green `Deploy staging` run by hand. The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
 
 The answers (addresses and names, never a secret) are kept in `.env.staging-wizard`, which git ignores.
 
@@ -147,7 +148,7 @@ Run it again at any time, for example after a step you skipped:
 - **Enter keeps each saved answer.** A GitHub variable changes only after you say yes.
 - **Every check runs again,** and passes at once for work already done.
 - **A check you skip** is listed at the end as still to do.
-- **First-time setup** is not offered again when its newest run is green and you confirm it was for `staging`.
+- **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow).
 
 To change a staging setting later, rerun the wizard, or follow [Change a setting](#change-a-setting).
 
