@@ -246,8 +246,8 @@ it("lists every author's entries and photos under the namespaces asked for, olde
   onTestFinished(async () => {
     for (const [namespace, uuid] of ops) await removeOperation(namespace, uuid);
   });
-  await persistOperation(old, discrepancy(2, "old-b", "user-b"));
-  await persistOperation(old, discrepancy(1, "old-a"));
+  await persistOperation(old, discrepancy(1, "old-b", "user-b"));
+  await persistOperation(old, discrepancy(5, "old-a"));
   await persistOperation(older, discrepancy(3, "older-a"));
   await persistOperation(active, discrepancy(0, "new-a"));
   await savePendingPhoto(old, queuedPhoto("old.jpg", "user-b"));
@@ -256,9 +256,9 @@ it("lists every author's entries and photos under the namespaces asked for, olde
   const left = await readUnsyncedIn([old, older]);
 
   expect(left.entries.map((q) => [q.namespace, q.operation.uuid])).toEqual([
-    [old, "old-a"],
     [old, "old-b"],
     [older, "older-a"],
+    [old, "old-a"],
   ]);
   expect(left.photos.map((p) => [p.namespace, p.key, p.authorId])).toEqual([
     [old, "old.jpg", "user-b"],
