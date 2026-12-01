@@ -76,7 +76,13 @@ type StartingReadings = Partial<
   Record<(typeof STARTING_READINGS)[number], number | null>
 >;
 
-type ExplicitEvent = AircraftCounterEvent & { changed: CounterField[] };
+/**
+ * A counter change that names the counters it changed, as every change
+ * recorded since 2026-11-03 does; a replay overrides only those.
+ */
+export type ExplicitCounterEvent = AircraftCounterEvent & {
+  changed: CounterField[];
+};
 
 /**
  * A flight's review status as Flight records writes it; the screen shows it
@@ -354,9 +360,45 @@ export function rebuildFlights(
   stored: Flight[] = flights,
 ): { aircraft: Aircraft; flights: Flight[] } {
   const events = resolveExplicitEvents(aircraft, stored);
-  let current = restoreBaseline(aircraft);
+  const replayed = replayChronology(
+    baselineState(aircraft),
+    flights,
+    events ?? [],
+  );
+  return {
+    aircraft: {
+      ...replayed.aircraft,
+      counterEvents: events,
+      version: aircraft.version + 1,
+    },
+    flights: replayed.flights,
+  };
+}
+
+/**
+ * Replays accepted flights and counter changes in time order from a state:
+ * each flight is checked against the counters before it and gets them as its
+ * starting readings, and each counter change overrides the counters it
+ * changed after checking the readings it was based on.
+ *
+ * @param start - The aircraft before the first entry, with no counter
+ *   changes of its own, such as {@link baselineState}.
+ * @param flights - Flights in stored order; only accepted ones replay, and
+ *   flights starting at the same instant replay in this order.
+ * @param events - Counter changes; one at the same instant as a flight
+ *   follows it.
+ * @returns The aircraft after the last entry, its version one on per flight,
+ *   and the accepted flights in time order with their starting readings.
+ * @throws As {@link rebuildFlights}.
+ */
+export function replayChronology(
+  start: Aircraft,
+  flights: Flight[],
+  events: readonly ExplicitCounterEvent[],
+): { aircraft: Aircraft; flights: Flight[] } {
+  let current = start;
   const rebuilt: Flight[] = [];
-  for (const entry of orderChronologically(flights, events ?? [])) {
+  for (const entry of orderChronologically(flights, events)) {
     if ("event" in entry) {
       current = applyCounterEvent(current, entry.event);
       continue;
@@ -375,14 +417,45 @@ export function rebuildFlights(
     });
     current = applyFlight(current, f);
   }
+  return { aircraft: current, flights: rebuilt };
+}
+
+/**
+ * The aircraft as its baseline left it, before any flight or counter change:
+ * the baseline counters, time source and total time adjustment, and no
+ * latest flight. A replay of every flight starts here.
+ *
+ * @param aircraft - The aircraft with its baseline.
+ * @returns A new aircraft with no counter changes of its own.
+ */
+export function baselineState(aircraft: Aircraft): Aircraft {
   return {
-    aircraft: {
-      ...current,
-      counterEvents: events,
-      version: aircraft.version + 1,
-    },
-    flights: rebuilt,
+    ...aircraft,
+    meter: aircraft.baselineMeter ?? aircraft.meter,
+    adjustmentSeconds:
+      aircraft.baselineAdjustmentSeconds ?? aircraft.adjustmentSeconds,
+    counterEvents: [],
+    currentHobbs: aircraft.baselineHobbs,
+    currentTach: aircraft.baselineTach,
+    currentCyclicHobbs: aircraft.baselineCyclicHobbs,
+    currentFlightTimeLog: aircraft.baselineFlightTimeLog,
+    cycles: aircraft.baselineCycles,
+    landings: aircraft.baselineLandings,
+    latestFlightAt: undefined,
   };
+}
+
+/**
+ * Whether a counter change names the counters it changed. One recorded
+ * before 2026-11-03 does not, and only a replay of every flight stored tells
+ * what it changed (see {@link rebuildFlights}).
+ *
+ * @param event - A counter change.
+ */
+export function isExplicitEvent(
+  event: AircraftCounterEvent,
+): event is ExplicitCounterEvent {
+  return Boolean(event.changed);
 }
 
 /**
@@ -451,28 +524,11 @@ export function formatUtcMinute(iso: string): string {
     .replace("T", " ");
 }
 
-function restoreBaseline(aircraft: Aircraft): Aircraft {
-  return {
-    ...aircraft,
-    meter: aircraft.baselineMeter ?? aircraft.meter,
-    adjustmentSeconds:
-      aircraft.baselineAdjustmentSeconds ?? aircraft.adjustmentSeconds,
-    counterEvents: [],
-    currentHobbs: aircraft.baselineHobbs,
-    currentTach: aircraft.baselineTach,
-    currentCyclicHobbs: aircraft.baselineCyclicHobbs,
-    currentFlightTimeLog: aircraft.baselineFlightTimeLog,
-    cycles: aircraft.baselineCycles,
-    landings: aircraft.baselineLandings,
-    latestFlightAt: undefined,
-  };
-}
-
 // Accepted flights and counter events in time order; a flight at the same
 // instant as an event predates it.
 function orderChronologically<E extends AircraftCounterEvent>(
   flights: Flight[],
-  events: E[],
+  events: readonly E[],
 ) {
   return [
     ...flights
@@ -499,11 +555,11 @@ function copyCounters(
 function resolveExplicitEvents(
   aircraft: Aircraft,
   stored: Flight[],
-): ExplicitEvent[] | undefined {
+): ExplicitCounterEvent[] | undefined {
   const events = aircraft.counterEvents;
   if (!events || events.every(isExplicitEvent)) return events;
-  const explicit = new Map<AircraftCounterEvent, ExplicitEvent>();
-  let current = restoreBaseline(aircraft);
+  const explicit = new Map<AircraftCounterEvent, ExplicitCounterEvent>();
+  let current = baselineState(aircraft);
   for (const entry of orderChronologically(stored, events)) {
     if ("flight" in entry) {
       current = applyFlight(current, entry.flight);
@@ -526,15 +582,14 @@ function resolveExplicitEvents(
   return events.map((e) => explicit.get(e)!);
 }
 
-function isExplicitEvent(event: AircraftCounterEvent): event is ExplicitEvent {
-  return Boolean(event.changed);
-}
-
 // An event overrides only the counters it changed, on top of the flights
 // before it. Each override was based on the readings at the time, so if the
 // flights before it now produce different readings, the chronology is
 // inconsistent: refuse rather than drop either the flights or the override.
-function applyCounterEvent(aircraft: Aircraft, event: ExplicitEvent): Aircraft {
+function applyCounterEvent(
+  aircraft: Aircraft,
+  event: ExplicitCounterEvent,
+): Aircraft {
   for (const k of listDependentReadings(event))
     if (aircraft[k] !== readRecorded(event, k))
       throw new Rejection(describeInconsistency(aircraft, event, k));
@@ -544,7 +599,7 @@ function applyCounterEvent(aircraft: Aircraft, event: ExplicitEvent): Aircraft {
 // The readings the event's overrides were based on: those it changed and,
 // when it changed the meter or the adjustment, the readings of the meters in
 // use before and after it.
-function listDependentReadings(event: ExplicitEvent): Set<ReadingField> {
+function listDependentReadings(event: ExplicitCounterEvent): Set<ReadingField> {
   const { changed } = event;
   const depends = new Set<ReadingField>(
     changed.filter((k): k is ReadingField => k in READING_LABELS),
@@ -560,13 +615,16 @@ function listDependentReadings(event: ExplicitEvent): Set<ReadingField> {
 
 // What the counter read when the event was recorded: the value it replaced if
 // it changed this counter, otherwise the value it carried.
-function readRecorded<K extends CounterField>(event: ExplicitEvent, k: K) {
+function readRecorded<K extends CounterField>(
+  event: ExplicitCounterEvent,
+  k: K,
+) {
   return event.changed.includes(k) ? event.previous?.[k] : event[k];
 }
 
 function describeInconsistency(
   aircraft: Aircraft,
-  event: ExplicitEvent,
+  event: ExplicitCounterEvent,
   k: ReadingField,
 ): string {
   const label = READING_LABELS[k];
