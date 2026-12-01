@@ -3,7 +3,7 @@
  *   Excel workbook, from the nightly Convex export.
  * Layer: Script. Node only: reads the export ZIP, writes one .xlsx file.
  * Dependencies: ./exportSnapshot, ./xlsxWriter, src/domain (statuses,
- *   labels and rules).
+ *   labels, rules and productIdentity).
  *
  * A copy for reading; the logbooks and the off-site R2 backup (ADR-0008) are
  * the records. Every status and label comes from src/domain, so the workbook
@@ -63,6 +63,7 @@ import {
   type Deferral,
 } from "../../src/domain/deferrals";
 import { flightStatusLabels } from "../../src/domain/flights";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { listsAllAircraft } from "../../src/domain/groupAircraft";
 import {
   inspectionDueDate,
@@ -1958,7 +1959,7 @@ const COLOUR_LEGEND: [Tone, string, string][] = [
 const INTRO_FACTS: [string, string][] = [
   [
     "What this file is",
-    "A readable copy of the Angel One maintenance-records system, made automatically every night from the same export as the off-site backup. It opens in Excel, Numbers or Google Sheets.",
+    `A readable copy of the ${PRODUCT_NAME} system, made automatically every night from the same export as the off-site backup. It opens in Excel, Numbers or Google Sheets.`,
   ],
   [
     "Official records",
@@ -2009,7 +2010,7 @@ export async function buildRecordsWorkbook(
     made,
     subtitle: `Times in ${clock.name} · status as of ${clock.dateText(today)} · copy for reading; the logbooks and off-site backup are the records`,
     readMe: {
-      title: "Angel One records: readable copy",
+      title: `${PRODUCT_NAME}: readable copy`,
       facts,
       legend: COLOUR_LEGEND,
     },

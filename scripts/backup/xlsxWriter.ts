@@ -2,11 +2,12 @@
  * Responsibility: Writes the records workbook's sheets to an .xlsx file: cell
  *   values, styles, row heights, frozen panes, filters and print setup.
  * Layer: Script. Node only; lays out the sheets it is given, knows no records.
- * Dependencies: exceljs.
+ * Dependencies: exceljs, src/domain/productIdentity.ts.
  *
  * Every table sheet has a title row and a header row above its data.
  */
 import ExcelJS from "exceljs";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
 /** Excel's row limit, less the title and header rows of each sheet. */
 export const MAX_DATA_ROWS = 1_048_576 - 2;
@@ -98,7 +99,7 @@ export async function writeWorkbook(
     // included; they are held in memory until the file is written.
     useSharedStrings: true,
   });
-  wb.creator = "Angel One";
+  wb.creator = PRODUCT_NAME;
   wb.created = new Date(book.now);
   wb.modified = new Date(book.now);
   writeReadMe(wb, book);
@@ -265,7 +266,7 @@ function pageOptions(sheet: string, made: string, table = true) {
       },
     },
     headerFooter: {
-      oddFooter: `&L&8Angel One records, ${made}&C&8${sheet.replaceAll("&", "&&")}&R&8Page &P of &N`,
+      oddFooter: `&L&8${PRODUCT_NAME.replaceAll("&", "&&")}, ${made}&C&8${sheet.replaceAll("&", "&&")}&R&8Page &P of &N`,
     },
   };
 }
