@@ -538,7 +538,8 @@ async function endDisabledSessions(
     });
 }
 
-// Returns the administrator's program context, for the checks that follow.
+// Returns the context it checked, so the self-lockout check that follows
+// reuses it instead of reading the groups again.
 async function assertProgramAdministrator(
   ctx: MutationCtx,
   actor: Doc<"users">,
