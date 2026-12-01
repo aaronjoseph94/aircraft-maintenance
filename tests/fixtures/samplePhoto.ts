@@ -9,4 +9,6 @@
 import path from "node:path";
 
 /** Absolute path of the sample photo, resolved from the repository root. */
-export const SAMPLE_PHOTO_PATH = path.resolve("public/icon-192.png");
+export const SAMPLE_PHOTO_PATH = path.resolve(
+  "public/default-icons/icon-192.png",
+);

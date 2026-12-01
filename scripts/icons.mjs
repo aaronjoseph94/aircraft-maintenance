@@ -1,13 +1,14 @@
 /**
- * Responsibility: Regenerates the PNG app icons in public/ from
- *   public/icon.svg.
+ * Responsibility: Regenerates the default PNG app icons in
+ *   public/default-icons/ from icon.svg there.
  * Layer: Script. Run by hand after icon.svg changes; overwrites the PNGs.
- * Dependencies: sharp, public/icon.svg.
+ * Dependencies: sharp, public/default-icons/icon.svg.
  */
 import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 
-// The web app manifest's sizes (vite.config.ts) and Apple's touch icon size.
+// The web app manifest's sizes (worker/manifest.ts) and Apple's touch icon
+// size.
 const SQUARE_ICONS = [
   ["icon-192.png", 192],
   ["icon-512.png", 512],
@@ -19,9 +20,9 @@ const MASKABLE_ICON_SIZE = 512;
 const MASKABLE_ARTWORK_SIZE = 350;
 const MASKABLE_BACKGROUND = "#163c35";
 
-const svg = await readFile(publicFile("icon.svg"));
+const svg = await readFile(iconFile("icon.svg"));
 for (const [name, size] of SQUARE_ICONS)
-  await sharp(svg).resize(size, size).png().toFile(publicFile(name).pathname);
+  await sharp(svg).resize(size, size).png().toFile(iconFile(name).pathname);
 await sharp({
   create: {
     width: MASKABLE_ICON_SIZE,
@@ -39,8 +40,8 @@ await sharp({
     },
   ])
   .png()
-  .toFile(publicFile("icon-maskable.png").pathname);
+  .toFile(iconFile("icon-maskable.png").pathname);
 
-function publicFile(name) {
-  return new URL("../public/" + name, import.meta.url);
+function iconFile(name) {
+  return new URL("../public/default-icons/" + name, import.meta.url);
 }

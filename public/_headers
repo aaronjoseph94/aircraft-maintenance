@@ -28,8 +28,6 @@
   Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache
-/manifest.webmanifest
-  Cache-Control: no-cache
 
 # Vite puts only content-hashed bundles in /assets/, so they never change.
 /assets/*

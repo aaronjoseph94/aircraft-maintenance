@@ -4,10 +4,11 @@
     the React app mounts into.
   Layer: UI. Vite's build entry; no inline script, which the CSP in
     public/_headers would block.
-  Dependencies: /theme-init.js (saved theme before first paint), src/main.tsx.
-    vite.config.ts fills the tokens %PRODUCT_NAME% (from
-    src/domain/productIdentity.ts) and %RELEASE_ID% (scripts/releaseBuild.ts),
-    because a page cannot import a module.
+  Dependencies: /theme-init.js (saved theme before first paint), src/main.tsx,
+    the Worker's manifest and icons (worker/index.ts). vite.config.ts fills
+    the tokens %PRODUCT_NAME% (from src/domain/productIdentity.ts) and
+    %RELEASE_ID% (scripts/releaseBuild.ts), because a page cannot import a
+    module.
 -->
 <html lang="en">
   <head>
@@ -31,8 +32,11 @@
     />
     <!-- Names the release a built site came from. -->
     <meta name="release" content="%RELEASE_ID%" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The Worker answers these per install (worker/paths.ts); the build
+      holds no file at these paths. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch.png" />
     <title>%PRODUCT_NAME%</title>
     <script src="/theme-init.js"></script>
   </head>

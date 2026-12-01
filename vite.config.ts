@@ -2,8 +2,9 @@
  * Responsibility: Builds and serves the app: the eval-free zod alias, the
  *   PDF.js files published beside the bundle, the offline PWA from its own
  *   service worker (src/sw.ts), the release stamp, hidden source maps kept
- *   out of the build, /config.json in development and preview from
- *   .env.local, and no build at all in Cloudflare's Git builder.
+ *   out of the build, the Worker's paths (config, manifest, icons) in
+ *   development and preview, and no build at all in Cloudflare's Git
+ *   builder.
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
  *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
@@ -110,37 +111,9 @@ export default defineConfig({
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",
-      includeAssets: ["icon.svg", "apple-touch-icon.png"],
-      manifest: {
-        name: PRODUCT_NAME,
-        short_name: PRODUCT_NAME,
-        description: "Aircraft flights, discrepancies, and maintenance status",
-        theme_color: "#ffffff",
-        background_color: "#ffffff",
-        display: "standalone",
-        start_url: "/",
-        scope: "/",
-        icons: [
-          {
-            src: "/icon-192.png",
-            sizes: "192x192",
-            type: "image/png",
-            purpose: "any",
-          },
-          {
-            src: "/icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "any",
-          },
-          {
-            src: "/icon-maskable.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
-      },
+      // The Worker answers the manifest and icons per install
+      // (worker/index.ts), so the build writes no manifest of its own.
+      manifest: false,
       injectManifest: {
         globPatterns: ["**/*.{js,mjs,css,html,png,webp,svg,woff2,ttf,wasm}"],
         // Keep the install download small on older phones: the PDF viewer,
@@ -155,6 +128,8 @@ export default defineConfig({
           "assets/jspdf*.js",
           "assets/html2canvas-*.js",
           "assets/sentry-*.js",
+          // Only the Worker reads these, to answer /icons/*.
+          "default-icons/**",
         ],
         // Otherwise it follows build.sourcemap and publishes sw.js with a
         // visible map; the worker runs no Sentry code, so it needs none.
