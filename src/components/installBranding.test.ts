@@ -1,7 +1,7 @@
 /**
- * Responsibility: Pins live branding: the product name until an install's
- *   branding is applied, the new name for subscribers and the page title,
- *   versioned icon links.
+ * Responsibility: Pins live branding: the product name and no known
+ *   environment until an install's branding is applied, the new name and
+ *   environment for subscribers, the page title, versioned icon links.
  * Layer: Test. Vitest suite over a fake page; never shipped in the build.
  * Dependencies: src/components/installBranding.ts,
  *   src/domain/productIdentity.ts, vitest (mocks react's store and effect
@@ -11,9 +11,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 
+const BRANDING = {
+  appName: PRODUCT_NAME,
+  iconsVersion: "default",
+  environment: "production",
+} as const;
+
 interface ExternalStore {
   subscribe: (listener: () => void) => () => void;
-  read: () => string;
+  read: () => unknown;
 }
 // Kept as React receives them, so a test can subscribe and read as a
 // rendered component would, without a DOM renderer.
@@ -67,7 +73,7 @@ describe("the install's name", () => {
     const unsubscribe = hook.store!.subscribe(listener);
 
     applyInstallBranding(
-      { appName: "Hangar Test Records", iconsVersion: "default" },
+      { ...BRANDING, appName: "Hangar Test Records" },
       pageWith([]),
     );
     expect(listener).toHaveBeenCalledTimes(1);
@@ -75,10 +81,24 @@ describe("the install's name", () => {
 
     unsubscribe();
     applyInstallBranding(
-      { appName: "Ramp Records", iconsVersion: "default" },
+      { ...BRANDING, appName: "Ramp Records" },
       pageWith([]),
     );
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the install's environment", () => {
+  it("is not known until the install's branding is applied, then tells subscribers", async () => {
+    const { applyInstallBranding, useInstallEnvironment } =
+      await import("./installBranding");
+    expect(useInstallEnvironment()).toBeUndefined();
+    const listener = vi.fn();
+    hook.store!.subscribe(listener);
+
+    applyInstallBranding({ ...BRANDING, environment: "staging" }, pageWith([]));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(useInstallEnvironment()).toBe("staging");
   });
 });
 
@@ -90,7 +110,7 @@ describe("useInstallTitle", () => {
     expect(document.title).toBe(PRODUCT_NAME);
 
     applyInstallBranding(
-      { appName: "Hangar Test Records", iconsVersion: "default" },
+      { ...BRANDING, appName: "Hangar Test Records" },
       pageWith([]),
     );
     useInstallTitle();
@@ -106,10 +126,7 @@ describe("useInstallTitle", () => {
       await import("./installBranding");
     useInstallTitle("Overview");
 
-    applyInstallBranding(
-      { appName: PRODUCT_NAME, iconsVersion: "a1b2c3" },
-      pageWith([]),
-    );
+    applyInstallBranding({ ...BRANDING, iconsVersion: "a1b2c3" }, pageWith([]));
     expect(document.title).toBe(`Overview · ${PRODUCT_NAME}`);
   });
 });
@@ -127,7 +144,7 @@ describe("applyInstallBranding", () => {
     ];
 
     applyInstallBranding(
-      { appName: PRODUCT_NAME, iconsVersion: "a1b2c3" },
+      { ...BRANDING, iconsVersion: "a1b2c3" },
       pageWith(links),
     );
 
