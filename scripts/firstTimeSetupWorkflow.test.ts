@@ -401,9 +401,9 @@ describe("secretReach", () => {
   });
 });
 
-// The key check cannot see a custom domain's deployment (Task 40's accepted
-// gap), so this read-only check is what stops setup:auth from writing to a
-// deployment that already has accounts.
+// The key check cannot see a custom domain's deployment, a known gap, so
+// this read-only check is what stops setup:auth from writing to a deployment
+// that already has accounts.
 describe("First-time setup: a deployment that already has users", () => {
   it.each([
     ["it has no users table", "There are no tables in the deployment.\n", ""],

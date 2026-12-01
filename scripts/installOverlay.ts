@@ -615,12 +615,12 @@ function refusalOf(
   { kind, vendorContact }: DeployInputs,
 ): string | undefined {
   // A customer could log a real flight in the demo, where it never reaches
-  // the records (design decision 4).
+  // the records.
   if (kind === "customer" && settings.demo !== "off")
     return 'A customer install never offers the demo: set demo to "off".';
   if (kind === "customer" && settings.environment === "staging")
     return 'A customer install cannot use environment "staging".';
-  // Only the vendor can fix the software (design decision 2).
+  // Only the vendor can fix the software, so its contact comes first.
   const [first] = settings.securityContacts ?? [];
   if (first !== undefined && first !== vendorContact)
     return `The first security contact must be the vendor's (${vendorContact}).`;

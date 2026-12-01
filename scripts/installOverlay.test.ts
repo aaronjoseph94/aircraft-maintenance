@@ -772,8 +772,8 @@ describe("readInstallSettings", () => {
     expect(refusalOf(() => readInstallSettings(text, inputs))).toBe(message);
   });
 
-  // The review's settings: each was pinned as written into connect-src or
-  // img-src, opening the policy to every https host.
+  // Each of these was once pinned as written into connect-src or img-src,
+  // opening the policy to every https host.
   it.each([
     [
       "a wildcard backend with a wildcard site",
