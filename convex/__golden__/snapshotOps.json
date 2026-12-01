@@ -1,20 +1,20 @@
 {
  "1": {
   "admin": {
-   "bytes": 8265779,
-   "documents": 5580,
+   "bytes": 7198565,
+   "documents": 5226,
    "gets": 2,
    "indexRanges": 555
   },
   "mechanic": {
-   "bytes": 4511861,
-   "documents": 3351,
+   "bytes": 4156123,
+   "documents": 3233,
    "gets": 4,
    "indexRanges": 237
   },
   "pilot": {
-   "bytes": 4517061,
-   "documents": 3352,
+   "bytes": 4161323,
+   "documents": 3234,
    "gets": 3,
    "indexRanges": 237
   },
@@ -33,20 +33,20 @@
  },
  "10": {
   "admin": {
-   "bytes": 8267528,
-   "documents": 5580,
+   "bytes": 7200314,
+   "documents": 5226,
    "gets": 2,
    "indexRanges": 555
   },
   "mechanic": {
-   "bytes": 4513610,
-   "documents": 3351,
+   "bytes": 4157872,
+   "documents": 3233,
    "gets": 4,
    "indexRanges": 237
   },
   "pilot": {
-   "bytes": 4518810,
-   "documents": 3352,
+   "bytes": 4163072,
+   "documents": 3234,
    "gets": 3,
    "indexRanges": 237
   },

@@ -24,7 +24,6 @@ import {
   looseCardDocs,
   openDiscrepancyDocs,
   openWorkOrderDocs,
-  workOrderCardDocs,
   workOrderCostDocs,
   workOrderDocsByUuid,
 } from "./workingSet";
@@ -104,6 +103,7 @@ export async function windowedHistory(
   const dependents = await orderDependents(ctx, scope, {
     orders,
     costed: costedOrders(changed),
+    cutoff,
   });
   return {
     flights,
@@ -172,18 +172,19 @@ function costedOrders(costs: CostRecord[]): Set<string> {
   );
 }
 
-// Every job card, archived job card and cost record of the orders (those of
-// the `costed` read already), the program's budgets and labor rate, and the
-// cost records of aircraft that left the program.
+// Every job card, archived job card and cost record of the orders (but the
+// cards changedCardDocs read and the records of the `costed`), the program's
+// budgets and labor rate, and the cost records of aircraft that left the
+// program.
 async function orderDependents(
   ctx: Ctx,
   { program, fleet, readable }: WindowScope,
-  { orders, costed }: { orders: Doc<"workOrders">[]; costed: Set<string> },
+  loaded: { orders: Doc<"workOrders">[]; costed: Set<string>; cutoff: number },
 ) {
-  const uuids = orders.map((w) => w.uuid);
-  const uncosted = uuids.filter((uuid) => !costed.has(uuid));
+  const uuids = loaded.orders.map((w) => w.uuid);
+  const uncosted = uuids.filter((uuid) => !loaded.costed.has(uuid));
   const [taskCards, archived, unfilled, costs, departed] = await Promise.all([
-    workOrderCardDocs(ctx, uuids, readable),
+    earlierCardDocs(ctx, uuids, readable, loaded.cutoff),
     archivedCardDocs(ctx, uuids, readable),
     unfilledArchivedDocs(ctx, readable),
     program ? workOrderCostDocs(ctx, program, uncosted) : [],
@@ -341,6 +342,32 @@ async function changedCardDocs(ctx: Ctx, fleet: Fleet, cutoff: number) {
     ).flat(),
   );
   return inLoadOrder([...rows, ...(await looseCardDocs(ctx, fleet))], fleet);
+}
+
+// The orders' job cards closed before the cutoff: changedCardDocs read the
+// rest on the same aircraft (open, closed from the cutoff on, or without the
+// column), so reading every card of each order read those twice.
+async function earlierCardDocs(
+  ctx: Ctx,
+  orderUuids: string[],
+  fleet: Fleet,
+  cutoff: number,
+) {
+  const ids = new Set(fleet.map((a) => a.uuid));
+  const rows = await Promise.all(
+    orderUuids.map((uuid) =>
+      ctx.db
+        .query("taskCards")
+        .withIndex("workOrderClosed", (q) =>
+          q
+            .eq("workOrderUuid", uuid)
+            .gt("closedAt", undefined)
+            .lt("closedAt", cutoff),
+        )
+        .collect(),
+    ),
+  );
+  return rows.flat().filter((c) => ids.has(c.aircraftUuid));
 }
 
 // Archived cards written before their columns, which the by-order read
