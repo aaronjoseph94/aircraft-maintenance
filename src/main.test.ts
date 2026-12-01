@@ -1,9 +1,9 @@
 /**
- * Responsibility: Pins the live session's rules: which screen a cached
- *   snapshot opens, when a sign-out clears the device, the sign-in failure
- *   message, signing out offline or with unsynced work, the service worker's
- *   notices, and where error reporting and the number field guard are wired
- *   in.
+ * Responsibility: Pins start-up and the live session's rules: which root a
+ *   build's backend and demo settings open, which screen a cached snapshot
+ *   opens, when a sign-out clears the device, the sign-in failure message,
+ *   signing out offline or with unsynced work, the service worker's notices,
+ *   and where error reporting and the number field guard are wired in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, react-dom/server, convex/server.
  *
@@ -21,6 +21,7 @@ const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
 const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
+const DEMO_TAB_KEY = "mr-demo";
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -36,6 +37,8 @@ const live = vi.hoisted(() => ({
   signOut: vi.fn(),
   onSubmit: undefined as ((data: FormData) => Promise<void>) | undefined,
   onExit: undefined as (() => void) | undefined,
+  onDemo: undefined as (() => void) | undefined,
+  authStorage: undefined as TokenStorage | undefined,
   workspace: {} as Record<string, unknown>,
   rootOptions: undefined as unknown,
   workerOptions: undefined as unknown,
@@ -89,7 +92,10 @@ vi.mock("convex/react", () => ({
     ),
 }));
 vi.mock("@convex-dev/auth/react", () => ({
-  ConvexAuthProvider: ({ children }: { children: unknown }) => children,
+  ConvexAuthProvider: (props: { children: unknown; storage: TokenStorage }) => {
+    live.authStorage = props.storage;
+    return props.children;
+  },
   useAuthActions: () => ({ signIn: live.signIn, signOut: live.signOut }),
 }));
 vi.mock("./data/store", () => {
@@ -126,10 +132,15 @@ vi.mock("react", async (original) => ({
 vi.mock("react/jsx-dev-runtime", async (original) => {
   const runtime = await original<typeof import("react/jsx-dev-runtime")>();
   const jsxDEV: typeof runtime.jsxDEV = (type, props, ...rest) => {
-    const form = props as { submitLabel?: string; onSubmit?: never };
+    const form = props as {
+      submitLabel?: string;
+      onSubmit?: never;
+      onDemo?: never;
+    };
     // The form footer gets the label too, without the handler.
     if (form.submitLabel === "Sign in" && form.onSubmit)
       live.onSubmit = form.onSubmit;
+    if (form.onDemo) live.onDemo = form.onDemo;
     return runtime.jsxDEV(type, props, ...rest);
   };
   return { ...runtime, jsxDEV };
@@ -146,6 +157,77 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("what a build's backend and demo settings open", () => {
+  it.each([CONVEX_URL, ""])(
+    "opens the demo without sign-in when the build forces it (backend %j)",
+    async (convexUrl) => {
+      await startBuild({ convexUrl, demoMode: true });
+      expect(opened()).toContain("Workspace open");
+      expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
+    },
+  );
+
+  it.each([{ dev: true }, { allowDemo: true }])(
+    "opens the demo a tab chose when the build offers it (%j)",
+    async (build) => {
+      await startBuild({ convexUrl: CONVEX_URL, ...build });
+      sessionStorage.setItem(DEMO_TAB_KEY, "true");
+      expect(opened()).toContain("Workspace open");
+      expect(live.workspace.initialize).toHaveBeenCalledWith("demo", true);
+    },
+  );
+
+  it("remembers for this tab that the demo was chosen beside sign-in", async () => {
+    await startBuild({ convexUrl: CONVEX_URL, allowDemo: true });
+    expect(opened()).toContain("Explore the local demo");
+    live.onDemo!();
+    expect(sessionStorage.getItem(DEMO_TAB_KEY)).toBe("true");
+    expect(opened()).toContain("Workspace open");
+  });
+
+  it("ignores a tab's demo choice and offers no demo when the build has none", async () => {
+    await startBuild({ convexUrl: CONVEX_URL });
+    sessionStorage.setItem(DEMO_TAB_KEY, "true");
+    const markup = opened();
+    expect(markup).toContain("Welcome back.");
+    expect(markup).not.toContain("Explore the local demo");
+  });
+
+  it.each([{ dev: true }, { allowDemo: true, convexUrl: "" }])(
+    "welcomes with the demo when the build has no backend (%j)",
+    async (build) => {
+      await startBuild(build);
+      const markup = opened();
+      expect(markup).toContain("Connect your Convex backend");
+      expect(markup).toContain("Explore the local demo");
+    },
+  );
+
+  it.each([undefined, ""])(
+    "reports a configuration error with neither a backend nor the demo (backend %j)",
+    async (convexUrl) => {
+      await startBuild({ convexUrl });
+      expect(opened()).toContain("Configuration error");
+    },
+  );
+
+  it("opens the backend's namespace and keeps sign-in under its own prefix", () => {
+    opened();
+    expect(live.workspace.initialize).toHaveBeenCalledWith(
+      `live:${CONVEX_URL}`,
+      false,
+    );
+    const storage = live.authStorage!;
+    expect(storage.getItem("token")).toBe("token");
+    storage.setItem("refreshToken", "refresh");
+    expect(localStorage.getItem(`mr-auth:${CONVEX_URL}:refreshToken`)).toBe(
+      "refresh",
+    );
+    storage.removeItem("token");
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
 });
 
 describe("which screen a cached snapshot opens", () => {
@@ -290,7 +372,7 @@ function screen(
   result?: unknown,
   socket = true,
 ) {
-  Object.assign(live, { auth, result, socket, effects: [] });
+  Object.assign(live, { auth, result, socket, effects: [], onDemo: undefined });
   live.workspace = {
     ready: true,
     online: true,
@@ -319,6 +401,30 @@ function received(
   return receive.mock.calls;
 }
 
+// A signed-out start on a working connection, after every effect has run: the
+// live root shows sign-in, so "Workspace open" means the demo opened.
+function opened() {
+  const flush = vi.fn(async () => {});
+  const markup = screen({ flush }, SIGNED_OUT);
+  for (const effect of live.effects) effect();
+  return markup;
+}
+
+// The build-time switches start-up reads; Vitest's own DEV is true.
+async function startBuild(build: {
+  dev?: boolean;
+  convexUrl?: string;
+  demoMode?: boolean;
+  allowDemo?: boolean;
+}) {
+  vi.stubEnv("DEV", build.dev ?? false);
+  vi.stubEnv("VITE_CONVEX_URL", build.convexUrl);
+  vi.stubEnv("VITE_DEMO_MODE", String(build.demoMode ?? false));
+  vi.stubEnv("VITE_ALLOW_DEMO", String(build.allowDemo ?? false));
+  vi.resetModules();
+  await import("./main");
+}
+
 function snapshot(userId: string) {
   return {
     user: { id: userId, active: true },
@@ -331,7 +437,7 @@ function stubBrowser() {
   storage.setItem(TOKEN_KEY, "token");
   storage.setItem("other-key", "kept");
   vi.stubGlobal("localStorage", storage);
-  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() {} });
+  vi.stubGlobal("sessionStorage", new MemoryStorage());
   vi.stubGlobal("navigator", { onLine: true });
   vi.stubGlobal("location", { href: "https://app.test/", reload: vi.fn() });
   vi.stubGlobal("window", {
@@ -341,6 +447,12 @@ function stubBrowser() {
     removeEventListener() {},
   });
   vi.stubGlobal("document", { getElementById: () => ({}) });
+}
+
+interface TokenStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
 // Like the browser's Storage, the stored keys are the object's own keys,
