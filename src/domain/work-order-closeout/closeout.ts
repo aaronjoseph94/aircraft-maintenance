@@ -16,6 +16,7 @@ import { memberLicense } from "../certifications";
 import {
   applyWorkOrderComponentWork,
   componentWorkLabels,
+  writesLogbookLine,
   type ComponentWork,
 } from "../workOrderComponentWork";
 import {
@@ -271,7 +272,7 @@ function componentWorkLines(
   aircraft: Aircraft,
 ) {
   return results
-    .filter((r) => r.action !== "service")
+    .filter(writesLogbookLine)
     .map((r) => componentWorkText(r, components, aircraft));
 }
 

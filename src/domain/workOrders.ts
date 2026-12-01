@@ -19,6 +19,7 @@ import {
 import {
   componentWorkDraftSchema,
   workOrderComponentIds,
+  writesLogbookLine,
 } from "./workOrderComponentWork";
 import { logbookSelectionFields } from "./logbookWording";
 import {
@@ -660,8 +661,9 @@ export function saveWorkOrder(
  * refuses about the close itself, so the form can say it first. Saving checks
  * the work performed last, against the close-out it composes.
  *
- * @param s - The snapshot.
- * @param command - The save that closes the order.
+ * @param s - The snapshot, holding the stored order if it was saved.
+ * @param command - The save that closes the order. Without component work, it
+ *   keeps the stored order's, as saving does.
  * @throws {Rejection} "Complete or cancel every task and enter a completion
  *   date and release outcome before closing."; "Complete or cancel linked job
  *   cards before closing the work order."; and, completing it,
@@ -671,10 +673,9 @@ export function saveWorkOrder(
 export function assertWorkOrderClosable(s: Snapshot, command: SaveCommand) {
   assertClosable(s, command);
   if (command.fields.status !== "completed") return;
-  const writesComponentLine = (command.componentWork ?? []).some(
-    (work) => work.action !== "service",
-  );
-  if (!writesComponentLine && !workPerformedText(s, command).trim())
+  const existing = s.workOrders?.find((w) => w.uuid === command.uuid);
+  const work = savedComponentWork(command, existing) ?? [];
+  if (!work.some(writesLogbookLine) && !workPerformedText(s, command).trim())
     throw new Rejection(WORK_PERFORMED_REQUIRED);
 }
 
@@ -907,8 +908,7 @@ function addWorkItem(s: Snapshot, order: WorkOrder, source: WorkSource) {
   return { ...order, tasks: [...order.tasks, task] };
 }
 
-// The aircraft's readings are captured once, when the order is opened. Work
-// for a component on an item the save removes goes with the item.
+// The aircraft's readings are captured once, when the order is opened.
 function draftSavedOrder(
   s: Snapshot,
   command: SaveCommand,
@@ -928,8 +928,6 @@ function draftSavedOrder(
   const tasks = resolveTasks(s, command, existing);
   const removedTasks =
     existing?.tasks.filter((t) => !tasks.some((x) => x.uuid === t.uuid)) ?? [];
-  const isRemoved = (taskUuid?: string) =>
-    removedTasks.some((task) => task.uuid === taskUuid);
   const next: WorkOrder = {
     ...command.fields,
     number,
@@ -939,14 +937,26 @@ function draftSavedOrder(
     createdBy: existing?.createdBy ?? s.user.id,
     aircraft: existing?.aircraft ?? openingReading(a),
     componentReadings,
-    componentWork: (command.componentWork ?? existing?.componentWork)?.filter(
-      (work) => !work.taskUuid || !isRemoved(work.taskUuid),
-    ),
+    componentWork: savedComponentWork(command, existing),
     templateCopy: existing?.templateCopy,
     archivedTasks: existing?.archivedTasks,
     tasks,
   };
   return { next, removedTasks };
+}
+
+// A save that omits component work keeps the stored choices. Work for a
+// component on an item the save removes goes with the item.
+function savedComponentWork(
+  command: SaveCommand,
+  existing: WorkOrder | undefined,
+) {
+  const isRemoved = (taskUuid: string) =>
+    !command.tasks.some((t) => t.uuid === taskUuid) &&
+    !!existing?.tasks.some((t) => t.uuid === taskUuid);
+  return (command.componentWork ?? existing?.componentWork)?.filter(
+    (work) => !work.taskUuid || !isRemoved(work.taskUuid),
+  );
 }
 
 function assertSaveFields(

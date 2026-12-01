@@ -587,6 +587,39 @@ describe("saveWorkOrder refusals", () => {
     expect(order.closeout!.workPerformed).toContain("Task #1 Check");
   });
 
+  // A save that omits component work keeps the stored choices, so the check
+  // before confirming counts the lines they write too.
+  it("lets an order close on its stored component work when the close omits it", () => {
+    const { s, command, manual } = opened();
+    const overhaul = {
+      componentUuid: "engine",
+      version: 0,
+      action: "overhaul" as const,
+      description: "Overhauled per CMM 72-00",
+      reference: "",
+    };
+    const open = saveWorkOrder(
+      s,
+      { ...command, componentUuids: ["engine"], componentWork: [overhaul] },
+      now,
+    );
+    const closing: Extract<WorkOrderCommand, { action: "save" }> = {
+      ...command,
+      version: open.version,
+      componentUuids: ["engine"],
+      tasks: [{ ...manual, status: "completed", includeInLogbook: false }],
+      fields: {
+        ...command.fields,
+        status: "completed",
+        completionDate: "2026-10-01",
+        releaseOutcome: "Released",
+      },
+    };
+    expect(() => assertWorkOrderClosable(s, closing)).not.toThrow();
+    const order = saveWorkOrder(s, closing, now);
+    expect(order.closeout!.workPerformed).toContain("Overhauled per CMM 72-00");
+  });
+
   it("refuses a stale, moved, duplicate or unfinished change to an order", () => {
     const { s, command, manual } = opened();
     const other = s.aircraft[1].uuid;

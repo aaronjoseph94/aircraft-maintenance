@@ -114,6 +114,17 @@ export function serviceDone(choice: Pick<ComponentWork, "action">) {
 }
 
 /**
+ * Whether a component's work writes its own line in the close-out's logbook
+ * entry, which describes the work even with no task chosen for the entry.
+ *
+ * @param choice - The work chosen for the component.
+ * @returns True for every action but "service" (inspected / serviced only).
+ */
+export function writesLogbookLine(choice: Pick<ComponentWork, "action">) {
+  return choice.action !== "service";
+}
+
+/**
  * The components a work order covers: those with readings, those it moves
  * by a task, those on its task cards, and those its inspection and component
  * requirement tasks are for.
