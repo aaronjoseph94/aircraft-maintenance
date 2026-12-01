@@ -88,6 +88,18 @@ describe("check-release-build.mjs", () => {
     ]);
   });
 
+  it("refuses a build stamped with a short form of the release", () => {
+    writeBuild({
+      "index.html": page(
+        `<meta name="release" content="${RELEASE.slice(0, 12)}" />`,
+      ),
+    });
+
+    expect(refusals()).toEqual([
+      `The build is release ${RELEASE.slice(0, 12)}, not ${RELEASE}.`,
+    ]);
+  });
+
   it("refuses a page without a release stamp", () => {
     writeBuild({ "index.html": page("") });
 
@@ -182,6 +194,21 @@ describe("check-release-build.mjs", () => {
       ]);
     },
   );
+
+  // Cloudflare's HTML handling, checked in workerd: config.json.html answers
+  // /config.json, and config.json/index.html redirects it to /config.json/.
+  it.each([
+    "config.json.html",
+    "config.json/index.html",
+    "manifest.webmanifest.html",
+    "manifest.webmanifest/index.html",
+  ])("refuses %s, which Cloudflare serves for a Worker path", (file) => {
+    writeBuild({ [file]: "<p>a page</p>" });
+
+    expect(refusals()).toEqual([
+      `Files at the Worker's paths would be answered in its place: ${file}.`,
+    ]);
+  });
 
   it.each(["assets/config.json", "icons.png", "default-icons/icon-512.png"])(
     "passes %s, a path the Worker does not answer",

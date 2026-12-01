@@ -26,6 +26,8 @@ const PRECACHED_SENTRY_CHUNK = '"assets/sentry-';
 const HIDDEN_FILES = [".assetsignore", ".well-known/security.txt"];
 // isWorkerPath in worker/paths.ts. Cloudflare runs the Worker only for a path
 // no file matches, so a file at one of these would be answered in its place.
+// Its HTML handling also answers /config.json from config.json.html, and
+// redirects it to /config.json/ when config.json/index.html exists.
 const WORKER_FILES = ["config.json", "manifest.webmanifest"];
 const WORKER_FOLDER = "icons/";
 
@@ -79,7 +81,9 @@ function releaseOf(page) {
 }
 
 function isWorkerFile(file) {
-  return WORKER_FILES.includes(file) || file.startsWith(WORKER_FOLDER);
+  const answers = (name) =>
+    file === name || file === `${name}.html` || file.startsWith(`${name}/`);
+  return WORKER_FILES.some(answers) || file.startsWith(WORKER_FOLDER);
 }
 
 function listFiles(dir) {
