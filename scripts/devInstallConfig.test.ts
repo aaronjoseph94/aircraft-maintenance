@@ -191,8 +191,7 @@ describe.each(SERVERS)("serveDevInstallConfig in $name", (server) => {
 });
 
 describe("serveDevInstallConfig in vite preview", () => {
-  // Vite makes this check itself only while no plugin configures preview.
-  it("refuses a build that does not exist, as Vite does", async () => {
+  it("refuses a build that does not exist, which Vite's CLI checks only while no plugin configures preview", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "dev-install-config-"));
     try {
       await expect(startPreview(root, () => ({}))).rejects.toThrow(

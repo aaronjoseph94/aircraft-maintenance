@@ -56,7 +56,9 @@ export function devInstallConfig(env: DevEnv): InstallConfig {
  * @returns A plugin for the dev server and `vite preview` only. Invalid inputs
  *   get the Worker's 500, a plain-text {@link INSTALL_SETTINGS_INVALID_TEXT},
  *   so the app shows its set-up screen; the server's log names the problem.
- *   Previewing a build that does not exist throws Vite's own error.
+ * @throws {Error} From `vite preview`, before it listens, when the build is
+ *   missing: `The directory "<outDir>" does not exist. Did you build your
+ *   project?`
  */
 export function serveDevInstallConfig(
   readEnv: (mode: string) => DevEnv,
@@ -89,7 +91,7 @@ function answerConfigRequests(
   };
 }
 
-// Vite skips this check of its own once any plugin configures preview.
+// Vite's CLI makes this check only while no plugin configures preview.
 function assertBuilt({ root, build }: ResolvedConfig): void {
   if (existsSync(path.resolve(root, build.outDir))) return;
   throw new Error(
