@@ -114,18 +114,16 @@ registerRoute(
     networkTimeoutSeconds: MANIFEST_TIMEOUT_SECONDS,
   }),
 );
-// Any version finds a cached icon: the page links each icon without one
-// until it applies the install's, and the push card's icon has none.
+// Each icon is kept under its path alone, so any version (the page links it
+// without one until it applies the install's) reads the one copy, and a new
+// version replaces it in place. The first load after a change may still show
+// the earlier icon while the new one is fetched behind it.
 registerRoute(
   ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith(ICONS_DIR),
   new StaleWhileRevalidate({
     cacheName: INSTALL_BRANDING_CACHE,
-    matchOptions: { ignoreSearch: true },
     plugins: [
-      {
-        cacheDidUpdate: async ({ cacheName, request }) =>
-          keepOnlyLatestVersion(await self.caches.open(cacheName), request.url),
-      },
+      { cacheKeyWillBeUsed: async ({ request }) => withoutQuery(request.url) },
       new ExpirationPlugin({ maxEntries: INSTALL_BRANDING_MAX_ENTRIES }),
     ],
   }),
@@ -217,17 +215,10 @@ async function cacheBrandingFile(cache: Cache, path: string): Promise<void> {
   // The Worker is down or refused: an error page is no icon to keep.
   if (!answer.ok) return;
   await cache.put(url, answer);
-  await keepOnlyLatestVersion(cache, url);
 }
 
-// match() with ignoreSearch returns a path's oldest entry (the Cache API
-// keeps them in the order they were stored), so a new icon set would not
-// show while an earlier one is cached: keep only the version stored last.
-async function keepOnlyLatestVersion(cache: Cache, url: string): Promise<void> {
-  const versions = await cache.keys(url, { ignoreSearch: true });
-  await Promise.all(
-    versions
-      .filter((version) => version.url !== url)
-      .map((version) => cache.delete(version)),
-  );
+function withoutQuery(href: string): string {
+  const url = new URL(href);
+  url.search = "";
+  return url.href;
 }
