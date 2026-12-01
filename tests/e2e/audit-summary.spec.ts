@@ -65,7 +65,7 @@ test("the Summary tab says a reversed custom range is reversed instead of counti
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/history");
   await page.getByRole("button", { name: "Summary", exact: true }).click();

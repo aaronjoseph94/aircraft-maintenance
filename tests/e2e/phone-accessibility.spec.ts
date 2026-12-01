@@ -25,9 +25,17 @@ const CHART_WARNING = /width\(0\) and height\(0\)/;
 
 async function openDemo(page: Page, largeText = false) {
   await page.addInitScript((large) => {
-    sessionStorage.setItem("angel-one-demo", "true");
-    if (large) localStorage.setItem("angelone-large-text", "on");
+    sessionStorage.setItem("mr-demo", "true");
+    if (large) localStorage.setItem("mr-large-text", "on");
   }, largeText);
+}
+
+// Fails loudly if the setting's storage key drifts, which would otherwise let
+// the larger-text tests pass at normal size.
+async function expectLargeText(page: Page, on: boolean) {
+  const html = page.locator("html");
+  if (on) await expect(html).toHaveClass(/\blarge-text\b/);
+  else await expect(html).not.toHaveClass(/\blarge-text\b/);
 }
 
 async function visit(page: Page, route: string) {
@@ -85,6 +93,7 @@ test("Settings with larger text does not scroll sideways at 320 px", async ({
   await page.setViewportSize(NARROWEST);
   await openDemo(page, true);
   await visit(page, "/settings");
+  await expectLargeText(page, true);
   const [scrollWidth, clientWidth] = await page.evaluate(() => [
     document.documentElement.scrollWidth,
     document.documentElement.clientWidth,
@@ -99,6 +108,7 @@ for (const largeText of [false, true])
     await page.setViewportSize(NARROWEST);
     await openDemo(page, largeText);
     await visit(page, "/flights");
+    await expectLargeText(page, largeText);
     const wrapped = await page.evaluate(() =>
       [
         ...document.querySelectorAll<HTMLElement>(
@@ -168,6 +178,7 @@ for (const width of [320, 360, 390])
     await page.setViewportSize({ width, height: 844 });
     await openDemo(page, true);
     await visit(page, "/");
+    await expectLargeText(page, true);
     const split = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>(".dash-card h3")]
         .filter((title) => {

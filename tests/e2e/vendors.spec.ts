@@ -51,7 +51,7 @@ test("a refused save's vendor error goes away once a vendor is quick added", asy
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/inventory");
   await page.getByRole("button", { name: "New location", exact: true }).click();

@@ -184,7 +184,7 @@ test("program administrators are warned, then refused, before removing their own
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/admin");
   await expect(

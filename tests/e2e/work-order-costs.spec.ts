@@ -48,7 +48,7 @@ test("a refused labor entry's error goes away once another cost is saved", async
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await openNewOrder(page);
@@ -66,7 +66,7 @@ test("labor hours that break the format say what the format is", async ({
   page,
 }) => {
   await page.addInitScript(() =>
-    sessionStorage.setItem("angel-one-demo", "true"),
+    sessionStorage.setItem("mr-demo", "true"),
   );
   await page.goto("/work-orders");
   await openNewOrder(page);
