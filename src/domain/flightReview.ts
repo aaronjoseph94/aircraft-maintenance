@@ -4,7 +4,7 @@
  *   flights.
  * Layer: Domain. Pure functions; no I/O, no React (the change-log stamp
  *   reads the clock).
- * Dependencies: ./model, ./programs, ./flights, ./changeLog,
+ * Dependencies: ./model, ./programs, ./flights, ./flightReplay, ./changeLog,
  *   ./flightChecklistLink, ./oilInventory, ./flightPlans, ./management,
  *   ./rejection, ./fieldDiff.
  *
@@ -30,6 +30,7 @@ import {
   resequencedFlights,
   validateFlight,
 } from "./flights";
+import { replayFromCheckpoint } from "./flightReplay";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { Rejection } from "./rejection";
 import { preserveChecklistLink } from "./flightChecklistLink";
@@ -151,7 +152,8 @@ export type ReviewedFields = FlightInput &
 export interface ReviewChanges {
   /** Set on the reviewed flight: its entries, decision, reason, starts. */
   reviewed: ReviewedFields;
-  /** The aircraft's accepted flights in time order, starts recalculated. */
+  /** Accepted flights in time order, starts recalculated: those the replay
+   * reached (see replayFromCheckpoint), no others' starts can change. */
   flights: Flight[];
   /** The aircraft's totals and counter changes after the replay. */
   aircraft: Aircraft;
@@ -176,9 +178,10 @@ export function assertReviewer(s: Snapshot): void {
  * Accepts or rejects a flight with corrections, replays the aircraft's
  * accepted flights, and returns what to store. Nothing in `s` is changed.
  *
- * @param s - The aircraft, its flights (the reviewed one among them), the
- *   flight's plan and that plan's flights, the crew in `members`, and the
- *   aircraft's management records and inspections.
+ * @param s - The aircraft, its flights (the reviewed one among them: every
+ *   one, or as far as replayFromCheckpoint needs them), the flight's plan and
+ *   that plan's flights, the crew in `members`, and the aircraft's
+ *   management records and inspections.
  * @param review - The flight, the decision, the reason and the corrections.
  * @returns The changes; the change log's "before" is the flight as `s` holds
  *   it.
@@ -200,12 +203,7 @@ export function reviewFlight(s: Snapshot, review: FlightReview): ReviewChanges {
     assertPlausibleStart(review.input);
   });
   const entries = listCorrectedEntries(flight, review.input);
-  const next: Flight = {
-    ...flight,
-    ...entries,
-    status: review.decision === "accept" ? "accepted" : "rejected",
-    reviewReason: review.reason,
-  };
+  const next = reviewedFlight(flight, review);
   const stored = s.flights.filter((f) => f.aircraftUuid === aircraft.uuid);
   const rebuilt = replayFlights(s, aircraft, stored, next);
   const reviewed = listReviewedFields(entries, next, flight, rebuilt.flights);
@@ -217,6 +215,23 @@ export function reviewFlight(s: Snapshot, review: FlightReview): ReviewChanges {
     audit: listReviewAudit(review, flight, { ...next, ...reviewed }, moved).map(
       (change) => auditEntry(s, change),
     ),
+  };
+}
+
+/**
+ * The flight as a review stores it: its corrected entries, an entry the
+ * input leaves out cleared, with the decision and the reason.
+ *
+ * @param flight - The flight as stored.
+ * @param review - The review.
+ * @returns A new flight; its starting readings are still the stored ones.
+ */
+export function reviewedFlight(flight: Flight, review: FlightReview): Flight {
+  return {
+    ...flight,
+    ...listCorrectedEntries(flight, review.input),
+    status: review.decision === "accept" ? "accepted" : "rejected",
+    reviewReason: review.reason,
   };
 }
 
@@ -301,8 +316,7 @@ function replayFlights(
   stored: Flight[],
   next: Flight,
 ) {
-  const flights = stored.map((f) => (f.uuid === next.uuid ? next : f));
-  const rebuilt = refuseAs(() => rebuildFlights(aircraft, flights, stored));
+  const rebuilt = refuseAs(() => replayReviewed(aircraft, stored, next));
   refuseAs(() =>
     explainMissingComponent(aircraft, () =>
       validateMaintenanceTotals(
@@ -314,6 +328,16 @@ function replayFlights(
     ),
   );
   return rebuilt;
+}
+
+// From the latest trusted checkpoint, or from the baseline when it cannot be
+// trusted or the flights given stop short. The server then gives every
+// flight, having asked replayFromCheckpoint the same of the same flights.
+function replayReviewed(aircraft: Aircraft, stored: Flight[], next: Flight) {
+  const bounded = replayFromCheckpoint(aircraft, stored, next);
+  if (bounded.kind === "replayed") return bounded;
+  const flights = stored.map((f) => (f.uuid === next.uuid ? next : f));
+  return rebuildFlights(aircraft, flights, stored);
 }
 
 // The check measures each component inspection on its component, so one that
