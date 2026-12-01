@@ -1,12 +1,13 @@
 /**
- * Responsibility: Boots the app: starts error reporting, chooses the live or
- *   demo backend, signs the user in and mounts the workspace.
+ * Responsibility: Boots the app from one install config: starts error
+ *   reporting, chooses the live or demo backend, signs the user in and mounts
+ *   the workspace.
  * Layer: UI. The browser entry point; the only module that creates the Convex
  *   client.
  * Dependencies: convex/react, convex/server, @convex-dev/auth/react,
  *   src/data (store, backend, deviceManuals, pdfOffline, pendingEntries,
- *   pushDevice, errorReporting), src/domain/model.ts, src/App.tsx,
- *   src/components.
+ *   pushDevice, errorReporting, installConfig), src/domain (model.ts,
+ *   installConfig.ts), src/App.tsx, src/components.
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -38,11 +39,18 @@ import {
   initErrorReporting,
   reactErrorHandlers,
 } from "./data/errorReporting";
+import { outboxNamespaceOf } from "./data/installConfig";
 import {
   deviceClockBehind,
   offlineValid,
   OFFLINE_WINDOW,
 } from "./domain/model";
+import {
+  INSTALL_CONFIG_SCHEMA_VERSION,
+  installConfigSchema,
+  type DemoMode,
+  type InstallConfig,
+} from "./domain/installConfig";
 import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
@@ -60,13 +68,6 @@ import { offerAppUpdate } from "./components/appUpdate";
 import { useConfirmedSignOut } from "./components/SignOutConfirm";
 void initErrorReporting();
 initTheme();
-const configuredUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-// Production builds offer the local demo only when built with VITE_DEMO_MODE
-// (demo forced) or VITE_ALLOW_DEMO (demo offered; used by the e2e build).
-const demoAllowed =
-  import.meta.env.DEV ||
-  import.meta.env.VITE_DEMO_MODE === "true" ||
-  import.meta.env.VITE_ALLOW_DEMO === "true";
 // Convex Auth refuses a wrong email or password, and an account locked after
 // too many tries (convex/auth.ts), with a plain Error that production hides as
 // "Server Error". Those are by far the likeliest causes, so name them.
@@ -77,42 +78,94 @@ const DEMO_SESSION_KEY = "mr-demo";
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
 const DAY_MS = 86_400_000;
-const client = configuredUrl ? new ConvexReactClient(configuredUrl) : null;
-const authPrefix = "mr-auth:" + configuredUrl + ":";
-const authStorage = {
-  getItem: (key: string) => localStorage.getItem(authPrefix + key),
-  setItem: (key: string, val: string) =>
-    localStorage.setItem(authPrefix + key, val),
-  removeItem: (key: string) => localStorage.removeItem(authPrefix + key),
-};
+const bootConfig = bootConfigFromBuild();
+// Made once, before the first render: the auth provider reads its tokens again
+// whenever its client or storage object changes.
+const liveConnection =
+  bootConfig.convexUrl === undefined
+    ? null
+    : liveConnectionFor(bootConfig.convexUrl);
 
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
-
-function clearAuthStorage() {
-  for (const key of Object.keys(localStorage))
-    if (key.startsWith(authPrefix)) localStorage.removeItem(key);
+type AuthStorage = ReturnType<typeof authStorageFor>;
+interface LiveConnection {
+  client: ConvexReactClient;
+  authStorage: AuthStorage;
 }
-function Root() {
+
+// Only the defaults come from the schema, parsed from a demo-only config
+// (valid without a URL). The build's demo mode and URL are kept as built: the
+// schema refuses a forced demo beside a URL, and a build with neither a URL nor
+// the demo (ConfigurationError's case); it also refuses or rewrites some URLs,
+// whose exact text keys this device's outbox and sign-in.
+function bootConfigFromBuild(): InstallConfig {
+  const builtUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
+  const defaults = installConfigSchema.parse({
+    schemaVersion: INSTALL_CONFIG_SCHEMA_VERSION,
+    demo: "only",
+  });
+  return {
+    ...defaults,
+    demo: demoModeFromBuild(),
+    convexUrl: builtUrl || undefined,
+  };
+}
+// Production builds offer the local demo only when built with VITE_DEMO_MODE
+// (demo forced) or VITE_ALLOW_DEMO (demo offered; used by the e2e build).
+function demoModeFromBuild(): DemoMode {
+  const env = import.meta.env;
+  if (env.VITE_DEMO_MODE === "true") return "only";
+  if (env.DEV || env.VITE_ALLOW_DEMO === "true") return "offered";
+  return "off";
+}
+function liveConnectionFor(convexUrl: string): LiveConnection {
+  return {
+    client: new ConvexReactClient(convexUrl),
+    authStorage: authStorageFor(convexUrl),
+  };
+}
+function authStorageFor(convexUrl: string) {
+  const prefix = "mr-auth:" + convexUrl + ":";
+  return {
+    getItem: (key: string) => localStorage.getItem(prefix + key),
+    setItem: (key: string, val: string) =>
+      localStorage.setItem(prefix + key, val),
+    removeItem: (key: string) => localStorage.removeItem(prefix + key),
+    removeAll() {
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith(prefix)) localStorage.removeItem(key);
+    },
+  };
+}
+function Root({
+  config,
+  live,
+}: {
+  config: InstallConfig;
+  live: LiveConnection | null;
+}) {
+  const demoOffered = config.demo !== "off";
   const [demo, setDemo] = useState(
-    import.meta.env.VITE_DEMO_MODE === "true" ||
-      (demoAllowed && sessionStorage.getItem(DEMO_SESSION_KEY) === "true"),
+    config.demo === "only" ||
+      (demoOffered && sessionStorage.getItem(DEMO_SESSION_KEY) === "true"),
   );
   const selectDemo = () => {
     sessionStorage.setItem(DEMO_SESSION_KEY, "true");
     setDemo(true);
   };
   if (demo) return <DemoRoot onExit={exitDemo} />;
-  if (client)
+  if (live)
     return (
-      <ConvexAuthProvider client={client} storage={authStorage}>
+      <ConvexAuthProvider client={live.client} storage={live.authStorage}>
         <LiveRoot
-          client={client}
-          onDemo={demoAllowed ? selectDemo : undefined}
+          live={live}
+          namespace={outboxNamespaceOf(config)}
+          onDemo={demoOffered ? selectDemo : undefined}
         />
       </ConvexAuthProvider>
     );
-  if (!demoAllowed) return <ConfigurationError />;
+  if (!demoOffered) return <ConfigurationError />;
   return <SetupWelcome onDemo={selectDemo} />;
 }
 function exitDemo() {
@@ -206,17 +259,21 @@ function DemoRoot({ onExit }: { onExit: () => void }) {
   );
 }
 function LiveRoot({
-  client,
+  live,
+  namespace,
   onDemo,
 }: {
-  client: ConvexReactClient;
+  live: LiveConnection;
+  namespace: string;
   onDemo?: () => void;
 }) {
   const { signOut } = useAuthActions();
   const [openKeptCopy, setOpenKeptCopy] = useState(false);
-  const session = useLiveSession(client);
+  const session = useLiveSession(live.client, namespace);
   const screen = chooseLiveScreen(session, openKeptCopy);
-  const exit = useConfirmedSignOut(() => void signOutOfLive(signOut));
+  const exit = useConfirmedSignOut(
+    () => void signOutOfLive(signOut, live.authStorage),
+  );
   if (screen === "loading") return <Loading />;
   if (screen === "unavailable")
     return (
@@ -244,7 +301,10 @@ function LiveRoot({
     );
   return <SignIn onDemo={onDemo} />;
 }
-function useLiveSession(client: ConvexReactClient): LiveSession {
+function useLiveSession(
+  client: ConvexReactClient,
+  namespace: string,
+): LiveSession {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const connection = useConvexConnectionState();
   const { ready, snapshot, initialize, receive, online } = useWorkspace();
@@ -254,8 +314,8 @@ function useLiveSession(client: ConvexReactClient): LiveSession {
   const signedIn = useQueryOutcome(api.operations.signedInUser, !!failure);
   useEffect(() => {
     useWorkspace.setState({ backend: convexBackend(client) });
-    void initialize("live:" + configuredUrl, false);
-  }, [initialize, client]);
+    void initialize(namespace, false);
+  }, [initialize, client, namespace]);
   const session = {
     ready,
     snapshot,
@@ -311,7 +371,10 @@ function useReceiveSnapshot(
       void receive(null);
   }, [result, isAuthenticated, isLoading, online, socket, ready, receive]);
 }
-async function signOutOfLive(signOut: AuthActions["signOut"]) {
+async function signOutOfLive(
+  signOut: AuthActions["signOut"],
+  authStorage: AuthStorage,
+) {
   const { backend } = useWorkspace.getState();
   // While the session lasts, so the next person on this device never sees
   // the previous member's alerts (ADR-0012). A browser that cannot
@@ -320,7 +383,7 @@ async function signOutOfLive(signOut: AuthActions["signOut"]) {
   await useWorkspace.getState().signOutLocal();
   // Offline the server can't be told; removing the stored tokens is what
   // signs this device out.
-  clearAuthStorage();
+  authStorage.removeAll();
   if (navigator.onLine) await signOut();
   window.location.reload();
 }
@@ -525,6 +588,6 @@ createRoot(document.getElementById("root")!, reactErrorHandlers()).render(
       </Welcome>
     }
   >
-    <Root />
+    <Root config={bootConfig} live={liveConnection} />
   </ErrorBoundary>,
 );
