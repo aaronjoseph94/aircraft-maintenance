@@ -83,7 +83,7 @@ export function fixtureExport(now = Date.now()) {
   };
 
   // Programs. N182DF moved from Demo Flight Operations to Charter division.
-  const P1 = uuid("program:mission"),
+  const P1 = uuid("program:demo"),
     P2 = uuid("program:coastal");
   const programName = demo.programs![0].name;
   add("programs", {

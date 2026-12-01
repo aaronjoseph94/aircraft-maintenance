@@ -139,9 +139,9 @@ function SetupWelcome({ onDemo }: { onDemo: () => void }) {
   return (
     <Welcome>
       <h1>
-        Your next mission
+        Your aircraft records
         <br />
-        starts here.
+        start here.
       </h1>
       <p>
         Flight records, aircraft status, and your maintenance team. Together in

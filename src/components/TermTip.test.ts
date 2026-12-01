@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
     createElement("a", { href: `${props.to}#${props.hash}` }, props.children),
 }));
 const COMPONENTS = join(import.meta.dirname, ".");
-// The screens Aaron named: aircraft detail (on the dashboard), flight form,
+// The screens the owner named: aircraft detail (on the dashboard), flight form,
 // discrepancies and airworthiness.
 const KEY_SCREENS = [
   "Dashboard.tsx",

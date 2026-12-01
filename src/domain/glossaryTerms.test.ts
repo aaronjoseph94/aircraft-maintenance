@@ -18,7 +18,7 @@ import {
 
 // One or two sentences, as the term tips promise a lay reader.
 const MAX_SENTENCES = 2;
-// The terms Aaron named for the term tips.
+// The terms the owner named for the term tips.
 const REQUIRED = [
   "MEL",
   "TSO",

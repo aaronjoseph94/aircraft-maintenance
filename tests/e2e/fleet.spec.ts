@@ -32,10 +32,10 @@ test("program directory and aircraft total-time setup persist through editing an
     .fill("Casey Pilot");
   await page
     .getByLabel("Website", { exact: true })
-    .fill("example.test/mission");
+    .fill("example.test/operations");
   await page.getByLabel("Website", { exact: true }).blur();
   await expect(page.getByLabel("Website", { exact: true })).toHaveValue(
-    "https://example.test/mission",
+    "https://example.test/operations",
   );
   await page
     .getByRole("button", { name: "Save Flight Program", exact: true })
