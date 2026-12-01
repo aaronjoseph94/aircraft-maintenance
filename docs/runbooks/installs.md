@@ -119,7 +119,7 @@ gh auth login
 bash scripts/setup-staging.sh
 ```
 
-It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
+It first names the repository it will change and asks to go on. It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
 
 1. The vendor organisation on Convex, Cloudflare and Sentry: Jeff owns each, Aaron is an administrator.
 2. The GitHub environment `staging`, restricted to `main`.
@@ -127,7 +127,7 @@ It never asks for a secret: each one goes from the provider's page straight into
 4. The `workers.dev` subdomain, the Worker's name, and `CLOUDFLARE_ACCOUNT_ID`.
 5. A token from the "Edit Cloudflare Workers" template as `CLOUDFLARE_API_TOKEN`.
 6. The vendor's Sentry project: **Data Scrubber** and **Prevent Storing of IP Addresses** on; `VENDOR_SENTRY_DSN`, `VENDOR_SENTRY_ORG` and `VENDOR_SENTRY_PROJECT`.
-7. The retention the Sentry plan gives and the organization's data region, filled in for `<retention period>` and `<Sentry data region>` in [error reports](../error-reports.md#facts-to-settle-before-either-draft-is-used). Sentry sets retention by plan, not by project.
+7. The retention the Sentry plan gives and the organization's data region, put in place of `<retention period>` and `<Sentry data region>` in the two quoted drafts of [error reports](../error-reports.md#facts-to-settle-before-either-draft-is-used) and merged to `main`; the stage reads `main`. Sentry sets retention by plan, not by project.
 8. The upload token as the repository secret `VENDOR_SENTRY_AUTH_TOKEN`.
 9. `VENDOR_SECURITY_CONTACT`.
 10. Staging's `INSTALL_SETTINGS`, written from the answers and checked with `install-overlay.mjs --check --kind vendor`.
@@ -135,8 +135,8 @@ It never asks for a secret: each one goes from the provider's page straight into
 12. **First-time setup** for `staging`, with `FIRST_ADMIN_PASSWORD`. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
 13. `FIRST_ADMIN_PASSWORD` deleted from `staging`.
 14. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
-15. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions). From a shell that holds staging's deploy key, the same is `npx convex run sampleProgram:seed '{"email":"<administrator email>"}'`.
-16. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`, once `main` no longer has `deploy.yml`. Keep the `backups` environment.
+15. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions), so no deploy key reaches a shell.
+16. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`. The stage waits while `main` still has `deploy.yml`, which would create `production` again. Keep the `backups` environment.
 17. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; and a green `Deploy staging` run by hand. The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
 
 The answers (addresses and names, never a secret) are kept in `.env.staging-wizard`, which git ignores.

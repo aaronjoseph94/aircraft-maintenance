@@ -197,10 +197,9 @@ finish() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: author this section. One stage() per step the human takes.
-# Replace the example below. Set TOTAL_STAGES to match the stages you write.
-# Keep every stage inside run_wizard and the last line as is: bash then parses
-# the whole file before the first prompt, so an edit mid-run can't break it.
+# STAGES: one function per stage, run in STAGE_FUNCTIONS order by run_wizard,
+# which also sets TOTAL_STAGES. The file runs only from its last line, so bash
+# parses all of it before the first prompt and an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
 # The staging install's GitHub environment, and its Worker's usual name.
@@ -217,6 +216,8 @@ readonly INSTALL_NAMES="CONVEX_DEPLOY_KEY CLOUDFLARE_API_TOKEN
 # How far back the run checks look, so another install's later runs never
 # hide staging's.
 readonly RECENT_RUNS=20
+# How long the site checks wait for an answer.
+readonly SITE_CHECK_TIMEOUT_S=20
 readonly DNS_LABEL='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
 STAGE_FUNCTIONS=(
   stage_vendor_accounts
@@ -242,6 +243,8 @@ run_wizard() {
   cd "$(dirname "$0")/.."
   require_tools
   REPO_URL=$(gh repo view --json url --jq .url)
+  confirm "Set up staging in $(gh repo view --json nameWithOwner \
+    --jq .nameWithOwner)?" || stop_wizard "Nothing was changed."
   TOTAL_STAGES=${#STAGE_FUNCTIONS[@]}
   banner "The vendor's accounts and the staging install"
   local stage_function
@@ -250,6 +253,9 @@ run_wizard() {
     pause
   done
   finish
+  if (( ${#SKIPPED[@]} )); then
+    warn "Not finished: ${#SKIPPED[@]} item(s) above. Rerun the wizard after them."
+  fi
   note "Next (docs/runbooks/installs.md): watch the first Deploy staging run,"
   note "re-measure the load test on Convex Cloud, and keep each install's"
   note "environment restricted to main."
@@ -363,9 +369,10 @@ stage_privacy_facts() {
   say "on Developer, 90 on Team and Business, another period on Enterprise."
   step "Note the retention your Sentry plan gives, and the organization's"
   say "  data region (US or EU)."
-  step "Fill <retention period> and <Sentry data region> in"
-  say "  docs/error-reports.md, through a pull request."
-  verify "docs/error-reports.md names the retention and the region" \
+  step "In docs/error-reports.md, put them in place of <retention period> and"
+  say "  <Sentry data region> in the two quoted drafts, note them in its facts"
+  say "  list, and merge that to main."
+  verify "the drafts on main name the retention and the region" \
     privacy_facts_filled
 }
 
@@ -478,9 +485,18 @@ stage_retire_production() {
   stage "Retire the production environment"
   say "Releases once went to one deployment through production. Nothing real"
   say "runs there, so it goes, with PRODUCTION_URL and VITE_SENTRY_DSN."
-  warn "Only once main has no deploy.yml: a run that names an environment"
-  say "  creates it again. Keep the backups environment."
-  if ! confirm "Delete it now? (No lists it as still to do.)"; then
+  if ! main_lacks_old_deploy; then
+    warn "Not yet: main must first lose deploy.yml, which runs on production"
+    say "  and would create it again. Rerun the wizard after that."
+    SKIPPED+=("Retire the production environment")
+    return 0
+  fi
+  if production_retired; then
+    say "It is retired already."
+    return 0
+  fi
+  warn "Keep the backups environment."
+  if ! confirm "Delete production now? (No lists it as still to do.)"; then
     SKIPPED+=("Retire the production environment")
     return 0
   fi
@@ -506,7 +522,7 @@ stage_enable_staging() {
   fi
   say "Everything it relies on is in place."
   if confirm "Set STAGING_ENABLED to true?"; then
-    set_var STAGING_ENABLED true
+    set_variable STAGING_ENABLED true
   fi
   verify "the repository variable STAGING_ENABLED is true" \
     holds_value STAGING_ENABLED true
@@ -555,7 +571,7 @@ ask_valid() {
     ask "$key" "$prompt"
     if [[ -z ${!key} && -n $default ]]; then printf -v "$key" '%s' "$default"; fi
     if [[ ${!key} =~ $pattern ]]; then break; fi
-    warn "That doesn't look right: \"${!key}\". Try again."
+    warn "That isn't the form the prompt asks for. Try again."
   done
   write_env "$key" "${!key}"
 }
@@ -565,7 +581,7 @@ ask_valid() {
 save_vendor_variables() {
   local name
   if confirm "Save $* as repository variables?"; then
-    for name in "$@"; do set_var "$name" "${!name}"; done
+    for name in "$@"; do set_variable "$name" "${!name}"; done
   fi
   for name in "$@"; do
     verify "the repository variable $name holds your answer" \
@@ -573,13 +589,20 @@ save_vendor_variables() {
   done
 }
 
-# set_env_var ENVIRONMENT NAME VALUE: the library's set_var sets repository
-# variables only.
-set_env_var() {
-  if gh variable set "$2" --env "$1" --body "$3" >/dev/null; then
-    printf '  %s✓ set%s GitHub variable %s on %s\n' "$GREEN" "$RESET" "$2" "$1"
+# set_variable NAME VALUE [ENVIRONMENT] sets a variable at repository level,
+# or on ENVIRONMENT. Unlike the library's set_var, it shows GitHub's refusal.
+set_variable() {
+  local where="the repository" status=0
+  if [[ $# -gt 2 ]]; then
+    where=$3
+    gh variable set "$1" --env "$3" --body "$2" >/dev/null || status=$?
   else
-    warn "GitHub refused the variable $2 on $1."
+    gh variable set "$1" --body "$2" >/dev/null || status=$?
+  fi
+  if (( status == 0 )); then
+    printf '  %s✓ set%s GitHub variable %s on %s\n' "$GREEN" "$RESET" "$1" "$where"
+  else
+    warn "GitHub refused the variable $1 on $where, as it says above."
   fi
 }
 
@@ -614,9 +637,9 @@ holds_value() {
   local name=$1 value=$2 stored
   shift 2
   if [[ $# -gt 0 ]]; then
-    stored=$(gh variable get "$name" --env "$1") || return 1
+    stored=$(gh variable get "$name" --env "$1" 2>/dev/null) || return 1
   else
-    stored=$(gh variable get "$name") || return 1
+    stored=$(gh variable get "$name" 2>/dev/null) || return 1
   fi
   [[ $stored == "$value" ]]
 }
@@ -707,9 +730,14 @@ ran_green_for() {
   return 1
 }
 
+# privacy_facts_filled: no quoted draft line in main's docs/error-reports.md
+# still holds either placeholder. Its facts list goes on naming them.
 privacy_facts_filled() {
-  ! grep -qF -e '<retention period>' -e '<Sentry data region>' \
-    docs/error-reports.md
+  local text quoted
+  git fetch -q origin main 2>/dev/null || return 1
+  text=$(git show origin/main:docs/error-reports.md) || return 1
+  quoted=$(grep '^>' <<<"$text" || true)
+  ! grep -qF -e '<retention period>' -e '<Sentry data region>' <<<"$quoted"
 }
 
 # The staging install's settings (docs/runbooks/installs.md): the vendor's
@@ -755,7 +783,7 @@ save_install_settings() {
 
 offer_settings() {
   if confirm "Save them as INSTALL_SETTINGS on the staging environment?"; then
-    set_env_var "$STAGING" INSTALL_SETTINGS "$1"
+    set_variable INSTALL_SETTINGS "$1" "$STAGING"
   fi
 }
 
@@ -825,7 +853,7 @@ site_url() {
 site_is_staging() {
   local site config headers
   site=$(site_url)
-  config=$(curl -fsS --max-time 20 -H 'Sec-Fetch-Mode: cors' \
+  config=$(curl -fsS --max-time "$SITE_CHECK_TIMEOUT_S" -H 'Sec-Fetch-Mode: cors' \
     "$site/config.json") || return 1
   node -e '
     const [text, convexUrl] = process.argv.slice(1);
@@ -834,7 +862,7 @@ site_is_staging() {
     const staging = config.environment === "staging";
     process.exit(staging && config.convexUrl === convexUrl ? 0 : 1);
   ' "$config" "$STAGING_CONVEX_URL" || return 1
-  headers=$(curl -fsS --max-time 20 -D - -o /dev/null "$site/") || return 1
+  headers=$(curl -fsS --max-time "$SITE_CHECK_TIMEOUT_S" -D - -o /dev/null "$site/") || return 1
   grep -qi '^x-robots-tag: noindex' <<<"$headers"
 }
 
@@ -849,6 +877,13 @@ run_first_deploy() {
     ran_green_for deploy-install.yml "Deploy $STAGING"
 }
 
+
+# main_lacks_old_deploy: origin/main no longer has deploy.yml, the old
+# single-deployment workflow.
+main_lacks_old_deploy() {
+  git fetch -q origin main 2>/dev/null || return 1
+  ! git cat-file -e origin/main:.github/workflows/deploy.yml 2>/dev/null
+}
 
 # production_retired: the old single-deployment environment and its two
 # names are gone.
