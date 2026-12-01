@@ -242,7 +242,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 
 - **Urgent** means: aircraft grounded, inspection or AD overdue, component past its limit, a date expired, one member's problem reports piling up.
 - At most **60 urgent emails a day** for the whole deployment, so the digest fits Resend's free 100 a day. Each program gets a fair share, at least 10.
-- **Expiring dates** (insurance, registration, keys, `security.txt`) are records with their own alerts, from 60 days before.
+- **Expiring dates** (insurance, registration, keys) are records with their own alerts, from 60 days before. `security.txt` is not one: each deploy renews it.
 - The server judges "today" in the records time zone (`RECORDS_TIME_ZONE`: `America/New_York` when unset). New work order and job card numbers take their year from it too.
 - System administrators also get "Off-site backups" in the digest when the newest backup is more than 26 hours old.
 

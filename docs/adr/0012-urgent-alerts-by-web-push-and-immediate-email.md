@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: accepted; superseded in part by ADR-0016 (2026-12-01)
 date: 2026-11-09
 ---
 
 # Urgent alerts reach people by Web Push and an immediate email
+
+> Superseded in part by [ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md): each deploy now writes `security.txt` with an `Expires` 364 days ahead, so it is no longer one of the renewals recorded under Deployment expiring dates. The rest of this decision stands.
 
 Until now an alert reached a person only when they opened the app or read the next morning's digest (13:00 UTC). A grounded aircraft, an overdue inspection or AD, a component past its limit or an expired insurance policy can wait a day that way. Operators wanted alerts that reach people, and for the dates it must renew to be tracked and alerted like everything else.
 

@@ -5,7 +5,7 @@ date: 2026-12-01
 
 # One release for every install, and a vendor staging install
 
-> Supersedes in part [ADR-0007](0007-convex-pro-one-project.md) (its "Separate long-lived staging project: not needed now"), for the vendor only. Customer installs still need no staging, and the rest of ADR-0007 stands.
+> Supersedes in part [ADR-0007](0007-convex-pro-one-project.md) (its "Separate long-lived staging project: not needed now"), for the vendor only. Customer installs still need no staging, and the rest of ADR-0007 stands. Also supersedes in part [ADR-0012](0012-urgent-alerts-by-web-push-and-immediate-email.md): `security.txt` is written at each deploy, so it is no longer a dated renewal.
 
 Until now a release was built for one deployment: the Convex URL, the demo switch and the Sentry key were compiled into the bundle, and the Content-Security-Policy, `security.txt` and the Worker's name and route were edited by hand for it. Sold one install per customer, that means one build per install, none of them the build CI tested. Pilots log flights offline, so whatever replaces it must never make the app wait on the network to start.
 
