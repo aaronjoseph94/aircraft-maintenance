@@ -106,10 +106,6 @@ const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
     text: "This install is not set up correctly. Contact your administrator.",
   },
 };
-// Fixed words: an error report never carries the config's own values.
-const CONFIG_INVALID_PREFIX = "/config.json is not valid: ";
-const WAITING_COPY_REFUSED =
-  "Install config: the waiting copy could not be stored";
 
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
@@ -156,10 +152,7 @@ async function boot(element: HTMLElement): Promise<void> {
 // root last, so the failure screen never replaces a running app.
 function bootOrShowFailure(element: HTMLElement): void {
   boot(element).catch((error: unknown) => {
-    // Without a DSN (development, the browser tests) nothing is reported, and
-    // the console is the only trace.
-    console.error("Start-up failed.", error);
-    captureError(error);
+    reportProblem("Start-up failed.", error);
     createRoot(element).render(<FailureScreen />);
   });
 }
@@ -169,8 +162,7 @@ async function startOrAskToConnect(): Promise<StartResult> {
   try {
     return await startInstallConfig();
   } catch (error) {
-    console.error("The install config could not be loaded.", error);
-    captureError(error);
+    reportProblem("The install config could not be loaded.", error);
     return { status: "offline" };
   }
 }
@@ -182,7 +174,9 @@ function startApp(element: HTMLElement, start: ReadyStart): void {
   const { config } = start.held;
   const live = liveConnectionFor(config);
   applyInstallBranding(config);
-  offerStartReport(start).catch(captureError);
+  offerStartReport(start).catch((error: unknown) =>
+    reportProblem("The start's notices could not be shown.", error),
+  );
   let root: AppRoot | undefined;
   followInstallConfig(start.held, () =>
     root?.render(
@@ -220,7 +214,9 @@ function followInstallConfig(
 function refreshFollowing(following: Following): void {
   following.refreshed = following.refreshed
     .then(() => refreshOnce(following))
-    .catch(captureError);
+    .catch((error: unknown) =>
+      reportProblem("The install config could not be refreshed.", error),
+    );
 }
 async function refreshOnce(following: Following): Promise<void> {
   if (following.stopped) return;
@@ -239,12 +235,19 @@ function handleRefresh(following: Following, result: RefreshResult): void {
       return offerInstallRestart(result);
     case "unchanged":
       return withdrawInstallRestart();
+    // Fixed words: a report never carries the config's own values.
     case "invalid":
-      return captureError(new Error(CONFIG_INVALID_PREFIX + result.problem));
+      return reportProblem(
+        "The server's install config is not valid.",
+        new Error(`/config.json is not valid: ${result.problem}`),
+      );
     case "cannot-store":
       // Neither offered nor withdrawn: any notice shown still names the copy
       // that is stored, and the next refresh tries again.
-      return captureError(new Error(WAITING_COPY_REFUSED));
+      return reportProblem(
+        "The install config could not be stored.",
+        new Error("Install config: the waiting copy could not be stored"),
+      );
     case "unreachable":
       return;
   }
@@ -739,6 +742,12 @@ function FailureScreen() {
       <RenderFailure />
     </Welcome>
   );
+}
+// Without a DSN (development, the browser tests) nothing is reported, and the
+// console is the only trace.
+function reportProblem(message: string, error: unknown): void {
+  console.error(message, error);
+  captureError(error);
 }
 function noop() {}
 function Loading() {

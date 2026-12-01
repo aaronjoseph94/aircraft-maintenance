@@ -688,16 +688,50 @@ describe("following the install config while open", () => {
       "Install config: the waiting copy could not be stored",
     ],
   ])(
-    "reports %s in fixed words, and offers nothing",
+    "logs and reports %s in fixed words, and offers nothing",
     async (_case, served, device, message) => {
+      const log = spyOnConsoleError();
       await startWith(LIVE_CONFIG, served, device);
       const { captureError } = live.reporting;
       await vi.waitFor(() => expect(captureError).toHaveBeenCalled());
       expect(captureError).toHaveBeenCalledWith(new Error(message));
+      expect(log).toHaveBeenCalledWith(expect.any(String), new Error(message));
       expect(live.notice.offerInstallRestart).not.toHaveBeenCalled();
       expect(live.notice.withdrawInstallRestart).not.toHaveBeenCalled();
     },
   );
+
+  // Review I3: without a DSN the console is the only trace.
+  it("logs and reports a start report that cannot be shown, and still opens", async () => {
+    const log = spyOnConsoleError();
+    const error = new Error("The earlier-server work could not be read.");
+    live.notice.offerStartReport.mockRejectedValueOnce(error);
+    await startWith(LIVE_CONFIG);
+    await vi.waitFor(() =>
+      expect(live.reporting.captureError).toHaveBeenCalledWith(error),
+    );
+    expect(log).toHaveBeenCalledWith(expect.any(String), error);
+    expect(appRoot()).toBeDefined();
+  });
+
+  it("logs and reports a refresh whose handling throws, and the next refresh still runs", async () => {
+    const log = spyOnConsoleError();
+    const error = new Error("The notice could not be withdrawn.");
+    live.notice.withdrawInstallRestart.mockImplementationOnce(() => {
+      throw error;
+    });
+    await startWith(LIVE_CONFIG, answer(200, JSON.stringify(LIVE_CONFIG)));
+    await vi.waitFor(() =>
+      expect(live.reporting.captureError).toHaveBeenCalledWith(error),
+    );
+    expect(log).toHaveBeenCalledWith(expect.any(String), error);
+
+    dispatch("online");
+    await vi.waitFor(() =>
+      expect(live.notice.withdrawInstallRestart).toHaveBeenCalledTimes(2),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
   it("changes nothing while the server cannot be reached", async () => {
     await startWith(LIVE_CONFIG, () =>
