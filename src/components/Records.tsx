@@ -3,7 +3,7 @@
  * Layer: UI. Screens over the workspace snapshot; holds no business rules.
  * Dependencies: src/data (store, auditHistory, pendingEntries,
  *   logbookPhotos), src/domain (model, programs, flights, flightLog,
- *   flightFluids, auditHistory), ./design, ./ui, ./recordDates,
+ *   flightFluids, auditHistory), ./design, ./ui, ./recordDates, ./AuditValues,
  *   ./Discrepancies (the report dialog), and the flight, logbook photo,
  *   paper check, chart, summary and records package components.
  */
@@ -12,6 +12,7 @@ import { ReportDialog } from "./Discrepancies";
 import { dateTime, shortDate, TIME_OPTIONS } from "./recordDates";
 import { FlightFluidSummary } from "./FlightFluids";
 import { WeeklySummary } from "./AuditSummary";
+import { AuditValues } from "./AuditValues";
 import { programPermission } from "../domain/programs";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
@@ -1462,37 +1463,4 @@ function auditLook(action: string): { icon: IconType; tone: Tone } {
     icon: AUDIT_ICONS[type] ?? (verb ? PencilSimple : ClockCounterClockwise),
     tone: /deferred|held|override/.test(verb) ? "warn" : "blue",
   };
-}
-
-function AuditValues({ entry }: { entry: AuditEntry }) {
-  return (
-    <details>
-      <summary>View recorded values</summary>
-      <div className="rec-audit-values">
-        <AuditValue
-          heading="Before"
-          json={entry.before}
-          empty="No previous value"
-        />
-        <AuditValue heading="After" json={entry.after} empty="No new value" />
-      </div>
-    </details>
-  );
-}
-
-function AuditValue({
-  heading,
-  json,
-  empty,
-}: {
-  heading: string;
-  json?: string;
-  empty: string;
-}) {
-  return (
-    <div>
-      <h4>{heading}</h4>
-      <pre>{json ? JSON.stringify(JSON.parse(json), null, 2) : empty}</pre>
-    </div>
-  );
 }

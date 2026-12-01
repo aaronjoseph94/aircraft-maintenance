@@ -3,8 +3,8 @@
  *   by the management screens.
  * Layer: UI. Shared components and form helpers.
  * Dependencies: src/data/store.ts, src/data/auditHistory.ts,
- *   src/domain/model.ts, src/domain/management.ts (types), ./ui.tsx,
- *   ./HistoryPager.tsx.
+ *   src/domain/model.ts, src/domain/auditHistory.ts, src/domain/management.ts
+ *   (types), ./ui.tsx, ./HistoryPager.tsx, ./AuditValues.tsx.
  */
 import { useWorkspace } from "../data/store";
 import { useAuditHistory } from "../data/auditHistory";
@@ -13,6 +13,7 @@ import { auditActionLabel } from "../domain/auditHistory";
 import { parseHours } from "../domain/model";
 import type { ManagementCommand } from "../domain/management";
 import { Field, value } from "./ui";
+import { AuditValues } from "./AuditValues";
 import {
   CHANGE_HISTORY_SUMMARY,
   changeHistoryPages,
@@ -74,9 +75,10 @@ export const num = (d: FormData, k: string) =>
 export const secs = (d: FormData, k: string) => parseHours(value(d, k));
 
 /**
- * The change history of the record `uuid`: each entry's action, time, reason
- * and recorded values, in the order the audit history pages them, with Load
- * older until the last page.
+ * The change history of the record `uuid`: each entry's action label, time,
+ * reason and values before and after, as the Change history screen shows
+ * them, in the order the audit history pages them, with Load older until the
+ * last page.
  */
 export function History({ uuid }: { uuid: string }) {
   const history = useAuditHistory({ entityUuid: uuid });
@@ -92,12 +94,7 @@ export function History({ uuid }: { uuid: string }) {
             <strong>{auditActionLabel(a.action)}</strong>
             <small>{new Date(a.at).toLocaleString()}</small>
             <p>{a.reason}</p>
-            <details>
-              <summary>Recorded values</summary>
-              <pre>
-                {JSON.stringify(a.after ? JSON.parse(a.after) : {}, null, 2)}
-              </pre>
-            </details>
+            <AuditValues entry={a} />
           </div>
         ))
       )}

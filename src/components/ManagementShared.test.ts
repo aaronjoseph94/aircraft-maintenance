@@ -102,22 +102,30 @@ describe("change history", () => {
     );
   });
 
-  it("lists each entry with its recorded values", () => {
+  // As the Change history screen shows them: the action's label, and the
+  // values before and after.
+  it("lists each entry with its action's label and the values before and after", () => {
     audit.history = page({
       entries: [
         {
           uuid: "e1",
-          action: "update",
+          action: "record.save",
           at: 0,
           reason: "Fix",
-          after: '{"a":1}',
+          before: '{"serial":"OLD-1"}',
+          after: '{"serial":"NEW-2"}',
         },
+        { uuid: "e2", action: "record.save", at: 0, after: '{"a":1}' },
       ],
     });
     const html = render(h(History, { uuid: "r1" }));
-    expect(html).toContain("<strong>Update</strong>");
+    expect(html).toContain("<strong>Record · save</strong>");
+    expect(html).not.toContain("<strong>record.save</strong>");
     expect(html).toContain("<p>Fix</p>");
-    expect(html).toContain("&quot;a&quot;: 1");
+    expect(html).toMatch(
+      /<h4>Before<\/h4><pre>{\n {2}&quot;serial&quot;: &quot;OLD-1&quot;\n}<\/pre>.*<h4>After<\/h4><pre>{\n {2}&quot;serial&quot;: &quot;NEW-2&quot;\n}<\/pre>/s,
+    );
+    expect(html).toContain("No previous value");
   });
 
   it("pages with Load older until the last page", () => {
