@@ -119,7 +119,23 @@ describe("staging.yml", () => {
       "      ci_run_id: ${{ format('{0}', github.event.workflow_run.id) }}",
       "      commit: ${{ github.event.workflow_run.head_sha }}",
     ]);
-    expect(lines).toContain("    secrets: inherit");
+  });
+
+  // secrets: inherit would pass every repository and organisation secret.
+  // The staging environment's own values win over those of the same name.
+  it("passes, by name, exactly the secrets Deploy an install declares", () => {
+    const declared = blockUnder(deployInstall(), "  workflow_call:");
+    const names = blockKeys(blockUnder(declared, "    secrets:"));
+
+    expect(blockUnder(staging(), "    secrets:")).toEqual(
+      names.map((name) => `      ${name}: \${{ secrets.${name} }}`),
+    );
+    expect(names).toHaveLength(4);
+    expect(
+      staging().filter(
+        (line) => !line.trim().startsWith("#") && line.includes("inherit"),
+      ),
+    ).toEqual([]);
   });
 
   it("passes every input Deploy an install takes from a caller", () => {
