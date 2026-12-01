@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const GUARD = path.resolve(__dirname, "loadtest", "guard.mjs");
 const LOCAL_ENV = [
   "# Deployment used by `npx convex dev`",
-  "CONVEX_DEPLOYMENT=anonymous:anonymous-angel-one # team: none",
+  "CONVEX_DEPLOYMENT=anonymous:anonymous-maintenance-records # team: none",
   "VITE_CONVEX_URL=http://127.0.0.1:3210",
 ].join("\n");
 const REFUSAL = "The load test runs only against a local Convex backend";
@@ -33,7 +33,7 @@ const NO_REMOTE_VARIABLES = {
   CONVEX_DEPLOYMENT_TOKEN: "",
   CONVEX_SELF_HOSTED_URL: "",
   CONVEX_DEPLOYMENT: "",
-  ANGELONE_URL: "",
+  LOADTEST_APP_URL: "",
 };
 
 let root: string;
@@ -81,7 +81,7 @@ describe("scripts/loadtest/guard.mjs", () => {
   it("refuses a cloud deployment for the CLI behind a local URL", () => {
     const run = guard(
       LOCAL_ENV.replace(
-        "anonymous:anonymous-angel-one # team: none",
+        "anonymous:anonymous-maintenance-records # team: none",
         "prod:happy-otter-123",
       ),
     );
@@ -120,11 +120,13 @@ describe("scripts/loadtest/guard.mjs", () => {
   });
 
   it("refuses a browser app address that is not on this machine", () => {
-    const run = guard(LOCAL_ENV, { ANGELONE_URL: "https://ops.example.org/" });
+    const run = guard(LOCAL_ENV, {
+      LOADTEST_APP_URL: "https://ops.example.org/",
+    });
 
     expect(run.status).toBe(1);
     expect(run.stderr).toBe(
-      `${REFUSAL}: ANGELONE_URL is https://ops.example.org/.\n`,
+      `${REFUSAL}: LOADTEST_APP_URL is https://ops.example.org/.\n`,
     );
   });
 });

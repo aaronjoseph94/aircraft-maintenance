@@ -4,7 +4,7 @@ The size test: how many years of records a Flight Program can hold before a Conv
 
 ## Hard rules
 
-1. **Local backends only.** Every script that reaches a backend refuses to start unless `.env.local` names `http://localhost:<port>` or `http://127.0.0.1:<port>`, the Convex CLI's deployment is `local:` or `anonymous:`, and no `CONVEX_DEPLOY_KEY`, `CONVEX_DEPLOYMENT_TOKEN` or `CONVEX_SELF_HOSTED_URL` is set. The browser scripts also refuse an `ANGELONE_URL` that is not local. The check is `scripts/loadtest/guard.mjs`, pinned by `scripts/loadtestGuard.test.ts`. Never weaken or bypass it: the scripts import, replace and delete table rows.
+1. **Local backends only.** Every script that reaches a backend refuses to start unless `.env.local` names `http://localhost:<port>` or `http://127.0.0.1:<port>`, the Convex CLI's deployment is `local:` or `anonymous:`, and no `CONVEX_DEPLOY_KEY`, `CONVEX_DEPLOYMENT_TOKEN` or `CONVEX_SELF_HOSTED_URL` is set. The browser scripts also refuse an `LOADTEST_APP_URL` that is not local. The check is `scripts/loadtest/guard.mjs`, pinned by `scripts/loadtestGuard.test.ts`. Never weaken or bypass it: the scripts import, replace and delete table rows.
 2. **No outside services.** Leave the email, push, FAA and address-lookup keys unset on the local deployment, so nothing leaves the machine.
 3. **One local backend, left alone.** Do not start a second `convex dev`, and do not edit `convex/` or `src/` while a run is going: `convex dev` redeploys on every change, and the steps would measure two versions.
 4. **Report honestly:** what was run, what passed, what failed and what was not tested.
@@ -12,7 +12,7 @@ The size test: how many years of records a Flight Program can hold before a Conv
 ## Before you start
 
 - A local backend: `npm run dev:local` in its own terminal, then `npm run setup:auth` and `npm run test:local` once. The smoke test keeps the local administrator in `.env.local-admin.json`, which the seed signs in with.
-- For the browser scripts: `npm run build` (it picks up the local `VITE_CONVEX_URL`), served with `node scripts/serve-dist.mjs --report-csp --port 4391`. `--report-csp` lets the build reach the local backend. Set `ANGELONE_URL` for another local address, and `CHROMIUM_PATH` if Playwright cannot find its browser.
+- For the browser scripts: `npm run build` (it picks up the local `VITE_CONVEX_URL`), served with `node scripts/serve-dist.mjs --report-csp --port 4391`. `--report-csp` lets the build reach the local backend. Set `LOADTEST_APP_URL` for another local address, and `CHROMIUM_PATH` if Playwright cannot find its browser.
 - `LOADTEST_DIR`: a folder outside the repository for the data, accounts, results and screenshots. Every script reads it.
 
 ## Run

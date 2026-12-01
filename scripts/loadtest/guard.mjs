@@ -66,14 +66,14 @@ export function localBackendUrl(env = process.env, root = REPO_ROOT) {
  * The address of the production build the browser scripts drive, once the
  * backend behind it has passed {@link localBackendUrl}.
  *
- * @param env - The process environment; ANGELONE_URL overrides the default.
- * @returns ANGELONE_URL, or {@link DEFAULT_APP_URL}.
- * @throws {Error} As {@link localBackendUrl}, or "…: ANGELONE_URL is <url>."
+ * @param env - The process environment; LOADTEST_APP_URL overrides the default.
+ * @returns LOADTEST_APP_URL, or {@link DEFAULT_APP_URL}.
+ * @throws {Error} As {@link localBackendUrl}, or "…: LOADTEST_APP_URL is <url>."
  */
 export function localAppUrl(env = process.env) {
   localBackendUrl(env);
-  const url = env.ANGELONE_URL || DEFAULT_APP_URL;
-  if (!LOCAL_URL.test(url)) refuse(`ANGELONE_URL is ${url}`);
+  const url = env.LOADTEST_APP_URL || DEFAULT_APP_URL;
+  if (!LOCAL_URL.test(url)) refuse(`LOADTEST_APP_URL is ${url}`);
   return url;
 }
 
@@ -97,11 +97,11 @@ const isEntryPoint =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntryPoint) process.exitCode = checkFromShell();
 
-// From the shell, ANGELONE_URL is checked too when it is set.
+// From the shell, LOADTEST_APP_URL is checked too when it is set.
 function checkFromShell() {
   try {
     const backend = localBackendUrl();
-    if (process.env.ANGELONE_URL) localAppUrl();
+    if (process.env.LOADTEST_APP_URL) localAppUrl();
     console.log(`Local Convex backend: ${backend}`);
     return 0;
   } catch (error) {
