@@ -56,6 +56,8 @@ The scrubber reads the shape of text, not its meaning, so some text can still pa
 - the rest of a `data:` address in a message after a space the browser left unencoded;
 - component names and code locations in the React component stack.
 
+One report skips the scrubber: when the Sentry library itself fails while preparing a report, it sends a report of that failure instead. That report holds the library's own error message and code locations, the React version and Sentry's random trace ids, beside the page address, the last steps and the install tag, which are scrubbed as above. It is not counted in the 10 a page load.
+
 ## Nothing else is sent
 
 Scrubbed error reports are the only thing that leaves the device: no visit or session records, no performance data and no replays. The device's IP address reaches Sentry with each report, as with any internet request; the vendor's project is set not to store it.
