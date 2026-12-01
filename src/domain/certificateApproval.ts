@@ -3,15 +3,19 @@
  *   changes waits until an administrator approves it, who may approve whose,
  *   and the change-log entries each change writes.
  * Layer: Domain. Pure functions shared by the server and the demo adapter.
- * Dependencies: ./certifications, ./model (types), ./programs, ./rejection.
+ * Dependencies: ./certifications, ./model, ./programs, ./rejection.
  *
  * Certificates printed on sign-offs and the one that unlocks the inspection
  * signoff were the holder's word alone. Nobody
  * approves their own certificate, administrators included, so every
  * approved certificate has had a second person look at it.
  */
-import { normalizeCertifications, type Certification } from "./certifications";
-import type { Member, Snapshot } from "./model";
+import {
+  certificationLabels,
+  normalizeCertifications,
+  type Certification,
+} from "./certifications";
+import { latestLocalDate, type Member, type Snapshot } from "./model";
 import { activeProgram, programIds, programPermission } from "./programs";
 import { Rejection } from "./rejection";
 
@@ -50,11 +54,16 @@ export interface CertificateApproval {
  *
  * @param before - The certificates on file; undefined when none were saved.
  * @param submitted - The certificates as saved.
+ * @param now - The save time, for the issue-date check.
  * @returns The certificates folded, each marked pending or not.
+ * @throws {Rejection} "<Kind label> date of issue cannot be in the future."
+ *   for a new or changed certificate issued after the latest date that is
+ *   today anywhere; one already on file is kept as it is.
  */
 export function fileCertifications(
   before: Certification[] | undefined,
   submitted: Certification[],
+  now = Date.now(),
 ): Certification[] {
   const onFile = normalizeCertifications(before ?? []);
   return normalizeCertifications(submitted).map((row) => {
@@ -62,6 +71,7 @@ export function fileCertifications(
     const prior = onFile.find((c) => c.kind === row.kind);
     if (prior && sameCertificate(prior, filed))
       return { ...filed, ...flag(prior) };
+    assertIssuedByToday(filed, now);
     return { ...filed, pending: true };
   });
 }
@@ -169,6 +179,15 @@ export function certificatesAwaitingApproval(
           name: m.name,
           certificate: withoutFlag(c),
         })),
+    );
+}
+
+// An approver compares the issue date with the real certificate, which cannot
+// be dated after today in any time zone.
+function assertIssuedByToday(c: Certification, now: number) {
+  if (c.issuedOn && c.issuedOn > latestLocalDate(now))
+    throw new Rejection(
+      `${certificationLabels[c.kind]} date of issue cannot be in the future.`,
     );
 }
 

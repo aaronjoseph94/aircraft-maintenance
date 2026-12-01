@@ -301,7 +301,8 @@ export const recordPasswordReset = internalMutation({
  *   "Permission groups must belong to the selected Flight Programs."; "Select
  *   an existing permission group for this Flight Program."; "Enter a name of
  *   up to 150 characters." (counted after trimming); the issue text of
- *   certifications `certificationsSchema` refuses.
+ *   certifications `certificationsSchema` refuses; "<Kind> date of issue
+ *   cannot be in the future." for a new or changed certificate.
  */
 export const updateUser = mutation({
   args: {

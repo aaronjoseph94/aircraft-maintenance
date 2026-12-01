@@ -56,6 +56,25 @@ describe("filing a certificate", () => {
     expect(fileCertifications(changed, changed)).toEqual(changed);
   });
 
+  it("refuses a new or changed certificate issued after today anywhere, but keeps one already on file", () => {
+    const now = Date.parse(`${TODAY}T12:00:00Z`);
+    const issued = (issuedOn: string) => ({ ...mechanic, issuedOn });
+    // Already today east of UTC, so a holder there may file it.
+    expect(fileCertifications(undefined, [issued("2026-11-20")], now)).toEqual([
+      pending(issued("2026-11-20")),
+    ]);
+    for (const before of [undefined, [mechanic]])
+      expect(() =>
+        fileCertifications(before, [issued("2026-11-21")], now),
+      ).toThrow(
+        new Rejection(
+          "Certified mechanic date of issue cannot be in the future.",
+        ),
+      );
+    const onFile = [issued("2040-01-01")];
+    expect(fileCertifications(onFile, onFile, now)).toEqual(onFile);
+  });
+
   it("ignores the pending flag a save sends, so nobody approves by saving", () => {
     const sent = { ...pilot, number: "P-2", pending: false };
     expect(fileCertifications([pilot], [sent])).toEqual([

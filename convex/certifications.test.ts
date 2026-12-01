@@ -524,3 +524,29 @@ it("lets a Flight Program administrator review and approve their own program's m
     owner.query(api.certifications.awaitingApproval, { programUuid: program }),
   ).resolves.toEqual([]);
 });
+
+it("refuses a certificate dated after today, from the holder and from Edit access", async () => {
+  const { t, users, admin, owner } = await fixture();
+  const message = "Certified mechanic date of issue cannot be in the future.";
+  const future = JSON.stringify([{ ...filed, issuedOn: "2999-01-01" }]);
+  for (const attempt of [
+    () =>
+      owner.mutation(api.certifications.save, {
+        userId: users.owner.id,
+        payload: future,
+      }),
+    () =>
+      admin.mutation(api.admin.updateUser, {
+        id: users.owner.id,
+        active: true,
+        isAdmin: false,
+        groupIds: [],
+        certificationsPayload: future,
+      }),
+  ])
+    await expect(attempt()).rejects.toMatchObject({
+      name: "ConvexError",
+      data: message,
+    });
+  expect((await stored(t, users.owner.id)).certifications).toBeUndefined();
+});

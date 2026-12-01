@@ -55,7 +55,7 @@ const target = { userId: v.id("users"), kind: v.string() };
  * @param payload - JSON, as `certificationsSchema`.
  * @throws As {@link list}.
  * @throws {ConvexError} The issue text of certifications
- *   `certificationsSchema` refuses.
+ *   `certificationsSchema` refuses; as {@link recordCertifications}.
  */
 export const save = mutation({
   args: { userId: v.id("users"), payload: v.string() },
@@ -295,6 +295,8 @@ export const remove = mutation({
  * @param actorId - Who saved them.
  * @param user - The member, as stored before the save.
  * @param submitted - The certifications as saved.
+ * @throws {ConvexError} fileCertifications' refusal of a new or changed
+ *   certificate dated after today, before anything is stored.
  */
 export async function recordCertifications(
   ctx: MutationCtx,
@@ -303,7 +305,9 @@ export async function recordCertifications(
   submitted: Certification[],
 ): Promise<void> {
   const before = member(user).certifications;
-  const certifications = fileCertifications(before, submitted);
+  const certifications = exposeRejections(() =>
+    fileCertifications(before, submitted),
+  );
   await ctx.db.patch(user._id, {
     certifications,
     ...memberLicense({ certifications }),
