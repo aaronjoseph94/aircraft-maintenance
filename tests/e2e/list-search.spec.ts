@@ -122,7 +122,7 @@ async function demo(page: Page) {
 }
 
 /**
- * Stores `count` flights, one a day from 1 Jan 2026, in every snapshot on
+ * Stores `count` flights, one a day ending yesterday, in every snapshot on
  * the device: odd ones on N206DF by the administrator, even ones on N208DF
  * by Jordan Lee, origin KF001 onwards, every tenth to KPAE and held for
  * review, and flight 7 remarked "Ferry".

@@ -15,6 +15,7 @@ import {
 
 const N206 = "demo-206";
 const N208 = "demo-208";
+const DAY_MS = 86_400_000;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -90,14 +91,18 @@ test("flight plans, Inspections, the status sheet and the owner portal open with
   await expect(owned).toContainText("Review");
 });
 
-/** A plan queued on the aircraft, so its flight plans project a total. */
+/**
+ * A plan queued on the aircraft, so its flight plans project a total. It
+ * departs tomorrow: the queue leaves out a plan that departed before the six
+ * months of flights the workspace keeps.
+ */
 function queuedPlan(aircraftUuid: string): FlightPlan {
   return flightPlanSchema.parse({
     uuid: crypto.randomUUID(),
     version: 1,
     aircraftUuid,
     registration: "N206DF",
-    departureAt: "2026-12-01T08:00:00.000Z",
+    departureAt: new Date(Date.now() + DAY_MS).toISOString(),
     origin: "KAAA",
     destination: "KBBB",
     alternate: "",
