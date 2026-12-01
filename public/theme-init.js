@@ -1,6 +1,7 @@
 /**
  * Responsibility: Applies the saved theme and text size before the first
- *   paint, so a reload never shows a frame in the wrong theme or size.
+ *   paint, so a reload never shows a frame in the wrong theme or size, and
+ *   titles the page with the install's stored name.
  * Layer: UI. Classic blocking script in index.html's <head>, before the app.
  * Dependencies: none.
  *
@@ -35,5 +36,19 @@
       document.documentElement.classList.add("large-text");
   } catch {
     // Storage blocked: normal text size.
+  }
+  // Titles the page from the install config src/data/installConfig.ts stores.
+  // A classic script cannot import the schema, so this checks only the name,
+  // as the schema does: trimmed, then 1 to APP_NAME_MAX code points. A wrong
+  // title is harmless, and the app validates the copy at boot.
+  var APP_NAME_MAX = 60;
+  try {
+    var config = JSON.parse(localStorage.getItem("mr-install-config"));
+    var name =
+      config && typeof config.appName === "string" ? config.appName.trim() : "";
+    var length = Array.from(name).length;
+    if (length >= 1 && length <= APP_NAME_MAX) document.title = name;
+  } catch {
+    // Storage blocked or a corrupt copy: the page keeps its built-in title.
   }
 })();

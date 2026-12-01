@@ -5,9 +5,9 @@
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (pilotView, ownerView,
- *   boardView, memberRole, programs, model, productIdentity), ./Alerts, ./UserProfile,
- *   ./FlightForm,
- *   ./OutboxLine, ./KeyboardShortcuts, ./ui, ./design.
+ *   boardView, memberRole, programs, model, productIdentity), ./Alerts,
+ *   ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
+ *   ./KeyboardShortcuts, ./ui, ./design.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, rootRouteId, useRouterState } from "@tanstack/react-router";
@@ -65,6 +65,7 @@ import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
 import { FlightForm } from "./FlightForm";
 import { OutboxLine } from "./OutboxLine";
+import { useInstallAppName } from "./installBranding";
 import {
   ShortcutsHelp,
   hasKeyboardPointer,
@@ -945,9 +946,10 @@ function reducedViewTitle(s: Snapshot) {
 // Browser history, tabs and screen-reader page announcements tell pages
 // apart by the document title.
 function useDocumentTitle(title: string) {
+  const appName = useInstallAppName();
   useEffect(() => {
-    document.title = `${title} · ${PRODUCT_NAME}`;
-  }, [title]);
+    document.title = `${title} · ${appName}`;
+  }, [title, appName]);
 }
 
 function topBarTitle(items: NavItem[], pathname: string) {
