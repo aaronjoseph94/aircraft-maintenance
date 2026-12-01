@@ -154,7 +154,7 @@ Detail: [parts and repair requests](../../parts-and-repair-requests.md), [purcha
 
 - Every change writes one change-log row: who, when, what, the values before and after, and a reason where one is required ([change history](../../change-history.md)).
 - `writeAudit` in [`convex/access.ts`](../../../convex/access.ts) is the only code that inserts a row. No code updates or deletes one ([CONTEXT.md §5](../../../CONTEXT.md#5-module-boundary-rules), invariant 3).
-- A mistake in a completed record is answered with a **correction**: a new entry that keeps the original and states a reason. The records package says so: "Corrections are appended in Angel One with a reason and never edited into history" ([`src/domain/recordsPackage.ts`](../../../src/domain/recordsPackage.ts)).
+- A mistake in a completed record is answered with a **correction**: a new entry that keeps the original and states a reason. The records package says so: "Corrections are appended in Maintenance Records with a reason and never edited into history" ([`src/domain/recordsPackage.ts`](../../../src/domain/recordsPackage.ts)).
 
 Why:
 
@@ -224,7 +224,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 ## File links
 
 - No stored file reaches a device by a permanent address. A screen asks the server for a link; the server checks the caller may see the record, the same rule that lists it ([file links](../../file-links.md)).
-- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from Angel One."
+- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from Maintenance Records."
 - Owners get only their aircraft's photo and current Form 337 copies. Board-only members get no files.
 - Offline, files other than kept manuals say "Reconnect to open."; an aircraft photo falls back to the drawing.
 

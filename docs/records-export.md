@@ -39,4 +39,4 @@ A package copies at most **150 MiB** of stored files. Files are taken in order (
 
 ## What the package is not
 
-The app generates unsigned logbook entries and is the system of record for the six 91.417(a)(2) status records; it is not the signed maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)). The signed pages in the aircraft's logbooks remain the legal record, and the package says so in its README and on every page of `records.pdf`. Values are as recorded when the package was generated; corrections are appended in Angel One with a reason, so the change log shows every change.
+The app generates unsigned logbook entries and is the system of record for the six 91.417(a)(2) status records; it is not the signed maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)). The signed pages in the aircraft's logbooks remain the legal record, and the package says so in its README and on every page of `records.pdf`. Values are as recorded when the package was generated; corrections are appended in the app with a reason, so the change log shows every change.

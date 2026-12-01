@@ -44,7 +44,7 @@ npx convex run --prod audit:recordManualEntry '{
 }'
 ```
 
-- `actorEmail` must be your own active **system administrator** account in Angel One; the entry is recorded as yours. The function refuses any other account.
+- `actorEmail` must be your own active **system administrator** account in the app; the entry is recorded as yours. The function refuses any other account.
 - `reason` (why) and `description` (what was changed) are required.
 - `entityUuid` is the `uuid` of the record changed, so the entry appears in that record's history; `aircraftUuid` and `programUuid` let Flight Program users see it in their Change history. For a whole-deployment event such as a restore, leave them out: the entry is then visible to system administrators with **Unassigned records** selected in the Flight Program switcher.
 - `before` and `after` are optional and take any JSON: the values you copied in step 2 and the values after the edit.

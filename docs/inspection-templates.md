@@ -7,7 +7,7 @@ Templates store descriptions, conditions, hour/cycle/calendar intervals, separat
 ## CSV paths
 
 - **Inspection templates → Import template CSV:** download the interval-only CSV format, choose the aircraft type/component model and inspection group, load the file, review and select rows, then save the batch. The group/model applies to the whole batch.
-- The supplied **C441 CSV test.csv** status-export format is also recognized here. Only inspection names, service intervals and notes are read. `SVC LIFE HRS/LAND` is interpreted as hours and `SVC LIFE MONTHS` as months, as stated in the import form. For landing-based requirements, use the canonical format’s `cycles` column. Completion history, due values, projected dates, flags and remaining-time columns are excluded. Rows with NOT USED / NA / not-installed notes start unselected.
+- A C441 status-export CSV (the columns of `tests/fixtures/c441-template-source.csv`) is also recognized here. Only inspection names, service intervals and notes are read. `SVC LIFE HRS/LAND` is interpreted as hours and `SVC LIFE MONTHS` as months, as stated in the import form. For landing-based requirements, use the canonical format’s `cycles` column. Completion history, due values, projected dates, flags and remaining-time columns are excluded. Rows with NOT USED / NA / not-installed notes start unselected.
 - **Reference library → Import maintenance CSV → Save as template:** import the existing inspection/component/task CSV format, then review the template form. Linked tasks in the loaded batch are copied as reusable instructions, with their references and applicability. For component candidates, the component’s model/manufacturer/part number populate the grouping; missing model identity must be supplied. Load parent and task CSVs together to include the checklist. The existing live-schedule actions remain available separately.
 
 The canonical interval CSV columns are:
@@ -36,7 +36,7 @@ Use **Import tasks CSV**, select a template for the entire file, and upload the 
 
 The interval-template CSV importer accepts case-insensitive option values (for example, `months` becomes `MONTHS`). Unknown units are still rejected. When a row has no numeric interval or initial threshold and its conditions column is blank, its description is also retained as the requirement's conditions. No numeric interval is extracted from narrative text; event-triggered, bulletin-dependent and environment-dependent requirements remain unscheduled until their intervals are explicitly entered. Descriptions are preserved, not shortened. The preview shows valid/error counts and readable field-level errors.
 
-The supplied `C441_inspections(1).csv` has 59 rows and a maximum description length of 302 characters. Its 35 lowercase calendar-unit values and 11 narrative-only rows are accepted by this importer. Use **Inspection templates → Import template CSV** for this format; it is different from the manual-linked maintenance CSV format containing `id` and `pdf_page` columns.
+The test fixture `tests/fixtures/c441-inspections-source.csv` has 59 rows. Its 35 lowercase calendar-unit values and 11 narrative-only rows are accepted by this importer. Use **Inspection templates → Import template CSV** for this format; it is different from the manual-linked maintenance CSV format containing `id` and `pdf_page` columns.
 
 ## Per-aircraft calendar exemption
 

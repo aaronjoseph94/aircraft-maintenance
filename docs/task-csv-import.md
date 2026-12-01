@@ -7,7 +7,7 @@ Choose **Import tasks CSV** from **Inspection templates**, **Inspections**, or *
 3. Choose the CSV and **Preview task file**.
 4. Review the rows and confirm that every task belongs to the selected destination, then **Import all … tasks**.
 
-The supplied `sample task csv.csv` is supported directly. It contains 14 Phase 2 tasks, references to section 5-12-02, and original PDF pages 79–80. Its header is:
+A task file in this format is supported directly. The test fixture `tests/fixtures/phase-2-tasks.csv` holds 14 tasks with fictional manual references (`DEMO-1 page 1` and so on) and PDF pages 7–8. Its header is:
 
 ```csv
 Item code,Task,Zone,Manual reference,PDF page
