@@ -28,6 +28,20 @@ on:
         description: "The commit that CI run built"
         type: string
         required: true
+    # A caller passes each by name; secrets: inherit would pass every
+    # repository secret. GitHub's "Reuse workflows" guide: a caller must pass
+    # even a secret that exists only on the install's environment, the job
+    # that sets environment: then gets that environment's value, and one not
+    # passed reads as empty. A demo-only install has no Convex deploy key.
+    secrets:
+      CONVEX_DEPLOY_KEY:
+        required: false
+      VENDOR_SENTRY_AUTH_TOKEN:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
   workflow_dispatch:
     inputs:
       environment:

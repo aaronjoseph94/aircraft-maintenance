@@ -498,12 +498,43 @@ describe("Deploy an install: secrets", () => {
     ]);
   });
 
+  // The name itself also sits in the triggers, where a caller may pass it.
   it.each([
-    "VENDOR_SENTRY_AUTH_TOKEN",
-    "VENDOR_SENTRY_ORG",
-    "VENDOR_SENTRY_PROJECT",
+    "secrets.VENDOR_SENTRY_AUTH_TOKEN",
+    "vars.VENDOR_SENTRY_ORG",
+    "vars.VENDOR_SENTRY_PROJECT",
   ])("gives %s to the source-map upload alone", (name) => {
     expect(partsReading(name)).toEqual([UPLOAD_STEP]);
+  });
+
+  // A called run sees only the secrets its caller passes by name, an
+  // environment-only one included, and GitHub refuses a passed one that is
+  // not declared here. Every install publishes; a demo-only one has no Convex.
+  it("declares every secret it reads, so a caller can pass each by name", () => {
+    const code = readFileSync(WORKFLOW, "utf8")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+    const read = new Set(
+      [...code.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]),
+    );
+
+    expect(settingsUnder(jobLines(), "    secrets:")).toEqual([
+      "CONVEX_DEPLOY_KEY:",
+      "required: false",
+      "VENDOR_SENTRY_AUTH_TOKEN:",
+      "required: false",
+      "CLOUDFLARE_API_TOKEN:",
+      "required: true",
+      "CLOUDFLARE_ACCOUNT_ID:",
+      "required: true",
+    ]);
+    expect([...read]).toEqual([
+      "CONVEX_DEPLOY_KEY",
+      "VENDOR_SENTRY_AUTH_TOKEN",
+      "CLOUDFLARE_API_TOKEN",
+      "CLOUDFLARE_ACCOUNT_ID",
+    ]);
   });
 
   // assert-convex-url.mjs reads the site URL the Convex CLI sets; one set by
