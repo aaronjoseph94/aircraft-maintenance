@@ -23,7 +23,8 @@ const TEMPLATE_HEIGHT = 841.91998;
  * @param onStage - Called with each step's name as it starts, for reports.
  * @returns parseIcao's fields, plus `sourceName` (the file name) and
  *   `sourceHash` (hex SHA-256 of its bytes).
- * @throws {Error} "Choose a PDF smaller than 10 MiB.", "Upload the single-page
+ * @throws {Error} "Choose a file whose name ends in .pdf.", "Choose a PDF
+ *   smaller than 10 MiB.", "Upload the single-page
  *   ICAO flight-plan form.", or PDF.js's or parseIcao's errors. The PDF reader
  *   is closed either way.
  */
@@ -32,7 +33,9 @@ export async function readFlightPlanPdf(
   onStage: (stage: string) => void = () => {},
 ) {
   onStage("Validate file");
-  if (!/\.pdf$/i.test(file.name) || file.size > MAX_PDF_BYTES)
+  if (!/\.pdf$/i.test(file.name))
+    throw new Error("Choose a file whose name ends in .pdf.");
+  if (file.size > MAX_PDF_BYTES)
     throw new Error("Choose a PDF smaller than 10 MiB.");
   onStage("Read file bytes");
   const data = await file.arrayBuffer();

@@ -12,6 +12,8 @@ import { emptyChecklist } from "../domain/checklists";
 
 const SIZE_ERROR =
   "Invalid FMD file size. Choose a ForeFlight .fmd checklist under 2 MiB.";
+const DAMAGED_ERROR =
+  "This is not a complete ForeFlight .fmd checklist. The file is too short or damaged.";
 const HTTPS_ERROR = "FMD import/export requires HTTPS or localhost.";
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -35,8 +37,13 @@ async function encryptJson(value: unknown): Promise<ArrayBuffer> {
 }
 
 it("accepts 32 bytes to 2 MiB in whole AES blocks", async () => {
-  for (const size of [16, 33, MAX_BYTES + 16])
-    await expect(importFmd(new ArrayBuffer(size))).rejects.toThrow(SIZE_ERROR);
+  for (const size of [16, 33])
+    await expect(importFmd(new ArrayBuffer(size))).rejects.toThrow(
+      DAMAGED_ERROR,
+    );
+  await expect(importFmd(new ArrayBuffer(MAX_BYTES + 16))).rejects.toThrow(
+    SIZE_ERROR,
+  );
   await expect(importFmd(new ArrayBuffer(MAX_BYTES))).rejects.toThrow(
     "Unable to read this FMD file. It may be damaged or use an unsupported format.",
   );

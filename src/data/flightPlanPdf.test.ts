@@ -116,9 +116,9 @@ it("reports each step in order and fingerprints the file's bytes", async () => {
 });
 
 it.each([
-  ["plan.txt", 1],
-  ["plan.pdf", 10 * MIB + 1],
-])("refuses %s of %i bytes before reading it", async (name, size) => {
+  ["plan.txt", 1, "Choose a file whose name ends in .pdf."],
+  ["plan.pdf", 10 * MIB + 1, "Choose a PDF smaller than 10 MiB."],
+])("refuses %s of %i bytes before reading it", async (name, size, message) => {
   const readFlightPlanPdf = await loadImporter();
   const stages: string[] = [];
 
@@ -126,7 +126,7 @@ it.each([
     readFlightPlanPdf(new File([new Uint8Array(size)], name), (stage) =>
       stages.push(stage),
     ),
-  ).rejects.toThrow("Choose a PDF smaller than 10 MiB.");
+  ).rejects.toThrow(message);
   expect(stages).toEqual(["Validate file"]);
 });
 
