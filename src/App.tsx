@@ -12,6 +12,7 @@ import { isBoardView } from "./domain/boardView";
 import { PRODUCT_NAME } from "./domain/productIdentity";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
+import { InstallSettingsNotice } from "./components/InstallSettingsNotice";
 import { setDialogHistory } from "./components/design";
 import { createContext, useContext, lazy, Suspense } from "react";
 import {
@@ -417,6 +418,7 @@ function Shell() {
           </div>
         )}
         <AppUpdateNotice />
+        <InstallSettingsNotice />
         {notice && <Notice text={notice} />}
         {error && (
           <p className="error" role="alert">
