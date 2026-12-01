@@ -1,7 +1,7 @@
 /**
  * Responsibility: The service worker: the offline app shell (precache, the
- *   on-demand document cache, the navigation fallback) and urgent alerts
- *   pushed to the device.
+ *   on-demand document cache, the navigation fallback), the install's
+ *   manifest and icons, and urgent alerts pushed to the device.
  * Layer: UI (entry). Built by vite-plugin-pwa's injectManifest from
  *   vite.config.ts; it runs outside the page, with no access to the
  *   workspace or the Backend.
@@ -10,8 +10,9 @@
  *
  * The caching here is the same as the generateSW worker it replaced
  * (vite.config.ts "workbox" options before ADR-0012); keep it so, since the
- * offline and PWA browser specs pin it. Only the push handlers, and caching
- * error reporting on first use, are new.
+ * offline and PWA browser specs pin it. Only the push handlers, caching
+ * error reporting on first use, and the install's manifest and icons, which
+ * left the precache for the Worker (ADR-0016), are new.
  */
 /// <reference lib="webworker" />
 import {
@@ -20,7 +21,11 @@ import {
   precacheAndRoute,
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { CacheFirst } from "workbox-strategies";
+import {
+  CacheFirst,
+  NetworkFirst,
+  StaleWhileRevalidate,
+} from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { PRODUCT_NAME } from "./domain/productIdentity";
 
@@ -44,7 +49,15 @@ const APP_SHELL = "/index.html";
 const ON_DEMAND_CACHE = "on-demand-documents";
 const ON_DEMAND_MAX_ENTRIES = 40;
 const ALERTS_URL = "/alerts";
-const ICON = "/icon-192.png";
+// The Worker's paths (worker/paths.ts), which this build cannot import.
+const ICON = "/icons/192.png";
+const ICONS_DIR = "/icons/";
+const MANIFEST_PATH = "/manifest.webmanifest";
+const INSTALL_BRANDING_CACHE = "install-branding";
+// Two copies of each of the four icons: one icon set and the one before it.
+const INSTALL_BRANDING_MAX_ENTRIES = 8;
+// A weak signal must not hold up the manifest when a copy is cached.
+const MANIFEST_TIMEOUT_SECONDS = 3;
 
 // The page's registerSW posts this to apply an update (prompt strategy).
 self.addEventListener("message", (event) => {
@@ -73,6 +86,29 @@ registerRoute(
   new CacheFirst({
     cacheName: ON_DEMAND_CACHE,
     plugins: [new ExpirationPlugin({ maxEntries: ON_DEMAND_MAX_ENTRIES })],
+  }),
+);
+
+// The install's Worker answers its manifest and icons, so they are cached as
+// they are used. /config.json is left to the network: the page keeps its own
+// copy (src/data/installConfig.ts).
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && url.pathname === MANIFEST_PATH,
+  new NetworkFirst({
+    cacheName: INSTALL_BRANDING_CACHE,
+    networkTimeoutSeconds: MANIFEST_TIMEOUT_SECONDS,
+  }),
+);
+// Any version finds a cached icon: the page links each icon without one
+// until it applies the install's, and the push card's icon has none.
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith(ICONS_DIR),
+  new StaleWhileRevalidate({
+    cacheName: INSTALL_BRANDING_CACHE,
+    matchOptions: { ignoreSearch: true },
+    plugins: [
+      new ExpirationPlugin({ maxEntries: INSTALL_BRANDING_MAX_ENTRIES }),
+    ],
   }),
 );
 

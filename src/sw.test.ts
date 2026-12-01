@@ -1,29 +1,55 @@
 /**
  * Responsibility: Pins the service worker's push cards (one card per program,
  *   the fallback for a message it cannot read), where a tapped card opens,
- *   the update message and which requests the on-demand cache takes.
+ *   the update message, and how it caches each kind of request it takes.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/sw.ts (workbox modules mocked),
  *   src/domain/productIdentity.ts.
  *
- * The worker registers its handlers when it loads, so the suite loads it once
- * against a fake `self` and calls the handlers it registered.
+ * The worker registers its handlers and routes when it loads, so the suite
+ * loads it once against a fake `self`, calls the handlers it registered, and
+ * finds each route by the requests it takes, not by its position.
  */
 // @vitest-environment node
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ExpirationPlugin } from "workbox-expiration";
+import {
+  CacheFirst,
+  NetworkFirst,
+  StaleWhileRevalidate,
+} from "workbox-strategies";
 import { PRODUCT_NAME } from "./domain/productIdentity";
 
 const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
 
 type Handler = (event: unknown) => void;
-type Matcher = (request: { url: URL }) => boolean;
+type Matcher = (request: { url: URL; sameOrigin: boolean }) => boolean;
+/** A mocked strategy or plugin, holding the options the worker gave it. */
+interface Built {
+  options: Record<string, unknown>;
+}
 
 const worker = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown) => void>(),
-  routes: [] as unknown[],
+  routes: [] as { capture: unknown; handler: unknown }[],
   navigationOptions: undefined as unknown,
 }));
+
+const workbox = vi.hoisted(() => {
+  class Fake {
+    options: Record<string, unknown>;
+    constructor(options: Record<string, unknown>) {
+      this.options = options;
+    }
+  }
+  return {
+    CacheFirst: class CacheFirst extends Fake {},
+    NetworkFirst: class NetworkFirst extends Fake {},
+    StaleWhileRevalidate: class StaleWhileRevalidate extends Fake {},
+    ExpirationPlugin: class ExpirationPlugin extends Fake {},
+  };
+});
 
 vi.mock("workbox-precaching", () => ({
   cleanupOutdatedCaches: vi.fn(),
@@ -36,10 +62,17 @@ vi.mock("workbox-routing", () => ({
       worker.navigationOptions = options;
     }
   },
-  registerRoute: (route: unknown) => worker.routes.push(route),
+  registerRoute: (capture: unknown, handler: unknown) =>
+    worker.routes.push({ capture, handler }),
 }));
-vi.mock("workbox-strategies", () => ({ CacheFirst: class {} }));
-vi.mock("workbox-expiration", () => ({ ExpirationPlugin: class {} }));
+vi.mock("workbox-strategies", () => ({
+  CacheFirst: workbox.CacheFirst,
+  NetworkFirst: workbox.NetworkFirst,
+  StaleWhileRevalidate: workbox.StaleWhileRevalidate,
+}));
+vi.mock("workbox-expiration", () => ({
+  ExpirationPlugin: workbox.ExpirationPlugin,
+}));
 
 const showNotification = vi.fn(async () => {});
 const skipWaiting = vi.fn(async () => {});
@@ -79,8 +112,8 @@ describe("an urgent push message", () => {
     });
     expect(showNotification).toHaveBeenCalledWith("N206DF grounded", {
       body: "Annual inspection overdue",
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: "/icons/192.png",
+      badge: "/icons/192.png",
       data: { url: "/alerts?aircraft=a1" },
       tag: PROGRAM_TAG,
       renotify: true,
@@ -160,10 +193,13 @@ it("keeps the disclosure files out of the app shell's navigation route", () => {
 });
 
 it("caches only the PDF viewer, PDF export, print font and error reporting on first use", () => {
-  const matches = worker.routes.find(
-    (route): route is Matcher => typeof route === "function",
-  );
-  const cached = (path: string) => matches?.({ url: new URL(path, ORIGIN) });
+  const cached = (path: string) => {
+    const handler = handlerFor(path);
+    return (
+      handler instanceof CacheFirst &&
+      handler.options.cacheName === "on-demand-documents"
+    );
+  };
   expect(cached("/pdfjs/pdf.worker.mjs")).toBe(true);
   expect(cached("/fonts/print.ttf")).toBe(true);
   expect(cached("/assets/pdfRuntime-abc.js")).toBe(true);
@@ -172,7 +208,67 @@ it("caches only the PDF viewer, PDF export, print font and error reporting on fi
   expect(cached("/assets/sentry-abc.js")).toBe(true);
   expect(cached("/assets/index-abc.js")).toBe(false);
   expect(cached("/fleet")).toBe(false);
+  expect(cached("/icons/192.png")).toBe(false);
 });
+
+describe("the install's manifest and icons, which its Worker answers", () => {
+  it("fetches the manifest first, and falls back to the cached copy after 3 s", () => {
+    const handler = handlerFor("/manifest.webmanifest");
+
+    expect(handler).toBeInstanceOf(NetworkFirst);
+    expect(handler?.options).toEqual({
+      cacheName: "install-branding",
+      networkTimeoutSeconds: 3,
+    });
+  });
+
+  it.each([
+    "/icons/192.png?v=a1b2c3",
+    "/icons/192.png",
+    "/icons/apple-touch.png",
+  ])(
+    "answers %s from the cache at once, whatever its version, and refreshes it",
+    (path) => {
+      const handler = handlerFor(path);
+
+      expect(handler).toBeInstanceOf(StaleWhileRevalidate);
+      expect(handler?.options).toEqual({
+        cacheName: "install-branding",
+        matchOptions: { ignoreSearch: true },
+        plugins: [expect.any(ExpirationPlugin)],
+      });
+      const plugins = handler?.options.plugins as Built[] | undefined;
+      expect(plugins?.map((plugin) => plugin.options)).toEqual([
+        { maxEntries: 8 },
+      ]);
+    },
+  );
+
+  it("leaves /config.json to the network: the page keeps its own copy", () => {
+    expect(handlerFor("/config.json")).toBeNull();
+    expect(handlerFor("/config.json?t=1")).toBeNull();
+  });
+
+  it("leaves another site's manifest and icons to the network", () => {
+    expect(handlerFor("https://other.example/manifest.webmanifest")).toBeNull();
+    expect(handlerFor("https://other.example/icons/192.png")).toBeNull();
+  });
+});
+
+// The handler of the one route that takes a request for href, or null when
+// none does (the precache and the navigation route aside).
+function handlerFor(href: string): Built | null {
+  const url = new URL(href, ORIGIN);
+  const sameOrigin = url.origin === ORIGIN;
+  const taking = worker.routes.filter(
+    ({ capture }) =>
+      typeof capture === "function" &&
+      (capture as Matcher)({ url, sameOrigin }),
+  );
+  if (taking.length > 1)
+    throw new Error(`${href}: ${taking.length} routes take it.`);
+  return (taking[0]?.handler as Built | undefined) ?? null;
+}
 
 function handler(type: string): Handler {
   const registered = worker.handlers.get(type);
