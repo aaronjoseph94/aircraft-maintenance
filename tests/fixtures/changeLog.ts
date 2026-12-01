@@ -55,6 +55,8 @@ const CARD_ACTIONS = ["taskCard.save", "taskCard.save", "taskCard.sign"];
 // Every this many steps the steady log adds program rows, a row of another
 // program's aircraft and, every second time, a row a transfer listed.
 const PROGRAM_ROW_EVERY = 10;
+// The program's own rows after a fleet's overlapping ranges.
+const FLEET_OWN_ROWS = 200;
 // Rows from before the steady stretches on each index the program's own
 // misses: more than the largest page, so every source fills its first read
 // at any size of history.
@@ -163,6 +165,59 @@ export function steadyLog(units: number): LogRow[] {
     for (let step = 0; step < STEADY_ROWS; step++)
       rows.push(...steadyStep(unit, step));
   return rows;
+}
+
+/**
+ * Adds aircraft to {@link LOG_PROGRAM} until it flies `count`, the seeded six
+ * first.
+ *
+ * @returns The program's aircraft, in that order.
+ */
+export async function insertFleet(
+  ctx: MutationCtx,
+  count: number,
+): Promise<string[]> {
+  const seeded = LOG_AIRCRAFT[LOG_PROGRAM];
+  const added = Array.from(
+    { length: count - seeded.length },
+    (_, n) => `fleet-${String(n + 1).padStart(2, "0")}`,
+  );
+  for (const uuid of added) await insertAircraft(ctx, uuid, LOG_PROGRAM);
+  return [...seeded, ...added];
+}
+
+/** The record of the first row the program's own index holds in a fleet. */
+export const FLEET_BOUNDARY = "fleet-own-first";
+
+/**
+ * A fleet whose rows the program's index misses overlap in time, as after
+ * an install that ran before rows carried a program, or a fleet transferred
+ * in together: on every aircraft, rows with no program and rows each other
+ * program wrote, interleaved, `rowsPerRange` of each; then the program's
+ * own rows, the first of them about {@link FLEET_BOUNDARY}.
+ *
+ * @returns The rows, oldest first.
+ */
+export function overlappingLog(
+  fleet: readonly string[],
+  rowsPerRange: number,
+): LogRow[] {
+  const missed = (aircraftUuid: string): LogRow[] =>
+    [undefined, BELOW_PROGRAM, ABOVE_PROGRAM].map((programUuid) => ({
+      ...(programUuid ? { programUuid } : {}),
+      aircraftUuid,
+      entityUuid: `${aircraftUuid}-${programUuid ?? "legacy"}`,
+      action: "flight.created",
+    }));
+  const rows: LogRow[] = [];
+  for (let n = 0; n < rowsPerRange; n++) rows.push(...fleet.flatMap(missed));
+  const own = Array.from({ length: FLEET_OWN_ROWS }, (_, n) => ({
+    programUuid: LOG_PROGRAM,
+    aircraftUuid: fleet[n % fleet.length],
+    entityUuid: n === 0 ? FLEET_BOUNDARY : `fleet-own-${n}`,
+    action: "flight.created",
+  }));
+  return [...rows, ...own];
 }
 
 /**
