@@ -114,18 +114,18 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      # serve-dist bundles the Worker with esbuild, not wrangler, so a
-      # wrangler-only failure (an alias, or a path in the overlay's generated
-      # config) would first show at a deploy. A dry run needs no account.
+      # The browser tests start the Worker in wrangler's development mode; a
+      # dry run adds what only a deploy does, its bundle and the asset list,
+      # and needs no account. It writes the deploy's own folder, so the
+      # Worker's path in the generated config is the one a deploy uses.
       - name: Bundle the Worker with wrangler (dry run)
         env:
           WRANGLER_SEND_METRICS: "false"
         run: |
           node scripts/install-overlay.mjs --kind vendor \
             --vendor-contact mailto:security@vendor.example.test \
-            --settings-file tests/fixtures/install-e2e-settings.json \
-            --out .install/ci
-          npx --no-install wrangler deploy --dry-run -c .install/ci/wrangler.json \
+            --settings-file tests/fixtures/install-e2e-settings.json
+          npx --no-install wrangler deploy --dry-run -c .install/wrangler.json \
             --outdir "$RUNNER_TEMP/worker-bundle"
           test -s "$RUNNER_TEMP/worker-bundle/index.js"
 

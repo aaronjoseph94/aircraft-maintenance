@@ -45,6 +45,16 @@ const BUILDS = /\bnpm run (build|check|test:e2e)(?![\w:-])|\bvite build\b/;
 const PLAYWRIGHT_CONFIG = new URL("../playwright.config.ts", import.meta.url);
 const COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const SECRET_IN_EXPRESSION = /\$\{\{[^}]*\bsecrets\b/;
+const DRY_RUN_STEP = "Bundle the Worker with wrangler (dry run)";
+const PUBLISH_STEP = "Publish the site to Cloudflare";
+const DRY_RUN_SCRIPT = [
+  "node scripts/install-overlay.mjs --kind vendor \\",
+  "  --vendor-contact mailto:security@vendor.example.test \\",
+  "  --settings-file tests/fixtures/install-e2e-settings.json",
+  "npx --no-install wrangler deploy --dry-run -c .install/wrangler.json \\",
+  '  --outdir "$RUNNER_TEMP/worker-bundle"',
+  'test -s "$RUNNER_TEMP/worker-bundle/index.js"',
+].join("\n");
 
 describe("CI: the release build it keeps", () => {
   // A deploy ships only main's newest commit, from this build, so once it
@@ -131,6 +141,21 @@ describe("CI: one build, checked and tested before a deploy uses it", () => {
   });
 });
 
+describe("CI: the Worker, bundled as a deploy bundles it", () => {
+  // Without an account, on every run, from the overlay's default folder, so
+  // the Worker's path in the generated config is the one a deploy uses.
+  it("bundles the Worker with wrangler from the config a deploy publishes", () => {
+    const publish = workflowSteps(readWorkflow("deploy-install.yml")).find(
+      ({ name }) => name === PUBLISH_STEP,
+    );
+    const dryRun = checkStep(DRY_RUN_STEP);
+
+    expect(dryRun.condition).toBe("");
+    expect(dryRun.script).toBe(DRY_RUN_SCRIPT);
+    expect(configOf(dryRun.script)).toBe(configOf(publish?.script ?? ""));
+  });
+});
+
 // The steps of the job that builds, checks, keeps and tests the release.
 function checkSteps(): WorkflowStep[] {
   return workflowSteps(blockUnder(readWorkflow("ci.yml"), CHECK_JOB));
@@ -154,6 +179,11 @@ function inputsOf(step: WorkflowStep): Record<string, string> {
 
 function usesAction(step: WorkflowStep, action: string): boolean {
   return step.lines.some((line) => line.trim().startsWith(`uses: ${action}@`));
+}
+
+// The wrangler config a `wrangler deploy` command names with -c.
+function configOf(script: string): string {
+  return / wrangler deploy .*?-c (\S+)/.exec(script)?.[1] ?? "(none)";
 }
 
 function withoutSlash(folder: string): string {
