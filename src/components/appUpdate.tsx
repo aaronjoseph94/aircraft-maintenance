@@ -1,5 +1,6 @@
 /**
- * Responsibility: Offers a waiting app update and applies it on request.
+ * Responsibility: Offers a waiting app update, checks for one on request,
+ *   and applies it.
  * Layer: UI. A notice component and the module state it reads; the service
  *   worker registration in src/main.tsx hands it the update.
  * Dependencies: react, @phosphor-icons/react.
@@ -33,6 +34,43 @@ export function offerAppUpdate(apply: ApplyUpdate) {
 }
 
 /**
+ * Asks the server for a newer version of the app, and waits until the one it
+ * finds is offered, so {@link applyWaitingUpdate} can apply it.
+ *
+ * @returns Once an update is offered, or at once when the server has no newer
+ *   version or the browser has no service worker. A version still installing
+ *   (it downloads the whole shell) or failing to install holds it: bound the
+ *   wait.
+ * @throws The browser's error when the server cannot be reached.
+ */
+export async function checkForAppUpdate(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (registration === undefined) return;
+  await registration.update();
+  if (registration.installing === null && registration.waiting === null) return;
+  await untilOffered();
+}
+
+/**
+ * Applies the offered update: the waiting worker takes control, and the page
+ * reloads into the new version.
+ *
+ * @returns True when an update was offered and applied; false, with nothing
+ *   done, when none is.
+ */
+export async function applyWaitingUpdate(): Promise<boolean> {
+  const apply = offered;
+  if (apply === null) return false;
+  try {
+    await apply();
+  } finally {
+    setTimeout(() => location.reload(), RELOAD_FALLBACK_MS);
+  }
+  return true;
+}
+
+/**
  * The update notice: "A new version is ready. Save any open form first." with
  * a Reload now button that activates the waiting worker and reloads the page.
  * The warning stays because a reload discards input not yet saved.
@@ -47,9 +85,7 @@ export function AppUpdateNotice() {
   if (!apply || dismissed) return null;
   const reload = () => {
     setReloading(true);
-    void apply().finally(() =>
-      setTimeout(() => location.reload(), RELOAD_FALLBACK_MS),
-    );
+    void applyWaitingUpdate();
   };
   return (
     <div className="notice app-update" role="status">
@@ -79,4 +115,18 @@ export function AppUpdateNotice() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+// vite-plugin-pwa offers a found version only once it has installed, and the
+// page's own update a moment later (workbox-window's "waiting" event).
+function untilOffered(): Promise<void> {
+  return new Promise((resolve) => {
+    const settle = () => {
+      if (offered === null) return;
+      listeners.delete(settle);
+      resolve();
+    };
+    listeners.add(settle);
+    settle();
+  });
 }

@@ -1,0 +1,143 @@
+/**
+ * Responsibility: Pins the app update's check and apply: a check waits until
+ *   the version it finds is offered, and applying reloads the page even when
+ *   the new version never takes control.
+ * Layer: Test. Vitest suite over a fake service-worker registration; never
+ *   shipped in the build.
+ * Dependencies: src/components/appUpdate.tsx, vitest.
+ */
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+interface FakeRegistration {
+  installing: object | null;
+  waiting: object | null;
+  update: () => Promise<void>;
+}
+
+// Each test starts from a fresh module, as a page load does.
+beforeEach(() => vi.resetModules());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("checkForAppUpdate", () => {
+  it("waits until the version the check finds is offered", async () => {
+    const registration = registrationFinding({ newerVersion: true });
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+
+    const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    offerAppUpdate(async () => {});
+    expect(await stateOf(check)).toBe("resolved");
+  });
+
+  it("waits until a version that already waits is offered", async () => {
+    const registration = registrationFinding({ newerVersion: false });
+    registration.waiting = {};
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+
+    const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    offerAppUpdate(async () => {});
+    expect(await stateOf(check)).toBe("resolved");
+  });
+
+  it("settles at once when the server has no newer version", async () => {
+    const registration = registrationFinding({ newerVersion: false });
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate } = await import("./appUpdate");
+
+    expect(await stateOf(checkForAppUpdate())).toBe("resolved");
+  });
+
+  it("settles at once when an update was offered before the check", async () => {
+    const registration = registrationFinding({ newerVersion: false });
+    registration.waiting = {};
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => {});
+
+    expect(await stateOf(checkForAppUpdate())).toBe("resolved");
+  });
+
+  it("fails when the server cannot be reached", async () => {
+    const registration = registrationFinding({ newerVersion: false });
+    registration.update = () => Promise.reject(new TypeError("offline"));
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate } = await import("./appUpdate");
+
+    expect(await stateOf(checkForAppUpdate())).toBe("rejected");
+  });
+
+  it("settles at once without a service worker", async () => {
+    vi.stubGlobal("navigator", {});
+    const { checkForAppUpdate } = await import("./appUpdate");
+    expect(await stateOf(checkForAppUpdate())).toBe("resolved");
+
+    vi.stubGlobal("navigator", serviceWorkerWith(undefined));
+    expect(await stateOf(checkForAppUpdate())).toBe("resolved");
+  });
+});
+
+describe("applyWaitingUpdate", () => {
+  it("applies the offered update, and reloads anyway if the new version never takes control", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const { applyWaitingUpdate, offerAppUpdate } = await import("./appUpdate");
+    const apply = vi.fn(async () => {});
+    offerAppUpdate(apply);
+
+    await expect(applyWaitingUpdate()).resolves.toBe(true);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing when no update is offered", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const { applyWaitingUpdate } = await import("./appUpdate");
+
+    await expect(applyWaitingUpdate()).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+// The browser's update() resolves once a newer version starts installing,
+// long before it waits (the install downloads the whole shell).
+function registrationFinding(options: {
+  newerVersion: boolean;
+}): FakeRegistration {
+  const registration: FakeRegistration = {
+    installing: null,
+    waiting: null,
+    update: async () => {
+      if (options.newerVersion) registration.installing = {};
+    },
+  };
+  return registration;
+}
+
+function serviceWorkerWith(registration: FakeRegistration | undefined) {
+  return { serviceWorker: { getRegistration: async () => registration } };
+}
+
+async function stateOf(
+  promise: Promise<unknown>,
+): Promise<"pending" | "resolved" | "rejected"> {
+  let state: "pending" | "resolved" | "rejected" = "pending";
+  promise.then(
+    () => (state = "resolved"),
+    () => (state = "rejected"),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return state;
+}
