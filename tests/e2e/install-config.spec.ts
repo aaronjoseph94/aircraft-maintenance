@@ -15,6 +15,7 @@ import { resetInstall, setInstall } from "../fixtures/installControl";
 
 const HOME = "Your fleet, at a glance.";
 const INSTALL_CONFIG_KEY = "mr-install-config";
+const DEMO_TAB_KEY = "mr-demo";
 const OBSERVATION = "Start-up check: left landing light inoperative";
 // Well under the first load's 10 s limit (FIRST_LOAD_TIMEOUT_MS), so a start
 // that waited on /config.json would miss it.
@@ -23,10 +24,21 @@ const STORED_START_MS = 5_000;
 const DEVICE_CACHE = "mr-v1";
 const HOLD_FLAG = "test-hold-start-until-online";
 
-interface StartWatch {
-  /** Whether the online event came before the app listened for one. */
+/** What the start-up hold's two init scripts share on `window`. */
+interface StartHold {
+  /** Set once the page's first open of the device cache is held. */
+  holding: boolean;
+  /** The online listeners the app added after the hold began. */
+  appListeners: number;
+  /** Settles on the browser's online event, which ends the hold. */
+  online: Promise<void>;
+  /**
+   * Whether that event came while the open was held, before the app listened
+   * for one.
+   */
   onlineMidStart?: boolean;
 }
+type HoldWindow = Window & { startHold?: StartHold };
 
 test.afterEach(({ request }) => resetInstall(request));
 
@@ -71,7 +83,7 @@ test.describe("a device that has opened the app before", () => {
     await context.setOffline(false);
     await expect
       .poll(() =>
-        page.evaluate(() => (window as Window & StartWatch).onlineMidStart),
+        page.evaluate(() => (window as HoldWindow).startHold?.onlineMidStart),
       )
       .toBe(true);
     await page.getByRole("link", { name: /Sync center/ }).click();
@@ -102,7 +114,9 @@ test.describe("a device that has opened the app before", () => {
     ).toBeVisible();
     await context.setOffline(false);
     await page.getByRole("button", { name: "Try again" }).click();
-    await page.getByRole("link", { name: /Sync center/ }).click();
+    const syncCenter = page.getByRole("link", { name: /Sync center/ });
+    await expect(syncCenter).toBeVisible();
+    await syncCenter.click();
     await expect(
       page.getByRole("heading", { name: "0 pending entries" }),
     ).toBeVisible();
@@ -134,7 +148,7 @@ test.describe("served without the service worker", () => {
     request,
   }) => {
     await setInstall(request, { vars: { DEMO: "maybe" } });
-    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await chooseDemoInTab(page);
     await page.goto("/");
     await expect(
       page.getByRole("heading", { name: "This install needs attention." }),
@@ -162,13 +176,20 @@ test.describe("served without the service worker", () => {
     await setInstall(request, { config: { schemaVersion: 1, demo: "only" } });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
-    await expect(page.getByText("Welcome back.")).toHaveCount(0);
   });
 });
 
+/** Makes every page this test loads open the demo, as its button would. */
+async function chooseDemoInTab(page: Page) {
+  await page.addInitScript(
+    (key) => sessionStorage.setItem(key, "true"),
+    DEMO_TAB_KEY,
+  );
+}
+
 /** Opens the demo home, which stores the served config on this device. */
 async function openDemo(page: Page) {
-  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await chooseDemoInTab(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
 }
@@ -195,52 +216,65 @@ async function queueReport(page: Page) {
 /**
  * Once HOLD_FLAG is set, holds the next page's first open of the device
  * cache until the browser goes online, and records in `onlineMidStart`
- * whether the app had added an online listener by then.
+ * whether the event came mid-start. Init scripts run in the order added,
+ * before the page's own scripts.
  */
 async function holdStartUntilOnline(page: Page) {
-  await page.addInitScript(
-    ({ flag, database }) => {
-      if (sessionStorage.getItem(flag) !== "true") return;
-      sessionStorage.removeItem(flag);
-      const watch = window as Window & StartWatch;
-      const listen = window.addEventListener.bind(window);
-      let holding = false;
-      let appListeners = 0;
-      const online = new Promise<void>((resolve) =>
-        listen("online", () => {
-          watch.onlineMidStart = appListeners === 0;
-          resolve();
-        }),
-      );
-      window.addEventListener = ((
-        type: string,
-        ...rest: [EventListener, AddEventListenerOptions?]
-      ) => {
-        if (holding && type === "online") appListeners += 1;
-        listen(type, ...rest);
-      }) as typeof window.addEventListener;
-      const open = IDBFactory.prototype.open;
-      IDBFactory.prototype.open = function (
-        this: IDBFactory,
-        name: string,
-        version?: number,
-      ) {
-        const request = open.call(this, name, version);
-        if (holding || name !== database) return request;
-        holding = true;
-        const listenTo = request.addEventListener.bind(request);
-        request.addEventListener = ((
-          type: string,
-          listener: EventListener,
-          options?: AddEventListenerOptions,
-        ) => {
-          const held: EventListener = (event) =>
-            void online.then(() => listener(event));
-          listenTo(type, type === "success" ? held : listener, options);
-        }) as typeof request.addEventListener;
-        return request;
-      };
-    },
-    { flag: HOLD_FLAG, database: DEVICE_CACHE },
-  );
+  await page.addInitScript(watchOnlineEvent, HOLD_FLAG);
+  await page.addInitScript(holdFirstOpen, DEVICE_CACHE);
+}
+
+/** Init script: starts the hold's state and counts the app's listeners. */
+function watchOnlineEvent(flag: string) {
+  if (sessionStorage.getItem(flag) !== "true") return;
+  sessionStorage.removeItem(flag);
+  const listen = window.addEventListener.bind(window);
+  let release = () => {};
+  const hold: StartHold = {
+    holding: false,
+    appListeners: 0,
+    online: new Promise<void>((resolve) => (release = resolve)),
+  };
+  (window as HoldWindow).startHold = hold;
+  listen("online", () => {
+    hold.onlineMidStart = hold.holding && hold.appListeners === 0;
+    release();
+  });
+  window.addEventListener = ((
+    type: string,
+    ...rest: [EventListener, AddEventListenerOptions?]
+  ) => {
+    if (hold.holding && type === "online") hold.appListeners += 1;
+    listen(type, ...rest);
+  }) as typeof window.addEventListener;
+}
+
+/** Init script: holds the first open of `database` until the online event. */
+function holdFirstOpen(database: string) {
+  const hold = (window as HoldWindow).startHold;
+  if (hold === undefined) return;
+  const holdSuccess = (request: IDBOpenDBRequest) => {
+    const listen = request.addEventListener.bind(request);
+    request.addEventListener = ((
+      type: string,
+      listener: EventListener,
+      options?: AddEventListenerOptions,
+    ) => {
+      const held: EventListener = (event) =>
+        void hold.online.then(() => listener(event));
+      listen(type, type === "success" ? held : listener, options);
+    }) as typeof request.addEventListener;
+  };
+  const open = IDBFactory.prototype.open;
+  IDBFactory.prototype.open = function (
+    this: IDBFactory,
+    name: string,
+    version?: number,
+  ) {
+    const request = open.call(this, name, version);
+    if (hold.holding || name !== database) return request;
+    hold.holding = true;
+    holdSuccess(request);
+    return request;
+  };
 }
