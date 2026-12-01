@@ -59,6 +59,7 @@
 
 - [Offline](Offline.md)
 - [What the device keeps](Offline-Device-Data.md)
+- [When the settings change](Install-Settings-Changes.md)
 - [FAQ](FAQ.md)
 - [Troubleshooting](Troubleshooting.md)
 - [Files and photos](Troubleshooting-Files.md)
