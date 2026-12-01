@@ -5,16 +5,16 @@ date: 2026-11-03
 
 # A readable copy of the records in Dropbox, alongside the encrypted backup
 
-> Note, 2026-11-20: since [ADR-0014](0014-backups-encrypted-only-with-a-key.md) the R2 backup is encrypted only while a backup key is set. Read "the encrypted backup" and "the encrypted archive", in the title and below, as "the R2 backup". This decision is unchanged: Dropbox holds only a readable copy, and the locked R2 copies stay the backup.
+> Note: since [ADR-0014](0014-backups-encrypted-only-with-a-key.md) the R2 backup is encrypted only while a backup key is set. Read "the encrypted backup" and "the encrypted archive", in the title and below, as "the R2 backup". This decision is unchanged: Dropbox holds only a readable copy, and the locked R2 copies stay the backup.
 
 > Adds to [ADR-0008](0008-daily-backups-off-site-90-days-monthly-forever.md) without changing it: its "Considered options" turned down Google Drive or OneDrive as _the_ off-site store, and Dropbox here holds only a readable copy. Setup: [Dropbox records copy runbook](../runbooks/dropbox-records-copy.md).
 
-The program asked for logs of everything to be saved in Dropbox as an Excel file, in addition to the Cloudflare R2 backup, formatted so that people can read and understand it. Each night the backup job therefore also turns the same Convex export into one formatted workbook and uploads it to a Dropbox folder. An administrator, an inspector or a board member can open it in Excel, Numbers or Google Sheets without training.
+Operators want a copy people can open without tools: logs of everything saved in Dropbox as an Excel file, in addition to the Cloudflare R2 backup, formatted so that people can read and understand it. Dropbox is an optional extra outside the supported provider set (Convex Cloud, Cloudflare, Resend and R2). Each time it runs, the backup job therefore also turns the same Convex export into one formatted workbook and uploads it to a Dropbox folder. An administrator, an inspector or a board member can open it in Excel, Numbers or Google Sheets without training.
 
 ## What the copy is
 
 - **A convenience copy for reading, not the system of record.** The aircraft logbooks and the encrypted R2 backup (ADR-0008) are the records. The workbook's first sheet says so.
-- **One workbook per night**: Read me, Aircraft, Due list, Flight log, Discrepancies, Work orders, Airworthiness directives, Components, Inventory, Purchase orders, Maintenance costs, People and access, and the whole Change history, newest first. Tail numbers, names and Flight Program names replace internal IDs. Statuses (overdue, due soon, grounded) are worked out with the app's own rules in `src/domain`, so the workbook and the app agree. Dates are real dates in one named time zone (America/New_York unless set otherwise).
+- **One workbook per backup run**: Read me, Aircraft, Due list, Flight log, Discrepancies, Work orders, Airworthiness directives, Components, Inventory, Purchase orders, Maintenance costs, People and access, and the whole Change history, newest first. Tail numbers, names and Flight Program names replace internal IDs. Statuses (overdue, due soon, grounded) are worked out with the app's own rules in `src/domain`, so the workbook and the app agree. Dates are real dates in one named time zone (America/New_York unless set otherwise).
 - **Never included**: passwords, sign-in records, saved credentials (FAA, address lookup, Aircraft Spruce), uploaded files and links to them, and request bookkeeping. Only named tables are read from the export, and a test fails if any of this appears.
 - **Same export, no extra load**: the workbook is built from the export the job already downloaded for R2, after the R2 copy is uploaded and recorded. Convex is not queried again.
 
@@ -27,7 +27,7 @@ The program asked for logs of everything to be saved in Dropbox as an Excel file
 
 - The Dropbox app has **App folder** access only, so its token cannot read or change anything else in the Dropbox account. It needs `files.content.write`, `files.content.read` and `files.metadata.read`.
 - Register the app under an **organization's Dropbox account with two-step sign-in**, not a person's account: the refresh token belongs to the account that registered the app.
-- The step runs only when the Dropbox secrets are set. If it fails, the nightly run fails and the usual failed-run notices go out ([runbook](../runbooks/backup-restore.md#who-is-told-when-it-fails)); the R2 copy has already been made.
+- The step runs only when the Dropbox secrets are set. If it fails, the backup run fails and the usual failed-run notices go out ([runbook](../runbooks/backup-restore.md#who-is-told-when-it-fails)); the R2 copy has already been made.
 
 ## Consequences
 
@@ -43,4 +43,4 @@ The program asked for logs of everything to be saved in Dropbox as an Excel file
 - **CSV files**: rejected; no formatting, no highlighting, dates and statuses harder to read, and a dozen files instead of one.
 - **A password-protected workbook**: rejected for now; Numbers and Google Sheets handle protected files poorly, and the password would have to be shared with every reader anyway. Folder access is the control.
 - **The readable copy in R2 next to the encrypted archive**: rejected; the people who need to read it have no R2 access, and a readable copy there would weaken ADR-0008.
-- **Google Drive or OneDrive**: workable; Dropbox was chosen because the program asked for it.
+- **Google Drive or OneDrive**: workable; Dropbox was chosen because operators already use it.

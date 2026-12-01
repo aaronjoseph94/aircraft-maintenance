@@ -7,9 +7,9 @@ date: 2026-11-20
 
 > Changes [ADR-0008](0008-daily-backups-off-site-90-days-monthly-forever.md) ("Encryption" and the environment-variables row). Everything else in ADR-0008 stands, except that backups run by hand until the install pipeline exists: 90 days daily, monthly forever, the lock rules, the freshness alarm and the rehearsals.
 
-**Without a backup key, the nightly job stores its copies unencrypted instead of refusing to run. Anyone holding the R2 keys or the Cloudflare login can read every record, user, password hash and file in such a copy, but cannot sign in with a copied session.**
+**Without a backup key, the backup job stores its copies unencrypted instead of refusing to run. Anyone holding the R2 keys or the Cloudflare login can read every record, user, password hash and file in such a copy, but cannot sign in with a copied session.**
 
-The nightly job used to refuse to run without the age public key `BACKUP_AGE_PUBLIC_KEY`, so an install without a key pair made no off-site backup at all. A working backup was chosen over none, with encryption one secret away; whoever runs an install without a key must know what a copy holds.
+The backup job used to refuse to run without the age public key `BACKUP_AGE_PUBLIC_KEY`, so an install without a key pair made no off-site backup at all. A working backup was chosen over none, with encryption one secret away; whoever runs an install without a key must know what a copy holds.
 
 ## What a copy holds
 

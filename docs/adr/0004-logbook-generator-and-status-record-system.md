@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-01
 ---
 
-# Angel One generates logbook entries and is the system of record for status records; it is not the signed maintenance record
+# The app generates logbook entries and is the system of record for status records; it is not the signed maintenance record
 
 Under 14 CFR 43.9/43.11 the maintenance record is the signed entry; under 91.417(a)(2) the operator must also keep six permanent status records (total time in service, life-limited part status, time since overhaul, inspection status, AD compliance status with method/number/revision/next due, and copies of Form 337). FAA AC 120-78B sets the bar for an electronic record that _is_ the signed entry: authenticated signer under sole control, deliberate signing act, non-repudiation, "once signed, cannot be edited", corrections as superseding signed entries. We decided that Angel One is **not** that record. It generates unsigned 43.9/43.11 entries for signature in the aircraft's logbook (paper or PDF), and it is the **system of record for the six status records**, which it must keep always current, never delete, and export on demand. Job-card signoffs remain internal work-tracking signatures, not approvals for return to service.
 

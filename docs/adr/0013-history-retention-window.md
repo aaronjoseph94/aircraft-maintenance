@@ -1,5 +1,5 @@
 ---
-status: accepted; implemented 2026-11-20 (stage S7 turned the window on; H5 revised the same day, option A)
+status: accepted; implemented
 date: 2026-11-19
 ---
 
@@ -17,7 +17,7 @@ The records themselves must be kept for the life of the aircraft (14 CFR 91.417(
   - the five latest completed work orders on each aircraft, which the owner portal lists;
   - templates, budgets and the labor rate;
   - job cards, archived job cards and work-order costs with their work order;
-  - since H5's revision (option A, 20 Nov 2026), of parts requests, purchase orders and flight plans: open requests and orders (an order with a repair out or a core owed is open), plans departing within the six months of flights or later, anything changed or filed in the last 90 days, requests a kept work order counts with every order allocating them, the requests a draft or issued order allocates, and recurring request lists always.
+  - since H5's revision (option A), of parts requests, purchase orders and flight plans: open requests and orders (an order with a repair out or a core owed is open), plans departing within the six months of flights or later, anything changed or filed in the last 90 days, requests a kept work order counts with every order allocating them, the requests a draft or issued order allocates, and recurring request lists always.
 
   Inspections, ADs, management records, checklists and templates stay complete. The change log keeps its 250 rows and its existing paging. The cutoff is rounded down to the start of the UTC day, so the window is never shorter than its days and a record crossing the boundary is at worst in both the workspace and a history page, never in neither.
 
@@ -28,15 +28,15 @@ The records themselves must be kept for the life of the aircraft (14 CFR 91.417(
 
 The decisions set the details:
 
-| No. | Answer                                                                                                                                                                                                             |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| H1  | A three-month window, with flights kept six months.                                                                                                                                                                |
-| H2  | The server filters the flight log by aircraft and status; text search covers the loaded rows, with a label saying so.                                                                                              |
-| H3  | The Discrepancies total is relabelled "in the last 3 months".                                                                                                                                                      |
-| H4  | The records package always pages full history; one made offline is marked partial.                                                                                                                                 |
-| H5  | Parts requests, purchase orders and flight plans stay complete for now, with a size-guard test. Revised 20 Nov 2026 to option A: closed ones leave the workspace like other history, with Load older for the rest. |
-| H6  | The Weekly summary's fix is part of the bounded saves.                                                                                                                                                             |
-| H7  | Detect-and-alert stays, plus a limit on how much one member can have open at once (200 reports or 512 KiB, `how-it-works.md`), since open items are always kept.                                                   |
+| No. | Answer                                                                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| H1  | A three-month window, with flights kept six months.                                                                                                                                                    |
+| H2  | The server filters the flight log by aircraft and status; text search covers the loaded rows, with a label saying so.                                                                                  |
+| H3  | The Discrepancies total is relabelled "in the last 3 months".                                                                                                                                          |
+| H4  | The records package always pages full history; one made offline is marked partial.                                                                                                                     |
+| H5  | Parts requests, purchase orders and flight plans stay complete for now, with a size-guard test. Revised to option A: closed ones leave the workspace like other history, with Load older for the rest. |
+| H6  | The Weekly summary's fix is part of the bounded saves.                                                                                                                                                 |
+| H7  | Detect-and-alert stays, plus a limit on how much one member can have open at once (200 reports or 512 KiB, `how-it-works.md`), since open items are always kept.                                       |
 
 The work is staged S0 to S9 in the history-paging plan; the window is turned on only after the bounded saves, the ledger and every screen's paging are in.
 

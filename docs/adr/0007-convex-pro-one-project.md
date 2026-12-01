@@ -5,11 +5,11 @@ date: 2026-11-02
 
 # Convex Pro; one project holding production, previews and restore rehearsals
 
-We stay on Convex (standing recommendation), and an install runs on the **Pro plan**, about US$25 a month per developer seat. Pro is what makes the other hardening decisions possible: scheduled daily backups (ADR-0008), preview deployments for per-change testing (release process), log streams and alerting integrations (monitoring), and 50 GB of monthly egress for the nightly off-site export. The number of seats, and so of people who deploy and administer Convex, is the install's choice; pilots, mechanics and administrators of the app are app users, not Convex members, and cost nothing.
+Each install runs on Convex Cloud **Pro**, about US$25 a month per developer seat (check Convex's current pricing). Pro is what makes the other hardening decisions possible: scheduled daily backups (ADR-0008), preview deployments for per-change testing (release process), log streams and alerting integrations (monitoring), and 50 GB of monthly egress for the nightly off-site export. The number of seats, and so of people who deploy and administer Convex, is the install's choice; pilots, mechanics and administrators of the app are app users, not Convex members, and cost nothing.
 
 ## Topology
 
-- **One Convex project** per install.
+- **One Convex project** per install, and one production deployment: installs never share a deployment.
 - **Production deployment**: the only one holding real records.
 - **Each seat holder's development deployment** for day-to-day work.
 - **Preview deployments** (Pro) created per change by CI and deleted after 14 days. These serve as staging; the release-process decision settles how they are used.
@@ -18,7 +18,7 @@ We stay on Convex (standing recommendation), and an install runs on the **Pro pl
 ## Consequences
 
 - **ADR-0005's two-administrator rule**: that decision limits production dashboard access to _two_ named administrators, so an install that adopts it needs at least two seats.
-- The organization, not an individual, should own and pay for the Convex team, so that it owns production.
+- The customer's organization, not an individual, should own and pay for the Convex team, so that it owns production.
 - Pro's included egress (50 GB a month) bounds the nightly export: dataset plus files, times 30, must stay under it. Revisit when file storage passes about 1.5 GB.
 
 ## Considered options

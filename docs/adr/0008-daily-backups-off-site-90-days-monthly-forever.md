@@ -7,7 +7,7 @@ date: 2026-11-02
 
 > Encryption and the `env/` copy are changed by [ADR-0014](0014-backups-encrypted-only-with-a-key.md): copies are encrypted only while a backup key is set.
 
-Production data is backed up **every day**. Daily copies are kept for **90 days**, and the first copy of each month is kept **forever**. Copies leave Convex automatically: a scheduled job exports a full snapshot, including uploaded files, every night and uploads it to **Cloudflare R2** object storage, which the program will already use for website hosting. Nobody has to remember to do it, and a missed night alerts Aaron.
+Production data is backed up **every day**. Daily copies are kept for **90 days**, and the first copy of each month is kept **forever**. Copies leave Convex through a workflow, not a person's laptop: it exports a full snapshot, including uploaded files, each time the backup runs and uploads it to **Cloudflare R2** object storage, which the install already uses for website hosting. A stale copy alerts the install's administrators, and a failed run alerts whoever started it.
 
 Maintenance records must survive for the life of the aircraft (14 CFR 91.417(b)(2)), and ADR-0005 relies on independent off-site copies to prove the change log was not tampered with. Convex's own scheduled backups only reach back 7 days, so they cannot meet either need alone. Background: [Convex backup and restore research](../research/convex-backup-restore.md) (dated 2026-11-01).
 
@@ -22,10 +22,10 @@ Maintenance records must survive for the life of the aircraft (14 CFR 91.417(b)(
 
 ## How it runs
 
-- A GitHub Actions workflow on a nightly schedule runs `npx convex export --include-file-storage` with a production deploy key scoped to backups, encrypts the ZIP with `age` to a public key when one is set (ADR-0014), and uploads it to R2. The job runs on GitHub's scheduler, not inside the app: Convex functions cannot run the export themselves.
+- A GitHub Actions workflow (run by hand until the install pipeline schedules it) runs `npx convex export --include-file-storage` with a production deploy key scoped to backups, encrypts the ZIP with `age` to a public key when one is set (ADR-0014), and uploads it to R2. The job runs on GitHub, not inside the app: Convex functions cannot run the export themselves.
 - **Encryption**: superseded by ADR-0014. While a backup key is set, archives are encrypted before upload. Keep the private key in a password manager, plus a sealed copy held by someone other than the Convex administrator. Losing every copy of the key makes every archive unreadable, so escrow is checked at each rehearsal.
 - **Tamper resistance**: R2 bucket lock rules stop deletion or overwrite of `daily/` objects for 90 days and of `monthly/` and `env/` objects indefinitely. The CI token can write but cannot shorten retention, so a stolen CI token cannot erase history.
-- **Freshness alarm**: on success the job records the snapshot time in the app; the daily alert digest warns administrators when the newest off-site copy is older than 26 hours (36 until 2026-11-19, see Status), and a failed workflow run emails Aaron.
+- **Freshness alarm**: on success the job records the snapshot time in the app; the daily alert digest warns administrators when the newest off-site copy is older than 26 hours, and a failed workflow run emails whoever started the run ([runbook](../runbooks/backup-restore.md#who-is-told-when-it-fails)).
 
 ## Restore
 
@@ -42,11 +42,9 @@ Maintenance records must survive for the life of the aircraft (14 CFR 91.417(b)(
 ## Considered options
 
 - **Convex scheduled backups only**: rejected; 7-day retention, and a lost Convex account loses the backups too.
-- **Google Drive or OneDrive** as the off-site store: workable but harder to lock against deletion from automation; R2 chosen because the program will already hold a Cloudflare account. Any S3-compatible store can replace R2 without changing the policy.
+- **Google Drive or OneDrive** as the off-site store: workable but harder to lock against deletion from automation; R2 chosen because the install already holds a Cloudflare account. Any S3-compatible store can replace R2 without changing the policy.
 - **Weekly instead of daily off-site copies**: rejected; a day is the most entries the program is willing to re-key.
 
 ## Status
 
-- 2026-11-03: the nightly job is built. `.github/workflows/backup.yml` runs `scripts/backup/nightly.sh` at 08:41 UTC with the secrets of the GitHub `backups` environment; the app records each copy and warns after 36 hours. The monthly copy is the first successful night of each month, so a missed 1st is covered the next night. Environment variables are uploaded only when they change; the job keeps their fingerprint in an unlocked `state/` folder.
-- 2026-11-19: the app warns after 26 hours instead of 36. The digest checks once a day at 13:00 UTC, so the 36-hour limit first warned about 52 hours after the last good copy; 26 hours reports one missed night at the next day's digest ([runbook](../runbooks/backup-restore.md#who-is-told-when-it-fails)).
-- 2026-11-20: encryption became optional ([ADR-0014](0014-backups-encrypted-only-with-a-key.md)). Without `BACKUP_AGE_PUBLIC_KEY` the job stores a plain export, with its sign-in tables emptied, and does not save the environment variables; adding the key turns encryption, and the `env/` copy, on.
+Built. `.github/workflows/backup.yml` runs `scripts/backup/nightly.sh` with the secrets of the GitHub `backups` environment, by hand until the install pipeline exists. The app records each copy and warns after 26 hours: the digest checks once a day at 13:00 UTC, so 26 hours reports one missed night at the next day's digest ([runbook](../runbooks/backup-restore.md#who-is-told-when-it-fails)). The monthly copy is the first successful run of each month, so a missed 1st is covered the next run. Environment variables are uploaded only when they change; the job keeps their fingerprint in an unlocked `state/` folder. Encryption is optional ([ADR-0014](0014-backups-encrypted-only-with-a-key.md)): without `BACKUP_AGE_PUBLIC_KEY` the job stores a plain export, with its sign-in tables emptied, and does not save the environment variables; adding the key turns encryption, and the `env/` copy, on.

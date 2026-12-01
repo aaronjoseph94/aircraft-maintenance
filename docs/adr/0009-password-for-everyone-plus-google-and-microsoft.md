@@ -1,17 +1,17 @@
 ---
-status: accepted; superseded in part by ADR-0015 (2026-11-20)
+status: accepted; superseded in part by ADR-0015
 date: 2026-11-02
 ---
 
 # Every user keeps a password; Google and Microsoft sign-in are offered alongside it
 
-> Superseded in part by [ADR-0015](0015-remove-google-and-microsoft-sign-in.md): Google and Microsoft sign-in were removed on 20 Nov 2026. The password rules, the sign-in log, the session lifetime and the library version below still stand.
+> Superseded in part by [ADR-0015](0015-remove-google-and-microsoft-sign-in.md): Google and Microsoft sign-in were removed. The password rules, the sign-in log, the session lifetime and the library version below still stand.
 
-Every account, administrator-created as before (ADR-0002), signs in with an **email and password**. Users may also sign in with a **Google or Microsoft account** whose email matches their Angel One account. Single sign-on is a convenience and a route to a second factor, not a replacement: not every program has a Google Workspace or Microsoft 365 tenant holding all its pilots and mechanics, so a password must remain the method that always works. One-time email codes are not used.
+Every account, administrator-created as before (ADR-0002), signs in with an **email and password**. Users may also sign in with a **Google or Microsoft account** whose email matches their account. Single sign-on is a convenience and a route to a second factor, not a replacement: not every program has a Google Workspace or Microsoft 365 tenant holding all its pilots and mechanics, so a password must remain the method that always works. One-time email codes are not used.
 
 ## Rules
 
-- **Existing accounts only.** A Google or Microsoft identity is attached to an Angel One user only when an account with that exact email already exists; otherwise sign-in is refused with "Accounts are managed by your administrator." No account is ever created by single sign-on.
+- **Existing accounts only.** A Google or Microsoft identity is attached to a user only when an account with that exact email already exists; otherwise sign-in is refused with "Accounts are managed by your administrator." No account is ever created by single sign-on.
 - **Only verified email links.** Google sign-ins must carry `email_verified = true`. Microsoft sign-ins are accepted from personal Microsoft accounts, or from work accounts whose email is domain-verified (`xms_edov`); Microsoft's plain `email` claim is not trusted. After the first successful link, the identity is matched by the provider's account id, never by email again.
 - **Any Google or Microsoft account** with a matching verified email is allowed. A program with its own Workspace or Microsoft 365 tenant may restrict sign-in to that domain or tenant.
 - **Administrators see and can remove** a user's linked Google or Microsoft identities. Disabling a user blocks every method.
