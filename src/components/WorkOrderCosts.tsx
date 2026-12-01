@@ -198,12 +198,7 @@ function LaborForm({ view: { s, order, admin, costs } }: ViewProps) {
         <DateField />
         <TechnicianField s={s} list={`technicians-${order.uuid}`} />
         <Field label="Hours" hint="Decimal hours, e.g. 1.5">
-          <input
-            name="hours"
-            required
-            inputMode="decimal"
-            pattern="\d+(\.\d{1,2})?"
-          />
+          <input name="hours" required inputMode="decimal" />
         </Field>
         {admin && <RateField rate={laborRate(s)} />}
       </div>

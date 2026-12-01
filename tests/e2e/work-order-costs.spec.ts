@@ -62,6 +62,26 @@ test("a refused labor entry's error goes away once another cost is saved", async
   await expect(labor.getByRole("alert")).toHaveCount(0);
 });
 
+test("labor hours that break the format say what the format is", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("angel-one-demo", "true"),
+  );
+  await page.goto("/work-orders");
+  await openNewOrder(page);
+  const costs = await openCosts(page);
+  const form = costForm(costs, "Add labor");
+  const hours = form.getByLabel("Hours", { exact: true });
+  for (const typed of ["0.333", "-1"]) {
+    await hours.fill(typed);
+    await form.getByRole("button", { name: "Add labor", exact: true }).click();
+    await expect(form.getByRole("alert")).toHaveText(
+      "Enter hours as a number with up to two decimals.",
+    );
+  }
+});
+
 async function openNewOrder(page: Page) {
   await page
     .getByRole("button", { name: "Open work order", exact: true })
