@@ -4,7 +4,8 @@
  *   blank CSV download.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/InspectionTemplates.tsx, react-dom/server,
- *   src/domain/inspectionTemplates.ts, src/data/demo.ts (seed).
+ *   src/domain/inspectionTemplates.ts, src/domain/rejection.ts,
+ *   src/data/demo.ts (seed).
  *
  * Server rendering keeps no state, so the mocks keep the screen's own state
  * (its first thirteen useState calls) between renders and capture each
@@ -22,6 +23,7 @@ import {
   type InspectionTemplate,
 } from "../domain/inspectionTemplates";
 import type { Snapshot } from "../domain/model";
+import { Rejection } from "../domain/rejection";
 import {
   InspectionTemplates,
   TemplateEditor,
@@ -359,6 +361,19 @@ describe("CSV import", () => {
     await expect(preview(formData([["csv", empty]]))).rejects.toThrow(message);
     const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.csv");
     await expect(preview(formData([["csv", big]]))).rejects.toThrow(message);
+  });
+
+  it("refuses a file that is not UTF-8 in plain words, not the decoder's", async () => {
+    act("Import template CSV");
+    // "Café" saved as Windows-1252: 0xE9 alone is not UTF-8.
+    const ansi = new File([new Uint8Array([0x43, 0x61, 0x66, 0xe9])], "t.csv");
+    await expect(
+      ui.forms.get("Preview templates")!(formData([["csv", ansi], ...scope])),
+    ).rejects.toThrow(
+      new Rejection(
+        'This file is not UTF-8 text. Save it as "CSV UTF-8 (Comma delimited)" in Excel, or as CSV with UTF-8 encoding in another spreadsheet, and choose it again.',
+      ),
+    );
   });
 
   it("previews rows and saves only the selected templates", async () => {

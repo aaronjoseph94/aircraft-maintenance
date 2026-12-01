@@ -5,7 +5,7 @@
  * Layer: UI. React components; template rules live in src/domain.
  * Dependencies: react, @tanstack/react-router, src/data/store.ts, src/domain
  *   (deleteInspectionTemplates, programs, inspectionTemplates, manuals,
- *   model), ./TaskCsvImport, ./ActivateTemplate, ./ScheduleTracking,
+ *   maintenanceCsv, model), ./TaskCsvImport, ./ActivateTemplate, ./ScheduleTracking,
  *   ./ManagementShared, ./Manuals, ./MaintenanceUi, ./ui, ./design.
  */
 import { CheckCircle, Funnel, Info } from "@phosphor-icons/react";
@@ -44,6 +44,7 @@ import {
   type InspectionTemplate,
 } from "../domain/inspectionTemplates";
 import type { Snapshot } from "../domain/model";
+import { decodeCsvFile } from "../domain/maintenanceCsv";
 import {
   AsyncForm,
   Field,
@@ -1060,9 +1061,7 @@ async function readTemplateCsv(d: FormData) {
     model: value(d, "model"),
     partNumber: value(d, "partNumber"),
   };
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(
-    await file.arrayBuffer(),
-  );
+  const text = decodeCsvFile(await file.arrayBuffer());
   return parseTemplateCsv(text, scope, value(d, "group"));
 }
 
