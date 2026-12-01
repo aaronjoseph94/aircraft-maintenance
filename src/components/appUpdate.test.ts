@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the app update's check and apply: a check waits until
- *   the version it finds is offered, and applying reloads the page even when
- *   the new version never takes control or the apply hangs.
+ *   the version it finds is offered, applying tells the caller once the new
+ *   version controls the page, and the page reloads even when it never does
+ *   or the apply hangs.
  * Layer: Test. Vitest suite over a fake service-worker registration; never
  *   shipped in the build.
  * Dependencies: src/components/appUpdate.tsx, vitest.
@@ -64,6 +65,19 @@ describe("checkForAppUpdate", () => {
     expect(await stateOf(checkForAppUpdate())).toBe("resolved");
   });
 
+  it("waits for the newest version, not one offered before, on a page left open across two deploys", async () => {
+    const registration = registrationFinding({ newerVersion: true });
+    registration.waiting = {};
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => {});
+
+    const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    offerAppUpdate(async () => {});
+    expect(await stateOf(check)).toBe("resolved");
+  });
+
   it("fails when the server cannot be reached", async () => {
     const registration = registrationFinding({ newerVersion: false });
     registration.update = () => Promise.reject(new TypeError("offline"));
@@ -113,6 +127,43 @@ describe("applyWaitingUpdate", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it("tells the caller once, when the new version controls the page", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("location", { reload: vi.fn() });
+    const page = serviceWorkerWith(
+      registrationFinding({ newerVersion: false }),
+    );
+    vi.stubGlobal("navigator", page);
+    const { applyWaitingUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => {});
+    const controlled = vi.fn();
+
+    await applyWaitingUpdate(controlled);
+    expect(controlled).not.toHaveBeenCalled();
+    page.serviceWorker.dispatchEvent(new Event("controllerchange"));
+    page.serviceWorker.dispatchEvent(new Event("controllerchange"));
+    expect(controlled).toHaveBeenCalledOnce();
+  });
+
+  it("never tells the caller once the backstop has reloaded the old version", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const page = serviceWorkerWith(
+      registrationFinding({ newerVersion: false }),
+    );
+    vi.stubGlobal("navigator", page);
+    const { applyWaitingUpdate, offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => {});
+    const controlled = vi.fn();
+
+    await applyWaitingUpdate(controlled);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reload).toHaveBeenCalledOnce();
+    page.serviceWorker.dispatchEvent(new Event("controllerchange"));
+    expect(controlled).not.toHaveBeenCalled();
+  });
+
   it("does nothing when no update is offered", async () => {
     vi.useFakeTimers();
     const reload = vi.fn();
@@ -140,8 +191,12 @@ function registrationFinding(options: {
   return registration;
 }
 
+// The container is where the browser announces a new controlling worker.
 function serviceWorkerWith(registration: FakeRegistration | undefined) {
-  return { serviceWorker: { getRegistration: async () => registration } };
+  const serviceWorker = Object.assign(new EventTarget(), {
+    getRegistration: async () => registration,
+  });
+  return { serviceWorker };
 }
 
 async function stateOf(

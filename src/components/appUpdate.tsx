@@ -21,6 +21,7 @@ export type ApplyUpdate = () => Promise<void>;
 const RELOAD_FALLBACK_MS = 4000;
 
 let offered: ApplyUpdate | null = null;
+let offerCount = 0;
 const listeners = new Set<() => void>();
 
 /**
@@ -31,18 +32,20 @@ const listeners = new Set<() => void>();
  */
 export function offerAppUpdate(apply: ApplyUpdate) {
   offered = apply;
+  offerCount += 1;
   for (const listener of listeners) listener();
 }
 
 /**
- * Asks the server for a newer version of the app, and waits until an update
- * is offered, so {@link applyWaitingUpdate} can apply it. An update offered
- * earlier in this page counts, even while a newer version installs.
+ * Asks the server for a newer version of the app, and waits until the newest
+ * one is offered, so {@link applyWaitingUpdate} applies that one. While a
+ * version installs, an update offered before it does not count: on a page
+ * left open across two deploys, it is the older one.
  *
- * @returns Once an update is offered, or at once when the server has no newer
- *   version or the browser has no service worker. A version still installing
- *   (it downloads the whole shell) or failing to install holds it: bound the
- *   wait.
+ * @returns Once the newest version is offered, or at once when the server has
+ *   no newer version or the browser has no service worker. A version still
+ *   installing (it downloads the whole shell) or failing to install holds it:
+ *   bound the wait.
  * @throws The browser's error when the server cannot be reached.
  */
 export async function checkForAppUpdate(): Promise<void> {
@@ -50,8 +53,8 @@ export async function checkForAppUpdate(): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration();
   if (registration === undefined) return;
   await registration.update();
-  if (registration.installing === null && registration.waiting === null) return;
-  await untilOffered();
+  if (registration.installing !== null) return untilOfferedAfter(offerCount);
+  if (registration.waiting !== null) await untilOfferedAfter(0);
 }
 
 /**
@@ -59,13 +62,22 @@ export async function checkForAppUpdate(): Promise<void> {
  * reloads into the new version, as does every other open window that was
  * offered it. This page reloads within 4 s even if that never happens.
  *
+ * @param onControlled - Runs once the new version controls this page, just
+ *   before the page reloads into it; never once the 4 s reload has gone
+ *   ahead on the old version.
  * @returns True when an update was offered and applied; false, with nothing
  *   done, when none is.
  */
-export async function applyWaitingUpdate(): Promise<boolean> {
+export async function applyWaitingUpdate(
+  onControlled?: () => void,
+): Promise<boolean> {
   const apply = offered;
   if (apply === null) return false;
-  setTimeout(() => location.reload(), RELOAD_FALLBACK_MS);
+  const stopWatching = watchControl(onControlled);
+  setTimeout(() => {
+    stopWatching();
+    location.reload();
+  }, RELOAD_FALLBACK_MS);
   await apply();
   return true;
 }
@@ -119,14 +131,25 @@ function subscribe(listener: () => void) {
 
 // vite-plugin-pwa offers a found version only once it has installed, and the
 // page's own update a moment later (workbox-window's "waiting" event).
-function untilOffered(): Promise<void> {
+function untilOfferedAfter(count: number): Promise<void> {
   return new Promise((resolve) => {
     const settle = () => {
-      if (offered === null) return;
+      if (offerCount <= count) return;
       listeners.delete(settle);
       resolve();
     };
     listeners.add(settle);
     settle();
   });
+}
+
+// registerSW reloads the page from workbox-window's "controllerchange"
+// listener, added at registration; this one runs in the same event, before
+// the page unloads, so what it stores reaches the reloaded page.
+function watchControl(onControlled?: () => void): () => void {
+  if (onControlled === undefined || !("serviceWorker" in navigator))
+    return () => {};
+  const container = navigator.serviceWorker;
+  container.addEventListener("controllerchange", onControlled, { once: true });
+  return () => container.removeEventListener("controllerchange", onControlled);
 }
