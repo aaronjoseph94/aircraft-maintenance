@@ -693,6 +693,85 @@ it("refuses a component's or inspection's absurd hours, cycles or months, saving
   });
 });
 
+// A record stored before the cap may be past it. It must still take edits
+// that leave its usage alone, or it could never be corrected or annotated.
+it("saves a notes edit to a stored component past the usage cap, but not a baseline at that usage", async () => {
+  const { t, admin } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const usage = {
+    installedSeconds: 0,
+    installedCycles: 0,
+    timeSinceNew: 99_999_999 * 3600,
+    timeSinceOverhaul: null,
+    timeSinceRepair: null,
+    cyclesSinceNew: 2_000_000,
+    serviceDaysBase: 0,
+  };
+  const legacy = {
+    kind: "component",
+    uuid: "legacy-component",
+    version: 1,
+    programUuid: "demo-program",
+    aircraftUuid: "",
+    componentType: "Engine",
+    partNumber: "PN",
+    serial: "LEGACY",
+    manufacturer: "",
+    notes: "",
+    trackTime: true,
+    trackCycles: true,
+    trackCalendar: false,
+    installed: false,
+    partsLocation: "Shelf 1",
+    ...usage,
+  };
+  await t.run((ctx) =>
+    ctx.db.insert("management", {
+      uuid: legacy.uuid,
+      programUuid: legacy.programUuid,
+      aircraftUuid: legacy.aircraftUuid,
+      kind: "component",
+      payload: JSON.stringify(legacy),
+    }),
+  );
+  const stored = () =>
+    t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("management")
+        .withIndex("uuid", (q) => q.eq("uuid", legacy.uuid))
+        .unique();
+      return JSON.parse(row!.payload);
+    });
+  await expect(
+    execute({
+      ...common(),
+      action: "component.baseline",
+      uuid: legacy.uuid,
+      version: 1,
+      reason: "Logbook reconciliation",
+      ...usage,
+    }),
+  ).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
+  });
+  expect(await stored()).toEqual(legacy);
+  await execute({
+    ...common(),
+    action: "record.save",
+    record: { ...legacy, notes: "Data plate re-read" },
+  });
+  expect(await stored()).toMatchObject({
+    ...usage,
+    version: 2,
+    notes: "Data plate re-read",
+  });
+});
+
 // No aircraft was maintained before the first powered flight, so an earlier
 // service date is a slipped year, such as 1900 or 0026 for 2026.
 it("refuses an inspection's service date before 17 December 1903, saving nothing", async () => {
