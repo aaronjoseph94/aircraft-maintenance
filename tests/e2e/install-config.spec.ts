@@ -244,8 +244,8 @@ test.describe("a settings change while the app is open", () => {
     await expect(page).toHaveTitle(`Overview · ${NEW_NAME}`);
   });
 
-  // Review I1: a rename leaves the backend as it is, so another window keeps
-  // working, and keeps what it was typing.
+  // A rename leaves the backend as it is, so another window keeps working, and
+  // keeps what it was typing.
   test("a new name another window stored applies here, keeping what was typed", async ({
     context,
     request,
@@ -284,7 +284,8 @@ test.describe("a settings change while the app is open", () => {
     await expect(page.getByText(READY)).toHaveCount(0);
   });
 
-  // Review M1: revision 1 adopted at any start with an empty outbox.
+  // An adoption at any start with an empty outbox would lock the pilot out
+  // offline: the new backend has no snapshot and no sign-in yet.
   test("an offline start never adopts a waiting backend change", async ({
     page,
     context,
@@ -351,7 +352,8 @@ test.describe("a settings change while the app is open", () => {
     await expectAdopted(page);
   });
 
-  // Review M3: revision 1 had no watch and no compare-and-set.
+  // Without a watch and a compare-and-set, a window still on the old copy
+  // would keep working on it and write it back over the adoption.
   test("another window stops when one adopts", async ({ context, request }) => {
     const windowA = await openHome(context);
     const windowB = await openHome(context);
@@ -382,7 +384,7 @@ test.describe("a settings change while the app is open", () => {
     await expect(windowA.getByText(CHANGED_ELSEWHERE)).toHaveCount(0);
   });
 
-  // Review M3c: entries under an earlier server never sync from here.
+  // Entries under an earlier server never sync from here.
   test("entries left under an earlier server are shown, never hidden", async ({
     page,
     context,
