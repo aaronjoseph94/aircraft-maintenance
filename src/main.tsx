@@ -81,17 +81,14 @@ const DAY_MS = 86_400_000;
 const bootConfig = bootConfigFromBuild();
 // Made once, before the first render: the auth provider reads its tokens again
 // whenever its client or storage object changes.
-const liveConnection =
-  bootConfig.convexUrl === undefined
-    ? null
-    : liveConnectionFor(bootConfig.convexUrl);
+const liveConnection = liveConnectionFor(bootConfig);
 
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
-type AuthStorage = ReturnType<typeof authStorageFor>;
 interface LiveConnection {
   client: ConvexReactClient;
-  authStorage: AuthStorage;
+  authStorage: ReturnType<typeof authStorageFor>;
+  namespace: string;
 }
 
 // Only the defaults come from the schema, parsed from a demo-only config
@@ -119,10 +116,12 @@ function demoModeFromBuild(): DemoMode {
   if (env.DEV || env.VITE_ALLOW_DEMO === "true") return "offered";
   return "off";
 }
-function liveConnectionFor(convexUrl: string): LiveConnection {
+function liveConnectionFor(config: InstallConfig): LiveConnection | null {
+  if (config.convexUrl === undefined) return null;
   return {
-    client: new ConvexReactClient(convexUrl),
-    authStorage: authStorageFor(convexUrl),
+    client: new ConvexReactClient(config.convexUrl),
+    authStorage: authStorageFor(config.convexUrl),
+    namespace: outboxNamespaceOf(config),
   };
 }
 function authStorageFor(convexUrl: string) {
@@ -158,11 +157,7 @@ function Root({
   if (live)
     return (
       <ConvexAuthProvider client={live.client} storage={live.authStorage}>
-        <LiveRoot
-          live={live}
-          namespace={outboxNamespaceOf(config)}
-          onDemo={demoOffered ? selectDemo : undefined}
-        />
+        <LiveRoot live={live} onDemo={demoOffered ? selectDemo : undefined} />
       </ConvexAuthProvider>
     );
   if (!demoOffered) return <ConfigurationError />;
@@ -260,20 +255,16 @@ function DemoRoot({ onExit }: { onExit: () => void }) {
 }
 function LiveRoot({
   live,
-  namespace,
   onDemo,
 }: {
   live: LiveConnection;
-  namespace: string;
   onDemo?: () => void;
 }) {
   const { signOut } = useAuthActions();
   const [openKeptCopy, setOpenKeptCopy] = useState(false);
-  const session = useLiveSession(live.client, namespace);
+  const session = useLiveSession(live.client, live.namespace);
   const screen = chooseLiveScreen(session, openKeptCopy);
-  const exit = useConfirmedSignOut(
-    () => void signOutOfLive(signOut, live.authStorage),
-  );
+  const exit = useConfirmedSignOut(() => void signOutOfLive(signOut, live));
   if (screen === "loading") return <Loading />;
   if (screen === "unavailable")
     return (
@@ -373,7 +364,7 @@ function useReceiveSnapshot(
 }
 async function signOutOfLive(
   signOut: AuthActions["signOut"],
-  authStorage: AuthStorage,
+  live: LiveConnection,
 ) {
   const { backend } = useWorkspace.getState();
   // While the session lasts, so the next person on this device never sees
@@ -383,7 +374,7 @@ async function signOutOfLive(
   await useWorkspace.getState().signOutLocal();
   // Offline the server can't be told; removing the stored tokens is what
   // signs this device out.
-  authStorage.removeAll();
+  live.authStorage.removeAll();
   if (navigator.onLine) await signOut();
   window.location.reload();
 }

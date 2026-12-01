@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const CONVEX_URL = "https://test.convex.cloud";
 const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
+const OTHER_BACKEND_TOKEN_KEY = "mr-auth:https://other.convex.cloud:token";
 const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
@@ -39,6 +40,7 @@ const live = vi.hoisted(() => ({
   onExit: undefined as (() => void) | undefined,
   onDemo: undefined as (() => void) | undefined,
   authStorage: undefined as TokenStorage | undefined,
+  clientsMade: 0,
   workspace: {} as Record<string, unknown>,
   rootOptions: undefined as unknown,
   workerOptions: undefined as unknown,
@@ -70,7 +72,11 @@ vi.mock("react-dom/client", () => ({
 }));
 vi.mock("./data/errorReporting", () => live.reporting);
 vi.mock("convex/react", () => ({
-  ConvexReactClient: class {},
+  ConvexReactClient: class {
+    constructor() {
+      live.clientsMade += 1;
+    }
+  },
   useConvexAuth: () => live.auth,
   useConvexConnectionState: () => ({ isWebSocketConnected: live.socket }),
   useQuery: (query: FunctionReference<"query">, args: unknown) => {
@@ -149,8 +155,7 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
 beforeEach(async () => {
   stubBrowser();
   vi.stubEnv("VITE_CONVEX_URL", CONVEX_URL);
-  vi.resetModules();
-  await import("./main");
+  await importMain();
 });
 afterEach(() => {
   live.workspaceUpdates = [];
@@ -227,6 +232,22 @@ describe("what a build's backend and demo settings open", () => {
     );
     storage.removeItem("token");
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it("makes the backend's client and sign-in storage once, before the first render", () => {
+    expect(live.clientsMade).toBe(1);
+    opened();
+    const storage = live.authStorage;
+    opened();
+    expect(live.clientsMade).toBe(1);
+    expect(live.authStorage).toBe(storage);
+  });
+
+  // Characterizes current behaviour: the forced demo never opens the backend,
+  // and the client connects only on first use.
+  it("still makes the backend's client when the build forces the demo", async () => {
+    await startBuild({ convexUrl: CONVEX_URL, demoMode: true });
+    expect(live.clientsMade).toBe(1);
   });
 });
 
@@ -310,6 +331,7 @@ describe("signing in and out", () => {
     expect(live.workspace.signOutLocal).toHaveBeenCalled();
     expect(live.signOut).not.toHaveBeenCalled();
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(localStorage.getItem(OTHER_BACKEND_TOKEN_KEY)).toBe("other token");
     expect(localStorage.getItem("other-key")).toBe("kept");
   });
 
@@ -421,6 +443,11 @@ async function startBuild(build: {
   vi.stubEnv("VITE_CONVEX_URL", build.convexUrl);
   vi.stubEnv("VITE_DEMO_MODE", String(build.demoMode ?? false));
   vi.stubEnv("VITE_ALLOW_DEMO", String(build.allowDemo ?? false));
+  await importMain();
+}
+
+async function importMain() {
+  live.clientsMade = 0;
   vi.resetModules();
   await import("./main");
 }
@@ -435,6 +462,7 @@ function snapshot(userId: string) {
 function stubBrowser() {
   const storage = new MemoryStorage();
   storage.setItem(TOKEN_KEY, "token");
+  storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
   storage.setItem("other-key", "kept");
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("sessionStorage", new MemoryStorage());
@@ -455,8 +483,8 @@ interface TokenStorage {
   removeItem(key: string): void;
 }
 
-// Like the browser's Storage, the stored keys are the object's own keys,
-// which clearAuthStorage lists with Object.keys.
+// Like the browser's Storage, the stored keys are the object's own keys, so
+// Object.keys lists them, as signing out relies on.
 class MemoryStorage {
   [key: string]: unknown;
   getItem(key: string) {
