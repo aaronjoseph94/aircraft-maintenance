@@ -255,21 +255,22 @@ The browser suite builds with `VITE_ALLOW_DEMO=true`, so it never reaches Convex
 
 Decisions ([docs/adr/](docs/adr/)):
 
-| ADR                                                                      | Decision                                                                                                                     |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| [0001](docs/adr/0001-sso-in-app-not-cloudflare-access.md)                | Access control stays in the app; Cloudflare Access is not the gate. Superseded in part by 0015.                              |
-| [0002](docs/adr/0002-administrator-provisioned-accounts.md)              | Administrators provision accounts; no public sign-up or self-service reset.                                                  |
-| [0003](docs/adr/0003-server-writes-through-one-command-transaction.md)   | Server writes go through one command transaction (`runCommand`).                                                             |
-| [0004](docs/adr/0004-logbook-generator-and-status-record-system.md)      | Logbook-entry generator and status-record system, not the signed record.                                                     |
-| [0005](docs/adr/0005-audit-log-protection-by-access-and-backups.md)      | Change log protected by limited access and off-site backups, not hash chaining.                                              |
-| [0006](docs/adr/0006-architecture-cleanup-priorities-before-launch.md)   | Which architecture cleanups happen before launch.                                                                            |
-| [0007](docs/adr/0007-convex-pro-one-project.md)                          | Convex Pro, one project; seats are the install's choice.                                                                     |
-| [0008](docs/adr/0008-daily-backups-off-site-90-days-monthly-forever.md)  | Daily off-site backups, 90 days, monthly forever.                                                                            |
-| [0009](docs/adr/0009-password-for-everyone-plus-google-and-microsoft.md) | Everyone keeps a password; Google and Microsoft alongside. Superseded in part by 0015: password rules and sign-in log stand. |
-| [0011](docs/adr/0011-readable-records-copy-in-dropbox.md)                | Readable records copy in Dropbox.                                                                                            |
-| [0012](docs/adr/0012-urgent-alerts-by-web-push-and-immediate-email.md)   | Urgent alerts reach people by Web Push and an immediate email; expiring dates are records.                                   |
-| [0013](docs/adr/0013-history-retention-window.md)                        | The workspace keeps a retention window of history; older records load page by page.                                          |
-| [0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)               | Off-site backups are encrypted only when a backup key is set.                                                                |
-| [0015](docs/adr/0015-remove-google-and-microsoft-sign-in.md)             | Google and Microsoft sign-in removed; everyone signs in with a password.                                                     |
+| ADR                                                                          | Decision                                                                                                                     |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [0001](docs/adr/0001-sso-in-app-not-cloudflare-access.md)                    | Access control stays in the app; Cloudflare Access is not the gate. Superseded in part by 0015.                              |
+| [0002](docs/adr/0002-administrator-provisioned-accounts.md)                  | Administrators provision accounts; no public sign-up or self-service reset.                                                  |
+| [0003](docs/adr/0003-server-writes-through-one-command-transaction.md)       | Server writes go through one command transaction (`runCommand`).                                                             |
+| [0004](docs/adr/0004-logbook-generator-and-status-record-system.md)          | Logbook-entry generator and status-record system, not the signed record.                                                     |
+| [0005](docs/adr/0005-audit-log-protection-by-access-and-backups.md)          | Change log protected by limited access and off-site backups, not hash chaining.                                              |
+| [0006](docs/adr/0006-architecture-cleanup-priorities-before-launch.md)       | Which architecture cleanups happen before launch.                                                                            |
+| [0007](docs/adr/0007-convex-pro-one-project.md)                              | Convex Pro, one project; seats are the install's choice. Superseded in part by 0016: the vendor runs a staging install.      |
+| [0008](docs/adr/0008-daily-backups-off-site-90-days-monthly-forever.md)      | Daily off-site backups, 90 days, monthly forever.                                                                            |
+| [0009](docs/adr/0009-password-for-everyone-plus-google-and-microsoft.md)     | Everyone keeps a password; Google and Microsoft alongside. Superseded in part by 0015: password rules and sign-in log stand. |
+| [0011](docs/adr/0011-readable-records-copy-in-dropbox.md)                    | Readable records copy in Dropbox.                                                                                            |
+| [0012](docs/adr/0012-urgent-alerts-by-web-push-and-immediate-email.md)       | Urgent alerts reach people by Web Push and an immediate email; expiring dates are records.                                   |
+| [0013](docs/adr/0013-history-retention-window.md)                            | The workspace keeps a retention window of history; older records load page by page.                                          |
+| [0014](docs/adr/0014-backups-encrypted-only-with-a-key.md)                   | Off-site backups are encrypted only when a backup key is set.                                                                |
+| [0015](docs/adr/0015-remove-google-and-microsoft-sign-in.md)                 | Google and Microsoft sign-in removed; everyone signs in with a password.                                                     |
+| [0016](docs/adr/0016-one-release-for-every-install-and-a-staging-install.md) | One release for every install, its settings read at load time; a vendor staging install.                                     |
 
 There is no ADR-0010: numbers are not reused.

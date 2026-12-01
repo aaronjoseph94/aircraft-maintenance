@@ -294,6 +294,9 @@ _Avoid_: archive
 **Install**:
 One deployed copy of the product for one customer, with its own Convex deployment, Cloudflare site and storage. An install holds one organization and its Flight Programs; installs never share data.
 
+**Install settings**:
+The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
+
 **Monthly archive**:
 The first off-site copy of each month, kept forever for life-of-aircraft retention and tamper evidence.
 
@@ -320,6 +323,10 @@ _Avoid_: archive, cutoff (bare)
 
 **Sign-in lockout**:
 An account refusing sign-in after 10 failed password attempts within an hour, regaining one attempt every 6 minutes; a system administrator's password reset clears it at once.
+
+**Staging install**:
+The vendor's own install, deployed from every green `main`, holding fictional data only.
+_Avoid_: staging server
 
 **Unencrypted backup**:
 An off-site copy made without a backup key: stored without encryption and named `.unencrypted.zip` (ADR-0014). Its sign-in session and token rows are emptied.

@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: accepted; superseded in part by ADR-0016 (2026-12-01)
 date: 2026-11-02
 ---
 
 # Convex Pro; one project holding production, previews and restore rehearsals
+
+> Superseded in part by [ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md): the vendor now runs a long-lived staging install, so "Separate long-lived staging project: not needed now" no longer holds for the vendor. Customer installs still need no staging, and the rest of this decision stands.
 
 Each install runs on Convex Cloud **Pro**, about US$25 a month per developer seat (check Convex's current pricing). Pro is what makes the other hardening decisions possible: scheduled daily backups (ADR-0008), preview deployments for per-change testing (release process), log streams and alerting integrations (monitoring), and 50 GB of monthly egress for the nightly off-site export. The number of seats, and so of people who deploy and administer Convex, is the install's choice; pilots, mechanics and administrators of the app are app users, not Convex members, and cost nothing.
 
