@@ -6,6 +6,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 
 const PHONE = { width: 390, height: 844 };
 // The route column's cap in records.css, plus a pixel of rounding.
@@ -15,11 +16,11 @@ test("a 100-character route wraps in its column instead of widening the table", 
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+  await pinBrowserClock(page);
   await demo(page);
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
   const long = "X".repeat(100);
-  await logFlight(page, "2342.2", "2026-01-01T10:00", [long, long]);
+  await logFlight(page, "2342.2", pinnedFlightTime(5), [long, long]);
   const route = page.locator(".rec-route").first();
   await expect(route).toBeVisible();
   const box = await route.boundingBox();
@@ -30,11 +31,12 @@ test("flight log filters by status, links pending entries to Sync center and sta
   page,
   context,
 }) => {
+  await pinBrowserClock(page);
   await demo(page);
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
   await expect(page.getByText("No flights in this view")).toBeVisible();
   // One hour on from N206DF's 2,341.2 Hobbs.
-  await logFlight(page, "2342.2", "2026-01-01T10:00");
+  await logFlight(page, "2342.2", pinnedFlightTime(5));
   const filters = page.getByRole("group", { name: "Flight status" });
   await expect(
     filters.getByRole("button", { name: "All flights", exact: true }),
@@ -60,7 +62,7 @@ test("flight log filters by status, links pending entries to Sync center and sta
 
   // Offline, the flight waits in the outbox and syncs on reconnect.
   await context.setOffline(true);
-  await logFlight(page, "2343.2", "2026-01-02T10:00");
+  await logFlight(page, "2343.2", pinnedFlightTime(4));
   const chip = page.getByRole("link", {
     name: /1 flight entry awaiting sync/,
   });

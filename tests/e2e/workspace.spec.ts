@@ -7,6 +7,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 
 const PHONE = { width: 390, height: 844 };
 const DAY_MS = 86_400_000;
@@ -18,6 +19,7 @@ test("offline flight and discrepancy persist across reload and synchronize once"
   page,
   context,
 }) => {
+  await pinBrowserClock(page);
   await demo(page);
   await context.setOffline(true);
   await page.getByRole("button", { name: "Log a flight", exact: true }).click();
@@ -26,7 +28,7 @@ test("offline flight and discrepancy persist across reload and synchronize once"
   await expect(page.getByLabel("Starting Hobbs (hours)")).not.toBeEditable();
   await expect(page.getByLabel("Starting tach (hours)")).not.toBeEditable();
   await page.getByLabel("Ending Hobbs *", { exact: true }).fill("2342.2");
-  await page.getByLabel("Flight date & time").fill("2026-01-01T10:00");
+  await page.getByLabel("Flight date & time").fill(pinnedFlightTime(5));
   await page.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await reportProblem(page, "Offline inspection: oil leak under cowling");
@@ -64,14 +66,12 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   page,
   context,
 }) => {
-  // The legs are dated early 2026; a flight over a year old is held for its
-  // date, so the page's clock is fixed instead of following the calendar.
-  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+  await pinBrowserClock(page);
   await demo(page);
   await context.setOffline(true);
   for (const [time, meter] of [
-    ["2026-01-01T10:00", "2342.2"],
-    ["2025-12-31T10:00", "2343.2"],
+    [pinnedFlightTime(5), "2342.2"],
+    [pinnedFlightTime(6), "2343.2"],
   ]) {
     await page
       .getByRole("button", { name: "Log a flight", exact: true })
@@ -92,7 +92,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   // The pilot's legs now chain offline, so the second leg is held for
   // its date instead: it was entered before the first. The reviewer corrects
   // it from the pilot log.
-  await page.getByLabel("Flight date & time").fill("2026-01-02T10:00");
+  await page.getByLabel("Flight date & time").fill(pinnedFlightTime(4));
   await page
     .getByLabel("Explanation")
     .fill("Verified sequence against the pilot log.");
@@ -204,6 +204,7 @@ test("administration creates aircraft, groups and user access in demo", async ({
 test("starting readings follow aircraft selection and show historical values when reviewing", async ({
   page,
 }) => {
+  await pinBrowserClock(page);
   await demo(page);
   const startingHobbs = page.getByLabel("Starting Hobbs (hours)");
   const startingTach = page.getByLabel("Starting tach (hours)");
@@ -212,12 +213,12 @@ test("starting readings follow aircraft selection and show historical values whe
   await expect(startingHobbs).toHaveValue("4218.6");
   await expect(startingTach).toHaveValue("4138.6");
   await page.getByLabel("Aircraft", { exact: true }).selectOption("demo-206");
-  await saveSyncedFlight(page, ["2026-01-01T10:00", "2342.2", "2262.2"]);
+  await saveSyncedFlight(page, [pinnedFlightTime(5), "2342.2", "2262.2"]);
   // The next flight starts from the last one's ending readings.
   await page.getByRole("button", { name: "Log a flight", exact: true }).click();
   await expect(startingHobbs).toHaveValue("2342.2");
   await expect(startingTach).toHaveValue("2262.2");
-  await saveSyncedFlight(page, ["2026-01-02T10:00", "2343.2", "2263.2"]);
+  await saveSyncedFlight(page, [pinnedFlightTime(4), "2343.2", "2263.2"]);
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
   // Each meter column shows the ending reading above its starting reading.
   for (const heading of ["Hobbs", "Tach"])

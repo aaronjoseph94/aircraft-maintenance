@@ -6,6 +6,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
@@ -39,6 +40,7 @@ test("the waiting-to-send line counts offline entries and links to the Sync cent
   context,
 }) => {
   await page.setViewportSize(PHONE);
+  await pinBrowserClock(page);
   await openDemo(page, { offlineReady: true });
   const line = page.locator(".outbox-line [aria-live=polite]");
   await expect(line).toHaveText("");
@@ -51,7 +53,7 @@ test("the waiting-to-send line counts offline entries and links to the Sync cent
   await page
     .getByLabel("Ending Hobbs *", { exact: true })
     .fill(String(Number(start) + 1));
-  await page.getByLabel("Flight date & time").fill("2026-01-01T10:00");
+  await page.getByLabel("Flight date & time").fill(pinnedFlightTime(5));
   await page.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(line).toHaveText("1 entry waiting to send · Offline");
   await expect(line).toBeInViewport();

@@ -9,6 +9,7 @@
  *   workOrders).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import type { Snapshot } from "../../src/domain/model";
 import type { AD } from "../../src/domain/airworthiness";
 import type { WorkOrder } from "../../src/domain/workOrders";
@@ -166,6 +167,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   page,
   context,
 }) => {
+  await pinBrowserClock(page);
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await openDemo(page);
   await page.evaluate(async () => {
@@ -174,7 +176,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   await context.setOffline(true);
   await page.getByRole("button", { name: "Log a flight", exact: true }).click();
   await page.getByLabel("Ending Hobbs *", { exact: true }).fill("2342.2");
-  await page.getByLabel("Flight date & time").fill("2026-01-01T10:00");
+  await page.getByLabel("Flight date & time").fill(pinnedFlightTime(5));
   await page.getByLabel("Discrepancy", { exact: true }).fill(DEFECT);
   await page.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
