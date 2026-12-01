@@ -345,13 +345,14 @@ describe("starting from the install config", () => {
     expect(opened()).toContain("Welcome back.");
   });
 
-  it("asks to connect, and logs and reports why, when the start fails unexpectedly", async () => {
+  // No config names a DSN yet, so the console is the only trace.
+  it("asks to connect, and logs why, when the start fails unexpectedly", async () => {
     const log = spyOnConsoleError();
     live.startFailure = new Error("The device cache could not be opened.");
     await startWith(LIVE_CONFIG);
     expect(await setupScreen()).toContain("Time to connect.");
-    expect(live.reporting.captureError).toHaveBeenCalledWith(live.startFailure);
     expect(log).toHaveBeenCalledWith(expect.any(String), live.startFailure);
+    expect(live.reporting.initErrorReporting).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1009,15 +1010,26 @@ describe("error reporting", () => {
     expect(live.rootsAtReporting).toBe(1);
   });
 
-  it("starts once and hands its hooks to the React root and the service worker", () => {
+  it("starts once and hands its hooks to the React root", () => {
     expect(live.reporting.initErrorReporting).toHaveBeenCalledOnce();
     expect(live.rootOptions).toBe(ROOT_HOOKS);
-    expect(live.workerOptions).toMatchObject({
-      onRegisterError: live.reporting.captureError,
-    });
     // Every number field in the app is guarded by one listener.
     expect(live.guardNumberEntry).toHaveBeenCalledOnce();
     expect(live.guardNumberEntry).toHaveBeenCalledWith(document);
+  });
+});
+
+describe("service worker registration", () => {
+  it("logs and reports a failure, which can come before reporting starts", async () => {
+    await startWith(null);
+    const log = spyOnConsoleError();
+    const error = new Error("The service worker could not be installed.");
+
+    worker().onRegisterError(error);
+
+    expect(log).toHaveBeenCalledWith(expect.any(String), error);
+    expect(live.reporting.captureError).toHaveBeenCalledWith(error);
+    expect(live.reporting.initErrorReporting).not.toHaveBeenCalled();
   });
 });
 
@@ -1048,6 +1060,7 @@ function worker() {
   return live.workerOptions as {
     onNeedRefresh: () => void;
     onOfflineReady: () => void;
+    onRegisterError: (error: unknown) => void;
   };
 }
 

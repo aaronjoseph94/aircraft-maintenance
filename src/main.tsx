@@ -797,7 +797,12 @@ const applyUpdate = registerSW({
   onNeedRefresh() {
     offerAppUpdate(applyUpdate);
   },
-  onRegisterError: captureError,
+  // Registration starts at load, often before the install config names a
+  // DSN, when captureError sends nothing; the console keeps the trace.
+  onRegisterError(error: unknown) {
+    console.error("The service worker could not be registered.", error);
+    captureError(error);
+  },
 });
 guardNumberEntry(document);
 bootOrShowFailure(document.getElementById("root")!);
