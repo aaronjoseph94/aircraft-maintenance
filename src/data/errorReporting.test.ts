@@ -176,6 +176,19 @@ describe("with a DSN", () => {
     expect(sdk.delivered).toEqual([]);
   });
 
+  it("spends none of the page load's ten on an envelope it drops", async () => {
+    await start();
+    const gate = transport();
+    const ten = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+
+    await gate.send(SESSION_ENVELOPE);
+    await gate.send(CLIENT_REPORT_ENVELOPE);
+    await gate.send(REPORT_WITH_ATTACHMENT);
+    for (const made of ten) await gate.send(report(made));
+
+    expect(sdk.delivered).toEqual(ten.map(report));
+  });
+
   it("is on from the call, before the SDK has loaded", async () => {
     const reporting = await load();
 
