@@ -184,14 +184,22 @@ Devices fetch the settings at each start and each time they come back online. A 
 
 - the server confirms the change: the device fetches `/config.json`, and the answer names exactly the change it holds;
 - someone pressed **Reload now** for that change;
-- nothing waits to sync in its current outbox: no one's entries or photos, and no open flight from **Start flight**;
-- no other window of the app still runs on the old settings.
+- nothing waits to sync in its current outbox: no one's entries or photos (photos it cannot match to a server included), and no open flight from **Start flight**. A count that fails, or takes more than 3 seconds, holds the move too.
 
-A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device**: sign-in is kept per backend address.
+Other open windows don't hold it. When one window moves, every other window of the app stops itself and asks for a reload ("Settings changed in another window."); anything saved there after the count shows later under **From an earlier server**.
+
+A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device, always**: the app keeps sign-in under the backend's address (`authStorageFor` in `src/main.tsx`).
+
+### Before you start
+
+- **Set up the new address on the deployment** (Convex dashboard; custom domains need Convex Pro), and check that it answers. The HTTP actions address serves the sign-in service: `curl -fsS https://<new site address>/.well-known/openid-configuration`. The API address answers with some HTTP status: `curl -sS -o /dev/null -w '%{http_code}\n' https://<new address>/`.
+- **Leave the deployment's environment variables alone until step 2.** An override before then makes deploy 1's Convex step refuse.
+- **Keep `convexSiteUrl` on `<name>.convex.site` when only the API address must move.** The sign-in token issuer then never changes, and devices that have not moved are not affected.
+- **Rehearse the change on a Convex Pro deployment.** Staging is on the free plan, which has no custom domains, so it cannot.
 
 ### The three deploys
 
-Each deploy is: [check the settings](#check-settings-before-saving-them), save them as `INSTALL_SETTINGS`, and run **Deploy an install** from `main`, with a Convex backup first for a customer install. Each changes the Content-Security-Policy, so devices show "A new version is ready". Tell the install's administrators before step 2: people should let their entries sync, and will sign in again.
+Each deploy is: [check the settings](#check-settings-before-saving-them), save them as `INSTALL_SETTINGS`, and run **Deploy an install** from `main`. For a customer install, take a Convex backup first (in step 2, before anything changes). Each deploy changes the Content-Security-Policy, so devices show "A new version is ready". Tell the install's administrators before step 2: people should let their entries sync, and will sign in again.
 
 1. **Add the new address.** Keep `convexUrl`, and list the new address under `additionalConvexDeployments`:
 
@@ -207,11 +215,22 @@ Each deploy is: [check the settings](#check-settings-before-saving-them), save t
 
    Deploy. Each device's app now takes a policy that allows both addresses, once the device takes the update. **Wait two weeks** (the default; longer than the seven days a device opens offline), so every device in use has opened the app online.
 
-2. **Switch.** In the Convex dashboard, make the new address the deployment's own: its Deployment Settings, **Override Environment Variables**, `CONVEX_CLOUD_URL`, and `CONVEX_SITE_URL` when the HTTP actions address moves too. Deploy an install's Convex step refuses to deploy until the deployment's addresses match the settings. Then, without delay, set `convexUrl` (and `convexSiteUrl`) to the new address, list the old one under `additionalConvexDeployments` (as in `tests/fixtures/install-settings/custom-domain-change.json`), and deploy.
+2. **Switch,** in this order, within minutes:
+   1. Take the Convex backup (customer installs).
+   2. For staging, set `STAGING_ENABLED` to `false`: a push in this window would fail at the Convex step.
+   3. In the Convex dashboard, make the new address the deployment's own: Deployment Settings, **Override Environment Variables**, `CONVEX_CLOUD_URL`, and `CONVEX_SITE_URL` only when the HTTP actions address moves too.
+   4. Set `convexUrl` (and `convexSiteUrl`) to the new address, list the old one under `additionalConvexDeployments` (as in `tests/fixtures/install-settings/custom-domain-change.json`), save, and run **Deploy an install** at once, with the backup box ticked for the backup from 1.
+   5. For staging, set `STAGING_ENABLED` back to `true`.
+
+   Deploy an install's Convex step refuses until the deployment's addresses match the settings, so a step out of order stops there, before anything is pushed. When `CONVEX_SITE_URL` is overridden, sign-in and token refresh may fail on every device until that deploy's Convex step has pushed, because the deployment may still trust only the old issuer; keep the window short. Pending entries are safe meanwhile: a session that ends without signing out keeps them.
+
+   **The way back:** until the first device moves, remove the overrides and deploy step 1's settings again. After that, only go forward.
 
    Devices move as people press **Reload now**. **Wait two weeks** again, and until no device shows the settings notice. A held device may need one more press: a deploy that lands while a device is still installing the previous version is missed by that press, because the browser folds the update check into the install in progress, and it applies at the next press or start.
 
-3. **Remove the old address.** Only once no device still holds entries for it: ask each Flight Program's administrators whether any device still shows the settings notice, or the notice about entries from an earlier server (it gives their number). Then remove `additionalConvexDeployments` and deploy. A device that has not moved can no longer reach the old address once it takes this update.
+3. **Remove the old address,** once every device in use has moved. Ask each Flight Program's administrators whether any device still shows the settings notice ("This install's settings changed…"). A device that shows only the notice about entries from an earlier server has moved: export those entries from its Sync center. They never sync, whatever the policy allows, so they don't hold up this step. Then remove `additionalConvexDeployments` and deploy.
+
+   **A device that turns up later** without having moved can no longer reach the old address, and its people may not be able to sign in. Put the old address back under `additionalConvexDeployments` and deploy. Once that device has taken the update, its entries sync and it moves; or a system administrator signs in on it, exports everything, and moves it on. Then remove the old address again and deploy. This works because the deployment still answers its `<name>.convex.cloud` address; rehearse it once.
 
 The Convex hosts each deploy's policy allows, for the examples above, as the overlay writes them (each cloud host over https and wss, each site host for file links):
 
@@ -225,7 +244,7 @@ The Convex hosts each deploy's policy allows, for the examples above, as the ove
 
 Nothing is ever deleted from a device. In order:
 
-1. **Let it sync.** Keep the device online. Each person's entries send when they sign in on it; an open flight ends with **End flight**. Anyone can save a copy of their own with **Export my pending entries**.
+1. **Let it sync.** Keep the device online. Each person's entries send when they sign in on it, and an entry made in another Flight Program once that program is selected; an open flight ends with **End flight**. Anyone can save a copy of their own with **Export my pending entries**.
 2. **A system administrator moves it on.** Signed in on that device: **Export all pending entries on this device**, keep the file, then **Move to the new settings anyway**, which appears only after that export in the same page load. If someone saves a new entry in between, export again.
 3. **What stays behind.** Entries left on the device after a move show in the Sync center under **From an earlier server**, with **Export my entries from the earlier server** (and **Export all entries from the earlier server** for a system administrator), and a notice at every start says how many remain. They never sync. Enter again, as new entries, what the exported files hold and the records lack, after checking Change history.
 
