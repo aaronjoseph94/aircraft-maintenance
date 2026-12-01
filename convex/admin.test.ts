@@ -411,13 +411,20 @@ it("refuses a group name already used in its Flight Program, in any case", async
       data: GROUP_NAME_TAKEN,
     });
   expect(await groupCount()).toBe(before);
-  // Another program may use the name, and a save that keeps a group's own
-  // name passes even beside a duplicate stored before this check.
+  // Another program may use the name, a group may change its own name's
+  // case, and a save that keeps a group's own name passes even beside a
+  // duplicate stored before this check.
   await system.mutation(api.admin.saveGroup, {
     ...fields,
     programUuid: "other",
     name: "Crew",
   });
+  await manager.mutation(api.admin.saveGroup, {
+    ...fields,
+    id: ids.crew,
+    name: "CREW",
+  });
+  expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("CREW");
   await t.run((ctx) =>
     ctx.db.insert("groups", {
       programUuid: "home",
