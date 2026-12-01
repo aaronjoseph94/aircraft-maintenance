@@ -5,7 +5,8 @@
  * Dependencies: src/data/tablePdf.ts.
  */
 import { describe, expect, it } from "vitest";
-import { stripControls } from "./tablePdf";
+import { stripControls, tablePdf } from "./tablePdf";
+import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
 
 const SPACE_CODE = 0x20;
 
@@ -32,5 +33,29 @@ describe("stripControls", () => {
 
   it("returns an empty string for empty input", () => {
     expect(stripControls("")).toBe("");
+  });
+});
+
+describe("tablePdf in an embedded font", () => {
+  it("prints a character the font lacks as a box in cells and headings", async () => {
+    const pdf = tablePdf(
+      [
+        {
+          title: "Parts",
+          columns: ["Part 漢"],
+          rows: [["AB-漢字-12 🔥 ЖЩ"]],
+          notes: [],
+        },
+      ],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "N", label: "L" },
+        font: dejaVuFont(),
+      },
+    );
+    const lines = await pdfLines(pdf);
+    expect(lines).toContain("AB-□□-12 □ ЖЩ");
+    expect(lines).toContain("Part □");
   });
 });

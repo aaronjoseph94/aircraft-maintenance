@@ -67,6 +67,12 @@ it("drops carriage returns and control characters", async () => {
   ]);
 });
 
+it("prints a character the font lacks as a box, never drops it", async () => {
+  expect(await pageTexts("P/N AB-漢字-12 🔥")).toEqual([
+    ["P/N AB-□□-12 □", "Page 1 of 1"],
+  ]);
+});
+
 it("prints a tab as a space, keeping the rest of the line", async () => {
   expect(await pageTexts("Torque\t25 in-lb\nSafety wired")).toEqual([
     ["Torque 25 in-lb", "Safety wired", "Page 1 of 1"],

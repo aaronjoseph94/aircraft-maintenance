@@ -2,13 +2,13 @@
  * Responsibility: Lays out document content as PDF pages, so writers decide
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, stripControls).
+ * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
  */
 import { jsPDF } from "jspdf";
-import { stripControls, type EmbeddedFont } from "./tablePdf";
+import { embedFont, type EmbeddedFont } from "./tablePdf";
 
 const MARGIN_MM = 17;
 const TOP_MM = 18;
@@ -26,7 +26,11 @@ export interface Paragraph {
 }
 
 /** Layout state while paragraphs are written. */
-type Page = { doc: jsPDF; y: number };
+type Page = {
+  doc: jsPDF;
+  y: number;
+  printable: (value: string) => string;
+};
 
 /**
  * Flows paragraphs down A4 portrait pages in the embedded font, 12 pt for
@@ -45,10 +49,7 @@ export function paragraphPdf(
   font: EmbeddedFont,
 ): jsPDF {
   const doc = new jsPDF();
-  doc.addFileToVFS(font.file, font.base64);
-  doc.addFont(font.file, font.name, "normal");
-  doc.setFont(font.name, "normal");
-  const page: Page = { doc, y: TOP_MM };
+  const page: Page = { doc, y: TOP_MM, printable: embedFont(doc, font) };
   for (const paragraph of paragraphs) writeParagraph(page, paragraph);
   return page.doc;
 }
@@ -56,7 +57,7 @@ export function paragraphPdf(
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {
   const { doc } = page;
   doc.setFontSize(bold ? BOLD_FONT_PT : BODY_FONT_PT);
-  for (const row of doc.splitTextToSize(stripControls(text), TEXT_WIDTH_MM)) {
+  for (const row of doc.splitTextToSize(page.printable(text), TEXT_WIDTH_MM)) {
     if (page.y > LAST_LINE_MM) {
       doc.addPage();
       page.y = TOP_MM;

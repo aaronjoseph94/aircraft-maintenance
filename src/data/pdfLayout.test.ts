@@ -46,6 +46,11 @@ it("prints text outside Latin-1 as entered and drops control characters", async 
   expect(await pdfLines(doc)).toEqual(["Łódź ⅜ ≥ 10 kΩ №5 end"]);
 });
 
+it("prints a character the font lacks as a box, one per character", async () => {
+  const doc = pdf([{ text: "AB-漢字-12 Fuel 🔥 pump ЖЩ" }]);
+  expect(await pdfLines(doc)).toEqual(["AB-□□-12 Fuel □ pump ЖЩ"]);
+});
+
 it("wraps a long paragraph at the text width and keeps its words in order", async () => {
   const words = Array.from({ length: 80 }, (_, i) => `word${i}`);
   const doc = pdf([{ text: words.join(" ") }]);

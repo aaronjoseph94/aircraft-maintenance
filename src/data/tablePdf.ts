@@ -64,6 +64,8 @@ const FOOTER_MARGIN_MM = 11.9;
 const HEADER_BAND_MM = 20;
 // The space character; everything below it is a control character.
 const FIRST_PRINTABLE_CODE = 0x20;
+// DejaVu Sans has it, and it reads as "a character is missing here".
+const MISSING_GLYPH = "\u25A1";
 const LINE_MM = 3.8;
 const CELL_PADDING_MM = 2;
 const BODY_FONT_PT = 8;
@@ -125,7 +127,8 @@ type Table = {
  * page repeats the table heading. A status cell prints in its row's tone,
  * whatever its words; any other cell holding a negative number prints red
  * and bold; the first column is bold. With Helvetica, dashes print as "-" and
- * other non-ASCII characters as spaces.
+ * other non-ASCII characters as spaces; with an embedded font, a character it
+ * lacks prints as a box.
  *
  * @param tables - The tables in reading order.
  * @param options - The orientation, header, footer and optional font.
@@ -156,10 +159,12 @@ export function tablePdf(tables: PdfTable[], options: TablePdfOptions): jsPDF {
 function installFont(pdf: jsPDF, font: EmbeddedFont | undefined): Face {
   if (!font)
     return { name: "helvetica", boldStyle: "bold", printable: toPrintable };
-  pdf.addFileToVFS(font.file, font.base64);
-  pdf.addFont(font.file, font.name, "normal");
   // jsPDF falls back to Times for a style the font lacks.
-  return { name: font.name, boldStyle: "normal", printable: stripControls };
+  return {
+    name: font.name,
+    boldStyle: "normal",
+    printable: embedFont(pdf, font),
+  };
 }
 
 function geometry(orientation: PageOrientation): Geometry {
@@ -197,6 +202,43 @@ export function stripControls(value: string): string {
   return Array.from(value.replace(/\t/g, " "))
     .filter((ch) => ch === "\n" || ch.charCodeAt(0) >= FIRST_PRINTABLE_CODE)
     .join("");
+}
+
+/**
+ * Embeds a Unicode font in a document, makes it the current font, and
+ * returns how text is made printable in it. jsPDF leaves out any character
+ * the font has no glyph for, so a part number or vendor name would print
+ * altered with no sign; a visible box says something is missing.
+ *
+ * @param pdf - The document to embed the font in.
+ * @param font - The font, from `loadDejaVuFont()`.
+ * @returns A function that applies `stripControls`, then replaces each
+ *   character the font has no glyph for with U+25A1: one box per code point,
+ *   astral ones included. Newlines are kept.
+ */
+export function embedFont(
+  pdf: jsPDF,
+  font: EmbeddedFont,
+): (value: string) => string {
+  pdf.addFileToVFS(font.file, font.base64);
+  pdf.addFont(font.file, font.name, "normal");
+  pdf.setFont(font.name, "normal");
+  const glyphs = glyphIds(pdf);
+  return (value) =>
+    Array.from(stripControls(value), (ch) =>
+      ch === "\n" || glyphs[ch.codePointAt(0) ?? 0] ? ch : MISSING_GLYPH,
+    ).join("");
+}
+
+/** Glyph ids by code point, from the cmap jsPDF parsed for the current font. */
+function glyphIds(pdf: jsPDF): Record<number, number> {
+  const metadata: {
+    cmap?: { unicode?: { codeMap?: Record<number, number> } };
+  } = pdf.getFont().metadata;
+  const codeMap = metadata?.cmap?.unicode?.codeMap;
+  if (!codeMap)
+    throw new Error("The PDF font has no Unicode table, so it cannot be used.");
+  return codeMap;
 }
 
 function setFont(layout: Layout, bold: boolean): void {

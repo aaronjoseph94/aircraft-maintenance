@@ -9,7 +9,7 @@
  */
 import { jsPDF } from "jspdf";
 import { loadDejaVuFont } from "./pdfFont";
-import { stripControls } from "./tablePdf";
+import { embedFont } from "./tablePdf";
 
 const A4_WIDTH_MM = 210;
 const MARGIN_MM = 18;
@@ -23,7 +23,8 @@ const FOOTER_BASELINE_MM = 287;
  * N" at the foot of each page.
  *
  * @param text - The entry text. A tab prints as one space; carriage returns
- *   and other control characters except newline are dropped; long lines wrap.
+ *   and other control characters except newline are dropped; a character the
+ *   font lacks prints as a box; long lines wrap.
  * @returns The document, ready for `save()`.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
  *   the font request fails with an HTTP error; a network failure rejects with
@@ -32,12 +33,10 @@ const FOOTER_BASELINE_MM = 287;
 export async function logbookPdf(text: string): Promise<jsPDF> {
   const font = await loadDejaVuFont();
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  pdf.addFileToVFS(font.file, font.base64);
-  pdf.addFont(font.file, font.name, "normal");
-  pdf.setFont(font.name);
+  const printable = embedFont(pdf, font);
   pdf.setFontSize(10);
   const lines: string[] = pdf.splitTextToSize(
-    stripControls(text),
+    printable(text),
     A4_WIDTH_MM - 2 * MARGIN_MM,
   );
   writeLines(pdf, lines);

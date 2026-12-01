@@ -114,6 +114,22 @@ it("prints vendor, address and descriptions outside Latin-1 as entered", async (
   );
 });
 
+it("prints a character the font lacks as a box in the vendor and part number", async () => {
+  const [line] = order().lines;
+  const po = order({
+    vendor: "Tokyo 航空 Parts",
+    lines: [
+      { ...line, partNumber: "AB-漢字-12", description: "Fuel 🔥 pump ЖЩ" },
+    ],
+  });
+  expect(await pdfLines(await poPdf(po))).toEqual(
+    expect.arrayContaining([
+      "Vendor: Tokyo □□ Parts",
+      "1. AB-□□-12 - Fuel □ pump ЖЩ",
+    ]),
+  );
+});
+
 it("asks the user to reconnect when the font cannot be loaded", async () => {
   vi.stubGlobal(
     "fetch",
