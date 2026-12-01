@@ -1,5 +1,9 @@
 node_modules/
 dist/
+# The build's hidden source maps (vite.config.ts) and each install's deploy
+# files (scripts/install-overlay.mjs): local only.
+dist-sourcemaps/
+.install/
 .env
 .env.*
 !.env.example

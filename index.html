@@ -5,8 +5,9 @@
   Layer: UI. Vite's build entry; no inline script, which the CSP in
     public/_headers would block.
   Dependencies: /theme-init.js (saved theme before first paint), src/main.tsx.
-    The token %PRODUCT_NAME% is filled from src/domain/productIdentity.ts by
-    vite.config.ts, because a page cannot import a module.
+    vite.config.ts fills the tokens %PRODUCT_NAME% (from
+    src/domain/productIdentity.ts) and %RELEASE_ID% (scripts/releaseBuild.ts),
+    because a page cannot import a module.
 -->
 <html lang="en">
   <head>
@@ -28,6 +29,8 @@
       name="description"
       content="%PRODUCT_NAME%: aircraft flight and maintenance tracker"
     />
+    <!-- Names the release a built site came from. -->
+    <meta name="release" content="%RELEASE_ID%" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>%PRODUCT_NAME%</title>

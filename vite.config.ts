@@ -1,35 +1,35 @@
 /**
  * Responsibility: Builds and serves the app: the eval-free zod alias, the
  *   PDF.js files published beside the bundle, the offline PWA from its own
- *   service worker (src/sw.ts), Sentry source maps when the release build
- *   has an upload token, /config.json in development and preview from
+ *   service worker (src/sw.ts), the release stamp, hidden source maps kept
+ *   out of the build, /config.json in development and preview from
  *   .env.local, and no build at all in Cloudflare's Git builder.
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
  *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
  *   src/data/pdfCompatibility.js, scripts/cloudflareBuildGuard.ts,
- *   scripts/devInstallConfig.ts, src/domain/productIdentity.ts.
+ *   scripts/devInstallConfig.ts, scripts/releaseBuild.ts,
+ *   src/domain/productIdentity.ts.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
-import { defineConfig, loadEnv, type Plugin, type PluginOption } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { assertNotCloudflareGitBuild } from "./scripts/cloudflareBuildGuard";
 import { serveDevInstallConfig } from "./scripts/devInstallConfig";
+import { moveSourceMaps, releaseIdFrom } from "./scripts/releaseBuild";
 import { PRODUCT_NAME } from "./src/domain/productIdentity";
 
 const PDF_ROOT = dirname(
   createRequire(import.meta.url).resolve("pdfjs-dist/package.json"),
 );
 const PDF_VIEWER_FILES = collectPdfViewerFiles();
-// Only the production deploy has it (docs/runbooks/monitoring.md); without it
-// the build makes no source maps at all.
-const SENTRY_AUTH_TOKEN = process.env.SENTRY_AUTH_TOKEN;
+const RELEASE_ID = releaseIdFrom(process.env);
 const LOCAL_ONLY = "localhost";
 
 /** The app's build, dev server and offline service worker. */
@@ -42,6 +42,7 @@ export default defineConfig({
         (name) => !/LICENSE|quickjs/.test(name),
       ),
     ),
+    __RELEASE_ID__: JSON.stringify(RELEASE_ID),
   },
   resolve: {
     // Load zod with eval-free parsing so the app runs under the production
@@ -67,13 +68,31 @@ export default defineConfig({
   },
   preview: { host: LOCAL_ONLY },
   build: {
-    // Hidden: no bundle names its map, and the Sentry plugin deletes the maps
-    // after uploading them, so none is published.
-    sourcemap: SENTRY_AUTH_TOKEN ? "hidden" : false,
+    // Hidden: no bundle names its map. Every build makes them, so the one
+    // build CI tests is the one whose maps the deploy uploads; the last
+    // plugin moves them out of the build, so none is published.
+    sourcemap: "hidden",
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // The error-reporting SDK in one named chunk, cached on first use
+          // (globIgnores). Without the last option, rolldown also pulls in
+          // what the SDK imports, React included, and the page then loads
+          // this chunk at start-up.
+          groups: [
+            {
+              name: "sentry",
+              test: /[\\/]node_modules[\\/]@sentry[\\/]/,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
   },
   plugins: [
     refuseCloudflareGitBuild(),
-    injectProductName(),
+    fillPageTokens(),
     publishPdfViewerFiles(),
     retireOfflineWorkerInDevelopment(),
     // .env.local sits beside this file. loadEnv lets process variables win,
@@ -123,40 +142,43 @@ export default defineConfig({
       injectManifest: {
         globPatterns: ["**/*.{js,mjs,css,html,png,webp,svg,woff2,ttf,wasm}"],
         // Keep the install download small on older phones: the PDF viewer,
-        // PDF export and the print font are cached the first time they are
-        // used online instead of at install (src/sw.ts). Screens and the QR
-        // scanner stay precached so the app still works offline out of the
-        // box.
+        // PDF export, the print font and error reporting are cached the
+        // first time they are used online instead of at install
+        // (src/sw.ts). Screens and the QR scanner stay precached so the app
+        // still works offline out of the box.
         globIgnores: [
           "pdfjs/**",
           "fonts/*.ttf",
           "assets/pdfRuntime-*.js",
           "assets/jspdf*.js",
           "assets/html2canvas-*.js",
+          "assets/sentry-*.js",
         ],
         // Otherwise it follows build.sourcemap and publishes sw.js with a
         // visible map; the worker runs no Sentry code, so it needs none.
         sourcemap: false,
       },
     }),
-    uploadSourceMapsToSentry(),
+    // Debug IDs tie each chunk to its map, so the deploy can upload the maps
+    // later with the vendor's token (docs/runbooks/monitoring.md). The build
+    // itself talks to no Sentry server, even with a token in its
+    // environment, and injects no release: __RELEASE_ID__ above names it.
+    sentryVitePlugin({
+      sourcemaps: { disable: "disable-upload" },
+      release: {
+        // Empty, or the plugin names a release from git and warns on every
+        // build that it has no token to create it.
+        name: "",
+        create: false,
+        finalize: false,
+        inject: false,
+        setCommits: false,
+      },
+      telemetry: false,
+    }),
+    keepSourceMapsOutOfBuild(),
   ],
 });
-
-// Last plugin, so it sees the finished bundle. A failed upload is only logged,
-// so a Sentry outage never blocks a release (its stack traces stay minified),
-// and the maps are deleted either way.
-function uploadSourceMapsToSentry(): PluginOption {
-  if (!SENTRY_AUTH_TOKEN) return false;
-  return sentryVitePlugin({
-    org: process.env.SENTRY_ORG,
-    project: process.env.SENTRY_PROJECT,
-    authToken: SENTRY_AUTH_TOKEN,
-    release: { name: process.env.VITE_SENTRY_RELEASE },
-    sourcemaps: { filesToDeleteAfterUpload: ["./dist/**/*.map"] },
-    telemetry: false,
-  });
-}
 
 // First plugin, so the refusal comes before any work. Builds only: the dev
 // server and vitest never publish.
@@ -170,15 +192,39 @@ function refuseCloudflareGitBuild(): Plugin {
   };
 }
 
-// index.html cannot import the product name, so it carries a token. "pre"
-// runs before Vite's own %ENV% replacement, which would not know it.
-function injectProductName(): Plugin {
+// index.html cannot import modules, so it carries tokens. "pre" runs before
+// Vite's own %ENV% replacement, which would not know them. The release id
+// also changes the page, and so the shell's precache revision, every
+// release.
+function fillPageTokens(): Plugin {
   return {
-    name: "inject-product-name",
+    name: "fill-page-tokens",
     transformIndexHtml: {
       order: "pre",
       handler: (html) =>
-        html.replaceAll("%PRODUCT_NAME%", escapeHtml(PRODUCT_NAME)),
+        html
+          .replaceAll("%PRODUCT_NAME%", escapeHtml(PRODUCT_NAME))
+          .replaceAll("%RELEASE_ID%", escapeHtml(RELEASE_ID)),
+    },
+  };
+}
+
+// The maps go to <outDir>-sourcemaps (scripts/releaseBuild.ts). "post" and
+// sequential: after the service worker build, so no later step writes a map.
+function keepSourceMapsOutOfBuild(): Plugin {
+  let outDir = "";
+  return {
+    name: "keep-source-maps-out-of-build",
+    apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle: {
+      order: "post",
+      sequential: true,
+      handler(error) {
+        if (!error) moveSourceMaps(outDir);
+      },
     },
   };
 }
