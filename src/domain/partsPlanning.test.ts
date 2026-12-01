@@ -3,10 +3,16 @@
  *   and how parts requests total what is still needed.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/partsPlanning.ts, partsRequests.ts, workOrders.ts,
- *   airworthiness.ts, tests/fixtures (parts, work orders, the due fleet).
+ *   airworthiness.ts, tests/fixtures (parts, work orders, the due fleet,
+ *   pinnedClock).
  */
 import { describe, expect, it } from "vitest";
-import { DUE_FLEET_PART, dueFleet } from "../../tests/fixtures/dueFleet";
+import {
+  DUE_FLEET_PART,
+  DUE_FLEET_TODAY,
+  dueFleet,
+} from "../../tests/fixtures/dueFleet";
+import { pinClock } from "../../tests/fixtures/pinnedClock";
 import { neededPart, partsFixture } from "../../tests/fixtures/requiredParts";
 import { workOrderCommand } from "../../tests/fixtures/workOrders";
 import {
@@ -185,6 +191,8 @@ describe("planned needs for a stock lot", () => {
 });
 
 describe("on the due fleet", () => {
+  // The plans judge due dates against today, so they run on the fleet's day.
+  pinClock(`${DUE_FLEET_TODAY}T12:00:00`);
   // Characterizes current behaviour, including an AD on a removed component
   // and one on an aircraft the snapshot does not hold.
   it("plans record work with parts in record order", () => {
