@@ -373,6 +373,7 @@ The workspace loads a retention window of history, and older records page in ([h
 
 | When you need to                                   | Open                                                                   |
 | -------------------------------------------------- | ---------------------------------------------------------------------- |
+| Set up or change an install, staging included      | [Installs](docs/runbooks/installs.md)                                  |
 | Back up, check a backup or restore                 | [Backup and restore](docs/runbooks/backup-restore.md)                  |
 | Keep the readable Excel copy of the records        | [Dropbox records copy](docs/runbooks/dropbox-records-copy.md)          |
 | Switch on error reporting, uptime checks or alerts | [Monitoring](docs/runbooks/monitoring.md)                              |
