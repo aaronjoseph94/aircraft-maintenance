@@ -4,10 +4,12 @@
  *   screen.
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
- *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup).
+ *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
+ *   productIdentity).
  */
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
+import { PRODUCT_NAME } from "./domain/productIdentity";
 import { AppShell } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
 import { setDialogHistory } from "./components/design";
@@ -166,7 +168,7 @@ const rootRoute = createRootRoute({
         </Link>
       }
     >
-      This address does not match a page in Angel One.
+      This address does not match a page in {PRODUCT_NAME}.
     </EmptyState>
   ),
 });

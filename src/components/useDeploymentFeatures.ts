@@ -6,7 +6,7 @@
  * Dependencies: react, src/data/store.ts, src/data/backend.ts (types),
  *   src/data/errorReporting.ts.
  *
- * Each feature stays dormant until whoever deploys Angel One sets its keys
+ * Each feature stays dormant until the install's administrator sets its keys
  * (README "Settings that live on the deployment"), so Settings says so
  * instead of showing a control that does nothing.
  */

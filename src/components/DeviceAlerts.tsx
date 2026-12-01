@@ -3,11 +3,13 @@
  *   on or off (Web Push), or says why this device cannot have them.
  * Layer: UI. React component over src/data/pushDevice.ts and the Backend.
  * Dependencies: react, @phosphor-icons/react, src/data (store, pushDevice,
- *   backend types), ./design, ./SettingsBlock, ./ui.
+ *   backend types),
+ *   src/domain/productIdentity.ts, ./design, ./SettingsBlock, ./ui.
  */
 import { useEffect, useState } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import type { Backend } from "../data/backend";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   deviceAlertsOn,
   disablePushAlerts,
@@ -69,13 +71,13 @@ export function DeviceAlertsBlock() {
 function unavailableReason(demo: boolean, device: PushDevice) {
   if (demo) return "Not available in the demo: no alerts leave this browser.";
   if (needsHomeScreenInstall())
-    return "On iPhone and iPad, add Angel One to the Home Screen first (iOS 16.4 or later); Safari alone cannot receive alerts.";
+    return `On iPhone and iPad, add ${PRODUCT_NAME} to the Home Screen first (iOS 16.4 or later); Safari alone cannot receive alerts.`;
   if (!pushSupported())
     return "This browser cannot receive alerts. Use a current Chrome, Edge, Firefox or Safari.";
   if (device.failed)
     return "Could not check whether this deployment sends alerts to devices. Reconnect and reload.";
   if (device.key === "")
-    return "Alerts on devices are not turned on for this deployment. A system administrator can ask whoever deploys Angel One to set them up.";
+    return `Alerts on devices are not turned on for this deployment. A system administrator can ask whoever deploys ${PRODUCT_NAME} to set them up.`;
   return undefined;
 }
 
