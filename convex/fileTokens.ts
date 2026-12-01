@@ -3,7 +3,8 @@
  *   while its link is unexpired and unaltered.
  * Layer: Server. The HTTP action behind /files/v1/<token> and the signer it
  *   trusts; who may receive a link is decided in convex/fileLinks.ts.
- * Dependencies: ./_generated, ./secrets, src/domain/fileLinks.
+ * Dependencies: ./_generated, ./secrets, src/domain/fileLinks,
+ *   src/domain/productIdentity.
  *
  * A link names its file, expiry and signing key, so serving it reads no
  * table; it cannot be revoked early, which its five-minute lifetime bounds
@@ -13,11 +14,12 @@ import { httpAction } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { activeKeyId, fileLinkKey } from "./secrets";
 import { FILE_LINK_TTL_MS, type FileLink } from "../src/domain/fileLinks";
+import { PRODUCT_NAME } from "../src/domain/productIdentity";
 
 /** Where links are served, on the deployment's `.convex.site` origin. */
 export const FILE_LINK_PATH = "/files/v1/";
 const TOKEN_VERSION = "v1";
-const EXPIRED = "This link has expired. Open the file again from Angel One.";
+const EXPIRED = `This link has expired. Open the file again from ${PRODUCT_NAME}.`;
 const GONE = "This file is no longer available.";
 // Types a browser shows without running anything; others are downloads, so
 // nothing uploaded can run as a page on the deployment's origin.
@@ -75,8 +77,8 @@ export async function issueFileLink(
  *
  * @returns 200 with the file, never cached and readable from any origin:
  *   inline under its name for PDF, JPEG, PNG and WebP, otherwise as a
- *   download. 403 "This link has expired. Open the file again from Angel
- *   One." for an expired, altered or foreign link; 404 "This file is no
+ *   download. 403 "This link has expired. Open the file again from
+ *   <product name>." for an expired, altered or foreign link; 404 "This file is no
  *   longer available." when its file was deleted.
  */
 export const serve = httpAction(async (ctx, request) => {
