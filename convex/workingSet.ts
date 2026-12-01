@@ -21,7 +21,11 @@ import { decode, decodeFlight } from "./collections";
 import { uuidsByKey, type PurchasingKeyKind } from "./purchasingKeys";
 import type { Flight } from "../src/domain/model";
 import { Rejection } from "../src/domain/rejection";
-import { reviewedFlight, type FlightReview } from "../src/domain/flightReview";
+import {
+  reviewedFlight,
+  type FlightReview,
+  type LoadedWindow,
+} from "../src/domain/flightReview";
 import {
   changeSpan,
   replayFromCheckpoint,
@@ -44,6 +48,15 @@ interface ReplayLoad {
   rows: Doc<"flights">[];
   after: Flight;
   span?: ReplaySpan;
+  latest?: Flight;
+}
+
+/** What a review loads of its aircraft's flights. */
+export interface ReviewReplayDocs {
+  /** The rows, in load order. */
+  rows: Doc<"flights">[];
+  /** The window its replay reads, when the rows are not every flight. */
+  window?: LoadedWindow;
 }
 
 /**
@@ -460,39 +473,67 @@ export async function orderDocsByKey(
 
 /**
  * The aircraft's stored flights a review's replay reads (replayFromCheckpoint,
- * src/domain/flightReplay.ts): the latest accepted flight before the change,
- * the flights in the change's span, then each later flight in start order
- * while the replay asks for the next one. Every flight of the aircraft when
- * the replay needs them all, or while a row lacks its start column. None for
- * a flight on another aircraft, which the review refuses before replaying.
+ * src/domain/flightReplay.ts): its latest accepted flight, the latest before
+ * the change, the flights in the change's span, then later flights in start
+ * order until the replay settles. Every flight of the aircraft when the
+ * replay needs them all, or while a row lacks its start column. None for a
+ * flight on another aircraft, which the review refuses before replaying.
  *
  * @param aircraft - The aircraft the review names.
  * @param reviewed - The reviewed flight's row, if found.
  * @param review - The review, whose corrected flight decides the change.
- * @returns Rows in load order, the reviewed one among them. The replay asks
- *   no more of these rows than of every flight, so the review decides the
- *   same with them, a plan's flights added or not.
+ * @returns The rows, the reviewed one among them, and the window to give the
+ *   review unless they are every flight; the review asks the replay the same
+ *   of the window and refuses with an internal error if it would not settle.
  */
 export async function reviewReplayDocs(
   ctx: Ctx,
   aircraft: Doc<"aircraft">,
   reviewed: Doc<"flights"> | null,
   review: FlightReview,
-): Promise<Doc<"flights">[]> {
-  if (reviewed?.aircraftUuid !== aircraft.uuid) return [];
+): Promise<ReviewReplayDocs> {
+  if (reviewed?.aircraftUuid !== aircraft.uuid)
+    return { rows: [], window: { flights: [] } };
   if (await hasUnfilledStart(ctx, aircraft.uuid))
-    return aircraftFlightDocs(ctx, aircraft.uuid);
+    return everyFlight(ctx, aircraft.uuid);
+  const latest = await latestAcceptedDocs(ctx, aircraft.uuid, undefined);
   const before = decodeFlight(reviewed);
   const after = reviewedFlight(before, review);
   const span = changeSpan(before, after);
   const rows = [
     reviewed,
-    ...(await latestAcceptedDocs(ctx, aircraft.uuid, span?.from)),
+    ...(span
+      ? await latestAcceptedDocs(ctx, aircraft.uuid, span.from)
+      : latest),
     ...(span ? await startedWithin(ctx, aircraft.uuid, span) : []),
   ];
-  const need = await readUntilSettled(ctx, { aircraft, rows, after, span });
-  if (need !== "settled") return aircraftFlightDocs(ctx, aircraft.uuid);
-  return inLoadOrder(rows, [aircraft]);
+  const load = {
+    aircraft,
+    rows,
+    after,
+    span,
+    latest: latest.map(decodeFlight)[0],
+  };
+  if ((await readUntilSettled(ctx, load)) !== "settled")
+    return everyFlight(ctx, aircraft.uuid);
+  return { rows: inLoadOrder(rows, [aircraft]), window: windowOf(load) };
+}
+
+/**
+ * Whether any of the aircraft's flights lacks the start column the start
+ * index reads (migrations:backfillHistoryColumns fills it), so a read by that
+ * index would miss it.
+ *
+ * @returns True when one does.
+ */
+export async function hasUnfilledStart(ctx: Ctx, aircraftUuid: string) {
+  const row = await ctx.db
+    .query("flights")
+    .withIndex("started", (q) =>
+      q.eq("aircraftUuid", aircraftUuid).eq("startedAt", undefined),
+    )
+    .first();
+  return row !== null;
 }
 
 /**
@@ -582,51 +623,72 @@ function byProgramOrder(rows: Doc<"costs">[]): Doc<"costs">[] {
   );
 }
 
-// Adds the next later flight while the replay asks for it. Still "more" once
-// none is left means the aircraft's latest flight time names no stored
-// flight, and only every flight tells.
+// Adds later flights in start order. It asks the replay again only once the
+// flights read since the span have doubled and the next one starts a new
+// instant, so a window running to the latest flight costs a logarithmic
+// number of replays and always ends on a whole instant. "more" once none is
+// left means the flights never reached the latest one, which only every
+// flight can tell.
 async function readUntilSettled(
   ctx: Ctx,
   load: ReplayLoad,
 ): Promise<ReplayNeed> {
-  let need = replayNeed(load);
-  if (need !== "more" || !load.span) return need;
-  const { through } = load.span;
-  const later = ctx.db
+  const first = replayNeed(load);
+  if (first !== "more" || !load.span) return first;
+  let read = 0;
+  let askAt = 1;
+  let instant: number | undefined;
+  for await (const row of laterFlights(ctx, load.aircraft, load.span)) {
+    const asks = read >= askAt && row.startedAt !== instant;
+    const need = asks ? replayNeed(load) : "more";
+    if (need !== "more") return need;
+    if (asks) askAt *= 2;
+    load.rows.push(row);
+    read++;
+    instant = row.startedAt;
+  }
+  return replayNeed(load);
+}
+
+function laterFlights(ctx: Ctx, aircraft: Doc<"aircraft">, span: ReplaySpan) {
+  return ctx.db
     .query("flights")
     .withIndex("started", (q) =>
-      q.eq("aircraftUuid", load.aircraft.uuid).gt("startedAt", through),
+      q.eq("aircraftUuid", aircraft.uuid).gt("startedAt", span.through),
     );
-  for await (const row of later) {
-    load.rows.push(row);
-    need = replayNeed(load);
-    if (need !== "more") return need;
-  }
-  return need;
+}
+
+function windowOf({ aircraft, rows, latest }: ReplayLoad): LoadedWindow {
+  return {
+    flights: inLoadOrder(rows, [aircraft]).map(decodeFlight),
+    latest,
+  };
+}
+
+async function everyFlight(
+  ctx: Ctx,
+  aircraftUuid: string,
+): Promise<ReviewReplayDocs> {
+  return { rows: await aircraftFlightDocs(ctx, aircraftUuid) };
 }
 
 // A refusal settles it too: the review raises it, in its own order, from the
 // same flights.
-function replayNeed({ aircraft, rows, after }: ReplayLoad): ReplayNeed {
-  const flights = inLoadOrder(rows, [aircraft]).map(decodeFlight);
+function replayNeed(load: ReplayLoad): ReplayNeed {
+  const { flights, latest } = windowOf(load);
   try {
-    const { kind } = replayFromCheckpoint(aircraft, flights, after);
+    const { kind } = replayFromCheckpoint(
+      load.aircraft,
+      flights,
+      load.after,
+      latest,
+    );
     return kind === "replayed" ? "settled" : kind;
   } catch (error) {
     if (error instanceof Rejection || error instanceof ZodError)
       return "settled";
     throw error;
   }
-}
-
-async function hasUnfilledStart(ctx: Ctx, aircraftUuid: string) {
-  const row = await ctx.db
-    .query("flights")
-    .withIndex("started", (q) =>
-      q.eq("aircraftUuid", aircraftUuid).eq("startedAt", undefined),
-    )
-    .first();
-  return row !== null;
 }
 
 // Newest first, skipping held and rejected flights.

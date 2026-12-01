@@ -23,11 +23,13 @@ import {
 } from "./flights";
 import { Rejection } from "./rejection";
 
+// Each meter: the flight's closing reading, the aircraft's counter, and the
+// flight's starting reading.
 const METERS = [
-  ["hobbsOn", "currentHobbs"],
-  ["tachOn", "currentTach"],
-  ["cyclicHobbsOn", "currentCyclicHobbs"],
-  ["flightTimeLogOn", "currentFlightTimeLog"],
+  ["hobbsOn", "currentHobbs", "hobbsOff"],
+  ["tachOn", "currentTach", "tachOff"],
+  ["cyclicHobbsOn", "currentCyclicHobbs", "cyclicHobbsOff"],
+  ["flightTimeLogOn", "currentFlightTimeLog", "flightTimeLogOff"],
 ] as const;
 type Reading = (typeof METERS)[number][1];
 const COUNTS = ["landings", "cycles"] as const;
@@ -63,6 +65,13 @@ export type CheckpointReplay =
   | { kind: "more" }
   | { kind: "full" };
 
+/** A review's change, and the aircraft's latest accepted flight as stored. */
+interface Change {
+  before: Flight;
+  after: Flight;
+  latest?: Flight;
+}
+
 /** The stored flights and counter changes a bounded replay replays. */
 interface ReplayWindow {
   /** The latest accepted flight before the change; none from the baseline. */
@@ -75,6 +84,8 @@ interface ReplayWindow {
   events: ExplicitCounterEvent[];
   /** The first later flight the change no longer reaches, if given. */
   settled?: Flight;
+  /** The meters either version of the reviewed flight records. */
+  moved: Reading[];
 }
 
 type Replayed = ReturnType<typeof replayChronology>;
@@ -101,6 +112,22 @@ export function changeSpan(
 }
 
 /**
+ * The latest accepted flight; of several at one instant, the highest uuid,
+ * as the flights' start index orders them (`started`, convex/schema.ts).
+ *
+ * @param flights - Stored flights.
+ * @returns The flight, or undefined when none is accepted.
+ */
+export function latestAccepted(flights: readonly Flight[]): Flight | undefined {
+  return flights
+    .filter((f) => f.status === "accepted")
+    .reduce<Flight | undefined>(
+      (latest, f) => (!latest || byPosition(f, latest) > 0 ? f : latest),
+      undefined,
+    );
+}
+
+/**
  * Replays the aircraft's accepted flights after a review from the latest
  * accepted flight before the change, from its stored readings, to the first
  * later flight past which only the landings and cycles counted on differ.
@@ -110,6 +137,8 @@ export function changeSpan(
  *   among them: all, or the checkpoint and those from the change on in start
  *   order (see {@link changeSpan}), as far as given.
  * @param after - The reviewed flight as the review leaves it.
+ * @param latest - The aircraft's latest accepted flight as stored
+ *   ({@link latestAccepted} of all of them).
  * @returns What rebuildFlights returns, `flights` only the window's (no
  *   other flight's starting readings change); or what it needs first.
  * @throws As rebuildFlights, for a refusal within the window.
@@ -118,11 +147,15 @@ export function replayFromCheckpoint(
   aircraft: Aircraft,
   stored: Flight[],
   after: Flight,
+  latest: Flight | undefined,
 ): CheckpointReplay {
   const before = stored.find((f) => f.uuid === after.uuid);
   const events = sortedByTime(aircraft.counterEvents ?? []);
   if (!before || !events.every(isExplicitEvent)) return FULL;
-  const window = findWindow(aircraft, stored, { before, after }, events);
+  // The stored latest flight time is kept past the window, so it must name
+  // the latest flight, as applyFlight and every replay leave it.
+  if (latest?.startTime !== aircraft.latestFlightAt) return FULL;
+  const window = findWindow(stored, { before, after, latest }, events);
   if (!window) return MORE;
   const start = checkpointState(aircraft, window, events);
   const storedReplay = start && replayStored(start, window);
@@ -137,53 +170,43 @@ export function replayFromCheckpoint(
     : finish(aircraft, storedReplay, replayed);
 }
 
+// Positions follow the start index: by start, then uuid. Undefined when the
+// window settles on no flight and the flights given stop before the latest.
 function findWindow(
-  aircraft: Aircraft,
   stored: Flight[],
-  change: { before: Flight; after: Flight },
+  change: Change,
   events: ExplicitCounterEvent[],
 ): ReplayWindow | undefined {
-  const { after } = change;
-  const span = changeSpan(change.before, after);
-  const checkpoint = latestAcceptedBefore(stored, span?.from ?? Infinity);
-  const since = checkpoint ? startOf(checkpoint) : -Infinity;
-  const accepted = (f: Flight) =>
-    f.status === "accepted" && f !== checkpoint && startOf(f) >= since;
+  const span = changeSpan(change.before, change.after);
+  const from = span?.from ?? Infinity;
+  const checkpoint = latestAccepted(stored.filter((f) => startOf(f) < from));
+  const isLater = (f: Flight) =>
+    f.status === "accepted" && (!checkpoint || byPosition(f, checkpoint) > 0);
   const found =
     span &&
-    findSettledFlight(stored.filter(accepted), events, { ...change, span });
+    findSettledFlight(stored.filter(isLater), events, { ...change, span });
   // The latest flight leaves no later one to carry the change past, so the
   // window runs to the end, where the stored totals check it.
-  const settled =
-    found?.startTime === aircraft.latestFlightAt ? undefined : found;
-  if (!settled && !reachesLatest(stored, aircraft)) return undefined;
+  const settled = found?.uuid === change.latest?.uuid ? undefined : found;
+  if (!settled && !reachesLatest(stored, change.latest)) return undefined;
+  const within = (f: Flight) =>
+    isLater(f) && (!settled || byPosition(f, settled) <= 0);
+  const since = checkpoint ? startOf(checkpoint) : -Infinity;
   const until = settled ? startOf(settled) : Infinity;
-  const within = (f: Flight) => accepted(f) && startOf(f) <= until;
   return {
     checkpoint,
     storedFlights: stored.filter(within),
     reviewedFlights: stored
-      .map((f) => (f.uuid === after.uuid ? after : f))
+      .map((f) => (f.uuid === change.after.uuid ? change.after : f))
       .filter(within),
     events: events.filter((e) => atOf(e) >= since && atOf(e) < until),
     settled,
+    moved: readingsRecorded(change.before, change.after),
   };
 }
 
-// The aircraft's latest flight time is its latest accepted flight's start, as
-// applyFlight and the replay set it.
-function reachesLatest(stored: Flight[], aircraft: Aircraft) {
-  const latest = latestAcceptedBefore(stored, Infinity);
-  return latest?.startTime === aircraft.latestFlightAt;
-}
-
-function latestAcceptedBefore(stored: Flight[], from: number) {
-  return stored
-    .filter((f) => f.status === "accepted" && startOf(f) < from)
-    .reduce<Flight | undefined>(
-      (latest, f) => (!latest || startOf(f) >= startOf(latest) ? f : latest),
-      undefined,
-    );
+function reachesLatest(stored: Flight[], latest: Flight | undefined) {
+  return !latest || stored.some((f) => f.uuid === latest.uuid);
 }
 
 // Past this flight the reviewed and the stored history carry the same meters,
@@ -193,12 +216,12 @@ function latestAcceptedBefore(stored: Flight[], from: number) {
 function findSettledFlight(
   flights: Flight[],
   events: ExplicitCounterEvent[],
-  change: { before: Flight; after: Flight; span: ReplaySpan },
+  change: Change & { span: ReplaySpan },
 ): Flight | undefined {
   const { through } = change.span;
-  const pending = new Set(readingsChanged(change.before, change.after));
+  const pending = new Set(readingsRecorded(change.before, change.after));
   const due = latestDueChange(events, change);
-  for (const flight of sortedByStart(flights)) {
+  for (const flight of [...flights].sort(byPosition)) {
     if (startOf(flight) <= through) continue;
     const setSince = events.filter(
       (e) => atOf(e) >= through && atOf(e) < startOf(flight),
@@ -210,8 +233,9 @@ function findSettledFlight(
   return undefined;
 }
 
-// The meters either accepted version of the reviewed flight records.
-function readingsChanged(before: Flight, after: Flight): Reading[] {
+// The meters either accepted version of the reviewed flight records: those
+// whose state the review can move.
+function readingsRecorded(before: Flight, after: Flight): Reading[] {
   return METERS.filter(([entry]) =>
     [before, after].some(
       (f) => f.status === "accepted" && f[entry] !== undefined,
@@ -235,7 +259,7 @@ function readingsSetBy(
 // what it recorded, so the replay must reach past it.
 function latestDueChange(
   events: ExplicitCounterEvent[],
-  { before, after, span }: { before: Flight; after: Flight; span: ReplaySpan },
+  { before, after, span }: Change & { span: ReplaySpan },
 ): number {
   const due = COUNTS.filter(
     (count) => countOf(after, count) !== countOf(before, count),
@@ -253,8 +277,8 @@ function countOf(f: Flight, count: Count) {
 
 // The aircraft right after the checkpoint, as a full replay has it: the
 // meters from the checkpoint's stored readings, the time source from the
-// counter changes before it. Undefined for a checkpoint stored without
-// starting readings, which only a full replay can rebuild.
+// counter changes before it. Undefined when the checkpoint cannot say where
+// a meter stood, which only a full replay can rebuild.
 function checkpointState(
   aircraft: Aircraft,
   window: ReplayWindow,
@@ -263,38 +287,59 @@ function checkpointState(
   const base = baselineState(aircraft);
   const { checkpoint } = window;
   if (!checkpoint) return base;
-  if (checkpoint.hobbsOff === undefined || checkpoint.tachOff === undefined)
-    return undefined;
+  const set = countersBefore(base, events, startOf(checkpoint));
+  const meters = metersAfter(checkpoint, set, window.moved);
+  if (!meters) return undefined;
   return {
-    ...base,
-    ...timeSourceBefore(base, events, startOf(checkpoint)),
-    currentHobbs: checkpoint.hobbsOn ?? checkpoint.hobbsOff,
-    currentTach: checkpoint.tachOn ?? checkpoint.tachOff,
-    currentCyclicHobbs: checkpoint.cyclicHobbsOn ?? checkpoint.cyclicHobbsOff,
-    currentFlightTimeLog:
-      checkpoint.flightTimeLogOn ?? checkpoint.flightTimeLogOff,
+    ...set,
+    ...meters,
     landings: countAfterCheckpoint(aircraft, window, "landings"),
     cycles: countAfterCheckpoint(aircraft, window, "cycles"),
     latestFlightAt: checkpoint.startTime,
   };
 }
 
-function timeSourceBefore(
+// The counters as the baseline and the counter changes before `time` set
+// them, the flights left out: exact for the time source and the adjustment,
+// and a meter set there was carried from then on.
+function countersBefore(
   base: Aircraft,
   events: ExplicitCounterEvent[],
   time: number,
-): Pick<Aircraft, "meter" | "adjustmentSeconds"> {
+): Aircraft {
   return events
     .filter((e) => atOf(e) < time)
     .reduce(
-      (source, e) => ({
-        meter: e.changed.includes("meter") ? e.meter : source.meter,
-        adjustmentSeconds: e.changed.includes("adjustmentSeconds")
-          ? e.adjustmentSeconds
-          : source.adjustmentSeconds,
+      (state, e) => ({
+        ...state,
+        ...Object.fromEntries(e.changed.map((k) => [k, e[k]])),
       }),
-      { meter: base.meter, adjustmentSeconds: base.adjustmentSeconds },
+      base,
     );
+}
+
+// Each meter after the checkpoint: its closing reading, else its starting
+// one. A row stored before starting readings were written lacks hobbsOff and
+// tachOff, and may lack the starting reading of a meter the aircraft carried
+// (one its baseline or a counter change set, or the review moves); such a
+// checkpoint cannot say where that meter stood.
+function metersAfter(
+  checkpoint: Flight,
+  set: Aircraft,
+  moved: Reading[],
+): Partial<Aircraft> | undefined {
+  if (checkpoint.hobbsOff === undefined || checkpoint.tachOff === undefined)
+    return undefined;
+  const meters = METERS.map(
+    ([entry, reading, start]) =>
+      [reading, checkpoint[entry] ?? checkpoint[start]] as const,
+  );
+  const unknown = meters.some(
+    ([reading, value]) =>
+      value === undefined &&
+      (set[reading] !== undefined || moved.includes(reading)),
+  );
+  return unknown ? undefined : Object.fromEntries(meters);
 }
 
 // No flight stores the count after it. A counter change in the window that
@@ -340,7 +385,9 @@ function replayStored(start: Aircraft, window: ReplayWindow) {
 
 // Past the settled flight the review moves no meter and no flight's starting
 // readings, only the landings and cycles counted on, so the stored totals take
-// the difference. The time source follows every counter change.
+// the difference. The time source follows every counter change. The settled
+// flight is chosen so that both replays carry the same meters past it; the
+// check only turns a fault in that reasoning into a full replay.
 function settle(
   aircraft: Aircraft,
   events: ExplicitCounterEvent[],
@@ -350,11 +397,17 @@ function settle(
   if (!sameFields(stored.aircraft, replayed.aircraft, CARRIED)) return FULL;
   const moved = (count: Count) =>
     aircraft[count] + replayed.aircraft[count] - stored.aircraft[count];
+  const { meter, adjustmentSeconds } = countersBefore(
+    baselineState(aircraft),
+    events,
+    Infinity,
+  );
   return {
     kind: "replayed",
     aircraft: {
       ...aircraft,
-      ...timeSourceBefore(baselineState(aircraft), events, Infinity),
+      meter,
+      adjustmentSeconds,
       landings: moved("landings"),
       cycles: moved("cycles"),
       version: aircraft.version + 1,
@@ -391,8 +444,11 @@ function sameFields(
   return fields.every((field) => a[field] === b[field]);
 }
 
-function sortedByStart(flights: Flight[]) {
-  return [...flights].sort((a, b) => startOf(a) - startOf(b));
+// The start index's order: by start, then by uuid as code units.
+function byPosition(a: Flight, b: Flight) {
+  return (
+    startOf(a) - startOf(b) || Number(a.uuid > b.uuid) - Number(a.uuid < b.uuid)
+  );
 }
 
 function sortedByTime<E extends { at: string }>(events: readonly E[]) {

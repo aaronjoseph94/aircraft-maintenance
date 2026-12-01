@@ -61,6 +61,7 @@ import {
   assertReviewer,
   reviewFlight as applyReview,
   type FlightReview,
+  type LoadedWindow,
   type ReviewChanges,
 } from "../src/domain/flightReview";
 import {
@@ -287,7 +288,7 @@ export const reviewFlight = mutation({
       parse: () => review,
       request: () => requestOf(requestUuid, JSON.stringify(review)),
       load: ({ ctx, state }) => loadReview(ctx, state, review),
-      apply: ({ snapshot }) => applyReview(snapshot, review),
+      apply: ({ snapshot, window }) => applyReview(snapshot, review, window),
       expose: validationErrors,
       persist: ({ ctx }, working, changes) =>
         persistReview(ctx, working, review.uuid, changes),
@@ -873,6 +874,8 @@ interface ReviewState {
   aircraft: Doc<"aircraft">;
   /** The stored flights the snapshot holds, for writing the replay. */
   flights: Omit<Doc<"flights">, "startedAt">[];
+  /** The flights the replay reads, unless it reads every flight. */
+  window?: LoadedWindow;
 }
 
 // Loads what a review reads (see reviewFlight): the reviewed flight, the
@@ -890,11 +893,12 @@ async function loadReview(
   await authorized(ctx, input.aircraftUuid, "read", state);
   const aircraft = await aircraftByUuid(ctx, input.aircraftUuid);
   const reviewed = await flightRow(ctx, review.uuid);
+  const replay = await reviewReplayDocs(ctx, aircraft, reviewed, review);
   // The reviewed flight and the plan's flights are found by uuid in every
   // Flight Program. Keep only those the reviewer may read: otherwise the
   // refusal for another program's flight names the first link that differs.
   const flights = uniqueRows([
-    ...(await reviewReplayDocs(ctx, aircraft, reviewed, review)),
+    ...replay.rows,
     ...rowsOf(reviewed),
     ...(await planFlights(ctx, input.flightPlanUuid)),
   ])
@@ -912,7 +916,7 @@ async function loadReview(
       .withIndex("aircraft", (q) => q.eq("aircraftUuid", aircraft.uuid))
       .collect(),
   };
-  return { snapshot, aircraft, flights };
+  return { snapshot, aircraft, flights, window: replay.window };
 }
 
 function flightRow(ctx: MutationCtx, uuid: string) {

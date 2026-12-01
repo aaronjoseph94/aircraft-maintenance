@@ -30,7 +30,7 @@ import {
   resequencedFlights,
   validateFlight,
 } from "./flights";
-import { replayFromCheckpoint } from "./flightReplay";
+import { latestAccepted, replayFromCheckpoint } from "./flightReplay";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { Rejection } from "./rejection";
 import { preserveChecklistLink } from "./flightChecklistLink";
@@ -148,6 +148,34 @@ export type ReviewedFields = FlightInput &
     | "flightTimeLogOff"
   >;
 
+/**
+ * The stored flights the server loaded for a bounded replay, in place of
+ * every flight of the aircraft (reviewReplayDocs, convex/workingSet.ts).
+ */
+export interface LoadedWindow {
+  /** The flights the replay reads, in creation order, the reviewed one
+   * among them. */
+  flights: Flight[];
+  /** The aircraft's latest accepted flight as stored, read apart. */
+  latest?: Flight;
+}
+
+/**
+ * A fault, never a user's mistake: a review was given a window of the
+ * aircraft's flights, and its replay needs every flight. The server's loader
+ * asks the same replay of the same flights before it settles on a window, so
+ * this stops a wrong total from being stored if the two ever disagree.
+ */
+export class IncompleteFlightHistory extends Error {
+  /** @param aircraftUuid - The aircraft whose flights the review replays. */
+  constructor(aircraftUuid: string) {
+    super(
+      `A review of aircraft ${aircraftUuid} was given a window of its flights but must replay every flight; nothing was stored.`,
+    );
+    this.name = "IncompleteFlightHistory";
+  }
+}
+
 /** What a review stores, followed by its change-log entries. */
 export interface ReviewChanges {
   /** Set on the reviewed flight: its entries, decision, reason, starts. */
@@ -178,11 +206,12 @@ export function assertReviewer(s: Snapshot): void {
  * Accepts or rejects a flight with corrections, replays the aircraft's
  * accepted flights, and returns what to store. Nothing in `s` is changed.
  *
- * @param s - The aircraft, its flights (the reviewed one among them: every
- *   one, or as far as replayFromCheckpoint needs them), the flight's plan and
- *   that plan's flights, the crew in `members`, and the aircraft's
- *   management records and inspections.
+ * @param s - The aircraft, its flights (the reviewed one among them), the
+ *   flight's plan and that plan's flights, the crew in `members`, and the
+ *   aircraft's management records and inspections.
  * @param review - The flight, the decision, the reason and the corrections.
+ * @param loaded - The window the replay reads instead of the aircraft's
+ *   flights in `s`, which then need not all be there.
  * @returns The changes; the change log's "before" is the flight as `s` holds
  *   it.
  * @throws {Rejection} Every refusal, checking in this order: the
@@ -191,8 +220,13 @@ export function assertReviewer(s: Snapshot): void {
  *   plan, aircraft and problem report, the crew, then validateFlight, the
  *   replay and the maintenance totals, with their messages.
  * @throws {z.ZodError} When the input or a checklist run does not parse.
+ * @throws {IncompleteFlightHistory} When `loaded` cannot settle the replay.
  */
-export function reviewFlight(s: Snapshot, review: FlightReview): ReviewChanges {
+export function reviewFlight(
+  s: Snapshot,
+  review: FlightReview,
+  loaded?: LoadedWindow,
+): ReviewChanges {
   const aircraft = findReviewedAircraft(s, review.input.aircraftUuid);
   assertReason(review.reason);
   const flight = findFlight(s, review.uuid);
@@ -204,8 +238,10 @@ export function reviewFlight(s: Snapshot, review: FlightReview): ReviewChanges {
   });
   const entries = listCorrectedEntries(flight, review.input);
   const next = reviewedFlight(flight, review);
-  const stored = s.flights.filter((f) => f.aircraftUuid === aircraft.uuid);
-  const rebuilt = replayFlights(s, aircraft, stored, next);
+  const stored =
+    loaded?.flights ??
+    s.flights.filter((f) => f.aircraftUuid === aircraft.uuid);
+  const rebuilt = replayFlights(s, aircraft, next, { stored, loaded });
   const reviewed = listReviewedFields(entries, next, flight, rebuilt.flights);
   const moved = resequencedFlights(stored, rebuilt.flights, review.uuid);
   return {
@@ -313,10 +349,10 @@ function listNewCrew(flight: Flight, input: FlightInput): string[] {
 function replayFlights(
   s: Snapshot,
   aircraft: Aircraft,
-  stored: Flight[],
   next: Flight,
+  given: { stored: Flight[]; loaded?: LoadedWindow },
 ) {
-  const rebuilt = refuseAs(() => replayReviewed(aircraft, stored, next));
+  const rebuilt = refuseAs(() => replayReviewed(aircraft, next, given));
   refuseAs(() =>
     explainMissingComponent(aircraft, () =>
       validateMaintenanceTotals(
@@ -331,11 +367,16 @@ function replayFlights(
 }
 
 // From the latest trusted checkpoint, or from the baseline when it cannot be
-// trusted or the flights given stop short. The server then gives every
-// flight, having asked replayFromCheckpoint the same of the same flights.
-function replayReviewed(aircraft: Aircraft, stored: Flight[], next: Flight) {
-  const bounded = replayFromCheckpoint(aircraft, stored, next);
+// trusted, which a window of the flights must never be replayed from.
+function replayReviewed(
+  aircraft: Aircraft,
+  next: Flight,
+  { stored, loaded }: { stored: Flight[]; loaded?: LoadedWindow },
+) {
+  const latest = loaded ? loaded.latest : latestAccepted(stored);
+  const bounded = replayFromCheckpoint(aircraft, stored, next, latest);
   if (bounded.kind === "replayed") return bounded;
+  if (loaded) throw new IncompleteFlightHistory(aircraft.uuid);
   const flights = stored.map((f) => (f.uuid === next.uuid ? next : f));
   return rebuildFlights(aircraft, flights, stored);
 }
@@ -357,8 +398,9 @@ function explainMissingComponent(aircraft: Aircraft, check: () => void) {
 
 // validateFlight, rebuildFlights and validateMaintenanceTotals refuse with a
 // plain Error, a class their other callers keep (the outbox's submission
-// among them); a review shows those refusals as written. Other errors, such
-// as a ZodError, stay faults.
+// among them); a review shows those refusals as written. Other errors pass
+// through: the server shows a ZodError's field message (validationErrors in
+// convex/runCommand.ts), and an IncompleteFlightHistory stays a fault.
 function refuseAs<T>(check: () => T): T {
   try {
     return check();
