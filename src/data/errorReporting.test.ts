@@ -243,6 +243,7 @@ describe("with a DSN", () => {
       "beforeSend",
       "dataCollection",
       "dsn",
+      "enhanceFetchErrorMessages",
       "environment",
       "initialScope",
       "integrations",
@@ -254,6 +255,14 @@ describe("with a DSN", () => {
       "transportOptions",
     ]);
     expect(sentOptions().sendClientReports).toBe(false);
+  });
+
+  // By default the loaded SDK rewrites every failed fetch's message, which
+  // the app shows people, to "Failed to fetch (<host>)".
+  it("names a failed fetch's host in the report only", async () => {
+    await start();
+
+    expect(sentOptions().enhanceFetchErrorMessages).toBe("report-only");
   });
 
   it("keeps Sentry's defaults but sessions, HttpContext and CultureContext, and adds the scrubbed request", async () => {

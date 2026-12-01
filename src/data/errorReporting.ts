@@ -158,6 +158,9 @@ function sentryOptions(
     maxBreadcrumbs: MAX_BREADCRUMBS,
     initialScope: { tags: { installId: installId ?? UNKNOWN_INSTALL } },
     sendClientReports: false,
+    // "always" would rewrite every failed fetch's message, which the app
+    // shows people, as "Failed to fetch (<host>)".
+    enhanceFetchErrorMessages: "report-only",
     integrations: (defaults) => [
       ...defaults.filter(({ name }) => !LEFT_OUT_INTEGRATIONS.has(name)),
       scrubbedRequestIntegration(),
