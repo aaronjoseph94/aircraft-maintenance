@@ -61,10 +61,7 @@ export function parseInventoryCode(raw: string) {
 export function resolveInventoryCode(s: Snapshot, raw: string): ScanTarget {
   const { code, program, label } = parseInventoryCode(raw);
   const matches = findMatches(s, code, label);
-  if (matches.length > 1)
-    throw new Rejection(
-      `${matches.length} items match “${code}”. Enter the serial number, or search the inventory list.`,
-    );
+  if (matches.length > 1) throw new Rejection(ambiguousMessage(matches, code));
   if (matches.length) return { kind: matches[0].kind, uuid: matches[0].uuid };
   const other = program && program !== s.activeProgramUuid;
   const name = other && s.programs?.find((p) => p.uuid === program)?.name;
@@ -77,6 +74,14 @@ export function resolveInventoryCode(s: Snapshot, raw: string): ScanTarget {
       ? "This label’s item is not available to you in the active Flight Program."
       : `No inventory item you can access matches “${code}”.`,
   );
+}
+
+// Only components carry a serial number to tell matches apart.
+function ambiguousMessage(matches: { kind: string }[], code: string) {
+  const advice = matches.some((m) => m.kind === "component")
+    ? "Enter the serial number, or search the inventory list."
+    : "Search the inventory list.";
+  return `${matches.length} items match “${code}”. ${advice}`;
 }
 
 function parseUrl(code: string) {

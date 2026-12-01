@@ -157,3 +157,12 @@ it("refuses as a Rejection, and names another program only when it knows it", ()
     expect(() => resolveInventoryCode(s, raw)).toThrow(Error(message));
   }
 });
+
+it("does not ask for a serial number when the matches are stock lots, which have none", () => {
+  const { s } = fixture();
+  const lot = s.management!.find((r) => r.kind === "stock") as Stock;
+  s.management!.push({ ...lot, uuid: "stock-2", condition: "overhauled" });
+  expect(() => resolveInventoryCode(s, "MS28775-224")).toThrow(
+    Error("2 items match “MS28775-224”. Search the inventory list."),
+  );
+});
