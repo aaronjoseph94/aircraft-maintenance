@@ -96,8 +96,8 @@ async function answerManifest(env: WorkerEnv): Promise<Response> {
   return revalidatedAnswer(JSON.stringify(manifest), 200, type, env);
 }
 
-// Piece 2 serves the bundled default; piece 3 serves the install's own icon
-// here, falling back to it.
+// The bundled default icons. A later version may serve the install's own
+// icon here, falling back to these.
 async function answerIcon(
   request: Request,
   pathname: string,

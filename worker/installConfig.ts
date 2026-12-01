@@ -49,8 +49,8 @@ export interface Branding {
 export class InstallVarsError extends Error {}
 
 /**
- * The install's branding: the seam piece 3 fills from the install's Convex,
- * which is why it is async.
+ * The install's branding: async, because a later version may read it from
+ * the install's Convex.
  *
  * @param env - The Worker's variables.
  * @returns `APP_NAME`, trimmed, or the product name when it is unset or
@@ -90,8 +90,8 @@ export function configFromVars(
     appName,
     iconsVersion,
   });
-  // A bad branding (piece 3 reads it from the install's Convex) must not
-  // turn the variables' valid config into one a device refuses.
+  // A bad branding (a later version may read it from the install's Convex)
+  // must not turn the variables' valid config into one a device refuses.
   return branded.success ? branded.data : parsed.data;
 }
 
