@@ -318,8 +318,8 @@ export function requestPurchases(orders: PurchaseOrder[]): RequestPurchase[] {
 /**
  * Whether a request restocks inventory (an inventory stock request) rather
  * than supplying work. Its parts complete it when they arrive and go on the
- * shelf for anyone, instead of being held for it until issued (decision
- * D18), so its received units count as supplied.
+ * shelf for anyone, instead of being held for it until issued, so its
+ * received units count as supplied.
  *
  * @param r - The request.
  * @returns True for a parts request whose source is stock.
@@ -1357,8 +1357,8 @@ function isClosed({ status }: { status: string }) {
   return CLOSED_WORK_STATUSES.includes(status);
 }
 
-// Since decision D18 a restock's received parts are not held for it, so
-// units it was issued came from other stock and add to what arrived.
+// A restock's received parts are not held for it, so units it was issued
+// came from other stock and add to what arrived.
 function suppliedUnits(
   r: PartsRequest,
   x: { received: number; issued: number },

@@ -768,7 +768,8 @@ describe("a stock replenishment is complete when its parts arrive", () => {
     ).toThrow("PO quantity exceeds the uncommitted request balance.");
   });
   it("reads Fulfilled when an earlier receipt held its parts, which can be released", () => {
-    // Receipts reserved a stock request's parts for it before decision D18.
+    // Earlier, receipts held a stock request's parts for it; a restock's
+    // received parts are no longer held.
     const { s, request, stock } = received(5);
     request.reservations = [
       { lineUuid: "item", stockUuid: "stock", quantity: 5 },
