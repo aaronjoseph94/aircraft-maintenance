@@ -244,12 +244,16 @@ function matchesName(shot, name) {
   return shot.file === name || path.basename(shot.file) === name;
 }
 
+// The build also writes its source maps beside its own folder
+// (scripts/releaseBuild.ts), so it builds one level down and the cleanup
+// removes both.
 async function withDemoServer(port, run) {
   const dir = mkdtempSync(path.join(tmpdir(), "screenshots-demo-"));
+  const site = path.join(dir, "site");
   let server;
   try {
-    buildApp(dir);
-    server = await startServer(dir, port);
+    buildApp(site);
+    server = await startServer(site, port);
     await run(`http://127.0.0.1:${port}`);
   } finally {
     server?.kill();
