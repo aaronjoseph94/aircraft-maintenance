@@ -24,6 +24,10 @@ type WholeWordCheck = {
   within: string;
   // Where the long-word test runs; the first route when not given.
   longWordRoutes?: string[];
+  // Widths under 320 px where the whole-word test also runs, so a word that
+  // only just fits fails here rather than in a Chromium build that draws the
+  // font a pixel wider.
+  narrowerWidths?: number[];
   // An element beside the text that must keep its full width.
   keeps?: { selector: string; width: number };
 };
@@ -50,7 +54,9 @@ const WHOLE_WORD_CHECKS: WholeWordCheck[] = [
     blocks: ".ds-stat-label",
     within: ".ds-stat-tile",
     // The discrepancy figures' own label, then the shared one.
-    longWordRoutes: ["/discrepancies", "/airworthiness"],
+    longWordRoutes: ["/discrepancies", "/airworthiness", "/planning"],
+    // "Insufficient" on Planning had 1 px to spare at 320 px.
+    narrowerWidths: [312, 316],
   },
   {
     name: "component group headers",
@@ -297,7 +303,7 @@ for (const width of PHONE_WIDTHS)
   });
 
 for (const check of WHOLE_WORD_CHECKS)
-  for (const width of PHONE_WIDTHS)
+  for (const width of [...(check.narrowerWidths ?? []), ...PHONE_WIDTHS])
     test(`words stay whole in ${check.name} with larger text at ${width} px`, async ({
       page,
     }) => {

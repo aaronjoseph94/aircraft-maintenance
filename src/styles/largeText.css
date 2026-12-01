@@ -87,6 +87,15 @@ html.large-text .ds-stat-label {
   html.large-text .ds-list-meta {
     white-space: normal;
   }
+  /* Two figure tiles across keep 22 px sides by default, which left
+     "Insufficient" (Planning) 1 px and "Grounding" (Discrepancies) 2 px to
+     spare at 320 px: a Chromium build that drew the font a pixel wider cut
+     "Insufficient" with an ellipsis. Maintenance's tiles, also two across,
+     use 18 px. */
+  html.large-text .ops-stats .ds-stat-tile,
+  html.large-text .disc-stats .ds-stat-tile {
+    padding-inline: 18px;
+  }
   /* The phone top bar's product name breaks only between words; a word
      wider than its room ends in an ellipsis. */
   html.large-text .topbar-title a,
