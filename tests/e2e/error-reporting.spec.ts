@@ -74,9 +74,10 @@ test.describe("online", () => {
     context,
     request,
   }) => {
-    expect(releaseOf(await (await request.get("/")).text())).not.toBe(
-      NO_RELEASE,
-    );
+    expect(
+      releaseOf(await (await request.get("/")).text()),
+      "a build with a release: npm run test:e2e makes one",
+    ).not.toBe(NO_RELEASE);
     const sent = await recordReports(context);
     await openWithReporting(page);
     // A session would be sent as Sentry starts, before this report.

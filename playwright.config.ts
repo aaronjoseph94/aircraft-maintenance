@@ -1,7 +1,7 @@
 /**
- * Responsibility: Runs the browser tests in tests/e2e against a production
- *   build overlaid as the e2e install and served on a local port, offering
- *   the demo beside the backend .env.local names, if any.
+ * Responsibility: Runs the browser tests in tests/e2e against the production
+ *   build in dist/, overlaid as the e2e install and served on a local port,
+ *   offering the demo beside the backend .env.local names, if any.
  * Layer: Config. Test runner only; the app and its build never load it.
  * Dependencies: @playwright/test, node:fs, scripts/browserSuiteInstall.ts,
  *   scripts/install-overlay.mjs, scripts/serve-dist.mjs,
@@ -19,9 +19,6 @@ const ENV_FILE = new URL(".env.local", import.meta.url);
 const INSTALL = browserSuiteInstallFlag(
   existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : null,
 );
-// Sentry sends sessions only for a build with a release, so only such a build
-// lets tests/e2e/error-reporting.spec.ts show that none leaves the device.
-const RELEASE_ID = "browser-tests";
 // The build as a deploy publishes it: the CSP pinned to the install's hosts,
 // its own security.txt, and the install epoch in sw.js. The settings name no
 // backend, so the pinned policy allows none; --report-csp adds the loopback
@@ -41,9 +38,12 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: BASE_URL, trace: "retain-on-failure" },
   webServer: {
-    // The teardown fails the run on any Content-Security-Policy violation.
-    command: `npm run build && ${OVERLAY} && node scripts/serve-dist.mjs --dir ${INSTALL_DIR}/site --report-csp ${INSTALL} --port ${PORT}`,
-    env: { RELEASE_ID },
+    // Serves the build already in dist/, so CI tests the build it keeps.
+    // Build first: npm run test:e2e does, with a release, which
+    // tests/e2e/error-reporting.spec.ts needs (Sentry sends sessions only for
+    // a build with one). The teardown fails the run on any
+    // Content-Security-Policy violation.
+    command: `${OVERLAY} && node scripts/serve-dist.mjs --dir ${INSTALL_DIR}/site --report-csp ${INSTALL} --port ${PORT}`,
     timeout: 240000,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "RELEASE_ID=browser-tests npm run build && playwright test",
     "lint": "oxlint src convex tests scripts worker",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "dev:demo": "VITE_DEMO_MODE=true vite",
