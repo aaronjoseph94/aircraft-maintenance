@@ -798,10 +798,9 @@ const applyUpdate = registerSW({
     offerAppUpdate(applyUpdate);
   },
   // Registration starts at load, often before the install config names a
-  // DSN, when captureError sends nothing; the console keeps the trace.
+  // DSN, when only the console keeps the trace.
   onRegisterError(error: unknown) {
-    console.error("The service worker could not be registered.", error);
-    captureError(error);
+    reportProblem("The service worker could not be registered.", error);
   },
 });
 guardNumberEntry(document);
