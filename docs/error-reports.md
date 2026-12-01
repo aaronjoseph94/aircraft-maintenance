@@ -56,17 +56,17 @@ The scrubber reads the shape of text, not its meaning, so some text can still pa
 - the rest of a `data:` address in a message after a space the browser left unencoded;
 - component names and code locations in the React component stack.
 
-One report skips the scrubber: when the Sentry library itself fails while preparing a report, it sends a report of that failure instead. That report holds the library's own error message and code locations, the React version and Sentry's random trace ids, beside the page address, the last steps and the install tag, which are scrubbed as above. It is not counted in the 10 a page load.
+One report skips the scrubber: when the Sentry library itself fails while preparing a report, it sends a report of that failure instead. That report holds the library's own error message and code locations, the React version and Sentry's random trace ids, beside the page address, the last steps and the install tag, which are scrubbed as above. It counts in the same 10 a page load as any other report.
 
 ## Nothing else is sent
 
-Scrubbed error reports are the only thing that leaves the device: no visit or session records, no performance data and no replays. The device's IP address reaches Sentry with each report, as with any internet request; the vendor's project is set not to store it.
+Error reports are the only thing that leaves the device, scrubbed as above apart from the one under [Limits](#limits). The app drops anything else the Sentry library builds before it reaches the network: no visit or session records, no counts of dropped reports, no performance data and no replays. The device's IP address reaches Sentry with each report, as with any internet request; the vendor's project is set not to store it.
 
 ## Who receives reports, and for how long
 
 - **Who.** The vendor, in one Sentry project. Sentry stores the reports for the vendor in the data region the vendor chose when it created its Sentry organization, which cannot change afterwards. People with access to that organization can read them.
 - **Route.** From the device straight to Sentry; the customer's servers take no part. Each install's Content-Security-Policy allows exactly that one Sentry host.
-- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports are made per page load (each time the app is opened or reloaded), which limits how much one noisy device can send; a crash-and-reload loop, or many devices, can still send more. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online, on top of that page load's own reports. The reporting code is not part of the app's offline install: a device keeps a copy once it has started online with the app installed (the first visit only installs it). An error met offline before then may not be recorded.
+- **How many.** Errors are not sampled: fleets are small and errors rare. At most 10 reports are made per page load (each time the app is opened or reloaded), Sentry's own failure reports included, which limits how much one noisy device can send; a crash-and-reload loop, or many devices, can still send more. A report counts once, in the page load that makes it. One made offline waits on the device, already scrubbed, and is sent once the device is online again: in the same visit as soon as the connection returns, or at a later start, on top of that page load's own 10. At most 30 wait on a device; later ones are dropped. The reporting code is not part of the app's offline install: a device keeps a copy once it has started online with the app installed (the first visit only installs it). An error met offline before then may not be recorded.
 - **How long.** Sentry keeps reports for the period of the vendor's Sentry plan ([retention](runbooks/monitoring.md#sentry-reports-by-install-and-retention)).
 - **Switching off.** Reporting is on for every install the vendor deploys while its deploy names the Sentry project; there is no switch for one install. Without it (development, tests), the app loads no Sentry code.
 
