@@ -1,6 +1,6 @@
 # Installs: settings, staging and set-up
 
-An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, and first-time setup.
+An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, first-time setup, and changing an install's backend address.
 
 ## An install's settings
 
@@ -11,7 +11,7 @@ The settings are one JSON object, the `INSTALL_SETTINGS` variable of the install
 | `schemaVersion`               | The settings' version                                                             | Always `1`                                                                               |
 | `convexUrl`                   | The Convex deployment's address                                                   | https only. Required unless `demo` is `only`, and refused then                           |
 | `convexSiteUrl`               | The deployment's HTTP actions address, which serves file links and sign-in        | Only for a Convex custom domain; a `<name>.convex.cloud` address gives its own           |
-| `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while the backend address changes                                                   |
+| `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while [the backend address changes](#change-an-installs-backend-address)            |
 | `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                        |
 | `environment`                 | `production` or `staging`                                                         | Default `production`. Only the vendor's staging install is `staging`                     |
 | `appName`                     | The name the app shows                                                            | 1 to 60 characters; default the product name                                             |
@@ -172,4 +172,57 @@ First-time setup checks the deploy key against `INSTALL_SETTINGS` before it touc
 2. Save them as the environment's `INSTALL_SETTINGS` (GitHub → Settings → Environments → the install).
 3. Run **Deploy an install** from `main` for that environment. For a customer install, take a Convex backup first; the run asks.
 
-Devices fetch the settings at each start and each time they come back online. A new `appName` then shows in every open window, with no reload. The other settings apply at the device's next start after that, offline included, with one exception: a new `convexUrl` waits until the device is online, someone presses **Reload now**, and nothing on the device is waiting to sync. A deploy that changes the Content-Security-Policy also shows "A new version is ready".
+Devices fetch the settings at each start and each time they come back online. A new `appName` then shows in every open window, with no reload. The other settings apply at the device's next start after that, offline included, with one exception: a new `convexUrl`, which takes [three deploys](#change-an-installs-backend-address). A deploy that changes the Content-Security-Policy also shows "A new version is ready".
+
+## Change an install's backend address
+
+**The data rule.** A backend change moves an install between two addresses of **one** Convex deployment, such as from `<name>.convex.cloud` to a custom domain set up on that same deployment (custom domains need Convex Pro). The records stay where they are. Moving to a **different** deployment is a new install: set it up as [above](#set-up-a-new-install), have everyone export their pending entries, and set each device up afresh at the new install. The steps below are not for that.
+
+**What a device does.** It fetches the new settings, shows a notice ([what people see](../wiki/Install-Settings-Changes.md)), and keeps syncing to the old address. It moves only at a start where all of these hold:
+
+- the server confirms the change: the device fetches `/config.json`, and the answer names exactly the change it holds;
+- someone pressed **Reload now** for that change;
+- nothing waits to sync in its current outbox: no one's entries or photos, and no open flight from **Start flight**;
+- no other window of the app still runs on the old settings.
+
+A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device**: sign-in is kept per backend address.
+
+### The three deploys
+
+Each deploy is: [check the settings](#check-settings-before-saving-them), save them as `INSTALL_SETTINGS`, and run **Deploy an install** from `main`, with a Convex backup first for a customer install. Each changes the Content-Security-Policy, so devices show "A new version is ready". Tell the install's administrators before step 2: people should let their entries sync, and will sign in again.
+
+1. **Add the new address.** Keep `convexUrl`, and list the new address under `additionalConvexDeployments`:
+
+   ```json
+   "convexUrl": "https://happy-otter-123.convex.cloud",
+   "additionalConvexDeployments": [
+     {
+       "convexUrl": "https://api.records.acme.example.test",
+       "convexSiteUrl": "https://files.records.acme.example.test"
+     }
+   ]
+   ```
+
+   Deploy. Each device's app now takes a policy that allows both addresses, once the device takes the update. **Wait two weeks** (the default; longer than the seven days a device opens offline), so every device in use has opened the app online.
+
+2. **Switch.** In the Convex dashboard, make the new address the deployment's own: its Deployment Settings, **Override Environment Variables**, `CONVEX_CLOUD_URL`, and `CONVEX_SITE_URL` when the HTTP actions address moves too. Deploy an install's Convex step refuses to deploy until the deployment's addresses match the settings. Then, without delay, set `convexUrl` (and `convexSiteUrl`) to the new address, list the old one under `additionalConvexDeployments` (as in `tests/fixtures/install-settings/custom-domain-change.json`), and deploy.
+
+   Devices move as people press **Reload now**. **Wait two weeks** again, and until no device shows the settings notice. A held device may need one more press: a deploy that lands while a device is still installing the previous version is missed by that press, because the browser folds the update check into the install in progress, and it applies at the next press or start.
+
+3. **Remove the old address.** Only once no device still holds entries for it: ask each Flight Program's administrators whether any device still shows the settings notice, or the notice about entries from an earlier server (it gives their number). Then remove `additionalConvexDeployments` and deploy. A device that has not moved can no longer reach the old address once it takes this update.
+
+The Convex hosts each deploy's policy allows, for the examples above, as the overlay writes them (each cloud host over https and wss, each site host for file links):
+
+| After deploy | Convex hosts in the policy                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1            | `happy-otter-123.convex.cloud`, `happy-otter-123.convex.site`, `api.records.acme.example.test`, `files.records.acme.example.test` |
+| 2            | The same four, the new address first                                                                                              |
+| 3            | `api.records.acme.example.test`, `files.records.acme.example.test`                                                                |
+
+### A held device's way out
+
+Nothing is ever deleted from a device. In order:
+
+1. **Let it sync.** Keep the device online. Each person's entries send when they sign in on it; an open flight ends with **End flight**. Anyone can save a copy of their own with **Export my pending entries**.
+2. **A system administrator moves it on.** Signed in on that device: **Export all pending entries on this device**, keep the file, then **Move to the new settings anyway**, which appears only after that export in the same page load. If someone saves a new entry in between, export again.
+3. **What stays behind.** Entries left on the device after a move show in the Sync center under **From an earlier server**, with **Export my entries from the earlier server** (and **Export all entries from the earlier server** for a system administrator), and a notice at every start says how many remain. They never sync. Enter again, as new entries, what the exported files hold and the records lack, after checking Change history.
