@@ -1,28 +1,38 @@
 /**
- * Responsibility: Pins the Deploy and Nightly backup workflows to manual
- *   runs: their `on:` block holds `workflow_dispatch` and nothing else.
+ * Responsibility: Pins what may start the release workflows: Nightly backup
+ *   only by hand, Deploy an install only by hand or from another workflow,
+ *   and no single-deployment Deploy workflow.
  * Layer: Test. Reads the workflow files as text; never contacts GitHub.
- * Dependencies: vitest, node:fs, node:path, .github/workflows/deploy.yml and
- *   backup.yml.
+ * Dependencies: vitest, node:fs, node:path, .github/workflows/backup.yml and
+ *   deploy-install.yml.
  *
- * A push or schedule trigger would release or export production without a
- * person choosing to, and skip the backup confirmation a manual deploy asks
- * for. Automatic runs return only with the multi-install pipeline.
+ * A push, pull-request or schedule trigger would export or deploy an install
+ * without a person or a green CI run behind it. Deploy an install's own steps
+ * hold a manual run to green CI and a customer's backup box; a caller vouches
+ * for both. The old deploy.yml built on the runner and published that build;
+ * every install now runs the build CI tested (ADR-0016).
  *
  * @vitest-environment node
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const WORKFLOWS = path.resolve(__dirname, "../.github/workflows");
 
-describe.each(["deploy.yml", "backup.yml"])("%s", (file) => {
-  it("runs only by hand: its on: block holds workflow_dispatch alone", () => {
+describe.each([
+  ["backup.yml", ["workflow_dispatch"]],
+  ["deploy-install.yml", ["workflow_call", "workflow_dispatch"]],
+])("%s", (file, triggers) => {
+  it(`starts only on ${triggers.join(" and ")}`, () => {
     const workflow = readFileSync(path.join(WORKFLOWS, file), "utf8");
 
-    expect(triggersOf(workflow)).toEqual(["workflow_dispatch"]);
+    expect(triggersOf(workflow)).toEqual(triggers);
   });
+});
+
+it("has no single-deployment deploy.yml beside Deploy an install", () => {
+  expect(existsSync(path.join(WORKFLOWS, "deploy.yml"))).toBe(false);
 });
 
 describe("triggersOf", () => {
