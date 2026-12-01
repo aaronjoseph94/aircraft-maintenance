@@ -8,6 +8,8 @@
  *   worker/manifest.ts, worker/paths.ts.
  *
  * Imports only types from vite, so a script can bundle this file without it.
+ * The answers match the Worker's status, type, caching and body, but not its
+ * ETag, its 405 for other methods or its security headers: development only.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -68,8 +70,9 @@ export function devInstallConfig(env: DevEnv): InstallConfig {
 }
 
 /**
- * The plugin that answers the Worker's paths as the Worker does, so
- * development and a preview of the build read the install's contract.
+ * The plugin that answers the Worker's paths with the Worker's status, type,
+ * caching and body, so development and a preview of the build read the
+ * install's contract.
  *
  * @param readEnv - Reads the development inputs for the server's mode
  *   (`production` for `vite preview`), again at each `/config.json` request.
