@@ -1,16 +1,14 @@
 /**
- * Responsibility: Reports browser errors to the vendor's Sentry, scrubbed and
- *   tagged with the install, once the install config names a DSN; without one
- *   it does nothing and loads nothing.
+ * Responsibility: Sends browser errors, scrubbed and tagged with the install,
+ *   to the Sentry DSN the install config names; without one, loads nothing.
  * Layer: Data. Browser start-up side effect; no rendering, no domain rules.
- * Dependencies: @sentry/react (imported on demand), src/data/errorScrub.ts,
- *   src/domain (installConfig.ts types, rejection.ts), react-dom/client
- *   (types).
+ * Dependencies: @sentry/react (on demand), ./errorScrub, src/domain
+ *   (installConfig types, rejection), react-dom/client (types).
  *
- * Only scrubbed error reports leave the device: no sessions, client reports,
- * performance data or replays (docs/error-reports.md). The SDK is imported
- * only on demand: its chunk is not precached, so a static import would stop
- * an offline start.
+ * Only error reports leave the device, at most ten made in a page load: no
+ * sessions, client reports, performance data or replays
+ * (docs/error-reports.md). The SDK is imported only on demand: its chunk is
+ * not precached, so a static import would stop an offline start.
  */
 import type { RootOptions } from "react-dom/client";
 import type { BrowserOptions, ErrorEvent, EventHint } from "@sentry/react";
@@ -82,7 +80,10 @@ export async function initErrorReporting(
   await loadSentry();
 }
 
-/** Whether this page load reports errors: its install config names a DSN. */
+/**
+ * Whether this page load's install config names a DSN. Reporting can still be
+ * off for the visit when the SDK cannot load (offline before its first use).
+ */
 export function errorReportingEnabled(): boolean {
   return !!settings?.dsn;
 }
@@ -167,7 +168,7 @@ function sentryOptions(
     ],
     // Sentry 11 replaced sendDefaultPii with these settings, and their
     // defaults collect user details, the IP address, cookies, headers and
-    // query strings. Sentry reads the browser and device from the User-Agent.
+    // query strings. Only HttpContext, left out above, reads httpHeaders.
     dataCollection: {
       userInfo: false,
       cookies: false,

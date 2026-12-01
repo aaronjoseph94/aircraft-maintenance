@@ -3,7 +3,8 @@
  *   install turns on, in the demo too, where error reporting follows the
  *   install config. tests/e2e/settings.spec.ts covers the demo without a DSN.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/SettingsSystem.tsx, react-dom/server.
+ * Dependencies: react, react-dom/server, vitest, src/data/store.ts (mocked),
+ *   src/components/SettingsSystem.tsx, ./useDeploymentFeatures (types).
  */
 // @vitest-environment node
 import { createElement } from "react";
