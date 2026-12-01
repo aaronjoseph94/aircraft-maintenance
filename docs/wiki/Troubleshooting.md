@@ -40,6 +40,7 @@ flowchart TD
 | **Something went wrong.**                                                                                                                              | Reload the page                                                                                                                                                                     |
 | "This part of the app could not be loaded on this device. Connect to the internet and try again; once it has been used online, it also works offline." | Connect once, open that screen, then it works offline too                                                                                                                           |
 | "A new version is ready. Save any open form first."                                                                                                    | Save your form, then **Reload now**                                                                                                                                                 |
+| "This install's settings changed."                                                                                                                     | Save your form, then follow the notice. See [When the settings change](Install-Settings-Changes.md#what-each-notice-means)                                                          |
 
 ### Configuration error
 
@@ -65,14 +66,14 @@ browser's data: entries waiting on the device send once the site is fixed.
 
 ## Pending entries
 
-| Message or status                                                                                                                                      | Fix                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| **Needs attention** in Sync center                                                                                                                     | Read the reason. **Edit and retry**, or **Discard entry**.                        |
-| "This entry was already received with different readings, which were not saved. Check the flight log, then discard this copy or log the flight again." | The flight is already on the server. Check the Flight log, then discard the copy. |
-| "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again."       | The same, for a problem report                                                    |
-| "You have too many open problem reports. Ask an administrator to resolve or defer some of your open reports, then send this one again."                | An administrator resolves or defers some reports; then **Sync now**               |
-
-| An entry never sends | Check it was made in the Flight Program now active; switch back if not |
+| Message or status                                                                                                                                      | Fix                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **Needs attention** in Sync center                                                                                                                     | Read the reason. **Edit and retry**, or **Discard entry**.                                                                 |
+| "This entry was already received with different readings, which were not saved. Check the flight log, then discard this copy or log the flight again." | The flight is already on the server. Check the Flight log, then discard the copy.                                          |
+| "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again."       | The same, for a problem report                                                                                             |
+| "You have too many open problem reports. Ask an administrator to resolve or defer some of your open reports, then send this one again."                | An administrator resolves or defers some reports; then **Sync now**                                                        |
+| An entry never sends                                                                                                                                   | Check it was made in the Flight Program now active; switch back if not                                                     |
+| Entries under **From an earlier server** in Sync center                                                                                                | They can't sync here. Export them ([When the settings change](Install-Settings-Changes.md#entries-from-an-earlier-server)) |
 
 ## This record was changed by someone else
 

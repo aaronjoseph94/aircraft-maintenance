@@ -72,6 +72,10 @@ held for review ([Flight log](Flight-Log.md#flights-held-for-review)).
 
 Entries made in another Flight Program sync once you switch back to it.
 
+Entries saved under an earlier server address show under **From an earlier
+server**. They can't sync here, but you can export them
+([When the settings change](Install-Settings-Changes.md#entries-from-an-earlier-server)).
+
 ## What the device keeps
 
 The device keeps your aircraft, inspections, ADs, components, members and
@@ -135,6 +139,13 @@ More in [Troubleshooting](Troubleshooting.md#pending-entries).
 
 "A new version is ready. Save any open form first." **Reload now** switches to
 it. An unsaved form is lost, so save first.
+
+## New settings
+
+"This install's settings changed." means the app has new settings for your
+organization. Save open forms, then tap **Reload now**. A new server address
+waits until you are online and your entries have synced. See
+[When the settings change](Install-Settings-Changes.md).
 
 ## Install for offline use
 
