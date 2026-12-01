@@ -78,3 +78,17 @@ html.large-text .pdf-reader-viewport {
     white-space: normal;
   }
 }
+/* The tab bar's narrowest-phone labels (styles.css, 340 px and under) cover
+   the same layout width here: 401 px / 1.18 is about 340 px. Without them
+   "Inspections" ended in an ellipsis at 360 px. */
+@media (max-width: 401px) {
+  html.large-text .tabbar {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  html.large-text .tabbar > a,
+  html.large-text .tabbar > button {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+}

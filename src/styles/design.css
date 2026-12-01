@@ -211,19 +211,37 @@
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   margin-bottom: 22px;
 }
+/* The column stays the tile's width, so a long label word cannot push the
+   tile's content into its padding. */
 .ds-kpi-tile {
   padding: 22px 24px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-content: start;
+  container-type: inline-size;
 }
+/* When the label's longest word does not fit beside the icon, the icon moves
+   above the label (wrap-reverse) rather than squeeze it until the page's
+   break-anywhere rule cuts words in half. */
 .ds-kpi-label {
   display: flex;
+  flex-wrap: wrap-reverse;
   justify-content: space-between;
   gap: 10px;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.35;
+}
+/* Breaks only between words; a word wider than the tile ends in an ellipsis.
+   `clip`, unlike `hidden`, keeps the longest word as the label's minimum
+   width, and that minimum is what moves the icon. */
+.ds-kpi-label > span:first-child {
+  flex: 1 1 0;
+  max-width: 100%;
+  overflow: clip;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
 }
 .ds-kpi-value {
   font-variant-numeric: tabular-nums;
@@ -249,6 +267,14 @@
   font-size: 13px;
   font-weight: var(--fw-light);
   color: var(--muted);
+}
+/* Two tiles across on a phone narrower than about 360 px with larger text:
+   "discrepancies" does not fit at 14 px even on a line of its own. */
+@container (max-width: 90px) {
+  .ds-kpi-label,
+  .ds-kpi-foot {
+    font-size: 12px;
+  }
 }
 .ds-stat-tile {
   padding: 18px 22px;

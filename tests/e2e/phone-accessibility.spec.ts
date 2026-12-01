@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the phone and keyboard accessibility fixes: 44 px tap
  *   targets on phones, no sideways scroll in Settings with larger text at
- *   320 px, a bottom tab label that never splits mid-word, the skip link, a
- *   level-1 heading on the not-found page and no chart size warnings.
+ *   320 px, bottom tab labels and key-figure labels that stay whole words,
+ *   the skip link, a level-1 heading on the not-found page and no chart size
+ *   warnings.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -12,6 +13,9 @@ const MIN_TARGET = 44;
 const PHONE = { width: 390, height: 844 };
 const NARROWEST = { width: 320, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
+const PHONE_WIDTHS = [320, 360, 390];
+// Both screens draw key figures with the shared KpiTile.
+const KPI_ROUTES = ["/", "/board"];
 const TARGET_ROUTES = [
   "/",
   "/flights",
@@ -124,6 +128,28 @@ for (const largeText of [false, true])
     expect(wrapped).toEqual([]);
   });
 
+// Larger text narrows the layout by a sixth, so "Inspections" ran out of room
+// at 360 px and ended in an ellipsis.
+for (const width of PHONE_WIDTHS)
+  test(`bottom tab labels show in full with larger text at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openDemo(page, true);
+    await visit(page, "/flights");
+    await expectLargeText(page, true);
+    const cut = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          ".tabbar > * > span:last-child",
+        ),
+      ]
+        .filter((label) => label.scrollWidth > label.clientWidth)
+        .map((label) => label.textContent),
+    );
+    expect(cut).toEqual([]);
+  });
+
 test("the skip link is the first tab stop and moves focus to main", async ({
   page,
 }) => {
@@ -171,7 +197,7 @@ test("charts on phone raise no size warnings", async ({ page }) => {
   expect(warnings).toEqual([]);
 });
 
-for (const width of [320, 360, 390])
+for (const width of PHONE_WIDTHS)
   test(`Overview card titles wrap between words with larger text at ${width} px`, async ({
     page,
   }) => {
@@ -198,3 +224,74 @@ for (const width of [320, 360, 390])
     );
     expect(split).toEqual([]);
   });
+
+for (const route of KPI_ROUTES)
+  for (const width of PHONE_WIDTHS)
+    test(`key figures on ${route} keep whole words with larger text at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openDemo(page, true);
+      await visit(page, route);
+      await expectLargeText(page, true);
+      await expect(page.locator(".ds-kpi-tile").first()).toBeVisible();
+      expect(await page.evaluate(brokenKpiWords)).toEqual([]);
+    });
+
+/**
+ * Runs in the page: each word of a key figure's label or footnote that is
+ * split across lines, cut off by an ellipsis, or drawn past its tile's
+ * padding.
+ *
+ * @returns The offending words, in page order.
+ */
+function brokenKpiWords(): string[] {
+  const blocks = document.querySelectorAll<HTMLElement>(
+    ".ds-kpi-label > span:first-child, .ds-kpi-foot",
+  );
+  return [...blocks].flatMap((block) => {
+    const tile = block.closest<HTMLElement>(".ds-kpi-tile");
+    if (!tile) return [];
+    const limit = Math.min(
+      block.getBoundingClientRect().right,
+      innerRight(tile),
+    );
+    return wordBoxes(block)
+      .filter((word) => word.lines > 1 || word.right > limit + 0.5)
+      .map((word) => word.text);
+  });
+
+  function innerRight(tile: HTMLElement) {
+    const box = tile.getBoundingClientRect();
+    // Larger text zooms the page: the box is in screen pixels, the computed
+    // padding in CSS pixels.
+    const scale = box.width / tile.offsetWidth;
+    const style = getComputedStyle(tile);
+    const edge =
+      parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+    return box.right - edge * scale;
+  }
+
+  function wordBoxes(block: HTMLElement) {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const words: { text: string; lines: number; right: number }[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const match of (node.textContent ?? "").matchAll(/\S+/g))
+        words.push(measureWord(node, match.index, match[0]));
+    }
+    return words;
+  }
+
+  function measureWord(node: Node, start: number, text: string) {
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + text.length);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+    const tops = new Set(rects.map((r) => Math.round(r.top)));
+    return {
+      text,
+      lines: tops.size,
+      right: Math.max(...rects.map((r) => r.right)),
+    };
+  }
+}
