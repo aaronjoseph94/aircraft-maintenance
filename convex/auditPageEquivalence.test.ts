@@ -56,13 +56,31 @@ const MAX_PAGES = 1000;
 // readers, take a minute or more in convex-test on a shared machine.
 const SEED_TIMEOUT_MS = 300_000;
 const DAY_MS = 86_400_000;
-// Each moves records between programs as the system administrator would.
-const TRANSFERS = [
-  { kind: "aircraft", uuid: LOG_AIRCRAFT[ABOVE_PROGRAM][0], to: LOG_PROGRAM },
-  { kind: "aircraft", uuid: LOG_AIRCRAFT[LOG_PROGRAM][2], to: BELOW_PROGRAM },
+const [FIRST, , THIRD] = LOG_AIRCRAFT[LOG_PROGRAM];
+const [OTHER] = LOG_AIRCRAFT[ABOVE_PROGRAM];
+// Each moves records between programs as the system administrator would;
+// the random seeds make these moves in a random order.
+const TRANSFERS: readonly Move[] = [
+  { kind: "aircraft", uuid: OTHER, to: LOG_PROGRAM },
+  { kind: "aircraft", uuid: THIRD, to: BELOW_PROGRAM },
   { kind: "location", uuid: LOG_LOCATIONS[BELOW_PROGRAM], to: LOG_PROGRAM },
   { kind: "aircraft", uuid: LOG_AIRCRAFT[BELOW_PROGRAM][0], to: LOG_PROGRAM },
-] as const;
+];
+// Records that leave a program and come back, in this order: the member's
+// first aircraft through both other programs, and the program's location
+// out to the program above twice, so that program lists rows twice.
+const ROUND_TRIPS: readonly Move[] = [
+  { kind: "aircraft", uuid: FIRST, to: BELOW_PROGRAM },
+  { kind: "location", uuid: LOG_LOCATIONS[LOG_PROGRAM], to: ABOVE_PROGRAM },
+  { kind: "aircraft", uuid: FIRST, to: LOG_PROGRAM },
+  { kind: "location", uuid: LOG_LOCATIONS[LOG_PROGRAM], to: LOG_PROGRAM },
+  { kind: "aircraft", uuid: OTHER, to: LOG_PROGRAM },
+  { kind: "location", uuid: LOG_LOCATIONS[LOG_PROGRAM], to: ABOVE_PROGRAM },
+  { kind: "aircraft", uuid: FIRST, to: ABOVE_PROGRAM },
+  { kind: "aircraft", uuid: OTHER, to: BELOW_PROGRAM },
+  { kind: "aircraft", uuid: FIRST, to: LOG_PROGRAM },
+];
+const ROUND_TRIP_SEED = 9;
 // Each caller pages the program they work in; in Unassigned records, none.
 const CALLERS: [keyof LogCallers, string | undefined][] = [
   ["admin", LOG_PROGRAM],
@@ -74,6 +92,12 @@ const CALLERS: [keyof LogCallers, string | undefined][] = [
 ];
 
 type Convex = TestConvex<typeof schema>;
+/** One transfer: a record and the program it moves to. */
+interface Move {
+  kind: "aircraft" | "location";
+  uuid: string;
+  to: string;
+}
 type Client = ReturnType<Convex["withIdentity"]>;
 /** What one reader answered for one request. */
 type Answer<T> = T | { refused: unknown };
@@ -82,41 +106,53 @@ it.each(SEEDS)(
   "pages a random history with transfers as the earlier scan did (seed %i)",
   async (seed) => {
     const random = seededRandom(seed);
-    const { t, callers, rows } = await seedHistory(random);
-    let compared = 0;
-    for (const [caller, programUuid] of CALLERS) {
-      const as = t.withIdentity({ subject: callers[caller] });
-      const pick = <T>(items: readonly T[]) =>
-        items[Math.floor(random() * items.length)];
-      const size = () => pick(PAGE_SIZES);
-      const log = await comparePages(as, { programUuid }, size);
-      await compareSummary(as, programUuid, log);
-      const aircraftUuid = pick(ALL_LOG_AIRCRAFT);
-      const aircraft = await comparePages(
-        as,
-        { programUuid, aircraftUuid },
-        size,
-      );
-      const { entityUuid } = pick(rows);
-      const record = await comparePages(as, { programUuid, entityUuid }, size);
-      compared += log.length + aircraft.length + record.length;
-    }
-    // Enough of each history reached the pages for the check to mean
-    // something: about half of its rows for each program-wide caller.
-    expect(compared).toBeGreaterThan(rows.length);
+    const moves = [...TRANSFERS].sort(() => random() - 0.5);
+    await compareHistory(random, moves);
   },
   SEED_TIMEOUT_MS,
 );
 
-// Seeds the world, then random rows between transfers in a random order,
-// each row tagged as its writer would by where its aircraft is then.
-async function seedHistory(random: () => number) {
+it(
+  "pages a history of records moved out of a program and back as the earlier scan did",
+  () => compareHistory(seededRandom(ROUND_TRIP_SEED), ROUND_TRIPS),
+  SEED_TIMEOUT_MS,
+);
+
+// Seeds a history with these moves and has every caller page it with both
+// readers.
+async function compareHistory(random: () => number, moves: readonly Move[]) {
+  const { t, callers, rows } = await seedHistory(random, moves);
+  let compared = 0;
+  for (const [caller, programUuid] of CALLERS) {
+    const as = t.withIdentity({ subject: callers[caller] });
+    const pick = <T>(items: readonly T[]) =>
+      items[Math.floor(random() * items.length)];
+    const size = () => pick(PAGE_SIZES);
+    const log = await comparePages(as, { programUuid }, size);
+    await compareSummary(as, programUuid, log);
+    const aircraftUuid = pick(ALL_LOG_AIRCRAFT);
+    const aircraft = await comparePages(
+      as,
+      { programUuid, aircraftUuid },
+      size,
+    );
+    const { entityUuid } = pick(rows);
+    const record = await comparePages(as, { programUuid, entityUuid }, size);
+    compared += log.length + aircraft.length + record.length;
+  }
+  // Enough of each history reached the pages for the check to mean
+  // something: about half of its rows for each program-wide caller.
+  expect(compared).toBeGreaterThan(rows.length);
+}
+
+// Seeds the world, then random rows between the moves, each row tagged as
+// its writer would by where its aircraft or location is then.
+async function seedHistory(random: () => number, moves: readonly Move[]) {
   const t = convexTest(schema, modules);
   const callers = await t.run(seedLogWorld);
   const owners = seededOwners();
   const rows: LogRow[] = [];
-  const order = [...TRANSFERS].sort(() => random() - 0.5);
-  for (const transfer of [...order, undefined]) {
+  for (const transfer of [...moves, undefined]) {
     const stretch = randomLog(random, STRETCH_ROWS, (uuid) => owners.get(uuid));
     await t.run((ctx) => insertLog(ctx, stretch));
     rows.push(...stretch);
@@ -131,7 +167,7 @@ async function moveRecord(
   t: Convex,
   mover: string,
   from: string | undefined,
-  move: (typeof TRANSFERS)[number],
+  move: Move,
 ) {
   const as = t.withIdentity({ subject: mover });
   await as.mutation(api.programs.select, { programUuid: from ?? "" });
