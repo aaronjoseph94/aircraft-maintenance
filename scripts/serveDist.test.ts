@@ -55,11 +55,18 @@ const HEADERS = `# Fixture rules
 `;
 const ASSETS_IGNORE = "# Fixture globs\n*.map\nreadme.txt\n";
 // As `npx convex dev --local` writes .env.local: a comment line, and a
-// comment after a value.
+// comment after a value. The value read is quoted and commented too, so a
+// parser that keeps either gives a URL the schema refuses.
 const LOCAL_ENV = `# Deployment used by \`npx convex dev\`
 CONVEX_DEPLOYMENT=anonymous:anonymous-local # team: none, project: local
-VITE_CONVEX_URL=http://127.0.0.1:3210
+VITE_CONVEX_URL="http://127.0.0.1:3210" # local backend
 `;
+// What the dev server would take over the file; serve-dist ignores it.
+const PROCESS_ENV = {
+  ...process.env,
+  VITE_DEMO_MODE: "true",
+  VITE_CONVEX_URL: "https://elsewhere.convex.cloud",
+};
 
 let parent: string;
 let root: string;
@@ -84,10 +91,10 @@ beforeAll(async () => {
   plain = await startServer([]);
   reporting = await startServer(["--report-csp"]);
   installed = await startServer(["--install", LIVE_CONFIG_FILE]);
-  fromEnv = await startServer([
-    "--install-from-env",
-    writeOutside("local.env", LOCAL_ENV),
-  ]);
+  fromEnv = await startServer(
+    ["--install-from-env", writeOutside("local.env", LOCAL_ENV)],
+    PROCESS_ENV,
+  );
 });
 
 afterAll(() => {
@@ -467,7 +474,7 @@ describe("serve-dist.mjs --install-from-env", () => {
     demo: "offered",
   });
 
-  it("answers /config.json with the config development reads from the file", async () => {
+  it("answers /config.json with the config development reads from the file alone", async () => {
     const response = await fetch(`${fromEnv}/config.json`);
 
     expect(response.status).toBe(200);
@@ -571,16 +578,16 @@ function writeFixture(relativePath: string, text: string) {
   writeFileSync(file, text);
 }
 
-async function startServer(flags: string[]): Promise<string> {
+async function startServer(
+  flags: string[],
+  env = process.env,
+): Promise<string> {
   const port = await findFreePort();
-  const server = spawn(process.execPath, [
-    SCRIPT,
-    "--dir",
-    root,
-    "--port",
-    String(port),
-    ...flags,
-  ]);
+  const server = spawn(
+    process.execPath,
+    [SCRIPT, "--dir", root, "--port", String(port), ...flags],
+    { env },
+  );
   servers.push(server);
   await new Promise<void>((resolve, reject) => {
     server.stdout?.on("data", (chunk: Buffer) => {
