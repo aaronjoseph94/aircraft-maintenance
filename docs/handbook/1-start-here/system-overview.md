@@ -132,7 +132,7 @@ Every new program starts with six groups ([`src/domain/defaultPermissionGroups.t
 
 - An owner or board group cannot also hold administrator rights or write permissions. A member whose only groups are owner or board groups gets those views in place of the workspace, and the server refuses every change they send ("Aircraft owner access is read-only.", "Board access is read-only.").
 - Accounts are created by administrators only: system administrators, and Flight Program administrators for their own program ([`convex/programUsers.ts`](../../../convex/programUsers.ts)). Only system administrators reset passwords, disable accounts and create programs. There is no public sign-up or self-service reset ([ADR-0002](../../adr/0002-administrator-provisioned-accounts.md)).
-- The last active system administrator cannot be disabled or demoted ("Keep at least one active administrator.").
+- The last active system administrator cannot be disabled or demoted ("Keep at least one active administrator."). No administrator can remove their own administrator access either: a system administrator cannot disable or demote their own account, and a Flight Program administrator cannot remove their own program administrator access. Another administrator makes that change; for a compromised account, another system administrator disables it.
 - An inspection signoff needs an approved mechanic certificate. Nobody approves their own, administrators included ([user certifications](../../user-certifications.md)).
 
 ## The data model, in plain terms

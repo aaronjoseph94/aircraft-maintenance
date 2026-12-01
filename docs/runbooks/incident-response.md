@@ -19,7 +19,7 @@ When unsure, pick the higher level; lower it when the facts allow.
 1. Start the timeline in the incident notes, which the incident lead keeps privately ([Evidence to keep](#evidence-to-keep)), never in a public issue or the repository.
 2. Set the severity.
 3. Contain with the matching playbook. The fastest controls:
-   - one account: a system administrator disables it (Administration → Users → the user's **Edit access** → untick **Account active** → **Save user**), which ends all its sessions;
+   - one account: a system administrator disables it (Administration → Users → the user's **Edit access** → untick **Account active** → **Save user**), which ends all its sessions; for a system administrator's own account, another system administrator does it;
    - a leaked secret: revoke it at its source ([Leaked secret](#leaked-secret));
    - a bad website release: roll back in Cloudflare ([Bad deploy](#bad-deploy));
    - further releases: GitHub → Actions → **Deploy** → **···** → **Disable workflow**, so nobody runs it by hand meanwhile. Deploys run only by hand, after CI has passed for the commit.
@@ -44,7 +44,7 @@ Signs: a sign-in or a change the user did not make; many recent rows in the `aut
 
    Flight Program administrators cannot disable accounts: removing the user from their program cuts that program's access but leaves the sessions. Call a system administrator.
 
-   The app will not disable the last active system administrator ("Keep at least one active administrator."). Instead, that administrator uses **Reset password** on their own account, which ends every session of the account, the intruder's and their own included; they sign in again with the new password. If they cannot sign in, use [Break-glass administrator access](break-glass-admin.md).
+   No system administrator can disable their own account ("You cannot remove your own system administrator access. Ask another administrator to make this change."), so when a system administrator's own account is compromised, another system administrator disables it. The app also will not disable the last active system administrator ("Keep at least one active administrator."). If that administrator is the only one, they instead use **Reset password** on their own account, which ends every session of the account, the intruder's and their own included; they sign in again with the new password. If they cannot sign in, use [Break-glass administrator access](break-glass-admin.md).
 
 2. **Read the sign-in log and the change log.** User events have no Flight Program: a system administrator sees them in **Change history** with **Unassigned records** chosen in the Flight Program switcher, as "User · signed in" (with the method), "User · password reset" and "User · permissions changed". For one user's full trail, the Convex administrator filters the `audit` table in the Convex dashboard (Data; looking is not an edit): `entityUuid` equal to the user's `_id` (from `users`) for events about them, `actorId` equal to it for everything they did. `at` is the time in milliseconds, UTC.
 3. **Judge the damage.** The change log records writes, not reads: assume the intruder saw everything the account's groups allowed. For a system administrator account, also check what it created or changed in users, groups, Settings → System and each program's Aircraft Spruce account. Answer each wrong record with a correction and a reason.

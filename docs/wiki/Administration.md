@@ -57,6 +57,12 @@ The last active administrator cannot be disabled or lose the global
 administrator tick: "Keep at least one active administrator." Without one,
 nobody could fix access or approve certificates.
 
+You cannot do either to your own account: "You cannot remove your own system
+administrator access. Ask another administrator to make this change." The form
+warns you before you save. If you think someone else is using your account, ask
+another system administrator to disable it. If you are the only one, use
+**Reset password** on your own account instead: it ends every session.
+
 ### Approve a certificate
 
 Certificates waiting for approval are listed at the top of **Administration →
