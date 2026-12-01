@@ -1,36 +1,36 @@
 {
  "snapshot.admin": {
   "1": {
-   "bytes": 8308879,
-   "documents": 5651,
-   "indexRanges": 629
+   "bytes": 8257759,
+   "documents": 5579,
+   "indexRanges": 557
   },
   "2": {
-   "bytes": 8310628,
-   "documents": 5651,
-   "indexRanges": 629
+   "bytes": 8259508,
+   "documents": 5579,
+   "indexRanges": 557
   },
   "3": {
-   "bytes": 8310628,
-   "documents": 5651,
-   "indexRanges": 629
+   "bytes": 8259508,
+   "documents": 5579,
+   "indexRanges": 557
   }
  },
  "snapshot.pilot": {
   "1": {
-   "bytes": 4532837,
-   "documents": 3377,
-   "indexRanges": 265
+   "bytes": 4515797,
+   "documents": 3353,
+   "indexRanges": 241
   },
   "2": {
-   "bytes": 4534586,
-   "documents": 3377,
-   "indexRanges": 265
+   "bytes": 4517546,
+   "documents": 3353,
+   "indexRanges": 241
   },
   "3": {
-   "bytes": 4534586,
-   "documents": 3377,
-   "indexRanges": 265
+   "bytes": 4517546,
+   "documents": 3353,
+   "indexRanges": 241
   }
  },
  "snapshot.owner": {
@@ -358,19 +358,19 @@
  },
  "snapshot.window": {
   "1": {
-   "bytes": 5135620,
-   "documents": 2802,
-   "indexRanges": 349
+   "bytes": 5084431,
+   "documents": 2730,
+   "indexRanges": 277
   },
   "2": {
-   "bytes": 5135620,
-   "documents": 2802,
-   "indexRanges": 349
+   "bytes": 5084431,
+   "documents": 2730,
+   "indexRanges": 277
   },
   "3": {
-   "bytes": 5135620,
-   "documents": 2802,
-   "indexRanges": 349
+   "bytes": 5084431,
+   "documents": 2730,
+   "indexRanges": 277
   }
  },
  "auditHistory.summary.7d": {
