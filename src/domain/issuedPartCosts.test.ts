@@ -117,7 +117,8 @@ describe("issued part prices", () => {
   it("prices an issue saved before prices were recorded at the stock item's current cost", () => {
     const f = fixture();
     f.issue(1);
-    // Saved before D13: on the request, with no price on the cost record.
+    // Saved before issues recorded the unit cost: on the request, with no price
+    // on the cost record.
     f.s.partsRequests![0].issues.push({
       lineUuid: "line",
       stockUuid: "lot",

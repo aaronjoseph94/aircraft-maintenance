@@ -126,8 +126,9 @@ export interface PartCostLine {
  *
  * @returns Its labor and other entries, its issued parts grouped by stock
  *   item and unit cost (a manual unit cost, else the stock unit cost recorded
- *   at issue, or the current one for an issue made before D13, else
- *   unpriced), and the totals; `missingPartCosts` counts the unpriced lines.
+ *   at issue, or the current one for an issue made before issues recorded
+ *   it, else unpriced), and the totals; `missingPartCosts` counts the
+ *   unpriced lines.
  */
 export function workOrderCosts(s: Snapshot, w: WorkOrder, period?: Period) {
   const record = findWorkOrderCost(s, w.uuid);

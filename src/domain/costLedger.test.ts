@@ -59,7 +59,8 @@ describe("a work order's ledger", () => {
     const days = workOrderLedger(s, order);
     expect(days.map((d) => [d.date, d.partsCents])).toEqual([
       ["2026-03-02", 2 * RECORDED_CENTS],
-      // Issued before D13, priced only by the stock's current cost.
+      // Issued before issues recorded the stock unit cost: priced only by the
+      // stock's current cost.
       ["2026-04-10", 0],
       ["2026-05-05", 3 * MANUAL_CENTS],
       ["2026-06-01", 0],
