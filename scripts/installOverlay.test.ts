@@ -1,13 +1,14 @@
 /**
  * Responsibility: Pins the install overlay: the CSP pin, the install epoch in
  *   sw.js, the security files, the generated wrangler config, the settings
- *   refusals and the command line.
+ *   refusals, the command line, and Deploy an install publishing its output.
  * Layer: Test. Calls scripts/installOverlay.ts, and runs
  *   scripts/install-overlay.mjs on temporary release builds.
  * Dependencies: vitest, scripts/installOverlay.ts, scripts/install-overlay.mjs,
- *   scripts/pin-csp-origin.mjs, src/domain/installConfig.ts,
- *   src/domain/productIdentity.ts, worker/installConfig.ts, public/_headers,
- *   public/.well-known/, tests/fixtures/install-settings/.
+ *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
+ *   worker/installConfig.ts, public/_headers, public/.well-known/,
+ *   tests/fixtures/install-settings/, tests/fixtures/published-csp.json,
+ *   .github/workflows/deploy-install.yml.
  *
  * @vitest-environment node
  */
@@ -49,8 +50,10 @@ import {
 
 const ROOT = path.resolve(__dirname, "..");
 const LAUNCHER = path.join(ROOT, "scripts/install-overlay.mjs");
-const TODAYS_PIN = path.join(ROOT, "scripts/pin-csp-origin.mjs");
 const FIXTURES = path.join(ROOT, "tests/fixtures/install-settings");
+const PUBLISHED_POLICIES: Record<string, string> = JSON.parse(
+  readText(ROOT, "tests/fixtures/published-csp.json"),
+);
 const SHIPPED_HEADERS = readText(ROOT, "public/_headers");
 const SHIPPED_SECURITY_TXT = readText(ROOT, "public/.well-known/security.txt");
 const POLICY_TEMPLATE = readText(
@@ -118,33 +121,24 @@ describe("pinContentSecurityPolicy", () => {
     expect(pin(settingsOf("customer"))).toBe(expected);
   });
 
-  // Today Deploy runs pin-csp-origin.mjs on dist/_headers, the build's copy
-  // of public/_headers. Retire this case with that script: the case above
-  // pins the same output.
-  it.each([
-    "https://happy-otter-123.convex.cloud",
-    "https://calm-fox-9.eu-west-1.convex.cloud",
-  ])("reproduces today's published policy for %s exactly", (convexUrl) => {
-    const published = path.join(dir, `${crypto.randomUUID()}_headers`);
-    writeFileSync(published, SHIPPED_HEADERS);
-    const run = spawnSync(
-      process.execPath,
-      [TODAYS_PIN, convexUrl, published],
-      {
-        encoding: "utf8",
-      },
-    );
-    expect(run.status).toBe(0);
-    const settings = installSettingsSchema.parse({
-      schemaVersion: 1,
-      convexUrl,
-      workerName: "records",
-      host: "records.example.test",
-      securityContacts: [VENDOR_CONTACT],
-    });
+  // The fixture holds the policy the retired single-deployment deploy
+  // published for each deployment, as written by its own pin script. Unlike
+  // the case above, it does not derive the answer from _headers, so any change
+  // to the published policy shows here.
+  it.each(Object.entries(PUBLISHED_POLICIES))(
+    "publishes the single-deployment deploy's policy for %s",
+    (convexUrl, published) => {
+      const settings = installSettingsSchema.parse({
+        schemaVersion: 1,
+        convexUrl,
+        workerName: "records",
+        host: "records.example.test",
+        securityContacts: [VENDOR_CONTACT],
+      });
 
-    expect(pin(settings)).toBe(readFileSync(published, "utf8"));
-  });
+      expect(policyOf(pin(settings))).toBe(published);
+    },
+  );
 
   // A comment taken for the policy would leave the real one unpinned.
   it("pins the header line and leaves a comment naming the policy as it was", () => {
@@ -604,8 +598,10 @@ describe("installConfigFor", () => {
     ["plain http", "http://key@sentry.example.test/1"],
     ["a wildcard host, which would open connect-src", "https://k@*/1"],
     ["an IP address", "https://k@203.0.113.7/1"],
+    ["a port", "https://k@sentry.example.test:8443/1"],
     ["a secret key", "https://public:secret@sentry.example.test/1"],
     ["a line break", "https://k@sentry.example.test/1\n"],
+    ["text that is not a URL", "publickey"],
   ])("refuses a Sentry DSN with %s", (_case, sentryDsn) => {
     const inputs = { ...CUSTOMER, sentryDsn };
 
@@ -801,6 +797,32 @@ describe("readInstallSettings", () => {
 
     expect(refusalOf(() => readInstallSettings(text, CUSTOMER))).toMatch(
       message,
+    );
+  });
+
+  // The pinned policy names each host over https on its default port, so a
+  // backend it could not name must stop the deploy before anything changes.
+  it.each([
+    ["plain http", "http://happy-otter-123.convex.cloud"],
+    ["a port", "https://happy-otter-123.convex.cloud:8443"],
+    ["text that is not a URL", "happy-otter-123"],
+  ])("refuses a backend with %s", (_case, convexUrl) => {
+    const text = JSON.stringify({ ...fixture("customer"), convexUrl });
+
+    expect(refusalOf(() => readInstallSettings(text, CUSTOMER))).toBe(
+      "INSTALL_SETTINGS is not valid: convexUrl: Use an https origin on a " +
+        "DNS name and the default port, with no path, query or credentials.",
+    );
+  });
+
+  it("reads a backend with its default port written out as the origin", () => {
+    const text = JSON.stringify({
+      ...fixture("customer"),
+      convexUrl: "https://happy-otter-123.convex.cloud:443",
+    });
+
+    expect(readInstallSettings(text, CUSTOMER).convexUrl).toBe(
+      "https://happy-otter-123.convex.cloud",
     );
   });
 
@@ -1107,8 +1129,6 @@ describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
     expect(run.stderr).toContain("Usage: node scripts/install-overlay.mjs");
   });
 
-  // A pasted command with a second --kind must not downgrade a customer's
-  // checks to a vendor's.
   // Replacing <out>/site would delete a release inside it, or copy a release
   // into its own subdirectory.
   it.each([
@@ -1140,6 +1160,8 @@ describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
     expect(readText(dist, "_headers")).toBe(SHIPPED_HEADERS);
   });
 
+  // A pasted command with a second --kind must not downgrade a customer's
+  // checks to a vendor's.
   it("refuses an option given twice", () => {
     const run = overlay([
       "--check",
@@ -1175,6 +1197,57 @@ describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
     );
     expect(existsSync(out)).toBe(false);
   });
+
+  // Deploy an install passes an unset VENDOR_SENTRY_DSN as an empty value.
+  it("leaves error reporting off for an empty --sentry-dsn", () => {
+    const dist = releaseBuild();
+    const out = path.join(path.dirname(dist), ".install");
+
+    const run = overlay([
+      ...deployArgs("customer", "--sentry-dsn", ""),
+      "--settings-file",
+      fixturePath("customer"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(0);
+    expect(readText(out, "site/_headers")).toBe(pin(settingsOf("customer")));
+    expect(JSON.parse(readText(out, "wrangler.json")).vars).not.toHaveProperty(
+      "SENTRY_DSN",
+    );
+  });
+
+  it("refuses --sentry-dsn without a value, with the usage", () => {
+    const run = overlay([
+      "--check",
+      ...deployArgs("customer"),
+      "--settings-file",
+      fixturePath("customer"),
+      "--sentry-dsn",
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain("Usage: node scripts/install-overlay.mjs");
+  });
+});
+
+// The pin protects an install only if the deploy publishes the files the
+// overlay wrote, never the release build it read.
+describe("Deploy an install", () => {
+  it("publishes the overlay's wrangler config, after the overlay wrote it", () => {
+    const workflow = readText(ROOT, ".github/workflows/deploy-install.yml");
+    const writeAt = workflow.indexOf("node scripts/install-overlay.mjs");
+    const publishAt = workflow.indexOf(
+      "wrangler deploy -c .install/wrangler.json",
+    );
+
+    expect(writeAt).toBeGreaterThan(-1);
+    expect(publishAt).toBeGreaterThan(writeAt);
+  });
 });
 
 function pin(
@@ -1208,12 +1281,17 @@ function refusalOf(action: () => unknown): string {
   throw new Error("Expected an InstallOverlayError.");
 }
 
+/** The value of the first Content-Security-Policy line of a _headers file. */
+function policyOf(headers: string): string {
+  const policy = headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1];
+  if (policy === undefined) throw new Error("No policy in the headers.");
+  return policy;
+}
+
 /** A CSP's directives by name, each with its sources in order. */
 function directivesOf(headers: string): Map<string, string[]> {
-  const policy =
-    headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1] ?? "";
   return new Map(
-    policy
+    policyOf(headers)
       .split(";")
       .map((part) => part.trim().split(/\s+/))
       .map(([name, ...sources]) => [name, sources]),
@@ -1225,8 +1303,7 @@ function withoutSource(
   directive: string,
   source: string,
 ): string {
-  const policy = headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1];
-  if (policy === undefined) throw new Error("No policy in the headers.");
+  const policy = policyOf(headers);
   const edited = policy
     .split(";")
     .map((part) =>

@@ -1,0 +1,4 @@
+{
+  "https://happy-otter-123.convex.cloud": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://happy-otter-123.convex.site; font-src 'self'; connect-src 'self' blob: https://happy-otter-123.convex.cloud wss://happy-otter-123.convex.cloud https://happy-otter-123.convex.site; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  "https://calm-fox-9.eu-west-1.convex.cloud": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://calm-fox-9.eu-west-1.convex.site; font-src 'self'; connect-src 'self' blob: https://calm-fox-9.eu-west-1.convex.cloud wss://calm-fox-9.eu-west-1.convex.cloud https://calm-fox-9.eu-west-1.convex.site; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
