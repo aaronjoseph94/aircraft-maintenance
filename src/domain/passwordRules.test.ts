@@ -38,7 +38,7 @@ it("refuses common passwords whatever their case", () => {
     "1q2w3e4r5t6y7u8i9o0p",
     "QwertyUiopAsdfG",
     "correct horse battery staple",
-    "AngelOneAviation",
+    "MaintenanceRecords",
   ])
     expect(passwordProblem(password)).toBe(PASSWORD_COMMON_MESSAGE);
 });
