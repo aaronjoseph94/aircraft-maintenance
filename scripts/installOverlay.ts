@@ -38,7 +38,7 @@ export type RawWranglerConfig = Unstable_RawConfig;
 /** What the deploy adds to an install's settings. */
 export interface DeployInputs {
   kind: InstallKind;
-  /** `VENDOR_SECURITY_CONTACT`: the contact every install lists first. */
+  /** `VENDOR_SECURITY_CONTACT`: the mailto: contact every install lists first. */
   vendorContact: string;
   /** The vendor's Sentry DSN; absent turns error reporting off. */
   sentryDsn?: string;
@@ -47,8 +47,9 @@ export interface DeployInputs {
 /** Settings, or a release build, the overlay will not deploy. */
 export class InstallOverlayError extends Error {}
 
-// The header line, never a "#" comment that names the policy.
-const POLICY_LINE = /^([ \t]*)(Content-Security-Policy:[ \t]*)(.*)$/m;
+// The header line, never a "#" comment that names the policy. It matches any
+// case, and spaces before the colon, so no spelling escapes the host check.
+const POLICY_LINE = /^([ \t]*)(content-security-policy[ \t]*:[ \t]*)(.*)$/im;
 // public/_headers keeps these wildcards for local and test builds, which reach
 // any Convex deployment; an install's CSP allows only its own deployments.
 const PINNED_DIRECTIVES = [
@@ -213,24 +214,27 @@ export function stampInstallEpoch(sw: string, epoch: string): string {
  * @param text - The settings as JSON.
  * @param inputs - The install's kind and the vendor's contact.
  * @returns The validated settings.
- * @throws {InstallOverlayError} `INSTALL_SETTINGS is not JSON.`, or
- *   `INSTALL_SETTINGS is not valid: <issues>` (the deploy sets `sentryDsn`
- *   and `installId`, so either is an unknown key); for a customer, `A customer
- *   install never offers the demo: set demo to "off".` or `A customer install
- *   cannot use environment "staging".`; `The first security contact must be
- *   the vendor's (<vendorContact>).`; `A workers.dev host must be
+ * @throws {InstallOverlayError} First `The vendor's security contact must be
+ *   a mailto: address, not "<vendorContact>".`; then `INSTALL_SETTINGS is not
+ *   JSON.`, or `INSTALL_SETTINGS is not valid: <issues>` (the deploy sets
+ *   `sentryDsn` and `installId`, so either is an unknown key); for a
+ *   customer, `A customer install never offers the demo: set demo to "off".`
+ *   or `A customer install cannot use environment "staging".`; `The first
+ *   security contact must be the vendor's (<vendorContact>).`, compared in
+ *   normalised form; `A workers.dev host must be
  *   <workerName>.<subdomain>.workers.dev.`
  */
 export function readInstallSettings(
   text: string,
   inputs: DeployInputs,
 ): InstallSettings {
+  const vendorContact = vendorContactOf(inputs.vendorContact);
   const parsed = installSettingsSchema.safeParse(parseJson(text));
   if (!parsed.success)
     throw new InstallOverlayError(
       `INSTALL_SETTINGS is not valid: ${describeIssues(parsed.error)}`,
     );
-  const refusal = refusalOf(parsed.data, inputs);
+  const refusal = refusalOf(parsed.data, { ...inputs, vendorContact });
   if (refusal !== undefined) throw new InstallOverlayError(refusal);
   return parsed.data;
 }
@@ -479,6 +483,14 @@ function writeInstall(
   settings: InstallSettings,
   io: OverlayIo,
 ): void {
+  const site = path.join(out, SITE_DIRECTORY);
+  // Replacing the site would delete a release inside it, or copy a release
+  // into its own subdirectory.
+  if (isWithin(dist, site) || isWithin(site, dist))
+    throw new InstallOverlayError(
+      `--dist (${dist}) and the site it writes (${site}) must not contain ` +
+        "each other.",
+    );
   const files = siteFilesFor(dist, settings, inputs, new Date());
   const config = wranglerConfigFor(
     io.readWranglerTemplate(),
@@ -486,7 +498,6 @@ function writeInstall(
     inputs,
     out,
   );
-  const site = path.join(out, SITE_DIRECTORY);
   rmSync(site, { recursive: true, force: true });
   cpSync(dist, site, { recursive: true });
   for (const [file, text] of files) {
@@ -498,6 +509,15 @@ function writeInstall(
     `${JSON.stringify(config, null, 2)}\n`,
   );
   console.error(`Wrote ${site} and ${path.join(out, WRANGLER_CONFIG)}.`);
+}
+
+function isWithin(parent: string, child: string): boolean {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  const outside =
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative);
+  return !outside;
 }
 
 // The release build's files an install replaces; `undefined` removes one.
@@ -573,6 +593,23 @@ function parseJson(text: string): unknown {
   }
 }
 
+// The policy's email is the first mailto: contact, and the vendor's comes
+// first, so only a mailto: vendor contact keeps the vendor's address there. A
+// list of that contact alone passes the settings rule only if it is one; it
+// comes back normalised, as the settings' own contacts do.
+function vendorContactOf(contact: string): string {
+  const parsed = installSettingsSchema.shape.securityContacts.safeParse([
+    contact,
+  ]);
+  const [normalised] = parsed.data ?? [];
+  if (normalised === undefined)
+    throw new InstallOverlayError(
+      "The vendor's security contact must be a mailto: address, not " +
+        `${JSON.stringify(contact)}.`,
+    );
+  return normalised;
+}
+
 function refusalOf(
   settings: InstallSettings,
   { kind, vendorContact }: DeployInputs,
@@ -583,13 +620,9 @@ function refusalOf(
     return 'A customer install never offers the demo: set demo to "off".';
   if (kind === "customer" && settings.environment === "staging")
     return 'A customer install cannot use environment "staging".';
-  // Only the vendor can fix the software (design decision 2). The settings
-  // hold each contact as its normalised URL, so compare that form.
+  // Only the vendor can fix the software (design decision 2).
   const [first] = settings.securityContacts ?? [];
-  const vendor = URL.canParse(vendorContact)
-    ? new URL(vendorContact).href
-    : vendorContact;
-  if (first !== undefined && first !== vendor)
+  if (first !== undefined && first !== vendorContact)
     return `The first security contact must be the vendor's (${vendorContact}).`;
   if (isWorkersDev(settings.host) && !isWorkersDevOf(settings))
     return `A workers.dev host must be ${settings.workerName}.<subdomain>${WORKERS_DEV_SUFFIX}.`;

@@ -302,6 +302,17 @@ describe("pinContentSecurityPolicy", () => {
       `${SHIPPED_HEADERS}/admin/*\n  Content-Security-Policy: connect-src wss://*.convex.cloud\n`,
       "wss://*.convex.cloud",
     ],
+    // HTTP header names are case-insensitive, so no spelling may escape.
+    [
+      "a policy whose header name is in lower case",
+      `${SHIPPED_HEADERS}/admin/*\n  content-security-policy: connect-src https://*.convex.cloud\n`,
+      "https://*.convex.cloud",
+    ],
+    [
+      "a policy with a space before its colon",
+      `${SHIPPED_HEADERS}/admin/*\n  Content-Security-Policy : connect-src https://*.convex.cloud\n`,
+      "https://*.convex.cloud",
+    ],
     [
       "a scheme source",
       SHIPPED_HEADERS.replace("font-src 'self';", "font-src 'self' https:;"),
@@ -816,86 +827,127 @@ describe("readInstallSettings", () => {
   it("compares the first contact with the vendor's as normalised URLs", () => {
     const vendor = {
       ...VENDOR,
-      vendorContact: "https://Vendor.example.test/security",
+      vendorContact: "MAILTO:security@vendor.example.test",
     };
-    const text = JSON.stringify({
-      ...fixture("staging"),
-      securityContacts: [
-        "https://vendor.example.test/security",
-        "mailto:security@vendor.example.test",
-      ],
-    });
 
-    expect(readInstallSettings(text, vendor).securityContacts?.[0]).toBe(
-      "https://vendor.example.test/security",
-    );
+    expect(
+      readInstallSettings(fixtureText("staging"), vendor).securityContacts,
+    ).toEqual([VENDOR_CONTACT]);
+  });
+
+  // The policy's email is the first mailto: contact, and the vendor's comes
+  // first, so only a mailto: vendor contact keeps the vendor's address there.
+  it.each([
+    ["an https page", "https://vendor.example.test/security"],
+    ["a mailto: with a trailing line break", `${VENDOR_CONTACT}\n`],
+    ["a mailto: with no address", "mailto:security"],
+    ["an empty value", ""],
+  ])("refuses %s as the vendor contact", (_case, vendorContact) => {
+    const settings = {
+      ...fixture("staging"),
+      securityContacts: [vendorContact, VENDOR_CONTACT],
+    };
+
+    for (const text of [JSON.stringify(settings), fixtureText("demo")])
+      expect(
+        refusalOf(() =>
+          readInstallSettings(text, { ...VENDOR, vendorContact }),
+        ),
+      ).toBe(
+        "The vendor's security contact must be a mailto: address, not " +
+          `${JSON.stringify(vendorContact)}.`,
+      );
   });
 });
 
 describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
-  it("writes the install's site and wrangler config, and prints its addresses", () => {
-    const dist = releaseBuild();
-    const out = path.join(path.dirname(dist), ".install");
-    mkdirSync(path.join(out, "site"), { recursive: true });
-    writeFileSync(path.join(out, "site", "stale.js"), "an earlier run");
-    const startedAt = Date.now();
+  // One run over an earlier run's site; each case below reads its output.
+  describe("writing a customer install with a Sentry DSN", () => {
+    let run: ReturnType<typeof overlay>;
+    let dist: string;
+    let out: string;
+    let site: string;
+    let startedAt: number;
 
-    const run = overlay([
-      ...deployArgs("customer", "--sentry-dsn", SENTRY_DSN),
-      "--settings-file",
-      fixturePath("customer"),
-      "--dist",
-      dist,
-      "--out",
-      out,
-    ]);
+    beforeAll(() => {
+      dist = releaseBuild();
+      out = path.join(path.dirname(dist), ".install");
+      site = path.join(out, "site");
+      mkdirSync(site, { recursive: true });
+      writeFileSync(path.join(site, "stale.js"), "an earlier run");
+      startedAt = Date.now();
+      run = overlay([
+        ...deployArgs("customer", "--sentry-dsn", SENTRY_DSN),
+        "--settings-file",
+        fixturePath("customer"),
+        "--dist",
+        dist,
+        "--out",
+        out,
+      ]);
+    }, CLI_TIMEOUT_MS);
 
-    expect(run.status).toBe(0);
-    expect(run.stdout).toBe(
-      "convex-url=https://happy-otter-123.convex.cloud\n" +
-        "convex-site-url=https://happy-otter-123.convex.site\n" +
-        "site-url=https://records.acme.example.test\n",
-    );
-    const site = path.join(out, "site");
-    expect(filesIn(site)).toEqual(filesIn(dist));
-    expect(readText(site, "assets/index-Cx1.js")).toBe("console.log(1);");
-    const headers = readText(site, "_headers");
-    expect(headers).toBe(
-      pinContentSecurityPolicy(
-        SHIPPED_HEADERS,
-        cspSourcesFor(settingsOf("customer"), SENTRY_DSN),
-        { noindex: false },
-      ),
-    );
-    expect(readText(site, "sw.js")).toBe(
-      stampInstallEpoch(SW, installEpochFor(headers, false)),
-    );
-    expect(readText(site, ".well-known/security-policy.txt")).toBe(
-      securityPolicyFor(POLICY_TEMPLATE, settingsOf("customer")),
-    );
-    const securityTxt = readText(site, ".well-known/security.txt");
-    expect(securityTxt).toMatch(
-      /^Contact: mailto:security@vendor\.example\.test\nContact: mailto:security@acme\.example\.test\n/,
-    );
-    const expires = Date.parse(
-      securityTxt.match(/^Expires: (.+)$/m)?.[1] ?? "",
-    );
-    expect(expires).toBeGreaterThanOrEqual(startedAt + 364 * DAY_MS);
-    expect(expires).toBeLessThanOrEqual(Date.now() + 364 * DAY_MS);
-
-    const config = JSON.parse(readText(out, "wrangler.json"));
-    expect(path.resolve(out, config.main)).toBe(
-      path.join(ROOT, "worker/index.ts"),
-    );
-    expect(path.resolve(out, config.assets.directory)).toBe(site);
-    expect(config).toMatchObject({
-      name: "acme-records",
-      routes: [{ pattern: "records.acme.example.test", custom_domain: true }],
-      workers_dev: false,
-      preview_urls: false,
-      vars: { SENTRY_DSN, INSTALL_ID: "acme-records" },
+    it("prints the install's addresses, and only them", () => {
+      expect(run.status).toBe(0);
+      expect(run.stdout).toBe(
+        "convex-url=https://happy-otter-123.convex.cloud\n" +
+          "convex-site-url=https://happy-otter-123.convex.site\n" +
+          "site-url=https://records.acme.example.test\n",
+      );
     });
-    expect(config.assets).not.toHaveProperty("run_worker_first");
+
+    it("replaces the earlier site with a copy of the release", () => {
+      expect(filesIn(site)).toEqual(filesIn(dist));
+      expect(readText(site, "assets/index-Cx1.js")).toBe("console.log(1);");
+    });
+
+    it("writes the pinned _headers and the epoch-stamped sw.js", () => {
+      const headers = readText(site, "_headers");
+
+      expect(headers).toBe(
+        pinContentSecurityPolicy(
+          SHIPPED_HEADERS,
+          cspSourcesFor(settingsOf("customer"), SENTRY_DSN),
+          { noindex: false },
+        ),
+      );
+      expect(readText(site, "sw.js")).toBe(
+        stampInstallEpoch(SW, installEpochFor(headers, false)),
+      );
+    });
+
+    it("writes both security files, expiring 364 days after the run", () => {
+      const securityTxt = readText(site, ".well-known/security.txt");
+      const expires = Date.parse(
+        securityTxt.match(/^Expires: (.+)$/m)?.[1] ?? "",
+      );
+
+      expect(readText(site, ".well-known/security-policy.txt")).toBe(
+        securityPolicyFor(POLICY_TEMPLATE, settingsOf("customer")),
+      );
+      expect(securityTxt).toMatch(
+        /^Contact: mailto:security@vendor\.example\.test\nContact: mailto:security@acme\.example\.test\n/,
+      );
+      expect(expires).toBeGreaterThanOrEqual(startedAt + 364 * DAY_MS);
+      expect(expires).toBeLessThanOrEqual(Date.now() + 364 * DAY_MS);
+    });
+
+    it("writes a wrangler config whose paths resolve from its own folder", () => {
+      const config = JSON.parse(readText(out, "wrangler.json"));
+
+      expect(path.resolve(out, config.main)).toBe(
+        path.join(ROOT, "worker/index.ts"),
+      );
+      expect(path.resolve(out, config.assets.directory)).toBe(site);
+      expect(config).toMatchObject({
+        name: "acme-records",
+        routes: [{ pattern: "records.acme.example.test", custom_domain: true }],
+        workers_dev: false,
+        preview_urls: false,
+        vars: { SENTRY_DSN, INSTALL_ID: "acme-records" },
+      });
+      expect(config.assets).not.toHaveProperty("run_worker_first");
+    });
   });
 
   it("marks a staging install noindex, in _headers and in its epoch", () => {
@@ -1057,6 +1109,37 @@ describe("install-overlay.mjs", { timeout: CLI_TIMEOUT_MS }, () => {
 
   // A pasted command with a second --kind must not downgrade a customer's
   // checks to a vendor's.
+  // Replacing <out>/site would delete a release inside it, or copy a release
+  // into its own subdirectory.
+  it.each([
+    ["the release as the site it replaces", "/.install/site", "/.install"],
+    ["the release inside that site", "/.install/site/dist", "/.install"],
+    ["the output inside the release", "/dist", "/dist/.install"],
+  ])("refuses %s and leaves the release as it was", (_case, distAt, outAt) => {
+    const base = path.join(dir, crypto.randomUUID());
+    const dist = releaseBuild(base + distAt);
+    const out = base + outAt;
+    const before = filesIn(dist);
+
+    const run = overlay([
+      ...deployArgs("customer"),
+      "--settings-file",
+      fixturePath("customer"),
+      "--dist",
+      dist,
+      "--out",
+      out,
+    ]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(
+      `--dist (${dist}) and the site it writes (${path.join(out, "site")}) ` +
+        "must not contain each other.",
+    );
+    expect(filesIn(dist)).toEqual(before);
+    expect(readText(dist, "_headers")).toBe(SHIPPED_HEADERS);
+  });
+
   it("refuses an option given twice", () => {
     const run = overlay([
       "--check",
@@ -1180,8 +1263,9 @@ function filesIn(base: string): string[] {
 }
 
 /** A minimal release build: the files the overlay reads, and two it copies. */
-function releaseBuild(): string {
-  const dist = path.join(dir, crypto.randomUUID(), "dist");
+function releaseBuild(
+  dist = path.join(dir, crypto.randomUUID(), "dist"),
+): string {
   mkdirSync(path.join(dist, ".well-known"), { recursive: true });
   mkdirSync(path.join(dist, "assets"));
   writeFileSync(path.join(dist, "_headers"), SHIPPED_HEADERS);
