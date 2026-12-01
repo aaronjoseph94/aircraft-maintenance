@@ -80,10 +80,15 @@
 .dash-card-head {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
+/* The title asks for room for a typical tail number (8em), so when the art
+   beside it would squeeze it narrower the art drops below instead; with
+   `overflow-wrap: anywhere` it would be cut to a letter wide. */
 .dash-card-id {
+  flex: 1 1 8em;
   min-width: 0;
 }
 .dash-card h3 {
@@ -92,7 +97,7 @@
   font-size: 23px;
   line-height: 1.1;
   letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .dash-card-model {
   margin: 5px 0 0;
@@ -100,7 +105,7 @@
   font-weight: var(--fw-light);
   line-height: 1.4;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .dash-card-art {
   flex: none;

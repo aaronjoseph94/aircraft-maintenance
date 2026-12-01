@@ -160,3 +160,30 @@ test("charts on phone raise no size warnings", async ({ page }) => {
   for (const route of CHART_ROUTES) await visit(page, route);
   expect(warnings).toEqual([]);
 });
+
+for (const width of [320, 360, 390])
+  test(`Overview card titles wrap between words with larger text at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openDemo(page, true);
+    await visit(page, "/");
+    const split = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".dash-card h3")]
+        .filter((title) => {
+          // Rendered one word per line is fine; a word cut in two is not:
+          // the title's widest word must fit the box it is drawn in.
+          const probe = document.createRange();
+          return (title.textContent ?? "").split(/\s+/).some((word) => {
+            const node = title.firstChild;
+            if (!node) return false;
+            const start = (title.textContent ?? "").indexOf(word);
+            probe.setStart(node, start);
+            probe.setEnd(node, start + word.length);
+            return probe.getClientRects().length > 1;
+          });
+        })
+        .map((title) => title.textContent),
+    );
+    expect(split).toEqual([]);
+  });
