@@ -154,7 +154,7 @@ export function InstallSettingsNotice() {
 }
 
 // Only the workspace the start judged: a demo opened beside a backend has
-// another outbox, and its administrator is a persona (review I1).
+// another outbox, and its administrator is a persona.
 function RestartNotice() {
   const notice = useSyncExternalStore(subscribe, readState, readState);
   const ws = useWorkspace();

@@ -352,8 +352,8 @@ describe("the Sync center section", () => {
 });
 
 describe("only in the workspace the start ran on", () => {
-  // Review I1: anyone can open the demo as its administrator beside a
-  // backend; it must never reach a pilot's work from an earlier server.
+  // Anyone can open the demo as its administrator beside a backend; it must
+  // never reach a pilot's work from an earlier server.
   it("shows the demo opened beside a backend no notice, no list and no export", async () => {
     openDemo();
     await stranded.offerStrandedEntries(report);

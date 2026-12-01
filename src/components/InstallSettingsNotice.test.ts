@@ -268,8 +268,8 @@ describe("ready", () => {
     expect(render()).toContain('disabled="">Reloading…</button>');
   });
 
-  // Review m2: an unsaved-changes prompt answered "Stay" keeps the page, and
-  // the reload takes its request back; the button must work again too.
+  // An unsaved-changes prompt answered "Stay" keeps the page, and the reload
+  // takes its request back; the button must work again too.
   it("comes back when the page is still here after the reload", async () => {
     vi.useFakeTimers();
     ui.reload.mockResolvedValue(undefined);
@@ -563,8 +563,8 @@ describe("after an unfinished Reload now", () => {
     expect(ui.takeUnfinished).toHaveBeenCalledOnce();
   });
 
-  // Review m3: a mark left by a press whose change another window adopted
-  // must not decorate a later, unrelated change in this tab.
+  // A mark left by a press whose change another window adopted must not
+  // decorate a later, unrelated change in this tab.
   it("reads the mark at every start, even one where nothing waits", () => {
     ui.takeUnfinished.mockReturnValueOnce(true);
     void start();
@@ -594,8 +594,8 @@ describe("after an unfinished Reload now", () => {
 });
 
 describe("only in the workspace the start ran on", () => {
-  // Review I1: anyone can open the demo as its administrator beside a
-  // backend; the demo's outbox and persona say nothing about the live one.
+  // Anyone can open the demo as its administrator beside a backend; the demo's
+  // outbox and persona say nothing about the live one.
   it("shows the demo opened beside a backend no notice, no export and no move", () => {
     openDemo({ queue: [entry("demo-entry", ADMIN)] });
     void start({ reason: "unsynced" });
