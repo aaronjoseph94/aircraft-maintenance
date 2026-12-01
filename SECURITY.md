@@ -2,12 +2,14 @@
 
 # Security policy
 
-Angel One keeps aircraft maintenance records for a mission flight program. We
-welcome reports of security weaknesses and handle them in confidence.
+Each install replaces the contact address and the web address below.
+
+This service keeps aircraft maintenance records. We welcome reports of security
+weaknesses and handle them in confidence.
 
 ## Report a vulnerability
 
-Email **accounts@angeloneonline.org** with "Security" in the subject. Please
+Email **security@example.com** with "Security" in the subject. Please
 don't report it in a public issue, post or pull request.
 
 Include:
@@ -28,7 +30,7 @@ Include:
 
 ## Scope
 
-In scope: the web app at <https://ops.angeloneaviation.org> and its Convex
+In scope: the web app at <https://app.example.com> and its Convex
 backend (the functions, sign-in and file storage the app uses).
 
 Out of scope:

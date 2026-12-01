@@ -1,5 +1,6 @@
-Contact: mailto:accounts@angeloneonline.org
-Expires: 2027-10-04T00:00:00Z
+# Each install replaces the Contact, Expires, Canonical and Policy values below.
+Contact: mailto:security@example.com
+Expires: 2099-12-31T23:59:59.000Z
 Preferred-Languages: en
-Canonical: https://ops.angeloneaviation.org/.well-known/security.txt
-Policy: https://ops.angeloneaviation.org/.well-known/security-policy.txt
+Canonical: https://example.com/.well-known/security.txt
+Policy: https://example.com/.well-known/security-policy.txt

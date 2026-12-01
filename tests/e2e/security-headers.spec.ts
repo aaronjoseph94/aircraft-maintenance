@@ -105,7 +105,7 @@ test("security.txt names the security contact and has not expired", async ({
     expect(response.headers()["content-type"], path).toContain("text/plain");
   }
   const text = await (await request.get(SECURITY_TXT)).text();
-  expect(text).toContain("Contact: mailto:accounts@angeloneonline.org");
+  expect(text).toMatch(/^Contact: mailto:\S+@\S+$/m);
   // RFC 9116 says to treat an expired file as absent: renew it before the
   // date.
   const expires = Date.parse(text.match(/^Expires: (.+)$/m)?.[1] ?? "");
