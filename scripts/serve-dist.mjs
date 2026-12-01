@@ -4,7 +4,7 @@
  *   Assets serves an install (wrangler.jsonc), through the real Worker, so
  *   every browser test runs under production routing and headers.
  * Layer: Script. A test server on 127.0.0.1 only; never deployed.
- * Dependencies: Node.js built-ins, esbuild, worker/index.ts,
+ * Dependencies: Node.js built-ins, scripts/importBundle.mjs, worker/index.ts,
  *   worker/installConfig.ts, src/domain/installConfig.ts,
  *   scripts/devInstallConfig.ts.
  *
@@ -21,12 +21,12 @@
  * local Convex backend (npm run dev:local); the published policy is
  * unchanged.
  */
-import { build } from "esbuild";
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { importBundle } from "./importBundle.mjs";
 
 // /__install swaps what /config.json answers, so nothing beyond this
 // computer may reach the server.
@@ -42,9 +42,8 @@ const LOCAL_BACKEND =
 const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 const READ_METHODS = ["GET", "HEAD"];
 const REPO = fileURLToPath(new URL("..", import.meta.url));
-// The Worker's TypeScript has extensionless imports that Node cannot load, so
-// it is bundled in memory at start-up, as scripts/bootstrap-admin.mjs does.
-// The Worker comes first: its first import sets zod's jitless mode.
+// Bundled in memory at start-up (scripts/importBundle.mjs). The Worker comes
+// first: its first import sets zod's jitless mode.
 const WORKER_ENTRY = `
 export { default as worker } from "./worker/index.ts";
 export { workerVarsFor } from "./worker/installConfig.ts";
@@ -109,18 +108,10 @@ function option(name, fallback) {
   return index === -1 ? fallback : args[index + 1];
 }
 
-async function loadWorker() {
-  const bundle = await build({
+function loadWorker() {
+  return importBundle({
     stdin: { contents: WORKER_ENTRY, resolveDir: REPO, loader: "ts" },
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    target: "node22",
-    write: false,
-    logLevel: "silent",
   });
-  const source = Buffer.from(bundle.outputFiles[0].contents).toString("base64");
-  return import(`data:text/javascript;base64,${source}`);
 }
 
 function readStartupVars() {
