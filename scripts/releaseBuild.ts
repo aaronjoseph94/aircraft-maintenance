@@ -1,7 +1,7 @@
 /**
  * Responsibility: Names a release build (its release id) and moves its source
  *   maps out of the folder that gets published.
- * Layer: Script. Read by vite.config.ts at build time; nothing here ships.
+ * Layer: Script. Build time only; nothing here ships.
  * Dependencies: node:fs, node:path.
  *
  * One build serves every install, and its source maps go only to the
@@ -14,19 +14,23 @@ import path from "node:path";
 // builds.
 const RELEASE_ID_SOURCES = ["RELEASE_ID", "GITHUB_SHA"] as const;
 const DEVELOPMENT_RELEASE = "development";
-// The id goes into index.html, the bundle and Sentry's release names, so
-// only characters safe in all three pass.
-const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+// These characters need no escaping in index.html, the bundle or a command
+// line, and the leading letter or digit keeps out ".", ".." and anything a
+// command reads as a flag (`--release -rc`).
+const RELEASE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// Sentry reserves it as a release name.
+const RESERVED_RELEASE_ID = "latest";
 
 /**
  * The release this build belongs to: `RELEASE_ID`, else the commit
  * (`GITHUB_SHA`), else `"development"`. An empty variable counts as unset.
  *
  * @param env - The build's environment variables.
- * @returns The first non-empty source, unchanged.
+ * @returns The first non-empty source, unchanged, else `"development"`.
  * @throws {Error} `<variable> is not a release id: use 1 to 64 letters,
- *   digits, ".", "_" or "-".` when that first non-empty source breaks the
- *   rule.
+ *   digits, ".", "_" or "-", starting with a letter or digit, and not
+ *   "latest".` when that first non-empty source breaks the rule; "latest"
+ *   is refused in any case.
  */
 export function releaseIdFrom(
   env: Readonly<Record<string, string | undefined>>,
@@ -57,9 +61,10 @@ export function moveSourceMaps(outDir: string): string[] {
 }
 
 function assertReleaseId(name: string, id: string): string {
-  if (RELEASE_ID_PATTERN.test(id)) return id;
+  const reserved = id.toLowerCase() === RESERVED_RELEASE_ID;
+  if (RELEASE_ID_PATTERN.test(id) && !reserved) return id;
   throw new Error(
-    `${name} is not a release id: use 1 to 64 letters, digits, ".", "_" or "-".`,
+    `${name} is not a release id: use 1 to 64 letters, digits, ".", "_" or "-", starting with a letter or digit, and not "${RESERVED_RELEASE_ID}".`,
   );
 }
 

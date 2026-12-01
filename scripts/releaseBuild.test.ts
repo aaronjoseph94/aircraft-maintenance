@@ -21,7 +21,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { moveSourceMaps, releaseIdFrom } from "./releaseBuild";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const RELEASE_ID_RULE = '1 to 64 letters, digits, ".", "_" or "-"';
+const RELEASE_ID_RULE =
+  '1 to 64 letters, digits, ".", "_" or "-", starting with a letter or digit, and not "latest"';
 
 describe("releaseIdFrom", () => {
   it("prefers RELEASE_ID, then GITHUB_SHA, then development", () => {
@@ -44,12 +45,22 @@ describe("releaseIdFrom", () => {
     expect(releaseIdFrom({ RELEASE_ID: longest })).toBe(longest);
   });
 
+  it("accepts capitals, and the reserved name inside a longer id", () => {
+    expect(releaseIdFrom({ RELEASE_ID: "V1.2.0-RC.1" })).toBe("V1.2.0-RC.1");
+    expect(releaseIdFrom({ RELEASE_ID: "latest-build" })).toBe("latest-build");
+  });
+
   it.each([
-    ["a space", "v1 beta"],
-    ["markup", '"><script>'],
-    ["a slash", "release/1"],
-    ["65 characters", "a".repeat(65)],
-  ])("refuses an id with %s, naming the variable", (_case, id) => {
+    ["an id with a space", "v1 beta"],
+    ["an id with markup", '"><script>'],
+    ["an id with a slash", "release/1"],
+    ["an id of 65 characters", "a".repeat(65)],
+    ["a lone dot", "."],
+    ["two dots", ".."],
+    ["a leading hyphen, which reads as a flag", "-rc"],
+    ["Sentry's reserved name", "latest"],
+    ["the reserved name in any case", "Latest"],
+  ])("refuses %s, naming the variable", (_case, id) => {
     expect(() => releaseIdFrom({ RELEASE_ID: id })).toThrow(
       `RELEASE_ID is not a release id: use ${RELEASE_ID_RULE}.`,
     );
