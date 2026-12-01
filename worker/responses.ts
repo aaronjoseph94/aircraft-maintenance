@@ -25,33 +25,12 @@ const STAGING: InstallEnvironment = "staging";
 const READ_METHODS: readonly string[] = ["GET", "HEAD"];
 
 /**
- * The headers of a response the Worker builds itself.
- *
- * @param headers - The response's own headers, such as its type and caching.
- * @param env - The Worker's variables; only `INSTALL_ENVIRONMENT` is read.
- * @returns A copy of `headers` plus HSTS, `nosniff`, Referrer-Policy and a
- *   CSP that allows nothing, each replacing a header of the same name; and
- *   `X-Robots-Tag: noindex` when `INSTALL_ENVIRONMENT` is `staging`.
- */
-function withWorkerHeaders(
-  headers: HeadersInit,
-  env: Pick<WorkerVars, "INSTALL_ENVIRONMENT">,
-): Headers {
-  const result = new Headers(headers);
-  for (const [name, value] of Object.entries(WORKER_SECURITY_HEADERS))
-    result.set(name, value);
-  if (env.INSTALL_ENVIRONMENT === STAGING)
-    result.set("X-Robots-Tag", "noindex");
-  return result;
-}
-
-/**
  * An answer the Worker builds that no cache keeps.
  *
  * @param body - The answer's text.
  * @param status - Its HTTP status.
  * @param type - Its media type, such as `text/plain`; sent as UTF-8.
- * @param env - The Worker's variables, for {@link withWorkerHeaders}.
+ * @param env - The Worker's variables, for the Worker's own headers.
  * @returns The answer with `Cache-Control: no-store` and the Worker's
  *   headers.
  */
@@ -78,7 +57,7 @@ export function uncachedAnswer(
  * @param body - The answer's body, or null for none.
  * @param status - Its HTTP status.
  * @param headers - Its own headers, such as its type and ETag.
- * @param env - The Worker's variables, for {@link withWorkerHeaders}.
+ * @param env - The Worker's variables, for the Worker's own headers.
  * @returns The answer with `Cache-Control: no-cache`, in place of any in
  *   `headers`, and the Worker's headers.
  */
@@ -106,7 +85,7 @@ export function isReadMethod(method: string): boolean {
 /**
  * The Worker's answer to a method it does not serve.
  *
- * @param env - The Worker's variables, for {@link withWorkerHeaders}.
+ * @param env - The Worker's variables, for the Worker's own headers.
  * @returns An empty 405 with `Allow: GET, HEAD` and the Worker's headers.
  */
 export function methodNotAllowed(
@@ -117,4 +96,25 @@ export function methodNotAllowed(
     status: 405,
     headers: withWorkerHeaders(allow, env),
   });
+}
+
+/**
+ * The headers of a response the Worker builds itself.
+ *
+ * @param headers - The response's own headers, such as its type and caching.
+ * @param env - The Worker's variables; only `INSTALL_ENVIRONMENT` is read.
+ * @returns A copy of `headers` plus HSTS, `nosniff`, Referrer-Policy and a
+ *   CSP that allows nothing, each replacing a header of the same name; and
+ *   `X-Robots-Tag: noindex` when `INSTALL_ENVIRONMENT` is `staging`.
+ */
+function withWorkerHeaders(
+  headers: HeadersInit,
+  env: Pick<WorkerVars, "INSTALL_ENVIRONMENT">,
+): Headers {
+  const result = new Headers(headers);
+  for (const [name, value] of Object.entries(WORKER_SECURITY_HEADERS))
+    result.set(name, value);
+  if (env.INSTALL_ENVIRONMENT === STAGING)
+    result.set("X-Robots-Tag", "noindex");
+  return result;
 }

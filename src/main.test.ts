@@ -1398,16 +1398,7 @@ function snapshot(userId: string) {
 // A device signed in to the backend, holding `config` as its install config,
 // whose /config.json request never settles.
 function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
-  const storage = new MemoryStorage(device.refuse, device.refuseRemoving);
-  storage.setItem(TOKEN_KEY, "token");
-  storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
-  storage.setItem("other-key", "kept");
-  for (const [key, text] of Object.entries(device.keys ?? {}))
-    storage.setItem(key, text);
-  if (config) storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(config));
-  if (device.waiting)
-    storage.setItem(NEXT_INSTALL_CONFIG_KEY, JSON.stringify(device.waiting));
-  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("localStorage", deviceStorage(config, device));
   vi.stubGlobal(
     "fetch",
     vi.fn(() => new Promise<Response>(() => {})),
@@ -1420,19 +1411,36 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
   vi.stubGlobal("window", {
     location,
     history: { replaceState() {} },
-    addEventListener(type: string, listener: (event: unknown) => void) {
-      live.added.push({ type, roots: live.roots.length });
-      listenersOf(type).add(listener);
-    },
-    removeEventListener(type: string, listener: (event: unknown) => void) {
-      listenersOf(type).delete(listener);
-    },
+    ...recordedListeners(),
   });
   vi.stubGlobal("document", {
     getElementById: () => ({}),
     querySelectorAll: () => [],
     title: "",
     visibilityState: "visible",
+    ...recordedListeners(),
+  });
+}
+
+// localStorage as `device` left it: signed in to two backends, and holding
+// `config` and any waiting copy.
+function deviceStorage(config: object | null, device: Device): MemoryStorage {
+  const storage = new MemoryStorage(device.refuse, device.refuseRemoving);
+  storage.setItem(TOKEN_KEY, "token");
+  storage.setItem(OTHER_BACKEND_TOKEN_KEY, "other token");
+  storage.setItem("other-key", "kept");
+  for (const [key, text] of Object.entries(device.keys ?? {}))
+    storage.setItem(key, text);
+  if (config) storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(config));
+  if (device.waiting)
+    storage.setItem(NEXT_INSTALL_CONFIG_KEY, JSON.stringify(device.waiting));
+  return storage;
+}
+
+// The page's window and document keep their listeners in `live`, with the
+// number of roots made when each was added.
+function recordedListeners() {
+  return {
     addEventListener(type: string, listener: (event: unknown) => void) {
       live.added.push({ type, roots: live.roots.length });
       listenersOf(type).add(listener);
@@ -1440,7 +1448,7 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
     removeEventListener(type: string, listener: (event: unknown) => void) {
       listenersOf(type).delete(listener);
     },
-  });
+  };
 }
 
 // Another window stores `text` right after this window's start read its own

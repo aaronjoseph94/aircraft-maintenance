@@ -29,7 +29,7 @@ const VARIABLE_OF_FIELD = [
   keyof WorkerVars,
 ])[];
 
-/** The install's Worker variables (wrangler `vars`), as the deploy sets them. */
+/** The install's Worker variables (wrangler `vars`), as a deploy sets them. */
 export interface WorkerVars {
   CONVEX_URL?: string;
   DEMO?: string;
