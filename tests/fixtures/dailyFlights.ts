@@ -40,16 +40,22 @@ const REASON = "Checked against the paper log";
  *
  * @param count - Flights flown.
  * @param withoutTach - Which flights log no tach.
+ * @param dayOf - The day each flight is flown on, counted from the first;
+ *   its index by default.
  * @returns The workspace holding them, and the flights in creation order.
  */
-export function flownLine(count: number, withoutTach = (_i: number) => false) {
+export function flownLine(
+  count: number,
+  withoutTach = (_i: number) => false,
+  dayOf = (i: number) => i,
+) {
   const s = demoSnapshot();
   s.discrepancies = [];
   s.inspections = [];
   const flights: Flight[] = [];
   for (let i = 0; i < count; i++) {
     const a = s.aircraft[0];
-    const input = flightInput(a, FIRST_FLIGHT + i * DAY_MS);
+    const input = flightInput(a, FIRST_FLIGHT + dayOf(i) * DAY_MS);
     if (withoutTach(i)) delete input.tachOn;
     const flight: Flight = {
       ...input,

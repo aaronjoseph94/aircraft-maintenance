@@ -127,6 +127,28 @@ describe("the bounded replay", () => {
     expect(server.flights).toEqual(demo.flights);
     expect(server.reviewed).toEqual(demo.reviewed);
   });
+
+  // Characterizes current behaviour: flights 4 and 5 start at one instant,
+  // each applied after the one before as the app would apply it, so only
+  // flight 5 (the higher uuid) is where flight 6 started. Taking flight 4,
+  // the first created, as the checkpoint would not replay to flight 6's start
+  // and send the demo to the full replay, which refuses the duplicate, while
+  // the server, reading the index, took flight 5 and stored the review.
+  it("takes the same checkpoint among differing flights at one instant", () => {
+    const { s, flights } = flownLine(10, undefined, (i) => (i === 5 ? 4 : i));
+    const held = heldAfter(s, flights[5]);
+    s.flights.push(held);
+    const review = acceptAsLogged(held);
+    const window = loaderWindow(s, review);
+    expect(window!.flights).toContain(flights[5]);
+    expect(window!.flights).not.toContain(flights[4]);
+    const server = outcomeOf(() => reviewFlight(s, review, window));
+    const demo = outcomeOf(() => reviewFlight(s, review));
+    expect(server.error).toBeUndefined();
+    expect(demo.error).toBeUndefined();
+    expect(server.value!.aircraft).toEqual(demo.value!.aircraft);
+    expect(server.value!.flights).toEqual(demo.value!.flights);
+  });
 });
 
 describe("the bounded replay needs every flight", () => {
