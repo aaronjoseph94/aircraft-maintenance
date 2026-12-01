@@ -7,7 +7,7 @@
 import type { Snapshot } from "../domain/model";
 import { readManualBlob, readQueue, readSnapshot } from "./local";
 
-const BACKUP_FORMAT = "angel-one-demo-backup";
+const BACKUP_FORMAT = "mr-demo-backup";
 const BACKUP_VERSION = 1;
 // The demo's full snapshot; the visible one is scoped to one program.
 const DEMO_FULL_SUFFIX = ":all";

@@ -41,7 +41,7 @@ it("exports the full demo snapshot, outbox and manual files", async () => {
   await persistOperation("backup", { operation, queuedAt: 1 });
   const backup = await createDemoBackup("backup", demoSnapshot());
   expect(backup).toMatchObject({
-    format: "angel-one-demo-backup",
+    format: "mr-demo-backup",
     version: 1,
     snapshot: { manuals: full.manuals },
     pendingOperations: [{ operation, namespace: "backup" }],

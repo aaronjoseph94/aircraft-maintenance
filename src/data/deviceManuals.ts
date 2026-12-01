@@ -14,9 +14,9 @@
 import { can, type Snapshot } from "../domain/model";
 import type { Manual } from "../domain/manuals";
 
-const CACHE_PREFIX = "angel-one-kept-manuals-v1 ";
+const CACHE_PREFIX = "mr-kept-manuals-v1 ";
 // Entry keys only; `.invalid` never resolves, so nothing can fetch them.
-const KEY_ORIGIN = "https://kept-manuals.angel-one.invalid/";
+const KEY_ORIGIN = "https://kept-manuals.invalid/";
 const PDF = "application/pdf";
 const UUID_HEADER = "X-Manual-Uuid";
 const SIZE_HEADER = "X-Manual-Size";

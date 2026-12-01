@@ -204,7 +204,7 @@ async function keptEntries(page: Page) {
   return page.evaluate(async () => {
     const entries: string[] = [];
     const names = (await caches.keys()).filter((name) =>
-      name.startsWith("angel-one-kept-manuals"),
+      name.startsWith("mr-kept-manuals"),
     );
     for (const name of names) {
       const requests = await (await caches.open(name)).keys();
