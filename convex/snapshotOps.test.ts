@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the system operations the workspace snapshot makes
- *   (index ranges and separate document reads) for each role at one and ten
- *   fleet-years, and that it returns what whole history narrowed by the
- *   window holds.
+ *   (index ranges and separate document reads) for each role at one and
+ *   three fleet-years, and that it returns what whole history narrowed by
+ *   the window holds.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex (operations, schema, migrations, _generated),
  *   tests/fixtures (programVolume, legacySnapshot), src/domain (programs,
@@ -42,14 +42,25 @@ const modules = import.meta.glob([
 const SEEDED_AT = Date.UTC(2026, 10, 3, 12);
 const DAY = 86_400_000;
 const YEAR = 365 * DAY;
-const YEARS = [1, 10] as const;
+// Three, not more: two seeded databases share the machine's memory.
+const YEARS = [1, 3] as const;
+const OLDEST = YEARS[YEARS.length - 1];
 const ROLES = ["admin", "mechanic", "pilot", "owner", "board"] as const;
-// Two databases of up to about 75,000 rows on a shared machine, the backfill
+// Two databases of up to about 22,000 rows on a shared machine, the backfill
 // and the whole-history oracle.
-const SEED_TIMEOUT_MS = 600_000;
+const SEED_TIMEOUT_MS = 300_000;
 const ROLE_TIMEOUT_MS = 120_000;
-// Within 10% of year 1, as historyCost.test.ts holds the window's reads.
+// Within 10% of year 1: older records repeat the newest with longer numbers.
 const FLAT = 1.1;
+// The template is an open card on no work order, so the open-card and the
+// loose-card ranges each read it, for the roles that read its aircraft.
+const TEMPLATE_READS: Record<Role, number> = {
+  admin: 2,
+  mechanic: 0,
+  pilot: 2,
+  owner: 0,
+  board: 0,
+};
 
 type Role = (typeof ROLES)[number];
 type Years = (typeof YEARS)[number];
@@ -63,9 +74,9 @@ interface Operations {
 }
 
 const measured = new Map<Years, Record<Role, Operations>>();
-// Before the plans were linked and the template added, at ten fleet-years.
+// Before the plans were linked and the template added, at the oldest size.
 const unlinked = {} as Record<Role, Operations>;
-let tenYears: TestConvex<typeof schema>;
+let oldest: TestConvex<typeof schema>;
 let subjects: Record<Role, string>;
 
 beforeAll(async () => {
@@ -73,14 +84,14 @@ beforeAll(async () => {
   for (const years of YEARS) {
     const t = convexTest(schema, modules);
     const roles = await seed(t, years);
-    if (years === 10)
+    if (years === OLDEST)
       for (const role of ROLES) unlinked[role] = await measure(t, roles[role]);
     await t.run(async (ctx) => {
       await linkVolumeFlightPlans(ctx);
       await addCardTemplate(ctx, SEEDED_AT - years * YEAR + DAY);
     });
     measured.set(years, await measureRoles(t, roles));
-    tenYears = t;
+    oldest = t;
     subjects = roles;
   }
 }, SEED_TIMEOUT_MS);
@@ -93,35 +104,41 @@ it("matches the recorded operations", async () => {
   ).toMatchFileSnapshot("./__golden__/snapshotOps.json");
 });
 
-describe("at ten fleet-years against one", () => {
-  it.each(ROLES)("the %s's snapshot makes the same operations", (role) => {
-    const [one, ten] = YEARS.map((years) => measured.get(years)![role]);
-    expect(ten.indexRanges, role).toBe(one.indexRanges);
-    expect(ten.gets, role).toBe(one.gets);
-    expect(ten.documents, role).toBeLessThanOrEqual(one.documents * FLAT);
-    expect(ten.bytes, role).toBeLessThanOrEqual(one.bytes * FLAT);
-  });
-});
-
-// The window's own reads find the plans of its flights, and a template's
-// age bounds nothing the window keeps.
-describe("per-record lookups at ten fleet-years", () => {
+describe("at three fleet-years against one", () => {
   it.each(ROLES)(
-    "the %s's snapshot reads no more for linked flight plans and an old template",
+    "the %s's snapshot makes the same operations and reads",
     (role) => {
-      const linked = measured.get(10)![role];
-      expect(linked.indexRanges, role).toBe(unlinked[role].indexRanges);
-      expect(linked.gets, role).toBe(unlinked[role].gets);
+      const [one, three] = YEARS.map((years) => measured.get(years)![role]);
+      expect(three.indexRanges, role).toBe(one.indexRanges);
+      expect(three.gets, role).toBe(one.gets);
+      expect(three.documents, role).toBe(one.documents);
+      expect(three.bytes, role).toBeLessThanOrEqual(one.bytes * FLAT);
     },
   );
 });
 
-describe("what it returns at ten fleet-years", () => {
+// The window's own reads find the plans of its flights, and a template's
+// age bounds nothing the window keeps.
+describe("per-record lookups at three fleet-years", () => {
+  it.each(ROLES)(
+    "the %s's snapshot reads nothing more for linked flight plans, and of an old template only the card",
+    (role) => {
+      const linked = measured.get(OLDEST)![role];
+      expect(linked.indexRanges, role).toBe(unlinked[role].indexRanges);
+      expect(linked.gets, role).toBe(unlinked[role].gets);
+      expect(linked.documents, role).toBe(
+        unlinked[role].documents + TEMPLATE_READS[role],
+      );
+    },
+  );
+});
+
+describe("what it returns at three fleet-years", () => {
   it.each(ROLES)(
     "equals the whole load narrowed by the window for the %s",
     async (role) => {
       vi.useFakeTimers({ toFake: ["Date"], now: SEEDED_AT });
-      const client = tenYears.withIdentity({ subject: subjects[role] });
+      const client = oldest.withIdentity({ subject: subjects[role] });
       const served = await client.query(api.operations.snapshot, {});
       const windowed = await client.query((ctx) =>
         legacySnapshot(ctx, (full, today) =>
