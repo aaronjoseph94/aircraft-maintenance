@@ -628,8 +628,11 @@ describe("startInstallConfig with a waiting backend change", () => {
   // Review M3 (a): another window may queue an entry after the count.
   it("reports at once an entry queued under the old namespace while the start adopted", async () => {
     const { deps } = waitingDevice();
-    deps.unsyncedCounts.mockResolvedValueOnce(new Map([[STORED_NAMESPACE, 0]]));
-    deps.unsyncedCounts.mockResolvedValueOnce(new Map([[STORED_NAMESPACE, 1]]));
+    const empty = new Map([[STORED_NAMESPACE, 0]]);
+    deps.unsyncedCounts
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(new Map([[STORED_NAMESPACE, 1]]));
     requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
 
     expect(await startInstallConfig(deps)).toEqual(
@@ -637,6 +640,52 @@ describe("startInstallConfig with a waiting backend change", () => {
         stranded: new Map([[STORED_NAMESPACE, 1]]),
       }),
     );
+  });
+
+  // Re-review m1: the server may take up to 5 s to answer, and the outbox is
+  // counted again once it has, right before the adoption.
+  it.each([
+    ["an entry", "unsynced"],
+    ["a flight", "open-flight"],
+  ] as const)(
+    "keeps the active copy for %s queued while the server confirmed the copy",
+    async (_, reason) => {
+      const { storage, deps } = waitingDevice();
+      deps.fetchConfig.mockImplementation(() => {
+        deps.unsyncedCounts.mockResolvedValue(
+          new Map([[STORED_NAMESPACE, reason === "unsynced" ? 1 : 0]]),
+        );
+        deps.openFlightSessions.mockReturnValue(
+          new Map([[STORED_NAMESPACE, reason === "open-flight" ? 1 : 0]]),
+        );
+        return answer(200, OTHER_BACKEND_TEXT);
+      });
+      requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+      expect(await startInstallConfig(deps)).toEqual({
+        ...KEPT,
+        waiting: waitingFor(reason),
+      });
+      expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+    },
+  );
+
+  // Re-review m2: counts and the server check can take seconds while the
+  // page is still empty.
+  it("shows loading before it asks the server to confirm the copy", async () => {
+    const { deps } = waitingDevice();
+    const onWaiting = vi.fn();
+    let shownBeforeFetch = 0;
+    deps.fetchConfig.mockImplementation(() => {
+      shownBeforeFetch = onWaiting.mock.calls.length;
+      return answer(200, OTHER_BACKEND_TEXT);
+    });
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    await startInstallConfig(deps, onWaiting);
+
+    expect(shownBeforeFetch).toBe(1);
+    expect(onWaiting).toHaveBeenCalledTimes(1);
   });
 
   // Controller decision: a preflight saved with Start flight is work in
@@ -784,17 +833,31 @@ describe("startInstallConfig with a waiting backend change", () => {
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
   });
 
-  it("never adopts on an override offline", async () => {
-    const { storage, deps } = waitingDevice();
-    deps.isOnline.mockReturnValue(false);
-    requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
+  // Re-review m3: an override follows an export made in the same page load;
+  // kept for a later start it would move over entries logged since.
+  it.each([
+    ["offline", () => false, () => answer(200, OTHER_BACKEND_TEXT)],
+    [
+      "when the server does not answer",
+      () => true,
+      () => Promise.reject(new TypeError("Failed to fetch")),
+    ],
+  ])(
+    "never adopts on an override %s, and never keeps the override",
+    async (_, online, server) => {
+      const { storage, deps } = waitingDevice();
+      deps.isOnline.mockImplementation(online);
+      deps.fetchConfig.mockImplementation(server);
+      requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual({
-      ...KEPT,
-      waiting: waitingFor("offline"),
-    });
-    expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
-  });
+      expect(await startInstallConfig(deps)).toEqual({
+        ...KEPT,
+        waiting: waitingFor("offline"),
+      });
+      expect(Object.fromEntries(storage.items)).toEqual(WAITING_STORAGE);
+      expect(deps.session().items.has(ADOPT_REQUEST_KEY)).toBe(false);
+    },
+  );
 
   // Review M3: another window may adopt, or take a new name, while this
   // start counts.

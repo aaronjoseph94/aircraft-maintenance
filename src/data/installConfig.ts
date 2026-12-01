@@ -39,7 +39,7 @@ export const ADOPTION_CHECK_TIMEOUT_MS = 5_000;
 /**
  * The sessionStorage key Reload now writes to ask the next start in this tab
  * to adopt a waiting backend change. That start removes it, unless it could
- * not reach the server.
+ * not reach the server; an override never outlives its start.
  */
 export const ADOPT_REQUEST_KEY = "mr-install-adopt";
 
@@ -271,7 +271,8 @@ export function requestAdoption(
  * {@link ADOPTION_CHECK_TIMEOUT_MS}.
  *
  * @param deps - Storage, the connection, fetch and the counts; the browser's.
- * @param onWaiting - Called once, before a first-load fetch, to show loading.
+ * @param onWaiting - Called once, before a first-load fetch or the server's
+ *   check of a backend change, to show loading.
  * @returns `ready` with the held config, any change kept `waiting`, and what
  *   is stranded, counted within {@link UNSYNCED_COUNT_TIMEOUT_MS}. A first
  *   load stores the server's exact text and drops a waiting copy, unless the
@@ -285,7 +286,8 @@ export async function startInstallConfig(
 ): Promise<StartResult> {
   const request = takeAdoptRequest(deps);
   const read = readStored(deps, INSTALL_CONFIG_KEY);
-  if (read.state === "stored") return startFromStored(deps, read, request);
+  if (read.state === "stored")
+    return startFromStored(deps, read, request, onWaiting);
   onWaiting?.();
   const fetched = await fetchInstallConfig(deps, FIRST_LOAD_TIMEOUT_MS);
   if (fetched.status === "unreachable") return { status: "offline" };
@@ -353,14 +355,18 @@ export function watchInstallConfig(
   return () => target.removeEventListener("storage", listener);
 }
 
-// A start that could not reach the server keeps the request for one that can.
+// A start that could not reach the server keeps a request for one that can.
+// An override never outlives its start (re-review m3): it follows an export
+// made in that page load, and entries logged later must hold the change.
 async function startFromStored(
   deps: InstallConfigDeps,
   active: StoredCopy,
   request: AdoptRequest | undefined,
+  onWaiting?: () => void,
 ): Promise<Ready> {
-  const result = await settleWaiting(deps, active, request);
-  if (request !== undefined && result.waiting?.reason === "offline")
+  const result = await settleWaiting(deps, active, request, onWaiting);
+  const unreached = result.waiting?.reason === "offline";
+  if (request !== undefined && !request.override && unreached)
     storeAdoptRequest(deps, request);
   return result;
 }
@@ -369,6 +375,7 @@ async function settleWaiting(
   deps: InstallConfigDeps,
   active: StoredCopy,
   request: AdoptRequest | undefined,
+  onWaiting?: () => void,
 ): Promise<Ready> {
   const next = takeWaitingCopy(deps, active);
   const pending = await countPending(deps);
@@ -377,7 +384,8 @@ async function settleWaiting(
     return adopt(deps, active, next, pending);
   const reason = holdReason(deps.isOnline(), request, next, pending, active);
   if (reason !== undefined) return keep(active, next, reason, pending);
-  return confirmAndAdopt(deps, active, next, pending);
+  onWaiting?.();
+  return confirmAndAdopt(deps, active, next, request);
 }
 
 // Correction 3 (review M1, S2): the new namespace has no snapshot and no
@@ -394,7 +402,10 @@ function holdReason(
   if (!online) return "offline";
   if (request?.fingerprint !== fingerprintOf(next.config))
     return "not-requested";
-  if (request.override) return undefined;
+  return request.override ? undefined : workReason(pending, active);
+}
+
+function workReason(pending: Pending, active: StoredCopy): Reason | undefined {
   const { entries, flights } = pending;
   if (entries === undefined || flights === undefined) return "count-timeout";
   const namespace = outboxNamespaceOf(active.config);
@@ -411,12 +422,17 @@ async function confirmAndAdopt(
   deps: InstallConfigDeps,
   active: StoredCopy,
   next: StoredCopy,
-  pending: Pending,
+  request: AdoptRequest | undefined,
 ): Promise<Ready> {
   const served = await fetchInstallConfig(deps, ADOPTION_CHECK_TIMEOUT_MS);
+  // Counted again right before adopting: the server may take seconds to
+  // answer, and work queued meanwhile must hold the change (re-review m1).
+  const pending = await countPending(deps);
   if (served.status !== "valid") return keep(active, next, "offline", pending);
   if (fingerprintOf(served.config) !== fingerprintOf(next.config))
     return replaceWaiting(deps, active, next, served, pending);
+  const work = request?.override ? undefined : workReason(pending, active);
+  if (work !== undefined) return keep(active, next, work, pending);
   return adopt(deps, active, next, pending);
 }
 
