@@ -38,7 +38,7 @@ aircraft. A person in two groups gets both.
 ```mermaid
 flowchart LR
   P[Person] --> G1[Group: Pilots]
-  P --> G2[Group: Inspectors]
+  P --> G2[Group: Maintenance technicians]
   G1 --> A1[What they can do]
   G2 --> A1
   G1 --> A2[Which aircraft]
@@ -47,25 +47,29 @@ flowchart LR
   A2 --> R
 ```
 
-For Demo Flight Operations you might make **Pilots** (read, add flights,
-report discrepancies), **Mechanics** (also resolve discrepancies and manage
-maintenance), **Inspectors** (manage inspections and components) and **Office**
-(Flight Program administrator, needed for purchasing and costs). The demo ships
-one group, **Pilots**. Make the others under **Administration → Permission
-groups → Add group**.
+Every new program starts with six groups: **Observers**, **Pilots**,
+**Maintenance technicians**, **Program managers**, **Aircraft owners** and
+**Board (read-only)**. They are listed in
+[Administration](Administration.md#default-groups). The demo starts with one,
+**Pilots**. Make others under **Administration → Permission groups → Add
+group**.
+
+There is no separate inspector permission. A mechanic signs as inspector once
+an administrator approves their certificate
+([Approve certificates](#approve-certificates)).
 
 ## Add a person and give them access
 
-**Example:** a new pilot, Jordan Lee, joins Demo Flight Operations.
+**Example:** a new pilot, Casey Nguyen, joins Demo Flight Operations.
 
 1. Open **Administration**. The **Users** tab is open.
 2. Choose **Add user**.
-3. Enter **Full name**, **Email** and **Initial password**. Use at least 15
-   characters. Share it with Jordan in private.
+3. Enter **Full name** (Casey Nguyen), **Email** (casey@example.test) and **Initial password**. Use at least 15
+   characters. Share it with Casey in private.
 4. Tick the group, here **Pilots**.
 5. Choose **Create account**.
 
-Jordan now shows in the list, for example as "jordan@example.test · Pilots".
+Casey now shows in the list, for example as "casey@example.test · Pilots".
 There is no public sign-up. If the person already has an account, use **Add
 existing user**.
 
@@ -83,7 +87,7 @@ More: [Administration](Administration.md#add-a-user).
 
 1. Open **Administration → Permission groups**.
 2. Choose **Add group** and name it, for example "N206DF pilots".
-3. Tick **Add flights** and **Report discrepancies**.
+3. Tick **Add flights** and **Report discrepancies** (scroll down in the form for the permissions).
 4. Under **Aircraft access**, choose **Only selected aircraft** and tick
    N206DF.
 5. Choose **Save**, then put the person in that group.

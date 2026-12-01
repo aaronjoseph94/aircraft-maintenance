@@ -107,7 +107,7 @@
     "actions": [
       {
         "do": "wait",
-        "text": "jordan@example.test · Pilots"
+        "text": "jordan@example.test \u00b7 Pilots"
       }
     ]
   },
@@ -153,26 +153,6 @@
         "do": "wait",
         "role": "heading",
         "name": "Coming due"
-      }
-    ]
-  },
-  {
-    "file": "docs/wiki/images/weekly-summary.png",
-    "route": "/history",
-    "viewport": {
-      "width": 1280,
-      "height": 800
-    },
-    "actions": [
-      {
-        "do": "click",
-        "role": "button",
-        "name": "Summary"
-      },
-      {
-        "do": "wait",
-        "role": "heading",
-        "name": "Notable events"
       }
     ]
   },
@@ -341,8 +321,8 @@
     "file": "docs/wiki/images/open-work-order.png",
     "route": "/work-orders",
     "viewport": {
-      "width": 1280,
-      "height": 800
+      "width": 1440,
+      "height": 900
     },
     "actions": [
       {
@@ -355,6 +335,12 @@
         "role": "heading",
         "name": "Open work order",
         "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N208DF"
       }
     ]
   },
@@ -395,7 +381,7 @@
       },
       {
         "do": "wait",
-        "text": "Required for technician and inspection signoff — today or earlier. Completing without one is refused.",
+        "text": "Required for technician and inspection signoff \u2014 today or earlier. Completing without one is refused.",
         "in": "dialog"
       }
     ]
@@ -432,7 +418,7 @@
       },
       {
         "do": "wait",
-        "text": "MYNN → KTPA"
+        "text": "MYNN \u2192 KTPA"
       }
     ]
   },
@@ -456,42 +442,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -545,9 +531,9 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
+        "label": "Shipping address \u2014 Saved address",
         "in": "dialog",
-        "option": "Demo hangar — Receiving desk"
+        "option": "Demo hangar \u2014 Receiving desk"
       },
       {
         "do": "select",
@@ -598,9 +584,9 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
+        "label": "Shipping address \u2014 Saved address",
         "in": "dialog",
-        "option": "Demo hangar — Receiving desk"
+        "option": "Demo hangar \u2014 Receiving desk"
       },
       {
         "do": "select",
@@ -658,7 +644,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "goto",
@@ -793,6 +779,11 @@
         "do": "wait",
         "role": "article",
         "name": "N182DF"
+      },
+      {
+        "do": "scroll",
+        "role": "article",
+        "name": "N206DF"
       }
     ]
   },
@@ -821,6 +812,31 @@
         "do": "wait",
         "role": "heading",
         "name": "Log a flight"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF \u00b7 206 Stationair"
+      },
+      {
+        "do": "select",
+        "label": "Pilot",
+        "option": "Jordan Lee"
+      },
+      {
+        "do": "fill",
+        "label": "Ending Hobbs *",
+        "value": "2342.6"
+      },
+      {
+        "do": "fill",
+        "label": "Origin",
+        "value": "KFDK"
+      },
+      {
+        "do": "fill",
+        "label": "Destination",
+        "value": "KFDK"
       }
     ]
   },
@@ -934,7 +950,7 @@
       },
       {
         "do": "wait",
-        "text": "MYNN → KTPA"
+        "text": "MYNN \u2192 KTPA"
       },
       {
         "do": "click",
@@ -944,7 +960,7 @@
       {
         "do": "wait",
         "role": "button",
-        "name": "Verified — continue to flight information"
+        "name": "Verified \u2014 continue to flight information"
       }
     ]
   },
@@ -1015,7 +1031,7 @@
       {
         "do": "fill",
         "label": "What did you observe?",
-        "value": "Left landing light does not come on. Checked on the ramp at KFDK after landing.",
+        "value": "Crack in the left wingtip fairing, about two inches long. Found on the ramp at KFDK after landing.",
         "in": "dialog"
       },
       {
@@ -1049,7 +1065,7 @@
       {
         "do": "fill",
         "label": "What did you observe?",
-        "value": "Left landing light does not come on. Checked on the ramp at KFDK after landing.",
+        "value": "Crack in the left wingtip fairing, about two inches long. Found on the ramp at KFDK after landing.",
         "in": "dialog"
       },
       {
@@ -1073,8 +1089,8 @@
     "file": "docs/wiki/images/mech-new-inspection.png",
     "route": "/inspections",
     "viewport": {
-      "width": 1280,
-      "height": 800
+      "width": 1440,
+      "height": 900
     },
     "actions": [
       {
@@ -1087,6 +1103,18 @@
         "role": "heading",
         "name": "New inspection",
         "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N182DF"
+      },
+      {
+        "do": "fill",
+        "label": "Reference",
+        "in": "dialog",
+        "value": "50-hour oil check"
       }
     ]
   },
@@ -1142,42 +1170,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -1241,7 +1269,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -1331,42 +1359,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -1430,7 +1458,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -1527,8 +1555,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -1563,42 +1591,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -1662,7 +1690,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -1759,8 +1787,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -1804,7 +1832,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       }
     ]
   },
@@ -1832,42 +1860,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -1931,7 +1959,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -2028,8 +2056,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -2073,7 +2101,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -2119,42 +2147,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -2218,7 +2246,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -2315,8 +2343,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -2360,7 +2388,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -2389,7 +2417,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -2409,7 +2437,7 @@
       {
         "do": "select",
         "label": "Stock lot / location",
-        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "option": "DEMO-1001 \u00b7 Main hangar \u00b7 new \u00b7 Reserved 4",
         "in": "dialog"
       },
       {
@@ -2444,42 +2472,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -2543,7 +2571,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -2640,8 +2668,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -2685,7 +2713,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -2714,7 +2742,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -2751,42 +2779,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -2850,7 +2878,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -2947,8 +2975,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -2992,7 +3020,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -3021,7 +3049,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -3090,42 +3118,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -3189,7 +3217,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -3286,8 +3314,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -3331,7 +3359,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -3360,7 +3388,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -3380,7 +3408,7 @@
       {
         "do": "select",
         "label": "Stock lot / location",
-        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "option": "DEMO-1001 \u00b7 Main hangar \u00b7 new \u00b7 Reserved 4",
         "in": "dialog"
       },
       {
@@ -3398,7 +3426,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PR-00001 · Fulfilled"
+        "name": "PR-00001 \u00b7 Fulfilled"
       },
       {
         "do": "goto",
@@ -3495,42 +3523,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -3594,7 +3622,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -3691,8 +3719,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -3736,7 +3764,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -3765,7 +3793,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -3785,7 +3813,7 @@
       {
         "do": "select",
         "label": "Stock lot / location",
-        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "option": "DEMO-1001 \u00b7 Main hangar \u00b7 new \u00b7 Reserved 4",
         "in": "dialog"
       },
       {
@@ -3803,7 +3831,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PR-00001 · Fulfilled"
+        "name": "PR-00001 \u00b7 Fulfilled"
       },
       {
         "do": "goto",
@@ -3903,42 +3931,42 @@
       },
       {
         "do": "fill",
-        "label": "Shipping address — Street address",
+        "label": "Shipping address \u2014 Street address",
         "value": "1 Demo Hangar Road"
       },
       {
         "do": "fill",
-        "label": "Shipping address — City",
+        "label": "Shipping address \u2014 City",
         "value": "Demo City"
       },
       {
         "do": "fill",
-        "label": "Shipping address — State / province",
+        "label": "Shipping address \u2014 State / province",
         "value": "MD"
       },
       {
         "do": "fill",
-        "label": "Shipping address — ZIP / postal code",
+        "label": "Shipping address \u2014 ZIP / postal code",
         "value": "00000"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Country",
+        "label": "Shipping address \u2014 Country",
         "value": "United States"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Contact name",
+        "label": "Shipping address \u2014 Contact name",
         "value": "Receiving desk"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Email",
+        "label": "Shipping address \u2014 Email",
         "value": "receiving@example.test"
       },
       {
         "do": "fill",
-        "label": "Shipping address — Phone",
+        "label": "Shipping address \u2014 Phone",
         "value": "+1 202 555 0100"
       },
       {
@@ -4002,7 +4030,7 @@
       {
         "do": "select",
         "label": "Existing work item",
-        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection",
         "in": "dialog"
       },
       {
@@ -4099,8 +4127,8 @@
       },
       {
         "do": "select",
-        "label": "Shipping address — Saved address",
-        "option": "Demo hangar — Receiving desk",
+        "label": "Shipping address \u2014 Saved address",
+        "option": "Demo hangar \u2014 Receiving desk",
         "in": "dialog"
       },
       {
@@ -4144,7 +4172,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Issued"
+        "name": "PO-00001 \u00b7 Issued"
       },
       {
         "do": "click",
@@ -4173,7 +4201,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PO-00001 · Received"
+        "name": "PO-00001 \u00b7 Received"
       },
       {
         "do": "goto",
@@ -4193,7 +4221,7 @@
       {
         "do": "select",
         "label": "Stock lot / location",
-        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "option": "DEMO-1001 \u00b7 Main hangar \u00b7 new \u00b7 Reserved 4",
         "in": "dialog"
       },
       {
@@ -4211,7 +4239,7 @@
       {
         "do": "wait",
         "role": "heading",
-        "name": "PR-00001 · Fulfilled"
+        "name": "PR-00001 \u00b7 Fulfilled"
       },
       {
         "do": "goto",
@@ -4286,8 +4314,8 @@
     "file": "docs/wiki/images/admin-group-form.png",
     "route": "/admin",
     "viewport": {
-      "width": 1280,
-      "height": 800
+      "width": 1440,
+      "height": 900
     },
     "actions": [
       {
@@ -4298,12 +4326,36 @@
       {
         "do": "click",
         "role": "button",
-        "name": "Edit group",
-        "nth": 0
+        "name": "Add group"
+      },
+      {
+        "do": "fill",
+        "label": "Group name",
+        "value": "N206DF pilots"
+      },
+      {
+        "do": "check",
+        "label": "Add flights"
+      },
+      {
+        "do": "check",
+        "label": "Report discrepancies"
+      },
+      {
+        "do": "check",
+        "label": "Only selected aircraft"
+      },
+      {
+        "do": "check",
+        "label": "N206DF"
       },
       {
         "do": "wait",
         "text": "Aircraft access"
+      },
+      {
+        "do": "scroll",
+        "label": "Group name"
       }
     ]
   }

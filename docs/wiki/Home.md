@@ -6,8 +6,8 @@ administrators keep it all organized. Owners and board members can see
 status without changing anything.
 
 > The signed paper logbook is the maintenance record. The app writes the
-> logbook entry wording for signature and keeps the status records 14 CFR
-> 91.417(a)(2) requires.
+> logbook entry wording for signature and keeps the status lists the FAA
+> requires (14 CFR 91.417(a)(2)).
 
 **New here?** Read [What everyone needs to know](../handbook/1-start-here/must-know.md).
 Unsure of a word? See the [Glossary](../handbook/1-start-here/glossary.md).
@@ -37,10 +37,10 @@ Every page is listed in [All pages](_Sidebar.md).
 | Report a problem                       | [Discrepancies](Discrepancies.md), [limits and extras](Discrepancy-Limits-and-Extras.md)                                                                                                |
 | See an aircraft's status and records   | [Overview and aircraft](Overview-and-Aircraft.md), [Aircraft page](Aircraft-Page.md)                                                                                                    |
 | Track inspections, ADs and parts life  | [Inspections and ADs](Inspections-and-ADs.md), [AD statuses](AD-Statuses-and-FAA-Monitoring.md), [Components](Components.md), [Planning](Planning-and-Due-Items.md)                     |
-| Do the work and sign it                | [Work orders](Work-Orders.md), [costs](Work-Order-Costs.md), [Job cards](Job-Cards.md), [sign-off rules](Job-Card-Signoff-Rules.md), [logbook entries](Logbook-Entries.md)              |
+| Do the work and sign it                | [Work orders](Work-Orders.md), [costs](Work-Order-Costs.md), [Job cards](Job-Cards.md), [signoff rules](Job-Card-Signoff-Rules.md), [logbook entries](Logbook-Entries.md)               |
 | Manage stock and buy parts             | [Inventory](Inventory-and-Parts-Requests.md), [labels and scanning](Stock-Labels-and-Scanning.md), [Receive parts](Receive-Parts.md), [Purchase orders](Purchase-Orders-and-Vendors.md) |
 | Export records, see history            | [Records package](Records-Package-and-Exports.md), [Change history](Change-History.md), [Weekly summary](Weekly-Summary.md), [Reference library](Reference-Library.md)                  |
-| Add people and aircraft                | [Administration](Administration.md), [Aircraft and transfers](Administration-Aircraft-and-Transfers.md), [Settings](Settings.md)                                                        |
+| Add people and aircraft                | [Administration](Administration.md), [Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md), [Settings](Settings.md)                                                  |
 | Work with no signal                    | [Offline](Offline.md), [What the device keeps](Offline-Device-Data.md), [Alerts](Alerts.md)                                                                                             |
 | Fix a problem                          | [Troubleshooting](Troubleshooting.md), [Files and photos](Troubleshooting-Files.md), [FAQ](FAQ.md)                                                                                      |
 

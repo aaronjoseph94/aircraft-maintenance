@@ -1,4 +1,4 @@
-# Job cards and sign-off
+# Job cards and signoff
 
 [User guide](Home.md)
 

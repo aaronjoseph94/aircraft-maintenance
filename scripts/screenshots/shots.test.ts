@@ -104,7 +104,7 @@ describe("capture.mjs --check", () => {
   it("rejects an unknown action", () => {
     expectRefusal(
       [shot("a.png", { actions: [{ do: "hover", text: "Go" }] })],
-      'shots[0] (docs/wiki/images/a.png).actions[0]: "do" must be one of click, check, fill, select, upload, wait, goto.',
+      'shots[0] (docs/wiki/images/a.png).actions[0]: "do" must be one of click, check, fill, select, upload, wait, scroll, goto.',
     );
   });
 

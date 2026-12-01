@@ -63,3 +63,34 @@ older** under the list (after any **Show more**) fetches older flights 50 at a
 time, for the chosen aircraft and status. It needs a connection. Offline it
 reads "Older records need a connection". The search, counts and charts cover
 the flights loaded. See [what the device keeps](Offline.md#what-the-device-keeps).
+
+## Flight form field rules
+
+**What this is for:** to check what each field on the log-a-flight form expects.
+
+| Field                   | Rule                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting Hobbs and tach | Read-only, from the aircraft's totals. Check them against the meters.                                                                     |
+| Ending readings         | Required for the aircraft's tracking meter. Use a point for decimals, not a comma or thousands separator. The message names the field.    |
+| Flight date & time      | Enter your local time; your time zone shows under the field. A date far in the past is refused or held for review, so check the year.     |
+| Fuel and oil            | Starting level is before additions. Enter 0 when none was added.                                                                          |
+| Engine oil from stock   | **Use inventory for engine oil** issues oil marked **Engine oil**. It is deducted once when the flight syncs, even if the flight is held. |
+| Discrepancy             | Opens a linked problem report, even if the flight needs review.                                                                           |
+
+Aircraft options add fields: cycles and maximum start EGT (exhaust gas temperature) for turbines, left and right
+for twins, **Landing surface** for amphibians, **Collective hourmeter** for
+helicopters, and a reading for **Flight time log**. **Same as last flight**
+fills crew and route, never readings.
+
+## Why flights are held
+
+The reasons, checked in this order:
+
+| Reason shown                                                                                                                             | Usual cause                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| "The aircraft was grounded during this flight."                                                                                          | A grounding problem was reported while flying               |
+| "Aircraft totals changed after this entry was started."                                                                                  | Someone else logged a flight first                          |
+| "Flight predates an aircraft counter change and requires chronology review."                                                             | The aircraft's totals were corrected after this flight      |
+| "Backdated or duplicate-time flight requires a chronology review."                                                                       | The start time is at or before the aircraft's latest flight |
+| "Hobbs reading is lower than the current counter." (or Collective hourmeter, Flight time log, Tach)                                      | A typing slip, or a missed flight                           |
+| "Hobbs reading is N hours past the current counter, longer than any single flight. Check for a missed decimal point or a decimal comma." | More than 24 hours on a meter: usually 23425 for 2342.5     |

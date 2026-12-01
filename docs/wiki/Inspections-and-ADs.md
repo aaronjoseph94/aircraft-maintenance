@@ -119,11 +119,7 @@ recorded, is a correction: **Save AD** then asks for a **Reason for change**.
 
 **What this is for:** showing that a directive's action was done.
 
-**Example:** AD 2019-99-02 (cargo pod drain fitting) on N208DF is found
-applicable and its action is done. (In the demo it is "Not applicable", so
-the button stays off.)
-
-Closing a work order does not record AD compliance.
+**Example:** AD 2019-99-02 (cargo pod drain fitting) on N208DF. The demo marks it Not applicable and gives it no actions, so **Record compliance** does not appear there. On an applicable AD (closing a work order does not record compliance):
 
 1. Choose **Details** on the AD, then **Record compliance** on the action. It
    is disabled until the AD is reviewed as Applicable or PCW.

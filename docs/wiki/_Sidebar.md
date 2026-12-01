@@ -36,8 +36,8 @@
 - [Work orders](Work-Orders.md)
 - [Work order costs](Work-Order-Costs.md)
 - [Logbook entries](Logbook-Entries.md)
-- [Job cards and sign-off](Job-Cards.md)
-- [Job card sign-off rules](Job-Card-Signoff-Rules.md)
+- [Job cards and signoff](Job-Cards.md)
+- [Job card signoff rules](Job-Card-Signoff-Rules.md)
 - [Components](Components.md)
 - [Inventory and parts requests](Inventory-and-Parts-Requests.md)
 - [Stock labels and scanning](Stock-Labels-and-Scanning.md)
@@ -53,7 +53,7 @@
 - [Reference library](Reference-Library.md)
 - [Settings](Settings.md)
 - [Administration](Administration.md)
-- [Aircraft and transfers](Administration-Aircraft-and-Transfers.md)
+- [Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md)
 
 **Help**
 

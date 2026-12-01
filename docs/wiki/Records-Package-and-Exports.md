@@ -79,11 +79,11 @@ While paper logbooks run beside the app, compare them once a month.
 3. Choose **Save PDF** or **Save CSV**.
 4. Tick each row in the **Checked** column against the paper logbook.
 
-| Section               | Lists                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Flights               | Each flight that started in the month: date, pilot, meter start and end, hours, landings, oil, status, photo |
-| Month totals          | Accepted flights only: flights, hours, landings                                                              |
-| Maintenance sign-offs | Work orders completed in the month, who signed, photo                                                        |
+| Section              | Lists                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Flights              | Each flight that started in the month: date, pilot, meter start and end, hours, landings, oil, status, photo |
+| Month totals         | Accepted flights only: flights, hours, landings                                                              |
+| Maintenance signoffs | Work orders completed in the month, who signed, photo                                                        |
 
 Offline, a month older than the device holds is refused: "Older records need
 a connection. Reconnect to check this month."

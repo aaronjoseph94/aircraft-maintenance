@@ -55,13 +55,13 @@ browser's data: entries waiting on the device send once the site is fixed.
 | Message                                                                                        | Fix                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "N206DF is grounded: … Resolve these items or ask a Flight Program administrator to override." | The aircraft may not fly. Resolve or defer the items, or an administrator records an override ([dispatch gate](Flight-Log.md#the-dispatch-gate)). |
-| "Only a Flight Program administrator can override a grounded aircraft."                        | Ask an administrator                                                                                                                              |
-| "Explain the dispatch override in 10–1000 characters."                                         | Write a longer reason                                                                                                                             |
-| "Use a point for decimals, as in 2342.5, and leave out thousands commas."                      | Type `2342.5`, not `2342,5` or `2,342.5`                                                                                                          |
-| "Select an active pilot." or "Pilot must belong to this Flight Program."                       | Pick a current member of the program                                                                                                              |
-| "Aircraft readings changed. Go back and verify the latest readings."                           | Someone logged a flight on the aircraft. Go back and check the new starting readings.                                                             |
-| "Aircraft access has changed. Reopen Start flight."                                            | Your access changed. Reopen **Start flight**.                                                                                                     |
-| The flight shows **Needs review**                                                              | Nothing is lost. An administrator reviews it ([why](Flight-Log.md#flights-held-for-review)).                                                      |
+
+| "Explain the dispatch override in 10–1000 characters." | Write a longer reason |
+| "Use a point for decimals, as in 2342.5, and leave out thousands commas." | Type `2342.5`, not `2342,5` or `2,342.5` |
+
+| "Aircraft readings changed. Go back and verify the latest readings." | Someone logged a flight on the aircraft. Go back and check the new starting readings. |
+
+| The flight shows **Needs review** | Nothing is lost. An administrator reviews it ([why](Flight-Log.md#flights-held-for-review)). |
 
 ## Pending entries
 
@@ -71,8 +71,8 @@ browser's data: entries waiting on the device send once the site is fixed.
 | "This entry was already received with different readings, which were not saved. Check the flight log, then discard this copy or log the flight again." | The flight is already on the server. Check the Flight log, then discard the copy. |
 | "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again."       | The same, for a problem report                                                    |
 | "You have too many open problem reports. Ask an administrator to resolve or defer some of your open reports, then send this one again."                | An administrator resolves or defers some reports; then **Sync now**               |
-| "Could not discard the entry. Try again."                                                                                                              | Try again                                                                         |
-| An entry never sends                                                                                                                                   | Check it was made in the Flight Program now active; switch back if not            |
+
+| An entry never sends | Check it was made in the Flight Program now active; switch back if not |
 
 ## This record was changed by someone else
 
@@ -111,8 +111,6 @@ Job card signoff messages are in [Job cards](Job-Cards.md#who-can-sign).
 | "Administration requires a connection." and similar ("Older records need a connection", "The cost report needs a connection.", "Cached work orders are available. Reconnect to make changes.") | Connect, then try again                                   |
 | A screen is missing from your menu                                                                                                                                                             | Your groups decide what you see ([roles](Home.md#roles))  |
 | "This certificate changed since you opened it. Review it again."                                                                                                                               | Reopen and check the certificate before approving         |
-| "This expiring date changed. Refresh and try again."                                                                                                                                           | Reload, then edit again                                   |
-| "This browser's alert service is not supported. Use Chrome, Edge, Firefox or Safari."                                                                                                          | Use a supported browser for device alerts                 |
 
 Still stuck? Choose **Export pending entries** in Sync center before trying
 anything that might lose data, and contact your Flight Program administrator.

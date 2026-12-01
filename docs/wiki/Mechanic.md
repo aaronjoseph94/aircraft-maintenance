@@ -30,6 +30,8 @@ flowchart LR
   C --> D["Sign each job card"]
   D --> E["Close the work order"]
   E --> F["Logbook entry, signed on paper"]
+  F --> R["Record resolution on the problem report"]
+  R --> M["Mark resolved"]
   E -.->|"mistake found later"| G["Revise with a reason"]
 ```
 
@@ -58,11 +60,14 @@ Dates for hours limits are estimates. More in
 **Example:** N208DF has an open problem report: the left landing light is
 intermittent. You open a work order for it.
 
-1. Choose **Open work order** on **Work orders**, then choose **N208DF**.
-   Leave **Work order number** blank.
-2. Enter **Date opened**, **Supervisor** and **Priority**.
-3. Under **Requested work**, add the problem report, then **Add selected
-   work**, then **Open work order**.
+1. Choose **Open work order** on **Work orders**.
+2. Choose **N208DF**. Leave **Work order number** blank.
+3. Enter **Date opened**, **Supervisor** and **Priority**.
+4. Under **Requested work**, choose the problem report.
+5. Choose **Add selected work**.
+6. Choose **Open work order**.
+
+![The Open work order form](images/open-work-order.png)
 
 The new order, such as `WO-2026-0001`, appears in the list. Fixes:
 [Work orders](Work-Orders.md#open-a-work-order).
@@ -98,6 +103,8 @@ qualified person signs as inspector.
    **Inspection signoff**.
 5. Set the status to **completed** and save.
 
+![A job card with its signoffs](images/job-card.png)
+
 You will see both signoffs on the card. Details and every refusal message:
 [Job cards](Job-Cards.md#complete-and-sign-a-job-card).
 
@@ -116,14 +123,16 @@ The part does not move until you close the work order. See
 
 **What this is for:** showing the FAA that a directive was done.
 
-**Example:** AD 2019-99-02 on N208DF needs an action recorded. (In the demo it
-is marked "Not applicable", so the button stays off; the steps are for an
-applicable AD.)
+**Example:** AD 2019-99-02 on N208DF is the demo's cargo pod drain fitting AD.
+The demo marks it Not applicable and gives it no actions, so **Record compliance** does not appear. On an applicable AD, the steps are:
 
-1. Open **Airworthiness directives**. Choose **Details** on the AD.
-2. Choose **Record compliance** on the action.
-3. Enter the method, date, counters and your certificate. Choose **Save
-   compliance**.
+1. Open **Airworthiness directives**.
+2. Choose **Details** on the AD.
+3. Choose **Record compliance** on the action.
+4. Enter the method, date, counters and your certificate.
+5. Choose **Save compliance**.
+
+![The Airworthiness directives screen](images/airworthiness.png)
 
 Closing a work order does not do this. The button is off until the AD is
 reviewed as applicable. See
@@ -133,17 +142,22 @@ reviewed as applicable. See
 
 **What this is for:** finishing the job and making the legal record.
 
-**Example:** The light is fixed and the card is signed. You close the order.
+**Example:** The light is fixed and the card is signed. You close the order,
+then mark the problem report resolved.
 
 1. Complete or cancel every task.
-2. On the work order, set **Status** to completed and fill in **Closeout**.
-3. Choose **Save work order** and confirm the warning.
-4. On the closed order, choose **Details**, then **Generate logbook entry**.
-5. Sign the paper logbook.
+2. On the work order, set **Status** to completed.
+3. Fill in **Closeout**.
+4. Choose **Save work order** and confirm the warning.
+5. On the closed order, choose **Details**, then **Generate logbook entry**.
+6. Sign the paper logbook.
+7. Open **Discrepancies** and choose **Record resolution** on the report.
+8. Answer **What fixed the problem?** and choose **Mark resolved**.
 
-You will see the order read-only. Steps:
-[Work orders](Work-Orders.md#close-out) and
-[Logbook entries](Logbook-Entries.md).
+You will see the order read-only and the report under Resolved. Closing the
+order does not resolve the report; step 7 does. Steps:
+[Work orders](Work-Orders.md#close-out), [Logbook entries](Logbook-Entries.md)
+and [Discrepancies](Discrepancies.md#resolve-a-problem).
 
 ## Your certificate
 

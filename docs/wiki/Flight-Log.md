@@ -12,41 +12,43 @@ Those totals drive every hours-based limit. You can log flights offline.
 
 **What this is for:** to look up a flight you or someone else logged.
 
-**Example:** Jordan Lee wants last month's flights on N206DF. Choose
-**Aircraft**, pick N206DF, and read the list.
+**Example:** Jordan Lee wants last month's flights on N206DF.
 
-Choose **Flight log** under **Fly**, then type in the search box (it matches
-registration, crew, airports, remarks and dates such as `2026-11-03`) or use
-the filters: **Aircraft**, and a status of **Accepted**, **Needs review** or
-**Rejected**. **Show more** adds 50 flights already loaded. **Load older** brings
-in flights older than 6 months
-([how](Flight-Log-Imports-and-Corrections.md#load-older)).
+1. Open **Flight log** under **Fly**.
+2. Type a registration, name, airport or date such as `2026-11-03`.
+3. Or pick an **Aircraft**, or a status: **Accepted**, **Needs review** or
+   **Rejected**.
+4. Choose **Show more** to add 50 flights already loaded, or **Load older**
+   for flights over 6 months old
+   ([how](Flight-Log-Imports-and-Corrections.md#load-older)).
 
-A held flight shows **Needs review** until an administrator decides.
+You see only the flights that match. A held flight shows **Needs review**
+until an administrator decides.
 
 ## Log a flight
 
 **What this is for:** to record a completed flight.
 
 **Example:** Jordan Lee flew N206DF from KFDK for 1.4 hours and logs it on a
-phone. The steps are in the [Pilot guide](Pilot.md#log-a-flight).
+phone. The full steps, with a picture, are in the
+[Pilot guide](Pilot.md#log-a-flight).
 
-Start from **Log a completed flight** on the Flight log, **Log flight** on an
-aircraft card or the phone's bottom bar, or press **N** on a keyboard.
+1. Choose **Log a completed flight** on the Flight log. (On a phone, tap **Log
+   flight** in the bottom bar. On a keyboard, press **N**.)
+2. Check **Aircraft**, **Pilot** and **Flight date & time**. Enter your local
+   time; your time zone shows under the field.
+3. Check **Starting Hobbs** and **Starting tach** against the meters. You
+   cannot change them.
+4. Type **Ending Hobbs**, using a point for decimals.
+5. Enter **Origin**, **Destination** and **Landings**.
+6. Add fuel, oil and any **Discrepancy**.
+7. Choose **Save flight**.
 
-| Field                   | Rule                                                                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Starting Hobbs and tach | Read-only, from the aircraft's totals. Check them against the meters.                                                                     |
-| Ending readings         | Required for the aircraft's tracking meter. Use a point for decimals, not a comma or thousands separator: the message names the field.    |
-| Flight date & time      | Stored as UTC. A date far in the past is refused or held for review, so check the year.                                                   |
-| Fuel and oil            | Starting level is before additions. Enter 0 when none was added.                                                                          |
-| Engine oil from stock   | **Use inventory for engine oil** issues oil marked **Engine oil**. It is deducted once when the flight syncs, even if the flight is held. |
-| Discrepancy             | Opens a linked problem report, even if the flight needs review.                                                                           |
-
-Aircraft options add fields: cycles and start EGT for turbines, left and right
-for twins, **Landing surface** for amphibians, **Collective hourmeter** for
-helicopters, and a reading for **Flight time log**. **Same as last flight**
-fills crew and route, never readings.
+You see "Entry synchronized successfully." A date far in the past is refused or
+held for review, so check the year. **Same as last flight** fills crew and
+route, never readings. Every field's rule, and the extra fields some aircraft
+add, are in
+[Flight form field rules](Flight-Log-Imports-and-Corrections.md#flight-form-field-rules).
 
 ### Start flight and End flight
 
@@ -107,20 +109,11 @@ flowchart TD
   G -->|"Reject entry and exclude it from totals"| H["Rejected: left out of totals"]
 ```
 
-A flight that reaches the server after the aircraft moved on is held, not lost.
-The reasons, checked in this order:
-
-| Reason shown                                                                                                                             | Usual cause                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| "The aircraft was grounded during this flight."                                                                                          | A grounding problem was reported while flying               |
-| "Aircraft totals changed after this entry was started."                                                                                  | Someone else logged a flight first                          |
-| "Flight predates an aircraft counter change and requires chronology review."                                                             | The aircraft's totals were corrected after this flight      |
-| "Backdated or duplicate-time flight requires a chronology review."                                                                       | The start time is at or before the aircraft's latest flight |
-| "Hobbs reading is lower than the current counter." (or Collective hourmeter, Flight time log, Tach)                                      | A typing slip, or a missed flight                           |
-| "Hobbs reading is N hours past the current counter, longer than any single flight. Check for a missed decimal point or a decimal comma." | More than 24 hours on a meter: usually 23425 for 2342.5     |
-
-Several flights logged offline on one aircraft are queued in order, so the
-later legs are not held. If an earlier leg is held, the later legs are held too.
+A flight that reaches the server after the aircraft moved on is held, not
+lost. Every reason, with its usual cause, is in
+[Why flights are held](Flight-Log-Imports-and-Corrections.md#why-flights-are-held).
+Several flights logged offline on one aircraft are queued in order. If an
+earlier leg is held, the later legs are held too.
 
 ### Review a held flight
 

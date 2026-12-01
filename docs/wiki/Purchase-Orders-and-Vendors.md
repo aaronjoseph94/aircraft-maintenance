@@ -123,7 +123,7 @@ Link the program's Aircraft Spruce account in
 - **Refresh Aircraft Spruce catalog** downloads their catalog.
 - **Find at Aircraft Spruce** on a request or draft order line records their
   part number and order unit, and copies their price when the currencies
-  match. Check that one of their units is one of yours.
+  match. Check their unit, such as each or case, matches yours.
 - **Aircraft Spruce order progress** → **Sync Aircraft Spruce order** on a
   saved order shows their status, quantities and tracking.
 

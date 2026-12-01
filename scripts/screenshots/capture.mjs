@@ -39,6 +39,8 @@ const ACTION_TIMEOUT_MS = 15_000;
 const SETTLE_MS = 500;
 // The records' default zone (convex/recordsDate.ts), shown on the forms.
 const TIME_ZONE = "America/New_York";
+// The phone's top bar, which would otherwise cover a scrolled-to card.
+const STICKY_BAR_PX = 72;
 // A PNG's width and height are 32-bit big-endian integers in its IHDR chunk.
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
@@ -57,6 +59,16 @@ const VERBS = {
     run: ({ target }, a) => target.setInputFiles(path.join(REPO, a.file)),
   },
   wait: { keys: [], run: ({ target }) => target.waitFor() },
+  // Brings an element near the top of its scroll area, just below any sticky
+  // bar, for pictures of something that starts out below the fold.
+  scroll: {
+    keys: [],
+    run: ({ target }) =>
+      target.evaluate((el, barPx) => {
+        el.scrollIntoView({ block: "start" });
+        if (!el.closest("[role=dialog]")) window.scrollBy(0, -barPx);
+      }, STICKY_BAR_PX),
+  },
   // A fresh load, as after a restart: the sidebar scrolls back to the top and
   // notices from earlier saves are gone.
   goto: {

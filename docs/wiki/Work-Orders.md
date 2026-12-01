@@ -3,8 +3,7 @@
 [User guide](Home.md)
 
 A **work order** (`WO-YYYY-NNNN`) holds the requested work on one aircraft,
-from opening to close-out. It is under **Maintain**. Closing it records
-inspection compliance, applies component movements and freezes the readings.
+from opening to close-out. It is under **Maintain**. Closing it records inspection compliance, moves the parts you installed or removed and locks the hours.
 
 Creating or changing an order needs maintenance permission and a connection.
 Offline, you see "Cached work orders are available. Reconnect to make
@@ -57,8 +56,7 @@ job cards: X of Y" stops, choose **Resume preparation**.
 
 ## Work the order
 
-- **Tasks:** set each status (requested, in progress, delayed for parts,
-  completed, cancelled) and reorder with **Move up** and **Move down**.
+- **Tasks:** each task has a **Status** list: `requested`, `in-progress`, `parts-delay`, `completed` or `cancelled`. Reorder tasks with **Move up** and **Move down**.
 - **Job cards:** open one to record work and signoffs
   ([Job cards](Job-Cards.md)). **Add missing job card templates** never makes
   duplicates.
@@ -67,20 +65,27 @@ job cards: X of Y" stops, choose **Resume preparation**.
 - **Records:** attach PDF, JPEG or PNG files up to 7 MiB each after opening.
 - **Costs:** see [Work order costs](Work-Order-Costs.md).
 
-You set the order's own **Status**; it does not follow its tasks.
+You set the order's own **Status** from the list `open`, `in-progress`, `awaiting-approval`, `parts-delay`, `completed` or `cancelled`. It does not follow its tasks.
 
 ```mermaid
 stateDiagram-v2
-  state "open, in-progress, awaiting-approval or parts-delay" as Working
+    state "open, in-progress, awaiting-approval or parts-delay" as Working
   [*] --> Working: Open work order
-  Working --> Completed: Close-out
-  Working --> Cancelled: every job card completed or canceled
-  Completed --> Completed: Revise work order
-  Cancelled --> Cancelled: Revise work order
+  Working --> completed: Close-out
+  Working --> cancelled: Set Status to cancelled
+  completed --> completed: Revise work order
+  cancelled --> cancelled: Revise work order
 ```
 
-A task with job cards can be marked completed only when every card is
-completed with its required signoffs.
+A task with job cards can be marked completed only when every card is completed with its required signoffs.
+
+### Cancel a work order
+
+1. Open the order and set **Status** to `cancelled`.
+2. Choose **Save work order**.
+3. Confirm the warning. Cancelling is permanent, like closing.
+
+Every job card must be completed or canceled first. A cancelled order is read-only; fix it later with **Revise work order**.
 
 ## Close-out
 
@@ -107,7 +112,7 @@ release statement or work description you leave empty is refused.
 | ----------------------------------------------------- | -------------------------------------- |
 | Records compliance for completed inspections          | Resolve problem reports                |
 | Applies planned component installs and removals       | Record AD compliance                   |
-| Resets TSR on repair, TSO on overhaul                 | Change the aircraft's status by itself |
+| Sets time since repair or overhaul back to zero       | Change the aircraft's status by itself |
 | Freezes readings, work performed and your certificate | Sign the paper logbook                 |
 
 If something goes wrong: a reading outside the opening and current totals is

@@ -125,7 +125,7 @@ need a connection.
 
 **What you'll see afterwards:** a progress bar and a line such as "2 of 7
 checked · 1 skipped". Your checkmarks are personal and kept on this device.
-They are not a flight record or a sign-off. A new revision of the checklist
+They are not a flight record or a signoff. A new revision of the checklist
 starts fresh progress.
 
 **If something goes wrong:** the file is refused with "Invalid FMD" when it is

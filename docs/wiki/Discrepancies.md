@@ -26,12 +26,13 @@ flowchart TD
   D --> F
   E --> F
   F --> G["Work signed off"]
-  G --> H["Resolved"]
+  G --> R["Record resolution"]
+  R --> H["Mark resolved"]
 ```
 
 Reporting, deferring and resolving happen on this screen. The work order
-and its sign-off are covered in [Work orders](Work-Orders.md) and
-[Job cards and sign-off](Job-Cards.md).
+and its signoff are covered in [Work orders](Work-Orders.md) and
+[Job cards and signoff](Job-Cards.md).
 
 ## The screen
 
@@ -70,8 +71,7 @@ statuses do not. A work order holds the repair but never changes the status.
 **What this is for:** to put a defect on record. Anyone with "Report
 discrepancies" permission can report, online or offline.
 
-**Example:** Jordan Lee lands N206DF at KFDK and finds the left landing light
-will not come on. A night flight is next, so Jordan marks it not airworthy.
+**Example:** Jordan Lee lands N206DF at KFDK and finds a crack in the left wingtip fairing. The crack is growing, so Jordan marks it not airworthy.
 
 1. Choose **Report a problem**.
 2. Choose the **Aircraft** and answer **What did you observe?**
