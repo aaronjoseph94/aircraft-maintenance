@@ -184,6 +184,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
 }
 .rec-route > svg {
   color: var(--muted);
