@@ -414,6 +414,27 @@ describe("a reload that does not happen", () => {
     expect(requested()).toBeNull();
   });
 
+  it("keeps a request written when the new version took control at 3 900 ms through a 5 s reload", async () => {
+    const controlTakenAt = 3_900;
+    const slowReload = 5_000;
+    const page = controlledPage({ newerVersion: false });
+    vi.stubGlobal("navigator", page);
+    const { reloadForInstallChange } = await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(
+      async () => void setTimeout(() => takeControl(page), controlTakenAt),
+    );
+
+    await reloadForInstallChange(
+      NEXT,
+      { namespaceChange: true, override: false },
+      { checkForUpdate: async () => {}, reload: () => {} },
+    );
+    await vi.advanceTimersByTimeAsync(controlTakenAt + slowReload);
+
+    expect(requested()).toBe(requestFor({ override: false }));
+  });
+
   it("never takes back the request of a later press", async () => {
     const { reloadForInstallChange, RELOAD_CANCELLED_AFTER_MS } =
       await import("./installReload");

@@ -195,8 +195,9 @@ export function StrandedWorkSection() {
   return (
     <ListCard className="rec-list-card" title="From an earlier server">
       <p className="rec-list-note">
-        These were saved on this device under an earlier server. They can&apos;t
-        sync here and stay on this device. Export them to keep a copy.
+        These were saved on this device under an earlier server, or can&apos;t
+        be matched to a server. They can&apos;t sync here and stay on this
+        device. Export them to keep a copy.
       </p>
       <StrandedList loaded={loaded} ws={ws} />
     </ListCard>

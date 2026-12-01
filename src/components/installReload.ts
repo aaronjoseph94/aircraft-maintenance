@@ -28,8 +28,9 @@ export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
 /**
  * How long this page may still be here after Reload now asked it to reload
  * before the reload counts as cancelled, as by an unsaved-changes prompt
- * answered "Stay": its adoption request is then taken back. It outlasts the
- * update check and the 4 s wait for the new version to take control.
+ * answered "Stay": its adoption request is then taken back. Counted from the
+ * end of the update check, it outlasts the 4 s wait for the new version to
+ * take control plus a slow reload.
  */
 export const RELOAD_CANCELLED_AFTER_MS = 10_000;
 
