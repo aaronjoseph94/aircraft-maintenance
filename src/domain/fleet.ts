@@ -49,13 +49,22 @@ export function normalizeWebsite(value: string) {
  * A Flight Program's stored details. The website is normalized on parse and
  * must then be blank or an http(s) URL.
  *
- * @throws {z.ZodError} From `parse()` on an invalid field, or "Enter a valid
- *   website address." for any other website.
+ * @throws {z.ZodError} From `parse()` on an invalid field: "Enter a Flight
+ *   Program name." for a blank name, "Enter a Flight Program name of up to
+ *   150 characters." for a longer one, "Enter a valid website address." for
+ *   a website that is not blank or http(s).
  */
 export const programSchema = z.object({
   uuid: text,
   version: count,
-  name: text,
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a Flight Program name.")
+    .max(
+      FLEET_NAME_MAX_LENGTH,
+      `Enter a Flight Program name of up to ${FLEET_NAME_MAX_LENGTH} characters.`,
+    ),
   addressDetails: addressSchema.optional(),
   address: z.string().trim().max(4000),
   email: z.union([z.literal(""), z.email()]),

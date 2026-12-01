@@ -504,3 +504,12 @@ it.each(NAME_FIELDS)("caps the %s at FLEET_NAME_MAX_LENGTH", (_, parses) => {
   expect(parses("x".repeat(FLEET_NAME_MAX_LENGTH))).toBe(true);
   expect(parses("x".repeat(FLEET_NAME_MAX_LENGTH + 1))).toBe(false);
 });
+
+it("names the Flight Program name field in its refusals", () => {
+  const message = (name: string) =>
+    programSchema.safeParse({ ...program, name }).error?.issues[0].message;
+  expect(message("   ")).toBe("Enter a Flight Program name.");
+  expect(message("x".repeat(FLEET_NAME_MAX_LENGTH + 1))).toBe(
+    `Enter a Flight Program name of up to ${FLEET_NAME_MAX_LENGTH} characters.`,
+  );
+});
