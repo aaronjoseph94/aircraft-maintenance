@@ -185,7 +185,7 @@ Open <http://localhost:5173>. Choose **Explore the local demo** to use fictional
 | `npm run setup:auth`  | Sign-in keys and `SITE_URL` on the selected deployment |
 | `npm run setup:admin` | The first administrator, on an empty deployment only   |
 | `npm run build`       | Typecheck and production build                         |
-| `npm run preview`     | Serve the production build                             |
+| `npm run preview`     | Serve the production build, settings from `.env.local` |
 
 The checking commands are listed under [Verification](#verification).
 
@@ -258,6 +258,8 @@ npm run preview
 
 Open the preview URL online, sign in, and allow the app to cache before testing offline. The service worker is enabled in production builds, not the Vite development server. On iOS use Safari → Share → **Add to Home Screen**; on Android/desktop use the browser's install action. Production requires HTTPS. Native app-store packages are outside this PWA delivery.
 
+The preview reads the install's settings (`/config.json`) from `.env.local`, as `npm run dev` does: the backend `VITE_CONVEX_URL` names, with the demo offered, or only the demo when `VITE_DEMO_MODE=true`. Settings that are not valid show **This install needs attention.** in the app, and the reason in the preview's terminal.
+
 | With no connection you can                                              | You need a connection for                   |
 | ----------------------------------------------------------------------- | ------------------------------------------- |
 | Add flights and discrepancies                                           | Access changes, corrections and resolutions |
@@ -292,7 +294,7 @@ npm run test:e2e
 | `npm run test:backup`     | The backup job, without credentials                                     |
 | `npm run format:check`    | Formatting of application-owned files                                   |
 
-- **Browser tests** run against the production build, served with the production security headers (`scripts/serve-dist.mjs`); any Content-Security-Policy violation fails the run. Run `npm run build` after changes. They cover offline reload/sync, conflict review, expiry, mobile navigation, administration, read-only starting meter verification, inspection completion, component service, and inventory movements. `tests/e2e/responsive.spec.ts` visits every page at phone and tablet sizes in both themes and fails on any sideways page scroll. The optional live-browser test runs when `.env.local-admin.json` exists and a local Convex backend is running.
+- **Browser tests** run against the production build, served with the production security headers (`scripts/serve-dist.mjs`); any Content-Security-Policy violation fails the run. Run `npm run build` after changes. They cover offline reload/sync, conflict review, expiry, mobile navigation, administration, read-only starting meter verification, inspection completion, component service, and inventory movements. `tests/e2e/responsive.spec.ts` visits every page at phone and tablet sizes in both themes and fails on any sideways page scroll. The optional live-browser test runs when `.env.local-admin.json` exists and a local Convex backend is running. When `.env.local` exists, the suite serves its backend beside the demo (`serve-dist.mjs --install-from-env .env.local`); without it, as in CI, the install has no backend (`tests/fixtures/install-e2e.json`).
 - **Local backend test.** With `npm run dev:local` running, `npm run test:local` tests actual authentication and database behavior. It refuses non-local URLs. It provisions development-only records and tests login, aircraft creation, idempotent sync, discrepancy resolution, review, and blocked public writes.
 - **Manuals.** Reference manuals are not stored in the repository; upload them to the app's Reference library. The manual-upload browser test uses a small sample PDF, or a full-size manual when a local copy named `sample-manual.pdf` sits in the repository root (it is git-ignored).
 - **Browser libraries.** The Dev Container includes Chromium runtime libraries after a rebuild. On a Linux host, install Playwright system dependencies with `npx playwright install-deps chromium` using administrator privileges.
