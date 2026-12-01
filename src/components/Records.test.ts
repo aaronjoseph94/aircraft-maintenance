@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins what the record screens' docs promise: flight order,
  *   search, filters, paging and optional columns, who may correct or resolve,
- *   the report search and counts, the Sync center's entries and discard,
- *   the history filter, account rows naming their account, and how an older
+ *   the report search and counts, the Sync center's entries, discard and its
+ *   place for work from an earlier server, the history filter, account rows naming their account, and how an older
  *   refused sign-in reads.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Records.tsx, Discrepancies.tsx,
@@ -62,6 +62,9 @@ vi.mock("./design", async (original) => ({
 }));
 vi.mock("./FlightForm", () => ({ FlightForm: () => null }));
 vi.mock("./FlightSession", () => ({ FlightSessions: () => null }));
+vi.mock("./StrandedWork", () => ({
+  StrandedWorkSection: () => "EARLIER SERVER",
+}));
 vi.mock("./FlightLogImport", () => ({ FlightLogImportButton: () => null }));
 vi.mock("./LogbookPhotos", () => ({
   LogbookPhotoStrip: () => null,
@@ -461,6 +464,15 @@ describe("SyncCenter", () => {
     expect(html).toContain("2 pending entries");
     expect(html.indexOf("First")).toBeLessThan(html.indexOf("Second"));
     expect(html).toContain("Switch to Unassigned records to sync this entry.");
+  });
+
+  it("lists the work an earlier server left after the user's own entries", () => {
+    setWorkspace(ADMIN, {
+      queue: [queued("first", "discrepancy", { description: "First" })],
+    });
+    const html = render(SyncCenter);
+    expect(html).toContain("EARLIER SERVER");
+    expect(html.indexOf("First")).toBeLessThan(html.indexOf("EARLIER SERVER"));
   });
 
   it("discards a failed entry only when confirmed, and says so if it fails", async () => {

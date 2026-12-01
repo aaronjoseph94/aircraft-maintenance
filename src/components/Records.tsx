@@ -4,11 +4,13 @@
  * Dependencies: src/data (store, auditHistory, pendingEntries,
  *   logbookPhotos), src/domain (model, programs, flights, flightLog,
  *   flightFluids, auditHistory), ./design, ./ui, ./recordDates, ./AuditValues,
- *   ./Discrepancies (the report dialog), and the flight, logbook photo,
- *   paper check, chart, summary and records package components.
+ *   ./Discrepancies (the report dialog), ./StrandedWork (work from an earlier
+ *   server), and the flight, logbook photo, paper check, chart, summary and
+ *   records package components.
  */
 import "../styles/screens/records.css";
 import { ReportDialog } from "./Discrepancies";
+import { StrandedWorkSection } from "./StrandedWork";
 import { dateTime, shortDate, TIME_OPTIONS } from "./recordDates";
 import { FlightFluidSummary } from "./FlightFluids";
 import { WeeklySummary } from "./AuditSummary";
@@ -850,6 +852,7 @@ function EngineStarts({ flight: f }: { flight: Flight }) {
  *   needs a connection, and an entry from another program syncs only from
  *   that program. Discarding a failed entry asks to confirm; if it fails,
  *   the workspace error reads "Could not discard the entry. Try again."
+ *   Below them, any work an earlier server left on the device.
  */
 export function SyncCenter() {
   const {
@@ -880,6 +883,7 @@ export function SyncCenter() {
         live={live}
         onEdit={setEditing}
       />
+      <StrandedWorkSection />
       {editing && (
         <RetryDialog s={s!} entry={editing} onClose={() => setEditing(null)} />
       )}
