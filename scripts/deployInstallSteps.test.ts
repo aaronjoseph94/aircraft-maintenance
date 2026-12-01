@@ -205,7 +205,8 @@ describe("Deploy an install: the smoke check", () => {
       },
       `/config.json does not name ${CONVEX_URL}`,
     ],
-    // Cloudflare runs the Worker first for a navigation (review S6).
+    // A navigation to /config.json must get the app shell: this stands in
+    // for the Worker answering it.
     [
       "a navigation to /config.json reaches the Worker",
       (site) => {

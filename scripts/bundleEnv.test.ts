@@ -93,8 +93,9 @@ describe("the app's source", () => {
  * Vite 8 replaces the dotted chain across spaces and line breaks, and turns a
  * bracket, a destructuring or a bare `import.meta.env` into an object literal
  * of build-time values (every `VITE_` one, for a bracket). MODE, DEV, PROD
- * and SSR hold no secret but are flagged too, so any new build-time read
- * changes this test and invariant 5 in review.
+ * and SSR hold no secret but are flagged too, so a new build-time read
+ * cannot land without changing this test, which a reviewer weighs against
+ * invariant 5.
  *
  * The scan reads text, not syntax: a mention in a comment or a string counts,
  * so it fails closed. A comment that must name the object calls it "Vite's
