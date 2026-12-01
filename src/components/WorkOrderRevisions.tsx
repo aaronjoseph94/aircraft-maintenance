@@ -4,11 +4,12 @@
  * Layer: UI. React components; the domain and the server append the
  *   revision, which keeps the previous record whole.
  * Dependencies: src/data/store.ts, src/domain (model, workOrders,
- *   workOrderCloseout), ./ui.tsx, ./LogbookEntry.tsx.
+ *   workOrderCloseout, logbook), ./ui.tsx, ./LogbookEntry.tsx.
  */
 import { useState } from "react";
 import { useWorkspace } from "../data/store";
 import { can, type Snapshot } from "../domain/model";
+import { NO_WORK_RECORDED } from "../domain/logbook";
 import { workPerformedText } from "../domain/workOrderCloseout";
 import {
   isOpenWorkOrder,
@@ -194,7 +195,9 @@ function RevisionHistory({ snapshot, order }: OrderProps) {
   return (
     <>
       <h4>Current corrected work performed</h4>
-      <p style={PRE_WRAP}>{workPerformed || "No wording recorded."}</p>
+      <p style={PRE_WRAP}>
+        {workPerformed.trim() ? workPerformed : NO_WORK_RECORDED}
+      </p>
       <h4>Revision history</h4>
       {[...order.revisions!].reverse().map((revision) => (
         <RevisionEntry

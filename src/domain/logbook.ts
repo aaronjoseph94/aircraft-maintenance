@@ -24,9 +24,16 @@ const NOT_RECORDED = "Not recorded";
 const SIGNER_FIELD_MAX_LENGTH = 100;
 const WORDING_PROMPT =
   "[Select Include in log book entry on a task or job card to see its wording here.]";
-// What a finished entry says in place of blank wording: close-outs and
-// revisions stored blank before closing required wording keep their text.
-const NO_WORK_RECORDED = "No description of the work performed was recorded.";
+
+/**
+ * What a finished logbook entry, records copy or closed order's details say
+ * in place of blank work-performed wording. It covers any blank wording, such
+ * as a historical order's with nothing chosen for the entry, as well as
+ * close-outs and revisions stored blank before closing and revising required
+ * wording.
+ */
+export const NO_WORK_RECORDED =
+  "No description of the work performed was recorded.";
 
 /**
  * The certificate type and license number a signer enters, trimmed.

@@ -170,6 +170,15 @@ describe("WorkOrderRevisions", () => {
     );
   });
 
+  // A revision stored blank before the rule, or a cancelled order's, says what
+  // the logbook entry says.
+  it("says no description was recorded for blank current wording", () => {
+    const order = { ...closedOrder(1), revisedWorkPerformed: " " };
+    expect(render(order)).toContain(
+      ">No description of the work performed was recorded.</p>",
+    );
+  });
+
   it("lists earlier records newest first, the first as the original", () => {
     const html = render(closedOrder(2));
     expect(html).toContain("Revisions · Revision 2</h3>");
