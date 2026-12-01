@@ -21,6 +21,8 @@ If any of their entries or photos have not synced, signing out first says how ma
 
 A session that ends without signing out (seven days after sign-in, or when an administrator resets the password or disables the account) removes the copy of the Flight Program and the kept manuals once the device is next connected. Pending entries and photos stay, since nobody chose to delete them, and sync when the same person signs in again.
 
+When the install moves to a new server address, the first start on the new address removes the earlier address's sign-in, its copy of the Flight Program and its kept manuals. Pending entries, photos and drafts stay, under **From an earlier server**.
+
 The copy of the Flight Program stays on the device for seven days from sign-in, so pilots can work without a connection. The device's own lock is what guards that copy, so phones and tablets used for the app must have a screen lock (a passcode, fingerprint or face unlock).
 
 ## What the device keeps

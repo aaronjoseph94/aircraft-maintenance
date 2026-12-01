@@ -33,7 +33,7 @@ const READ_METHODS: readonly string[] = ["GET", "HEAD"];
  *   CSP that allows nothing, each replacing a header of the same name; and
  *   `X-Robots-Tag: noindex` when `INSTALL_ENVIRONMENT` is `staging`.
  */
-export function withWorkerHeaders(
+function withWorkerHeaders(
   headers: HeadersInit,
   env: Pick<WorkerVars, "INSTALL_ENVIRONMENT">,
 ): Headers {

@@ -188,7 +188,7 @@ Devices fetch the settings at each start and each time they come back online. A 
 
 Other open windows don't hold it. When one window moves, every other window of the app stops itself and asks for a reload ("Settings changed in another window."); anything saved there after the count shows later under **From an earlier server**.
 
-A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device, always**: the app keeps sign-in under the backend's address (`authStorageFor` in `src/main.tsx`).
+A system administrator can move a held device on ([below](#a-held-devices-way-out)). After the move, **everyone signs in again on that device, always**: the app keeps sign-in under the backend's address (`authStorageFor` in `src/main.tsx`). At the start that moves it, the device removes the earlier address's sign-in, its copy of the records and its kept manuals. Entries, photos, open flights and form drafts stay, under **From an earlier server**.
 
 ### Before you start
 
