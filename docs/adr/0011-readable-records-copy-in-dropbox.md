@@ -20,10 +20,10 @@ Operators want a copy people can open without tools: logs of everything saved in
 
 ## Where it goes and how long it stays
 
-| Copy    | Path in the Dropbox app folder                                                      | Kept                                          |
-| ------- | ----------------------------------------------------------------------------------- | --------------------------------------------- |
-| Daily   | `/Daily/Angel One records YYYY-MM-DD.xlsx`                                          | 90 days; the job removes older daily files    |
-| Monthly | `/Monthly/Angel One records YYYY-MM.xlsx`, the first successful night of each month | Forever; the job never removes or replaces it |
+| Copy    | Path in the Dropbox app folder                                                        | Kept                                          |
+| ------- | ------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Daily   | `/Daily/Maintenance records YYYY-MM-DD.xlsx`                                          | 90 days; the job removes older daily files    |
+| Monthly | `/Monthly/Maintenance records YYYY-MM.xlsx`, the first successful night of each month | Forever; the job never removes or replaces it |
 
 - The Dropbox app has **App folder** access only, so its token cannot read or change anything else in the Dropbox account. It needs `files.content.write`, `files.content.read` and `files.metadata.read`.
 - Register the app under an **organization's Dropbox account with two-step sign-in**, not a person's account: the refresh token belongs to the account that registered the app.

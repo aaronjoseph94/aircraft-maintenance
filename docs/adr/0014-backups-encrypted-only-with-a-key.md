@@ -19,7 +19,7 @@ The whole Convex export with its uploaded files: every aircraft record and the c
 
 ## How it works
 
-- With `BACKUP_AGE_PUBLIC_KEY` **unset or empty**, the job uploads the ZIP as it is. The names say so: `angelone-<time>.unencrypted.zip` and `angelone-<time>.unencrypted.manifest.json`. The manifest has `"encrypted": false`, a `notice` starting `NOT ENCRYPTED` and `signInRecordsRemoved` naming the emptied tables and why, and the job summary's heading ends `NOT ENCRYPTED` and names them too. The SHA-256 check, lock rules, prefixes, heartbeat and failure behaviour are unchanged.
+- With `BACKUP_AGE_PUBLIC_KEY` **unset or empty**, the job uploads the ZIP as it is. The names say so: `records-<time>.unencrypted.zip` and `records-<time>.unencrypted.manifest.json`. The manifest has `"encrypted": false`, a `notice` starting `NOT ENCRYPTED` and `signInRecordsRemoved` naming the emptied tables and why, and the job summary's heading ends `NOT ENCRYPTED` and names them too. The SHA-256 check, lock rules, prefixes, heartbeat and failure behaviour are unchanged.
 - **The environment variables are not saved** without a key. They hold `CREDENTIALS_ENCRYPTION_KEY`, `JWT_PRIVATE_KEY` and `JWKS`, and were only ever stored encrypted; nothing that was encrypted before is now stored in plain text. `env/` and `state/` are not touched.
 - **To turn encryption on**, add the secret ([runbook](../runbooks/backup-restore.md#to-turn-encryption-on)). The next run encrypts its copy and saves `env/` at once. A value that is set but is not an age public key fails the run; it is never read as "unencrypted".
 

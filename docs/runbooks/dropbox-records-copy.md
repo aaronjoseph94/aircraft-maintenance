@@ -2,10 +2,10 @@
 
 Policy: [ADR-0011](../adr/0011-readable-records-copy-in-dropbox.md). The nightly backup job ([backup and restore](backup-restore.md)) turns the Convex export into one formatted Excel workbook and adds it to a Dropbox folder. It is a copy for reading; the aircraft logbooks and the R2 backup are the records. A sample built from the demo program is in [`docs/samples/records-sample.xlsx`](../samples/records-sample.xlsx).
 
-| File in the app folder                    | Made                                 | Kept                             |
-| ----------------------------------------- | ------------------------------------ | -------------------------------- |
-| `Daily/Angel One records YYYY-MM-DD.xlsx` | Every night                          | 90 days, then the job removes it |
-| `Monthly/Angel One records YYYY-MM.xlsx`  | First successful night of each month | Forever                          |
+| File in the app folder                      | Made                                 | Kept                             |
+| ------------------------------------------- | ------------------------------------ | -------------------------------- |
+| `Daily/Maintenance records YYYY-MM-DD.xlsx` | Every night                          | 90 days, then the job removes it |
+| `Monthly/Maintenance records YYYY-MM.xlsx`  | First successful night of each month | Forever                          |
 
 The scripts are `scripts/backup/records-workbook.mjs` (builds the workbook) and `scripts/backup/dropbox-upload.mjs` (uploads it and removes old daily copies). The step is skipped while `DROPBOX_REFRESH_TOKEN` is not set.
 
@@ -16,7 +16,7 @@ Use an **organization account**, for example the program's operations or IT acco
 ## 1. Create the Dropbox app
 
 1. Sign in to the [Dropbox App Console](https://www.dropbox.com/developers/apps) as the organization account and choose **Create app**.
-2. Choose **Scoped access**, then **App folder**, and name it, for example `Angel One records`. Dropbox creates the folder `Apps/Angel One records` in that account. The app can see nothing outside it.
+2. Choose **Scoped access**, then **App folder**, and name it, for example `Maintenance records`. Dropbox creates the folder `Apps/Maintenance records` in that account. The app can see nothing outside it.
 3. On the **Permissions** tab, tick `files.metadata.read`, `files.content.write` and `files.content.read`, then **Submit**. Do this before step 2: a token keeps the permissions the app had when it was issued.
 4. On the **Settings** tab, note the **App key** and **App secret**. The app can stay in Development status; only the owning account uses it.
 
@@ -59,8 +59,8 @@ Optional: an environment **variable** `RECORDS_TIME_ZONE` (an IANA name such as 
 Run the nightly backup workflow by hand (**Actions**, the backup workflow, **Run workflow**). Its log should end the Dropbox step with lines like:
 
 ```
-Uploaded /Daily/Angel One records 2026-11-04.xlsx (1.2 MB).
-Uploaded /Monthly/Angel One records 2026-11.xlsx, this month's copy to keep.
+Uploaded /Daily/Maintenance records 2026-11-04.xlsx (1.2 MB).
+Uploaded /Monthly/Maintenance records 2026-11.xlsx, this month's copy to keep.
 No daily copies older than 90 days.
 ```
 
@@ -70,9 +70,9 @@ Then open the file from the Dropbox folder and read its **Read me** sheet.
 
 The workbook holds everything the app holds except passwords, credentials and uploaded files: names, email addresses, costs, and the full change history. It is **not encrypted**.
 
-- Share the `Apps/Angel One records` folder **view-only**, with **named people**: system and Flight Program administrators, a board member who needs it, and an inspector or auditor for the time of an inspection. Do not create "anyone with the link" links.
+- Share the `Apps/Maintenance records` folder **view-only**, with **named people**: system and Flight Program administrators, a board member who needs it, and an inspector or auditor for the time of an inspection. Do not create "anyone with the link" links.
 - Remove people when they leave or the inspection ends. Review the list at each quarterly restore rehearsal.
-- Nobody needs edit access. Changes made in the folder are not saved in Angel One and do not carry into the next night's file. Deleting a file there loses only that convenience copy; the R2 archive is unaffected.
+- Nobody needs edit access. Changes made in the folder are not saved in the app and do not carry into the next night's file. Deleting a file there loses only that convenience copy; the R2 archive is unaffected.
 
 ## If the job reports a Dropbox error
 
@@ -94,7 +94,7 @@ To see the records as they were on a given night, decrypt that night's R2 archiv
 
 ```sh
 npm ci
-npm run backup:workbook -- --zip snapshot.zip --out "Angel One records 2026-11-04.xlsx"
+npm run backup:workbook -- --zip snapshot.zip --out "Maintenance records 2026-11-04.xlsx"
 ```
 
 Delete the decrypted ZIP afterwards. Add `--tz America/Chicago` for another time zone.

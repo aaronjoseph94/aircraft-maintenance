@@ -17,7 +17,7 @@ The code is in place and stays dormant until these keys exist: without `VITE_SEN
 
 ## Better Stack: uptime and the backup heartbeat
 
-6. Create two HTTP monitors: `https://ops.angeloneaviation.org/`, and the Convex deployment's `https://<deployment>.convex.site/.well-known/openid-configuration` (the sign-in service).
+6. Create two HTTP monitors: `https://app.example.com/`, and the Convex deployment's `https://<deployment>.convex.site/.well-known/openid-configuration` (the sign-in service).
 7. Create a heartbeat with a 24-hour period and a grace period of a few hours, since GitHub can start scheduled runs late. In GitHub → Settings → Environments → `backups`, add its URL as the secret `BACKUP_HEARTBEAT_URL`. The next successful **Nightly backup** pings it; a failed or skipped run sends no ping, so Better Stack alerts.
 8. Cloudflare's bot protection (Cloudflare → Security → Settings → **Bot traffic**) can block uptime monitors: allowlist the monitor, or switch that protection off.
 
@@ -33,7 +33,7 @@ The rules are in [docs/alerts.md](../alerts.md); this is the operator's part.
     ```sh
     npx convex env set VAPID_PUBLIC_KEY <public key> --prod
     npx convex env set VAPID_PRIVATE_KEY <private key> --prod
-    npx convex env set VAPID_SUBJECT mailto:accounts@angeloneonline.org --prod
+    npx convex env set VAPID_SUBJECT mailto:<your install's address> --prod
     ```
 
     All three must be set before **Settings → Alerts → Alert this device** appears; until then that block, and Settings → System → Deployment status, say that alerts on devices are not turned on. Record the pair under **Settings → System → Deployment expiring dates** with a yearly review date. Rotating the pair invalidates every device's subscription: each device's switch then reads off, and members switch it on again on each device. The server removes the old subscriptions after their push services refuse them on three checks in a row. If the private key leaks, rotate it the same way.

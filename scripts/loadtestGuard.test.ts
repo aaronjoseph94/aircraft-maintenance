@@ -58,7 +58,7 @@ describe("scripts/loadtest/guard.mjs", () => {
 
   it("passes localhost and a signed-in local deployment", () => {
     const env = [
-      "CONVEX_DEPLOYMENT=local:local-team-angel_one",
+      "CONVEX_DEPLOYMENT=local:local-team-demo",
       "VITE_CONVEX_URL=http://localhost:3210",
     ].join("\n");
 

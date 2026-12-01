@@ -31,7 +31,7 @@ Start at the first row that fits.
 
 The break-glass administrator, with their own account:
 
-1. Sign in at <https://ops.angeloneaviation.org> on a device you control.
+1. Sign in at <https://app.example.com> on a device you control.
 2. Restore access in Administration → Users: **Reset password** on the administrator's row (it also clears a lock and ends their sessions), or their **Edit access** to tick **Account active** or **Global administrator**. Give a new password over a channel other than their email.
 3. Note what you did in the incident timeline. The change log already holds the sign-in and every change.
 

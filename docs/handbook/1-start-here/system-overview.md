@@ -31,7 +31,7 @@ App users cost nothing; only whoever administers Convex needs a Convex seat ([AD
 flowchart LR
   People["Pilots, mechanics, administrators,<br/>owners, board<br/>phones, tablets, desktops"]
   subgraph CF["Cloudflare"]
-    Site["Website: ops.angeloneaviation.org<br/>static files + a small 404 Worker"]
+    Site["Website: app.example.com<br/>static files + a small 404 Worker"]
     R2[("R2 bucket<br/>nightly backups")]
   end
   subgraph CX["Convex (Pro)"]

@@ -4,7 +4,7 @@ Features that make the app easier to read and quicker to use. None of them chang
 
 ## Larger text
 
-**Settings → This device → Text size → Larger text** makes the whole interface about a fifth larger (118%): text, buttons, fields and tap targets together, for older eyes and gloved hands. Like the theme, it is kept on this device only (`localStorage` key `angelone-large-text`) and applied before the first paint, so a reload never flashes the normal size.
+**Settings → This device → Text size → Larger text** makes the whole interface about a fifth larger (118%): text, buttons, fields and tap targets together, for older eyes and gloved hands. Like the theme, it is kept on this device only (`localStorage` key `mr-large-text`) and applied before the first paint, so a reload never flashes the normal size.
 
 The app's sizes are in pixels, so the setting uses CSS zoom on the page rather than a larger root font size. The layout breakpoints still read the real screen width; on tablets the top bar takes its compact phone form to make room, and the demo's preview buttons give way there. Every route is checked at phone and tablet sizes with larger text on and off (`tests/e2e/responsive.spec.ts`).
 

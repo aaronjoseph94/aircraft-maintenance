@@ -48,7 +48,7 @@ Pick **Workers Static Assets**. Cloudflare's best-practices and Pages landing pa
 ```jsonc
 // wrangler.jsonc
 {
-  "name": "angel-one",
+  "name": "maintenance-records",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",

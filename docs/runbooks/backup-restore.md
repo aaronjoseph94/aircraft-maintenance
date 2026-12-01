@@ -34,10 +34,10 @@ Without a backup key:
 
 ```text
 <R2_BUCKET>/
-  daily/2026/11/20/angelone-20261120T084112Z.unencrypted.zip             export, NOT encrypted (90 days)
-  daily/2026/11/20/angelone-20261120T084112Z.unencrypted.manifest.json   its manifest
-  monthly/2026-11/angelone-20261120T084112Z.unencrypted.zip              first good night of November (forever)
-  monthly/2026-11/angelone-20261120T084112Z.unencrypted.manifest.json
+  daily/2026/11/20/records-20261120T084112Z.unencrypted.zip             export, NOT encrypted (90 days)
+  daily/2026/11/20/records-20261120T084112Z.unencrypted.manifest.json   its manifest
+  monthly/2026-11/records-20261120T084112Z.unencrypted.zip              first good night of November (forever)
+  monthly/2026-11/records-20261120T084112Z.unencrypted.manifest.json
 ```
 
 The time in each name is when the export started, in UTC, so names sort by time. The **manifest** holds no personal data or secrets; without a key it holds `"encrypted": false`, a `notice` that starts `NOT ENCRYPTED`, `signInRecordsRemoved` (the emptied tables and why), `exportStartedAt`, `gitCommit`, `convexCliVersion`, the SHA-256 and size of the uploaded ZIP (after the tables were emptied), and the document count per table. The run's summary heading ends `NOT ENCRYPTED`; it says who can read the copy and which tables were emptied.
@@ -88,27 +88,27 @@ Without a backup key, the job does not save the environment variables, and a res
 1. Download the export and its manifest: Cloudflare dashboard → **R2** → the backup bucket → open the folder → the object → **Download**, then the `.manifest.json` beside it. Keep both in the same folder, on an encrypted disk: the ZIP holds every record and password hash. For a large file, the AWS CLI works with an R2 token that can read the bucket:
 
    ```sh
-   aws s3 cp s3://<bucket>/monthly/2026-11/angelone-20261120T084112Z.unencrypted.zip . \
+   aws s3 cp s3://<bucket>/monthly/2026-11/records-20261120T084112Z.unencrypted.zip . \
      --endpoint-url "https://<account-id>.r2.cloudflarestorage.com" --region auto
    ```
 
 2. Check it against its manifest. The helper checks the SHA-256, prints the document count per table, reminds you that the sign-in records were removed, and leaves the ZIP as it is, ready to import:
 
    ```sh
-   scripts/backup/decrypt.sh angelone-20261120T084112Z.unencrypted.zip
+   scripts/backup/decrypt.sh records-20261120T084112Z.unencrypted.zip
    ```
 
-   A copy made while encryption was on ends `.zip.age`: [Decrypt an encrypted copy](#decrypt-an-encrypted-copy). In the repository's top folder, `.gitignore` covers the names this runbook uses (`key.txt`, `new-key.txt`, `env.txt`, `angelone-env-….txt`, `*.age`, `*.manifest.json`, `*.zip`), so they cannot be committed by accident; a file with another name or in a subfolder is not covered.
+   A copy made while encryption was on ends `.zip.age`: [Decrypt an encrypted copy](#decrypt-an-encrypted-copy). In the repository's top folder, `.gitignore` covers the names this runbook uses (`key.txt`, `new-key.txt`, `env.txt`, `records-env-….txt`, `*.age`, `*.manifest.json`, `*.zip`), so they cannot be committed by accident; a file with another name or in a subfolder is not covered.
 
 ## Quarterly restore rehearsal
 
 Use the newest monthly copy.
 
-1. In R2, open `monthly/`, then the newest month (for example `monthly/2026-11/`). Download `angelone-20261120T084112Z.unencrypted.zip` and `angelone-20261120T084112Z.unencrypted.manifest.json`.
-2. Check it ([above](#download-and-check)): `scripts/backup/decrypt.sh angelone-20261120T084112Z.unencrypted.zip` checks the hash and lists the counts.
+1. In R2, open `monthly/`, then the newest month (for example `monthly/2026-11/`). Download `records-20261120T084112Z.unencrypted.zip` and `records-20261120T084112Z.unencrypted.manifest.json`.
+2. Check it ([above](#download-and-check)): `scripts/backup/decrypt.sh records-20261120T084112Z.unencrypted.zip` checks the hash and lists the counts.
 3. Create a scratch deployment (a preview deployment, per ADR-0007). Never use one other people can sign in to.
 4. Set its variables. With no `env/` copy, make new sign-in keys and the site address with `SITE_URL=<scratch site> npm run setup:auth` against the scratch deployment, and set `CREDENTIALS_ENCRYPTION_KEY` from your kept copy (`npx convex env set --deployment <scratch> CREDENTIALS_ENCRYPTION_KEY '<value>'`) before `setup:auth`, so that it does not make a new one. For a copy made while encryption was on, use the matching `env/` file as in [Decrypt an encrypted copy](#decrypt-an-encrypted-copy).
-5. `npx convex import --deployment <scratch> --replace-all -y angelone-20261120T084112Z.unencrypted.zip`
+5. `npx convex import --deployment <scratch> --replace-all -y records-20261120T084112Z.unencrypted.zip`
 6. Check: the document count of each table in the Convex dashboard (scratch deployment → Data) matches the counts `decrypt.sh` printed from the manifest; an administrator can sign in with their password; one aircraft's records and one attachment open. Without the credential key, saved FAA, Geoapify and Aircraft Spruce credentials do not open; that is expected for a copy made without a backup key. Nobody is signed in after the import: the copy has no sessions.
 7. Run the three migrations, each until it reports 0, then the reconcile check, which must answer `differing: 0` (listed in the README's [one-off steps](../../README.md#one-off-steps-for-deployments-with-older-data)); here each command is `npx convex run --deployment <scratch> migrations:<name>`. Check that **Load older** on the Flight log loads older flights.
 8. Delete the scratch deployment and the downloaded files (and `key.txt`, for an encrypted copy).
@@ -140,7 +140,7 @@ flowchart TD
 
 1. Stop writes: tell users, and take the site offline if needed.
 2. Take a fresh Convex backup first. Restores are destructive.
-3. Restore from the Convex dashboard (last 7 days), or from R2 for anything older: download and check the `daily/` or `monthly/` copy ([above](#download-and-check)), then `npx convex import --prod --replace-all angelone-<time>.unencrypted.zip` (or the decrypted `angelone-<time>.zip`).
+3. Restore from the Convex dashboard (last 7 days), or from R2 for anything older: download and check the `daily/` or `monthly/` copy ([above](#download-and-check)), then `npx convex import --prod --replace-all records-<time>.unencrypted.zip` (or the decrypted `records-<time>.zip`).
 4. If the deployment is new, set its environment variables: from the matching `env/` file for a copy made while encryption was on; otherwise as in step 4 of the [rehearsal](#quarterly-restore-rehearsal), then the other variables in the README's "Settings that live on the deployment". Administrators re-enter saved credentials that no longer open. After restoring an unencrypted copy everyone must sign in again with their password, which is harmless: the copy holds no sessions or refresh tokens.
 5. Re-apply access changes made since the backup. A restore brings accounts, passwords and memberships back as they were, and sessions too for an encrypted copy (an unencrypted copy has none, so nobody is signed in): disable again anyone disabled since, reset again any password reset since, and remove again any member removed since.
 6. Rebuild what the workspace's history window reads: run the three migrations, each until it reports 0, then the reconcile check, which must answer `differing: 0`. They are listed in the README's [one-off steps](../../README.md#one-off-steps-for-deployments-with-older-data).
@@ -161,18 +161,18 @@ With encryption on, a restore needs the private key, at least once a year use th
 
 ### Decrypt an encrypted copy
 
-1. Download the `.zip.age` and its `.manifest.json` as in [Download and check](#download-and-check). For a restore of a new deployment, also download from `env/` the newest `angelone-env-….txt.age` whose time is not later than the snapshot's.
+1. Download the `.zip.age` and its `.manifest.json` as in [Download and check](#download-and-check). For a restore of a new deployment, also download from `env/` the newest `records-env-….txt.age` whose time is not later than the snapshot's.
 2. Put the private key in a file only for as long as you need it, on an encrypted disk (for example `key.txt`, pasted from the password manager), and delete it afterwards.
 3. Decrypt. The helper writes the file beside the `.age` file without `.age`, and for an export also checks the SHA-256 against the manifest and prints the document count per table:
 
    ```sh
-   scripts/backup/decrypt.sh key.txt angelone-20261104T084112Z.zip.age
-   scripts/backup/decrypt.sh key.txt angelone-env-20261101T084109Z.txt.age
+   scripts/backup/decrypt.sh key.txt records-20261104T084112Z.zip.age
+   scripts/backup/decrypt.sh key.txt records-env-20261101T084109Z.txt.age
    ```
 
    If `age` reports no matching identity, compare the manifest's `encryptedTo` with `age-keygen -y key.txt`: the file was encrypted to a different key.
 
-4. For the environment file, change `SITE_URL` to the target site if it is a scratch deployment, then: `npx convex env set --deployment <target> --force --from-file angelone-env-20261101T084109Z.txt`. Delete the file afterwards.
+4. For the environment file, change `SITE_URL` to the target site if it is a scratch deployment, then: `npx convex env set --deployment <target> --force --from-file records-env-20261101T084109Z.txt`. Delete the file afterwards.
 
 ### Changing the backup key
 
