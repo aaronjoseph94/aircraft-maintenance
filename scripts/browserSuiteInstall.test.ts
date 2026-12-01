@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { BACKEND_URL_RULE } from "../src/domain/installConfig";
 import {
   DEMO_ONLY_REFUSAL,
+  LOCAL_BACKEND_ONLY_REFUSAL,
   browserSuiteInstallFlag,
 } from "./browserSuiteInstall";
 
@@ -24,6 +25,7 @@ describe("browserSuiteInstallFlag", () => {
 
   it.each([
     "VITE_CONVEX_URL=http://127.0.0.1:3210\nVITE_DEMO_MODE=false\n",
+    "VITE_CONVEX_URL=http://127.0.0.1:3210/\n",
     "VITE_CONVEX_URL=\n",
     "",
   ])("serves the install .env.local gives for %j", (envText) => {
@@ -41,6 +43,21 @@ describe("browserSuiteInstallFlag", () => {
     expect(DEMO_ONLY_REFUSAL).toBe(
       "The browser suite needs the demo offered: unset VITE_DEMO_MODE in " +
         ".env.local (npm run dev:demo sets it for development).",
+    );
+  });
+
+  it.each([
+    "VITE_CONVEX_URL=https://happy-otter-123.convex.cloud\n",
+    "VITE_CONVEX_URL=http://localhost:3210\n",
+  ])("refuses a backend the suite's pinned policy blocks: %j", (envText) => {
+    expect(() => browserSuiteInstallFlag(envText)).toThrow(
+      new Error(LOCAL_BACKEND_ONLY_REFUSAL),
+    );
+    expect(LOCAL_BACKEND_ONLY_REFUSAL).toBe(
+      "The browser suite reaches only the local backend at " +
+        "http://127.0.0.1:3210 (npm run dev:local): its install's policy " +
+        "allows no other. Point VITE_CONVEX_URL in .env.local there, or " +
+        "move the file aside.",
     );
   });
 
