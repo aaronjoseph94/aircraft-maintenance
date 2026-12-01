@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how work an earlier backend left on the device is
  *   told, listed in the Sync center and exported: counts, each person's
- *   share, the administrator's export and dismissing the notice.
+ *   share, the administrator's export, dismissing the notice, and that it
+ *   shows only in the workspace the start ran on.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/StrandedWork.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/data/strandedWork.ts (types).
@@ -21,6 +22,9 @@ const ui = vi.hoisted(() => ({
   clicks: new Map<string, () => unknown>(),
   downloads: [] as { name: string; text: string }[],
   read: vi.fn(),
+  setState: vi.fn(),
+  focus: vi.fn(),
+  downloadFails: false,
 }));
 vi.mock("react/jsx-dev-runtime", async (original) => {
   const runtime = await original<typeof import("react/jsx-dev-runtime")>();
@@ -41,14 +45,19 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
   };
   return { ...runtime, jsxDEV };
 });
-vi.mock("../data/store", () => ({ useWorkspace: () => ui.workspace }));
+vi.mock("../data/store", () => ({
+  useWorkspace: Object.assign(() => ui.workspace, { setState: ui.setState }),
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: (props: { to: string; className?: string; children: ReactNode }) =>
     h("a", { href: props.to, className: props.className }, props.children),
 }));
 vi.mock("./ui", async (original) => ({
   ...(await original<typeof import("./ui")>()),
-  download: (name: string, text: string) => ui.downloads.push({ name, text }),
+  download: (name: string, text: string) => {
+    if (ui.downloadFails) throw new TypeError("Failed to create the file");
+    ui.downloads.push({ name, text });
+  },
 }));
 vi.mock("../data/strandedWork", async (original) => ({
   ...(await original<typeof import("../data/strandedWork")>()),
@@ -115,21 +124,33 @@ const work: StrandedWork = {
     { namespace: OLD, userId: ADMIN, programId: "p1", text: "{" },
   ],
 };
+const ACTIVE = "live:https://new.convex.cloud";
 const report = {
   stranded: new Map([
     [OLD, 3],
     ["?", 1],
   ]),
   strandedFlights: new Map([[OLD, 2]]),
+  activeNamespace: ACTIVE,
 };
+const empty = { stranded: new Map(), strandedFlights: new Map() };
 
 let stranded: typeof import("./StrandedWork");
 
-function signIn(id: string, isAdmin: boolean) {
+function signIn(id: string, isAdmin: boolean, overrides = {}) {
   const snapshot = demoSnapshot();
   ui.workspace = {
     snapshot: { ...snapshot, user: { ...snapshot.user, id, isAdmin } },
+    namespace: ACTIVE,
+    demo: false,
+    ...overrides,
   };
+}
+
+// The demo opened as its administrator, from the sign-in screen of an
+// install with a backend or on a demo-only install.
+function openDemo() {
+  signIn(ADMIN, true, { namespace: "demo", demo: true });
 }
 
 function render(component: () => ReactNode) {
@@ -147,6 +168,13 @@ beforeEach(async () => {
   vi.resetModules();
   ui.downloads = [];
   ui.read.mockReset().mockResolvedValue(work);
+  ui.setState.mockReset();
+  ui.focus.mockReset();
+  ui.downloadFails = false;
+  vi.stubGlobal("document", {
+    querySelector: (selector: string) =>
+      selector === "main" ? { focus: ui.focus } : null,
+  });
   signIn(PILOT, false);
   stranded = await import("./StrandedWork");
 });
@@ -154,10 +182,7 @@ beforeEach(async () => {
 describe("the notice", () => {
   it("shows nothing until a start reports work from an earlier server", async () => {
     expect(render(stranded.StrandedNotice)).toBe("");
-    await stranded.offerStrandedEntries({
-      stranded: new Map(),
-      strandedFlights: new Map(),
-    });
+    await stranded.offerStrandedEntries({ ...empty, activeNamespace: ACTIVE });
     expect(render(stranded.StrandedNotice)).toBe("");
     expect(ui.read).not.toHaveBeenCalled();
   });
@@ -169,7 +194,10 @@ describe("the notice", () => {
     expect(ui.read).toHaveBeenCalledWith([OLD, "?"]);
     expect(html).toContain('role="status"');
     expect(html).toContain(
-      "4 entries or photos from an earlier server are still on this device and can&#x27;t sync here.",
+      "3 entries or photos from an earlier server are still on this device and can&#x27;t sync here.",
+    );
+    expect(html).toContain(
+      "1 entry or photo on this device can&#x27;t be matched to a server, so it can&#x27;t sync.",
     );
     expect(html).toContain(
       "2 open flights from an earlier server are still on this device.",
@@ -180,8 +208,9 @@ describe("the notice", () => {
 
   it("words one entry and one open flight in the singular, leaving out a zero", async () => {
     await stranded.offerStrandedEntries({
+      ...empty,
       stranded: new Map([[OLD, 1]]),
-      strandedFlights: new Map(),
+      activeNamespace: ACTIVE,
     });
     const html = render(stranded.StrandedNotice);
     expect(html).toContain(
@@ -190,8 +219,9 @@ describe("the notice", () => {
     expect(html).not.toContain("open flight");
 
     await stranded.offerStrandedEntries({
-      stranded: new Map(),
+      ...empty,
       strandedFlights: new Map([[OLD, 1]]),
+      activeNamespace: ACTIVE,
     });
     expect(render(stranded.StrandedNotice)).toContain(
       "1 open flight from an earlier server is still on this device.",
@@ -266,6 +296,7 @@ describe("the notice", () => {
     render(stranded.StrandedNotice);
     click("Dismiss the notice about entries from an earlier server");
     expect(render(stranded.StrandedNotice)).toBe("");
+    expect(ui.focus).toHaveBeenCalledOnce();
 
     await stranded.offerStrandedEntries(report);
     expect(render(stranded.StrandedNotice)).toContain("earlier server");
@@ -317,5 +348,55 @@ describe("the Sync center section", () => {
     expect(render(stranded.StrandedWorkSection)).toContain(
       "This device couldn&#x27;t read them. Reload the app to try again.",
     );
+  });
+});
+
+describe("only in the workspace the start ran on", () => {
+  // Review I1: anyone can open the demo as its administrator beside a
+  // backend; it must never reach a pilot's work from an earlier server.
+  it("shows the demo opened beside a backend no notice, no list and no export", async () => {
+    openDemo();
+    await stranded.offerStrandedEntries(report);
+
+    expect(render(stranded.StrandedNotice)).toBe("");
+    expect(render(stranded.StrandedWorkSection)).toBe("");
+    expect([...ui.clicks.keys()]).toEqual([]);
+  });
+
+  it("never gives the demo's administrator everyone's share on a demo-only install", async () => {
+    openDemo();
+    ui.read.mockResolvedValue({
+      entries: [work.entries[0]],
+      photos: [],
+      flightSessions: [work.flightSessions[0]],
+    });
+    await stranded.offerStrandedEntries({ ...report, activeNamespace: "demo" });
+
+    expect(render(stranded.StrandedNotice)).not.toContain("Export");
+    expect(render(stranded.StrandedWorkSection)).toContain(
+      "None of them are yours. A system administrator can export them.",
+    );
+  });
+});
+
+describe("a failed export", () => {
+  it.each([
+    [
+      "the person's own",
+      PILOT,
+      false,
+      "Export my entries from the earlier server",
+    ],
+    ["everyone's", ADMIN, true, "Export all entries from the earlier server"],
+  ])("of %s share says so in plain words", async (_, id, isAdmin, button) => {
+    signIn(id, isAdmin);
+    await stranded.offerStrandedEntries(report);
+    ui.downloadFails = true;
+    render(stranded.StrandedWorkSection);
+    await click(button);
+
+    expect(ui.setState).toHaveBeenCalledWith({
+      error: "Could not save the file. Try again.",
+    });
   });
 });
