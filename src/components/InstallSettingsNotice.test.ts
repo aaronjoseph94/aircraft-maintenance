@@ -1,10 +1,12 @@
 /**
  * Responsibility: Pins the install settings notice: each state's words, when
  *   Reload now shows and what it asks for, the held counts and exports, the
- *   administrator's move after an export, and the start's reason kept.
+ *   administrator's move after an export, the start's reason kept, and that
+ *   it shows only in the workspace the start ran on.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/InstallSettingsNotice.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain/installConfig.ts.
+ *   src/data/demo.ts (seed), src/data/installConfig.ts (types),
+ *   src/domain/installConfig.ts.
  *
  * Server rendering runs no handlers, so the JSX runtime mock keeps each
  * button's click handler by its text or label.
@@ -14,7 +16,11 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import { installConfigSchema } from "../domain/installConfig";
+import type { WaitingChange } from "../data/installConfig";
+import {
+  installConfigSchema,
+  type InstallConfig,
+} from "../domain/installConfig";
 
 const ui = vi.hoisted(() => ({
   workspace: {} as Record<string, unknown>,
@@ -23,7 +29,11 @@ const ui = vi.hoisted(() => ({
   report: null as null | {
     stranded: ReadonlyMap<string, number>;
     strandedFlights: ReadonlyMap<string, number>;
+    activeNamespace: string;
   },
+  offerStranded: vi.fn(),
+  setState: vi.fn(),
+  downloadFails: false,
   flights: new Map<string, number>() as ReadonlyMap<string, number>,
   flightCountFails: false,
   reload: vi.fn(),
@@ -48,18 +58,26 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
   };
   return { ...runtime, jsxDEV };
 });
-vi.mock("../data/store", () => ({ useWorkspace: () => ui.workspace }));
+vi.mock("../data/store", () => ({
+  useWorkspace: Object.assign(() => ui.workspace, { setState: ui.setState }),
+}));
 vi.mock("./ui", async (original) => ({
   ...(await original<typeof import("./ui")>()),
-  download: (name: string, text: string) => ui.downloads.push({ name, text }),
+  download: (name: string, text: string) => {
+    if (ui.downloadFails) throw new TypeError("Failed to create the file");
+    ui.downloads.push({ name, text });
+  },
 }));
 vi.mock("./installReload", () => ({
+  RELOAD_CANCELLED_AFTER_MS: 10_000,
   reloadForInstallChange: ui.reload,
   takeUnfinishedReload: ui.takeUnfinished,
 }));
-vi.mock("./StrandedWork", () => ({
+vi.mock("./StrandedWork", async (original) => ({
+  ...(await original<typeof import("./StrandedWork")>()),
   StrandedNotice: () => "STRANDED NOTICE",
   useStrandedReport: () => ui.report,
+  offerStrandedEntries: ui.offerStranded,
 }));
 vi.mock("../data/installConfig", async (original) => {
   const actual = await original<typeof import("../data/installConfig")>();
@@ -76,7 +94,15 @@ vi.mock("../data/installConfig", async (original) => {
   };
 });
 
+const ACTIVE = installConfigSchema.parse({
+  schemaVersion: 1,
+  convexUrl: "https://old.convex.cloud",
+});
 const ACTIVE_NAMESPACE = "live:https://old.convex.cloud";
+const DEMO_ONLY = installConfigSchema.parse({
+  schemaVersion: 1,
+  demo: "offered",
+});
 const PILOT = "demo-pilot";
 const ADMIN = "demo-admin";
 const NEW_BACKEND = installConfigSchema.parse({
@@ -99,6 +125,8 @@ const HELD =
   "This install&#x27;s settings changed. They take effect once the entries and photos waiting on this device have synced; until then this device keeps syncing to the current server.";
 const UNFINISHED =
   "The newest version of the app was still installing, or couldn&#x27;t be checked. Press Reload now again to apply the settings.";
+const UNMATCHED =
+  "2 entries or photos on this device can&#x27;t be matched to a server, so they can&#x27;t sync. A system administrator can export them in the Sync center.";
 const EXPORT_OWN = "Export my pending entries";
 const EXPORT_ALL = "Export all pending entries on this device";
 const MOVE = "Move to the new settings anyway";
@@ -126,8 +154,35 @@ function signIn(id: string, isAdmin: boolean, overrides = {}) {
     pendingPhotos: [],
     online: true,
     connected: true,
+    demo: false,
     ...overrides,
   };
+}
+
+// A refresh found the change; Task 20 passes the page's namespace with it.
+function refresh(change: { next: InstallConfig; namespaceChange: boolean }) {
+  notice.offerInstallRestart({ ...change, activeNamespace: ACTIVE_NAMESPACE });
+}
+
+// A ready start on `held`, keeping `waiting` when given.
+function start(waiting?: Partial<WaitingChange>, held = ACTIVE) {
+  return notice.offerStartReport({
+    status: "ready",
+    held: { config: held, stored: JSON.stringify(held) },
+    waiting: waiting && {
+      next: NEW_BACKEND,
+      namespaceChange: true,
+      reason: "not-requested",
+      ...waiting,
+    },
+    stranded: new Map([["live:https://earlier.convex.cloud", 1]]),
+    strandedFlights: new Map(),
+  });
+}
+
+// The demo opened from the sign-in screen of an install with a backend.
+function openDemo(overrides = {}) {
+  signIn(ADMIN, true, { namespace: "demo", demo: true, ...overrides });
 }
 
 function render() {
@@ -148,6 +203,9 @@ beforeEach(async () => {
   vi.resetModules();
   ui.downloads = [];
   ui.report = null;
+  ui.offerStranded.mockReset().mockResolvedValue(undefined);
+  ui.setState.mockReset();
+  ui.downloadFails = false;
   ui.flights = new Map();
   ui.flightCountFails = false;
   ui.reload.mockReset().mockReturnValue(new Promise(() => {}));
@@ -159,14 +217,14 @@ beforeEach(async () => {
 describe("when it shows", () => {
   it("shows only the earlier-server notice until a change is offered, and again once withdrawn", () => {
     expect(render()).toBe("STRANDED NOTICE");
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     expect(render()).toContain(READY);
     notice.withdrawInstallRestart();
     expect(render()).toBe("STRANDED NOTICE");
   });
 
   it("puts the earlier-server notice after this one", () => {
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain('role="status"');
     expect(html.indexOf(READY)).toBeLessThan(html.indexOf("STRANDED NOTICE"));
@@ -176,7 +234,7 @@ describe("when it shows", () => {
 describe("ready", () => {
   it("offers Reload now for a change on the same backend, offline too, and says what it does", () => {
     signIn(PILOT, false, { online: false, connected: false });
-    notice.offerInstallRestart({ next: NEW_DSN, namespaceChange: false });
+    refresh({ next: NEW_DSN, namespaceChange: false });
     const html = render();
     expect(html).toContain(READY);
     expect(html).toContain(WINDOWS);
@@ -185,7 +243,7 @@ describe("ready", () => {
   });
 
   it("offers Reload now for a new backend once connected with nothing waiting", () => {
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain(READY);
     expect(html).toContain(WINDOWS);
@@ -193,7 +251,7 @@ describe("ready", () => {
   });
 
   it("asks Reload now to adopt the change it shows, then waits disabled", () => {
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     render();
     click("Reload now");
 
@@ -204,8 +262,24 @@ describe("ready", () => {
     expect(render()).toContain('disabled="">Reloading…</button>');
   });
 
+  // Review m2: an unsaved-changes prompt answered "Stay" keeps the page, and
+  // the reload takes its request back; the button must work again too.
+  it("comes back when the page is still here after the reload", async () => {
+    vi.useFakeTimers();
+    ui.reload.mockResolvedValue(undefined);
+    refresh(backendChange);
+    render();
+    click("Reload now");
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(render()).toContain('disabled="">Reloading…</button>');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(render()).toContain(">Reload now</button>");
+    expect(render()).not.toContain("disabled");
+    vi.useRealTimers();
+  });
+
   it("passes on a change that keeps the backend as such", () => {
-    notice.offerInstallRestart({ next: NEW_DSN, namespaceChange: false });
+    refresh({ next: NEW_DSN, namespaceChange: false });
     render();
     click("Reload now");
     expect(ui.reload).toHaveBeenCalledWith(NEW_DSN, {
@@ -221,14 +295,14 @@ describe("offline", () => {
     ["no connection to the server", { online: true, connected: false }],
   ])("asks for a connection before a new backend, with %s", (_, state) => {
     signIn(PILOT, false, state);
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain(OFFLINE);
     expect(html).not.toContain("<button");
   });
 
   it("goes by the connection now, not the one the start had", () => {
-    notice.offerInstallRestart({ ...backendChange, reason: "offline" });
+    void start({ reason: "offline" });
     expect(render()).toContain(READY);
   });
 });
@@ -239,7 +313,7 @@ describe("held", () => {
       queue: [entry("mine", PILOT), entry("theirs", ADMIN)],
       pendingPhotos: [photo("f1:a", ADMIN)],
     });
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain(HELD);
     expect(html).toContain("Yours: 1. Other people&#x27;s: 2.");
@@ -253,7 +327,7 @@ describe("held", () => {
       queue: [entry("theirs", ADMIN)],
       pendingPhotos: [photo("f1:a", PILOT)],
     });
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain("Yours: 1. Other people&#x27;s: 1.");
     expect(html).not.toContain(EXPORT_OWN);
@@ -263,7 +337,7 @@ describe("held", () => {
     signIn(PILOT, false, {
       queue: [entry("mine", PILOT), entry("theirs", ADMIN)],
     });
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     render();
     click(EXPORT_OWN);
     expect(ui.downloads.map((d) => d.name)).toEqual(["pending-entries.json"]);
@@ -272,22 +346,42 @@ describe("held", () => {
 
   it("goes back to Reload now once everything has synced", () => {
     signIn(PILOT, false, { queue: [entry("mine", PILOT)] });
-    notice.offerInstallRestart({ ...backendChange, reason: "unsynced" });
+    void start({ reason: "unsynced" });
     expect(render()).toContain(HELD);
     signIn(PILOT, false, { queue: [] });
     expect(render()).toContain(READY);
   });
 
-  it("holds for work the start found under no known server, so Reload now never loops", () => {
+  it("holds for work the start could not match to a server, so Reload now never loops", () => {
     ui.report = {
       stranded: new Map([["?", 2]]),
       strandedFlights: new Map(),
+      activeNamespace: ACTIVE_NAMESPACE,
     };
-    notice.offerInstallRestart({ ...backendChange, reason: "unsynced" });
+    void start({ reason: "unsynced" });
+    const html = render();
+    expect(html).toContain(
+      "This install&#x27;s settings changed. A system administrator must apply them on this device.",
+    );
+    expect(html).toContain(UNMATCHED);
+    expect(html).not.toContain(HELD);
+    expect(html).not.toContain("Reload now");
+  });
+
+  it("names unmatched work apart from the entries that will sync", () => {
+    signIn(PILOT, false, { queue: [entry("mine", PILOT)] });
+    ui.report = {
+      stranded: new Map([["?", 1]]),
+      strandedFlights: new Map(),
+      activeNamespace: ACTIVE_NAMESPACE,
+    };
+    void start({ reason: "unsynced" });
     const html = render();
     expect(html).toContain(HELD);
-    expect(html).toContain("Yours: 0. Other people&#x27;s: 2.");
-    expect(html).not.toContain("Reload now");
+    expect(html).toContain("Yours: 1. Other people&#x27;s: 0.");
+    expect(html).toContain(
+      "1 entry or photo on this device can&#x27;t be matched to a server, so it can&#x27;t sync. A system administrator can export it in the Sync center.",
+    );
   });
 
   it("holds while a flight started on this device is still open, and points to an administrator", () => {
@@ -295,7 +389,7 @@ describe("held", () => {
       [ACTIVE_NAMESPACE, 1],
       ["live:https://elsewhere.convex.cloud", 3],
     ]);
-    notice.offerInstallRestart({ ...backendChange, reason: "open-flight" });
+    void start({ reason: "open-flight" });
     const html = render();
     expect(html).toContain(
       "This install&#x27;s settings changed. They take effect once every flight started on this device has ended.",
@@ -310,7 +404,7 @@ describe("held", () => {
   it("names open flights beside waiting entries", () => {
     signIn(PILOT, false, { queue: [entry("mine", PILOT)] });
     ui.flights = new Map([[ACTIVE_NAMESPACE, 2]]);
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     const html = render();
     expect(html).toContain(HELD);
     expect(html).toContain("Open flights on this device: 2.");
@@ -322,7 +416,7 @@ describe("a system administrator's way out", () => {
     signIn(ADMIN, true, {
       queue: [entry("mine", ADMIN), entry("theirs", PILOT)],
     });
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
   });
 
   it("offers the export of every author's entries to administrators only", () => {
@@ -352,7 +446,7 @@ describe("a system administrator's way out", () => {
 
     vi.resetModules();
     notice = await import("./InstallSettingsNotice");
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     expect(render()).not.toContain(MOVE);
   });
 
@@ -404,7 +498,7 @@ describe("a system administrator's way out", () => {
 
 describe("the start's reason", () => {
   it("asks to close other windows when the start could not count what waits", () => {
-    notice.offerInstallRestart({ ...backendChange, reason: "count-timeout" });
+    void start({ reason: "count-timeout" });
     const html = render();
     expect(html).toContain(
       "This install&#x27;s settings changed, but this device couldn&#x27;t check what&#x27;s waiting to sync. Close the app&#x27;s other windows, then reload to apply.",
@@ -414,13 +508,13 @@ describe("the start's reason", () => {
 
   it("says the same when open flights cannot be counted now", () => {
     ui.flightCountFails = true;
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     expect(render()).toContain("couldn&#x27;t check what&#x27;s waiting");
   });
 
   it("offers an administrator the export and the move when nothing could be counted", () => {
     signIn(ADMIN, true);
-    notice.offerInstallRestart({ ...backendChange, reason: "count-timeout" });
+    void start({ reason: "count-timeout" });
     render();
     click(EXPORT_ALL);
     expect(render()).toContain(MOVE);
@@ -430,11 +524,7 @@ describe("the start's reason", () => {
     "says when the device could not save the settings (backend change: %s)",
     (namespaceChange) => {
       signIn(PILOT, false, { online: false });
-      notice.offerInstallRestart({
-        next: NEW_BACKEND,
-        namespaceChange,
-        reason: "cannot-store",
-      });
+      void start({ namespaceChange, reason: "cannot-store" });
       const html = render();
       expect(html).toContain(
         "This install&#x27;s settings changed, but this device couldn&#x27;t save them. Check that the browser lets this app save data, then reload to apply.",
@@ -444,11 +534,11 @@ describe("the start's reason", () => {
   );
 
   it("keeps it when a refresh offers the same change again, and drops it for a new one", () => {
-    notice.offerInstallRestart({ ...backendChange, reason: "count-timeout" });
-    notice.offerInstallRestart({ ...backendChange });
+    void start({ reason: "count-timeout" });
+    refresh(backendChange);
     expect(render()).toContain("couldn&#x27;t check");
 
-    notice.offerInstallRestart({
+    refresh({
       next: { ...NEW_BACKEND, convexUrl: "https://ops2.example.org" },
       namespaceChange: true,
     });
@@ -458,32 +548,103 @@ describe("the start's reason", () => {
 });
 
 describe("after an unfinished Reload now", () => {
-  it("says one more press applies the settings, reading the mark once per page load", () => {
+  it("says one more press applies the settings", () => {
     ui.takeUnfinished.mockReturnValue(true);
-    notice.offerInstallRestart({ ...backendChange, reason: "not-requested" });
+    void start({ reason: "not-requested" });
     const html = render();
     expect(html).toContain(UNFINISHED);
     expect(html.indexOf(READY)).toBeLessThan(html.indexOf(UNFINISHED));
+    expect(ui.takeUnfinished).toHaveBeenCalledOnce();
+  });
 
-    notice.offerInstallRestart({ ...backendChange, reason: "not-requested" });
-    expect(ui.takeUnfinished).toHaveBeenCalledTimes(1);
+  // Review m3: a mark left by a press whose change another window adopted
+  // must not decorate a later, unrelated change in this tab.
+  it("reads the mark at every start, even one where nothing waits", () => {
+    ui.takeUnfinished.mockReturnValueOnce(true);
+    void start();
+    expect(ui.takeUnfinished).toHaveBeenCalledOnce();
+    expect(render()).toBe("STRANDED NOTICE");
+
+    refresh(backendChange);
     expect(render()).not.toContain(UNFINISHED);
   });
 
   it("never reads the mark for a change a refresh found", () => {
     ui.takeUnfinished.mockReturnValue(true);
-    notice.offerInstallRestart(backendChange);
+    refresh(backendChange);
     expect(ui.takeUnfinished).not.toHaveBeenCalled();
     expect(render()).not.toContain(UNFINISHED);
   });
 
   it("drops the line once a refresh offers a newer change", () => {
     ui.takeUnfinished.mockReturnValue(true);
-    notice.offerInstallRestart({ ...backendChange, reason: "not-requested" });
-    notice.offerInstallRestart({
+    void start({ reason: "not-requested" });
+    refresh({
       next: { ...NEW_BACKEND, convexUrl: "https://ops2.example.org" },
       namespaceChange: true,
     });
     expect(render()).not.toContain(UNFINISHED);
   });
+});
+
+describe("only in the workspace the start ran on", () => {
+  // Review I1: anyone can open the demo as its administrator beside a
+  // backend; the demo's outbox and persona say nothing about the live one.
+  it("shows the demo opened beside a backend no notice, no export and no move", () => {
+    openDemo({ queue: [entry("demo-entry", ADMIN)] });
+    void start({ reason: "unsynced" });
+    refresh(backendChange);
+
+    expect(render()).toBe("STRANDED NOTICE");
+    expect([...ui.clicks.keys()]).toEqual([]);
+  });
+
+  it("never judges the live change by the demo's outbox", () => {
+    openDemo({ queue: [] });
+    void start({ reason: "unsynced" });
+    expect(render()).not.toContain("Reload now");
+
+    signIn(PILOT, false, { queue: [entry("live-entry", PILOT)] });
+    expect(render()).toContain(HELD);
+    signIn(PILOT, false, { queue: [] });
+    expect(render()).toContain(READY);
+  });
+
+  it("gives the demo's administrator neither everyone's entries nor the move on a demo-only install", () => {
+    openDemo({ queue: [entry("demo-entry", ADMIN), entry("other", PILOT)] });
+    void start({ reason: "unsynced" }, DEMO_ONLY);
+    const html = render();
+
+    expect(html).toContain(HELD);
+    expect(html).toContain(EXPORT_OWN);
+    expect(html).not.toContain(EXPORT_ALL);
+    expect(html).not.toContain(MOVE);
+  });
+
+  it("hands the earlier-server notice the start's report and namespace", async () => {
+    await start();
+    expect(ui.offerStranded).toHaveBeenCalledWith({
+      stranded: new Map([["live:https://earlier.convex.cloud", 1]]),
+      strandedFlights: new Map(),
+      activeNamespace: ACTIVE_NAMESPACE,
+    });
+  });
+});
+
+describe("a failed export", () => {
+  it.each([EXPORT_OWN, EXPORT_ALL])(
+    "says so in plain words from %s, and offers no move",
+    (button) => {
+      signIn(ADMIN, true, { queue: [entry("mine", ADMIN)] });
+      refresh(backendChange);
+      ui.downloadFails = true;
+      render();
+      click(button);
+
+      expect(ui.setState).toHaveBeenCalledWith({
+        error: "Could not save the file. Try again.",
+      });
+      expect(render()).not.toContain(MOVE);
+    },
+  );
 });
