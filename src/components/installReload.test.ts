@@ -55,8 +55,8 @@ afterEach(() => {
 });
 
 describe("reloadForInstallChange", () => {
-  // Review M2: a plain reload goes through the old worker, whose shell pins
-  // the old CSP, so the new backend would stay blocked.
+  // A plain reload goes through the old worker, whose shell pins the old CSP,
+  // so the new backend would stay blocked.
   it("applies a waiting service-worker update instead of a plain reload", async () => {
     const { reloadForInstallChange } = await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
@@ -144,9 +144,9 @@ describe("reloadForInstallChange", () => {
     expect(seen).toEqual([null, null, requestFor({ override: true })]);
   });
 
-  // Review I1: the reload goes through the old service worker while the new
-  // one installs, so the next start would adopt on a shell whose CSP may
-  // block the new backend. It keeps the change waiting for one more press.
+  // The reload goes through the old service worker while the new one
+  // installs, so the next start would adopt on a shell whose CSP may block the
+  // new backend. It keeps the change waiting for one more press.
   it("reloads without an adoption request while the newest version still installs at 5 000 ms, so the next start keeps the active copy", async () => {
     vi.stubGlobal("navigator", controlledPage({ newerVersion: true }));
     const { reloadForInstallChange, takeUnfinishedReload } =
@@ -241,8 +241,8 @@ describe("reloadForInstallChange", () => {
       });
     });
 
-  // Review m4: an update offered and dismissed after an earlier deploy may
-  // predate the CSP that lists the new backend; only the newest counts.
+  // An update offered and dismissed after an earlier deploy may predate the
+  // CSP that lists the new backend; only the newest counts.
   it("applies the newest version, not one offered before, on a page left open across two deploys", async () => {
     const page = controlledPage({ newerVersion: true });
     const older = fakeWorker("installed");
@@ -270,9 +270,9 @@ describe("reloadForInstallChange", () => {
     expect(requested()).toBe(requestFor({ override: false }));
   });
 
-  // Review Q10: Workbox offers an older version again 200 ms after it
-  // installs. A press in that window, while a newer version installs, must
-  // apply the newer one, even when the page is never offered it.
+  // Workbox offers an older version again 200 ms after it installs. A press in
+  // that window, while a newer version installs, must apply the newer one,
+  // even when the page is never offered it.
   it("never applies an older version offered again while the newest installs, and the next start adopts on the newest", async () => {
     const page = controlledPage({ newerVersion: true });
     const older = fakeWorker("installed");
@@ -370,9 +370,9 @@ describe("reloadForInstallChange", () => {
 });
 
 describe("a reload that does not happen", () => {
-  // Review m2: an unsaved-changes prompt answered "Stay" cancels the reload
-  // and leaves this page as it was. A request left behind, an override above
-  // all, would adopt at some later reload over whatever was queued since.
+  // An unsaved-changes prompt answered "Stay" cancels the reload and leaves
+  // this page as it was. A request left behind, an override above all, would
+  // adopt at some later reload over whatever was queued since.
   it("takes back an administrator's override once the page is still here after the reload", async () => {
     const { reloadForInstallChange, RELOAD_CANCELLED_AFTER_MS } =
       await import("./installReload");

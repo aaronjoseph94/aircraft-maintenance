@@ -69,9 +69,9 @@ describe("checkForAppUpdate", () => {
     expect(await stateOf(checkForAppUpdate())).toBe("resolved");
   });
 
-  // Review Q10: Workbox offers an older version again 200 ms after it
-  // installs, so a press in that window, while a newer version installs,
-  // must not apply the older one.
+  // Workbox offers an older version again 200 ms after it installs, so a press
+  // in that window, while a newer version installs, must not apply the older
+  // one.
   it("keeps waiting when an older version is offered again while the version it found installs", async () => {
     const registration = registrationFinding({ newerVersion: true });
     registration.waiting = fakeWorker("installed");
