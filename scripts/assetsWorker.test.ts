@@ -1,12 +1,14 @@
 /**
  * Responsibility: Pins the Cloudflare Worker that answers what no static
  *   asset matches: an uncached 404 for a missing bundle, the app shell for
- *   any other page, nothing for other methods.
+ *   any other page, nothing for other methods; and its entry module's rules.
  * Layer: Test. Calls the Worker's fetch with a fake ASSETS binding.
- * Dependencies: vitest, worker/index.ts.
+ * Dependencies: vitest, zod/v4, worker/index.ts.
  */
 import { describe, expect, it, vi } from "vitest";
+import { config } from "zod/v4";
 import worker from "../worker/index";
+import entrySource from "../worker/index.ts?raw";
 
 const SITE = "https://ops.example.test";
 const SHELL = '<div id="root"></div>';
@@ -122,5 +124,21 @@ describe("worker/index.ts", () => {
     expect(response).toBe(shell);
     const [forwarded] = assets.fetch.mock.calls[0];
     expect(forwarded.headers.get("if-none-match")).toBe('"v1"');
+  });
+
+  it("exports nothing but the default handler", async () => {
+    expect(Object.keys(await import("../worker/index"))).toEqual(["default"]);
+  });
+
+  it("turns zod's jitless setting on when it loads", () => {
+    expect(config().jitless).toBe(true);
+  });
+
+  // No Worker module defines a schema at load yet, so the import order can
+  // only be seen in the source.
+  it("imports src/cspSafeZod.ts before any other module", () => {
+    expect(entrySource.match(/^import .*$/m)?.[0]).toBe(
+      'import "../src/cspSafeZod";',
+    );
   });
 });
