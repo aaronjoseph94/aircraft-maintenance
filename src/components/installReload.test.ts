@@ -1,16 +1,29 @@
 /**
- * Responsibility: Pins Reload now for an install change: a backend change is
- *   requested first, a waiting app update is applied instead of a plain
- *   reload, and a check that hangs or fails never stops the reload.
- * Layer: Test. Vitest suite over memory session storage, a fake update check
- *   and fake timers; never shipped in the build.
+ * Responsibility: Pins Reload now for an install change: a waiting app update
+ *   is applied instead of a plain reload, a backend change is requested only
+ *   after a check that finished, and a check that hangs or fails never stops
+ *   the reload.
+ * Layer: Test. Vitest suite over memory storage, a fake update check or
+ *   service-worker registration, the real loader and fake timers; never
+ *   shipped in the build.
  * Dependencies: src/components/installReload.ts, src/components/appUpdate.tsx,
  *   src/data/installConfig.ts, src/domain/installConfig.ts, vitest.
  */
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ADOPT_REQUEST_KEY,
+  INSTALL_CONFIG_KEY,
+  NEXT_INSTALL_CONFIG_KEY,
+  requestAdoption,
+  startInstallConfig,
+} from "../data/installConfig";
 import { installConfigSchema } from "../domain/installConfig";
 
+const ACTIVE = installConfigSchema.parse({
+  schemaVersion: 1,
+  convexUrl: "https://active.convex.cloud",
+});
 const NEXT = installConfigSchema.parse({
   schemaVersion: 1,
   convexUrl: "https://next.convex.cloud",
@@ -73,37 +86,106 @@ describe("reloadForInstallChange", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("requests adoption before either, only for a namespace change", async () => {
+  it("requests adoption once the check is done, right before applying or reloading, only for a namespace change", async () => {
     const { reloadForInstallChange } = await import("./installReload");
     const { offerAppUpdate } = await import("./appUpdate");
-    const { ADOPT_REQUEST_KEY } = await import("../data/installConfig");
-    const requested = () => session.getItem(ADOPT_REQUEST_KEY);
     const seen: (string | null)[] = [];
     const record = () => void seen.push(requested());
+    const deps = { checkForUpdate: async () => record(), reload: record };
 
     await reloadForInstallChange(
       NEXT,
-      { namespaceChange: true, override: true },
-      { checkForUpdate: async () => {}, reload: record },
+      { namespaceChange: true, override: false },
+      deps,
     );
     session.items.clear();
     await reloadForInstallChange(
       NEXT,
       { namespaceChange: false, override: true },
-      { checkForUpdate: async () => {}, reload: record },
+      deps,
     );
     offerAppUpdate(async () => record());
     await reloadForInstallChange(
       NEXT,
       { namespaceChange: true, override: false },
-      { checkForUpdate: async () => {}, reload: () => {} },
+      deps,
     );
 
-    expect(seen).toEqual([
-      await requestFor({ override: true }),
-      null,
-      await requestFor({ override: false }),
-    ]);
+    const request = requestFor({ override: false });
+    expect(seen).toEqual([null, request, null, null, null, request]);
+  });
+
+  // An override adopts over whatever waits, so it exists only once the check
+  // has finished, and for as short a time as possible before the reload.
+  it("writes an administrator's override only after the check, right before the reload", async () => {
+    const { reloadForInstallChange } = await import("./installReload");
+    const seen: (string | null)[] = [];
+    const record = () => void seen.push(requested());
+    const slowCheck = async () => {
+      record();
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      record();
+    };
+
+    const done = reloadForInstallChange(
+      NEXT,
+      { namespaceChange: true, override: true },
+      { checkForUpdate: slowCheck, reload: record },
+    );
+    await vi.advanceTimersByTimeAsync(3_000);
+    await done;
+
+    expect(seen).toEqual([null, null, requestFor({ override: true })]);
+  });
+
+  // Review I1: the reload goes through the old service worker while the new
+  // one installs, so the next start would adopt on a shell whose CSP may
+  // block the new backend. It keeps the change waiting for one more press.
+  it("reloads without an adoption request while the newest version still installs at 5 000 ms, so the next start keeps the active copy", async () => {
+    vi.stubGlobal("navigator", serviceWorkerFinding({ newerVersion: true }));
+    const { reloadForInstallChange, takeUnfinishedReload } =
+      await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    const apply = vi.fn(async () => {});
+    setTimeout(() => offerAppUpdate(apply), 6_500);
+
+    const done = reloadForInstallChange(NEXT, {
+      namespaceChange: true,
+      override: false,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await done;
+
+    expect(pageReload).toHaveBeenCalledOnce();
+    expect(apply).not.toHaveBeenCalled();
+    expect(requested()).toBeNull();
+    expect(takeUnfinishedReload()).toBe(true);
+    expect(takeUnfinishedReload()).toBe(false);
+    expect(await nextStart()).toMatchObject({
+      held: { config: ACTIVE },
+      waiting: { next: NEXT, reason: "not-requested" },
+    });
+  });
+
+  it("applies an update offered at 4 900 ms, and the next start adopts", async () => {
+    vi.stubGlobal("navigator", serviceWorkerFinding({ newerVersion: true }));
+    const { reloadForInstallChange, takeUnfinishedReload } =
+      await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    const apply = vi.fn(async () => {});
+    setTimeout(() => offerAppUpdate(apply), 4_900);
+
+    const done = reloadForInstallChange(NEXT, {
+      namespaceChange: true,
+      override: false,
+    });
+    await vi.advanceTimersByTimeAsync(4_900);
+    await done;
+
+    expect(apply).toHaveBeenCalledOnce();
+    expect(pageReload).not.toHaveBeenCalled();
+    expect(takeUnfinishedReload()).toBe(false);
+    expect(await nextStart()).toMatchObject({ held: { config: NEXT } });
   });
 
   it("a hung update check still reloads after 5 000 ms", async () => {
@@ -123,13 +205,14 @@ describe("reloadForInstallChange", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("a failed update check, such as one offline, still reloads", async () => {
-    const { reloadForInstallChange } = await import("./installReload");
+  it("a failed update check, such as one offline, still reloads, without an adoption request", async () => {
+    const { reloadForInstallChange, takeUnfinishedReload } =
+      await import("./installReload");
     const reload = vi.fn();
 
     await reloadForInstallChange(
       NEXT,
-      { namespaceChange: false, override: false },
+      { namespaceChange: true, override: false },
       {
         checkForUpdate: () => Promise.reject(new TypeError("offline")),
         reload,
@@ -137,6 +220,27 @@ describe("reloadForInstallChange", () => {
     );
 
     expect(reload).toHaveBeenCalledOnce();
+    expect(requested()).toBeNull();
+    expect(takeUnfinishedReload()).toBe(true);
+  });
+
+  it("forgets an unfinished press once a later press finishes its check", async () => {
+    const { reloadForInstallChange, takeUnfinishedReload } =
+      await import("./installReload");
+    const change = { namespaceChange: true, override: false };
+    const offline = () => Promise.reject(new TypeError("offline"));
+
+    await reloadForInstallChange(NEXT, change, {
+      checkForUpdate: offline,
+      reload: () => {},
+    });
+    await reloadForInstallChange(NEXT, change, {
+      checkForUpdate: async () => {},
+      reload: () => {},
+    });
+
+    expect(takeUnfinishedReload()).toBe(false);
+    expect(requested()).toBe(requestFor({ override: false }));
   });
 
   it("reloads the page by default when the browser has no service worker", async () => {
@@ -152,14 +256,45 @@ describe("reloadForInstallChange", () => {
   });
 });
 
+function requested(): string | null {
+  return session.getItem(ADOPT_REQUEST_KEY);
+}
+
 // The loader's own request, written to a separate store: what the next start
 // in this tab reads back.
-async function requestFor(options: { override: boolean }) {
-  const { ADOPT_REQUEST_KEY, requestAdoption } =
-    await import("../data/installConfig");
+function requestFor(options: { override: boolean }) {
   const expected = memoryStorage();
   requestAdoption(NEXT, options, { session: () => expected });
   return expected.getItem(ADOPT_REQUEST_KEY);
+}
+
+// The next start in this tab, online, with nothing waiting to sync and the
+// server serving the waiting copy: only the adoption request decides.
+async function nextStart() {
+  vi.useRealTimers();
+  const storage = memoryStorage();
+  storage.setItem(INSTALL_CONFIG_KEY, JSON.stringify(ACTIVE));
+  storage.setItem(NEXT_INSTALL_CONFIG_KEY, JSON.stringify(NEXT));
+  return startInstallConfig({
+    storage: () => storage,
+    session: () => session,
+    isOnline: () => true,
+    fetchConfig: async () => new Response(JSON.stringify(NEXT)),
+    unsyncedCounts: async () => new Map(),
+    openFlightSessions: () => new Map(),
+  });
+}
+
+// The browser's update() resolves once a newer version starts installing.
+function serviceWorkerFinding(options: { newerVersion: boolean }) {
+  const registration = {
+    installing: null as object | null,
+    waiting: null as object | null,
+    update: async () => {
+      if (options.newerVersion) registration.installing = {};
+    },
+  };
+  return { serviceWorker: { getRegistration: async () => registration } };
 }
 
 function memoryStorage(): MemoryStorage {

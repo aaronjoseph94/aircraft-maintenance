@@ -11,14 +11,20 @@
  * reach a backend added since (ADR-0016).
  */
 import type { InstallConfig } from "../domain/installConfig";
-import { requestAdoption } from "../data/installConfig";
+import {
+  defaultInstallConfigDeps,
+  requestAdoption,
+} from "../data/installConfig";
 import { applyWaitingUpdate, checkForAppUpdate } from "./appUpdate";
 
 /**
  * How long Reload now waits for the server to offer a newer version of the
- * app before it reloads the version it has.
+ * app. Past it, the page reloads on the version it has, and a backend change
+ * keeps waiting.
  */
 export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
+
+const UNFINISHED_RELOAD_KEY = "mr-install-reload-unfinished";
 
 interface ReloadDeps {
   /** Asks for a newer version; settles once it is offered or none is found. */
@@ -38,42 +44,87 @@ const defaultReloadDeps: ReloadDeps = {
  *
  * @param next - The waiting config the person saw.
  * @param options.namespaceChange - Whether it moves the device to another
- *   backend: only then is adoption requested, for this exact copy
- *   ({@link requestAdoption}).
+ *   backend. Only then is adoption requested, for this exact copy
+ *   ({@link requestAdoption}), and only once the check has finished, right
+ *   before the reload. After a check that failed or passed
+ *   {@link UPDATE_CHECK_TIMEOUT_MS}, the change keeps waiting for one more
+ *   press, and {@link takeUnfinishedReload} says so after the reload.
  * @param options.override - A system administrator's choice, after exporting
  *   every pending entry, to move with work still waiting.
  * @param deps - The update check and the reload; the browser's by default.
  * @returns Once a waiting update is applied, whose activation reloads the
- *   page, or once the page reloads. A check that fails or passes
- *   {@link UPDATE_CHECK_TIMEOUT_MS} reloads the version the page has. When
- *   the new version reads the waiting copy differently, its start keeps the
- *   copy waiting, and the notice offers Reload now once more.
+ *   page, or once the page reloads. When the new version reads the waiting
+ *   copy differently, its start keeps the copy waiting, and the notice offers
+ *   Reload now once more.
  */
 export async function reloadForInstallChange(
   next: InstallConfig,
   options: { namespaceChange: boolean; override: boolean },
   deps: ReloadDeps = defaultReloadDeps,
 ): Promise<void> {
-  if (options.namespaceChange)
-    requestAdoption(next, { override: options.override });
-  await checkWithin(deps.checkForUpdate, UPDATE_CHECK_TIMEOUT_MS);
+  const checked = await checkWithin(deps.checkForUpdate);
+  if (options.namespaceChange) askToAdopt(next, options.override, checked);
   if (!(await applyWaitingUpdate())) deps.reload();
 }
 
-async function checkWithin(
-  check: () => Promise<void>,
-  timeoutMs: number,
-): Promise<void> {
+/**
+ * Whether this tab's last Reload now for a backend change reloaded without
+ * requesting it, because its check failed or the newest version was still
+ * installing: the change still waits, and one more press applies it.
+ *
+ * @returns True once after such a reload, then false; false when session
+ *   storage is blocked.
+ */
+export function takeUnfinishedReload(): boolean {
+  try {
+    const session = defaultInstallConfigDeps.session();
+    if (session === null || session.getItem(UNFINISHED_RELOAD_KEY) === null)
+      return false;
+    session.removeItem(UNFINISHED_RELOAD_KEY);
+    return true;
+  } catch {
+    // Storage that fails to read holds no mark: the notice still offers
+    // Reload now for the waiting change, only without the reason.
+    return false;
+  }
+}
+
+// Resolves true when the check finished in time; false when it failed
+// (offline, or the server down) or passed the limit.
+async function checkWithin(check: () => Promise<void>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, timeoutMs);
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), UPDATE_CHECK_TIMEOUT_MS);
   });
   try {
-    await Promise.race([check(), timeout]);
+    return await Promise.race([check().then(() => true), timeout]);
   } catch {
-    // Offline, or with the server down, the check fails: the person asked to
-    // reload, so the page reloads on the version it has.
+    // The person asked to reload, so the page reloads on the version it has.
+    return false;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// A check that did not finish may leave the newest version installing, and
+// the old shell's CSP may block the new backend, so the next start must not
+// adopt. The mark lets the notice ask for one more press.
+function askToAdopt(
+  next: InstallConfig,
+  override: boolean,
+  checked: boolean,
+): void {
+  markUnfinished(!checked);
+  if (checked) requestAdoption(next, { override });
+}
+
+function markUnfinished(unfinished: boolean): void {
+  try {
+    const session = defaultInstallConfigDeps.session();
+    if (unfinished) session?.setItem(UNFINISHED_RELOAD_KEY, "true");
+    else session?.removeItem(UNFINISHED_RELOAD_KEY);
+  } catch {
+    // A refused mark loses only the reason: the change still waits, and the
+    // notice still offers Reload now.
   }
 }
