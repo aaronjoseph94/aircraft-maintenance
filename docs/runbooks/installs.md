@@ -1,0 +1,175 @@
+# Installs: settings, staging and set-up
+
+An **install** is one deployed copy of the product: its own Convex deployment, Cloudflare site and GitHub environment. Every install runs the same release build that CI tested; what makes it that install is its **install settings** ([ADR-0016](../adr/0016-one-release-for-every-install-and-a-staging-install.md)). This runbook covers the settings, where their values live, the vendor's staging install, and first-time setup.
+
+## An install's settings
+
+The settings are one JSON object, the `INSTALL_SETTINGS` variable of the install's GitHub environment. `src/domain/installConfig.ts` defines them.
+
+| Field                         | What it is                                                                        | Rule                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `schemaVersion`               | The settings' version                                                             | Always `1`                                                                               |
+| `convexUrl`                   | The Convex deployment's address                                                   | https only. Required unless `demo` is `only`, and refused then                           |
+| `convexSiteUrl`               | The deployment's HTTP actions address, which serves file links and sign-in        | Only for a Convex custom domain; a `<name>.convex.cloud` address gives its own           |
+| `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while the backend address changes                                                   |
+| `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                        |
+| `environment`                 | `production` or `staging`                                                         | Default `production`. Only the vendor's staging install is `staging`                     |
+| `appName`                     | The name the app shows                                                            | 1 to 60 characters; default the product name                                             |
+| `workerName`                  | The Cloudflare Worker's name, and the install's id in error reports               | Lowercase letters, digits and dashes                                                     |
+| `host`                        | The site's domain                                                                 | A custom domain, or `<workerName>.<subdomain>.workers.dev`                               |
+| `securityContacts`            | 1 or 2 `mailto:` or `https:` addresses for `security.txt`, in order of preference | The vendor's address (`VENDOR_SECURITY_CONTACT`) first. Required unless `demo` is `only` |
+
+An unknown key stops the deploy, so a typo never passes unnoticed. The settings never hold a secret.
+
+**Don't change `host` on an install in use.** It is the app's web address, and a browser keeps each address's storage apart: every device would start empty at the new address, with its pending entries left behind at the old one. On a `workers.dev` address, `workerName` is part of `host`.
+
+### What the deploy sets, not the settings
+
+- **The Sentry DSN** comes from the repository variable `VENDOR_SENTRY_DSN` on every deploy; settings that name `sentryDsn` are refused. Without that variable, an install deployed afterwards reports no errors, and nothing warns.
+- **The install's id** in error reports is its `workerName`.
+- **Whether it is the vendor's or a customer's.** The `staging` and `demo` environments deploy as vendor installs. Every other environment deploys as a customer install, which refuses a `demo` other than `off` and the `staging` environment.
+- **The files written for each deploy** (`scripts/install-overlay.mjs`): the Content-Security-Policy in `_headers`, pinned to the install's Convex hosts and the Sentry ingest host (plus `X-Robots-Tag: noindex` on staging); `security.txt` with an `Expires` date renewed each deploy, and its policy page; the install epoch in `sw.js`, so a settings-only deploy also refreshes the app on devices; and the Worker's wrangler config, with its variables.
+
+### Check settings before saving them
+
+Run the deploy's own check from a clone, after `npm ci`. Use `--kind vendor` for `staging` and `demo`, and `--kind customer` for every other install:
+
+```sh
+node scripts/install-overlay.mjs --check --kind customer \
+  --vendor-contact mailto:<vendor security address> \
+  --settings-file tests/fixtures/install-settings/customer.json
+```
+
+It prints the addresses it read and exits 0:
+
+```
+convex-url=https://happy-otter-123.convex.cloud
+convex-site-url=https://happy-otter-123.convex.site
+site-url=https://records.acme.example.test
+```
+
+Or it prints why it refuses and exits 1, for example `A customer install never offers the demo: set demo to "off".`, or `INSTALL_SETTINGS is not valid: (root): Unrecognized key: "sentryDsn"`. `--settings-file -` reads the settings from standard input.
+
+## Where the values live on GitHub
+
+**Each install's GitHub environment** (`staging`, `demo`, one per customer) holds:
+
+- the variable `INSTALL_SETTINGS`;
+- the secrets `CONVEX_DEPLOY_KEY` (a production key, `prod:…`, for the deployment `convexUrl` names; none for a demo-only install), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
+- `FIRST_ADMIN_PASSWORD`, only until First-time setup is green;
+- **a deployment branch rule that allows `main` only.** A run started from another branch runs that branch's copy of the workflows, so the rule is the only guard on the install's secrets.
+
+**The repository, for the vendor only,** holds the variables `VENDOR_SENTRY_DSN`, `VENDOR_SENTRY_ORG`, `VENDOR_SENTRY_PROJECT` and `VENDOR_SECURITY_CONTACT`, and the secret `VENDOR_SENTRY_AUTH_TOKEN` (source-map uploads). It also holds the variable `STAGING_ENABLED`, which turns staging's automatic deploys on: Deploy staging reads it before any environment applies, so on an environment it has no effect.
+
+Keep the two apart, both ways:
+
+- **No `VENDOR_` name on an install's environment.** An environment's secret or variable overrides the repository's of the same name, so a `VENDOR_SENTRY_DSN` there would send that install's error reports elsewhere, and a `VENDOR_SECURITY_CONTACT` would change whose address its `security.txt` lists first.
+- **No install's name at repository or organisation level.** Deploy staging passes the repository's secrets on, so a `CLOUDFLARE_API_TOKEN` there would fill in for an environment that lacks its own, and publish with it.
+
+### Check an install's environment
+
+Check every install's environment this way after any change to it, not only staging's:
+
+```sh
+gh api 'repos/{owner}/{repo}/environments/<environment>' \
+  --jq .deployment_branch_policy.custom_branch_policies
+# true
+gh api 'repos/{owner}/{repo}/environments/<environment>/deployment-branch-policies' \
+  --jq '.branch_policies[] | "\(.type) \(.name)"'
+# branch main, and nothing else
+gh secret list --env <environment>    # names only; no VENDOR_ name
+gh variable list --env <environment>  # INSTALL_SETTINGS; no VENDOR_ name
+gh secret list                        # the repository: no install's secret
+gh variable list                      # the repository: no INSTALL_SETTINGS
+```
+
+## The staging install
+
+The vendor's own install, deployed from every green `main`, holding fictional data only. It is where every merge, and so every data migration, runs before it reaches a customer.
+
+- **Accounts.** The vendor organisation on Convex, Cloudflare and Sentry, owned by Jeff with Aaron as administrator: the Convex project `staging` on the free plan, a Worker at `<workerName>.<subdomain>.workers.dev` until there is a product domain, and the vendor's Sentry project.
+- **Settings.** `environment` is `staging` and `demo` is `offered`, with the vendor's security address only:
+
+  ```json
+  {
+    "schemaVersion": 1,
+    "convexUrl": "https://<name>.convex.cloud",
+    "demo": "offered",
+    "environment": "staging",
+    "workerName": "records-staging",
+    "host": "records-staging.<subdomain>.workers.dev",
+    "securityContacts": ["mailto:<vendor security address>"]
+  }
+  ```
+
+- **It looks like staging.** The sign-in screen and the workspace show the label "Staging · test data only"; its pages and Worker answers carry `X-Robots-Tag: noindex`, so search engines leave it out; its error reports carry the Sentry environment `staging`.
+- **Data.** The [sample program](../sample-program.md) and test accounts only. Never import a customer's records or backup into it.
+- **Deploys.** **Deploy staging** (`.github/workflows/staging.yml`) runs after each green CI run of a push to `main` in this repository, while the repository variable `STAGING_ENABLED` is `true`. It calls **Deploy an install** with `environment: staging`, that CI run's id as `ci_run_id`, and its commit as `commit`. Staging takes no backup box. A run whose commit is no longer the newest on `main` deploys nothing, and says so.
+  - **Pause staging deploys** by setting `STAGING_ENABLED` to `false` (GitHub → Settings → Secrets and variables → Actions → Variables, or `gh variable set STAGING_ENABLED --body false`). Set it back to `true` to resume: the next green push deploys. Check it with `gh variable get STAGING_ENABLED`. While it is not `true`, a green push deploys nothing, and **Deploy an install** by hand still deploys staging.
+  - **Never re-run an old Deploy staging run.** GitHub replaces a waiting deploy with the run queued last, so a late re-run cancels a newer commit's waiting run, then deploys nothing itself; staging waits for the next push. To deploy now, re-run the newest Deploy staging run, or run **Deploy an install** from `main` for `staging`, which needs green CI for `main`'s newest commit.
+  - When a run warns that the public checks were skipped (Cloudflare answered GitHub's runner with 403), open the site yourself and check the label.
+
+### Set staging up
+
+The wizard walks a person through every step only a person can do, and checks each one. From a clone of the repository:
+
+```sh
+npm ci
+gh auth login
+bash scripts/setup-staging.sh
+```
+
+It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 16 stages:
+
+1. The vendor organisation on Convex, Cloudflare and Sentry: Jeff owns each, Aaron is an administrator.
+2. The GitHub environment `staging`, restricted to `main`.
+3. The Convex project `staging`, its address, and its production deploy key as `CONVEX_DEPLOY_KEY`.
+4. The `workers.dev` subdomain, the Worker's name, and `CLOUDFLARE_ACCOUNT_ID`.
+5. A token from the "Edit Cloudflare Workers" template as `CLOUDFLARE_API_TOKEN`.
+6. The vendor's Sentry project: **Data Scrubber** and **Prevent Storing of IP Addresses** on; `VENDOR_SENTRY_DSN`, `VENDOR_SENTRY_ORG` and `VENDOR_SENTRY_PROJECT`.
+7. The retention the Sentry plan gives and the organization's data region, filled in for `<retention period>` and `<Sentry data region>` in [error reports](../error-reports.md#facts-to-settle-before-either-draft-is-used). Sentry sets retention by plan, not by project.
+8. The upload token as the repository secret `VENDOR_SENTRY_AUTH_TOKEN`.
+9. `VENDOR_SECURITY_CONTACT`.
+10. Staging's `INSTALL_SETTINGS`, written from the answers and checked with `install-overlay.mjs --check --kind vendor`.
+11. No `VENDOR_` name on `staging`, and no install's name at repository level.
+12. **First-time setup** for `staging`, then `FIRST_ADMIN_PASSWORD` deleted.
+13. The first deploy, by hand: a green **Deploy an install** run for `staging`, and the site serving staging's settings with `noindex` and the label.
+14. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions). From a shell that holds staging's deploy key, the same is `npx convex run sampleProgram:seed '{"email":"<administrator email>"}'`.
+15. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`, once `main` no longer has `deploy.yml`. Keep the `backups` environment.
+16. `STAGING_ENABLED` set to `true` at repository level, last: only once every check it relies on passes again (the branch rule, the secrets and settings, no `VENDOR_` name, First-time setup, and the deploy by hand). From then on, each green push to `main` deploys staging.
+
+The answers (addresses and names, never a secret) are kept in `.env.staging-wizard`, which git ignores.
+
+### Rerunning the wizard
+
+Run it again at any time, for example after a step you skipped:
+
+- **Enter keeps each saved answer.** A GitHub variable changes only after you say yes.
+- **Every check runs again,** and passes at once for work already done.
+- **A check you skip** is listed at the end as still to do.
+- **First-time setup** is not offered again when its newest run is green and you confirm it was for `staging`.
+
+To change a staging setting later, rerun the wizard, or follow [Change a setting](#change-a-setting).
+
+### After staging exists: measure the load on Convex Cloud
+
+At 20 fleet-years the load test measured the administrator's snapshot at about 12 s on a local backend ([system operations](../history-paging.md#system-operations-2026-12-01)); Convex Cloud may differ. Before any snapshot redesign, run the load test's snapshot and History measurements on Convex Cloud, with fictional data only, on a deployment of its own or on staging reset afterwards. The load test refuses every backend but a local one ([its hard rules](../../scripts/loadtest/README.md#hard-rules)), so this first needs a reviewed change to that guard.
+
+## Set up a new install
+
+1. **The environment.** Create the install's GitHub environment, restricted to `main`, with `INSTALL_SETTINGS` (checked as [above](#check-settings-before-saving-them)), `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `FIRST_ADMIN_PASSWORD`. [Check it](#check-an-installs-environment).
+2. **First-time setup.** Run the **First-time setup** workflow from `main` with `environment` set to the install, the first administrator's `admin_name` and `admin_email`, and `empty_deployment` ticked. It reads the install's settings, checks the deploy key's deployment, refuses a deployment that already has users, sets the sign-in keys and the site address, deploys the Convex functions after checking the deployment's address, and creates the first system administrator. It refuses a demo-only install, which has no Convex deployment. Run it before the install's first deploy: the two share one queue per install, and a deploy queued behind a waiting First-time setup cancels it.
+3. **Delete `FIRST_ADMIN_PASSWORD`** from the environment.
+4. **Deploy.** Run **Deploy an install** from `main` for the install. For a customer install it asks for a backup first. For staging, then set `STAGING_ENABLED` to `true`.
+
+### Custom domains: the check comes late
+
+First-time setup checks the deploy key against `INSTALL_SETTINGS` before it touches Convex, but only for a `<name>.convex.cloud` address, whose first label is the key's deployment name. For a custom domain the address can be checked only inside `convex deploy` (its `--cmd` hook), which runs after `npm run setup:auth`. So with a wrong key and a custom-domain `convexUrl`, setup writes sign-in keys and `SITE_URL` to the key's deployment before the deploy step refuses it. "Refuse a deployment that already has users" stops it first when that deployment has accounts, so only an empty deployment can be written to. Before running First-time setup for a custom-domain install, check in the Convex dashboard that the deploy key belongs to the deployment whose canonical URL is the custom domain.
+
+## Change a setting
+
+1. Check the new settings with `install-overlay.mjs --check` ([above](#check-settings-before-saving-them)).
+2. Save them as the environment's `INSTALL_SETTINGS` (GitHub → Settings → Environments → the install).
+3. Run **Deploy an install** from `main` for that environment. For a customer install, take a Convex backup first; the run asks.
+
+Devices fetch the settings at each start and each time they come back online. A new `appName` then shows in every open window, with no reload. The other settings apply at the device's next start after that, offline included, with one exception: a new `convexUrl` waits until the device is online, someone presses **Reload now**, and nothing on the device is waiting to sync. A deploy that changes the Content-Security-Policy also shows "A new version is ready".
