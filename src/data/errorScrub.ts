@@ -128,7 +128,12 @@ const NUMBER = /\d+/;
 const US_REGISTRATION =
   /(^|[^A-Za-z\d])N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}(?![A-Za-z\d])/i;
 const USERINFO = /^([a-z][\w+.-]*:\/\/)[^/?#]*@/i;
-const DATA_URL = /^data:[^,;]*/i;
+// A data: URL's payload and parameters can hold a file's text, so only a
+// media type of RFC 6838's top-level types is kept.
+const DATA_URL =
+  /^data:(?:(?:application|audio|example|font|haptics|image|message|model|multipart|text|video)\/[\w.+-]+)?/i;
+// In a message, a data: address runs to the next space.
+const DATA_IN_TEXT = /\bdata:\S+/i;
 // A file link carries its signed token, with the file's name inside, as one
 // path segment (convex/fileTokens.ts); no route or asset name is this long.
 const LONGEST_NAMED_SEGMENT = 64;
@@ -193,8 +198,8 @@ const REQUEST_FIELDS: Fields<Record<string, unknown>> = [
   ["status_code", "number"],
 ];
 const BREADCRUMB_DATA = new Map([
-  ["ui.click", strings("ui.component_name")],
-  ["ui.keypress", strings("ui.component_name")],
+  ["ui.click", []],
+  ["ui.keypress", []],
   ["console", []],
   ["fetch", REQUEST_FIELDS],
   ["xhr", REQUEST_FIELDS],
@@ -220,13 +225,15 @@ const SELECTOR_CATEGORIES = new Set(["ui.click", "ui.keypress"]);
  * @param origin - The page's origin, as `location.origin` gives it.
  * @returns The text with `[refusal]` after `ConvexError:` or `Rejection:`;
  *   `[value]` from the first opening quote mark (not an apostrophe, as in
- *   can't) to the last closing one, or to the end; each URL but the page's
- *   own `/assets/` chunks cut to its origin; and `[email]`, `[id]` (UUIDs,
+ *   can't) to the last closing one, or to the end; each `data:` address, to
+ *   the next space, cut to its media type; each URL but the page's own
+ *   `/assets/` chunks cut to its origin; and `[email]`, `[id]` (UUIDs,
  *   Convex ids), `[token]` (40+ base64 characters) and `[tail]`.
  */
 export function scrubText(text: string, origin?: string): string {
   const shortened = text.replace(REFUSAL_CUT, `$1: ${REFUSAL}`);
   return withoutQuotedText(shortened)
+    .replace(everywhere(DATA_IN_TEXT), (address) => scrubPath(address))
     .split(URL_IN_TEXT)
     .map((part, index) =>
       index % 2 === 1 ? scrubLinkedUrl(part, origin) : scrubWords(part),
@@ -238,10 +245,12 @@ export function scrubText(text: string, origin?: string): string {
  * Reduces a URL or a path to its route.
  *
  * @param url - An absolute URL or a path.
- * @returns A `data:` URL's media type only; otherwise the URL without its
- *   `user:password@`, query and fragment, each path segment that holds an
- *   email, or is a UUID, a Convex id, a US registration mark, a number or
- *   longer than 64 characters (a signed file link's token), as `:id`.
+ * @returns A `data:` URL's media type only (bare `data:` without one);
+ *   otherwise the URL without its `user:password@`, query and fragment, each
+ *   path segment that holds an email, or is a UUID, a Convex id, a US
+ *   registration mark, a number or longer than 64 characters (a signed file
+ *   link's token), as `:id`, and the ids inside any other segment replaced
+ *   as {@link scrubText} replaces them (`report-[id].pdf`).
  */
 export function scrubPath(url: string): string {
   const dataUrl = DATA_URL.exec(url);
@@ -249,7 +258,9 @@ export function scrubPath(url: string): string {
   const [path] = url.replace(USERINFO, "$1").split(/[?#]/, 1);
   return path
     .split("/")
-    .map((segment) => (isIdSegment(segment) ? ":id" : segment))
+    .map((segment) =>
+      isIdSegment(segment) ? ":id" : scrubIdentifiers(segment),
+    )
     .join("/");
 }
 

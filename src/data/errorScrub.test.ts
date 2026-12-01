@@ -25,6 +25,10 @@ const ASSET = "https://ops.example.org/assets/index-DdK3a9xQ.js";
 const FILE_TOKEN =
   "v1.k1.eyJzIjoia2cyYjdkNHg5bTFxNXc4bjNyNnQweTJwNGE3czlkMWYiLCJlIjoxNzY0NTkwNzAwMDAwLCJ0IjoiYXBwbGljYXRpb24vcGRmIiwibiI6Ik4yMDZERiBhbm51YWwgaW5zcGVjdGlvbi5wZGYifQ.yOT_kzSfuK0p9TO3IJxuUXm7WyL9Otem7JR033riAUI";
 const FILE_LINK = `https://x.convex.site/files/v1/${FILE_TOKEN}`;
+// 50 base64url characters holding {"n":"Dana Whitfield","t":"N206DF.."}.
+const BASE64_SEGMENT = "eyJuIjoiRGFuYSBXaGl0ZmllbGQiLCJ0IjoiTjIwNkRGLi4ifQ";
+// The longest segment scrubPath keeps: 64 characters that no id rule matches.
+const LONGEST_NAME = `${"b".repeat(39)}.${"c".repeat(24)}`;
 const COMPONENT_STACK = "\n    at WorkOrderParts\n    at WorkOrders";
 const IPAD_AGENT = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X)";
 const MECHANISM = { type: "auto.function.react.error_handler", handled: false };
@@ -300,7 +304,7 @@ describe("scrubEvent", () => {
 
 describe("scrubBreadcrumb", () => {
   it.each(["ui.click", "ui.keypress"])(
-    "keeps a %s selector's tags, ids, classes and component, not its attributes",
+    "keeps a %s selector's tags, ids and classes, not its attributes or data",
     (category) => {
       const crumb: Breadcrumb = {
         category,
@@ -314,10 +318,21 @@ describe("scrubBreadcrumb", () => {
       expect(scrubBreadcrumb(crumb)).toEqual({
         category,
         message: "li#aircraft-[id]-row > button",
-        data: { "ui.component_name": "SignOffButton" },
       });
     },
   );
+
+  it("replaces an id inside a navigation segment in place", () => {
+    const crumb: Breadcrumb = {
+      category: "navigation",
+      data: { from: "/fleet", to: `/files/scan-${AIRCRAFT_UUID}` },
+    };
+
+    expect(scrubBreadcrumb(crumb)).toEqual({
+      category: "navigation",
+      data: { from: "/fleet", to: "/files/scan-[id]" },
+    });
+  });
 
   it.each(CLICK_TARGETS)(
     "reduces the click target %j to %j",
@@ -562,6 +577,23 @@ describe("scrubText", () => {
     },
   );
 
+  it.each([
+    [
+      "Failed to load data:text/plain,Dana%20Whitfield",
+      "Failed to load data:text/plain",
+    ],
+    [
+      "Bad image data:image/png;base64,iVBORw0KGgo at load",
+      "Bad image data:image/png at load",
+    ],
+    ["Bad DATA:text/html,<b>N206DF</b> here", "Bad DATA:text/html here"],
+    ["Bad data:,Jordan%20Lee", "Bad data:"],
+    ["Bad data:Jordan_Lee,x", "Bad data:"],
+    ["Missing data: see the log", "Missing data: see the log"],
+  ])("keeps only a data: address's media type: %j", (text, scrubbed) => {
+    expect(scrubText(text)).toBe(scrubbed);
+  });
+
   it("replaces quoted text of any length, and the quoted text after it", () => {
     const description = "Left main gear shimmies on taxi. ".repeat(8);
 
@@ -632,8 +664,26 @@ describe("scrubPath", () => {
     ["data:application/pdf;base64,JVBERi0xLjQK", "data:application/pdf"],
     [FILE_LINK, "https://x.convex.site/files/v1/:id"],
     [ASSET, ASSET],
-    [`/a/${"b".repeat(64)}/c/${"d".repeat(65)}`, `/a/${"b".repeat(64)}/c/:id`],
+    [`/a/${LONGEST_NAME}/c/${"d".repeat(65)}`, `/a/${LONGEST_NAME}/c/:id`],
   ])("scrubs %s", (url, scrubbed) => {
+    expect(scrubPath(url)).toBe(scrubbed);
+  });
+
+  it.each([
+    [`/files/report-${AIRCRAFT_UUID}.pdf`, "/files/report-[id].pdf"],
+    [`/work-orders/wo-${WORK_ORDER_ID}`, "/work-orders/wo-[id]"],
+    ["/aircraft/N206DF-logbook", "/aircraft/[tail]-logbook"],
+    [`/files/${BASE64_SEGMENT}`, "/files/[token]"],
+    [`/a/${"b".repeat(64)}`, "/a/[token]"],
+    ["/fleet/N0-logbook", "/fleet/N0-logbook"],
+  ])("replaces the ids inside a segment of %s in place", (url, scrubbed) => {
+    expect(scrubPath(url)).toBe(scrubbed);
+  });
+
+  it.each([
+    ["data:Jordan Lee", "data:"],
+    ["DATA:image/png;base64,iVBORw0KGgo", "DATA:image/png"],
+  ])("keeps a data: URL's media type only: %j", (url, scrubbed) => {
     expect(scrubPath(url)).toBe(scrubbed);
   });
 });
