@@ -17,7 +17,12 @@ import { validateRequiredParts } from "../requiredParts";
 import { assertNotExpired } from "../shelfLife";
 import type { Snapshot } from "../model";
 import { Rejection } from "../rejection";
-import type { CommandOf, ManagedRecord, Stock } from "./schemas";
+import {
+  STOCK_MAX_QUANTITY,
+  type CommandOf,
+  type ManagedRecord,
+  type Stock,
+} from "./schemas";
 import { existingOfKind, type Context } from "./context";
 
 /**
@@ -72,7 +77,8 @@ export function saveRecord(
  *
  * @throws {Rejection} "Stock item not found."; "Movement quantity must be
  *   positive." for a receipt or issue of 0; as {@link assertNotExpired} for
- *   an issue; "Insufficient stock or invalid quantity." below the reserved
+ *   an issue; "A stock lot holds at most 1,000,000 units." past
+ *   {@link STOCK_MAX_QUANTITY}; "Insufficient stock or invalid quantity." below the reserved
  *   quantity.
  */
 export function moveStock(c: CommandOf<"stock.move">, ctx: Context): Stock {
@@ -82,6 +88,8 @@ export function moveStock(c: CommandOf<"stock.move">, ctx: Context): Stock {
     throw new Rejection("Movement quantity must be positive.");
   if (c.operation === "issue") assertNotExpired(existing, ctx.now);
   const quantity = movedQuantity(c, existing.quantity);
+  if (quantity > STOCK_MAX_QUANTITY)
+    throw new Rejection("A stock lot holds at most 1,000,000 units.");
   if (
     !Number.isSafeInteger(quantity) ||
     quantity < (existing.reservedQuantity ?? 0)

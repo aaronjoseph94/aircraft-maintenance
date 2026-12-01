@@ -34,6 +34,7 @@ import {
   type Snapshot,
 } from "./model";
 import { Rejection, STALE_RECORD_MESSAGE } from "./rejection";
+import { STOCK_MAX_QUANTITY } from "./management/schemas";
 
 const common = () => ({
   requestUuid: crypto.randomUUID(),
@@ -309,6 +310,21 @@ describe("maintenance and inventory domain", () => {
     expect(
       (s.management!.find((r) => r.uuid === "stock") as Stock).quantity,
     ).toBe(0);
+  });
+  it("refuses a receipt that takes a lot past the most a lot holds", () => {
+    const s = setupStock();
+    const receive = (quantity: number, version: number): ManagementCommand => ({
+      ...common(),
+      action: "stock.move",
+      uuid: "stock",
+      version,
+      operation: "receive",
+      quantity,
+    });
+    applyThroughWorkOrder(s, receive(STOCK_MAX_QUANTITY, 1));
+    expect(() => applyThroughWorkOrder(s, receive(1, 2))).toThrow(
+      "A stock lot holds at most 1,000,000 units.",
+    );
   });
   it("denies pilots maintenance writes and inventory access", () => {
     const s = demoSnapshot();
