@@ -8,9 +8,10 @@
  *   ./workingSet, src/domain/flightReconcile.ts.
  *
  * A bounded flight review keeps the stored totals past its window
- * (docs/history-paging.md, "The bounded flight review"). Run this after
- * restoring a backup and whenever a total is in doubt; an administrator
- * records a counter change for any difference it reports.
+ * (docs/history-paging.md, "The bounded flight review"). Run this after a
+ * restore or an import. A difference has no remedy in the app yet: a counter
+ * change would take `previous` from the wrong stored total and make every
+ * later full replay refuse, so the output is kept and sent to the vendor.
  */
 import { v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
@@ -26,8 +27,8 @@ import {
 
 // Flights per call: about 1 KB each, far inside Convex's per-query limits.
 const RECONCILE_PAGE = 500;
-// Differences listed per aircraft; the count gives the rest.
-const LISTED_DIFFERENCES = 20;
+// Starting readings listed per aircraft; the count gives the rest.
+const LISTED_STARTING_READINGS = 20;
 // Aircraft named in the log line; the count gives the rest.
 const LOGGED_AIRCRAFT = 20;
 const UNFILLED =
@@ -48,10 +49,12 @@ interface TotalsPage {
 interface AircraftFinding {
   uuid: string;
   registration: string;
-  /** How many stored values differ. */
-  differing: number;
-  /** The first of them, starting readings in start order, then totals. */
-  first: TotalsDifference[];
+  /** Each total that differs, at most nine. */
+  totals: TotalsDifference[];
+  /** How many accepted flights' starting readings differ. */
+  startingReadings: number;
+  /** The first 20 of them, in start order. */
+  firstStartingReadings: TotalsDifference[];
   /** Why its stored flights do not replay, when they do not. */
   refusal?: string;
   /** Why it was not checked. */
@@ -150,12 +153,13 @@ export const reconcilePage = internalQuery({
  * Checks every aircraft's stored totals (the four meters, landings, cycles,
  * time source, adjustment and latest flight time) and each accepted flight's
  * starting readings against a replay of every flight. A difference is logged
- * with the aircraft's registrations (the first 20) and their count, for an
- * administrator to correct with a counter change; nothing is changed.
+ * with the aircraft's registrations (the first 20) and their count, and its
+ * output goes to the vendor; nothing is changed.
  *
  * @param pageSize - Flights per call; 500 by default.
  * @returns How many aircraft differ or could not be checked, and for each
- *   its registration, how many values differ and the first 20 of them.
+ *   its registration, every total that differs, and how many starting
+ *   readings differ with the first 20 of them.
  */
 export const reconcile = internalAction({
   args: { pageSize: v.optional(v.number()) },
@@ -192,12 +196,13 @@ async function reconcileAircraft(
   } while (page.cursor !== null);
   const { refusal, unchecked } = page;
   if (!differences.length && !refusal && !unchecked) return undefined;
-  const first = differences.slice(0, LISTED_DIFFERENCES);
+  const starts = differences.filter((d) => d.flightUuid !== undefined);
   return {
     uuid,
     registration,
-    differing: differences.length,
-    first,
+    totals: differences.filter((d) => d.flightUuid === undefined),
+    startingReadings: starts.length,
+    firstStartingReadings: starts.slice(0, LISTED_STARTING_READINGS),
     refusal,
     unchecked,
   };

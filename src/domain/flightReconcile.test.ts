@@ -24,6 +24,9 @@ import {
 const HISTORIES = 200;
 const HOUR = 3600;
 const TENTH_HOUR = 360;
+// Collective hourmeter and flight time log readings, in seconds.
+const COLLECTIVE = 500 * HOUR;
+const FLIGHT_TIME_LOG = 700 * HOUR;
 const TOTALS = [
   "currentHobbs",
   "currentTach",
@@ -88,6 +91,25 @@ describe("the flight-totals reconcile", () => {
     ]);
   });
 
+  it.each([
+    ["currentHobbs", (a: Aircraft) => a.currentHobbs + HOUR],
+    ["currentTach", (a: Aircraft) => a.currentTach + HOUR],
+    ["currentCyclicHobbs", (a: Aircraft) => a.currentCyclicHobbs! + HOUR],
+    ["currentFlightTimeLog", (a: Aircraft) => a.currentFlightTimeLog! + HOUR],
+    ["landings", (a: Aircraft) => a.landings + 7],
+    ["cycles", (a: Aircraft) => a.cycles + 7],
+    ["meter", () => "tach"],
+    ["adjustmentSeconds", (a: Aircraft) => a.adjustmentSeconds + TENTH_HOUR],
+    ["latestFlightAt", (a: Aircraft) => laterBy(a.latestFlightAt!, HOUR)],
+  ] as const)("reports a stored %s that differs", (field, wrong) => {
+    const s = everyMeterLine();
+    const a = s.aircraft[0];
+    s.aircraft[0] = { ...a, [field]: wrong(a) };
+    expect(reconcileInPages(s, 4).differences).toEqual([
+      { field, stored: wrong(a), replayed: a[field] ?? null },
+    ]);
+  });
+
   it("reports why stored flights do not replay, and stops there", () => {
     const { s, flights } = flownLine(10);
     s.flights = s.flights.map((f) =>
@@ -100,6 +122,35 @@ describe("the flight-totals reconcile", () => {
     });
   });
 });
+
+// N206DF keeping the collective hourmeter and the flight time log, with its
+// baseline time source and adjustment recorded, so a replay can tell each
+// stored total.
+function everyMeterLine(): Snapshot {
+  const { s } = flownLine(8);
+  const a = s.aircraft[0];
+  s.aircraft[0] = {
+    ...a,
+    helicopter: true,
+    flightTimeLog: true,
+    baselineCyclicHobbs: COLLECTIVE,
+    currentCyclicHobbs: COLLECTIVE,
+    baselineFlightTimeLog: FLIGHT_TIME_LOG,
+    currentFlightTimeLog: FLIGHT_TIME_LOG,
+    baselineMeter: a.meter,
+    baselineAdjustmentSeconds: a.adjustmentSeconds,
+  };
+  s.flights = s.flights.map((f) => ({
+    ...f,
+    cyclicHobbsOff: COLLECTIVE,
+    flightTimeLogOff: FLIGHT_TIME_LOG,
+  }));
+  return s;
+}
+
+function laterBy(iso: string, seconds: number) {
+  return new Date(Date.parse(iso) + seconds * 1000).toISOString();
+}
 
 // The stored flights in the start index's order, a page of `size` at a time.
 function reconcileInPages(s: Snapshot, size: number) {
