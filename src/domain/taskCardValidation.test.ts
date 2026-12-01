@@ -135,6 +135,15 @@ it("shows each refused field's own message, inside its step or part, and falls b
       new ZodError([{ code: "custom", path: ["title"], message: "Too long" }]),
     ),
   ).toEqual(["Too long"]);
+  const tooMany = taskCardFieldsSchema.safeParse({
+    ...fields,
+    steps: Array.from({ length: 201 }, () => fields.steps[0]),
+    partsUsed: Array.from({ length: 201 }, () => part),
+  });
+  expect(taskCardValidationMessages(tooMany.error)).toEqual([
+    "A job card can have at most 200 steps.",
+    "A job card can list at most 200 parts.",
+  ]);
   expect(taskCardValidationMessages(Error("First\nSecond"))).toEqual([
     "First",
     "Second",

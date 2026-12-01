@@ -18,7 +18,7 @@ import {
  *
  * @param error - What the parse or save threw.
  * @returns For a ZodError, each issue's message, which names its field,
- *   prefixed "Step N: " or "Part N: " inside those lists; for another
+ *   prefixed "Step N: " or "Part N: " for one item of those lists; for another
  *   Error, its message lines; else "Unable to save the job card."
  */
 export function taskCardValidationMessages(error: unknown): string[] {
@@ -103,8 +103,10 @@ function describeIssue(issue: ZodError["issues"][number]) {
   return `${listItemPrefix(issue.path)}${issue.message}`;
 }
 
+// A refusal of the whole list, such as too many parts, names no item.
 function listItemPrefix([list, index]: PropertyKey[]) {
-  if (list === "steps") return `Step ${Number(index) + 1}: `;
-  if (list === "partsUsed") return `Part ${Number(index) + 1}: `;
+  if (typeof index !== "number") return "";
+  if (list === "steps") return `Step ${index + 1}: `;
+  if (list === "partsUsed") return `Part ${index + 1}: `;
   return "";
 }
