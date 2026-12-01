@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 const WORKFLOWS = fileURLToPath(
   new URL("../../.github/workflows/", import.meta.url),
 );
-const STEP_START = "      - name: ";
+// A step opens with `- ` at six spaces, whichever of its keys comes first.
+const STEP_OPENER = "      - ";
 const STEP_KEY_INDENT = " ".repeat(8);
 const STEP_BLOCK_INDENT = " ".repeat(10);
 const RUN_KEY = `${STEP_KEY_INDENT}run:`;
@@ -23,6 +24,7 @@ const ENV_ENTRY = /^ {10}([A-Z][A-Z0-9_]*): (.*)$/;
 
 /** One step of a workflow's job, read from its text. */
 export interface WorkflowStep {
+  /** Its `name:`, or `(unnamed) <its first key>` for a step without one. */
   readonly name: string;
   /** Its `id:`, which other steps read its outputs by, or "" without one. */
   readonly id: string;
@@ -32,6 +34,8 @@ export interface WorkflowStep {
   readonly env: Readonly<Record<string, string>>;
   /** Its `run:` script without the indentation, or "" for a `uses:` step. */
   readonly script: string;
+  /** Its lines as written, up to the next step, comments included. */
+  readonly lines: readonly string[];
 }
 
 /** How a step's script ended: its exit status, and stdout then stderr. */
@@ -44,6 +48,7 @@ export interface StepRun {
  * One workflow file's lines, as written.
  *
  * @param file - Its name in .github/workflows, such as `ci.yml`.
+ * @returns The file's lines, split on newlines.
  * @throws What the file system throws for a missing file.
  */
 export function readWorkflow(file: string): string[] {
@@ -79,12 +84,12 @@ export function blockUnder(
  * The steps of a workflow's job, in file order.
  *
  * @param lines - The workflow's lines, from `readWorkflow`.
- * @returns One entry per `- name:` line; a `run: >-` script is folded into
- *   one line, as YAML folds it.
+ * @returns One entry per step, named or not; a `run: >-` script is folded
+ *   into one line, as YAML folds it.
  */
 export function workflowSteps(lines: readonly string[]): WorkflowStep[] {
   const starts = lines.flatMap((line, at) =>
-    line.startsWith(STEP_START) ? [at] : [],
+    line.startsWith(STEP_OPENER) ? [at] : [],
   );
   return starts.map((start, index) =>
     readStep(lines.slice(start, starts[index + 1] ?? lines.length)),
@@ -98,6 +103,7 @@ export function workflowSteps(lines: readonly string[]): WorkflowStep[] {
  * @param script - A step's `script`.
  * @param options - The working directory, and the whole environment the
  *   script sees, PATH included.
+ * @returns Its exit status (null when a signal ended it) and its output.
  */
 export function runStepScript(
   script: string,
@@ -111,13 +117,17 @@ export function runStepScript(
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
-function readStep(lines: readonly string[]): WorkflowStep {
+function readStep(written: readonly string[]): WorkflowStep {
+  // Read as a key, the first line's `- ` key sits with the step's others.
+  const opener = `${STEP_KEY_INDENT}${written[0].slice(STEP_OPENER.length)}`;
+  const lines = [opener, ...written.slice(1)];
   return {
-    name: lines[0].slice(STEP_START.length),
+    name: readKey(lines, "name") || `(unnamed) ${opener.trim()}`,
     id: readKey(lines, "id"),
     condition: readKey(lines, "if"),
     env: readEnv(lines),
     script: readScript(lines),
+    lines: written,
   };
 }
 

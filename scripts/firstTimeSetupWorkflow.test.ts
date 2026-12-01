@@ -35,15 +35,46 @@ import {
   workflowSteps,
 } from "../tests/fixtures/workflowFile";
 
+const CONFIRM_STEP = "Require confirmation";
+const CHECKOUT_STEP = "Check out";
+const NODE_STEP = "Set up Node.js 22";
+const INSTALL_STEP = "Install dependencies";
 const SETTINGS_STEP = "Read the install settings";
 const PROD_KEY_STEP = "Check the production deploy key";
 const KEY_STEP = "Check the deploy key's deployment";
+const ADMIN_CHECK_STEP = "Check the administrator details";
 const USERS_STEP = "Refuse a deployment that already has users";
 const AUTH_STEP = "Configure sign-in keys and the site address";
 const CONVEX_STEP = "Deploy the Convex functions and schema";
 const ADMIN_STEP = "Create the first system administrator";
 const CLEANUP_STEP = "Remove the temporary password from the deployment";
 const SUMMARY_STEP = "Summary";
+// Every check, the administrator's password included, comes before setup:auth,
+// the first step that writes to the deployment.
+const STEPS_IN_ORDER = [
+  CONFIRM_STEP,
+  CHECKOUT_STEP,
+  NODE_STEP,
+  INSTALL_STEP,
+  PROD_KEY_STEP,
+  SETTINGS_STEP,
+  KEY_STEP,
+  ADMIN_CHECK_STEP,
+  USERS_STEP,
+  AUTH_STEP,
+  CONVEX_STEP,
+  ADMIN_STEP,
+  CLEANUP_STEP,
+  SUMMARY_STEP,
+];
+// The steps with a condition; every other step runs only after every step
+// before it passed. The clean-up runs even after a cancel or a failure.
+const OWN_CONDITIONS: Readonly<Record<string, string>> = {
+  [CONFIRM_STEP]: "${{ !inputs.empty_deployment }}",
+  [CLEANUP_STEP]: "${{ always() && steps.admin.outcome != 'skipped' }}",
+  [SUMMARY_STEP]: "${{ always() }}",
+};
+const BEFORE_STEPS = "(before the steps)";
 const DEPLOY_KEY = "${{ secrets.CONVEX_DEPLOY_KEY }}";
 const VENDOR_CONTACT = "mailto:security@vendor.example.test";
 const STAGING_CONVEX_URL = "https://calm-heron-456.eu-west-1.convex.cloud";
@@ -224,37 +255,73 @@ describe("First-time setup: the deploy key", () => {
     expect(run.output).toContain("must be a production deploy key");
   });
 
-  it("checks the key, always, before any step hands it to Convex", () => {
-    const given = workflowSteps(readWorkflow("first-time-setup.yml"))
-      .filter(({ env }) => env.CONVEX_DEPLOY_KEY === DEPLOY_KEY)
-      .map(({ name }) => name);
-
-    expect(given).toEqual([
-      PROD_KEY_STEP,
-      KEY_STEP,
-      USERS_STEP,
-      AUTH_STEP,
-      CONVEX_STEP,
-      ADMIN_STEP,
-      CLEANUP_STEP,
-    ]);
-    for (const name of [SETTINGS_STEP, PROD_KEY_STEP, KEY_STEP])
-      expect(step(name).condition, name).toBe("");
+  it("checks the key against the address the settings name", () => {
     expect(step(KEY_STEP).env.EXPECTED_CONVEX_URL).toBe(
       "${{ steps.settings.outputs.convex-url }}",
     );
   });
+});
 
-  // npm ci runs dependencies' install scripts, so no secret sits on the job.
-  it("hands secrets to steps only, never to the whole job", () => {
-    const lines = readWorkflow("first-time-setup.yml");
-    const beforeSteps = lines.slice(0, lines.indexOf("    steps:"));
+// GitHub reads these from the YAML; no step's shell can show them working.
+describe("First-time setup: how its guard steps are wired", () => {
+  const steps = () => workflowSteps(readWorkflow("first-time-setup.yml"));
 
+  it("runs every check before the first step that writes to the deployment", () => {
+    expect(steps().map(({ name }) => name)).toEqual(STEPS_IN_ORDER);
+  });
+
+  // An `if: false` or an `always()` would switch a check off, or let a write
+  // run after a check failed.
+  it("runs each step under exactly its own condition", () => {
+    expect(steps().map(({ condition }) => condition)).toEqual(
+      STEPS_IN_ORDER.map((name) => OWN_CONDITIONS[name] ?? ""),
+    );
+  });
+
+  // With continue-on-error, a refused key fails its step and the job goes on.
+  it("lets no step fail without stopping the job", () => {
     expect(
-      beforeSteps.filter(
-        (line) => !line.trim().startsWith("#") && line.includes("secrets."),
+      readWorkflow("first-time-setup.yml").filter((line) =>
+        /^\s*continue-on-error:/.test(line),
       ),
     ).toEqual([]);
+  });
+
+  // An output read through an id no earlier step sets reads as "".
+  it("reads only the outputs of earlier steps, by ids they set", () => {
+    const all = steps();
+    const ids = all.map(({ id }) => id);
+
+    for (const [at, { name, lines }] of all.entries())
+      for (const id of outputsRead(lines))
+        expect(ids.slice(0, at), `${name} reads steps.${id}`).toContain(id);
+    expect(ids.filter(Boolean)).toEqual(["settings", "admin", "cleanup"]);
+  });
+
+  // npm ci runs dependencies' install scripts in the checkout.
+  it("keeps the checkout's token out of the repository", () => {
+    expect(blockUnder(step(CHECKOUT_STEP).lines, "        with:")).toContain(
+      "          persist-credentials: false",
+    );
+  });
+});
+
+// npm ci runs dependencies' install scripts, and anyone who can read the run
+// reads the Summary: each secret goes only to the steps the header names.
+describe("First-time setup: where each secret goes", () => {
+  it("hands each secret to exactly the steps that use it, and to nothing else", () => {
+    expect(secretReach(readWorkflow("first-time-setup.yml"))).toEqual({
+      CONVEX_DEPLOY_KEY: [
+        PROD_KEY_STEP,
+        KEY_STEP,
+        USERS_STEP,
+        AUTH_STEP,
+        CONVEX_STEP,
+        ADMIN_STEP,
+        CLEANUP_STEP,
+      ],
+      FIRST_ADMIN_PASSWORD: [ADMIN_CHECK_STEP, ADMIN_STEP],
+    });
   });
 });
 
@@ -341,6 +408,33 @@ function step(name: string): WorkflowStep {
   if (found === undefined)
     throw new Error(`first-time-setup.yml has no step "${name}".`);
   return found;
+}
+
+// Each secret the workflow reads, with the parts that read it in file order:
+// the lines before the steps, then every step, named or not, through env:,
+// with: or run:. Any other use of the secrets context counts as "(all)".
+function secretReach(lines: readonly string[]): Record<string, string[]> {
+  const parts = [
+    { name: BEFORE_STEPS, lines: lines.slice(0, lines.indexOf("    steps:")) },
+    ...workflowSteps(lines),
+  ];
+  const reach: Record<string, string[]> = {};
+  for (const part of parts)
+    for (const secret of new Set(secretsIn(part.lines)))
+      (reach[secret] ??= []).push(part.name);
+  return reach;
+}
+
+function secretsIn(lines: readonly string[]): string[] {
+  const code = lines.filter((line) => !line.trim().startsWith("#")).join("\n");
+  const uses = code.matchAll(/\bsecrets\b(?:\.([A-Za-z_]\w*))?/g);
+  return [...uses].map((use) => use[1] ?? "(all)");
+}
+
+// The ids of the steps whose outputs these lines read, comments aside.
+function outputsRead(lines: readonly string[]): string[] {
+  const code = lines.filter((line) => !line.trim().startsWith("#")).join("\n");
+  return [...code.matchAll(/steps\.([\w-]+)\./g)].map((read) => read[1]);
 }
 
 function runStep(name: string, env: NodeJS.ProcessEnv): StepRun {
