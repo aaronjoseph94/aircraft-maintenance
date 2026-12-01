@@ -18,6 +18,9 @@ const ENV_FILE = new URL(".env.local", import.meta.url);
 const INSTALL = browserSuiteInstallFlag(
   existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : null,
 );
+// Sentry sends sessions only for a build with a release, so only such a build
+// lets tests/e2e/error-reporting.spec.ts show that none leaves the device.
+const RELEASE_ID = "browser-tests";
 
 /** One Chromium worker against the production build, served with the demo. */
 export default defineConfig({
@@ -31,6 +34,7 @@ export default defineConfig({
     // Served with the Cloudflare headers in public/_headers. The teardown
     // fails the run on any Content-Security-Policy violation.
     command: `npm run build && node scripts/serve-dist.mjs --report-csp ${INSTALL} --port ${PORT}`,
+    env: { RELEASE_ID },
     timeout: 240000,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
