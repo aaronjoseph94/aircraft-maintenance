@@ -37,6 +37,7 @@ import { forgetDevices } from "./pushSubscriptions";
 import { permission } from "./validators";
 import {
   ACCOUNT_NAME_MAX_LENGTH,
+  assertGroupNameFree,
   assertKeepsOwnAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
@@ -359,7 +360,8 @@ export const updateUser = mutation({
  *   and "Select a Flight Program for this group." (also for a program that
  *   does not exist); OWN_ADMINISTRATION_REQUIRED for an edit that would end
  *   a Flight Program administrator's own access; "Group aircraft must belong
- *   to its Flight Program."
+ *   to its Flight Program."; GROUP_NAME_TAKEN for a name the program already
+ *   uses (any case).
  */
 export const saveGroup = mutation({
   args: groupArgs,
@@ -376,6 +378,7 @@ export const saveGroup = mutation({
     );
     if (state && args.id) assertEditKeepsActor(state, args.id, fields);
     await assertGroupScope(ctx, fields.programUuid, fields.aircraftIds);
+    await assertNameFree(ctx, fields, before);
     const id = args.id ?? (await ctx.db.insert("groups", fields));
     if (args.id) await ctx.db.patch(id, fields);
     await audit(ctx, actor._id, "group.saved", id, {
@@ -563,6 +566,20 @@ function assertEditKeepsActor(
       ...state,
       groups,
     }),
+  );
+}
+
+async function assertNameFree(
+  ctx: MutationCtx,
+  fields: GroupFields,
+  before: Doc<"groups"> | undefined,
+) {
+  const groups = await ctx.db
+    .query("groups")
+    .withIndex("program", (q) => q.eq("programUuid", fields.programUuid))
+    .collect();
+  exposeRejections(() =>
+    assertGroupNameFree(groups.map(group), fields, before && group(before)),
   );
 }
 

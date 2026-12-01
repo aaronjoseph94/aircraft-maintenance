@@ -14,6 +14,7 @@ import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
   assertAccountAdministrator,
+  assertGroupNameFree,
   assertKeepsOwnAdministration,
   assertKnownGroups,
   assertAccessGroups,
@@ -1251,6 +1252,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           ? s.groups.map((g) => (g.id === next.id ? next : g))
           : [...s.groups, next];
         assertKeepsOwnAdministration(next.programUuid, s, { ...s, groups });
+        assertGroupNameFree(s.groups, fields, before);
         s.groups = groups;
         // As convex/admin.ts records it, with the aircraft-access choice.
         auditProgramRow(s, "group.saved", next.id, next.programUuid, {

@@ -1,14 +1,17 @@
 /**
  * Responsibility: Pins administration's refusals, their messages and class,
- *   and account emails, account names and group names trimmed as stored.
+ *   account emails, account names and group names trimmed as stored, and
+ *   group names unique within a Flight Program.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/admin.ts, convex/schema.ts, src/data/demo.ts (fixture).
+ * Dependencies: convex/admin.ts, convex/schema.ts, src/domain/accountRules,
+ *   src/data/demo.ts (fixture).
  */
 import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
+import { GROUP_NAME_TAKEN } from "../src/domain/accountRules";
 import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob([
@@ -379,6 +382,58 @@ it("counts a group name after trimming, as it is stored", async () => {
     name: "ConvexError",
     data: "Group name is required.",
   });
+});
+
+it("refuses a group name already used in its Flight Program, in any case", async () => {
+  const { t, ids, system, manager } = await fixture();
+  const fields = {
+    programUuid: "home",
+    aircraftIds: [],
+    allAircraft: true,
+    permissions: ["read" as const],
+  };
+  const groupCount = () =>
+    t.run(async (ctx) => (await ctx.db.query("groups").collect()).length);
+  const before = await groupCount();
+  for (const attempt of [
+    () => system.mutation(api.admin.saveGroup, { ...fields, name: " crew " }),
+    () =>
+      manager.mutation(api.admin.saveGroup, { ...fields, name: "MANAGERS" }),
+    () =>
+      manager.mutation(api.admin.saveGroup, {
+        ...fields,
+        id: ids.crew,
+        name: "Managers",
+      }),
+  ])
+    expect(await refusal(attempt())).toMatchObject({
+      name: "ConvexError",
+      data: GROUP_NAME_TAKEN,
+    });
+  expect(await groupCount()).toBe(before);
+  // Another program may use the name, and a save that keeps a group's own
+  // name passes even beside a duplicate stored before this check.
+  await system.mutation(api.admin.saveGroup, {
+    ...fields,
+    programUuid: "other",
+    name: "Crew",
+  });
+  await t.run((ctx) =>
+    ctx.db.insert("groups", {
+      programUuid: "home",
+      name: "CREW",
+      programAdmin: false,
+      aircraftIds: [],
+      permissions: ["read"],
+    }),
+  );
+  await manager.mutation(api.admin.saveGroup, {
+    ...fields,
+    id: ids.crew,
+    name: "Crew",
+    permissions: ["read", "flight"],
+  });
+  expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("Crew");
 });
 
 it("refuses the first administrator without the password variable, as a ConvexError", async () => {

@@ -72,6 +72,10 @@ export const ACCOUNT_NAME_MAX_LENGTH = 150;
 export const OWN_ADMINISTRATION_REQUIRED =
   "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change.";
 
+/** The refusal for a group name its Flight Program already uses. */
+export const GROUP_NAME_TAKEN =
+  "Group name already exists in this Flight Program.";
+
 /** The acting user and the groups that decide their access. */
 export type AdministrationView = Pick<Snapshot, "user" | "groups">;
 
@@ -313,6 +317,34 @@ export function normalizeGroup(
 }
 
 /**
+ * Refuses a group name another group of the same Flight Program has, ignoring
+ * case and surrounding spaces, since members and charts tell groups apart by
+ * name. A save that keeps the group's own name passes, so a duplicate stored
+ * before this rule can still be edited.
+ *
+ * @param groups - Every group the program may have; other programs' are
+ *   ignored.
+ * @param fields - The group as it will be stored.
+ * @param existing - The stored group; undefined for a new one.
+ * @throws {Rejection} {@link GROUP_NAME_TAKEN}.
+ */
+export function assertGroupNameFree(
+  groups: Pick<Group, "id" | "programUuid" | "name">[],
+  fields: Pick<GroupFields, "programUuid" | "name">,
+  existing: Pick<Group, "id" | "name"> | undefined,
+): void {
+  const name = groupNameKey(fields.name);
+  if (existing && groupNameKey(existing.name) === name) return;
+  const taken = groups.some(
+    (g) =>
+      g.id !== existing?.id &&
+      g.programUuid === fields.programUuid &&
+      groupNameKey(g.name) === name,
+  );
+  if (taken) throw new Rejection(GROUP_NAME_TAKEN);
+}
+
+/**
  * Checks a new account's email and name and gives them as stored.
  *
  * @returns The email trimmed and lower-cased, and the name trimmed.
@@ -332,6 +364,10 @@ export function normalizeAccount(
   )
     throw new Rejection("A valid email and name are required.");
   return account;
+}
+
+function groupNameKey(name: string) {
+  return name.trim().toLowerCase();
 }
 
 function isProgramGroup(groups: Group[], id: string, programUuid: string) {

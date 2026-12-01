@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins the demo's group saves: a group keeps its aircraft
- *   after they leave the program, and an unscoped group gets one program.
+ *   after they leave the program, an unscoped group gets one program, and a
+ *   name its program already uses is refused.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/store.ts, src/data/local.ts, src/data/demo.ts,
- *   src/domain/model.ts (types).
+ *   src/domain/model.ts (types), src/domain/accountRules.
  *
  * The demo mirrors convex/admin.ts saveGroup (#34; #45 retired by Batch 414).
  */
@@ -12,6 +13,7 @@ import { it, expect, vi } from "vitest";
 import { readSnapshot, saveSnapshot } from "./local";
 import { demoSnapshot } from "./demo";
 import type { Permission } from "../domain/model";
+import { GROUP_NAME_TAKEN } from "../domain/accountRules";
 
 it("the demo keeps a group restricted after its aircraft leave the program and assigns unscoped groups", async () => {
   vi.stubGlobal("navigator", { onLine: true });
@@ -80,5 +82,27 @@ it("the demo keeps a group restricted after its aircraft leave the program and a
   };
   await expect(backend.saveGroup(legacy)).rejects.toThrow(/cannot be moved/);
   expect(await group("legacy")).not.toHaveProperty("programUuid");
+  vi.unstubAllGlobals();
+});
+
+it("the demo refuses a group name its Flight Program already uses, in any case", async () => {
+  vi.stubGlobal("navigator", { onLine: true });
+  const namespace = "demo-group-names-test";
+  await saveSnapshot(namespace + ":all", demoSnapshot());
+  const { useWorkspace } = await import("./store");
+  await useWorkspace.getState().initialize(namespace, true);
+  useWorkspace.setState({ online: true });
+  const backend = useWorkspace.getState().backend!;
+  await expect(
+    backend.saveGroup({
+      programUuid: "demo-program",
+      name: " pilots ",
+      aircraftIds: [],
+      allAircraft: true,
+      permissions: ["read"],
+    }),
+  ).rejects.toThrow(GROUP_NAME_TAKEN);
+  const stored = await readSnapshot(namespace + ":all");
+  expect(stored!.groups.map((g) => g.name)).toEqual(["Pilots"]);
   vi.unstubAllGlobals();
 });
