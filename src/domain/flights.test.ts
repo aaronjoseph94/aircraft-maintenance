@@ -149,6 +149,20 @@ describe("validateFlight", () => {
     );
   });
 
+  it("refuses a start before 1950 as a mistyped year, never a flight", () => {
+    vi.useFakeTimers({ now: Date.parse(START) });
+    const a = n206();
+    const at = (startTime: string) => input(a, { startTime });
+    for (const typo of ["0026-12-01T10:00:00Z", "0001-01-01T00:00:00Z"])
+      expect(() => validateFlight(a, at(typo))).toThrow(
+        "Flight date is before 1950. Check the year.",
+      );
+    expect(() => validateFlight(a, at("1949-12-31T23:59:00Z"))).toThrow(
+      Rejection,
+    );
+    expect(() => validateFlight(a, at("1950-01-01T00:00:00Z"))).not.toThrow();
+  });
+
   it("parses the input first, then checks the reading, then the clock", () => {
     vi.useFakeTimers({ now: Date.parse(START) });
     const a = n206();
@@ -166,6 +180,19 @@ describe("validateFlight", () => {
 });
 
 describe("heldReason", () => {
+  it("holds a flight that starts more than a year before the clock", () => {
+    vi.useFakeTimers({ now: Date.parse(START) });
+    const a = n206({ latestFlightAt: undefined });
+    const at = (startTime: string) => input(a, { startTime });
+    expect(heldReason(a, at("1970-01-01T00:00:00Z"), 0)).toBe(
+      "Flight date is more than a year in the past and requires a chronology review.",
+    );
+    expect(heldReason(a, at("2025-10-03T09:00:00Z"), 0)).toBeUndefined();
+    expect(heldReason(a, at("2025-10-02T09:00:00Z"), 0)).toMatch(
+      /more than a year in the past/,
+    );
+  });
+
   it("holds a meter that moved more than 24 hours, after every conflict", () => {
     const a = n206({ currentCyclicHobbs: h(10), currentFlightTimeLog: h(10) });
     expect(MAX_PLAUSIBLE_FLIGHT_SECONDS).toBe(h(24));

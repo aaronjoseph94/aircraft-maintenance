@@ -33,6 +33,15 @@ const FUTURE_START_TOLERANCE_MS = 5 * 60_000;
  */
 export const MAX_PLAUSIBLE_FLIGHT_SECONDS = 24 * 3600;
 
+// Earliest start the app will take as a flight. Anything before it is a
+// mistyped year (0026 from typing "26", or a 1970 clock epoch), not a flight
+// of a modern aircraft, and it would otherwise advance the totals unchecked.
+const EARLIEST_FLIGHT_START = "1950-01-01T00:00:00Z";
+
+// A start older than this is plausible (a late logbook entry) but unusual, so
+// an administrator confirms the date before it advances the counters.
+const MAX_BACKDATE_MS = 365 * 24 * 3600_000;
+
 const ISO_MINUTE_LENGTH = "YYYY-MM-DDTHH:MM".length;
 
 const METER_INPUT_FIELD = {
@@ -166,7 +175,8 @@ export function meterAtFlight(aircraft: Aircraft, time: string) {
  * @throws {Rejection} "The <meter> reading is required for this aircraft."
  *   when it lacks the reading of the meter in use at its start ("hobbs",
  *   "tach", "Collective hourmeter" or "Flight time log"); "Flight time cannot
- *   be in the future." when it starts more than five minutes from now. A
+ *   be in the future." when it starts more than five minutes from now;
+ *   "Flight date is before 1950. Check the year." when it starts before 1950. A
  *   Rejection, so the server shows the reason on a refused outbox entry.
  */
 export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
@@ -178,6 +188,8 @@ export function validateFlight(aircraft: Aircraft, input: FlightInput): void {
     );
   if (Date.parse(input.startTime) > Date.now() + FUTURE_START_TOLERANCE_MS)
     throw new Rejection("Flight time cannot be in the future.");
+  if (Date.parse(input.startTime) < Date.parse(EARLIEST_FLIGHT_START))
+    throw new Rejection("Flight date is before 1950. Check the year.");
 }
 
 /**
@@ -227,10 +239,11 @@ export function conflictReason(
 
 /**
  * Why a newly arrived flight is held for review instead of being applied:
- * {@link conflictReason}, else a meter that moved more than
- * {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its current counter. The length
- * check applies only on arrival (sync, logbook import), so an administrator
- * who accepts a long flight can still have it replayed into the totals.
+ * {@link conflictReason}, else a start more than a year before the clock, else
+ * a meter that moved more than {@link MAX_PLAUSIBLE_FLIGHT_SECONDS} past its
+ * current counter. The age and length checks apply only on arrival (sync,
+ * logbook import), so an administrator who accepts a long or old flight can
+ * still have it replayed into the totals.
  *
  * @param aircraft - The aircraft as it stands.
  * @param input - The flight as logged.
@@ -244,8 +257,15 @@ export function heldReason(
 ): string | undefined {
   return (
     conflictReason(aircraft, input, baseVersion) ??
+    staleStartReason(input) ??
     implausibleLengthReason(aircraft, input)
   );
+}
+
+function staleStartReason(input: FlightInput) {
+  if (Date.parse(input.startTime) < Date.now() - MAX_BACKDATE_MS)
+    return "Flight date is more than a year in the past and requires a chronology review.";
+  return undefined;
 }
 
 function implausibleLengthReason(aircraft: Aircraft, input: FlightInput) {
