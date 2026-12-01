@@ -3,7 +3,8 @@
  *   browser can receive push messages, whether it is subscribed, and turning
  *   that on or off through the service worker and the Backend.
  * Layer: Data. Browser push APIs and the Backend; no React.
- * Dependencies: src/data/backend.ts (types), src/domain/pushSubscription.ts.
+ * Dependencies: src/data/backend.ts (types), src/domain/pushSubscription.ts,
+ *   src/domain/productIdentity.ts.
  *
  * iOS delivers push messages only to an app added to the Home Screen (iOS
  * 16.4 and later), never to a Safari tab; the Settings block says so.
@@ -14,9 +15,9 @@ import {
   UNSUPPORTED_PUSH_SERVICE,
   type PushSubscriptionInput,
 } from "../domain/pushSubscription";
+import { PRODUCT_NAME } from "../domain/productIdentity";
 
-const DENIED =
-  "This device blocks alerts from Angel One. Allow them in the browser's site settings, then try again.";
+const DENIED = `This device blocks alerts from ${PRODUCT_NAME}. Allow them in the browser's site settings, then try again.`;
 const NOT_INSTALLED =
   "Reload the app once online so it can receive alerts, then try again.";
 
@@ -77,7 +78,7 @@ export async function deviceAlertsOn(
  *
  * @param backend - The signed-in Backend.
  * @param publicKey - The deployment's public push key (base64url).
- * @throws {Error} "This device blocks alerts from Angel One. …" when the
+ * @throws {Error} "This device blocks alerts from <product name>. …" when the
  *   permission is refused; "Reload the app once online …" without a service
  *   worker registration; "This browser's alert service is not supported. …"
  *   when the browser's push service is not one the server sends to; the

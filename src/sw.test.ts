@@ -3,13 +3,15 @@
  *   the fallback for a message it cannot read), where a tapped card opens,
  *   the update message and which requests the on-demand cache takes.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/sw.ts (workbox modules mocked).
+ * Dependencies: src/sw.ts (workbox modules mocked),
+ *   src/domain/productIdentity.ts.
  *
  * The worker registers its handlers when it loads, so the suite loads it once
  * against a fake `self` and calls the handlers it registered.
  */
 // @vitest-environment node
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "./domain/productIdentity";
 
 const ORIGIN = "https://angelone.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
@@ -97,7 +99,7 @@ describe("an urgent push message", () => {
       },
     });
     expect(showNotification).toHaveBeenCalledWith(
-      "Angel One alerts",
+      `${PRODUCT_NAME} alerts`,
       expect.objectContaining({ body: "", data: { url: "/alerts" } }),
     );
   });
@@ -105,7 +107,7 @@ describe("an urgent push message", () => {
   it("falls back field by field when a message has the wrong types", async () => {
     await push({ json: () => ({ title: 7, body: "kept", url: null, tag: 1 }) });
     expect(showNotification).toHaveBeenCalledWith(
-      "Angel One alerts",
+      `${PRODUCT_NAME} alerts`,
       expect.objectContaining({
         body: "kept",
         data: { url: "/alerts" },
@@ -117,7 +119,7 @@ describe("an urgent push message", () => {
   it("shows the fallback card for a message with no data", async () => {
     await push(null);
     expect(showNotification).toHaveBeenCalledWith(
-      "Angel One alerts",
+      `${PRODUCT_NAME} alerts`,
       expect.objectContaining({ tag: "urgent" }),
     );
   });
