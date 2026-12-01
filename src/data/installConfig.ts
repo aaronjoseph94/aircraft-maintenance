@@ -132,8 +132,10 @@ export interface WaitingChange {
  * How a start ended: ready to boot, or a set-up screen with Try again.
  * `ready` names any change kept waiting, and the namespaces other than the
  * active one and the demo's that still hold entries or photos (`stranded`)
- * or open flights (`strandedFlights`), with their counts. `invalid` carries
- * what was wrong with the config, for diagnosis.
+ * or open flights (`strandedFlights`), with their counts. `left` is set only
+ * by the start that adopted a new namespace, and names the one it moved the
+ * device off. `invalid` carries what was wrong with the config, for
+ * diagnosis.
  */
 export type StartResult =
   | {
@@ -142,6 +144,7 @@ export type StartResult =
       waiting?: WaitingChange;
       stranded: ReadonlyMap<string, number>;
       strandedFlights: ReadonlyMap<string, number>;
+      left?: string;
     }
   | { status: "offline" }
   | { status: "invalid"; problem: string };
@@ -490,10 +493,11 @@ async function adopt(
     return ready(next.config, next.text, pending);
   // Another window may have queued under the old namespace after the count.
   const after = await countPending(deps);
-  return ready(next.config, next.text, {
+  const adopted = ready(next.config, next.text, {
     entries: after.entries ?? pending.entries,
     flights: after.flights ?? pending.flights,
   });
+  return { ...adopted, left: outboxNamespaceOf(active.config) };
 }
 
 // The server moved on since Reload now: a withdrawn copy is dropped, and what

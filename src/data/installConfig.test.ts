@@ -443,6 +443,9 @@ describe("startInstallConfig", () => {
 
 describe("startInstallConfig with a waiting backend change", () => {
   const KEPT = readyOn(STORED_CONFIG, STORED_TEXT);
+  const ADOPTED = readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
+    left: STORED_NAMESPACE,
+  });
 
   // The new namespace has no snapshot and no sign-in yet, so adopting it in a
   // hangar with no signal would lock the pilot out.
@@ -485,9 +488,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     const { storage, deps } = waitingDevice();
     requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual(
-      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT),
-    );
+    expect(await startInstallConfig(deps)).toEqual(ADOPTED);
     expect(Object.fromEntries(storage.items)).toEqual({
       [INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
     });
@@ -515,9 +516,7 @@ describe("startInstallConfig with a waiting backend change", () => {
       deps.fetchConfig.mockImplementation(() =>
         answer(200, OTHER_BACKEND_TEXT),
       );
-      expect(await startInstallConfig(deps)).toEqual(
-        readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT),
-      );
+      expect(await startInstallConfig(deps)).toEqual(ADOPTED);
     },
   );
 
@@ -624,12 +623,24 @@ describe("startInstallConfig with a waiting backend change", () => {
     const { storage, deps } = waitingDevice({ [EARLIER_NAMESPACE]: 3 });
     requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual(
-      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
-        stranded: new Map([[EARLIER_NAMESPACE, 3]]),
-      }),
-    );
+    expect(await startInstallConfig(deps)).toEqual({
+      ...ADOPTED,
+      stranded: new Map([[EARLIER_NAMESPACE, 3]]),
+    });
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
+  });
+
+  it("names the demo's namespace when an install without a backend adopts one", async () => {
+    const storage = memoryStorage({
+      [INSTALL_CONFIG_KEY]: SERVER_TEXT,
+      [NEXT_INSTALL_CONFIG_KEY]: OTHER_BACKEND_TEXT,
+    });
+    const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT));
+    requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
+
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, { left: "demo" }),
+    );
   });
 
   // Another window may queue an entry after the count.
@@ -642,11 +653,10 @@ describe("startInstallConfig with a waiting backend change", () => {
       .mockResolvedValueOnce(new Map([[STORED_NAMESPACE, 1]]));
     requestAdoption(OTHER_BACKEND_CONFIG, { override: false }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual(
-      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
-        stranded: new Map([[STORED_NAMESPACE, 1]]),
-      }),
-    );
+    expect(await startInstallConfig(deps)).toEqual({
+      ...ADOPTED,
+      stranded: new Map([[STORED_NAMESPACE, 1]]),
+    });
   });
 
   // The server may take up to 5 s to answer, and the outbox is counted again
@@ -696,11 +706,10 @@ describe("startInstallConfig with a waiting backend change", () => {
     deps.openFlightSessions.mockReturnValue(new Map([[STORED_NAMESPACE, 1]]));
     requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual(
-      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
-        strandedFlights: new Map([[STORED_NAMESPACE, 1]]),
-      }),
-    );
+    expect(await startInstallConfig(deps)).toEqual({
+      ...ADOPTED,
+      strandedFlights: new Map([[STORED_NAMESPACE, 1]]),
+    });
   });
 
   it("keeps the active copy when the open flights cannot be counted", async () => {
@@ -798,17 +807,19 @@ describe("startInstallConfig with a waiting backend change", () => {
   });
 
   // Entries that can never sync must not hold a device for good.
+  // Only the adopting start names the namespace it left, so what the caller
+  // removes for it is removed once, never at a later start.
   it("adopts on an administrator's override with entries still queued, and lists them as stranded then and at the next start", async () => {
     const counts = { [STORED_NAMESPACE]: 2, [OTHER_NAMESPACE]: 0 };
     const { storage, deps } = waitingDevice(counts);
     requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
-    const adopted = readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, {
-      stranded: new Map([[STORED_NAMESPACE, 2]]),
-    });
+    const stranded = new Map([[STORED_NAMESPACE, 2]]);
 
-    expect(await startInstallConfig(deps)).toEqual(adopted);
+    expect(await startInstallConfig(deps)).toEqual({ ...ADOPTED, stranded });
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
-    expect(await startInstallConfig(deps)).toEqual(adopted);
+    expect(await startInstallConfig(deps)).toEqual(
+      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT, { stranded }),
+    );
   });
 
   it("adopts on an administrator's override when the count fails", async () => {
@@ -816,9 +827,7 @@ describe("startInstallConfig with a waiting backend change", () => {
     deps.unsyncedCounts.mockRejectedValue(versionError());
     requestAdoption(OTHER_BACKEND_CONFIG, { override: true }, deps);
 
-    expect(await startInstallConfig(deps)).toEqual(
-      readyOn(OTHER_BACKEND_CONFIG, OTHER_BACKEND_TEXT),
-    );
+    expect(await startInstallConfig(deps)).toEqual(ADOPTED);
     expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(OTHER_BACKEND_TEXT);
   });
 
@@ -1472,6 +1481,7 @@ function readyOn(
   more: {
     stranded?: Map<string, number>;
     strandedFlights?: Map<string, number>;
+    left?: string;
   } = {},
 ) {
   return {
