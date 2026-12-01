@@ -274,3 +274,18 @@ async function storeReports(seed: {
   });
   db.close();
 }
+
+test("a problem report of only spaces is refused with a plain message", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openSeeded(page);
+  await page.getByRole("button", { name: "Report a problem" }).click();
+  await page.getByLabel("What did you observe?").fill("   \n  ");
+  await page.getByLabel("Aircraft not airworthy until resolved").check();
+  await page.getByRole("button", { name: "Save report" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Describe what was observed in 1–5000 characters.",
+  );
+  await expect(figure(page, "Open")).toHaveText(String(OPEN_REPORTS));
+});
