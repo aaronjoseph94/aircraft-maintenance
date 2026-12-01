@@ -396,6 +396,56 @@ describe("maintenance and inventory domain", () => {
       quantity: 1_999_990,
     });
   });
+  // The rule holds for each capped field, and a value moved to another field,
+  // such as a one-time due typed again as an interval, counts as changed.
+  it("keeps a stored count past its cap on other edits, but refuses it changed or moved to another field", () => {
+    const s = setupStock();
+    const lot = () => s.management!.find((r) => r.uuid === "stock") as Stock;
+    lot().minimum = 5_000_000;
+    const legacy = {
+      uuid: "legacy-due",
+      version: 1,
+      aircraftUuid: s.aircraft[0].uuid,
+      reference: "",
+      description: "Legacy one-time inspection",
+      materials: "",
+      archived: false,
+      dueCycles: 2_000_000,
+    };
+    s.inspections.push(legacy);
+    const saveInspection = (fields: Partial<Inspection>) => () =>
+      applyManagement(s, {
+        ...common(),
+        action: "inspection.save",
+        record: { ...legacy, ...fields },
+      });
+    const saveLot = (fields: Partial<Stock>) => () =>
+      applyManagement(s, {
+        ...common(),
+        action: "record.save",
+        record: { ...lot(), ...fields },
+      });
+    const counts =
+      "Enter inspection hours, cycles and landings of at most 1,000,000.";
+    expect(saveInspection({ dueCycles: 1_999_999 })).toThrow(counts);
+    expect(
+      saveInspection({
+        dueCycles: undefined,
+        intervalCycles: 2_000_000,
+        lastCycles: 0,
+      }),
+    ).toThrow(counts);
+    expect(saveLot({ minimum: 4_999_999 })).toThrow(
+      "Reorder level must be a whole number from 0 to 1,000,000.",
+    );
+    saveInspection({ reference: "Logbook p. 12" })();
+    saveLot({ description: "Oil, 1 qt" })();
+    expect(s.inspections.find((i) => i.uuid === legacy.uuid)).toMatchObject({
+      version: 2,
+      dueCycles: 2_000_000,
+    });
+    expect(lot()).toMatchObject({ version: 2, minimum: 5_000_000 });
+  });
   it("denies pilots maintenance writes and inventory access", () => {
     const s = demoSnapshot();
     s.user = s.members.find((m) => !m.isAdmin)!;

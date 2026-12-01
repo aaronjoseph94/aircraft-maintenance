@@ -223,35 +223,47 @@ function assertInspectionLimits(
 }
 
 // The caps came after schedules were stored, so, as with component usage, a
-// limit left as stored passes and only a new or changed one must meet them.
+// limit left as stored in its field passes and only a new or changed one must
+// meet them. A value moved to another field counts as changed.
 function assertLimitSizes(r: Inspection, prior: Inspection | undefined) {
-  const entered = enteredLimits(r);
-  const stored = prior && enteredLimits(prior);
-  const exceeds = (key: keyof typeof entered, max: number) => {
-    const value = entered[key];
-    return value !== undefined && value > max && value !== stored?.[key];
+  const exceeds = (field: LimitField, max: number) => {
+    const value = r[field];
+    return value !== undefined && value > max && value !== prior?.[field];
   };
+  const [seconds, cycles, landings] = enteredLimitFields(r);
   if (
-    exceeds("seconds", MAX_ENTERED_COUNT * SECONDS_PER_HOUR) ||
-    exceeds("cycles", MAX_ENTERED_COUNT) ||
-    exceeds("landings", MAX_ENTERED_COUNT)
+    exceeds(seconds, MAX_ENTERED_COUNT * SECONDS_PER_HOUR) ||
+    exceeds(cycles, MAX_ENTERED_COUNT) ||
+    exceeds(landings, MAX_ENTERED_COUNT)
   )
     throw new Rejection(
       "Enter inspection hours, cycles and landings of at most 1,000,000.",
     );
-  if (exceeds("months", MAX_INTERVAL_MONTHS))
+  if (exceeds("intervalMonths", MAX_INTERVAL_MONTHS))
     throw new Rejection(INTERVAL_MONTHS_MESSAGE);
 }
 
-// A recurring interval sets its own due point, so the interval is what was
-// entered; otherwise the absolute due is.
-function enteredLimits(r: Inspection) {
-  return {
-    seconds: r.intervalSeconds ?? r.dueSeconds,
-    cycles: r.intervalCycles ?? r.dueCycles,
-    landings: r.intervalLandings ?? r.dueLandings,
-    months: r.intervalMonths,
-  };
+type LimitField = keyof Pick<
+  Inspection,
+  | "intervalSeconds"
+  | "dueSeconds"
+  | "intervalCycles"
+  | "dueCycles"
+  | "intervalLandings"
+  | "dueLandings"
+  | "intervalMonths"
+>;
+
+// A recurring interval sets its own due point, so the interval is the field
+// entered; otherwise the one-time due is.
+function enteredLimitFields(r: Inspection): LimitField[] {
+  const entered = (interval: LimitField, due: LimitField) =>
+    r[interval] !== undefined ? interval : due;
+  return [
+    entered("intervalSeconds", "dueSeconds"),
+    entered("intervalCycles", "dueCycles"),
+    entered("intervalLandings", "dueLandings"),
+  ];
 }
 
 function withScheduledDue(r: InspectionRecord): Inspection {

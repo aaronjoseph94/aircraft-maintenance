@@ -1242,3 +1242,95 @@ it("saves edits, an archive and an issue that leave a stored value past its cap 
     quantity: 1_999_990,
   });
 });
+
+// The rule holds for each capped field, and a value counts as changed when it
+// moves to another field, such as a one-time due typed again as an interval.
+it("keeps a stored count past its cap on other edits, but refuses it changed or moved to another field", async () => {
+  const { t, admin, ids } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const inspection = {
+    uuid: "legacy-due",
+    version: 1,
+    aircraftUuid: ids.a.uuid,
+    reference: "",
+    description: "Legacy one-time inspection",
+    materials: "",
+    archived: false,
+    dueCycles: 2_000_000,
+  };
+  const lot = {
+    kind: "stock",
+    uuid: "legacy-lot",
+    version: 1,
+    programUuid: "demo-program",
+    partNumber: "P",
+    description: "Rivet",
+    alternates: "",
+    category: "part",
+    condition: "new",
+    locationUuid: "L",
+    quantity: 0,
+    minimum: 5_000_000,
+  };
+  await execute({
+    ...common(),
+    action: "record.save",
+    record: {
+      kind: "location",
+      uuid: "L",
+      version: 0,
+      name: "Store",
+      address: "",
+      contact: "",
+    },
+  });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("inspections", inspection);
+    await ctx.db.insert("management", {
+      uuid: lot.uuid,
+      programUuid: lot.programUuid,
+      kind: "stock",
+      payload: JSON.stringify(lot),
+    });
+  });
+  const saveInspection = (fields: object) =>
+    execute({
+      ...common(),
+      action: "inspection.save",
+      record: { ...inspection, ...fields },
+    });
+  const saveLot = (fields: object) =>
+    execute({
+      ...common(),
+      action: "record.save",
+      record: { ...lot, ...fields },
+    });
+  const counts =
+    "Enter inspection hours, cycles and landings of at most 1,000,000.";
+  for (const fields of [
+    { dueCycles: 1_999_999 },
+    { dueCycles: undefined, intervalCycles: 2_000_000, lastCycles: 0 },
+  ])
+    await expect(
+      saveInspection(fields),
+      JSON.stringify(fields),
+    ).rejects.toMatchObject({ name: "ConvexError", data: counts });
+  await expect(saveLot({ minimum: 4_999_999 })).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Reorder level must be a whole number from 0 to 1,000,000.",
+  });
+  await saveInspection({ reference: "Logbook p. 12" });
+  await saveLot({ description: "Rivet, solid" });
+  const state = await admin.query(api.operations.snapshot);
+  expect(
+    state?.inspections.find((i) => i.uuid === inspection.uuid),
+  ).toMatchObject({ version: 2, dueCycles: 2_000_000 });
+  expect(state?.management?.find((r) => r.uuid === lot.uuid)).toMatchObject({
+    version: 2,
+    minimum: 5_000_000,
+  });
+});
