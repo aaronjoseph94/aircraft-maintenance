@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "demo": "offered",
+  "workerName": "e2e",
+  "host": "e2e.example.test",
+  "securityContacts": [
+    "mailto:security@vendor.example.test",
+    "mailto:security@customer.example.test"
+  ]
+}

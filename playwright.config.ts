@@ -1,10 +1,11 @@
 /**
  * Responsibility: Runs the browser tests in tests/e2e against a production
- *   build served on a local port, as an install that offers the demo, beside
- *   the backend .env.local names, if any.
+ *   build overlaid as the e2e install and served on a local port, offering
+ *   the demo beside the backend .env.local names, if any.
  * Layer: Config. Test runner only; the app and its build never load it.
  * Dependencies: @playwright/test, node:fs, scripts/browserSuiteInstall.ts,
- *   scripts/serve-dist.mjs, tests/csp-report.ts.
+ *   scripts/install-overlay.mjs, scripts/serve-dist.mjs,
+ *   tests/fixtures/install-e2e-settings.json, tests/csp-report.ts.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
@@ -21,6 +22,15 @@ const INSTALL = browserSuiteInstallFlag(
 // Sentry sends sessions only for a build with a release, so only such a build
 // lets tests/e2e/error-reporting.spec.ts show that none leaves the device.
 const RELEASE_ID = "browser-tests";
+// The build as a deploy publishes it: the CSP pinned to the install's hosts,
+// its own security.txt, and the install epoch in sw.js. The settings name no
+// backend, so the pinned policy allows none; --report-csp adds the loopback
+// one that npm run dev:local serves.
+const INSTALL_DIR = ".install/e2e";
+const OVERLAY =
+  "node scripts/install-overlay.mjs --kind vendor " +
+  "--vendor-contact mailto:security@vendor.example.test " +
+  `--settings-file tests/fixtures/install-e2e-settings.json --out ${INSTALL_DIR}`;
 
 /** One Chromium worker against the production build, served with the demo. */
 export default defineConfig({
@@ -31,9 +41,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: BASE_URL, trace: "retain-on-failure" },
   webServer: {
-    // Served with the Cloudflare headers in public/_headers. The teardown
-    // fails the run on any Content-Security-Policy violation.
-    command: `npm run build && node scripts/serve-dist.mjs --report-csp ${INSTALL} --port ${PORT}`,
+    // The teardown fails the run on any Content-Security-Policy violation.
+    command: `npm run build && ${OVERLAY} && node scripts/serve-dist.mjs --dir ${INSTALL_DIR}/site --report-csp ${INSTALL} --port ${PORT}`,
     env: { RELEASE_ID },
     timeout: 240000,
     url: BASE_URL,

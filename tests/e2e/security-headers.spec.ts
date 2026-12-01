@@ -1,15 +1,16 @@
 /**
  * Responsibility: Pins the published security headers: the CSP in
  *   public/_headers, headers on pages, routes and the Worker's own answers,
- *   caching, security.txt, what the offline install leaves out, and no
- *   deployment files or provenance notes served.
+ *   caching, the install's security.txt, what the offline install leaves
+ *   out, and no deployment files or provenance notes served.
  * Layer: Test. Playwright spec against the production build's server.
  * Dependencies: @playwright/test, node:fs, src/domain/productIdentity.ts.
  *
- * The suite is served by scripts/serve-dist.mjs, which applies public/_headers
- * and runs the install's Worker the way Cloudflare does. These checks keep the
- * published policy from being loosened by accident; the CSP itself is
- * exercised by every other spec.
+ * The suite serves the build overlaid as the e2e install
+ * (scripts/install-overlay.mjs), through scripts/serve-dist.mjs, which applies
+ * its _headers and runs its Worker the way Cloudflare does. dist/ stays the
+ * release build. These checks keep the published policy from being loosened
+ * by accident; the CSP itself is exercised by every other spec.
  */
 import { test, expect, type APIResponse } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -19,6 +20,15 @@ const BUILD_DIR = "dist";
 // Only the app's own scripts; WebAssembly for the PDF.js decoders, no eval.
 const SCRIPT_SOURCES = ["'self'", "'wasm-unsafe-eval'"];
 const SECURITY_TXT = "/.well-known/security.txt";
+const SECURITY_POLICY = "/.well-known/security-policy.txt";
+// The e2e install's settings (tests/fixtures/install-e2e-settings.json) and
+// the vendor contact playwright.config.ts gives the overlay.
+const VENDOR_CONTACT = "mailto:security@vendor.example.test";
+const INSTALL_SITE = "https://e2e.example.test";
+// RFC 9116 §2.5.5 asks for an Expires less than a year away. No year is
+// shorter than 365 days, so this bound holds across leap years and the turn
+// of the year.
+const MAX_EXPIRES_MS = 365 * 86_400_000;
 // Wrangler never publishes its own config files; public/.assetsignore keeps
 // out the rest.
 const UNPUBLISHED_FILES = [
@@ -174,20 +184,34 @@ test("the build holds no file at a path the Worker answers", () => {
   ).toEqual([]);
 });
 
-test("security.txt names the security contact and has not expired", async ({
+test("security.txt and its policy are the install's, renewed less than a year ahead", async ({
   request,
 }) => {
-  for (const path of [SECURITY_TXT, "/.well-known/security-policy.txt"]) {
+  for (const path of [SECURITY_TXT, SECURITY_POLICY]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()["content-type"], path).toContain("text/plain");
   }
   const text = await (await request.get(SECURITY_TXT)).text();
-  expect(text).toMatch(/^Contact: mailto:\S+@\S+$/m);
-  // RFC 9116 says to treat an expired file as absent: renew it before the
-  // date.
-  const expires = Date.parse(text.match(/^Expires: (.+)$/m)?.[1] ?? "");
-  expect(expires).toBeGreaterThan(Date.now());
+  expect(fieldValues(text, "Contact")).toEqual([
+    VENDOR_CONTACT,
+    "mailto:security@customer.example.test",
+  ]);
+  expect(fieldValues(text, "Canonical")).toEqual([
+    `${INSTALL_SITE}${SECURITY_TXT}`,
+  ]);
+  expect(fieldValues(text, "Policy")).toEqual([
+    `${INSTALL_SITE}${SECURITY_POLICY}`,
+  ]);
+  // RFC 9116 says to treat an expired file as absent.
+  const untilExpiry =
+    Date.parse(fieldValues(text, "Expires")[0] ?? "") - Date.now();
+  expect(untilExpiry).toBeGreaterThan(0);
+  expect(untilExpiry).toBeLessThan(MAX_EXPIRES_MS);
+  const policy = await (await request.get(SECURITY_POLICY)).text();
+  expect(policy).toContain(`Email ${VENDOR_CONTACT.slice("mailto:".length)}`);
+  expect(policy).toContain(`the web app at ${INSTALL_SITE} `);
+  expect(policy).not.toContain("example.com");
 });
 
 test("an installed app still opens security.txt, not the app", async ({
@@ -229,6 +253,15 @@ function directives(policy: string) {
       .filter((tokens) => tokens[0])
       .map(([name, ...sources]) => [name, sources]),
   );
+}
+
+/** The values of every `<name>: <value>` line of a security.txt, in order. */
+function fieldValues(text: string, name: string): string[] {
+  const prefix = `${name}: `;
+  return text
+    .split("\n")
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length));
 }
 
 /** The status and each header the Worker sets, by lower-case name. */
