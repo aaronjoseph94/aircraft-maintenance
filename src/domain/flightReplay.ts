@@ -9,8 +9,9 @@
  * until it passed Convex's one-second limit (docs/history-paging.md). Stored
  * state already holds what a full replay derives: each accepted flight's
  * starting readings and the aircraft's totals are written only by a replay,
- * by applying a flight after the latest one, or by a counter change recorded
- * after the latest flight.
+ * by applying a flight after the latest one, by a counter change recorded
+ * after the latest flight, by the sample program's insert (a baseline and one
+ * flight), and by a restore of a whole snapshot.
  */
 import { ZodError } from "zod";
 import type { Aircraft, Flight } from "./model";

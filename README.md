@@ -334,7 +334,7 @@ The website runs on Cloudflare (Workers Static Assets, configured in `wrangler.j
 2. `migrations:rebuildRecordNumbers`, the work order and job card number rows;
 3. `migrations:rebuildCostLedger`, the cost ledger the board and the cost report total from.
 
-Then `migrations:reconcileCostLedger` must answer `differing: 0`, and after restoring a backup so must `flightTotals:reconcile`, which compares every aircraft's totals and flights' starting readings with a replay of its flights; for each aircraft it lists, an administrator records a counter change. None of them changes a record or writes a change-log row. Why each exists is in [history paging](docs/history-paging.md#before-deploying-s7).
+Then `migrations:reconcileCostLedger` must answer `differing: 0`. After a restore or an import, also run `flightTotals:reconcile`, which compares every aircraft's totals and flights' starting readings with a replay of its flights. If it lists any aircraft, change nothing (a counter change would make the aircraft's later replays refuse), keep its output and escalate to the vendor; a non-empty result blocks going live until the vendor has looked at it. None of these changes a record or writes a change-log row. Why each exists is in [history paging](docs/history-paging.md#before-deploying-s7).
 
 ### Data from the original app
 
