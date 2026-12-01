@@ -173,14 +173,17 @@ function unfilledRequests(ctx: Ctx, program: string): Promise<RequestRow[]> {
 }
 
 // A request a work order counts was raised on one of its tasks or job cards,
-// so no earlier than the order, or than the card, which may predate it.
+// so no earlier than the order, or than the card, which may predate it. A
+// card on no work order counts toward none (countsToward), so a template
+// kept since the program began bounds nothing; it once read every request
+// the aircraft ever settled.
 function workStarts(work: WindowedWork): Map<string, number> {
   const starts = new Map<string, number>();
   const note = (aircraftUuid: string, at: number) =>
     starts.set(aircraftUuid, Math.min(at, starts.get(aircraftUuid) ?? at));
   for (const w of work.workOrders) note(w.aircraftUuid, w.recordedAt);
   for (const c of [...work.taskCards, ...work.archivedTaskCards])
-    note(c.aircraftUuid, c.createdAt);
+    if (c.workOrderUuid) note(c.aircraftUuid, c.createdAt);
   return starts;
 }
 
@@ -231,8 +234,8 @@ async function requestsOfOpenOrders(
 }
 
 // Plans still to fly or departed within the flight window, those created
-// since the cutoff, the rows the backfill has not filled, and the plans the
-// loaded flights were logged against.
+// since the cutoff, the rows the backfill has not filled, and any other plan
+// the loaded flights were logged against.
 async function windowedPlanDocs(
   ctx: Ctx,
   readable: Fleet,
@@ -262,16 +265,23 @@ async function windowedPlanDocs(
       ])
     ).flat(),
   );
-  return [...ranged, ...(await flownPlanDocs(ctx, readable, flights))];
+  return [...ranged, ...(await flownPlanDocs(ctx, readable, flights, ranged))];
 }
 
+// Only the plans the ranges did not read: a plan flown in the window has
+// almost always departed in it, and looking each up again cost one index
+// range per linked flight (180 of 607 at the load test's volume).
 function flownPlanDocs(
   ctx: Ctx,
   readable: Fleet,
   flights: WindowedWork["flights"],
+  ranged: readonly Doc<"flightPlans">[],
 ): Promise<Doc<"flightPlans">[]> {
   const ids = new Set(readable.map((a) => a.uuid));
-  const uuids = new Set(flights.flatMap((f) => f.flightPlanUuid ?? []));
+  const read = new Set(ranged.map((p) => p.uuid));
+  const uuids = new Set(
+    flights.flatMap((f) => f.flightPlanUuid ?? []).filter((u) => !read.has(u)),
+  );
   return Promise.all(
     [...uuids].map((uuid) =>
       ctx.db
