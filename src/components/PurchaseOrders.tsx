@@ -77,6 +77,7 @@ import {
 import { PO_KEEP_MINE } from "../domain/keepMineRules";
 import {
   EmptyState,
+  NoticeBar,
   PageHeader,
   SearchField,
   StatTile,
@@ -97,12 +98,14 @@ import {
   Receipt,
   Storefront,
   Warning,
+  WifiSlash,
 } from "@phosphor-icons/react";
 import "./purchaseOrders.css";
 import { CoreReturns } from "./CoreReturns";
 import { WorkOrderNumber } from "./WorkOrderNumber";
 
 const ORDER_TABLE_STYLE = { "--shop-table-min": "860px" } as CSSProperties;
+const OFFLINE_NOTICE = "Reconnect to save or change purchase orders.";
 const OLDER_ORDER_OFFLINE = "Older work order: reconnect to see its number";
 const OLDER_ORDER_LOADING = "Loading the work order…";
 const OLDER_ORDER_UNAVAILABLE = "Work order not available";
@@ -218,6 +221,7 @@ export function PurchaseOrders() {
         disabled={!online || !connected}
         onNew={() => setEdit(freshDraft())}
       />
+      {(!online || !connected) && <OfflineNotice />}
       <OrderStats orders={orders} />
       <OrderToolbar
         search={search}
@@ -325,6 +329,7 @@ export function POEditor({
           on each resulting draft before issue.
         </p>
       )}
+      {!editor.writable && <OfflineNotice />}
       {draft.lines.map((l, index) => (
         <LineFields
           key={l.uuid}
@@ -407,6 +412,7 @@ export function PODetail({ po, onEdit }: PODetailProps) {
   return (
     <>
       <OrderHeading po={po} />
+      {!(online && connected) && <OfflineNotice />}
       <SpruceOrderProgress poUuid={po.uuid} />
       <OrderActions
         po={po}
@@ -830,6 +836,14 @@ function useVendorChoices(
     selectVendor,
     addVendor,
   };
+}
+
+function OfflineNotice() {
+  return (
+    <NoticeBar tone="neutral" icon={WifiSlash}>
+      {OFFLINE_NOTICE}
+    </NoticeBar>
+  );
 }
 
 function AddVendorStep({ editor }: { editor: Editor }) {

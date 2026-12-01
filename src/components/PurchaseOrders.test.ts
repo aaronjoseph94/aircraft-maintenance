@@ -637,6 +637,15 @@ describe("purchase order detail", () => {
     expect(ui.stubs.has(`Modal ${title} · ${p.number}`)).toBe(true);
   });
 
+  it("says why the order's actions are disabled while offline", () => {
+    ui.workspace.online = false;
+    expect(open(saved())).toContain(
+      "Reconnect to save or change purchase orders.",
+    );
+    ui.workspace.online = true;
+    expect(open(saved())).not.toContain("Reconnect to save");
+  });
+
   it("explains a blocked preview window", async () => {
     vi.stubGlobal("window", { open: () => null });
     open(saved());
