@@ -20,14 +20,22 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { decode } from "./collections";
 import { perAircraft } from "./programContext";
-import { inLoadOrder } from "./workingSet";
-import { ordersAllocating } from "./purchasingKeys";
+import { inLoadOrder, orderDocsByUuid } from "./workingSet";
+import { uuidsByKey } from "./purchasingKeys";
 import type { WindowScope } from "./historyWindow";
-import { windowCutoffs, type HistoryRecords } from "../src/domain/retention";
+import {
+  cardWorkOrders,
+  windowCutoffs,
+  type HistoryRecords,
+} from "../src/domain/retention";
 import {
   allocatedRequests,
+  countsToward,
   isOpenPurchaseOrder,
+  mayKeepRequest,
 } from "../src/domain/purchasingWindow";
+import type { PartsRequest } from "../src/domain/partsRequests";
+import type { PurchaseOrder } from "../src/domain/purchaseOrders";
 
 type Ctx = QueryCtx | MutationCtx;
 type Fleet = WindowScope["fleet"];
@@ -56,8 +64,9 @@ export type WindowedPurchasing = Pick<
  *   its job cards) began, which covers every request it counts, and those
  *   an open order allocates.
  * - Orders: open or settled since the cutoff, and those allocating a loaded
- *   request created before the cutoff. One created after it was allocated
- *   by an order saved after it, so changed since the cutoff.
+ *   request created before the cutoff that the window may keep. One created
+ *   after it was allocated by an order saved after it, so changed since the
+ *   cutoff.
  * - Plans, per readable aircraft: departing from the flight cutoff on,
  *   created since the cutoff, and those the loaded flights were logged
  *   against.
@@ -86,18 +95,17 @@ export async function windowedPurchasing(
     candidateRequestDocs(ctx, program, readable, work, closed),
     settledOrderDocs(ctx, program, closed),
   ]);
-  const named = await requestsOfOpenOrders(ctx, program, settled, found);
+  const orders = decode("purchaseOrders", settled);
+  const named = await requestsOfOpenOrders(ctx, program, orders, found);
   const partsRequests = decode(
     "partsRequests",
     byCreation([...found, ...named]),
   );
-  const allocating = await ordersAllocating(
-    ctx,
-    program,
-    partsRequests
-      .filter((r) => r.createdAt < closed && !r.recurring)
-      .map((r) => r.uuid),
-  );
+  const allocating = await allocatingOrderDocs(ctx, program, closed, {
+    requests: partsRequests,
+    orders,
+    work,
+  });
   return {
     flightPlans,
     partsRequests,
@@ -214,11 +222,11 @@ async function settledOrderDocs(
 async function requestsOfOpenOrders(
   ctx: Ctx,
   program: string,
-  orders: OrderRow[],
+  orders: PurchaseOrder[],
   found: RequestRow[],
 ): Promise<RequestRow[]> {
   const loaded = new Set(found.map((r) => r.uuid));
-  const wanted = decode("purchaseOrders", orders)
+  const wanted = orders
     .filter(isOpenPurchaseOrder)
     .flatMap(allocatedRequests)
     .filter((uuid) => !loaded.has(uuid));
@@ -231,6 +239,54 @@ async function requestsOfOpenOrders(
     ),
   );
   return rows.filter((r): r is RequestRow => r?.programUuid === program);
+}
+
+// The orders allocating each request created before the cutoff that the
+// window may keep (mayKeepRequest), less those read already: one index range
+// per request, then one per order. Every request read from before the cutoff
+// once cost a range, kept or not.
+async function allocatingOrderDocs(
+  ctx: Ctx,
+  program: string,
+  cutoff: number,
+  loaded: {
+    requests: PartsRequest[];
+    orders: PurchaseOrder[];
+    work: WindowedWork;
+  },
+): Promise<OrderRow[]> {
+  const { requests, orders, work } = loaded;
+  const workOrders = new Set(work.workOrders.map((w) => w.uuid));
+  const cards = cardWorkOrders(work);
+  const onOpen = new Set(
+    orders.filter(isOpenPurchaseOrder).flatMap(allocatedRequests),
+  );
+  const older = requests.filter(
+    (r) =>
+      r.createdAt < cutoff &&
+      !r.recurring &&
+      mayKeepRequest(
+        r,
+        {
+          countsTowardKeptWork: countsToward(r, workOrders, cards),
+          allocatedToOpenOrder: onOpen.has(r.uuid),
+        },
+        cutoff,
+      ),
+  );
+  const read = new Set(orders.map((p) => p.uuid));
+  const uuids = await uuidsByKey(
+    ctx,
+    program,
+    "purchaseOrders",
+    "allocation",
+    older.map((r) => r.uuid),
+  );
+  return orderDocsByUuid(
+    ctx,
+    program,
+    uuids.filter((uuid) => !read.has(uuid)),
+  );
 }
 
 // Plans still to fly or departed within the flight window, those created

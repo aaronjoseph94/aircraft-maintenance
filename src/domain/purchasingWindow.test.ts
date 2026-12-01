@@ -19,10 +19,15 @@ import {
   type HistoryRecords,
 } from "./retention";
 import {
+  allocatedRequests,
   isKeptPlan,
+  isKeptRequest,
   isOpenPurchaseOrder,
+  mayKeepRequest,
+  purchasesByRequest,
   requestSettledAt,
 } from "./purchasingWindow";
+import { requestPurchases } from "./partsRequests";
 import { scopedSnapshot } from "./programs";
 import { workOrderSchema } from "./workOrders";
 import { taskCardDefaults, taskCardSchema } from "./taskCards";
@@ -191,6 +196,51 @@ describe("the rules' edges", () => {
       ],
     };
     expect(isOpenPurchaseOrder(out)).toBe(true);
+  });
+
+  // The snapshot reads the orders of a request created before the cutoff
+  // only when this says the window may keep it (convex/windowedPurchasing).
+  it("may keep every request the window keeps, judged without its orders", () => {
+    const s = edges();
+    const purchases = purchasesByRequest(requestPurchases(purchaseOrders));
+    const onOpen = new Set(
+      purchaseOrders.filter(isOpenPurchaseOrder).flatMap(allocatedRequests),
+    );
+    for (const r of partsRequests)
+      for (const counts of [false, true])
+        for (const cutoff of [NOW - 90 * DAY, NOW + DAY]) {
+          const kept = isKeptRequest(
+            s,
+            r,
+            {
+              purchases: purchases.get(r.uuid) ?? [],
+              countsTowardKeptWork: counts,
+            },
+            cutoff,
+          );
+          const context = {
+            countsTowardKeptWork: counts,
+            allocatedToOpenOrder: onOpen.has(r.uuid),
+          };
+          if (kept)
+            expect(mayKeepRequest(r, context, cutoff), r.number).toBe(true);
+        }
+  });
+
+  it("leaves out a request settled before the cutoff that nothing keeps", () => {
+    const settled = partsRequests.find(
+      (r) => edgeLabel(r.number) === "CANCELLED",
+    )!;
+    const at = requestSettledAt(settled)!;
+    const none = { countsTowardKeptWork: false, allocatedToOpenOrder: false };
+    expect(mayKeepRequest(settled, none, at + 1)).toBe(false);
+    expect(mayKeepRequest(settled, none, at)).toBe(true);
+    const counted = { ...none, countsTowardKeptWork: true };
+    expect(mayKeepRequest(settled, counted, at + 1)).toBe(true);
+    const onOpen = { ...none, allocatedToOpenOrder: true };
+    expect(mayKeepRequest(settled, onOpen, at + 1)).toBe(true);
+    const open = partsRequests.find((r) => edgeLabel(r.number) === "OPEN")!;
+    expect(mayKeepRequest(open, none, Infinity)).toBe(true);
   });
 
   it("settles a request only when its own record shows it closed", () => {

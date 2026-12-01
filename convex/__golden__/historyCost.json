@@ -1,36 +1,36 @@
 {
  "snapshot.admin": {
   "1": {
-   "bytes": 8334169,
-   "documents": 5678,
-   "indexRanges": 641
+   "bytes": 8330731,
+   "documents": 5675,
+   "indexRanges": 635
   },
   "2": {
-   "bytes": 8335918,
-   "documents": 5678,
-   "indexRanges": 641
+   "bytes": 8332480,
+   "documents": 5675,
+   "indexRanges": 635
   },
   "3": {
-   "bytes": 8335918,
-   "documents": 5678,
-   "indexRanges": 641
+   "bytes": 8332480,
+   "documents": 5675,
+   "indexRanges": 635
   }
  },
  "snapshot.pilot": {
   "1": {
-   "bytes": 4586995,
-   "documents": 3436,
-   "indexRanges": 320
+   "bytes": 4583557,
+   "documents": 3433,
+   "indexRanges": 315
   },
   "2": {
-   "bytes": 4588744,
-   "documents": 3436,
-   "indexRanges": 320
+   "bytes": 4585306,
+   "documents": 3433,
+   "indexRanges": 315
   },
   "3": {
-   "bytes": 4588744,
-   "documents": 3436,
-   "indexRanges": 320
+   "bytes": 4585306,
+   "documents": 3433,
+   "indexRanges": 315
   }
  },
  "snapshot.owner": {

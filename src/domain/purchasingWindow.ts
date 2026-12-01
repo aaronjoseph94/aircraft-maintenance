@@ -143,6 +143,30 @@ export function isKeptRequest(
 }
 
 /**
+ * Whether the window may keep a parts request whatever orders allocate it,
+ * so a loader must read every one: a request its own record leaves open
+ * (or a list), changed since the cutoff, counted by a loaded work order, or
+ * allocated to a loaded open order. Any other was cancelled or issued in
+ * full before the cutoff, which no order changes, so {@link isKeptRequest}
+ * leaves it out.
+ *
+ * @param r - The request.
+ * @param context - Whether a work order the loader read counts it, and
+ *   whether an open order it read allocates it; every open order must be
+ *   among those read.
+ * @param cutoff - The closed-history cutoff, in milliseconds.
+ */
+export function mayKeepRequest(
+  r: PartsRequest,
+  context: { countsTowardKeptWork: boolean; allocatedToOpenOrder: boolean },
+  cutoff: number,
+): boolean {
+  if (requestSettledAt(r) === undefined) return true;
+  if (requestActivity(r) >= cutoff) return true;
+  return context.countsTowardKeptWork || context.allocatedToOpenOrder;
+}
+
+/**
  * Whether the window keeps a purchase order: open, changed since the
  * cutoff, or allocating a request the window keeps, whose progress it
  * counts.
