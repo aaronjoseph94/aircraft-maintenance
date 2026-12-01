@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins Reload now for an install change: a waiting app update
  *   is applied instead of a plain reload, a backend change is requested only
- *   after a check that finished, and a check that hangs or fails never stops
- *   the reload.
+ *   after a check that finished, a check that hangs or fails never stops the
+ *   reload, and a reload that does not happen takes its request back.
  * Layer: Test. Vitest suite over memory storage, a fake update check or
  *   service-worker registration, the real loader and fake timers; never
  *   shipped in the build.
@@ -366,6 +366,72 @@ describe("reloadForInstallChange", () => {
     });
 
     expect(pageReload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a reload that does not happen", () => {
+  // Review m2: an unsaved-changes prompt answered "Stay" cancels the reload
+  // and leaves this page as it was. A request left behind, an override above
+  // all, would adopt at some later reload over whatever was queued since.
+  it("takes back an administrator's override once the page is still here after the reload", async () => {
+    const { reloadForInstallChange, RELOAD_CANCELLED_AFTER_MS } =
+      await import("./installReload");
+
+    await reloadForInstallChange(
+      NEXT,
+      { namespaceChange: true, override: true },
+      { checkForUpdate: async () => {}, reload: () => {} },
+    );
+    expect(requested()).toBe(requestFor({ override: true }));
+    await vi.advanceTimersByTimeAsync(RELOAD_CANCELLED_AFTER_MS - 1);
+    expect(requested()).toBe(requestFor({ override: true }));
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(requested()).toBeNull();
+    expect(await nextStart()).toMatchObject({
+      held: { config: ACTIVE },
+      waiting: { next: NEXT, reason: "not-requested" },
+    });
+  });
+
+  it("takes back a request written once the new version took control, when the reload that follows is cancelled", async () => {
+    const page = controlledPage({ newerVersion: false });
+    vi.stubGlobal("navigator", page);
+    const { reloadForInstallChange, RELOAD_CANCELLED_AFTER_MS } =
+      await import("./installReload");
+    const { offerAppUpdate } = await import("./appUpdate");
+    offerAppUpdate(async () => void setTimeout(() => takeControl(page), 100));
+
+    await reloadForInstallChange(
+      NEXT,
+      { namespaceChange: true, override: true },
+      { checkForUpdate: async () => {}, reload: () => {} },
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(requested()).toBe(requestFor({ override: true }));
+    await vi.advanceTimersByTimeAsync(RELOAD_CANCELLED_AFTER_MS);
+
+    expect(requested()).toBeNull();
+  });
+
+  it("never takes back the request of a later press", async () => {
+    const { reloadForInstallChange, RELOAD_CANCELLED_AFTER_MS } =
+      await import("./installReload");
+    const press = () =>
+      reloadForInstallChange(
+        NEXT,
+        { namespaceChange: true, override: false },
+        { checkForUpdate: async () => {}, reload: () => {} },
+      );
+    const half = RELOAD_CANCELLED_AFTER_MS / 2;
+
+    await press();
+    await vi.advanceTimersByTimeAsync(half);
+    await press();
+    await vi.advanceTimersByTimeAsync(half);
+    expect(requested()).toBe(requestFor({ override: false }));
+    await vi.advanceTimersByTimeAsync(half);
+    expect(requested()).toBeNull();
   });
 });
 

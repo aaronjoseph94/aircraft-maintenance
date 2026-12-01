@@ -12,6 +12,7 @@
  */
 import type { InstallConfig } from "../domain/installConfig";
 import {
+  ADOPT_REQUEST_KEY,
   defaultInstallConfigDeps,
   requestAdoption,
 } from "../data/installConfig";
@@ -24,7 +25,16 @@ import { applyWaitingUpdate, checkForAppUpdate } from "./appUpdate";
  */
 export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
 
+/**
+ * How long this page may still be here after Reload now asked it to reload
+ * before the reload counts as cancelled, as by an unsaved-changes prompt
+ * answered "Stay": its adoption request is then taken back. It outlasts the
+ * update check and the 4 s wait for the new version to take control.
+ */
+export const RELOAD_CANCELLED_AFTER_MS = 10_000;
+
 const UNFINISHED_RELOAD_KEY = "mr-install-reload-unfinished";
+let presses = 0;
 
 interface ReloadDeps {
   /** Asks for a newer version; settles once it can be applied or none is. */
@@ -40,7 +50,9 @@ const defaultReloadDeps: ReloadDeps = {
 
 /**
  * Reload now for a changed install config: the next start in this tab reads
- * it, on the newest version of the app the server offers.
+ * it, on the newest version of the app the server offers. If this page is
+ * still here {@link RELOAD_CANCELLED_AFTER_MS} later, the reload was
+ * cancelled and the adoption request is taken back.
  *
  * @param next - The waiting config the person saw.
  * @param options - `namespaceChange`: it moves the device to another backend,
@@ -54,12 +66,14 @@ export async function reloadForInstallChange(
   options: { namespaceChange: boolean; override: boolean },
   deps: ReloadDeps = defaultReloadDeps,
 ): Promise<void> {
+  const press = ++presses;
   const checked = await checkWithin(deps.checkForUpdate);
   if (options.namespaceChange) markUnfinished(true);
   const request =
     options.namespaceChange && checked
       ? () => requestOnNewest(next, options.override)
       : undefined;
+  takeBackIfStillHere(press);
   if (await applyWaitingUpdate(request)) return;
   request?.();
   deps.reload();
@@ -85,6 +99,27 @@ export function takeUnfinishedReload(): boolean {
     // Storage that fails to read holds no mark: the notice still offers
     // Reload now for the waiting change, only without the reason.
     return false;
+  }
+}
+
+// A page that reloads takes this timer with it. One still here was not
+// reloaded, so its request must not adopt at some later reload over work
+// queued since. A timer is used rather than writing the request at
+// "pagehide": the request stays written before the reload, where the next
+// page was seen to read it, and no unload event is relied on. A later press
+// owns the request it wrote.
+function takeBackIfStillHere(press: number): void {
+  setTimeout(() => {
+    if (press === presses) removeAdoptRequest();
+  }, RELOAD_CANCELLED_AFTER_MS);
+}
+
+function removeAdoptRequest(): void {
+  try {
+    defaultInstallConfigDeps.session()?.removeItem(ADOPT_REQUEST_KEY);
+  } catch {
+    // Blocked or failing session storage: nothing more can be done from this
+    // page, and the next start reads the request once.
   }
 }
 
