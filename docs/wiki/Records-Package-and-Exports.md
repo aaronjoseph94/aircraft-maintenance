@@ -2,6 +2,10 @@
 
 [User guide](Home.md)
 
+The app can hand your records to someone else: an inspector, a buyer, an
+insurer or a board. This page lists every export, then walks through the
+records package.
+
 | Export            | What it is                                                                     | Where                                                         | Who                                       |
 | ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------- |
 | Status sheet      | One aircraft's status records as a PDF                                         | **View aircraft**, owner portal                               | Anyone who reads the aircraft             |
@@ -19,19 +23,29 @@ None of these is the signed maintenance record. The signed paper logbook is.
 
 **Export status sheet** on **View aircraft** saves a PDF: the aircraft's
 status and reasons, totals, installed components and their limits,
-inspections, ADs with their next due, Form 337 copies and open problems.
+inspections, ADs with their next due, Form 337 copies and open problems. Use
+it for a quick, readable summary.
 
 ## Records package
 
-For an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an insurer.
+**What this is for.** One ZIP with everything the app holds for one aircraft.
+Hand it to an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an
+insurer.
 
-1. Open **View aircraft** on the Overview, or choose the aircraft in **Change
-   history**.
+**Example.** A buyer wants to see the records for N206DF before a sale. Alex
+Morgan makes the package.
+
+1. Choose **Overview**, then **View aircraft** on N206DF. (Or choose the
+   aircraft in **Change history**.)
 2. Choose **Export records package**.
-3. Wait while it gathers the records. It saves
-   `<registration>-records-<date>.zip`.
+3. Wait while the app gathers the records.
 
-The ZIP holds:
+![View aircraft for N206DF, with Export records package at the bottom](images/view-aircraft.png)
+
+**What you'll see.** Your browser saves `<registration>-records-<date>.zip`,
+for example `N206DF-records-<date>.zip`. Open `README.txt` first. It names
+the aircraft, who made the package and when, any warnings, and any files left
+out.
 
 | File              | Contents                                                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,14 +56,17 @@ The ZIP holds:
 | `files/`          | Work-order attachments                                                                                                                                                     |
 | `logbook-photos/` | Current logbook page photos                                                                                                                                                |
 
-Rules:
+All times in the package are UTC. The folders appear only when the aircraft
+has such files; the demo has none.
 
-- Others get "Records packages are for users with maintenance permission on
-  the aircraft."
-- All times in the package are UTC.
-- It copies at most 150 MiB of files. Files past that, or that cannot be
-  downloaded, are listed in `README.txt`; the tables are never cut.
-- Made offline, it holds only what the device keeps. The README's
+**If something goes wrong**
+
+- "Records packages are for users with maintenance permission on the
+  aircraft." Ask an administrator for that access.
+- The README lists files left out. The package copies at most 150 MiB of
+  files. Files past that, or that cannot be downloaded, are listed there. The
+  tables are never cut.
+- You made it offline. It holds only what the device keeps, and the README's
   **WARNINGS** say which tables are partial. Make it online for a complete
   package.
 
@@ -73,19 +90,8 @@ a connection. Reconnect to check this month."
 
 ## Costs
 
-Flight Program administrators only. Needs a connection: "The cost report needs
-a connection."
-
-1. Choose the aircraft and **This year**, **Last 12 months** or **Custom
-   range**.
-2. Read **Labor**, **Parts** (at the price recorded at each issue), **Other**
-   and **Total**, with cost per flight hour.
-3. Under **Annual budget**, enter the year's budget and **Save budget**.
-4. **Export CSV** saves the figures.
-
-Add labor and other costs on each work order
-([Work orders](Work-Orders.md#work-the-order)). The default labor rate is in
-[Settings](Settings.md#flight-program).
+Flight Program administrators only. Costs are tracked on each work order and
+added up on the **Costs** screen. See [Work order costs](Work-Order-Costs.md).
 
 ## CSV extract
 

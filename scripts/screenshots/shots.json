@@ -1143,9 +1143,16 @@
   {
     "file": "docs/wiki/images/mech-new-inspection.png",
     "route": "/inspections",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "New inspection" },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New inspection"
+      },
       {
         "do": "wait",
         "role": "heading",
@@ -1157,9 +1164,17 @@
   {
     "file": "docs/wiki/images/mech-component-service.png",
     "route": "/components",
-    "viewport": { "width": 1280, "height": 800 },
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
     "actions": [
-      { "do": "click", "role": "button", "name": "Details", "nth": 0 },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Details",
+        "nth": 0
+      },
       {
         "do": "click",
         "role": "button",
@@ -1170,6 +1185,3150 @@
         "do": "wait",
         "role": "heading",
         "name": "Component service",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-request-form.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 1150
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Save request",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-po-draft.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 1250
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-po-issued.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-po-receive.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-request-issue.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "select",
+        "label": "Inventory action",
+        "option": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Stock lot / location",
+        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-inventory.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 1100
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/inventory"
+      },
+      {
+        "do": "fill",
+        "label": "Search inventory",
+        "value": "DEMO-1001"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-label-print.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Print Label"
+      },
+      {
+        "do": "fill",
+        "label": "QR website address",
+        "value": "https://records.example.test",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save print settings",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Print settings saved on this browser.",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-scan-label.png",
+    "route": "/scan",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "fill",
+        "label": "Enter code manually",
+        "value": "DEMO-1001"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-wo-costs.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 1300
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "select",
+        "label": "Inventory action",
+        "option": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Stock lot / location",
+        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PR-00001 · Fulfilled"
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Details"
+      },
+      {
+        "do": "fill",
+        "label": "Hours",
+        "value": "2.5",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Technician",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Rate per hour (USD)",
+        "value": "95",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add labor",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "$237.50",
+        "in": "dialog",
+        "nth": 0
+      },
+      {
+        "do": "fill",
+        "label": "Amount (USD)",
+        "value": "40",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Description",
+        "value": "Shop supplies",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add cost",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Shop supplies",
+        "in": "dialog",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "heading",
+        "name": "Other costs",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-costs-report.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "select",
+        "label": "Inventory action",
+        "option": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Stock lot / location",
+        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PR-00001 · Fulfilled"
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Details"
+      },
+      {
+        "do": "fill",
+        "label": "Hours",
+        "value": "2.5",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Technician",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Rate per hour (USD)",
+        "value": "95",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add labor",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "$237.50",
+        "in": "dialog",
+        "nth": 0
+      },
+      {
+        "do": "fill",
+        "label": "Amount (USD)",
+        "value": "40",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Description",
+        "value": "Shop supplies",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add cost",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Shop supplies",
+        "in": "dialog",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/costs"
+      },
+      {
+        "do": "wait",
+        "text": "$351.50",
+        "nth": 0
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-weekly-summary.png",
+    "route": "/",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/saved-addresses"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add new address"
+      },
+      {
+        "do": "fill",
+        "label": "Address name",
+        "value": "Demo hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Street address",
+        "value": "1 Demo Hangar Road"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — City",
+        "value": "Demo City"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — State / province",
+        "value": "MD"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — ZIP / postal code",
+        "value": "00000"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Country",
+        "value": "United States"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Contact name",
+        "value": "Receiving desk"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Email",
+        "value": "receiving@example.test"
+      },
+      {
+        "do": "fill",
+        "label": "Shipping address — Phone",
+        "value": "+1 202 555 0100"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save address"
+      },
+      {
+        "do": "wait",
+        "text": "Demo hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "link",
+        "name": "Inventory"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "value": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "value": "Alex Morgan",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "option": "Inspection · 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New request"
+      },
+      {
+        "do": "select",
+        "label": "Request for",
+        "option": "WO-2026-0001: 100-hour inspection: Airframe and engine inspection",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "value": "DEMO-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part name",
+        "value": "Oil filter",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Inventory location",
+        "option": "Main hangar",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save request",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "check",
+        "label": "Select PR-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected to purchase order (1)"
+      },
+      {
+        "do": "fill",
+        "label": "Vendor",
+        "value": "Example Aviation Supply",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Quick add",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Shipping address — Saved address",
+        "option": "Demo hangar — Receiving desk",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Part 1 unit cost",
+        "value": "18.50",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save draft PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "button",
+        "name": "Add selected to purchase order (0)"
+      },
+      {
+        "do": "goto",
+        "route": "/purchase-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PO-00001"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue PO",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Finalize PO",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Issued"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Receive parts",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "DEMO-1001 quantity received",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Invoice number",
+        "value": "INV-1001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Confirm receipt into inventory",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PO-00001 · Received"
+      },
+      {
+        "do": "goto",
+        "route": "/parts-requests"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "PR-00001"
+      },
+      {
+        "do": "select",
+        "label": "Inventory action",
+        "option": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "select",
+        "label": "Stock lot / location",
+        "option": "DEMO-1001 · Main hangar · new · Reserved 4",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Quantity",
+        "value": "4",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Issue reserved parts",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "PR-00001 · Fulfilled"
+      },
+      {
+        "do": "goto",
+        "route": "/history"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Summary"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Notable events"
+      }
+    ]
+  },
+  {
+    "file": "docs/wiki/images/office-upload-manual.png",
+    "route": "/manuals",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Upload manual"
+      },
+      {
+        "do": "fill",
+        "label": "Manual title",
+        "value": "Demo 206 Stationair maintenance manual",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Document number",
+        "value": "DEMO-MM-206",
+        "in": "dialog"
+      },
+      {
+        "do": "fill",
+        "label": "Revision / temporary revisions",
+        "value": "Revision 3",
         "in": "dialog"
       }
     ]

@@ -2,8 +2,8 @@
 
 [User guide](Home.md)
 
-**Parts & repair requests** is how mechanics ask for parts or a repair.
-**Inventory** holds the program's storage locations and stock. Both are under
+**Parts & repair requests** is where you ask for a part and follow it until
+it is used. **Inventory** is the stock on your shelves. Both are under
 **Maintain**.
 
 | Who                           | Can                                                                                        |
@@ -11,42 +11,74 @@
 | Mechanics                     | Create requests for aircraft they maintain; see stock and order progress on their requests |
 | Flight Program administrators | Everything: Inventory, reservations, issues, cancellations and purchasing                  |
 
-All changes need a connection. Offline, quantities are marked as cached.
+Changes need a connection. Offline, quantities are marked as cached.
+
+## A part's journey
+
+```mermaid
+flowchart LR
+  A[Requested] --> B[On purchase order]
+  B --> C[Received / awaiting issue]
+  C --> D[Fulfilled: issued to a work order]
+```
+
+One story runs through these pages:
+
+1. **Request** the part (this page).
+2. **Order** it: [Purchase orders and vendors](Purchase-Orders-and-Vendors.md).
+3. **Receive** it: [Receive parts](Receive-Parts.md).
+4. **Issue** it to the work order (this page), then see what it cost:
+   [Work order costs](Work-Order-Costs.md).
 
 ## Parts requests
 
-![The Parts & repair requests list](images/parts-requests.png)
+### Request a part
 
-### Filters
+**What this is for.** You tell the office what a job needs, so it can order
+the part and keep it for you.
 
-| Filter   | Values                                                                                                                               |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Aircraft | One aircraft or all                                                                                                                  |
-| Priority | P1 AOG, P2 Routine, P3 Stock                                                                                                         |
-| Status   | Recurring, Requested, Reserved, On purchase order, Out for repair, Received / awaiting issue, Partially issued, Fulfilled, Cancelled |
+**Example.** Alex Morgan opened work order WO-2026-0001 for the 100-hour
+inspection on N206DF. The job needs 4 oil filters, part DEMO-1001. Alex files
+a request.
 
-### Request parts
+1. Choose **Maintain → Parts & repair requests**, then **New request**. (On a
+   work-order task, choose **Request parts for task** instead. The source
+   fills in for you.)
+2. In **Request for**, choose the work order. Here that is "WO-2026-0001:
+   100-hour inspection: Airframe and engine inspection".
+3. Leave **Request type** on **Parts**.
+4. Pick the **Priority** and the **Inventory location** where the parts will
+   be kept. Add **Required by**, **Preferred vendor** or **Deliver / return
+   to** if you know them.
+5. Under **Item 1**, enter **Part number**, **Part name** and **Quantity**.
+   Choose **Add part / component** for more items.
+6. Choose **Save request**.
 
-1. Choose **New request**, or **Parts / repair requests** on a problem report,
-   inspection, AD task, job card, component or stock item, or **Request parts
-   for task** on a work-order task. The source and aircraft fill in. A
-   number on the button, such as **Parts / repair requests (2)**, counts that
-   record's open requests.
-2. **Request type**: **Parts**.
-3. Enter the priority, **Required by**, preferred vendor and **Deliver / return
-   to** address.
-4. Add each part: part number, alternate, name, quantity, manual reference.
-   The table below shows on hand, reserved and available stock by location.
-5. Choose **Save request**.
+![The new request form for four oil filters](images/office-request-form.png)
+
+**What you'll see.** The request appears in the list as **PR-00001**, status
+**Requested**.
+
+**If something goes wrong**
+
+- No location to pick: an administrator adds one with **Inventory → New
+  location**.
+- The part is an alternate: tick "I confirm use of the listed alternate part
+  number."
+- Nothing saves: you are offline. Reconnect and try again.
+
+The list filters by **Aircraft**, **Priority** (P1 AOG, P2 Routine, P3 Stock)
+and **Status**. AOG means the aircraft cannot fly until the part arrives.
 
 For scheduled work, tick **Recurring — required each time this
 inspection/service/AD task is performed**. The list then makes a separate
 request each time that work is added to a work order. A recurring list itself
 cannot reserve or order parts.
 
-### Reserve, order and issue (administrators)
+### Reserve, order and issue
 
-A request's status, and the action that moves it on:
+Administrators move a request on. Each status, and the button that changes
+it:
 
 ```mermaid
 flowchart LR
@@ -59,34 +91,47 @@ flowchart LR
   X -->|Receive repair return| F
 ```
 
-A request issued in part reads **Partially issued**. A request to restock
-inventory, rather than for an aircraft, is **Fulfilled** as soon as its parts
-are received.
+| Step                       | How                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Hold stock for the request | **Reserve**; **Release reservation** gives it back                                                          |
+| Order what is short        | Select requests with the same vendor, currency and ship-to address, then **Add selected to purchase order** |
+| Receive                    | On the purchase order. Parts received for a request are reserved for it.                                    |
+| Use the parts              | **Issue reserved parts**                                                                                    |
+| Cancel                     | **Cancel request**, a reason, then **Cancel request and release reservations**                              |
 
-| Step                       | How                                                                                                                         |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Hold stock for the request | **Reserve**; **Release reservation** gives it back                                                                          |
-| Use the parts              | **Issue reserved parts** (dated today)                                                                                      |
-| Order what is short        | Select requests with the same vendor, currency and ship-to address, then **Add selected to purchase order**                 |
-| Receive                    | On the purchase order; parts received for a request are reserved for it ([Purchase orders](Purchase-Orders-and-Vendors.md)) |
-| Cancel                     | **Cancel request**, a reason, then **Cancel request and release reservations**; issued parts stay recorded                  |
+A request issued in part reads **Partially issued**. A request that restocks
+inventory is **Fulfilled** once its parts arrive.
 
-Rules:
+### Issue parts to a work order
+
+**Example.** The 4 filters arrived. Alex gives them to the job.
+
+1. Choose the request, **PR-00001**.
+2. In **Inventory action**, choose **Issue reserved parts**.
+3. In **Stock lot / location**, choose the DEMO-1001 stock in **Main
+   hangar**.
+4. Enter **Quantity** 4, then choose **Issue reserved parts**.
+
+![Issuing four reserved oil filters](images/office-request-issue.png)
+
+**What you'll see.** The request reads **Fulfilled** and the stock on hand
+drops to 0. The work order's **Parts issued** table shows 4 × DEMO-1001 at
+the unit cost recorded at that moment.
+
+**If something goes wrong**
 
 - Stock past its shelf life is never available. It cannot be reserved or
-  issued, and is shown as expired.
-- An alternate part number needs "I confirm use of the listed alternate part
-  number."
-- Lines become fixed once reserved, issued or on a purchase order.
-- An issue to a work order records the stock's unit cost at that moment.
-- A request with quantities ordered but not yet received cannot be cancelled:
-  "Remove draft allocations or cancel outstanding PO quantities first."
+  issued.
+- Lines are fixed once reserved, issued or on a purchase order. To change
+  one, release or cancel first.
+- "Remove draft allocations or cancel outstanding PO quantities first." You
+  cannot cancel a request while ordered parts have not arrived.
 
 ### Send a component for repair
 
 1. **New request**, **Request type**: **Component repair / service**.
-2. Choose an uninstalled component. Enter the defect, work requested,
-   quoted cost, addresses and shipping instructions.
+2. Choose an uninstalled component. Enter the defect, work requested, quoted
+   cost, addresses and shipping instructions.
 3. Select the request, choose **Add selected to purchase order**, then
    **Issue PO** on the order.
 4. **Download repair order / tag** and **Download packing slip** from the
@@ -98,50 +143,21 @@ Rules:
 
 ### Load older
 
-The device holds open requests, those changed in the last 3 months, recurring
-lists and requests counted by kept work orders. **Load older** under the table
-fetches older ones, with their purchases. Needs a connection.
+The device keeps open requests and those changed in the last 3 months. **Load
+older** under the table fetches the rest. It needs a connection.
 
 ## Inventory
 
-Administrators only.
+Administrators only. Open **Maintain → Inventory** to see every stock item
+with its location, vendor, invoice and cost. The tiles count **Stock items**,
+**At or below reorder**, **Expired or expiring** and **Recorded stock value**.
 
-| Tile                 | Shows                                |
-| -------------------- | ------------------------------------ |
-| Stock items          | Count of items                       |
-| At or below reorder  | Items to reorder                     |
-| Expired or expiring  | Past or within 30 days of shelf life |
-| Recorded stock value | Sum of recorded costs                |
+![The Inventory screen, searched for DEMO-1001](images/office-inventory.png)
 
-### Set up stock
-
-1. **New location**: a storage place with address and contact.
-2. **New stock item**: part and alternate numbers, description, condition,
-   location, quantity, reorder threshold, optional vendor, invoice, PO and cost.
-3. For a serialized part, choose **Category → Trackable Aircraft Component**.
-   It then also appears under [Components](Components.md).
-4. Tick **Engine oil** on oil, so pilots can draw it down when logging oil.
-
-### Move stock
-
-**Move stock** records a receipt, an issue or an adjustment to a counted
-balance. Each movement keeps who, when and the balance before and after.
-Stock can never go negative.
-
-Installing a component or completing an inspection does not use stock by
-itself. Record what you used with an issue.
+Setting up stock, finding a part, labels and scanning are on their own page:
+[Stock, labels and scanning](Stock-Labels-and-Scanning.md).
 
 ### Labels and tags
 
-| Button          | Prints                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| **Print Label** | A 2-inch sticker with part number, QR code and, for components, serial                            |
-| **Print Tag**   | A 2-inch-wide parts-removal sticker for a hang tag, 4 inches long by default (tracked components) |
-
-1. Enter the **QR website address** (the app's shared address) and **Save
-   print settings**. Printing is off until it is set.
-2. **Test inventory link** before printing a batch.
-3. In the print dialog: your label printer, 2-inch paper, scale **100%**, no
-   margins, headers and footers off.
-
-The QR code opens that exact record after sign-in.
+**Print Label** and **Print Tag** make small stickers with a QR code. See
+[Print a label or tag](Stock-Labels-and-Scanning.md#print-a-label-or-tag).
