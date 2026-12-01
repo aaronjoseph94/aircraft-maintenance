@@ -2,16 +2,18 @@
  * Responsibility: Pins start-up with and without a stored install config, the
  *   install's name from the first screen on, and a settings change while the
  *   app is open: a new name applies at once, a new backend waits for Reload
- *   now, online and with nothing waiting, other windows stop, and work left
- *   under an earlier server is shown.
+ *   now, online and with nothing waiting, other windows stop, a move removes
+ *   the earlier backend's sign-in and copy, and work left under an earlier
+ *   server is shown.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/installControl.ts,
  *   src/data/installConfig.ts, src/domain/installConfig.ts.
  *
  * The server answers /config.json with tests/fixtures/install-e2e.json (the
  * demo offered) until a spec changes it. CI has no Convex backend, so a
- * backend change goes from the demo's namespace to a loopback address the
- * demo never opens; the live path is pinned by the loader's unit tests.
+ * backend change goes between the demo's namespace and a loopback address
+ * the demo never opens, and a sign-in there is written by hand; the live
+ * path is pinned by the loader's and src/main.tsx's unit tests.
  */
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { resetInstall, setInstall } from "../fixtures/installControl";
@@ -39,6 +41,12 @@ const READY = "This install's settings changed. Reload to apply.";
 const OFFLINE_NOTICE =
   "This install's settings changed. Connect to the internet, then reload to apply.";
 const CHANGED_ELSEWHERE = "Settings changed in another window.";
+const EARLIER_WORK =
+  "1 entry or photo from an earlier server is still on this device and can't sync here.";
+// What a sign-in on NEW_BACKEND keeps: Convex Auth's tokens under this
+// prefix (authStorageFor in src/main.tsx) and the records' cached copy.
+const LOOPBACK_NAMESPACE = `live:${NEW_BACKEND.convexUrl}`;
+const LOOPBACK_SIGN_IN = `mr-auth:${NEW_BACKEND.convexUrl}:`;
 
 /** What the start-up hold's two init scripts share on `window`. */
 interface StartHold {
@@ -395,11 +403,42 @@ test.describe("a settings change while the app is open", () => {
     await moveQueueTo(page, EARLIER_NAMESPACE);
     await context.setOffline(false);
     await page.reload();
-    await expect(
-      page.getByText(
-        "1 entry or photo from an earlier server is still on this device and can't sync here.",
-      ),
-    ).toBeVisible();
+    await expect(page.getByText(EARLIER_WORK)).toBeVisible();
+  });
+
+  // The earlier address reaches the same deployment, so a sign-in kept for it
+  // would still work there, and no sign-out on the new address removes it.
+  test("a move to a new backend removes the earlier sign-in and copy, and keeps its entries", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await setInstall(request, { config: NEW_BACKEND });
+    await openDemoWithWorker(page);
+    await context.setOffline(true);
+    await queueReport(page);
+    await moveQueueTo(page, LOOPBACK_NAMESPACE);
+    await signInOn(page, LOOPBACK_NAMESPACE);
+    expect(await signInKeys(page)).toHaveLength(2);
+    expect(await cacheKeys(page, "snapshots")).toContain(LOOPBACK_NAMESPACE);
+    await setInstall(request, { config: OFFERED });
+    await waitWithReloadNow(page, { next: OFFERED, override: true });
+    await context.setOffline(false);
+    await page.reload();
+
+    await expect(page.getByText(EARLIER_WORK)).toBeVisible();
+    const adopted: unknown = JSON.parse(
+      (await stored(page, INSTALL_CONFIG_KEY)) ?? "null",
+    );
+    expect(adopted).toMatchObject(OFFERED);
+    expect(adopted).not.toHaveProperty("convexUrl");
+    expect(await signInKeys(page)).toEqual([]);
+    await expect
+      .poll(() => cacheKeys(page, "snapshots"))
+      .not.toContain(LOOPBACK_NAMESPACE);
+    expect(await cacheKeys(page, "outbox")).toEqual([
+      expect.stringMatching(`^${LOOPBACK_NAMESPACE}:`),
+    ]);
   });
 });
 
@@ -465,15 +504,19 @@ async function expectAdopted(page: Page) {
 }
 
 /**
- * Stores the new backend as the waiting copy, with the adoption request
- * Reload now writes for it, as if pressed just before the device lost its
- * connection.
+ * Stores `next` (the new backend unless given) as the waiting copy, with the
+ * adoption request Reload now writes for it, as if pressed just before the
+ * device lost its connection; `override` as a system administrator's Move to
+ * the new settings anyway.
  */
-async function waitWithReloadNow(page: Page) {
+async function waitWithReloadNow(
+  page: Page,
+  { next = NEW_BACKEND as object, override = false } = {},
+) {
   let request = "";
   requestAdoption(
-    installConfigSchema.parse(NEW_BACKEND),
-    { override: false },
+    installConfigSchema.parse(next),
+    { override },
     {
       session: () => ({
         getItem: () => null,
@@ -489,7 +532,7 @@ async function waitWithReloadNow(page: Page) {
     },
     {
       keys: { next: NEXT_INSTALL_CONFIG_KEY, adopt: ADOPT_REQUEST_KEY },
-      next: JSON.stringify(NEW_BACKEND),
+      next: JSON.stringify(next),
       adopt: request,
     },
   );
@@ -520,6 +563,63 @@ async function moveQueueTo(page: Page, namespace: string) {
       cache.close();
     },
     { database: DEVICE_CACHE, to: namespace },
+  );
+}
+
+/**
+ * Leaves on the device what signing in under `namespace` would: Convex Auth's
+ * tokens under its sign-in prefix, and a cached copy of the records (the
+ * demo's, copied).
+ */
+async function signInOn(page: Page, namespace: string) {
+  await page.evaluate(
+    async ({ database, to, prefix }) => {
+      for (const token of ["__convexAuthJWT", "__convexAuthRefreshToken"])
+        localStorage.setItem(`${prefix}${token}_loopback`, "token");
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const cache = await settled(indexedDB.open(database));
+      const snapshots = cache
+        .transaction("snapshots", "readwrite")
+        .objectStore("snapshots");
+      const copy: unknown = await settled(snapshots.get("demo"));
+      if (copy === undefined) throw new Error("The demo has no cached copy.");
+      await settled(snapshots.put(copy, to));
+      cache.close();
+    },
+    { database: DEVICE_CACHE, to: namespace, prefix: LOOPBACK_SIGN_IN },
+  );
+}
+
+/** The sign-in keys this origin's localStorage holds for NEW_BACKEND. */
+function signInKeys(page: Page) {
+  return page.evaluate(
+    (prefix) =>
+      Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
+    LOOPBACK_SIGN_IN,
+  );
+}
+
+/** The keys of one object store in the device cache. */
+function cacheKeys(page: Page, store: "snapshots" | "outbox") {
+  return page.evaluate(
+    async ({ database, name }) => {
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const cache = await settled(indexedDB.open(database));
+      const keys = await settled(
+        cache.transaction(name).objectStore(name).getAllKeys(),
+      );
+      cache.close();
+      return keys.map(String);
+    },
+    { database: DEVICE_CACHE, name: store },
   );
 }
 
