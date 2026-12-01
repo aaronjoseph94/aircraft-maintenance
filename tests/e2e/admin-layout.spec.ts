@@ -66,7 +66,7 @@ test("administration tabs drive the primary action; backups and keys are in Sett
     .getByRole("button", { name: "Download aircraft.csv", exact: true })
     .click();
   expect((await download).suggestedFilename()).toMatch(
-    /^angel-one-aircraft-.+\.csv$/,
+    /^aircraft-.+\.csv$/,
   );
   for (const heading of [
     "CSV extract (partial)",

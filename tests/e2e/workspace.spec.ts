@@ -151,7 +151,7 @@ test("seven-day expiry locks cached data without deleting pending entries", asyn
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export my pending entries" }).click();
   expect((await download).suggestedFilename()).toBe(
-    "angel-one-pending-entries.json",
+    "pending-entries.json",
   );
 });
 

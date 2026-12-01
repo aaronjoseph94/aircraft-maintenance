@@ -43,7 +43,7 @@ it("keeps only the author's entries, in outbox order", () => {
 
 it("saves the author's entries as indented JSON under one file name", () => {
   const file = pendingEntriesFile(queue, "pilot");
-  expect(file.name).toBe("angel-one-pending-entries.json");
+  expect(file.name).toBe("pending-entries.json");
   expect(file.text).toBe(JSON.stringify([queue[0], queue[2]], null, 2));
   expect(file.text).toContain('\n  {\n    "operation": {');
 });

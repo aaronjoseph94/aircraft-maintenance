@@ -51,12 +51,12 @@ export function unsyncedItems(
  *
  * @param queue - The workspace's outbox, oldest first.
  * @param userId - The signed-in user.
- * @returns `name` "angel-one-pending-entries.json", and `text`: their
+ * @returns `name` "pending-entries.json", and `text`: their
  *   {@link ownEntries} as JSON indented by two spaces.
  */
 export function pendingEntriesFile(queue: QueuedOperation[], userId: string) {
   return {
-    name: "angel-one-pending-entries.json",
+    name: "pending-entries.json",
     text: JSON.stringify(ownEntries(queue, userId), null, 2),
   };
 }

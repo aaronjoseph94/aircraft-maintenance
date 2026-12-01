@@ -84,7 +84,7 @@ test("system administrators see all five sections with the moved panels", async 
     .getByRole("button", { name: "Download aircraft.csv", exact: true })
     .click();
   expect((await download).suggestedFilename()).toMatch(
-    /^angel-one-aircraft-.+\.csv$/,
+    /^aircraft-.+\.csv$/,
   );
   // Settings is the last Manage link and sits beside My certifications.
   await expect(page.locator("#nav-group-manage a").last()).toHaveText(

@@ -30,7 +30,7 @@ coverage/
 /*.csv
 /*.fpl
 /*.gplts
-/angel-one-pending-entries.json
+/pending-entries.json
 /releases/
 /reviews/
 /.local/

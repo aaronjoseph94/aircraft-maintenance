@@ -505,8 +505,8 @@ describe("settings", () => {
     expect(calls.map((c) => c[1])).toEqual([
       "demo-program-aircraft.csv",
       "demo-program-change-log-recent.csv",
-      "angel-one-aircraft-2026-11-04.csv",
-      "angel-one-change-log-recent-2026-11-04.csv",
+      "aircraft-2026-11-04.csv",
+      "change-log-recent-2026-11-04.csv",
     ]);
     expect(calls[0][2]).toBe("text/csv;charset=utf-8");
     // Each extract says it is partial, with the change log's real size.

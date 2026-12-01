@@ -86,7 +86,7 @@ export function ProgramExtract({
 
 /**
  * The deployment's partial extract for system administrators, saved as
- * `angel-one-<file>-<local date>.csv`.
+ * `<file>-<local date>.csv`.
  */
 export function SystemExtract({ s }: { s: Snapshot }) {
   return (
@@ -97,7 +97,7 @@ export function SystemExtract({ s }: { s: Snapshot }) {
         fileNames={CSV_FILE_NAMES}
         onDownload={(table) =>
           download(
-            `angel-one-${csvFileName(table)}-${localDate()}.csv`,
+            `${csvFileName(table)}-${localDate()}.csv`,
             tableCsv(s, table as ExtractTable),
             CSV_TYPE,
           )

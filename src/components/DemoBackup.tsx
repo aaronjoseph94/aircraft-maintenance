@@ -77,7 +77,7 @@ function saveBackup(backup: Backup) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `angel-one-demo-data-${localDate()}.json`;
+  a.download = `demo-data-${localDate()}.json`;
   document.body.append(a);
   a.click();
   a.remove();
