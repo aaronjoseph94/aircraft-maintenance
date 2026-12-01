@@ -7,7 +7,7 @@
  */
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
-import { it, expect, onTestFinished } from "vitest";
+import { it, expect, onTestFinished, vi } from "vitest";
 import {
   readQueue,
   persistOperation,
@@ -55,6 +55,14 @@ function queuedPhoto(key: string, authorId: string) {
     queuedAt: 1,
     blob: new Blob([new Uint8Array([1])], { type: "image/jpeg" }),
   };
+}
+
+// The photo store test lists every key the store holds, so a test that queues
+// photos clears them even when an assertion fails.
+async function clearPhotoStore() {
+  const photos = await openDB("mr-logbook-photos-v1", 1);
+  await photos.clear("photos");
+  photos.close();
 }
 
 it("persists idempotent offline operations separately from snapshots and deployments", async () => {
@@ -134,13 +142,7 @@ it("counts every author's unsynced entries and photos in each namespace", async 
   const bare = "live:http://localhost";
   const ported = "live:http://localhost:3210";
   const cleared = "live:http://127.0.0.1:32102";
-  // The photo store test lists every key the store holds, so these go even
-  // when an assertion fails.
-  onTestFinished(async () => {
-    const photos = await openDB("mr-logbook-photos-v1", 1);
-    await photos.clear("photos");
-    photos.close();
-  });
+  onTestFinished(clearPhotoStore);
   await persistOperation(near, discrepancy(1, "near-a"));
   await persistOperation(near, discrepancy(2, "near-b", "user-b"));
   await persistOperation(far, discrepancy(3, "far-a"));
@@ -151,14 +153,47 @@ it("counts every author's unsynced entries and photos in each namespace", async 
   await saveSnapshot(ported, demoSnapshot());
   await savePendingPhoto(ported, queuedPhoto("ported.jpg", "user-a"));
   await savePendingPhoto(cleared, queuedPhoto("orphan.jpg", "user-a"));
+  const reads = vi.spyOn(IDBObjectStore.prototype, "get");
+  onTestFinished(() => reads.mockRestore());
 
-  expect(Object.fromEntries(await unsyncedCounts())).toMatchObject({
+  const counts = await unsyncedCounts();
+
+  expect(Object.fromEntries(counts)).toMatchObject({
     [near]: 3,
     [far]: 3,
     [bare]: 0,
     [ported]: 1,
-    "?": 1,
+    [cleared]: 1,
   });
+  expect(counts.has("?")).toBe(false);
+  expect(reads.mock.calls).toEqual([[`${cleared}:orphan.jpg`]]);
+});
+
+it("counts a photo under its own namespace after a sign-out cleared that namespace's snapshot", async () => {
+  const ns = "live:https://fleet.convex.cloud";
+  onTestFinished(clearPhotoStore);
+  await saveSnapshot(ns, demoSnapshot());
+  await persistOperation(ns, discrepancy(1, "signed-out"));
+  await savePendingPhoto(ns, queuedPhoto("waiting.jpg", "user-b"));
+  await clearUserData(ns, "user-a");
+
+  const counts = await unsyncedCounts();
+
+  expect(counts.get(ns)).toBe(1);
+  expect(counts.has("?")).toBe(false);
+});
+
+it('counts a photo stored without its namespace under "?"', async () => {
+  onTestFinished(clearPhotoStore);
+  const photos = await openDB("mr-logbook-photos-v1", 1);
+  await photos.put(
+    "photos",
+    queuedPhoto("lost.jpg", "user-a"),
+    "lost:flight-1:lost.jpg",
+  );
+  photos.close();
+
+  expect((await unsyncedCounts()).get("?")).toBe(1);
 });
 
 it("clears one user's device data but keeps other authors' unsynced work and the demo's own records", async () => {

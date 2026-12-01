@@ -259,11 +259,12 @@ export async function readPendingPhotos(
  * Counts what waits to sync on this device in each namespace: every author's
  * outbox entries and queued photos, refused ones included.
  *
- * @returns Each namespace with outbox entries or a cached snapshot, mapped to
- *   its count (0 when nothing waits). A photo counts for the longest
- *   namespace whose `<namespace>:` prefix starts its key; a photo none
- *   claims (its namespace's snapshot cleared at a sign-out or session end,
- *   and no entry left) counts under "?".
+ * @returns Each namespace with outbox entries, a cached snapshot or a queued
+ *   photo, mapped to its count (0 when nothing waits). A photo counts for
+ *   the longest namespace whose `<namespace>:` prefix starts its key. Only a
+ *   photo no such namespace claims (its snapshot cleared at a sign-out or
+ *   session end, and no entry left) is read: it counts under the namespace
+ *   stored with it, or under "?" when it has none.
  */
 export async function unsyncedCounts(): Promise<Map<string, number>> {
   const cache = await cacheDb();
@@ -275,11 +276,12 @@ export async function unsyncedCounts(): Promise<Map<string, number>> {
   // Longest first: "live:http://localhost:" also starts the keys of
   // "live:http://localhost:3210".
   const namespaces = [...counts.keys()].sort((a, b) => b.length - a.length);
-  // Keys only: a photo record carries its image.
-  for (const key of await (await photoDb()).getAllKeys("photos")) {
+  // Keys first: a photo record carries its image, so the count stays cheap.
+  const photos = (await photoDb()).transaction("photos").store;
+  for (const key of await photos.getAllKeys()) {
     const owner =
       namespaces.find((namespace) => key.startsWith(namespace + ":")) ??
-      UNCLAIMED_PHOTOS;
+      storedNamespace(await photos.get(key));
     counts.set(owner, (counts.get(owner) ?? 0) + 1);
   }
   return counts;
@@ -334,6 +336,15 @@ function shareConnection<Schema extends DBSchema | unknown>(
       connection = undefined;
       throw error;
     }));
+}
+
+// A record that savePendingPhoto did not write may lack its namespace; it
+// still counts, so nothing waiting is missed.
+function storedNamespace(photo: { namespace?: unknown } | undefined): string {
+  const namespace = photo?.namespace;
+  return typeof namespace === "string" && namespace !== ""
+    ? namespace
+    : UNCLAIMED_PHOTOS;
 }
 
 function entryKey(namespace: string, uuid: string): string {
