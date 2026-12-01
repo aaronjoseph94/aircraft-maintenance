@@ -14,6 +14,7 @@ import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
   assertAccountAdministrator,
+  assertAdministratorRemains,
   assertGroupNameFree,
   assertKeepsOwnAdministration,
   assertKeepsOwnSystemAdministration,
@@ -1153,9 +1154,11 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           licenseNumber: previous?.licenseNumber,
           certificateType: previous?.certificateType,
         });
+        // In the server's order: the last administrator, then their own.
+        if (previous) assertAdministratorRemains(previous, user, s.members);
+        assertKeepsOwnSystemAdministration(s.user.id, user.id, user);
         assertKnownGroups(s.groups, user.groupIds);
         user.name = normalizeMemberName(input.name);
-        assertKeepsOwnSystemAdministration(s.user.id, user.id, user);
         s.members = s.members.map((m) => (m.id === user.id ? user : m));
         if (user.id === s.user.id) s.user = user;
         audit(s, "user.permissions_changed", user.id);

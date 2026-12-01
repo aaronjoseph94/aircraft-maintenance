@@ -68,12 +68,39 @@ it("refuses the demo program administrator's changes that end their own administ
   expect(await stored()).toEqual(before);
 });
 
-it("refuses the demo system administrator's own demotion or disabling", async () => {
-  const { backend, user, stored } = await demoAs("demo-own-system", () => {});
+// A second active system administrator, so the last-administrator rule does
+// not apply.
+const SECOND_ADMIN = {
+  id: "second-admin",
+  name: "Sam Second",
+  email: "second@example.test",
+  active: true,
+  isAdmin: true,
+  groupIds: [],
+};
+
+it("refuses the demo's only system administrator's own demotion or disabling as the last one, as the server does", async () => {
+  const { backend, user, stored } = await demoAs("demo-last-system", () => {});
+  const before = await stored();
+  for (const change of [{ isAdmin: false }, { active: false }])
+    await expect(backend.updateUser({ ...user, ...change })).rejects.toThrow(
+      "Keep at least one active administrator.",
+    );
+  expect(await stored()).toEqual(before);
+});
+
+it("refuses the demo system administrator's own demotion or disabling while another remains", async () => {
+  const { backend, user, stored } = await demoAs("demo-own-system", (s) => {
+    s.members.push(SECOND_ADMIN);
+  });
   const before = await stored();
   for (const change of [{ isAdmin: false }, { active: false }])
     await expect(backend.updateUser({ ...user, ...change })).rejects.toThrow(
       OWN_SYSTEM_ADMINISTRATION_REQUIRED,
     );
   expect(await stored()).toEqual(before);
+  await backend.updateUser({ ...SECOND_ADMIN, isAdmin: false });
+  expect(
+    (await stored())!.members.find((m) => m.id === SECOND_ADMIN.id),
+  ).toMatchObject({ isAdmin: false, active: true });
 });

@@ -137,17 +137,37 @@ test("a system administrator is warned, then refused, before removing their own 
   page,
 }) => {
   await openAdmin(page);
-  await page
+  const alex = page
     .locator(".adm-row")
-    .filter({ hasText: "alex@example.test" })
-    .getByRole("button", { name: "Edit access", exact: true })
-    .click();
+    .filter({ hasText: "alex@example.test" });
   const dialog = page.getByRole("dialog");
   const warning = dialog
     .getByRole("status")
     .filter({ hasText: OWN_SYSTEM_ADMINISTRATION_REQUIRED });
   const flag = (name: string) =>
     dialog.getByRole("checkbox", { name, exact: true });
+  const editAlex = () =>
+    alex.getByRole("button", { name: "Edit access", exact: true }).click();
+  const save = () =>
+    dialog.getByRole("button", { name: "Save user", exact: true }).click();
+  const close = () =>
+    dialog.getByRole("button", { name: "Close dialog" }).click();
+  // The demo's only administrator: the last-administrator rule comes first,
+  // with the server's message.
+  await editAlex();
+  await flag("Account active").uncheck();
+  await expect(warning).toBeVisible();
+  await save();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Keep at least one active administrator.",
+  );
+  await close();
+  await seed(
+    page,
+    `s.members.push({ id: "second-admin", name: "Sam Second",
+       email: "second@example.test", isAdmin: true, active: true, groupIds: [] });`,
+  );
+  await editAlex();
   await expect(warning).toHaveCount(0);
   await flag("Global administrator (all aircraft and settings)").uncheck();
   await expect(warning).toBeVisible();
@@ -155,18 +175,13 @@ test("a system administrator is warned, then refused, before removing their own 
   await expect(warning).toHaveCount(0);
   await flag("Account active").uncheck();
   await expect(warning).toBeVisible();
-  await dialog.getByRole("button", { name: "Save user", exact: true }).click();
+  await save();
   await expect(dialog.getByRole("alert")).toHaveText(
     OWN_SYSTEM_ADMINISTRATION_REQUIRED,
   );
-  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await close();
   await page.reload();
-  await expect(
-    page
-      .locator(".adm-row")
-      .filter({ hasText: "alex@example.test" })
-      .locator(".adm-badge"),
-  ).toHaveText("Administrator");
+  await expect(alex.locator(".adm-badge")).toHaveText("Administrator");
 });
 
 test("a disabled administrator is badged Disabled (#53)", async ({ page }) => {

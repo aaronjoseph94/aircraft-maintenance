@@ -36,6 +36,7 @@ import { syncMemberships } from "./memberships";
 import { forgetDevices } from "./pushSubscriptions";
 import { permission } from "./validators";
 import {
+  assertAdministratorRemains,
   assertGroupNameFree,
   assertKeepsOwnAdministration,
   assertKeepsOwnSystemAdministration,
@@ -45,6 +46,7 @@ import {
   normalizeGroup,
   normalizeMemberName,
   observersGroup,
+  removesActiveAdministrator,
   type AdministrationView,
   type GroupFields,
 } from "../src/domain/accountRules";
@@ -321,9 +323,9 @@ export const updateUser = mutation({
     const actor = await admin(ctx);
     const before = await ctx.db.get(args.id);
     if (!before) throw new ConvexError("User not found.");
-    await assertAdministratorRemains(ctx, before, args);
+    await assertLastAdministratorKept(ctx, before, args);
     exposeRejections(() =>
-      assertKeepsOwnSystemAdministration(actor._id, args.id, args),
+      assertKeepsOwnSystemAdministration(actor._id, before._id, args),
     );
     const groupIds = await chooseGroups(ctx, args.groupIds, args.programUuids);
     const typed = args.name;
@@ -459,20 +461,23 @@ function validateAccount(email: string, name: string, password: string) {
   return account;
 }
 
-// Only an active administrator counts, so changing a disabled one cannot
-// leave the system without one.
-async function assertAdministratorRemains(
+// Reads every account only when the save takes an active administrator
+// away, so ordinary saves stay out of a conflict with every account write.
+async function assertLastAdministratorKept(
   ctx: MutationCtx,
   before: Doc<"users">,
   next: { active: boolean; isAdmin: boolean },
 ) {
-  if (!before.isAdmin || !before.active || (next.isAdmin && next.active))
-    return;
-  const admins = (await ctx.db.query("users").collect()).filter(
-    (u) => u.active && u.isAdmin,
+  const stored = administratorFlags(before);
+  if (!removesActiveAdministrator(stored, next)) return;
+  const accounts = (await ctx.db.query("users").collect()).map(
+    administratorFlags,
   );
-  if (admins.length === 1)
-    throw new ConvexError("Keep at least one active administrator.");
+  exposeRejections(() => assertAdministratorRemains(stored, next, accounts));
+}
+
+function administratorFlags(user: Doc<"users">) {
+  return { isAdmin: user.isAdmin === true, active: user.active === true };
 }
 
 async function chooseGroups(

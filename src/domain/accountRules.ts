@@ -72,6 +72,10 @@ export const ACCOUNT_NAME_MAX_LENGTH = 150;
 export const OWN_ADMINISTRATION_REQUIRED =
   "You cannot remove your own Flight Program administrator access. Ask another administrator to make this change.";
 
+/** The refusal for disabling or demoting the only active administrator. */
+export const LAST_ADMINISTRATOR_REQUIRED =
+  "Keep at least one active administrator.";
+
 /**
  * The refusal for a system administrator removing their own administrator
  * flag or disabling their own account.
@@ -82,6 +86,9 @@ export const OWN_SYSTEM_ADMINISTRATION_REQUIRED =
 /** The refusal for a group name its Flight Program already uses. */
 export const GROUP_NAME_TAKEN =
   "Group name already exists in this Flight Program.";
+
+/** An account's system administrator flag and status. */
+type AdministratorFlags = Pick<Member, "isAdmin" | "active">;
 
 /** The acting user and the groups that decide their access. */
 export type AdministrationView = Pick<Snapshot, "user" | "groups">;
@@ -269,6 +276,45 @@ export function assertKeepsOwnAdministration(
 }
 
 /**
+ * Tells whether saving an account takes an active system administrator away:
+ * it is one now, and the save clears its flag or disables it. A disabled
+ * administrator does not count, so changing one never leaves the system
+ * without an administrator.
+ *
+ * @param before - The account's administrator flag and status as stored.
+ * @param next - The same as saved.
+ * @returns True when the save removes an active administrator.
+ */
+export function removesActiveAdministrator(
+  before: AdministratorFlags,
+  next: AdministratorFlags,
+): boolean {
+  return before.isAdmin && before.active && !(next.isAdmin && next.active);
+}
+
+/**
+ * Refuses a save that would leave no active system administrator. Checked
+ * before the own-account rule, so the only administrator is told why the
+ * system needs them.
+ *
+ * @param before - The account's administrator flag and status as stored.
+ * @param next - The same as saved.
+ * @param accounts - Every account, the saved one as stored.
+ * @throws {Rejection} "Keep at least one active administrator." when
+ *   {@link removesActiveAdministrator} and no other account is an active
+ *   administrator.
+ */
+export function assertAdministratorRemains(
+  before: AdministratorFlags,
+  next: AdministratorFlags,
+  accounts: AdministratorFlags[],
+): void {
+  if (!removesActiveAdministrator(before, next)) return;
+  if (accounts.filter((a) => a.isAdmin && a.active).length <= 1)
+    throw new Rejection(LAST_ADMINISTRATOR_REQUIRED);
+}
+
+/**
  * Refuses a system administrator's change to their own account that would
  * end their administrator access: clearing their administrator flag or
  * disabling the account. Another administrator makes that change.
@@ -283,7 +329,7 @@ export function assertKeepsOwnAdministration(
 export function assertKeepsOwnSystemAdministration(
   actorId: string,
   userId: string,
-  next: Pick<Member, "isAdmin" | "active">,
+  next: AdministratorFlags,
 ): void {
   if (endsOwnSystemAdministration(actorId, userId, next))
     throw new Rejection(OWN_SYSTEM_ADMINISTRATION_REQUIRED);
@@ -302,7 +348,7 @@ export function assertKeepsOwnSystemAdministration(
 export function endsOwnSystemAdministration(
   actorId: string,
   userId: string,
-  next: Pick<Member, "isAdmin" | "active">,
+  next: AdministratorFlags,
 ): boolean {
   return actorId === userId && (!next.isAdmin || !next.active);
 }
