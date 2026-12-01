@@ -1,0 +1,70 @@
+/*
+ * Responsibility: Styles the FAA DRS make and model combobox: its input, the
+ *   source note under it and the suggestion menu.
+ * Layer: UI. Component styles, imported by the components that use them.
+ * Dependencies: src/styles/tokens.css (colours, radii, shadows).
+ */
+.drs-combobox {
+  position: relative;
+  min-width: 0;
+}
+.drs-combobox-input {
+  position: relative;
+}
+.drs-combobox-input input {
+  width: 100%;
+  padding-right: 34px;
+}
+.drs-combobox-caret {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+}
+.drs-combobox > small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-light);
+}
+.drs-combobox-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+}
+.drs-combobox [role="listbox"] {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.drs-combobox [role="option"] {
+  padding: 10px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.drs-combobox [role="option"]:hover,
+.drs-combobox [aria-selected="true"] {
+  background: var(--blue-soft);
+}
+.drs-combobox [role="option"] small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-light);
+}
+.drs-combobox-hint {
+  display: block;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+}

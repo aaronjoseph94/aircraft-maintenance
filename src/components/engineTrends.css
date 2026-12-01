@@ -1,0 +1,97 @@
+/*
+ * Responsibility: Styles the engine trend charts, their legend and flagged
+ *   imports, and the error text on flight-log import rows.
+ * Layer: UI. Component styles, imported by the components that use them.
+ * Dependencies: src/styles/tokens.css (chart colours, radii, shadows).
+ *
+ * These plots stay hand-built rather than on the shared charts: they draw
+ * limit lines and flag single points, which the shared charts cannot.
+ */
+.engine-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+  margin: 20px 0;
+}
+.engine-chart {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.engine-chart figcaption {
+  font-weight: var(--fw-medium);
+  margin-bottom: 10px;
+}
+.engine-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.engine-chart text {
+  font-size: 11px;
+  fill: var(--chart-axis);
+}
+.engine-axis {
+  stroke: var(--chart-grid);
+}
+.engine-line {
+  fill: none;
+  stroke-width: 2;
+}
+.engine-line-0 {
+  stroke: var(--chart-1);
+}
+.engine-line-1 {
+  stroke: var(--chart-5);
+  stroke-dasharray: 5 4;
+}
+.engine-point-0 {
+  fill: var(--chart-1);
+}
+.engine-point-1 {
+  fill: var(--chart-5);
+}
+.engine-point-flag {
+  fill: var(--danger);
+}
+.engine-limit {
+  stroke: var(--danger);
+  stroke-dasharray: 3 3;
+}
+.engine-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.engine-legend span {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--chart-1);
+}
+.engine-legend .engine-legend-1 {
+  border-top: 2px dashed var(--chart-5);
+}
+.engine-legend .engine-legend-limit {
+  border-top: 2px dashed var(--danger);
+}
+.engine-flags {
+  margin: 8px 0 16px;
+  padding-left: 18px;
+}
+.engine-flags li {
+  margin: 4px 0;
+}
+.import-row-error {
+  color: var(--danger);
+}

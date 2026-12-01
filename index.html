@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  Responsibility: The app's one HTML page: metadata, icons and the root element
+    the React app mounts into.
+  Layer: UI. Vite's build entry; no inline script, which the CSP in
+    public/_headers would block.
+  Dependencies: /theme-init.js (saved theme before first paint), src/main.tsx.
+    The token %PRODUCT_NAME% is filled from src/domain/productIdentity.ts by
+    vite.config.ts, because a page cannot import a module.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The browser bar matches the white page, or the dark theme's page when
+      the system prefers dark. -->
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#ffffff"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#0b1020"
+    />
+    <meta
+      name="description"
+      content="%PRODUCT_NAME%: aircraft flight and maintenance tracker"
+    />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>%PRODUCT_NAME%</title>
+    <script src="/theme-init.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

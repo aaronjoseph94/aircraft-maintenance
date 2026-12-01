@@ -1,0 +1,123 @@
+/*
+ * Responsibility: The "Larger text" device setting's look: the whole
+ *   interface about 18% larger, text and tap targets together.
+ * Layer: UI. Applies while <html> has the large-text class.
+ * Dependencies: src/components/LargeText.tsx (sets the class).
+ *
+ * The app's sizes are in pixels, so a larger root font size would change
+ * nothing; CSS zoom scales every size instead. Zoom also scales viewport
+ * units, so each rule sized in vh is divided back to the real screen height
+ * here, or panels and dialogs would run off the bottom of the screen.
+ */
+html.large-text {
+  --text-zoom: 1.18;
+  zoom: var(--text-zoom);
+}
+html.large-text .app-layout,
+html.large-text .main-area,
+html.large-text .loading,
+html.large-text .welcome {
+  min-height: calc(100vh / var(--text-zoom));
+}
+html.large-text .sidebar,
+html.large-text .rail {
+  height: calc(100dvh / var(--text-zoom));
+}
+html.large-text .ds-dialog-panel {
+  max-height: calc(88vh / var(--text-zoom));
+}
+html.large-text .ds-dialog.full .ds-dialog-panel,
+html.large-text .ds-dialog.work-order-modal .ds-dialog-panel {
+  max-height: calc(94vh / var(--text-zoom));
+}
+html.large-text .more-sheet .ds-dialog-panel {
+  max-height: calc(84vh / var(--text-zoom));
+}
+html.large-text .lp-full {
+  max-height: calc(70vh / var(--text-zoom));
+}
+html.large-text .pdf-reader-viewport {
+  max-height: calc(75vh / var(--text-zoom));
+}
+@media (max-width: 759px) {
+  html.large-text .ds-dialog-panel,
+  html.large-text .ds-dialog.narrow .ds-dialog-panel,
+  html.large-text .ds-dialog.wide .ds-dialog-panel,
+  html.large-text .ds-dialog.full .ds-dialog-panel {
+    max-height: calc(92vh / var(--text-zoom));
+  }
+}
+/*
+ * The breakpoints still read the real screen width, so each layout keeps its
+ * form with about a sixth less room, and list figures may wrap on phones
+ * rather than push the page sideways. The demo's preview buttons give way
+ * until the page is as wide as the 1100 px desktop (1299 px / 1.18 is about
+ * 1100 px): at 1100 px of screen the demo's full top bar ran 9 px past it
+ * and hid the page title. On tablets the connection pill also shrinks to its
+ * dot; on desktops it keeps the word, so its state is not colour alone.
+ */
+@media (max-width: 1299px) {
+  html.large-text .topbar .owner-preview-button {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  html.large-text .connection {
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+  }
+  html.large-text .connection-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+/* A sixth less room cut "ADs needing review" to "ADs needi…" on phones, so a
+   figure's label wraps between words; a word too wide for its tile still
+   ends in an ellipsis. */
+html.large-text .ds-stat-label {
+  white-space: normal;
+}
+@media (max-width: 759px) {
+  html.large-text .ds-list-meta {
+    white-space: normal;
+  }
+  /* The phone top bar's product name breaks only between words; a word
+     wider than its room ends in an ellipsis. */
+  html.large-text .topbar-title a,
+  html.large-text .topbar .ds-wordmark {
+    min-width: 0;
+  }
+  html.large-text .topbar .ds-wordmark {
+    overflow-x: clip;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
+}
+/* Under 360 px the name has 99 to 132 px of room, and "Maintenance" at 20 px
+   takes about 113 px (more in some system fonts), so it keeps about its
+   normal-text size there: 17 × 1.18 ≈ 20. */
+@media (max-width: 359px) {
+  html.large-text .topbar .ds-wordmark-sm {
+    font-size: 17px;
+  }
+}
+/* The tab bar's narrowest-phone labels (styles.css, 340 px and under) cover
+   the same layout width here: 401 px / 1.18 is about 340 px. Without them
+   "Inspections" ended in an ellipsis at 360 px. */
+@media (max-width: 401px) {
+  html.large-text .tabbar {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  html.large-text .tabbar > a,
+  html.large-text .tabbar > button {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+}

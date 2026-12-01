@@ -1,0 +1,1957 @@
+/*
+ * Responsibility: App-wide styles: base elements, the app shell, global
+ *   primitives (.button, .panel, tables, forms) and the legacy screen
+ *   styles.
+ * Layer: UI. Loaded at startup; unscoped selectors match on any screen.
+ * Dependencies: src/styles/tokens.css (custom properties, keyframes),
+ *   src/styles/design.css (ds-* markup that some rules here adjust).
+ *
+ * Import order decides where this sheet lands: after design.css and some
+ * screen sheets, before others and every lazily loaded route sheet. Override
+ * a class from here with one more class, not by position.
+ */
+:root {
+  /* Design tokens live in src/styles/tokens.css. Legacy aliases: */
+  --green: var(--blue);
+  --cream: var(--bg);
+}
+* {
+  box-sizing: border-box;
+}
+/* A long unbroken word in a record (a part number, a name, a pasted
+   reference) wraps inside its box instead of widening the page past a
+   phone's screen and pushing the tab bar off it. "anywhere", unlike
+   "break-word", also lets flex and grid items shrink below the word; tables
+   keep their own nowrap and scroll inside .table-wrap. */
+body {
+  overflow-wrap: anywhere;
+}
+select,
+input[type="file"] {
+  max-width: 100%;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: var(--fs-h1);
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  line-height: 1.08;
+}
+h2 {
+  font-size: var(--fs-h2);
+  letter-spacing: -0.01em;
+  font-weight: 500;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+small {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+p {
+  line-height: 1.6;
+}
+.muted {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+.eyebrow {
+  margin-bottom: 8px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--faint);
+}
+select option {
+  color: var(--text);
+  background: var(--surface);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+code {
+  font-size: 0.9em;
+  background: var(--surface2);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  max-height: 300px;
+  overflow: auto;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: var(--muted);
+}
+details {
+  margin-top: 12px;
+}
+summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--blue);
+}
+
+/* ================= Shell ================= */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+.main-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 1320px;
+  padding: var(--page-pad-top) var(--page-pad-x) clamp(40px, 5vw, 64px);
+}
+
+/* Sidebar (≥1100px): white, grouped links, the active one tinted cobalt */
+.sidebar {
+  width: 264px;
+  flex: none;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 28px 16px 0;
+  /* Links reached with Tab scroll into view above the sticky profile footer
+   * (97px with its My certifications / Settings row), not under it. */
+  scroll-padding-bottom: calc(97px + 16px);
+  /* No theme fade on the shell: its surfaces switch with the click. */
+  scrollbar-width: thin;
+}
+.sidebar .brand {
+  display: block;
+  margin: 0 10px 22px;
+  color: inherit;
+}
+.sidebar .brand small {
+  display: block;
+  margin-top: 8px;
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  color: var(--muted);
+}
+.program-switcher {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  cursor: pointer;
+}
+.program-switcher > svg:first-child {
+  flex: none;
+  color: var(--blue-ink);
+}
+.program-switcher-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.program-switcher-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.program-switcher select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+  font-size: 14.5px;
+  outline: 0;
+  cursor: pointer;
+  padding: 0;
+  margin: 2px 0 0;
+  width: 100%;
+  min-height: 24px;
+  text-overflow: ellipsis;
+}
+.program-switcher select:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.program-switcher:has(select:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.program-caret {
+  flex: none;
+  color: var(--muted);
+}
+/* Group headings read as section labels, not links: a hairline divides each
+   group from the one above, and the label takes the eyebrow style used on
+   page headers (small, spaced capitals in the text-safe blue, weight 600). */
+.nav-group {
+  margin-bottom: 8px;
+}
+.nav-group + .nav-group {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.nav-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  color: var(--blue-ink);
+  padding: 10px 14px 8px;
+  min-height: 36px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  border-radius: 8px;
+  transition: color var(--dur-fast);
+}
+.nav-group-toggle:hover {
+  color: var(--text);
+}
+.nav-group-toggle svg {
+  color: var(--muted);
+  transition: transform 0.3s var(--ease);
+}
+.nav-group.closed .nav-group-toggle svg {
+  transform: rotate(-90deg);
+}
+.nav-group-items {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.32s var(--ease),
+    visibility 0.32s;
+}
+.nav-group.closed .nav-group-items {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+.nav-group-items > div {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.25;
+  color: var(--muted);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+.sidebar nav a .nav-icon {
+  display: inline-flex;
+}
+.sidebar nav a .nav-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar nav a:hover,
+.rail nav a:hover,
+.rail-more:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+.sidebar nav a.active,
+.rail nav a.active {
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-weight: 500;
+  /* Like the rest of the shell, the active link changes theme at once. */
+  transition: none;
+}
+/* The collapsible link groups clip their overflow for the open/close
+ * animation, so a sidebar link's ring is drawn just inside the link. */
+.sidebar nav a:focus-visible {
+  outline-offset: -3px;
+}
+.nav-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.3;
+}
+.sidebar .profile {
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--border);
+}
+.avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 500;
+}
+.profile-text {
+  flex: 1;
+  min-width: 0;
+}
+.profile-text strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-text small {
+  display: block;
+  font-size: 12.5px;
+}
+.profile-text .text-button {
+  font-size: 12.5px;
+  min-height: 40px;
+  margin: -8px 0 -10px;
+}
+.sidebar .profile .icon-button {
+  color: var(--muted);
+}
+/* "My certifications" and "Settings" share a row under the name, aligned
+ * with it (38px avatar + 10px gap). */
+.profile-sidebar {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.profile-links {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  padding-left: 48px;
+  margin: -8px 0 -10px;
+}
+.profile-links .text-button {
+  font-size: 12.5px;
+  min-height: 40px;
+  gap: 5px;
+}
+
+/* Icon rail (760–1099px). Only the links scroll, so "All sections" (the
+   one way to every other page) stays on screen on a phone held sideways. */
+.rail {
+  width: 72px;
+  flex: none;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 0;
+}
+.rail-brand {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  box-shadow: var(--shadow-btn);
+  margin-bottom: 18px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+}
+.rail nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 0 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.rail nav a {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 46px;
+  border-radius: 12px;
+  color: var(--muted);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+.rail nav a .nav-icon {
+  display: inline-flex;
+}
+.rail-more {
+  flex: none;
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+
+/* Top bar. 64px tall: the outbox line and several screens stick below it. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 var(--page-pad-x);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.topbar-title > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.topbar-status > .ds-pill,
+.connection {
+  padding: 5px 11px;
+}
+.topbar-status .icon-button {
+  color: var(--muted);
+}
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--good);
+  border-radius: var(--radius-pill);
+  background: var(--good-bg);
+  white-space: nowrap;
+}
+.connection-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.connection.offline {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.alert-bell {
+  position: relative;
+}
+.alert-count {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Footer */
+.app-footer {
+  padding: 18px var(--page-pad-x);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
+
+/* Bottom tab bar (<760px) */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 18px rgba(16, 24, 40, 0.05);
+}
+.tabbar > a,
+.tabbar > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  border: 0;
+  background: transparent;
+  border-radius: 13px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 6px 2px;
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+/* The page's break-anywhere rule would split "Inspections" mid-word on the
+   narrowest phones; the label shrinks, then truncates cleanly. */
+.tabbar > a > span:last-child,
+.tabbar > button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 340px) {
+  .tabbar {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .tabbar > a,
+  .tabbar > button {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+}
+.tabbar .tab-icon {
+  display: grid;
+  place-items: center;
+}
+.tabbar > a.active {
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-weight: 500;
+}
+.tabbar > .tab-log {
+  color: var(--text);
+}
+.tabbar > .tab-log .tab-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  transform: translateY(-12px);
+  margin-bottom: -12px;
+  box-shadow: var(--shadow-btn);
+}
+
+/* "All sections" sheet: always a bottom sheet of plain rows */
+dialog.ds-dialog.more-sheet {
+  padding: 0;
+  place-items: end stretch;
+}
+.more-sheet .ds-dialog-panel {
+  width: 100%;
+  max-width: none;
+  max-height: 84vh;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  animation: sheet 0.35s var(--ease) both;
+}
+.more-sheet .ds-dialog-header {
+  align-items: center;
+  padding: 22px 24px 10px;
+}
+.more-sheet .ds-dialog-body {
+  padding: 4px 24px calc(22px + env(safe-area-inset-bottom));
+}
+.more-sheet .program-switcher {
+  margin-bottom: 18px;
+}
+.sheet-group {
+  margin-bottom: 18px;
+}
+.sheet-group h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.sheet-group nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 28px;
+}
+.sheet-group nav a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  transition: color var(--dur-fast);
+}
+.sheet-group nav a.active {
+  color: var(--blue-ink);
+}
+.sheet-group nav a .nav-icon {
+  display: inline-flex;
+  color: var(--muted);
+}
+.sheet-group nav a.active .nav-icon {
+  color: inherit;
+}
+.sheet-group nav a .nav-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-sheet {
+  padding-top: 4px;
+}
+.sheet-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+/* Shell breakpoints */
+.app-layout.phone .main-area {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom));
+}
+@media (max-width: 759px) {
+  /* A control scrolled into view, as by Tab, stops above the fixed tab bar
+     (78px; larger text zooms both), not under it (WCAG 2.4.11). */
+  html {
+    scroll-padding-bottom: calc(78px + 12px + env(safe-area-inset-bottom));
+  }
+  .topbar-status {
+    gap: 2px;
+  }
+  .connection {
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+  }
+  .connection-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .topbar-status > .ds-pill,
+  .topbar .owner-preview-button {
+    display: none;
+  }
+  .app-footer {
+    font-size: 12.5px;
+  }
+}
+/* Hover lifts for mouse-and-keyboard screens (tokens.css stops them under
+ * prefers-reduced-motion). Touch screens get no lift that sticks after a
+ * tap. */
+@media (hover: hover) and (pointer: fine) {
+  .sheet-group nav a:hover {
+    color: var(--blue-ink);
+  }
+  .button {
+    transition:
+      transform var(--dur-slow) var(--ease),
+      filter var(--dur-fast),
+      border-color var(--dur-fast),
+      background-color var(--dur-fast),
+      box-shadow var(--dur-fast);
+  }
+  .button:hover:not(:disabled) {
+    transform: translateY(var(--lift-button));
+  }
+  .button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* ================= Global primitives ================= */
+.demo-banner {
+  margin: calc(var(--page-pad-top) * -0.5) 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+
+/* Buttons: .button alone is the ghost; one .primary per card or row */
+.button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 11px 20px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.button:disabled {
+  box-shadow: none;
+}
+.button.primary {
+  background: var(--blue-fill);
+  border-color: transparent;
+  color: var(--on-blue);
+  box-shadow: var(--shadow-btn);
+}
+.button.primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+.button.soft {
+  background: var(--blue-soft);
+  border-color: transparent;
+  color: var(--blue-on-soft);
+  box-shadow: none;
+}
+.button:not(.primary):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+}
+.button.danger {
+  color: var(--danger);
+}
+.button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+/* Narrower side padding on phones, so a row of two buttons still fits a
+   360px screen with larger text. */
+@media (max-width: 759px) {
+  .button {
+    padding-inline: 16px;
+  }
+}
+.button.small {
+  min-height: 40px;
+  padding: 8px 15px;
+  font-size: 14px;
+  border-radius: 11px;
+}
+/* On touch screens every button and segment is at least 44 px tall, the
+   smallest tap target Apple's guidelines allow; a mouse keeps 40 px. */
+@media (pointer: coarse) {
+  .button.small,
+  .text-button,
+  .ds-link,
+  .ds-chip,
+  .ds-segmented > button,
+  .ds-segmented > a,
+  .ds-switch,
+  .ds-round-button {
+    min-height: 44px;
+  }
+  .ds-round-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+.button[aria-pressed="true"] {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue-on-soft);
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--surface2);
+  color: var(--text);
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue-ink);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.text-button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Cards and panels */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  padding: var(--card-pad);
+  margin-bottom: 22px;
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.panel > h2:first-child {
+  margin-bottom: 14px;
+}
+
+.count {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+/* Notices */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 18px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background: var(--blue-soft);
+  color: var(--text);
+  font-size: 14.5px;
+}
+.app-update-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.callout {
+  padding: 14px 18px;
+  margin: 0 0 20px;
+  border-radius: 14px;
+  background: var(--warn-bg);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.error {
+  padding: 12px 16px;
+  margin: 16px 0;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+span.error {
+  display: inline-block;
+  padding: 4px 10px;
+  margin: 4px 0;
+}
+.empty {
+  margin: 0 0 24px;
+  padding: 30px 24px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  text-align: center;
+  color: var(--muted);
+  font-weight: 300;
+}
+.empty h3 {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-weight: 500;
+}
+.empty p {
+  font-size: 15px;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  padding: 13px 24px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+td {
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+}
+tbody tr {
+  transition: background-color var(--dur-fast);
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--surface2) 60%, transparent);
+}
+tr:last-child td {
+  border-bottom: 0;
+}
+td strong {
+  font-weight: 500;
+}
+td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 300;
+}
+td .button {
+  margin: 3px 0;
+}
+td .button:not(:last-child) {
+  margin-right: 6px;
+}
+
+/* Forms */
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+@media (max-width: 759px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.field small {
+  font-size: 12.5px;
+  font-weight: 300;
+  color: var(--muted);
+}
+.field
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+.field select,
+.field textarea,
+.ds-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--text);
+  font-size: 16px;
+  outline: 0;
+  transition:
+    border-color var(--dur-fast),
+    box-shadow var(--dur-fast),
+    background-color var(--dur-theme);
+}
+.field select {
+  padding-right: 36px;
+}
+.field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible,
+.ds-select:focus-visible {
+  outline: 0;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 28%, transparent);
+}
+.field input:disabled,
+.field input[readonly],
+.field select:disabled,
+.field textarea:disabled,
+.field textarea[readonly] {
+  background-color: var(--surface2);
+  box-shadow: none;
+  color: var(--muted);
+}
+.field input[type="file"] {
+  font-size: 14.5px;
+  color: var(--text);
+}
+/* Native select arrow that follows the theme */
+.field select,
+.ds-select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 19px) 50%,
+    calc(100% - 14px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.form-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding-top: 18px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: 10px 0;
+  font-size: 15px;
+  color: var(--text);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--blue-fill);
+}
+
+/* Legacy headings and lists used across screens */
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 18px;
+}
+.section-heading h2 {
+  font-size: var(--fs-h2);
+  letter-spacing: -0.01em;
+}
+.section-heading .muted {
+  margin-top: 6px;
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--border);
+}
+.list-row:last-child {
+  border-bottom: 0;
+}
+.list-row strong {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.list-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 300;
+}
+.list-row p {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Dialog contents (all existing Modals render inside .ds-dialog) */
+.ds-dialog-body > p,
+.ds-dialog-body form p {
+  font-size: 15px;
+}
+.ds-dialog-body h3 {
+  margin: 26px 0 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ds-dialog-body > h3:first-child,
+.ds-dialog-body form > fieldset > h3:first-child {
+  margin-top: 0;
+}
+/* Form actions stay reachable at the bottom of long single-form dialogs.
+ * Only the dialog's last form: a sticky footer inside an earlier form would
+ * cover the content that follows it. */
+.ds-dialog-body > form:last-child > .form-footer {
+  position: sticky;
+  bottom: -30px;
+  z-index: 2;
+  padding: 16px 0;
+  background: var(--surface);
+}
+/* The stuck footer covers the bottom of the scrolling body, so a field
+ * reached with Tab (or scrolled into view) stops above it: reserve the
+ * footer's height (a 1px rule, 16px padding twice and a row of 46px buttons)
+ * plus 16px of room. */
+.ds-dialog-body:has(> form:last-child > .form-footer) {
+  scroll-padding-bottom: calc(1px + 32px + 46px + 16px);
+}
+/* On short screens the dialog scrolls as one (design.css), so its form
+   footers sit at the end of the form instead of covering the fields. The
+   extra .ds-dialog outranks the flight form's own sticky footer. */
+@media (max-height: 500px) {
+  .ds-dialog .ds-dialog-body > form:last-child > .form-footer,
+  .ds-dialog .flight-form > form > .form-footer {
+    position: static;
+  }
+}
+@media (max-width: 759px) {
+  .ds-dialog-body > form:last-child > .form-footer {
+    bottom: calc(-24px - env(safe-area-inset-bottom));
+  }
+  .ds-dialog-body .form-footer .button {
+    flex: 1 1 140px;
+    min-height: 48px;
+  }
+  .ds-dialog-body:has(> form:last-child > .form-footer) {
+    scroll-padding-bottom: calc(1px + 32px + 48px + 16px);
+  }
+}
+/* On the narrowest phones two 140px buttons no longer fit side by side and
+ * the second wraps under the first (10px gap); 340px leaves room for a
+ * classic scrollbar. */
+@media (max-width: 340px) {
+  .ds-dialog-body:has(> form:last-child > .form-footer > .button + .button) {
+    scroll-padding-bottom: calc(1px + 32px + 48px * 2 + 10px + 16px);
+  }
+}
+.ds-dialog.job-card-modal .ds-dialog-panel,
+.ds-dialog.work-order-modal .ds-dialog-panel {
+  width: min(1480px, 100%);
+  max-height: 94vh;
+}
+
+/* Loading */
+.loading {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 300;
+}
+.loading svg {
+  color: var(--blue);
+}
+.spin {
+  animation: spin 1.4s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.management-toolbar,
+.management-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.management-toolbar {
+  margin-bottom: 1rem;
+}
+.management-event {
+  border-top: 1px solid var(--border);
+  padding: 1rem 0;
+}
+.management-event small {
+  display: block;
+}
+.management-event pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.work-item-job-cards {
+  margin: 1rem 0 0 1rem;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--border);
+}
+.work-item-job-cards h5 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.work-item-job-cards ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.work-item-job-cards li + li {
+  margin-top: 0.75rem;
+}
+.component-group {
+  margin-top: 12px;
+}
+.component-group > summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 600;
+}
+/* Job card workspace */
+.job-card-help {
+  margin: -10px 0 18px;
+}
+.job-card-help summary {
+  font-size: 12px;
+}
+:is(.job-card-header-fields, .work-order-header-fields) {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 2.2fr)
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px;
+  background: var(--surface2);
+  border-radius: 9px;
+}
+:is(.job-card-header-fields, .work-order-header-fields) > .field {
+  min-width: 0;
+  margin: 0;
+}
+:is(.job-card-header-fields, .work-order-header-fields) > .field + .field {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+:is(.job-card-header-fields, .work-order-header-fields) label {
+  min-height: 30px;
+}
+:is(.job-card-workspace, .work-order-workspace) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+}
+:is(.job-card-panel, .work-order-panel) {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+:is(.job-card-panel, .work-order-panel) > summary {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+}
+:is(.job-card-panel, .work-order-panel)[open] > summary {
+  margin-bottom: 18px;
+}
+:is(.job-card-panel, .work-order-panel) .field {
+  min-width: 0;
+}
+.job-card-instructions > .field:first-of-type textarea {
+  min-height: 180px;
+}
+.job-card-linked-fields > .field:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 1100px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :is(.job-card-header-fields, .work-order-header-fields) > .field + .field {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+  :is(.job-card-workspace, .work-order-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.job-card-panel, .work-order-panel) {
+    padding: 14px;
+  }
+}
+@media (max-width: 420px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.job-card-header-fields, .work-order-header-fields) label {
+    min-height: auto;
+  }
+}
+.work-order-header-fields {
+  grid-template-columns:
+    minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr)
+    minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+}
+.work-order-panel > .field:first-child textarea {
+  min-height: 110px;
+}
+.work-order-readings > .panel {
+  padding: 0;
+  border: 0;
+  margin-top: 0;
+  background: transparent;
+}
+.work-order-readings .block {
+  overflow-wrap: anywhere;
+}
+.work-order-closeout {
+  margin-top: 18px;
+}
+@media (max-width: 1100px) {
+  .work-order-header-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .work-order-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .work-order-header-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .work-order-header-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Compact work order header */
+.work-order-header-fields {
+  padding: 10px 12px;
+  gap: 10px;
+}
+.work-order-header-fields > .field {
+  gap: 4px;
+}
+.work-order-header-fields > .field + .field {
+  padding-left: 10px;
+}
+.work-order-header-fields label {
+  min-height: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.work-order-header-fields input,
+.work-order-header-fields select {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+}
+.work-order-workspace {
+  margin-top: 12px;
+}
+@media (max-width: 1100px) {
+  .work-order-header-fields > .field + .field {
+    padding-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  .work-order-header-fields input,
+  .work-order-header-fields select {
+    min-height: 40px;
+  }
+}
+.requested-work-controls {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 18px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.requested-work-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  align-items: end;
+  gap: 10px;
+}
+.requested-work-add-row > .field {
+  min-width: 0;
+  margin: 0;
+}
+.requested-work-add-row > .button {
+  min-height: 41px;
+  margin: 0;
+}
+.requested-work-controls > section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+@media (max-width: 700px) {
+  .requested-work-controls {
+    padding: 12px;
+  }
+  .requested-work-add-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+.work-order-task-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.work-order-task-move > .button {
+  padding: 4px 9px;
+  min-height: 30px;
+  font-size: 11px;
+}
+.work-order-task-move + .muted {
+  margin: 5px 0 14px;
+  font-size: 11px;
+}
+.job-card-summary-list > li:nth-child(odd) {
+  background: var(--surface2);
+}
+.job-card-summary-list > li:nth-child(even) {
+  background: var(--surface);
+}
+ul.job-card-summary-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.job-card-summary-list > li {
+  display: grid;
+  grid-template-columns: 115px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.job-card-summary-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.job-card-summary-status .badge {
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .job-card-summary-list > li {
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+.job-card-summary-status {
+  min-width: 0;
+}
+.job-card-status-select {
+  display: block;
+  width: 115px;
+  max-width: 100%;
+  height: 30px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+.job-card-status-select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.job-card-status-error {
+  display: block;
+  max-width: 180px;
+  margin-top: 6px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.job-card-summary-list > li {
+  grid-template-columns: 115px minmax(0, 1fr) 140px;
+  align-items: start;
+}
+.job-card-summary-signoffs {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: 140px;
+  max-width: 100%;
+}
+.job-card-summary-signoffs > .button {
+  padding: 4px 8px;
+  min-height: 30px;
+  font-size: 11px;
+  white-space: normal;
+}
+.job-card-summary-signoffs > .error {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .job-card-summary-list > li {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+  .job-card-summary-list > li > .job-card-summary-signoffs {
+    grid-column: 2;
+  }
+}
+.job-card-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.job-card-order {
+  width: 150px;
+  max-width: 100%;
+}
+.job-card-order .field {
+  margin-bottom: 0;
+  gap: 4px;
+}
+.job-card-order select {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+.job-card-remove-controls {
+  margin: 12px 0;
+}
+.job-card-remove-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.job-card-remove-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.work-order-remove-tasks {
+  margin: 12px 0;
+}
+.work-order-task-details {
+  margin-top: 0;
+}
+.work-order-task-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--blue);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  list-style: none;
+}
+.work-order-task-summary::-webkit-details-marker {
+  display: none;
+}
+.work-order-task-summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+}
+.work-order-task-details[open] > .work-order-task-summary::before {
+  content: "▾";
+}
+.work-order-task-number,
+.work-order-task-summary > .badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.work-order-task-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.work-order-task-body {
+  padding: 12px;
+}
+.work-order-task-card > .job-card-remove-choice {
+  padding: 10px 12px;
+  margin: 0;
+}
+.work-order-task-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.inspection-table {
+  white-space: normal;
+}
+.inspection-table th,
+.inspection-table td {
+  vertical-align: top;
+}
+.inspection-table td:nth-child(3),
+.inspection-table td:nth-child(4) {
+  white-space: nowrap;
+}
+.inspection-table > tbody > tr:nth-child(odd) {
+  background: var(--surface2);
+}
+.inspection-table > tbody > tr:nth-child(even) {
+  background: var(--surface);
+}
+.flight-session-panel h2 {
+  margin-top: 0;
+}
+.flight-session-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.flight-session-row > div {
+  flex: 1;
+  min-width: 200px;
+}
+.flight-session-row small {
+  display: block;
+  margin-top: 5px;
+}
+.preflight-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.preflight-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+}
+.preflight-metric > span,
+.preflight-metric > small {
+  font-size: 12px;
+}
+.preflight-metric > strong {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.preflight-metric.attention {
+  background: var(--danger-bg);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+.preflight-metric.upcoming {
+  background: var(--warn-bg);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.preflight-review-details {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 8px 0;
+  padding: 12px;
+}
+.preflight-review-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.preflight-review-details > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+@media (max-width: 600px) {
+  .preflight-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.work-item-job-cards > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.work-item-job-cards > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.aircraft-photo-preview {
+  display: block;
+  width: min(100%, 320px);
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+/* On phones, keep each row's identifying first column in view while the
+   rest of a wide table scrolls sideways. */
+@media (max-width: 700px) {
+  .table-wrap tbody tr {
+    background: var(--surface);
+  }
+  .table-wrap th:first-child,
+  .table-wrap td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    box-shadow: 1px 0 0 var(--border);
+  }
+  .table-wrap td:first-child {
+    background: inherit;
+  }
+  .table-wrap th:first-child {
+    background: var(--surface2);
+  }
+}
+/* Dispatch gate and deferrals */
+.dispatch-gate p {
+  margin: 0 0 6px;
+}
+.deferral {
+  padding: 12px 15px;
+  margin-bottom: 12px;
+  background: var(--warn-bg);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.deferral p {
+  margin: 0 0 6px;
+}
+
+/* Older phones: background blur is expensive to repaint while scrolling, so
+   touch devices and narrow screens get solid surfaces instead. */
+@media (max-width: 1099px), (hover: none) {
+  *,
+  *::backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Skip link: off-screen until it takes focus, then the first thing on the
+   page. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+main:focus {
+  outline: none;
+}

@@ -1,0 +1,558 @@
+/*
+ * Responsibility: Styles the Records screens in src/components/Records.tsx
+ *   (Flight log, Sync center, Change history), the weekly summary and their
+ *   dialogs.
+ * Layer: UI. Screen styles; every selector is scoped by a `rec-` class.
+ * Dependencies: src/styles/tokens.css, src/styles/design.css (`ds-*`),
+ *   src/styles.css (table, .button).
+ */
+
+/* Status words are stored lower-case ("accepted", "open"); show them
+ * sentence-case without changing the text that assistive tech reads. */
+.rec-cap {
+  display: inline-block;
+}
+.rec-cap::first-letter {
+  text-transform: uppercase;
+}
+
+/* ---------- Toolbar pieces ---------- */
+.rec-sync-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.3;
+}
+.rec-sync-chip > svg {
+  color: var(--blue-on-soft);
+  flex: none;
+}
+.rec-sync-chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue-on-soft);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+/* Wide enough for the placeholder that lists what the search matches. */
+.rec-search {
+  flex-basis: 340px;
+}
+.rec-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  max-width: 100%;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--muted);
+}
+.rec-select:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+.rec-select > label {
+  font-size: 14px;
+  font-weight: var(--fw-light);
+  white-space: nowrap;
+}
+.rec-select > select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.rec-select > select option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ---------- Flight log: weekly charts (not mounted on phones) ---------- */
+.rec-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.rec-charts > .ds-card,
+.rec-family-bar {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.rec-family-bar {
+  margin: 18px 0 22px;
+}
+
+/* ---------- Tables in a card: flight log (≥760px), weekly summary ---------- */
+.rec-table-card {
+  margin-bottom: 22px;
+}
+/* A program with every optional meter has more columns than the card is
+ * wide; they scroll inside the card, never the page. */
+.rec-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.rec-table-scroll:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: -3px;
+}
+.rec-table th,
+.rec-table td {
+  padding-inline: 8px;
+  vertical-align: top;
+}
+.rec-table th {
+  vertical-align: bottom;
+}
+/* A long heading over short values wraps instead of widening the table. */
+.rec-table th.rec-wrap {
+  min-width: 84px;
+  white-space: normal;
+}
+.rec-table :is(th, td):first-child {
+  padding-left: 24px;
+}
+.rec-table :is(th, td):last-child {
+  padding-right: 24px;
+}
+.rec-table td {
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.rec-table .rec-num {
+  text-align: right;
+}
+/* Status and Correct / Review stay in view while a wide table scrolls
+ * sideways; the action column has a fixed width so Status can sit beside it. */
+.rec-table .rec-status,
+.rec-table .rec-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.rec-table .rec-status.before-actions {
+  right: 104px;
+}
+.rec-table .rec-actions {
+  width: 104px;
+  min-width: 84px;
+  max-width: 104px;
+  text-align: right;
+}
+.rec-table tbody tr:hover :is(.rec-status, .rec-actions) {
+  background: color-mix(in srgb, var(--surface2) 60%, var(--surface));
+}
+.rec-table td .button {
+  margin: 0;
+}
+.rec-reg {
+  display: block;
+  font-size: 15.5px;
+  font-weight: var(--fw-medium);
+}
+.rec-when,
+.rec-from {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.rec-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  /* The table sets nowrap, which would make anywhere-wrapping do nothing. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rec-route > svg {
+  color: var(--muted);
+  flex: none;
+}
+.rec-unset {
+  color: var(--muted);
+  font-weight: var(--fw-light);
+}
+.rec-starts > div + div {
+  margin-top: 4px;
+}
+.rec-starts,
+.rec-fluids {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-fluids {
+  white-space: normal;
+  max-width: 280px;
+}
+.rec-fluids strong {
+  display: block;
+  font-weight: var(--fw-medium);
+}
+.rec-fluids small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.rec-fluids > div + div,
+.rec-fluids > div + small {
+  margin-top: 8px;
+}
+/* In a table row the photo control reads as a link, so the row keeps one
+ * button: Correct or Review. */
+.rec-photos .lp-button.button {
+  min-height: 0;
+  width: 124px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--blue-ink);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  transform: none;
+}
+.rec-photos .lp-button.button:hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rec-summary-table {
+  min-width: 860px;
+}
+/* Family names are long; wrapped headings keep eight columns in the card. */
+.rec-summary-table thead th {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.rec-summary-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+/* .rec-cap makes its element inline-block, which would drop the caption
+ * between the head and the body. */
+.rec-summary-table caption {
+  display: table-caption;
+  padding: 20px 24px 6px;
+  color: var(--text);
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+.rec-summary-table th[scope="row"] {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rec-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rec-period label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Flight log: restacked rows in one card (<760px) ---------- */
+.rec-flight-cards {
+  margin-bottom: 22px;
+}
+.rec-flight-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.rec-flight-card:last-child {
+  border-bottom: 0;
+}
+.rec-flight-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rec-flight-card-head > div {
+  min-width: 0;
+}
+.rec-flight-card-head strong {
+  display: block;
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+}
+.rec-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 12px 14px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rec-facts > div {
+  min-width: 0;
+}
+.rec-facts dt,
+.rec-card-extra > h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.rec-facts dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.rec-card-extra {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rec-card-extra .rec-fluids {
+  max-width: none;
+}
+.rec-card-action.button {
+  justify-self: start;
+  min-height: 44px;
+  min-width: 120px;
+}
+
+/* ---------- Sync center and Change history lists ---------- */
+.rec-stat-date {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: var(--fw-light);
+  letter-spacing: 0;
+}
+.rec-list-card {
+  margin-bottom: 22px;
+}
+.rec-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 22px 24px 4px;
+}
+.rec-list-head h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.rec-list-note {
+  margin: 0;
+  padding: 0 24px 18px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: var(--fw-light);
+  line-height: 1.5;
+  max-width: 76ch;
+}
+.rec-entry {
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.ds-list-card > .rec-entry:first-child {
+  border-top: 0;
+}
+.rec-entry > .ds-list-row {
+  border-top: 0;
+}
+.rec-entry > .ds-list-row:has(+ .rec-entry-extra) {
+  padding-bottom: 6px;
+}
+@media (min-width: 1100px) {
+  .rec-entry > .ds-list-row:not(:has(.ds-list-action)) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .rec-entry > .ds-list-row:not(:has(.ds-list-action, .ds-list-badge)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.rec-entry .ds-list-meta {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: var(--fw-light);
+}
+.rec-entry-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Indented to the row's text, past its 24px icon and 14px gap. */
+.rec-entry-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0 24px 14px 62px;
+  font-size: 14.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+.rec-entry-extra > * {
+  max-width: 100%;
+}
+.rec-entry-extra p {
+  margin: 0;
+}
+.rec-reason {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rec-entry-extra details {
+  width: 100%;
+}
+.rec-entry-extra summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--blue-ink);
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.rec-entry-extra pre {
+  margin: 4px 0 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.rec-audit-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.rec-audit-values h4 {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* H2: the search reads only the flights loaded, so it says so. */
+.rec-search-scope {
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+}
+.rec-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 4px 24px 22px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.rec-list-card > .rec-pager {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.rec-pager:empty {
+  display: none;
+}
+.rec-pager > p {
+  margin: 0;
+}
+/* Inside a list card the card is the frame; the empty state needs none. */
+.rec-list-card .ds-empty {
+  margin: 0;
+  border: 0;
+}
+
+/* ---------- Dialog content ---------- */
+.rec-dialog .ds-dialog-body > .muted:first-child {
+  margin: 0 0 18px;
+  line-height: 1.55;
+}
+.rec-dialog .ds-dialog-body h3 {
+  margin: 26px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Hover motion for mouse-and-keyboard screens only (SPEC rule 11);
+ * tokens.css stops it under prefers-reduced-motion. */
+@media (hover: hover) and (pointer: fine) {
+  .rec-sync-chip {
+    transition: transform var(--dur-fast) var(--ease);
+  }
+  .rec-sync-chip:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 759px) {
+  .rec-list-head,
+  .rec-list-note,
+  .rec-pager {
+    padding-inline: 18px;
+  }
+  .rec-entry-extra {
+    padding-inline: 18px;
+  }
+  .rec-audit-values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rec-select,
+  .rec-sync-chip {
+    width: 100%;
+  }
+  .rec-search {
+    flex-basis: 100%;
+  }
+  .rec-select > select {
+    flex: 1;
+  }
+}

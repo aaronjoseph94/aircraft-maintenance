@@ -1,0 +1,36 @@
+/*
+ * Responsibility: Raises small controls to a 44 px tap target on phones.
+ * Layer: UI. Applies below 760px only, so desktop density is unchanged.
+ * Dependencies: src/styles.css and src/styles/design.css (the base sizes).
+ *
+ * WCAG 2.5.5 and Apple's guidelines set 44 px as the smallest comfortable
+ * target; a gloved hand needs it. The rules start at `.app-layout` so they
+ * outrank each screen's own 40 px rules whatever order the lazy screen
+ * stylesheets load in. Links inside a sentence keep their text size.
+ */
+@media (max-width: 759px) {
+  .app-layout :is(.button, .button.small, .text-button, .ds-link, .ds-chip),
+  .app-layout :is(.ds-segmented > :is(button, a), .ds-switch, .checkbox),
+  .app-layout .history-pager-load,
+  .app-layout :is(input, select):not([type="checkbox"], [type="radio"]),
+  .app-layout .set-jump > a {
+    min-height: 44px;
+  }
+  .app-layout .dash-star {
+    width: 44px;
+    height: 44px;
+  }
+  .app-layout .history-pager-load {
+    padding-block: 10px;
+  }
+  /* A lone link under a list (not one in a sentence) is a tap target. */
+  .app-layout a.standalone-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* The 20 px box stays; the label around it is what a finger hits. */
+  .app-layout label:has(> input[type="checkbox"], > input[type="radio"]) {
+    min-height: 44px;
+  }
+}

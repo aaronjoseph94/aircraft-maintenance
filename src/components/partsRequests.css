@@ -1,0 +1,51 @@
+/*
+ * Responsibility: Styles for the Parts & repair requests workspace.
+ * Layer: UI. Screen styles; no behaviour.
+ * Dependencies: src/styles/tokens.css (colours, radii),
+ *   src/styles.css (.management-actions, .management-toolbar).
+ */
+.parts-requests .request-grid,
+.request-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.request-line {
+  padding: 18px;
+  margin: 16px 0;
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+  color: var(--text);
+}
+.request-line h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.request-availability {
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow-x: auto;
+}
+.parts-requests table {
+  width: 100%;
+}
+.parts-requests td {
+  vertical-align: top;
+  white-space: normal;
+}
+.parts-requests .management-actions,
+.parts-requests .management-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .request-grid {
+    grid-template-columns: 1fr;
+  }
+}

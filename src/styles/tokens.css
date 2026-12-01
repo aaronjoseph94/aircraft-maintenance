@@ -1,0 +1,285 @@
+/*
+ * Responsibility: Design tokens (colour, typography, spacing, radii, shadows,
+ *   motion), shared keyframes, motion utilities and base typography.
+ * Layer: UI. Global rules only: custom properties, keyframes, html and body,
+ *   and a few helpers (.rise, .lift, .eyebrow); no screen styles.
+ * Dependencies: @fontsource/outfit (weights 300–600).
+ *
+ * Light is the default; the `.dark` class on <html> switches the palette
+ * (useTheme in src/components/design.tsx). Outfit is self-hosted so the
+ * offline PWA never fetches fonts at runtime. One accent (cobalt) does all
+ * the pointing; green, amber and red mean status and nothing else.
+ */
+@import "@fontsource/outfit/300.css";
+@import "@fontsource/outfit/400.css";
+@import "@fontsource/outfit/500.css";
+@import "@fontsource/outfit/600.css";
+
+:root {
+  /* Colour: light. Page and cards are both white; a hairline and a soft
+   * shadow separate them. */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface2: #f5f7fa;
+  --field: var(--surface2);
+  --border: #eceff4;
+  --line: var(--border);
+  --text: #141c33;
+  --muted: #626c85;
+  --faint: #626c85;
+  --blue: #2563eb;
+  --blue-ink: #1d4ed8;
+  --blue-soft: #eef4ff;
+  --tint: var(--blue-soft);
+  --blue-fill: #2563eb;
+  --on-blue: #ffffff;
+  --blue-on-soft: #1d4ed8;
+  --good: #0b6e55;
+  --good-bg: #e3f6ee;
+  --warn: #b45309;
+  --warn-bg: #fff3d6;
+  --danger: #b42318;
+  --danger-bg: #fdeae7;
+  --switch-off: #d5dae3;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px rgba(16, 24, 40, 0.05);
+  --shadow-lift:
+    0 2px 6px rgba(16, 24, 40, 0.04), 0 18px 40px rgba(16, 24, 40, 0.08);
+  --shadow-btn:
+    0 1px 2px rgba(16, 24, 40, 0.08), 0 6px 16px rgba(37, 99, 235, 0.22);
+  --shadow-overlay: 0 30px 80px rgba(10, 15, 40, 0.3);
+  --shadow-art: drop-shadow(0 1px 1px rgba(16, 24, 40, 0.22))
+    drop-shadow(0 8px 9px rgba(16, 24, 40, 0.14));
+  --scrim: rgba(15, 20, 40, 0.36);
+
+  /* Charts: cobalt first, then a lighter and a darker blue and two greys.
+   * Status data fills with the --chart-good/warn/danger hues, not the dark
+   * status text colours, which read as mud in a large ring. Each reaches 3:1
+   * on the card (WCAG 1.4.11); 2px card-coloured gaps part the segments. */
+  --chart-1: #2563eb;
+  --chart-2: #93b4f8;
+  --chart-3: #1e3a8a;
+  --chart-4: #c3cad8;
+  --chart-5: #7c869e;
+  /* A blue-grey for a status that has not started, apart from the plain
+   * greys that mean "no status" or "cancelled". */
+  --chart-slate: #56688f;
+  --chart-good: #0e9f6e;
+  --chart-warn: #d97706;
+  --chart-danger: #e5484d;
+  --chart-grid: var(--border);
+  --chart-axis: var(--muted);
+  --chart-cursor: rgba(37, 99, 235, 0.06);
+
+  /* Legacy: dark panels on screens not yet moved to the white language.
+   * Shared code no longer uses them; remove once no screen does. */
+  --navy: #141c33;
+  --brand-blue: var(--blue-fill);
+  --on-navy-icon: #8fb0ff;
+  --on-navy-icon-active: #a9c4ff;
+  --on-navy-muted: #9aa5c4;
+  --on-navy-text: #c8d0e4;
+
+  /* Typography */
+  --font:
+    Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fw-light: 300;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fs-eyebrow: 12px;
+  --fs-meta: 13.5px;
+  --fs-body: 16px;
+  --fs-sub: 17px;
+  --fs-h1: clamp(30px, 3.4vw, 44px);
+  --fs-h1-hero: var(--fs-h1);
+  --fs-h2: 20px;
+  --fs-kpi: 36px;
+
+  /* Spacing (8pt rhythm) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --page-pad-top: clamp(24px, 3.2vw, 40px);
+  --page-pad-x: clamp(18px, 3.4vw, 44px);
+  --page-gap: clamp(28px, 3vw, 38px);
+  --card-pad: 24px;
+
+  /* Radii */
+  --radius-card: 20px;
+  --radius-card-lg: 20px;
+  --radius-control: 12px;
+  --radius-tile: 12px;
+  --radius-pill: 999px;
+  --radius-modal: 24px;
+  --radius-sheet: 26px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 0.18s;
+  --dur: 0.25s;
+  --dur-slow: 0.35s;
+  --dur-theme: 0.35s;
+  --dur-bar: 0.7s;
+  --lift-card: -3px;
+  --lift-button: -2px;
+
+  color-scheme: light;
+}
+
+/* Dark: the same language on a near-black blue-grey page. Cards sit one step
+ * lighter, cobalt lightens where it is text, and status keeps its meaning. */
+:root.dark,
+.dark {
+  --bg: #0b1020;
+  --surface: #121930;
+  --surface2: #1a2238;
+  --border: #242d47;
+  --text: #eef1f8;
+  --muted: #a6b0c8;
+  --faint: #a6b0c8;
+  --blue: #7aa2ff;
+  --blue-ink: #9dbbff;
+  --blue-soft: #1a2a52;
+  --blue-on-soft: #a9c4ff;
+  --good: #5fd3a8;
+  --good-bg: #0f2f27;
+  --warn: #f5a524;
+  --warn-bg: #3a2a08;
+  --danger: #ff9488;
+  --danger-bg: #3d263a;
+  --switch-off: #3a4563;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.35), 0 20px 44px rgba(0, 0, 0, 0.45);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(37, 99, 235, 0.3);
+  --shadow-overlay: 0 30px 80px rgba(0, 0, 0, 0.6);
+  --shadow-art: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 8px 10px rgba(0, 0, 0, 0.4));
+  --scrim: rgba(3, 6, 16, 0.66);
+  --chart-1: #5b8cff;
+  --chart-2: #2c4a94;
+  --chart-3: #a9c4ff;
+  --chart-4: #4a5573;
+  --chart-5: #8a94ad;
+  --chart-slate: #8ea2cf;
+  --chart-good: #2ebd85;
+  --chart-warn: #f5a524;
+  --chart-danger: #ff6369;
+  --chart-cursor: rgba(122, 162, 255, 0.08);
+  color-scheme: dark;
+}
+
+/* Keyframes. Entry motion only runs through the gated rules below or under a
+ * builder's own (hover: hover) and (pointer: fine) query. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes grow {
+  from {
+    width: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Motion utilities, for mouse-and-keyboard screens only: touch screens get
+ * the content at once and no hover states that stick after a tap.
+ *   .rise  entrance; style={{"--i": n}} staggers by 60ms.
+ *   .lift  hover lift for a raised card.  */
+@media (hover: hover) and (pointer: fine) {
+  .rise {
+    animation: rise 0.5s calc(var(--i, 0) * 60ms) var(--ease) both;
+  }
+  .lift {
+    transition:
+      transform var(--dur-slow) var(--ease),
+      box-shadow var(--dur-slow);
+  }
+  .lift:hover {
+    transform: translateY(var(--lift-card));
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* For the instant of a theme switch (setTheme in design.tsx): every colour
+ * changes in the same frame instead of some surfaces fading. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Base typography */
+html {
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  transition:
+    background-color var(--dur-theme) ease,
+    color var(--dur-theme) ease;
+}
+.eyebrow {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.16em;
+  font-weight: var(--fw-medium);
+  text-transform: uppercase;
+  color: var(--blue-ink);
+}

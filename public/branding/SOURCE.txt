@@ -1,0 +1,6 @@
+aircraft.webp: a free image supplied by the product owner; not related to any operator's
+aircraft. Cropped to its outline and re-encoded as a 640 x 250 WebP. It is the stock aircraft
+picture, shown small on a white card for every aircraft without an uploaded photo.
+
+Wordmark: the product name set in Outfit, as text drawn by the app (src/components/design.tsx).
+There is no wordmark image.

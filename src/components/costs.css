@@ -1,0 +1,42 @@
+/*
+ * Responsibility: Styles the cost totals and the unit-cost editor in the
+ *   aircraft and work-order cost summaries.
+ * Layer: UI. Component styles, imported by the components that use them.
+ * Dependencies: src/styles/tokens.css.
+ *
+ * The Costs screen's annual budget bar is styled in
+ * src/styles/screens/shop.css (.shop-budget).
+ */
+.cost-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.cost-totals div {
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+  background: var(--surface2);
+  color: var(--text);
+}
+.cost-totals dt {
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.cost-totals dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.unit-cost-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.unit-cost-editor input {
+  width: 7em;
+}

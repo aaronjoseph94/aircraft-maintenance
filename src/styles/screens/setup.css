@@ -1,0 +1,222 @@
+/*
+ * Responsibility: Styles for the Set up an aircraft wizard and the Fleet
+ *   page's setup chips.
+ * Layer: UI. Every selector is scoped by a `setup-` class, so nothing here
+ *   restyles another screen.
+ * Dependencies: src/styles/tokens.css (colours, radii, motion),
+ *   src/styles/design.css, src/styles.css (.panel, .button).
+ */
+
+/* ---------- Steps: numbered chips; the current one is filled ---------- */
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.setup-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 15px 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-slow),
+    color var(--dur-slow),
+    border-color var(--dur-slow);
+}
+.setup-step:hover:not(:disabled) {
+  color: var(--text);
+}
+.setup-step:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.setup-step.current {
+  border-color: var(--blue-fill);
+  background: var(--blue-fill);
+  box-shadow: var(--shadow);
+  color: var(--on-blue);
+  font-weight: var(--fw-medium);
+}
+.setup-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.setup-step.current .setup-step-number {
+  background: var(--on-blue);
+  color: var(--blue-ink);
+}
+.setup-step small {
+  color: inherit;
+  font-weight: var(--fw-light);
+}
+
+/* ---------- Panels ---------- */
+.setup-panel > h2 {
+  margin-top: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 14px 0;
+}
+.setup-actions .field {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.setup-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.setup-nav .button:only-child {
+  margin-left: auto;
+}
+.setup-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px 0;
+  border-block: 1px solid var(--border);
+}
+.setup-facts dt {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+}
+.setup-facts dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.setup-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.setup-counts {
+  margin: 14px 0;
+}
+/* Three short columns: on a phone they wrap rather than widen the page. */
+.setup-counts th,
+.setup-counts td {
+  white-space: normal;
+}
+@media (max-width: 759px) {
+  .setup-counts th,
+  .setup-counts td {
+    padding-inline: 10px;
+  }
+}
+.setup-errors,
+.setup-warnings {
+  margin: 14px 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-control);
+}
+.setup-errors {
+  background: var(--danger-bg);
+}
+.setup-warnings {
+  background: var(--warn-bg);
+}
+.setup-errors h3,
+.setup-warnings h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.setup-errors h3 {
+  color: var(--danger);
+}
+.setup-warnings h3 {
+  color: var(--warn);
+}
+.setup-errors ul,
+.setup-warnings ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* ---------- Commit progress ---------- */
+.setup-progress {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-progress li {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 4px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.setup-progress li:last-child {
+  border-bottom: 0;
+}
+.setup-progress li > span:first-child,
+.setup-progress li > strong {
+  font-weight: var(--fw-medium);
+}
+.setup-progress li p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.setup-progress-saved > span:first-child {
+  color: var(--good);
+}
+.setup-progress-failed > span:first-child {
+  color: var(--danger);
+}
+
+/* ---------- Fleet chips ---------- */
+.setup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.setup-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+}
+.setup-chip:hover {
+  text-decoration: underline;
+}

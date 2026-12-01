@@ -1,0 +1,63 @@
+/*
+ * Responsibility: The stale-save review dialog and the difference table a
+ *   held flight's review shares with it.
+ * Layer: UI. Per-feature styles over the design tokens.
+ * Dependencies: src/styles/tokens.css (variables), src/styles/design.css
+ *   (.ds-dialog, .button, .muted, .error).
+ */
+.stale-save-who {
+  margin: 0 0 12px;
+}
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+.diff-table th,
+.diff-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  /* The global table rule is nowrap; values here must wrap to be read. */
+  white-space: normal;
+}
+.diff-table thead th {
+  font-size: 12px;
+  font-weight: var(--fw-regular);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.diff-table tbody th {
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  width: 34%;
+}
+.diff-changed-by {
+  display: block;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.stale-save-blocked {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: var(--danger-bg);
+}
+.stale-save-blocked p {
+  margin: 0 0 6px;
+}
+.stale-save-blocked ul {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+.stale-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

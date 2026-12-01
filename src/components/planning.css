@@ -1,0 +1,64 @@
+/*
+ * Responsibility: Print layout for the Planning screen: only the forecast
+ *   prints, without the app shell or the screen controls (.no-print); and
+ *   the fit of the workload chart.
+ * Layer: UI. Print-only; the screen styles are the shared `ops-*` rules in
+ *   src/styles/screens/operations.css.
+ * Dependencies: src/styles/tokens.css, src/styles.css (shell),
+ *   src/styles/design.css (`ds-*`).
+ *
+ * A dark theme prints with the light palette, on white with darker borders,
+ * so text stays dark on paper.
+ */
+/* The chart's screen-reader table is absolutely placed and a table ignores
+ * the 1px width that hides it, so it reached past a phone's edge and let the
+ * page scroll sideways. Clipping it to the chart keeps it readable and the
+ * page still. */
+.planning-workload .ds-chart {
+  position: relative;
+  overflow: hidden;
+}
+@media print {
+  .sidebar,
+  .rail,
+  .tabbar,
+  .more-sheet,
+  .topbar,
+  .app-footer,
+  .no-print {
+    display: none !important;
+  }
+  .main-area {
+    margin-left: 0;
+    width: 100%;
+  }
+  .app-layout,
+  .main-area,
+  .planning {
+    background: #fff;
+  }
+  .planning {
+    --bg: #fff;
+    --surface: #fff;
+    --surface2: #f1f3f6;
+    --border: #c8ccd8;
+    --text: #111827;
+    --muted: #4b5563;
+    --faint: #5b6472;
+    --good: #13773a;
+    --good-bg: #dff7e6;
+    --warn: #b45309;
+    --warn-bg: #fff3d6;
+    --danger: #c81e1e;
+    --danger-bg: #ffe3e3;
+    --blue: #234f78;
+    --blue-soft: #e9f0f7;
+    --blue-on-soft: #234f78;
+    color: var(--text);
+  }
+  .planning .ds-list-card,
+  .planning .ds-stats-strip {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

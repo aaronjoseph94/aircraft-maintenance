@@ -1,0 +1,7 @@
+# Files in dist/ that wrangler must not publish as static assets.
+# .htaccess stays listed as a guard: server configuration is never published.
+.htaccess
+# Provenance notes for the fonts and images. fonts/DejaVu-LICENSE.txt stays
+# published: the font licence requires its notice in every copy of the font.
+SOURCE.md
+branding/SOURCE.txt

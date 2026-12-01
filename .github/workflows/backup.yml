@@ -1,0 +1,102 @@
+# Responsibility: Off-site backup (ADR-0008): exports production with its
+#   files, uploads it to Cloudflare R2 (unencrypted unless
+#   BACKUP_AGE_PUBLIC_KEY is set, ADR-0014), records the copy in the app, adds
+#   the readable Excel copy to Dropbox (ADR-0011) and pings the heartbeat.
+# Layer: Tooling (manual workflow). Runs from main only, by hand.
+# Dependencies: scripts/backup/nightly.sh, the Convex CLI, the AWS CLI, age,
+#   zip, curl and the "backups" environment. Runbooks in docs/runbooks:
+#   backup-restore.md, monitoring.md.
+#
+# A failed run emails the person who started it (see the runbook), and Better
+# Stack alerts when the heartbeat is missed. The app also warns when the
+# newest copy is older than 26 hours.
+#
+# Manual only: automatic backups return when the multi-install pipeline is
+# built.
+name: Nightly backup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up production to R2
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: backups
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # The Convex CLI version comes from package-lock.json.
+      - name: Install dependencies
+        run: npm ci
+
+      # age encrypts when BACKUP_AGE_PUBLIC_KEY is set, so adding the secret is
+      # all it takes to turn encryption on; zip empties the sign-in tables of
+      # an unencrypted copy (ADR-0014).
+      - name: Install age and zip
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends age zip
+          age --version
+
+      # Secrets live on the "backups" environment, never on the repository.
+      - name: Export, upload and record
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_BACKUP_DEPLOY_KEY }}
+          # Optional (ADR-0014): unset, the copies are stored unencrypted. When
+          # set, the public key only (age1...); the private key never goes here.
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          # An R2 API token with object read and write on the bucket only.
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # Required, with no default: each install names its own bucket.
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          # Optional readable copy in Dropbox (ADR-0011); skipped while unset.
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          RECORDS_TIME_ZONE: ${{ vars.RECORDS_TIME_ZONE }}
+        run: bash scripts/backup/nightly.sh
+
+      - name: Point to the runbook
+        if: ${{ failure() }}
+        run: |
+          {
+            echo "### Nightly backup failed"
+            echo ""
+            echo "Read the error above, then follow \"When a backup run fails\" in docs/runbooks/backup-restore.md."
+            echo "The job never deletes or overwrites a backup, so running it again is safe."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A failed ping must not mark the backup failed: Better Stack already
+      # alerts on the missing ping, which also covers a run that never started.
+      - name: Report the backup to the heartbeat monitor
+        if: ${{ success() }}
+        continue-on-error: true
+        env:
+          BACKUP_HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+        run: |
+          if [ -z "$BACKUP_HEARTBEAT_URL" ]; then
+            echo "::notice::BACKUP_HEARTBEAT_URL is not set; skipping the heartbeat (docs/runbooks/monitoring.md)."
+            exit 0
+          fi
+          curl -fsS --retry 3 --max-time 20 -o /dev/null "$BACKUP_HEARTBEAT_URL"

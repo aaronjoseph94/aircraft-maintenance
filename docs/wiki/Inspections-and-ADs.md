@@ -1,0 +1,157 @@
+# Inspections and ADs
+
+[User guide](Home.md)
+
+**Inspections** and **Airworthiness directives** are under **Maintain**. Both
+track limits by hours, cycles, landings or calendar, and both ground the
+aircraft once a limit is overdue
+([when a limit is overdue](Overview-and-Aircraft.md#when-a-limit-is-overdue)).
+
+Changes need maintenance permission on the aircraft and a connection.
+
+## Inspections
+
+![The Inspections list with due-soon and scheduled items](images/inspections.png)
+
+### The list
+
+| Control           | Does                                                                     |
+| ----------------- | ------------------------------------------------------------------------ |
+| Aircraft          | One aircraft or all                                                      |
+| Sort              | Phase, next due date, hours, cycles or landings; ascending or descending |
+| **Show archived** | Includes completed one-time and archived schedules                       |
+| Chart             | Schedules by status: Overdue, Due soon, Scheduled (not on a phone)       |
+
+Each row shows what is due, what remains and its status. The meter is green
+while scheduled, amber when due soon, and red and marked **Overdue** once
+reached.
+
+### Add an inspection
+
+**What this is for:** tracking a check that repeats, so it never lapses.
+
+**Example:** N182DF needs a 50-hour oil check tracked. You add it with **New
+inspection**, then choose **Save inspection**.
+
+![The New inspection form](images/mech-new-inspection.png)
+
+You will see the new row with a meter of what remains. If a field is refused,
+the message names it.
+
+| Way                 | How                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **New inspection**  | Enter the reference, description, intervals (hours, cycles, months, landings) and the last-done values for each |
+| **Templates**       | Open **Inspection templates**, then **Create inspection** on a template                                         |
+| **Import Jobs CSV** | Load inspections from a CSV file                                                                                |
+| Aircraft setup      | Administrators load an aircraft's history ([Administration](Administration.md#set-up-an-aircraft))              |
+| From a manual       | **Find maintenance items** in the [Reference library](Reference-Library.md#find-maintenance-items)              |
+
+Monthly intervals fall due on the last day of the target month. A component's
+inspections stay with its serial number, even in storage, where they still
+alert but no longer ground the aircraft.
+
+### Calendar exemption
+
+For an inspection whose calendar limit does not apply for now, open
+**Details**, tick **Calendar exempt** and give the **Calendar exemption
+reason / reference** (required). The calendar deadline then stops counting
+toward status and alerts and the row reads **Calendar exempt**; hours and
+cycles limits still apply. Unticking restores the deadline from the recorded
+compliance. The form shows who last changed it and when.
+
+### Record a completion
+
+Completion is usually recorded by closing a work order
+([Work orders](Work-Orders.md#close-out)). To record one directly:
+
+1. Choose **Complete** on the inspection.
+2. Enter the **Completion date**, **Tracked total at completion (hours)**,
+   **Tracked cycles at completion** and, for a landings limit, **Aircraft
+   total landings at completion**.
+3. Enter **Work performed / reason** (required).
+4. Choose **Record completion**.
+
+Recurring limits move forward from the completion. A one-time inspection is
+archived. **Record history** under the form lists every change.
+
+## Airworthiness directives
+
+![The Airworthiness directives screen](images/airworthiness.png)
+
+Choose an aircraft. The search narrows by AD number, subject, section, make,
+model, amendment, superseding AD or required action.
+
+| Tile               | Counts                                           |
+| ------------------ | ------------------------------------------------ |
+| Tracked ADs        | ADs on the aircraft and its components           |
+| ADs needing review | Imported or changed ADs not yet reviewed         |
+| ADs due soon       | 30 or fewer days, hours, cycles or landings left |
+| Overdue ADs        | Past a limit; these ground the aircraft          |
+
+### Add ADs
+
+| Way                         | How                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Search FAA ADs & Import** | Searches the FAA by the aircraft's and components' models. Pick matches, then import. Not in the demo. |
+| **Add AD**                  | Type the AD by hand                                                                                    |
+| **Other import options**    | **Import Word report** imports a `.docx` compliance report                                             |
+
+Imported ADs start as **Needs review**. Importing never fills in compliance or
+deadlines.
+
+### Review an AD
+
+1. Choose **Edit** on the AD (or **Details**, then **Review / edit AD**).
+2. Set **Applicability**: Needs review, Applicable, Not applicable,
+   Superseded, or Previously Complied With (PCW). Give the reason for "Not
+   applicable".
+3. For an applicable AD, **Add required action** for each action, with its
+   recurrence and first due limits.
+4. Tick **Applicability and source changes reviewed**. Until it is ticked, an
+   applicable AD still reads **Needs review** and compliance cannot be
+   recorded on it.
+5. Choose **Save AD**.
+
+Changing an AD after its applicability is decided, or after compliance is
+recorded, is a correction: **Save AD** then asks for a **Reason for change**.
+
+### Record AD compliance
+
+**What this is for:** showing that a directive's action was done.
+
+**Example:** AD 2019-99-02 (cargo pod drain fitting) on N208DF. The demo marks it Not applicable and gives it no actions, so **Record compliance** does not appear there. On an applicable AD (closing a work order does not record compliance):
+
+1. Choose **Details** on the AD, then **Record compliance** on the action. It
+   is disabled until the AD is reviewed as Applicable or PCW.
+2. Enter the method, date and counters, mechanic and certificate, service
+   bulletin, evidence or logbook reference, and work order.
+3. Choose **Save compliance**.
+
+You will see the next limit move forward, and the entry in the history.
+If **Record compliance** is off, the AD is not yet reviewed as Applicable.
+Repeat limits, one-time limits and **Due not set** are explained on
+[AD statuses](AD-Statuses-and-FAA-Monitoring.md#statuses-you-may-see).
+
+### Correct a compliance entry
+
+Compliance history is never edited: you add a correction with a reason.
+Flight Program administrators only:
+
+1. Choose **Details** on the AD, open **Compliance history**, and choose
+   **Correct entry**.
+2. Enter the corrected values and a **Reason for correction**.
+3. Choose **Save correction**.
+
+The correction is appended; the original stays in the history, the reports and
+Change history.
+
+### Reports
+
+**Save compliance PDF** downloads a dated report. **Print compliance report**
+opens it for printing (allow the new tab). Reports record what was entered;
+they are not signatures.
+
+### Statuses and FAA monitoring
+
+Statuses such as **Needs review**, **Due now** and **Due not set**, and the
+daily FAA checks, are on [AD statuses and FAA monitoring](AD-Statuses-and-FAA-Monitoring.md).

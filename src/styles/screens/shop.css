@@ -1,0 +1,982 @@
+/*
+ * Responsibility: Styles the Shop screens built on src/components/ShopList.tsx:
+ *   work orders, job cards, parts and repair requests, purchase orders,
+ *   vendors, saved addresses, the reference library and costs.
+ * Layer: UI. Screen styles; every selector is scoped by a `shop-` class.
+ * Dependencies: src/styles/tokens.css (tokens and keyframes),
+ *   src/styles/design.css (`ds-*`).
+ */
+
+/* ---------- Table card: airy rows under a small uppercase header ---------- */
+.shop-table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  margin-bottom: var(--page-gap);
+  color: var(--text);
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.shop-table-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 22px 24px 14px;
+}
+.shop-table-head h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.shop-table-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+/* A long label wraps inside the card with larger text on a narrow phone. */
+.shop-table-head-actions > .button {
+  max-width: 100%;
+  white-space: normal;
+}
+.shop-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.shop-table-card table.shop-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: var(--shop-table-min, 760px);
+  text-align: left;
+  white-space: normal;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: transparent;
+}
+.shop-table-card table.shop-table > thead > tr > th {
+  padding: 13px 24px;
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.shop-table-card table.shop-table > tbody > tr {
+  background: transparent;
+  transition: background-color var(--dur-fast);
+}
+.shop-table-card table.shop-table > tbody > tr:hover {
+  background: color-mix(in srgb, var(--surface2) 60%, transparent);
+}
+.shop-table-card table.shop-table > tbody > tr > td {
+  padding: 17px 24px;
+  font-size: 15px;
+  color: var(--text);
+  border: 0;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+.shop-table-card table.shop-table > tbody > tr:first-child > td {
+  border-top: 0;
+}
+@media (min-width: 760px) {
+  .shop-table-card.shop-compact table.shop-table > thead > tr > th,
+  .shop-table-card.shop-compact table.shop-table > tbody > tr > td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .shop-table-card.shop-compact table.shop-table > thead > tr > th:first-child,
+  .shop-table-card.shop-compact table.shop-table > tbody > tr > td:first-child {
+    padding-left: 24px;
+  }
+  .shop-table-card.shop-compact table.shop-table > thead > tr > th:last-child,
+  .shop-table-card.shop-compact table.shop-table > tbody > tr > td:last-child {
+    padding-right: 24px;
+  }
+}
+.shop-table-card table.shop-table td small {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.shop-table-card table.shop-table td strong {
+  font-weight: var(--fw-medium);
+}
+.shop-table-card table.shop-table .shop-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.shop-table-card table.shop-table th.shop-num {
+  text-align: right;
+  white-space: normal;
+  min-width: 7ch;
+}
+.shop-table-card table.shop-table .shop-nowrap {
+  white-space: nowrap;
+}
+.shop-table-card table.shop-table .shop-actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+.shop-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.shop-table-card table.shop-table td .button {
+  margin: 0;
+}
+/* Rows dressed as a list card: the header row stays for screen readers. */
+.shop-table-card:is(.shop-list-look, .shop-order-cards)
+  table.shop-table
+  > thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shop-table-card.shop-list-look {
+  padding: 4px 24px;
+}
+.shop-table-card.shop-list-look table.shop-table > tbody > tr > td {
+  padding: 18px 0 18px 20px;
+}
+.shop-table-card.shop-list-look table.shop-table > tbody > tr > td:first-child {
+  padding-left: 0;
+}
+.shop-table-card.shop-list-look table.shop-table > tbody > tr:hover {
+  background: transparent;
+}
+.shop-table-card.shop-list-look table.shop-table {
+  --shop-table-min: 0px;
+}
+.shop-lead {
+  min-width: 0;
+}
+.shop-lead .ds-list-title {
+  max-width: 46ch;
+}
+.shop-lead .ds-list-sub {
+  max-width: 64ch;
+}
+.shop-list-look .shop-lead .ds-list-title,
+.shop-list-look .shop-lead .ds-list-sub {
+  max-width: none;
+}
+.shop-list-look .shop-lead-cell {
+  width: 100%;
+  max-width: 0; /* lets the title/sub ellipsis work inside a table cell */
+}
+/* The record number as the row's title control (PO / request numbers). */
+.shop-title-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition:
+    color var(--dur-fast),
+    text-decoration-color var(--dur-fast);
+}
+.shop-title-button:hover {
+  color: var(--blue-ink);
+  text-decoration-color: currentColor;
+}
+.shop-title-button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.shop-check {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue-fill);
+  cursor: pointer;
+}
+.shop-check:disabled {
+  cursor: not-allowed;
+}
+.shop-table-empty {
+  padding: 4px 24px 24px;
+}
+.shop-table-empty .ds-empty {
+  margin: 14px 0 0;
+}
+.shop-table-card .shop-table-empty > p {
+  margin: 0;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.shop-overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+  color: var(--danger);
+}
+
+/* Phones: rows become stacked cards; cells show their column label. */
+@media (max-width: 759px) {
+  .shop-table-card.shop-stack table.shop-table {
+    display: block;
+    min-width: 0;
+  }
+  .shop-table-card.shop-stack table.shop-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+  }
+  .shop-table-card.shop-stack table.shop-table > tbody {
+    display: block;
+  }
+  .shop-table-card.shop-stack table.shop-table > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+    gap: 14px 16px;
+    padding: 18px;
+    border-top: 1px solid var(--border);
+  }
+  .shop-table-card.shop-stack table.shop-table > tbody > tr:first-child {
+    border-top: 0;
+  }
+  .shop-table-card.shop-stack
+    table.shop-table
+    > tbody
+    > tr:has(> .shop-select-cell) {
+    position: relative;
+    padding-right: 64px;
+  }
+  .shop-table-card.shop-stack
+    table.shop-table
+    > tbody
+    > tr
+    > td.shop-select-cell {
+    position: absolute;
+    top: 20px;
+    right: 18px;
+  }
+  .shop-table-card.shop-stack table.shop-table > tbody > tr > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .shop-table-card.shop-stack table.shop-table .shop-wide,
+  .shop-table-card.shop-stack table.shop-table .shop-actions-cell {
+    grid-column: 1 / -1;
+  }
+  /* The table-cell ellipsis trick (max-width: 0) would collapse the stacked
+   * lead cell to nothing. */
+  .shop-table-card.shop-stack.shop-list-look .shop-lead-cell {
+    max-width: none;
+  }
+  .shop-table-card.shop-stack table.shop-table .shop-actions {
+    justify-content: flex-start;
+  }
+  .shop-table-card.shop-stack
+    table.shop-table
+    > tbody
+    > tr
+    > td.shop-actions-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .shop-table-card.shop-stack .shop-actions {
+    display: flex;
+    width: 100%;
+  }
+  .shop-table-card.shop-stack .shop-actions > .button,
+  .shop-table-card.shop-stack .shop-actions-cell > .button {
+    flex: 1 1 140px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .shop-table-card.shop-stack table.shop-table .shop-num {
+    text-align: left;
+  }
+  .shop-table-card.shop-list-look {
+    padding: 2px 18px;
+  }
+  .shop-table-card.shop-list-look table.shop-table > tbody > tr {
+    padding: 18px 0;
+  }
+  .shop-lead .ds-list-title,
+  .shop-lead .ds-list-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .shop-table-head {
+    padding: 18px 18px 12px;
+  }
+}
+/* A stacked cell, and every fact on a work-order card, names its column. */
+.shop-order > td[data-label]::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+@media (max-width: 759px) {
+  .shop-table-card.shop-stack
+    table.shop-table
+    > tbody
+    > tr
+    > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12.5px;
+    font-weight: var(--fw-light);
+    color: var(--muted);
+  }
+}
+
+/* ---------- Filter controls ---------- */
+.shop-select,
+.shop-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--muted);
+  font-size: 14.5px;
+  max-width: 100%;
+  transition:
+    border-color var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+.shop-select:hover,
+.shop-select:focus-within,
+.shop-date:focus-within {
+  border-color: var(--blue);
+}
+.shop-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  /* A percentage width stops the longest option (a long aircraft model)
+     from setting the control's minimum width, which widened the page. */
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+  padding: 0 20px 0 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: none;
+}
+.shop-select select option {
+  color: var(--text);
+  background: var(--surface);
+}
+.shop-select-caret {
+  position: absolute;
+  right: 14px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.shop-date input {
+  min-height: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  box-shadow: none;
+}
+.shop-toolbar.ds-toolbar {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.shop-toolbar .ds-search {
+  flex: 0 1 300px;
+}
+@media (max-width: 759px) {
+  .shop-toolbar .ds-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .shop-toolbar .shop-select,
+  .shop-toolbar .shop-date {
+    flex: 1 1 150px;
+    max-width: none;
+  }
+  .shop-toolbar .shop-select select {
+    flex: 1;
+  }
+  .shop-toolbar .ds-toolbar-end {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* ---------- Page header actions & stats ---------- */
+.shop-icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.shop-stat-foot {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: var(--fw-light);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.ds-stat-value.shop-tone-warn {
+  color: var(--warn);
+}
+.ds-stat-value.shop-tone-danger {
+  color: var(--danger);
+}
+.ds-stat-value.shop-tone-good {
+  color: var(--good);
+}
+.shop-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: -8px 0 14px;
+  color: var(--muted);
+  font-size: 14.5px;
+  text-decoration: none;
+  transition: color var(--dur-fast);
+}
+.shop-back-link:hover {
+  color: var(--blue-ink);
+}
+
+@media (max-width: 759px) {
+  .shop-stats.ds-stats-strip {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  }
+  .shop-stats .ds-stat-tile {
+    padding: 14px 16px;
+  }
+  .shop-stats .ds-stat-label {
+    white-space: normal;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .shop-stats .ds-stat-value {
+    font-size: 24px;
+  }
+}
+
+/* ---------- Cards below a list (budget, core returns, charts) ---------- */
+.shop-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  padding: var(--card-pad);
+  margin-bottom: 24px;
+  color: var(--text);
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.shop-card > h2,
+.shop-card > section > h2 {
+  margin: 0 0 6px;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+/* auto-fill: the annual budget keeps its column width now that the labor
+ * rate card beside it lives in Settings. */
+.shop-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 24px;
+  align-items: start;
+  margin-bottom: var(--page-gap);
+}
+.shop-card-grid > .shop-card {
+  margin-bottom: 0;
+}
+.shop-chart-card {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+  margin-bottom: var(--page-gap);
+}
+/* The ring sits over its legend, which needs the card's width for amounts. */
+.shop-chart-card > .ds-donut {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.shop-chart-card > .ds-donut > .ds-chart-legend {
+  width: 100%;
+}
+/* Two charts side by side: the wide one takes what the narrow one leaves. */
+.shop-chart-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 18px;
+  margin-bottom: var(--page-gap);
+}
+.shop-chart-row > .shop-chart-card {
+  margin-bottom: 0;
+}
+@media (max-width: 1023px) {
+  .shop-chart-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 759px) {
+  .shop-card {
+    padding: 20px 18px;
+  }
+  .shop-chart-card.shop-hide-phone {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .shop-table-card {
+    animation: rise 0.5s 0.1s var(--ease) both;
+  }
+  .shop-card,
+  .shop-chart-card {
+    animation: rise 0.5s 0.16s var(--ease) both;
+  }
+}
+
+/* ---------- Work orders: one card per order ---------- */
+.shop-table-card.shop-order-cards {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.shop-order-cards .shop-table-scroll {
+  overflow: visible;
+}
+.shop-table-card.shop-order-cards table.shop-table {
+  display: block;
+  min-width: 0;
+}
+.shop-table-card.shop-order-cards table.shop-table > tbody {
+  display: grid;
+  gap: 18px;
+}
+.shop-table-card.shop-order-cards table.shop-table > tbody > tr.shop-order {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 16px 20px;
+  align-items: start;
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.shop-table-card.shop-order-cards table.shop-table > tbody > tr > td {
+  display: block;
+  grid-row: 3;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.shop-order > td.shop-order-lead,
+.shop-order > td.shop-order-progress,
+.shop-order > td.shop-order-tasks {
+  grid-column: 1 / -1;
+}
+.shop-table-card.shop-order-cards .shop-order > td.shop-order-lead {
+  grid-row: 1;
+  /* Room for the status pill, which sits in the card's top right corner. */
+  padding-right: 170px;
+}
+.shop-order-lead > strong {
+  display: block;
+  font-size: var(--fs-sub);
+  line-height: 1.3;
+}
+.shop-order-status {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+}
+.shop-table-card.shop-order-cards .shop-order > td.shop-order-progress {
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.shop-order-progress > .ds-progress {
+  flex: 1;
+}
+.shop-table-card.shop-order-cards .shop-order > td.shop-order-actions {
+  align-self: center;
+}
+.shop-table-card.shop-order-cards .shop-order > td.shop-order-tasks {
+  grid-row: 4;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-weight: var(--fw-regular);
+}
+.shop-table-card.shop-order-cards .shop-order > td.shop-order-tasks:empty {
+  display: none;
+}
+.shop-table-card.shop-order-cards .shop-order:has(.shop-order-tasks > details) {
+  padding-bottom: 10px;
+}
+.shop-order-tasks summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--blue-ink);
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  list-style: none;
+}
+.shop-order-tasks summary::-webkit-details-marker {
+  display: none;
+}
+.shop-order-tasks summary > svg {
+  transition: transform var(--dur) var(--ease);
+}
+.shop-order-tasks details[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.shop-order-tasks ul {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shop-order-tasks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 9px 0;
+}
+.shop-order-tasks li > svg {
+  color: var(--muted);
+}
+.shop-order-tasks li.done > svg {
+  color: var(--blue);
+}
+.shop-order-tasks li.done > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.shop-table-card.shop-order-cards .shop-order-tasks li > small {
+  margin: 0;
+  text-align: right;
+}
+.shop-zero {
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+}
+.shop-meta-label {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.shop-count-warn {
+  color: var(--warn);
+}
+.shop-count-danger {
+  color: var(--danger);
+}
+.shop-priority {
+  display: block;
+}
+.shop-priority::first-letter {
+  text-transform: uppercase;
+}
+@media (max-width: 759px) {
+  .shop-table-card.shop-order-cards table.shop-table > tbody {
+    gap: 14px;
+  }
+  .shop-table-card.shop-order-cards table.shop-table > tbody > tr.shop-order {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    padding: 18px;
+  }
+  .shop-table-card.shop-order-cards table.shop-table > tbody > tr > td {
+    grid-row: auto;
+  }
+  .shop-table-card.shop-order-cards .shop-order > td.shop-order-lead {
+    padding-right: 0;
+  }
+  /* The pill moves under the number, where a long status still fits. */
+  .shop-order-status {
+    position: static;
+    display: flex;
+    width: fit-content;
+    margin-top: 6px;
+  }
+  .shop-table-card.shop-order-cards .shop-order > td.shop-order-opened {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+  .shop-table-card.shop-order-cards .shop-order > td.shop-order-actions,
+  .shop-table-card.shop-order-cards .shop-order > td.shop-order-tasks {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+  .shop-order-actions > .button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .shop-order-tasks li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .shop-table-card.shop-order-cards .shop-order-tasks li > small {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+/* Work-order editor: roomier task summaries (44px targets) and a reading
+ * grid; the shared workspace classes are tokenised in styles.css. */
+.shop-wo-dialog .work-order-panel {
+  border-radius: var(--radius-control);
+}
+.shop-wo-dialog .work-order-task-card {
+  padding: 0;
+  margin: 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.shop-wo-dialog .work-order-task-summary {
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.shop-wo-dialog .work-order-task-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.shop-wo-dialog dl.shop-readings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 14px 0 18px;
+}
+.shop-wo-dialog dl.shop-readings > div {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+}
+.shop-wo-dialog dl.shop-readings dt {
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+}
+.shop-wo-dialog dl.shop-readings dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+/* ---------- Parts & repair requests ---------- */
+.shop-pr-lines {
+  display: grid;
+  gap: 4px;
+}
+.shop-pr-line {
+  font-size: 14.5px;
+}
+.shop-pr-line strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Reference library ---------- */
+.shop-manuals .shop-lead .ds-list-sub {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.shop-manuals .shop-icon-text {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ---------- Costs ---------- */
+@media (max-width: 759px) {
+  .shop-cost-stats.ds-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Vendors ---------- */
+.shop-editor-card {
+  max-width: 920px;
+}
+.shop-editor-card > section > h2 {
+  margin: 0 0 18px;
+}
+
+/* ---------- Shared bits used across the screens ---------- */
+.shop-count {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.shop-lead .ds-list-title:has(> .shop-title-button) {
+  overflow: visible;
+}
+.shop-table-card table.shop-table td.shop-select-cell {
+  width: 1%;
+  padding-right: 0;
+}
+.shop-check-hit {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -10px;
+  cursor: pointer;
+}
+.shop-budget > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 14px 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shop-budget > p strong {
+  font-size: 19px;
+  font-weight: var(--fw-medium);
+}
+.shop-budget.over > p strong {
+  color: var(--danger);
+}
+.shop-budget + form,
+.shop-card .muted + form {
+  margin-top: 18px;
+}
+
+/* ---------- Job cards ---------- */
+.shop-jobs .shop-title-button {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  font-weight: var(--fw-regular);
+}
+.shop-jobs td small .block {
+  display: block;
+}
+.shop-jobs .job-card-status-select {
+  width: 148px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-xs);
+  font-size: 14px;
+}
+.shop-jobs .job-card-summary-signoffs {
+  width: auto;
+  min-width: 150px;
+}
+.shop-jobs .job-card-summary-signoffs > .button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+@media (max-width: 759px) {
+  .shop-jobs .job-card-status-select {
+    width: 100%;
+    height: 44px;
+  }
+  .shop-jobs .job-card-summary-signoffs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shop-jobs .job-card-summary-signoffs > .button {
+    min-height: 44px;
+  }
+  .shop-jobs .job-card-summary-signoffs > :is(small, .error) {
+    grid-column: 1 / -1;
+  }
+}
