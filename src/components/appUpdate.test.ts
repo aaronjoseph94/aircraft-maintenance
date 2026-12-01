@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the app update's check and apply: a check waits until
- *   the version it finds is offered, applying tells the caller once the new
- *   version controls the page, and the page reloads even when it never does
- *   or the apply hangs.
+ *   the version it finds is offered, and stops listening for one that fails
+ *   to install; applying tells the caller once the new version controls the
+ *   page, and the page reloads even when it never does or the apply hangs.
  * Layer: Test. Vitest suite over a fake service-worker registration; never
  *   shipped in the build.
  * Dependencies: src/components/appUpdate.tsx, vitest.
@@ -10,7 +10,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type FakeWorker = EventTarget & { state: string };
+type FakeWorker = EventTarget & {
+  state: string;
+  /** The listeners added to it and not removed. */
+  listeners: Set<unknown>;
+};
 
 interface FakeRegistration {
   installing: FakeWorker | null;
@@ -99,6 +103,25 @@ describe("checkForAppUpdate", () => {
     expect(await stateOf(check)).toBe("pending");
     finishInstall(registration);
     expect(await stateOf(check)).toBe("resolved");
+  });
+
+  // Reload now bounds the wait for a version that never waits; once it has
+  // failed to install, nothing is left listening for it, press after press.
+  it("stops listening once the version it found fails to install, and still never settles", async () => {
+    const registration = registrationFinding({ newerVersion: true });
+    vi.stubGlobal("navigator", serviceWorkerWith(registration));
+    const { checkForAppUpdate, offerAppUpdate } = await import("./appUpdate");
+
+    const check = checkForAppUpdate();
+    expect(await stateOf(check)).toBe("pending");
+    const found = registration.installing!;
+    expect(found.listeners.size).toBe(1);
+    failInstall(registration);
+    expect(found.listeners.size).toBe(0);
+    const reads = countStateReads(found);
+    offerAppUpdate(async () => {});
+    expect(reads()).toBe(0);
+    expect(await stateOf(check)).toBe("pending");
   });
 
   it("fails when the server cannot be reached", async () => {
@@ -215,7 +238,21 @@ function registrationFinding(options: {
 }
 
 function fakeWorker(state = "installing"): FakeWorker {
-  return Object.assign(new EventTarget(), { state });
+  const worker = Object.assign(new EventTarget(), {
+    state,
+    listeners: new Set<unknown>(),
+  });
+  const add = worker.addEventListener.bind(worker);
+  const remove = worker.removeEventListener.bind(worker);
+  worker.addEventListener = (...args: Parameters<typeof add>) => {
+    worker.listeners.add(args[1]);
+    add(...args);
+  };
+  worker.removeEventListener = (...args: Parameters<typeof remove>) => {
+    worker.listeners.delete(args[1]);
+    remove(...args);
+  };
+  return worker;
 }
 
 // The browser moves the installed version to `waiting`, then tells it.
@@ -225,6 +262,28 @@ function finishInstall(registration: FakeRegistration): void {
   registration.waiting = found;
   found.state = "installed";
   found.dispatchEvent(new Event("statechange"));
+}
+
+// The browser drops a version whose install failed, then tells it.
+function failInstall(registration: FakeRegistration): void {
+  const found = registration.installing!;
+  registration.installing = null;
+  found.state = "redundant";
+  found.dispatchEvent(new Event("statechange"));
+}
+
+// How often anything looks at the worker's state from now on: a check still
+// listening for the version would, at every offer.
+function countStateReads(worker: FakeWorker): () => number {
+  let reads = 0;
+  const state = worker.state;
+  Object.defineProperty(worker, "state", {
+    get: () => {
+      reads += 1;
+      return state;
+    },
+  });
+  return () => reads;
 }
 
 // The container is where the browser announces a new controlling worker.

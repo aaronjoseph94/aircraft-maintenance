@@ -129,16 +129,22 @@ function subscribe(listener: () => void) {
 
 // vite-plugin-pwa's apply sends SKIP_WAITING to whichever version waits, so
 // any offer applies the version found once it waits. Before that, an offer is
-// an older version's, which Workbox repeats 200 ms after it installs.
+// an older version's, which Workbox repeats 200 ms after it installs. A
+// version that failed to install never waits: the caller's limit ends that
+// wait, and nothing is left listening for it.
 function untilApplicable(
   registration: ServiceWorkerRegistration,
   found: ServiceWorker,
 ): Promise<void> {
   return new Promise((resolve) => {
-    const settle = () => {
-      if (registration.waiting !== found || offered === null) return;
+    const stop = () => {
       listeners.delete(settle);
       found.removeEventListener("statechange", settle);
+    };
+    const settle = () => {
+      if (found.state === "redundant") return stop();
+      if (registration.waiting !== found || offered === null) return;
+      stop();
       resolve();
     };
     listeners.add(settle);
