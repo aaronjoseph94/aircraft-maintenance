@@ -52,8 +52,8 @@ const DEMO_SETTINGS = {
 
 // Add a fixture for each new config shape a release ships, and never edit
 // one: a device keeps the copy an older Worker served and every later release
-// starts from it.
-const SHIPPED_SHAPES = import.meta.glob<unknown>(
+// starts from it. Fields a later release adds with defaults are allowed.
+const SHIPPED_SHAPES = import.meta.glob<object>(
   "../../tests/fixtures/install-config/*.json",
   { eager: true, import: "default" },
 );
@@ -122,6 +122,16 @@ describe("installConfigSchema", () => {
     expect(
       issuesOf(installConfigSchema, { ...LIVE_CONFIG, demo: "only" }),
     ).toEqual([["convexUrl", CONVEX_URL_FORBIDDEN]]);
+  });
+
+  it("reports only the URL rule for a refused backend", () => {
+    expect(
+      issuesOf(installConfigSchema, {
+        schemaVersion: 1,
+        demo: "only",
+        convexUrl: "nope",
+      }),
+    ).toEqual([["convexUrl", BACKEND_URL_RULE]]);
   });
 
   it.each([
@@ -195,7 +205,7 @@ describe("installConfigSchema", () => {
       ),
     );
     for (const shape of Object.values(SHIPPED_SHAPES))
-      expect(installConfigSchema.parse(shape)).toEqual(shape);
+      expect(installConfigSchema.parse(shape)).toMatchObject(shape);
   });
 });
 
@@ -371,6 +381,17 @@ describe("installSettingsSchema", () => {
       }),
     ).toEqual([
       ["additionalConvexDeployments.0.convexSiteUrl", CONVEX_SITE_URL_REQUIRED],
+    ]);
+  });
+
+  it("refuses a site URL without convexUrl, which nothing would use", () => {
+    expect(
+      issuesOf(installSettingsSchema, {
+        ...DEMO_SETTINGS,
+        convexSiteUrl: CUSTOM_SITE_URL,
+      }),
+    ).toEqual([
+      ["convexSiteUrl", "Leave out convexSiteUrl without convexUrl."],
     ]);
   });
 });

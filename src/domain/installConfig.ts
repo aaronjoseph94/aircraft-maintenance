@@ -4,9 +4,12 @@
  * Layer: Domain. Zod schemas and pure functions; no I/O, no React.
  * Dependencies: zod, src/domain/productIdentity.ts (PRODUCT_NAME).
  *
- * Within schemaVersion 1 every change is additive: a device on an older
- * release reads the config a newer Worker serves. Never remove or retype a
- * field; bump schemaVersion only with a release that reads both versions.
+ * Devices on older releases read the config a newer Worker serves, and each
+ * release reads the copies devices stored. So within schemaVersion 1 only add
+ * optional fields with defaults: never add an enum value, tighten or loosen a
+ * limit, remove a field or retype one. A new version takes two releases: one
+ * that reads both while its Worker still serves v1, then one that serves v2.
+ * A reader never drops a version a device may still hold in storage.
  */
 import { z } from "zod";
 import { PRODUCT_NAME } from "./productIdentity";
@@ -65,8 +68,8 @@ const MAX_ADDITIONAL_DEPLOYMENTS = 2;
 // The vendor's security address, then the customer's optional one.
 const MAX_SECURITY_CONTACTS = 2;
 
-// A refused URL stops the cross-field checks below, which parse every URL
-// they read.
+// A refused URL stops the cross-field checks below: they would report it a
+// second time, and the site checks would parse it.
 const backendUrl = z
   .string()
   .refine(isBackendUrl, { message: BACKEND_URL_RULE, abort: true })
@@ -130,7 +133,7 @@ type ConvexDeployment = z.infer<typeof deploymentSchema>;
  * @throws {z.ZodError} From `parse()`: the config's backend rules (https
  *   only here), {@link SECURITY_CONTACTS_RULE},
  *   {@link CONVEX_SITE_URL_REQUIRED}, {@link ADDITIONAL_DEPLOYMENT_DUPLICATE},
- *   and field rules elsewhere.
+ *   "Leave out convexSiteUrl without convexUrl.", and field rules elsewhere.
  */
 export const installSettingsSchema = z
   .strictObject({
@@ -251,6 +254,12 @@ function checkSettings(settings: InstallSettings, ctx: z.RefinementCtx): void {
     addIssue(ctx, ["securityContacts"], SECURITY_CONTACTS_RULE);
   if (settings.convexUrl !== undefined)
     checkSiteKnown(settings.convexUrl, settings.convexSiteUrl, [], ctx);
+  else if (settings.convexSiteUrl !== undefined)
+    addIssue(
+      ctx,
+      ["convexSiteUrl"],
+      "Leave out convexSiteUrl without convexUrl.",
+    );
   settings.additionalConvexDeployments?.forEach((deployment, index) => {
     const path = ["additionalConvexDeployments", index];
     if (deployment.convexUrl === settings.convexUrl)
