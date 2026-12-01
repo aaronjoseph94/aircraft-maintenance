@@ -503,6 +503,64 @@ describe("flight submissions and reviews", () => {
       data: "Shutdown level exceeds the starting level plus additions. Check the readings or quantity added.",
     });
   });
+  // The Import logbook button needs flight permission on the aircraft, so an
+  // entry marked imported skips the one-year hold only for a user who has it.
+  it("refuses an imported flight without flight permission; a permitted import is not held", async () => {
+    const { t, pilot, ids, a, op } = await fixture();
+    const added = await t.run(async (ctx) => {
+      const group = await ctx.db.insert("groups", {
+        programUuid: "demo-program",
+        name: "Reporters",
+        aircraftIds: [a.uuid],
+        permissions: ["read", "discrepancy"],
+      });
+      const user = await ctx.db.insert("users", {
+        name: "Reporter",
+        active: true,
+        isAdmin: false,
+        groupIds: [group],
+      });
+      const session = await ctx.db.insert("authSessions", {
+        userId: user,
+        expirationTime: Date.now() + 86400000,
+      });
+      return { user, session };
+    });
+    const reporter = t.withIdentity({
+      subject: added.user + "|" + added.session,
+    });
+    const imported = (authorId: string) => {
+      const entry = op();
+      // Over a year before the pinned clock, so a hand-logged copy is held.
+      const input = { ...entry.input, startTime: "2025-03-01T10:00:00Z" };
+      return { ...entry, authorId, imported: true, input };
+    };
+    await expect(
+      reporter.mutation(api.operations.submit, {
+        operation: imported(added.user),
+      }),
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "You do not have permission for this aircraft.",
+    });
+    const stored = () =>
+      t.run(async (ctx) => ({
+        flights: await ctx.db.query("flights").collect(),
+        audit: await ctx.db.query("audit").collect(),
+      }));
+    expect(await stored()).toEqual({ flights: [], audit: [] });
+    const operation = imported(ids.user);
+    expect(await pilot.mutation(api.operations.submit, { operation })).toEqual({
+      status: "accepted",
+    });
+    const { flights, audit } = await stored();
+    expect(flights.map((f) => [f.uuid, f.status])).toEqual([
+      [operation.uuid, "accepted"],
+    ]);
+    expect(audit.map((row) => [row.action, row.reason])).toEqual([
+      ["flight.created", "Logbook import"],
+    ]);
+  });
 });
 describe("flight review on runCommand", () => {
   it("shows a correction's refused field as its plain message", async () => {

@@ -43,7 +43,13 @@ import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
 import { readSnapshot, saveSnapshot } from "./local";
 import { demoSnapshot } from "./demo";
-import type { Aircraft, Flight, FlightInput, Snapshot } from "../domain/model";
+import type {
+  Aircraft,
+  Flight,
+  FlightInput,
+  Operation,
+  Snapshot,
+} from "../domain/model";
 import { localDate } from "../domain/model";
 import { applyFlight } from "../domain/flights";
 import {
@@ -425,6 +431,33 @@ it.each([
 const REASON = "Checked against the paper log";
 
 // N206DF flew at 11:00; a flight at 09:00 synced later and is held for review.
+// Over a year old, so a hand-logged copy would be held for review.
+function importedFlight(s: Snapshot): Operation {
+  const a = s.aircraft[0];
+  return {
+    programUuid: "demo-program",
+    uuid: crypto.randomUUID(),
+    authorId: s.user.id,
+    kind: "flight",
+    baseVersion: a.version,
+    imported: true,
+    input: {
+      aircraftUuid: a.uuid,
+      pilotId: s.user.id,
+      startTime: new Date(Date.now() - 400 * 86400000).toISOString(),
+      hobbsOn: a.currentHobbs + 3600,
+      landings: 1,
+      cycles: 0,
+      origin: "AAA",
+      destination: "BBB",
+      operation: "Private (Part 91)",
+      flightRules: "VFR",
+      remarks: "",
+      discrepancy: "",
+    },
+  };
+}
+
 function heldFlight(s: Snapshot) {
   const opening = s.aircraft[0];
   const input: FlightInput = {
@@ -550,6 +583,38 @@ it("logs a submitted flight and problem report under the aircraft's program, as 
   const logged = { programUuid: "demo-program", aircraftUuid: a.uuid };
   expect(flight).toMatchObject({ ...logged, action: "flight.created" });
   expect(report).toMatchObject({ ...logged, action: "discrepancy.created" });
+});
+
+// The Import logbook button needs flight permission on the aircraft, so an
+// entry marked imported skips the one-year hold only for a user who has it.
+it("refuses an imported flight without flight permission and stores nothing, as the server does", async () => {
+  const { backend, stored } = await demo("demo-import-refused", (seed) => {
+    seed.user.isAdmin = false;
+    seed.user.groupIds = ["demo-pilots"];
+    seed.groups[0].permissions = ["read", "discrepancy"];
+  });
+  const before = await stored();
+  const refused = await backend.submit(importedFlight(before)).catch((e) => e);
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({ data: "Flight Program access denied." });
+  const after = await stored();
+  expect([after.flights, after.audit]).toEqual([before.flights, before.audit]);
+});
+
+it("takes a permitted import unheld and audits it as a logbook import, as the server does", async () => {
+  const { backend, stored } = await demo("demo-import-permitted");
+  const operation = importedFlight(await stored());
+  expect(await backend.submit(operation)).toEqual({ status: "accepted" });
+  const after = await stored();
+  expect(after.flights.at(-1)).toMatchObject({
+    uuid: operation.uuid,
+    status: "accepted",
+  });
+  expect(after.audit[0]).toMatchObject({
+    action: "flight.created",
+    entityUuid: operation.uuid,
+    reason: "Logbook import",
+  });
 });
 
 it("refuses a report past the member's open-report limit as a ConvexError, as the server does", async () => {
