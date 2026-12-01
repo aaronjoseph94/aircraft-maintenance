@@ -124,6 +124,30 @@ describe("assert-convex-url.mjs while deploying", () => {
     expect(run.status).toBe(1);
     expect(run.stderr).toBe("EXPECTED_CONVEX_URL is not a valid URL.\n");
   });
+
+  it.each([
+    ["CONVEX_URL", "http://happy-otter-123.convex.cloud"],
+    ["VITE_CONVEX_SITE_URL", "http://happy-otter-123.convex.site"],
+    ["EXPECTED_CONVEX_URL", "http://happy-otter-123.convex.cloud"],
+    ["EXPECTED_CONVEX_SITE_URL", "http://happy-otter-123.convex.site"],
+  ])("refuses %s when it is not https, naming it", (name, url) => {
+    const run = assertUrls({ ...DEPLOYING, [name]: url });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toBe(`${name} must be an https URL.\n`);
+  });
+
+  // Both origins would read "null", and so compare equal.
+  it("refuses two URLs of a scheme with no origin", () => {
+    const run = assertUrls({
+      ...DEPLOYING,
+      CONVEX_URL: "foo:bar",
+      EXPECTED_CONVEX_URL: "foo:bar",
+    });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toBe("CONVEX_URL must be an https URL.\n");
+  });
 });
 
 describe("assert-convex-url.mjs --from-deploy-key", () => {
@@ -164,6 +188,16 @@ describe("assert-convex-url.mjs --from-deploy-key", () => {
     expect(run.stdout).toBe(
       "A custom domain can be checked only while deploying; the Convex deploy step checks it.\n",
     );
+  });
+
+  it("refuses an EXPECTED_CONVEX_URL that is not https", () => {
+    const run = checkKey({
+      ...KEY_CHECK,
+      EXPECTED_CONVEX_URL: "http://happy-otter-123.convex.cloud",
+    });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toBe("EXPECTED_CONVEX_URL must be an https URL.\n");
   });
 
   it.each(["CONVEX_DEPLOY_KEY", "EXPECTED_CONVEX_URL"])(

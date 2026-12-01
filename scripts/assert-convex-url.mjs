@@ -75,10 +75,14 @@ function siteVariable() {
   return name;
 }
 
+// Only https is compared: a URL of a scheme with no origin, such as `foo:bar`,
+// reads as "null", so two of them would match.
 function readUrl(name) {
   const text = readVariable(name);
   if (!URL.canParse(text)) exitWithError(`${name} is not a valid URL.`);
-  return new URL(text);
+  const url = new URL(text);
+  if (url.protocol !== "https:") exitWithError(`${name} must be an https URL.`);
+  return url;
 }
 
 // An unset GitHub variable or step output expands to an empty string.
