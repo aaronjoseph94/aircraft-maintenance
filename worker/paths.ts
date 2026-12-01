@@ -7,7 +7,10 @@
  * at one of these paths would be served in the Worker's place.
  */
 
-const WORKER_PATHS: readonly string[] = [];
+/** Where browsers read the install's config (src/domain/installConfig.ts). */
+export const CONFIG_PATH = "/config.json";
+
+const WORKER_PATHS: readonly string[] = [CONFIG_PATH];
 
 /**
  * Whether the Worker answers this path itself.

@@ -13,7 +13,9 @@
  * 1 was tightened once, before any release (DNS hosts only, no control
  * characters); from release 1 on, this rule holds without exception.
  */
-import { z } from "zod";
+// A namespace import, not { z }: the z object holds all of zod, its locales
+// included, which the Worker's bundle would then keep.
+import * as z from "zod";
 import { PRODUCT_NAME } from "./productIdentity";
 
 /** The config version this release writes and reads. */

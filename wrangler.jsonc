@@ -17,8 +17,9 @@
   "name": "maintenance-records",
   "compatibility_date": "2026-10-01",
   // Runs only for a request no file in dist/ matches and that is not a page
-  // navigation (those get index.html below): a missing bundle under /assets/
-  // gets a 404 that is never cached, any other path the app shell.
+  // navigation (those get index.html below): the paths in worker/paths.ts
+  // get the Worker's own answers, a missing bundle under /assets/ a 404 that
+  // is never cached, any other path the app shell.
   "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",

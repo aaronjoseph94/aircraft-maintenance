@@ -3,12 +3,14 @@
  *   bundle under /assets/ gets an uncached 404; any other page, the app shell.
  * Layer: Config. Worker code, never wrangler's main module; it runs only after
  *   no file in dist/ matched. scripts/serve-dist.mjs mirrors it.
- * Dependencies: none; the Workers runtime's fetch API and ASSETS binding.
+ * Dependencies: worker/installConfig.ts (types only), worker/responses.ts.
  *
  * Without it, a tab still on an old release that asked for a removed bundle
  * got index.html, which the /assets/* rule in _headers marks immutable for a
  * year, so the tab stayed broken until site data was cleared.
  */
+import type { WorkerVars } from "./installConfig";
+import { isReadMethod, methodNotAllowed, uncachedAnswer } from "./responses";
 
 // Where Vite writes its content-hashed bundles.
 const BUNDLE_PATH_PREFIX = "/assets/";
@@ -23,28 +25,21 @@ export interface AssetsEnv {
  * Answers a request that matched no static asset.
  *
  * @param request - The request as Cloudflare passed it to the Worker.
- * @param env - The Worker's bindings; only `ASSETS` is read.
+ * @param env - The Worker's bindings and variables; `ASSETS` and
+ *   `INSTALL_ENVIRONMENT` are read.
  * @returns 404 "Not found", never cached, for a path under /assets/ whatever
- *   the method; 405 for a method other than GET or HEAD; else the app shell
- *   (index.html) from the static assets, untouched, as single-page-app
- *   handling serves it, so a client that does not mark its navigation still
- *   reaches every app route.
+ *   the method; 405 for a method other than GET or HEAD; both with the
+ *   Worker's security headers. Else the app shell (index.html) from the
+ *   static assets, untouched, as single-page-app handling serves it, so a
+ *   client that does not mark its navigation still reaches every app route.
  */
 export async function answerUnmatched(
   request: Request,
-  env: AssetsEnv,
+  env: AssetsEnv & WorkerVars,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname.startsWith(BUNDLE_PATH_PREFIX))
-    return new Response("Not found", {
-      status: 404,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  if (request.method !== "GET" && request.method !== "HEAD")
-    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+    return uncachedAnswer("Not found", 404, "text/plain", env);
+  if (!isReadMethod(request.method)) return methodNotAllowed(env);
   return env.ASSETS.fetch(new Request(new URL(SHELL_PATH, url), request));
 }

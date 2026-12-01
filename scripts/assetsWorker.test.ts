@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the Cloudflare Worker that answers what no static
  *   asset matches: an uncached 404 for a missing bundle, the app shell for
- *   any other page, nothing for other methods; and its entry module's rules.
+ *   any other page, nothing for other methods, the Worker's headers on what
+ *   it builds; and its entry module's rules.
  * Layer: Test. Calls the Worker's fetch with a fake ASSETS binding.
  * Dependencies: vitest, zod/v4, worker/index.ts.
  */
@@ -74,6 +75,24 @@ describe("worker/index.ts", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  // Cloudflare applies public/_headers only to files, never to the Worker.
+  it.each([
+    ["the missing-bundle 404", "/assets/a.js", "GET"],
+    ["a 405", "/work-orders", "POST"],
+  ])(
+    "adds the Worker's security headers to %s",
+    async (_case, pathname, method) => {
+      const response = await worker.fetch(
+        new Request(SITE + pathname, { method }),
+        { ASSETS: fakeAssets() },
+      );
+
+      expect(response.headers.get("strict-transport-security")).toBe(
+        "max-age=63072000; includeSubDomains",
+      );
+    },
+  );
+
   // Characterizes current behaviour: the bundle check comes before the
   // method check.
   it("answers a POST to a missing bundle with the 404, not a 405", async () => {
@@ -134,8 +153,20 @@ describe("worker/index.ts", () => {
     expect(config().jitless).toBe(true);
   });
 
-  // No Worker module defines a schema at load yet, so the import order can
-  // only be seen in the source.
+  // The Worker loads the install schemas. Created before src/cspSafeZod.ts
+  // ran, their object parsers would be compiled with `new Function`.
+  it("parses /config.json without compiling code", async () => {
+    const compiles = vi.spyOn(globalThis, "Function");
+    const response = await worker.fetch(new Request(`${SITE}/config.json`), {
+      ASSETS: fakeAssets(),
+      CONVEX_URL: "https://happy-otter-123.convex.cloud",
+    });
+
+    expect(response.status).toBe(200);
+    expect(compiles).not.toHaveBeenCalled();
+    compiles.mockRestore();
+  });
+
   it("imports src/cspSafeZod.ts before any other module", () => {
     expect(entrySource.match(/^import .*$/m)?.[0]).toBe(
       'import "../src/cspSafeZod";',
