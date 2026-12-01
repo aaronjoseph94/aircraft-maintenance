@@ -106,6 +106,23 @@ describe("CI: one build, checked and tested before a deploy uses it", () => {
     );
   });
 
+  // A failing step that let the run go on would leave it green, and a deploy
+  // would then ship a build whose checks or browser tests failed.
+  it("stops at any failure, and runs every release step but the two uploads on each run", () => {
+    const code = readWorkflow("ci.yml").filter(
+      (line) => !line.trim().startsWith("#"),
+    );
+    const conditioned = checkSteps()
+      .filter(({ name }) => RELEASE_PATH.some(([step]) => step === name))
+      .filter(({ condition }) => condition !== "")
+      .map(({ name }) => name);
+
+    expect(code.filter((line) => line.includes("continue-on-error"))).toEqual(
+      [],
+    );
+    expect(conditioned).toEqual([KEEP_SITE_STEP, KEEP_MAPS_STEP]);
+  });
+
   // npm run test:e2e builds again, with another release.
   it("builds nothing after the build it keeps", () => {
     const steps = checkSteps();
