@@ -175,7 +175,9 @@ test("creates editable groups and items and rejects damaged imports without losi
     mimeType: "application/octet-stream",
     buffer: Buffer.from("bad data"),
   });
-  await expect(page.getByRole("alert")).toContainText("not a complete ForeFlight .fmd checklist");
+  await expect(page.getByRole("alert")).toContainText(
+    "not a complete ForeFlight .fmd checklist",
+  );
   await expect(
     page.getByRole("checkbox", { name: "Documents Checked" }),
   ).toBeVisible();
