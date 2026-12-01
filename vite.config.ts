@@ -1,14 +1,10 @@
 /**
- * Responsibility: Builds and serves the app: the eval-free zod alias, the
- *   PDF.js files published beside the bundle, the offline PWA from its own
- *   service worker (src/sw.ts), the release stamp, hidden source maps kept
- *   out of the build, the Worker's paths (config, manifest, icons) in
- *   development and preview, and no build at all in Cloudflare's Git
- *   builder.
+ * Responsibility: Builds and serves the app: the offline PWA, the release
+ *   stamp, hidden source maps kept out of the build, the PDF.js files, and
+ *   the Worker's paths in development and preview.
  * Layer: Config. Build tooling only; nothing here ships in the bundle.
  * Dependencies: vite, @vitejs/plugin-react, vite-plugin-pwa,
- *   @sentry/vite-plugin, pdfjs-dist, src/cspSafeZod.ts, src/sw.ts,
- *   src/data/pdfCompatibility.js, scripts/cloudflareBuildGuard.ts,
+ *   @sentry/vite-plugin, pdfjs-dist, scripts/cloudflareBuildGuard.ts,
  *   scripts/devInstallConfig.ts, scripts/releaseBuild.ts,
  *   src/domain/productIdentity.ts.
  */
@@ -67,7 +63,9 @@ export default defineConfig({
     // Container-mounted edits do not always produce filesystem notifications.
     watch: { usePolling: true, interval: 500 },
   },
-  preview: { host: LOCAL_ONLY },
+  // Not 4173, the browser tests' port: the suite would reuse an open preview,
+  // which serves no install overlay (playwright.config.ts).
+  preview: { host: LOCAL_ONLY, port: 4180, strictPort: true },
   build: {
     // Hidden: no bundle names its map. Every build makes them, so the one
     // build CI tests is the one whose maps the deploy uploads; the last
