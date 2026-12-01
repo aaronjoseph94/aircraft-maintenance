@@ -1,8 +1,8 @@
 /**
  * Responsibility: Keeps the device's copy of the workspace in IndexedDB:
  *   snapshots, the offline outbox, queued logbook page photos, small
- *   settings and the demo's manual files; counts what waits to sync and
- *   clears a user's share of it.
+ *   settings and the demo's manual files; counts and lists what waits to
+ *   sync, and clears a user's share of it.
  * Layer: Data. Browser storage only; no React, no network.
  * Dependencies: idb, src/domain/model.ts (types),
  *   src/domain/workOrderCleanup.ts, src/data/logbookPhotos.ts (types).
@@ -294,6 +294,30 @@ export async function unsyncedCounts(): Promise<Map<string, number>> {
     counts.set(owner, (counts.get(owner) ?? 0) + 1);
   }
   return counts;
+}
+
+/**
+ * Lists every author's outbox entries and queued photos filed under the given
+ * namespaces, such as those an earlier backend left on the device.
+ *
+ * @param namespaces - The namespaces to list; {@link UNKNOWN_NAMESPACE} for
+ *   records stored without one.
+ * @returns `entries` and `photos`, each oldest `queuedAt` first and each with
+ *   the namespace stored with it ({@link UNKNOWN_NAMESPACE} when there is
+ *   none), photo bytes included.
+ */
+export async function readUnsyncedIn(namespaces: readonly string[]) {
+  const wanted = new Set(namespaces);
+  const file = <Stored extends { namespace?: unknown; queuedAt: number }>(
+    records: Stored[],
+  ) =>
+    records
+      .map((record) => ({ ...record, namespace: storedNamespace(record) }))
+      .filter((record) => wanted.has(record.namespace))
+      .sort((a, b) => a.queuedAt - b.queuedAt);
+  const entries = await (await cacheDb()).getAll("outbox");
+  const photos = await (await photoDb()).getAll("photos");
+  return { entries: file(entries), photos: file(photos) };
 }
 
 /**

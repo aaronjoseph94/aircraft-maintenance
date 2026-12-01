@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the device cache: its database, store and key names,
  *   queue order, the queued photo store, the unsynced counts per namespace,
- *   and connection release on another tab's upgrade.
+ *   the listing of work left under other namespaces, and connection release
+ *   on another tab's upgrade.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/local.ts, src/data/demo.ts, fake-indexeddb, idb.
  */
@@ -26,6 +27,7 @@ import {
   alertReadsKey,
   clearUserData,
   unsyncedCounts,
+  readUnsyncedIn,
   UNKNOWN_NAMESPACE,
 } from "./local";
 import { demoSnapshot } from "./demo";
@@ -228,6 +230,66 @@ it("lets the longer of two nested namespaces claim its own photos", async () => 
     nest: 0,
     "nest:all": 1,
   });
+});
+
+it("lists every author's entries and photos under the namespaces asked for, oldest first", async () => {
+  const old = "live:https://old.convex.cloud";
+  const older = "live:https://older.convex.cloud";
+  const active = "live:https://new.convex.cloud";
+  const ops: [string, string][] = [
+    [old, "old-b"],
+    [old, "old-a"],
+    [older, "older-a"],
+    [active, "new-a"],
+  ];
+  onTestFinished(clearPhotoStore);
+  onTestFinished(async () => {
+    for (const [namespace, uuid] of ops) await removeOperation(namespace, uuid);
+  });
+  await persistOperation(old, discrepancy(2, "old-b", "user-b"));
+  await persistOperation(old, discrepancy(1, "old-a"));
+  await persistOperation(older, discrepancy(3, "older-a"));
+  await persistOperation(active, discrepancy(0, "new-a"));
+  await savePendingPhoto(old, queuedPhoto("old.jpg", "user-b"));
+  await savePendingPhoto(active, queuedPhoto("new.jpg", "user-a"));
+
+  const left = await readUnsyncedIn([old, older]);
+
+  expect(left.entries.map((q) => [q.namespace, q.operation.uuid])).toEqual([
+    [old, "old-a"],
+    [old, "old-b"],
+    [older, "older-a"],
+  ]);
+  expect(left.photos.map((p) => [p.namespace, p.key, p.authorId])).toEqual([
+    [old, "old.jpg", "user-b"],
+  ]);
+  expect(await left.photos[0].blob.arrayBuffer()).toEqual(
+    new Uint8Array([1]).buffer,
+  );
+});
+
+it("lists an entry or a photo stored without its namespace under the unknown one", async () => {
+  onTestFinished(clearPhotoStore);
+  onTestFinished(() => removeOperation("legacy", "op"));
+  const cache = await openDB("mr-v1");
+  await cache.put("outbox", discrepancy(1, "op"), "legacy:op");
+  cache.close();
+  const photos = await openDB("mr-logbook-photos-v1", 1);
+  await photos.put(
+    "photos",
+    queuedPhoto("lost.jpg", "user-a"),
+    "lost:flight-1:lost.jpg",
+  );
+  photos.close();
+
+  const left = await readUnsyncedIn([UNKNOWN_NAMESPACE]);
+
+  expect(left.entries.map((q) => [q.namespace, q.operation.uuid])).toEqual([
+    [UNKNOWN_NAMESPACE, "op"],
+  ]);
+  expect(left.photos.map((p) => [p.namespace, p.key])).toEqual([
+    [UNKNOWN_NAMESPACE, "lost.jpg"],
+  ]);
 });
 
 it("rejects, never resolving partial counts, when a read fails", async () => {
