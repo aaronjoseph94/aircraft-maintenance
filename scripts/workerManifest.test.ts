@@ -93,11 +93,15 @@ describe("/icons/*", () => {
     },
   );
 
+  // Cloudflare's assets type a 304 as the file it confirms.
   it("forwards If-None-Match and passes a 304 through", async () => {
     const assets = {
       fetch: vi.fn(
         async (_request: Request) =>
-          new Response(null, { status: 304, headers: { ETag: ETAG } }),
+          new Response(null, {
+            status: 304,
+            headers: { "Content-Type": "image/png", ETag: ETAG },
+          }),
       ),
     };
 
@@ -150,9 +154,11 @@ describe("/icons/*", () => {
   );
 
   // ASSETS applies the site's single-page fallback, so a default icon missing
-  // from the build comes back as the app shell, with a 200.
+  // from the build comes back as the app shell, with a 200; or with a 304
+  // typed as HTML, to a browser that once cached the shell at the icon's URL.
   it.each([
     ["the app shell", 200, "text/html", '<div id="root"></div>'],
+    ["a 304 for the app shell", 304, "text/html", null],
     ["a 404 typed as an image", 404, "image/png", "Not found"],
     ["an untyped 200", 200, null, ICON_BYTES],
   ])(

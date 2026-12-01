@@ -112,8 +112,9 @@ async function answerIcon(
 // The request goes on as it came (method, If-None-Match), minus its ?v=,
 // which only tells caches the icon set changed. ASSETS applies the site's
 // single-page fallback, so a file missing from the build comes back as the
-// app shell with a 200: only an image, or a 304 for one the browser already
-// holds, is an icon. Anything else is a broken build, logged by path.
+// app shell: a 200, or a 304 to a browser that once cached the shell at the
+// icon's URL. The assets type a 304 as the file it confirms, so only a 200 or
+// 304 typed as an image is an icon. Anything else is a broken build, logged.
 async function readIcon(
   request: Request,
   file: string,
@@ -122,7 +123,7 @@ async function readIcon(
   const asset = new URL(DEFAULT_ICONS_DIR + file, request.url);
   const icon = await env.ASSETS.fetch(new Request(asset, request));
   const type = icon.headers.get("Content-Type");
-  if (icon.status === 304 || (icon.status === 200 && isImage(type)))
+  if ((icon.status === 200 || icon.status === 304) && isImage(type))
     return icon;
   console.error(
     `${asset.pathname}: no icon in the assets (${icon.status} ${type})`,
