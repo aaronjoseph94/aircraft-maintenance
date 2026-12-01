@@ -14,11 +14,12 @@
  * Mirrors _headers, .assetsignore, the /index.html -> / redirect and
  * Cloudflare's routing. --install gives the Worker an install config's
  * variables (loopback http allowed) and opens /__install, where browser specs
- * swap them; without it /config.json answers 500. --install-from-env does the
- * same with the config the dev server builds from a dotenv file's values
- * alone, such as the .env.local that names a local backend. --report-csp adds
- * a report-uri, collects reports at GET /__csp-report and allows the local
- * Convex backend (npm run dev:local); the published policy is unchanged.
+ * swap them. --install-from-env does the same with the config the dev server
+ * builds from a dotenv file's values alone, such as the .env.local that names
+ * a local backend. Without either flag /config.json answers 500. --report-csp
+ * adds a report-uri, collects reports at GET /__csp-report and allows the
+ * local Convex backend (npm run dev:local); the published policy is
+ * unchanged.
  */
 import { build } from "esbuild";
 import { createServer } from "node:http";
@@ -148,15 +149,14 @@ function readInstallJson(file) {
 }
 
 // Settings the dev server would answer as invalid stop the server, as an
-// invalid --install file does.
+// invalid --install file does. No cause: its stack frames would each print
+// the Worker bundle's data: URL, burying the one-line reason.
 function readEnvVars(file) {
   const env = parseEnv(readFileSync(file, "utf8"));
   try {
     return workerVarsFor(devInstallConfig(env));
   } catch (error) {
-    throw Error(`--install-from-env ${file}: ${error.message}`, {
-      cause: error,
-    });
+    throw Error(`--install-from-env ${file}: ${error.message}`);
   }
 }
 

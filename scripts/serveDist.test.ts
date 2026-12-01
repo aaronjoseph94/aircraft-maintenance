@@ -494,7 +494,9 @@ describe("serve-dist.mjs --install-from-env", () => {
     expect(await restored.json()).toStrictEqual(localConfig);
   });
 
-  it("refuses to start on settings development would refuse, naming the file", () => {
+  // The error comes from inside the Worker bundle, loaded from a long data:
+  // URL that a chained cause would print in each of its stack frames.
+  it("refuses to start on settings development would refuse, in a short report naming the file", () => {
     const file = writeOutside(
       "invalid.env",
       "VITE_CONVEX_URL=https://x.convex.cloud:8443\n",
@@ -507,6 +509,7 @@ describe("serve-dist.mjs --install-from-env", () => {
       `--install-from-env ${file}: The development settings in .env.local ` +
         `are not valid: convexUrl: ${BACKEND_URL_RULE}`,
     );
+    expect(run.stderr).not.toContain("data:text/javascript");
   });
 
   it("refuses to start with both --install and --install-from-env", () => {
