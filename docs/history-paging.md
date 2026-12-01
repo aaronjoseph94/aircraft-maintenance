@@ -101,7 +101,7 @@ Each save loads only what its domain rules read; the appliers in `src/domain` ar
 - **Cost** (`convex/costs.ts`): the program's budgets and labor rate and the order's cost records, the record before a change among them; a part's unit cost also the order's live and archived cards and the requests raised on the order or on those cards.
 - **Purchase order** (`convex/purchaseOrders.ts`): the orders it names; by lookup key, those whose history holds its request id; the highest-numbered order. For its draft lines, or the lines of the orders it names: the orders allocated to the same requests or repairing the same components, the requests the lines are allocated to, and the work orders they point to.
 - **AD** (`convex/airworthiness.ts`): the work orders its actions or compliance entry name.
-- **Weekly summary** (`convex/auditHistory.ts`): the cost records, parts requests and purchase orders that change-log rows the visibility rule still hides name, by uuid, round by round: those records only widen what the rule shows. Past 100 records looked up, the period is reported cut short, as past 4,000 rows or 3 MiB read ([below](#weekly-summary-reads)). History's pages keep the full load.
+- **Weekly summary** (`convex/auditHistory.ts`): the cost records, parts requests and purchase orders that change-log rows the visibility rule still hides name, by uuid, round by round: those records only widen what the rule shows. Past 100 records looked up, the period is reported cut short, as past 4,000 rows or 3 MiB read ([below](#weekly-summary-reads)). History's pages look them up the same way ([History's pages](#historys-pages)).
 - **Flight review** (`operations:reviewFlight`, `reviewReplayDocs`): the reviewed flight; the aircraft's latest accepted flight and the latest one starting before the review's change, newest first by `[aircraftUuid, startedAt, uuid]`; the flights starting within the change, from the earlier to the later of the flight's stored start (if it was accepted) and its new start (if accepted now); then later flights in start order until the bounded replay settles ([below](#the-bounded-flight-review)). Every flight of the aircraft when the replay cannot trust what is stored, or while a flight lacks `startedAt`.
 
 Every save reads the same at one, two and three fleet-years, which `historyCost.test.ts` holds to within 10% of year 1 ([the counts](#reads-at-the-size-tests-volume)). `convex/boundedSaves.test.ts` runs each save, and a new order and card numbered blank and a work item with a template and a recurring list, at one and three fleet-years, and expects the same result and the same rows written.
@@ -344,7 +344,7 @@ The plan's bar is 4 MiB read, 1,000 index ranges and 250 ms, a quarter of each l
 | Weekly summary, 7 days                      | 1.75 / 69 / 197      | 1.93 / 76 / 214      | 2.30 / 82 / 227        | 2.90 / 90 / 222      |
 | Weekly summary, 31 days                     | 1.92 / 94 / 180      | 2.09 / 101 / 166     | 2.49 / 107 / 197       | **3.02 / 111 / 254** |
 | Weekly summary, 365 days                    | 3.00 / 101 / 200     | 3.02 / 106 / 195     | 3.11 / 110 / 206       | 3.02 / 110 / 243     |
-| History (change log), first page            | 1.75 / 50 / 136      | 1.86 / 50 / 155      | 2.17 / 50 / 148        | 2.61 / 50 / 198      |
+| History (change log), first page†           | 1.75 / 50 / 136      | 1.86 / 50 / 155      | 2.17 / 50 / 148        | 2.61 / 50 / 198      |
 | `history.flights`, first / deep page        | 0.07 / 53 / 75       | 0.07 / 53 / 77       | 0.07 / 53 / 88         | 0.07 / 53 / 108      |
 | `history.discrepancies`, first page         | 0.05 / 48 / 62       | 0.05 / 48 / 66       | 0.05 / 48 / 83         | 0.05 / 48 / 69       |
 | `history.workOrders`, first page            | 2.39 / 168 / 226     | **3.39 / 219 / 276** | **3.39 / 219 / 266**   | **3.39 / 219 / 256** |
@@ -357,6 +357,8 @@ The plan's bar is 4 MiB read, 1,000 index ranges and 250 ms, a quarter of each l
 | `history.costReport`, this year             | 0.10 / 51 / 66       | 0.10 / 51 / 49       | 0.10 / 51 / 63         | 0.10 / 51 / 63       |
 
 \* Measured before the review was bounded ([the bounded flight review](#the-bounded-flight-review)). Re-measured at 20 years on 1 Dec 2026, on a quiet machine, it read 2,328 documents and 1.89 MB in 123 to 151 ms of user time, with no timeout; index ranges were not counted.
+
+† Measured before History's pages shared the Weekly summary's merge ([History's pages](#historys-pages)); not yet measured since.
 
 The history pages are the administrator's; the mechanic's and the two-aircraft pilot's read the same or less (a non-administrator's purchase-order page is empty), apart from time: a work-order page takes up to 317 ms for a mechanic. Deep pages, from halfway back through the loaded years, read about the same as first pages. The Weekly summary's 7- and 31-day rows are by calendar days ending today.
 
@@ -381,7 +383,7 @@ The Summary (`auditHistory.summary`) once read about 15 MiB, 90 to 94% of Convex
 
 - **The caller's context and the records the visibility rule reads whole:** inventory, components and their movements, checklists, templates and expiring dates. About 0.8 MiB at the load test's first year and 1.6 MiB at its twentieth, as component movements grow.
 - **Each change-log row once.** Each source is read 25 rows at a time from where it stopped, only from the period's first midnight up to the midnight after its last day, and a row is counted once every source has read past it. A row holds its record before and after: 2 to 4 KB, a work order's up to 15 KB.
-- **An aircraft's index only when the program's misses some of its rows:** one another program wrote before the aircraft joined, or one with no program. Two rows at most tell, through the `audit` index `aircraftProgram` (`[aircraftUuid, programUuid]`; no backfill, Convex builds it from stored fields). A row two sources hold is counted once.
+- **Only the rows of an aircraft the program's index misses:** those another program wrote before the aircraft joined, and those with no program. Each such tag is a range of the `audit` index `aircraftProgram` (`[aircraftUuid, programUuid]`; no backfill, Convex builds it from stored fields), found by walking the aircraft's tags down from each side of the program's: one probe per tag, each reading that range's newest row, which the read then starts from, and one probe more per side. A range whose newest row is older than the period is not read. The rows transfers listed are read by id only once counted. A row two ranges hold is counted once. History's pages read the same ranges through the same merge (`convex/auditMerge.ts`).
 - **The records hidden rows name,** three index ranges each, up to 100.
 - **A byte budget beside the row budget.** The summary stops, and says the period was cut short, once the call has read 3 MiB (`SUMMARY_READ_BUDGET`), leaving 1 MiB of the 4 MiB bar for the round that crosses it. The 4,000-row and 100-record budgets stay.
 - **The same rule decides each row,** from the same records: nothing the caller cannot see is counted, and nothing they can see is left out (`convex/auditSummary.test.ts` pins both against the earlier scan).
@@ -395,7 +397,45 @@ In the unit fixture (`convex/__golden__/historyCost.json`, `auditHistory.summary
 | 365 days | 3.01 / 2,513 / 90              | Yes, at 1,475 rows |
 
 - `historyCost.test.ts` holds every period to 4 MiB and a quarter of Convex's index ranges, the same at three fleet-years as at one, and checks that the week and the month are not cut short and the year is. `auditSummary.test.ts` checks the stop at 3 MiB with 30 KB rows.
-- History's pages (`auditHistory.page`) still read every readable aircraft's index beside the program's, round by round.
+
+### Why a quarter or a year is cut short
+
+The load test finds 92- and 366-day summaries cut short at every size, and they should be: the periods' change-log rows do not fit the bar. In the generator's 20 years (129,672 rows, 3.7 KB on average as imported and 15 KB at most), the periods ending at its last row hold:
+
+| Period   | Rows  | MiB of rows |
+| -------- | ----- | ----------- |
+| 7 days   | 216   | 0.89        |
+| 31 days  | 372   | 1.07        |
+| 92 days  | 1,458 | 4.89        |
+| 366 days | 6,330 | 22.06       |
+
+Beside the rows, a call reads the caller's context and what the visibility rule reads whole: about 2 MiB at 20 years (the 7-day summary's 2.90 MiB less its 0.89 MiB of rows). A quarter would need about 6.9 MiB and a year about 24 MiB: a quarter's rows alone pass the 4 MiB bar, and a year's pass Convex's 16 MiB limit on any one query. The 3 MiB budget stops both and says so; a month just reaches it at 20 years. No small change lets a quarter complete within the bar: it would take a budget above the bar, about 7 MiB, or reading less than whole rows, which hold each record before and after (`REFACTOR_ROADMAP.md`). Sharing History's merge changes nothing here: in the load test every row carries the program and no transfer is listed, so the summary already read each row once.
+
+## History's pages
+
+`auditHistory.page` pages the change log newest first: one record's rows (the `audit` index `entity`), one aircraft's (`aircraft`), or the whole program's. The load test found the program's page taking 6.6 to 7.1 s at 20 years with only 0.14 to 0.17 s of user time and a flat 2,984 documents read: the cost was in the reads, not the code. Each round read a page from the program's index, every readable aircraft's index and the transfers' listing, kept only the rows above the newest last row of a full page, and read the rest again on the next round. It now reads through the Weekly summary's merge (`convex/auditMerge.ts`):
+
+- **The same ranges as the summary:** the program's index; the rows transfers listed, read by id only once a page takes them; and each readable aircraft's ranges the program's index misses ([above](#weekly-summary-reads)), not its whole index.
+- **Each row once.** A range is read on from where it stopped; a row is taken once every range has read past it, and a row two ranges hold is taken once.
+- **Reads sized to the page.** The program's index first reads the page and one row more, so `isDone` is exact; later reads take what the page still needs, scaled by how many of the rows judged so far were visible, up to 101 rows. A sparse range first reads one row, or starts from the newest row finding it read, then reads as the program's index does: an aircraft's missed rows lie in one block from before a transfer or before rows carried a program, and a listing names its rows without reading them.
+- **The same budgets:** 4,000 rows read, each now counted once, and 100 records looked up; a page cut short resumes from the row it stopped at.
+- **Equal to the earlier scan.** Short of the budgets, every page and cursor is the earlier one: `convex/auditPageEquivalence.test.ts` pages random histories with real transfers between three programs, whose uuids sort below and above the paged one, and rows with no program, for a program administrator, a two-aircraft member, the other programs' administrators and a system administrator in a program and in Unassigned records, at page sizes from 1 to 100, against the earlier scan kept as `tests/fixtures/legacyAuditPage.ts`; filtered pages and refusals too. `convex/auditHistory.test.ts` and the transfer tests in `convex/programs.test.ts` hold as before.
+
+What a page of 50 reads in convex-test (`convex/auditPageCost.test.ts`, `convex/__golden__/auditPageCost.json`): six aircraft, 581 rows a stretch of history after 360 rows the program's index misses (legacy rows with no program, rows another program wrote before an aircraft joined, rows a transfer listed), at one and ten stretches; the last page is the 30 oldest rows. Documents / index ranges / change-log rows read (distinct):
+
+| Page                          | Before                                       | After                 |
+| ----------------------------- | -------------------------------------------- | --------------------- |
+| Administrator, first          | 917 / 137 / 800 (403)                        | 70 / 33 / 53 (53)     |
+| Administrator, halfway back   | 447 to 467 / 79 / 380 to 400 (333 to 353)    | 98 / 38 / 54 (54)     |
+| Administrator, last           | 56 / 36 / 30 (30)                            | 58 / 48 / 32 (32)     |
+| Member of two aircraft, first | 1,017 / 375 / 800 (336)                      | 273 / 145 / 157 (157) |
+| Member, halfway back          | 884 to 1,017 / 375 / 667 to 800 (278 to 336) | 277 / 143 / 158 (158) |
+| Member, last                  | 36 / 35 / 10 (10)                            | 36 / 38 / 10 (10)     |
+
+- **Flat with history, each row once:** the test holds index ranges and change-log rows equal, and documents and bytes within 10%, at ten stretches and at one, and no row read twice. Bytes read fell from 0.47 to 1.00 MB to 0.07 (administrator) and 0.21 MB (member); the member's further documents are the transfers' listings, about 100 bytes each.
+- **The last page costs a little more:** finding each aircraft's other tags takes at least two index ranges an aircraft on every request, which at the end of history, where only the missed ranges are left, outweighs what the merge saves (`REFACTOR_ROADMAP.md`).
+- **What is left is the lookups:** 114 to 117 of the member's index ranges look up, three tables each, the records named by rows the rule hides, most of them other aircraft's (`REFACTOR_ROADMAP.md`); about 20 are the caller's context, what the rule reads whole and the transfers' listing; 8 or 9 read the change log. The administrator's page reads 14 or 15 ranges of change log, 13 of them finding the aircraft's other tags.
+- **Not yet measured on the load test's backend.** There the page's documents grew only from 1,838 at one year to 2,984 at twenty while its time grew from 0.6 to 7 s, which points at each read's cost on a large database; reading a fifth (member) to a fifteenth (administrator) of the change-log rows should cut the time, but that is untested.
 
 ## What else the window changes
 
