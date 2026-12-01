@@ -64,6 +64,12 @@ interface StartHold {
 }
 type HoldWindow = Window & { startHold?: StartHold };
 
+/** What Reload now asks the next start to adopt, and whether it overrides. */
+interface Adoption {
+  next?: object;
+  override?: boolean;
+}
+
 interface SyncHold {
   /** Lets the held removal of a synced entry finish. */
   releaseSync?: () => void;
@@ -418,7 +424,7 @@ test.describe("a settings change while the app is open", () => {
     await context.setOffline(true);
     await queueReport(page);
     await moveQueueTo(page, LOOPBACK_NAMESPACE);
-    await signInOn(page, LOOPBACK_NAMESPACE);
+    await signInOnLoopback(page);
     expect(await signInKeys(page)).toHaveLength(2);
     expect(await cacheKeys(page, "snapshots")).toContain(LOOPBACK_NAMESPACE);
     await setInstall(request, { config: OFFERED });
@@ -511,7 +517,7 @@ async function expectAdopted(page: Page) {
  */
 async function waitWithReloadNow(
   page: Page,
-  { next = NEW_BACKEND as object, override = false } = {},
+  { next = NEW_BACKEND, override = false }: Adoption = {},
 ) {
   let request = "";
   requestAdoption(
@@ -567,11 +573,11 @@ async function moveQueueTo(page: Page, namespace: string) {
 }
 
 /**
- * Leaves on the device what signing in under `namespace` would: Convex Auth's
+ * Leaves on the device what signing in on NEW_BACKEND would: Convex Auth's
  * tokens under its sign-in prefix, and a cached copy of the records (the
  * demo's, copied).
  */
-async function signInOn(page: Page, namespace: string) {
+async function signInOnLoopback(page: Page) {
   await page.evaluate(
     async ({ database, to, prefix }) => {
       for (const token of ["__convexAuthJWT", "__convexAuthRefreshToken"])
@@ -590,7 +596,11 @@ async function signInOn(page: Page, namespace: string) {
       await settled(snapshots.put(copy, to));
       cache.close();
     },
-    { database: DEVICE_CACHE, to: namespace, prefix: LOOPBACK_SIGN_IN },
+    {
+      database: DEVICE_CACHE,
+      to: LOOPBACK_NAMESPACE,
+      prefix: LOOPBACK_SIGN_IN,
+    },
   );
 }
 
