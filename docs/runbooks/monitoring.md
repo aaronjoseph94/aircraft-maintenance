@@ -16,10 +16,12 @@ One Sentry project, the vendor's, receives the reports of every install. Custome
 ## Sentry: reports by install, and retention
 
 - **Find.** Every report carries the tag `installId`, the install's Worker name from its install settings. In the project's Issues, search `installId:<worker name>`.
-- **Delete.** Select the issues that search finds and choose **Delete**; Sentry acts on up to 1,000 issues at a time. For more, the API's bulk remove, `DELETE /api/0/projects/<org>/<project>/issues/?query=installId:<worker name>`, takes the same search with a token that holds `event:admin`. An issue groups the same error across installs, so this also deletes other installs' reports of those errors: diagnosis is lost, never records. Visit records (Sentry's sessions) name no install and cannot be picked out this way.
+- **Delete.** Select the issues that search finds and choose **Delete**; Sentry acts on up to 1,000 issues at a time. For more, the API's bulk remove, `DELETE /api/0/projects/<org>/<project>/issues/?query=installId:<worker name>`, takes the same search with a token that holds `event:admin`. An issue groups the same error across installs, so this also deletes other installs' reports of those errors: diagnosis is lost, never records.
 - **Retention.** The aim is 30 days. Sentry sets how long errors are kept by plan, not per project: 30 days on its Developer plan, 90 days on Team and Business, and another period only under an Enterprise contract ([Sentry's retention periods](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/), checked 2026-12-01). The privacy wording's `<retention period>` comes from the vendor's plan.
 
 ## Sentry: server errors
+
+Until server-error reporting is decided, step 5 applies only to the vendor's own installs (staging, demo), never to a customer install.
 
 5. Create a second Sentry project for **Node.js** and copy its DSN. In the Convex dashboard, on the production deployment, open Settings → Integrations → **Sentry** and paste it. This needs Convex Pro. Check the first server event for personal data.
 
@@ -52,7 +54,7 @@ The rules are in [docs/alerts.md](../alerts.md); this is the operator's part.
 
 12. Keep error reports free of personal data. [Error reports](../error-reports.md) lists what a report holds and what is removed, and the privacy wording relies on it: change that page with any change to what is sent.
 
-- No session replay: never add Sentry's replay or feedback integrations.
+- Error reports only: never add Sentry's replay, feedback or tracing integrations. `errorReporting.ts` removes the session integration and turns client reports off, so no visit or session records, performance data or replays leave the device.
 - No user identity: never call `Sentry.setUser`. `errorReporting.ts` turns off Sentry's user, IP address, cookie, body and query string collection, and collects only the `User-Agent` request header.
 - Deny by default: `beforeSend` and `beforeBreadcrumb` pass everything through `src/data/errorScrub.ts`, which builds each report afresh from keep-lists and replaces emails, ids, registration marks, tokens and quoted text in what it keeps. A field reaches Sentry only once a keep-list names it, with a test in `src/data/errorScrub.test.ts`.
 - Volume: every error is sent (`ERROR_SAMPLE_RATE = 1`): fleets are small and errors rare, so each one is worth having. `MAX_EVENTS_PER_SESSION` (10) caps the reports from one page load, so one noisy install cannot use up the vendor's monthly quota. A report keeps at most 30 breadcrumbs.

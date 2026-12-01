@@ -4,7 +4,7 @@ When the app meets an error on a device, it sends a report to the product vendor
 
 This page says what a report holds, what is removed, who receives it, how long it is kept and how one install's reports are deleted, and it carries two drafts for a lawyer. The vendor's set-up and operating steps are in the [monitoring runbook](runbooks/monitoring.md#sentry-browser-errors). A system administrator sees whether reporting is on under Settings → System → **Deployment status** ([Settings](wiki/Settings.md#system)).
 
-This page covers the app in the browser only. Error reporting from an install's Convex deployment is a separate set-up (step 5 of the runbook).
+This page covers the app in the browser only. Server errors from a customer's Convex deployment are not reported until that is decided (step 5 of the runbook covers only the vendor's own installs).
 
 ## What a report holds
 
@@ -13,7 +13,7 @@ This page covers the app in the browser only. Error reporting from an install's 
 | The error         | Its type (such as `TypeError`), how it was caught, and where in the app's code it happened: function names, file addresses, lines and columns. No values of the code's variables.                                                                                                                                                                              |
 | Its message       | A message that starts with a call to the server keeps only the server function's name and the request id, then `[refusal]`. Otherwise only an error the browser or the JavaScript engine raises keeps its message, scrubbed as below; a refusal (a `Rejection`, or a `ConvexError` from the server) reads `[refusal]`, and every other message reads `[text]`. |
 | The page          | Its address without query or fragment, with ids replaced: `/aircraft/:id/records`.                                                                                                                                                                                                                                                                             |
-| The last 30 steps | Clicks: the element's tag, id and classes (`button.primary`), never its text, label or other attributes. Page changes and network requests: their addresses as above, with the request's method and status code. Console lines: their level only. Earlier errors in the same visit: their type and message, scrubbed as above. Typing is not recorded.         |
+| The last 30 steps | Clicks: the element's tag, id and classes (`button.primary`), never its text, label or other attributes. Page changes and network requests: their addresses as above, with the request's method and status code. Console lines: their level only. Earlier errors since the page loaded: their type and message, scrubbed as above. Typing is not recorded.     |
 | The device        | Browser name and version, operating system and version, and device model, from the browser's `User-Agent` header.                                                                                                                                                                                                                                              |
 | A render error    | The React component stack: component names and code locations.                                                                                                                                                                                                                                                                                                 |
 | The install       | `installId` (the install's Worker name), its environment (`production` or `staging`) and its release (the commit it was built from).                                                                                                                                                                                                                           |
@@ -54,23 +54,21 @@ The scrubber reads the shape of text, not its meaning, so some text can still pa
 - a name, a work-order number or a non-US registration mark in an address segment or in a clicked element's id or class, unless it has an id's shape;
 - component names and code locations in the React component stack.
 
-## What else the Sentry library sends
+## Nothing else is sent
 
-- **A visit record**, each time the app opens: a random id, when the visit started, whether it ended in an error and how many, the release, the environment and the browser's `User-Agent`. Sentry uses it to count visits without errors. It names no user, page, record or install.
-- **A count of reports dropped on the device**, and why (for example the cap below), when the page is hidden.
-- **The device's IP address** reaches Sentry with every request, as with any internet request. The vendor's project is set not to store it.
+Scrubbed error reports are the only thing that leaves the device: no visit or session records, no performance data and no replays. The device's IP address reaches Sentry with each report, as with any internet request; the vendor's project is set not to store it.
 
 ## Who receives reports, and for how long
 
 - **Who.** The vendor, in one Sentry project. Sentry stores the reports for the vendor in the data region the vendor chose when it created its Sentry organization, which cannot change afterwards. People with access to that organization can read them.
 - **Route.** From the device straight to Sentry; the customer's servers take no part. Each install's Content-Security-Policy allows exactly that one Sentry host.
-- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports leave one visit (each time the app is opened or reloaded), so one install cannot use up the vendor's monthly Sentry quota. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online.
+- **How many.** Every error is reported: fleets are small and errors rare. At most 10 reports leave the device per page load (each time the app is opened or reloaded), so one install cannot use up the vendor's monthly Sentry quota. A report made offline waits on the device, already scrubbed, and is sent the next time the app starts online.
 - **How long.** Sentry keeps reports for the period of the vendor's Sentry plan ([retention](runbooks/monitoring.md#sentry-reports-by-install-and-retention)).
 - **Switching off.** Reporting is on for every install the vendor deploys while its deploy names the Sentry project; there is no switch for one install. Without it (development, tests), the app loads no Sentry code.
 
 ## Deleting one install's reports
 
-Each report carries its install's `installId`, so the vendor can list and delete one install's reports ([steps](runbooks/monitoring.md#sentry-reports-by-install-and-retention)). Sentry groups the same error from several installs into one issue, so deleting an install's issues also deletes other installs' reports of those errors. Visit records name no install and cannot be picked out this way. Whatever is not deleted by hand goes at the end of the retention period.
+Each report carries its install's `installId`, so the vendor can list and delete one install's reports ([steps](runbooks/monitoring.md#sentry-reports-by-install-and-retention)). Sentry groups the same error from several installs into one issue, so deleting an install's issues also deletes other installs' reports of those errors. Whatever is not deleted by hand goes at the end of the retention period.
 
 ## Privacy notice wording
 
@@ -78,7 +76,7 @@ Each report carries its install's `installId`, so the vendor can list and delete
 
 The paragraph a customer adds to its privacy notice. Fill in the placeholders.
 
-> **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. Each time the app opens, it also sends a short record of the visit, without those details, used to count visits that ended in an error. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report and is not stored.
+> **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. The app sends nothing else to `<vendor name>`: no record of your visits, no performance data and no recordings of your screen. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report and is not stored.
 
 ## Customer agreement note
 
@@ -93,4 +91,4 @@ The point the customer agreement covers. Fill in the placeholders.
 - `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
 - `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
 - There is no way for one customer to turn error reporting off in this version.
-- Error reporting from the customer's Convex deployment (server errors) is not covered by either draft.
+- Server errors from the customer's Convex deployment are not reported until that is decided, and neither draft covers them.
