@@ -241,14 +241,14 @@ The client's change-log visibility rule for cost rows (`src/domain/programs.ts:4
 - **Flights:** held ones (`[aircraftUuid, status]`), and those whose start or submission is within six months, by `latestAt`, the later of the two (`[aircraftUuid, latestAt]`).
 - **Problem reports:** open ones, and resolved ones created or resolved within the window. A deferral needs an open report and resolving stamps `resolvedAt`, so a resolved report deferred in the window was resolved in it too.
 - **Work orders:** orders without `closedAt` (every open one), those whose own events reach the window by `changedAt` (`[aircraftUuid, changedAt]`), the latest completed with every tie (one range, newest first), and the orders that job cards (open, or closed in the window) and cost records (an entry in the window, `[programUuid, kind, changedAt]`, on an aircraft the caller may read) belong to.
-- **Job cards, archived job cards, costs:** each of those orders' own, by `workOrderUuid`: of its job cards only those open or closed before the cutoff (`[workOrderUuid, closedAt]`), since the window's card ranges hold those closed since, and its cost record only when the cost range did not read it, since a work order has one per program. Also cards on no work order, the program's budgets and labor rate, and the cost records of aircraft that left the program, which the window always keeps.
+- **Job cards, archived job cards, costs:** each of those orders' own, by `workOrderUuid`: of its job cards only those open or closed before the cutoff (`[workOrderUuid, closedAt]`), since the window's card ranges hold those closed since, and every cost record of the order: before the backfill the cost save can give an order a second record (`REFACTOR_ROADMAP.md`). Also cards on no work order, the program's budgets and labor rate, and the cost records of aircraft that left the program, which the window always keeps.
 - **Files:** each kept work order's files, and its job cards' evidence by work order (`[aircraftUuid, workOrderUuid]`), the evidence of cards on no work order per aircraft; a program administrator's inventory files by program (`[programUuid]`).
 - **Members:** from the flights read: the window's scoping then keeps the pilots of kept flights. A pilot already among the program's members is not read again.
 
 - **Never short before the backfill.** Each range also reads the rows its column is missing on, and every file row without its copy, across programs, so before `migrations:backfillHistoryColumns` the snapshot is larger, not wrong.
 - **Only the caller's aircraft.** The window is judged on scoped records, so history is read only for the aircraft the caller may read.
 - **Reduced views** read problem reports and work orders through the same ranges, without job cards or costs, as the board and owner whitelists are built without them.
-- **Index ranges follow the kept work orders,** at most five per kept order (its earlier job cards, archived cards, costs unless read already, files and evidence), not history ([System operations](#system-operations-2026-12-01)).
+- **Index ranges follow the kept work orders,** five per kept order (its earlier job cards, archived cards, costs, files and evidence), not history ([System operations](#system-operations-2026-12-01)).
 
 ### Before deploying S7
 
@@ -294,11 +294,11 @@ What each read costs by convex-test's transaction metrics on the size test's mod
 
 | Read                                  | Documents      | MiB          | Index ranges |
 | ------------------------------------- | -------------- | ------------ | ------------ |
-| Snapshot, administrator               | 5,225          | 6.85         | 557          |
-| Snapshot, pilot (two of six aircraft) | 3,234          | 3.96         | 240          |
+| Snapshot, administrator               | 5,297          | 6.90         | 629          |
+| Snapshot, pilot (two of six aircraft) | 3,258          | 3.98         | 264          |
 | Snapshot, owner                       | 1,735          | 1.02         | 69           |
 | Snapshot, board                       | 1,814          | 1.04         | 77           |
-| The window's history alone            | 2,376          | 3.83         | 277          |
+| The window's history alone            | 2,448          | 3.88         | 349          |
 | Work order save                       | 1,485          | 0.94         | 50           |
 | Job card save                         | 1,239          | 0.75         | 36           |
 | Job card evidence check               | 16             | 0.01         | 15           |
@@ -315,24 +315,24 @@ What each read costs by convex-test's transaction metrics on the size test's mod
 
 ### System operations (2026-12-01)
 
-At 20 fleet-years the load test measured the administrator's snapshot at about 12 s of wall time, against 1.6 s at one year, while its documents and bytes barely grew; one run in four was refused with "Your request timed out performing too many system operations", Convex's limit on time spent in database calls, apart from the one second of user code. Each index range and each `db.get` is one such call, so `convex/snapshotOps.test.ts` counts them apart from documents for an administrator, a mechanic, a pilot of two aircraft, an owner and a board member, at one and ten fleet-years. Its volume is the size test's with every fifth flight linked to its flight plan and a job card template from the oldest year, as real programs have; the counts are pinned in `convex/__golden__/snapshotOps.json`, must be the same at ten years as at one, must not change when the plans are linked and the template added, and the result must equal whole history narrowed by the window.
+At 20 fleet-years the load test measured the administrator's snapshot at about 12 s of wall time, against 1.6 s at one year, while its documents and bytes barely grew; one run in four was refused with "Your request timed out performing too many system operations", Convex's limit on time spent in database calls, apart from the one second of user code. Each index range and each `db.get` is one such call, so `convex/snapshotOps.test.ts` counts them apart from documents for an administrator, a mechanic, a pilot of two aircraft, an owner and a board member, at one and three fleet-years (more would not fit the test machine's memory). Its volume is the size test's with every fifth flight linked to its flight plan and a job card template from the oldest year, as real programs have; the counts are pinned in `convex/__golden__/snapshotOps.json`. Ranges, gets and documents must be the same at three years as at one, and the same once the plans are linked and the template added, but for the template's own row; the result must equal whole history narrowed by the window. `convex/snapshotWindow.test.ts` also gives two kept orders a second cost record, as the cost save makes before the backfill, and checks every role against whole history.
 
-| Role     | Index ranges, 1 / 10 years, before | After     | Gets, before / after | Documents at 10 years, before / after |
-| -------- | ---------------------------------- | --------- | -------------------- | ------------------------------------- |
-| Admin    | 819 / 1,089                        | 555 / 555 | 2 / 2                | 6,129 / 5,226                         |
-| Mechanic | 376 / 376                          | 237 / 237 | 4 / 4                | 3,494 / 3,233                         |
-| Pilot    | 376 / 646                          | 237 / 237 | 4 / 3                | 3,766 / 3,234                         |
-| Owner    | 72 / 72                            | 66 / 66   | 3 / 3                | 1,760 / 1,736                         |
-| Board    | 80 / 80                            | 74 / 74   | 3 / 3                | 1,839 / 1,815                         |
+| Role     | Index ranges, 1 / 3 years, before | After     | Gets, before / after | Documents at 3 years, before / after |
+| -------- | --------------------------------- | --------- | -------------------- | ------------------------------------ |
+| Admin    | 819 / 879                         | 627 / 627 | 2 / 2                | 5,919 / 5,298                        |
+| Mechanic | 376 / 376                         | 261 / 261 | 4 / 4                | 3,494 / 3,257                        |
+| Pilot    | 376 / 436                         | 261 / 261 | 4 / 3                | 3,556 / 3,258                        |
+| Owner    | 72 / 72                           | 66 / 66   | 3 / 3                | 1,760 / 1,736                        |
+| Board    | 80 / 80                           | 74 / 74   | 3 / 3                | 1,839 / 1,815                        |
 
-On the load test's own generated data, loaded into convex-test without the change log, the administrator's snapshot made 607 ranges and gets before and 367 after, flat from one to twenty years; a pilot of two aircraft 257 and 165, an owner 75 and 69, a board member 83 and 77. What changed:
+On the load test's own generated data, loaded into convex-test without the change log, the administrator's snapshot made 607 ranges and gets before, flat from one to twenty years, and 385 after, flat from one to three; a pilot of two aircraft 257 and 171, an owner 75 and 69, a board member 83 and 77. What changed:
 
 - **Templates bounded nothing.** A job card on no work order counts toward none, but its creation time pulled the requests' `settledSince` back to it: a template from the program's first year made the snapshot read every request the aircraft settled since, with one allocation lookup each, about 30 ranges and documents per aircraft and year.
 - **Flown plans were read twice:** each linked flight in the window looked its plan up by uuid, though the plan ranges had read it (180 of the administrator's 607 at the load test's volume).
 - **Allocation lookups only where the window may keep the request,** and no order fetched again that the order ranges read.
-- **No re-reads:** a cost-named order the caller cannot read, a kept order's cost record or recently closed job cards the window's ranges read, a pilot already among the members, and the five latest completions read twice per aircraft. A kept order's other job cards come through a new `taskCards` index, `workOrderClosed` (`[workOrderUuid, closedAt]`), which Convex builds from stored fields on deploy, with no backfill.
+- **No re-reads:** a cost-named order the caller cannot read, a kept order's recently closed job cards the window's ranges read, a pilot already among the members, and the five latest completions read twice per aircraft. A kept order's other job cards come through a new `taskCards` index, `workOrderClosed` (`[workOrderUuid, closedAt]`), which Convex builds from stored fields on deploy, with no backfill.
 
-What still costs a range per record: each kept work order's earlier job cards, archived cards, files and evidence, and its cost record unless read already; each request from before the cutoff that the window may keep; each removed component's inspections; each transferred change-log row (a get); and the ranges that read rows without their derived columns, empty once the backfill has run (`REFACTOR_ROADMAP.md`). In the Convex runtime each document of a range is also a call of its own (`queryStreamNext`), so the documents a read takes still count.
+What still costs a range per record: each kept work order's earlier job cards, archived cards, cost records, files and evidence; each request from before the cutoff that the window may keep; each removed component's inspections; each transferred change-log row (a get); and the ranges that read rows without their derived columns, empty once the backfill has run (`REFACTOR_ROADMAP.md`). In the Convex runtime each document of a range is also a call of its own (`queryStreamNext`), so the documents a read takes still count.
 
 ## Measured at 20 fleet-years (S8, H5 release)
 
