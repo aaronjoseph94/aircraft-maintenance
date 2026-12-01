@@ -41,7 +41,7 @@ Every page is listed in [All pages](_Sidebar.md).
 | Manage stock and buy parts             | [Inventory](Inventory-and-Parts-Requests.md), [labels and scanning](Stock-Labels-and-Scanning.md), [Receive parts](Receive-Parts.md), [Purchase orders](Purchase-Orders-and-Vendors.md) |
 | Export records, see history            | [Records package](Records-Package-and-Exports.md), [Change history](Change-History.md), [Weekly summary](Weekly-Summary.md), [Reference library](Reference-Library.md)                  |
 | Add people and aircraft                | [Administration](Administration.md), [Aircraft setup and transfers](Administration-Aircraft-and-Transfers.md), [Settings](Settings.md)                                                  |
-| Work with no signal                    | [Offline](Offline.md), [What the device keeps](Offline-Device-Data.md), [Alerts](Alerts.md)                                                                                             |
+| Work with no signal                    | [Offline](Offline.md), [What the device keeps](Offline-Device-Data.md), [When the settings change](Install-Settings-Changes.md), [Alerts](Alerts.md)                                    |
 | Fix a problem                          | [Troubleshooting](Troubleshooting.md), [Files and photos](Troubleshooting-Files.md), [FAQ](FAQ.md)                                                                                      |
 
 Who hands what to whom:

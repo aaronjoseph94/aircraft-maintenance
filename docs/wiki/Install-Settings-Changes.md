@@ -62,6 +62,7 @@ Reloading the page from the browser does not apply a new server address. Use
 | "… Connect to the internet, then reload to apply."                                     | Connect. **Reload now** appears when you are online, once nothing holds it                    |
 | "… They take effect once the entries and photos waiting on this device have synced …"  | Stay connected and let them sync. **Export my pending entries** saves a copy of yours         |
 | "… They take effect once every flight started on this device has ended."               | Finish the flight with **End flight**. If you can't find it, ask an administrator             |
+| "… A system administrator must apply them on this device."                             | Ask a system administrator to export the entries and move the device on                       |
 | "… can't be matched to a server, so they can't sync."                                  | Ask a system administrator. They can export these from the Sync center and move the device on |
 | "… this device couldn't check what's waiting to sync. Close the app's other windows …" | Close the app in other tabs and windows, then **Reload now**                                  |
 | "… this device couldn't save them. Check that the browser lets this app save data …"   | Allow this site to save data in the browser's settings, then **Reload now**                   |
