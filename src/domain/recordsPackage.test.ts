@@ -5,6 +5,7 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/recordsPackage.ts, statusSheet.ts,
  *   airworthiness.ts, components.ts, workOrders.ts, model.ts, rejection.ts,
+ *   productIdentity.ts,
  *   src/data/demo.ts and tests/fixtures (dueFleet, workOrders).
  */
 import { describe, expect, it } from "vitest";
@@ -28,6 +29,7 @@ import {
   type PackageFile,
   type RecordsSectionId,
 } from "./recordsPackage";
+import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { statusSheet, type StatusSection } from "./statusSheet";
 import { saveWorkOrder, workOrderFieldsSchema } from "./workOrders";
@@ -673,7 +675,7 @@ describe("buildRecordsPackage", () => {
       fromDevice: true,
     }).sections.at(-1)!;
     expect(offline.warning).toBe(
-      "Partial change log: 2 entries, only the recent changes kept on the exporting device, which was offline. Angel One holds the complete change log; export again while connected to include it.",
+      `Partial change log: 2 entries, only the recent changes kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete change log; export again while connected to include it.`,
     );
     expect(offline.notes).toEqual([offline.warning]);
     const capped = buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, {
@@ -697,9 +699,9 @@ describe("buildRecordsPackage", () => {
     for (const x of history(sections())) expect(x.warning).toBeUndefined();
     const offline = history(sections({ complete: false, fromDevice: true }));
     expect(offline.map((x) => x.warning)).toEqual([
-      "Partial flights: only the last 6 months kept on the exporting device, which was offline. Angel One holds the complete history; export again while connected to include it.",
-      "Partial discrepancies: only the open ones and the last 3 months kept on the exporting device, which was offline. Angel One holds the complete history; export again while connected to include it.",
-      "Partial work orders: only the open ones, the latest five completed and the last 3 months kept on the exporting device, which was offline. Angel One holds the complete history; export again while connected to include it.",
+      `Partial flights: only the last 6 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
+      `Partial discrepancies: only the open ones and the last 3 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
+      `Partial work orders: only the open ones, the latest five completed and the last 3 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
     ]);
     expect(offline[0].notes[0]).toBe(offline[0].warning);
     const readme = recordsReadme(
@@ -716,6 +718,43 @@ describe("buildRecordsPackage", () => {
     const capped = history(sections({ complete: false }));
     expect(capped[0].warning).toBe(
       "Partial flights: the history is longer than one package reads, so the oldest records may be missing.",
+    );
+  });
+
+  it("names the product in the README heading and legal paragraph", () => {
+    const s = demoSnapshot();
+    const readme = (history?: HistoryCoverage) =>
+      recordsReadme(
+        buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, EMPTY_LOG, history),
+        { at: "x", by: "y" },
+        [],
+      );
+    const complete = readme();
+    expect(complete.split("\n")[0]).toBe(
+      `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    );
+    expect(complete).toContain(
+      `The records ${PRODUCT_NAME} holds for this aircraft, for inspection under 14 CFR 91.417(c)`,
+    );
+    expect(complete).toContain(
+      `${PRODUCT_NAME} is the system of record for the six status records of 91.417(a)(2)`,
+    );
+    expect(complete).toContain(
+      `Corrections are appended in ${PRODUCT_NAME} with a reason`,
+    );
+    const partialLog = recordsReadme(
+      buildRecordsPackage(
+        s,
+        s.aircraft[0].uuid,
+        TODAY,
+        { entries: [], complete: false, fromDevice: true },
+        undefined,
+      ),
+      { at: "x", by: "y" },
+      [],
+    );
+    expect(partialLog).toContain(
+      `${PRODUCT_NAME}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`,
     );
   });
 
