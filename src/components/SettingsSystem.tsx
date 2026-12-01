@@ -26,7 +26,7 @@ const STALE_HOURS = OFFSITE_STALE_AFTER_MS / MS_PER_HOUR;
 
 /**
  * Each optional feature of the deployment, on or not set up, and who turns
- * them on. The demo has none of them and says so.
+ * them on. The demo has no alerts and says so, and whether it reports errors.
  *
  * @param props.features - What the deployment offers, as far as known.
  */
@@ -47,9 +47,7 @@ export function DeploymentStatus({
       description={`Whoever deploys ${PRODUCT_NAME} turns these on, together with the site address used in email links and the key that encrypts saved credentials. Ask them to follow “Settings that live on the deployment” in the README.`}
     >
       {demo ? (
-        <p className="set-empty">
-          The demo sends no email or device alerts and reports no errors.
-        </p>
+        <p className="set-empty">{demoStatus(features.errorReporting)}</p>
       ) : (
         <ul className="set-status-list">
           {rows.map(([label, on]) => (
@@ -171,6 +169,14 @@ function BackupFacts({ copy }: { copy: OffsiteCopy }) {
       </div>
     </dl>
   );
+}
+
+// Staging and the vendor's demo install carry the vendor's DSN, so a demo
+// can report errors too.
+function demoStatus(errorReporting: boolean) {
+  return errorReporting
+    ? "The demo sends no email or device alerts. It reports browser errors, with personal data and record text removed."
+    : "The demo sends no email or device alerts and reports no errors.";
 }
 
 function statusText(on: boolean | undefined) {
