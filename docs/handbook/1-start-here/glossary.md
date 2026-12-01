@@ -292,7 +292,7 @@ One page of the older records the retention window leaves out, loaded newest fir
 _Avoid_: archive
 
 **Install**:
-One deployed copy of the product for one customer, with its own Convex deployment, Cloudflare site and storage. An install holds one organization and its Flight Programs; installs never share data.
+One deployed copy of the product, for one customer or for the vendor's own testing (the staging install), with its own Convex deployment, Cloudflare site and storage. An install holds one organization and its Flight Programs; installs never share data.
 
 **Install settings**:
 The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
@@ -311,7 +311,7 @@ _Avoid_: staging server
 The party that supplies the product and deploys its releases to each install. Not a **Vendor** in the purchasing sense.
 
 **Production deployment**:
-The one Convex deployment that holds real records. Every other deployment (development, preview, scratch) holds test data or a short-lived restored copy.
+An install's one long-lived Convex deployment, holding its records: real ones on a customer's install, fictional ones on the staging install. Every other deployment (development, preview, scratch) holds test data or a short-lived restored copy.
 _Avoid_: live server, prod database
 
 **Restore rehearsal**:
