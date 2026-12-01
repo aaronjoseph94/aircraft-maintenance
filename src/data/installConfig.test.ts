@@ -38,6 +38,20 @@ const SERVER_CONFIG: InstallConfig = {
   appName: PRODUCT_NAME,
   iconsVersion: "default",
 };
+const OTHER_BACKEND_TEXT =
+  '{"schemaVersion":1,"convexUrl":"https://other-heron-456.convex.cloud"}';
+const OTHER_BACKEND_CONFIG: InstallConfig = {
+  schemaVersion: 1,
+  convexUrl: "https://other-heron-456.convex.cloud",
+  demo: "off",
+  environment: "production",
+  appName: PRODUCT_NAME,
+  iconsVersion: "default",
+};
+// Cloudflare's own 500 when a Worker throws: not the Worker's settings error.
+const WORKER_THREW_PAGE =
+  "<!DOCTYPE html><title>Worker threw exception | Cloudflare</title>" +
+  "<h1>Error 1101</h1>";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -129,14 +143,23 @@ describe("startInstallConfig", () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  // Review Focus 5: a missing Worker route, the free plan's rate limit or a
-  // gateway failure must offer Try again, never "needs attention".
-  it.each([404, 429, 502])(
-    "is offline when /config.json answers %i",
-    async (status) => {
-      const deps = depsFor(memoryStorage(), () => answer(status, "Error"));
+  // Review Focus 5: a missing Worker route, the free plan's rate limit, a
+  // gateway failure or Cloudflare's page for a Worker that threw must offer
+  // Try again, never "needs attention".
+  it.each([
+    [404, "Not found"],
+    [429, "Error 1015: You are being rate limited"],
+    [502, "Bad gateway"],
+    [500, WORKER_THREW_PAGE],
+    [503, "This install's settings are not valid."],
+  ])(
+    "is offline when /config.json answers %i with %s",
+    async (status, body) => {
+      const storage = memoryStorage();
+      const deps = depsFor(storage, () => answer(status, body));
 
       expect(await startInstallConfig(deps)).toEqual({ status: "offline" });
+      expect(storage.items.size).toBe(0);
     },
   );
 
@@ -163,27 +186,66 @@ describe("startInstallConfig", () => {
   );
 
   // Review Focus 5: blocked storage must never block the start.
-  // `stored` is what this tab knows the storage holds: nothing it could write,
-  // or the text it wrote.
   it.each([
-    ["no storage", null, null],
-    ["a storage that refuses writes", refusingStorage("setItem"), null],
-    ["a storage that refuses reads", refusingStorage("getItem"), SERVER_TEXT],
+    ["no storage", null],
+    ["a storage that refuses writes", refusingStorage("setItem")],
+    ["a storage that refuses reads", refusingStorage("getItem")],
   ])(
-    "with %s, boots and fetches again at every start",
-    async (_, storage, stored) => {
+    "with %s, boots and fetches again at every start, storing nothing",
+    async (_, storage) => {
       const fetchConfig = vi.fn(() => answer(200, SERVER_TEXT));
       const deps: InstallConfigDeps = { storage: () => storage, fetchConfig };
       const ready = {
         status: "ready",
-        held: { config: SERVER_CONFIG, stored },
+        held: { config: SERVER_CONFIG, stored: null },
       };
 
       expect(await startInstallConfig(deps)).toEqual(ready);
       expect(await startInstallConfig(deps)).toEqual(ready);
       expect(fetchConfig).toHaveBeenCalledTimes(2);
+      expect(storage?.items.size ?? 0).toBe(0);
     },
   );
+
+  // Writing after a read that threw would switch the device's backend with
+  // entries still waiting under the stored one.
+  it("never writes over a stored copy it could not read", async () => {
+    const storage = memoryStorage({ [INSTALL_CONFIG_KEY]: STORED_TEXT });
+    const read = storage.getItem;
+    storage.getItem = vi
+      .fn(read)
+      .mockImplementationOnce(() => refuse("getItem"));
+    const deps = depsFor(storage, () => answer(200, OTHER_BACKEND_TEXT));
+
+    expect(await startInstallConfig(deps)).toEqual({
+      status: "ready",
+      held: { config: OTHER_BACKEND_CONFIG, stored: null },
+    });
+    expect(storage.items.get(INSTALL_CONFIG_KEY)).toBe(STORED_TEXT);
+    expect(await startInstallConfig(deps)).toEqual({
+      status: "ready",
+      held: { config: STORED_CONFIG, stored: STORED_TEXT },
+    });
+    expect(deps.fetchConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it("boots when storage cannot be reached to store the copy", async () => {
+    const storage = memoryStorage();
+    const reach = vi
+      .fn<InstallConfigDeps["storage"]>()
+      .mockReturnValueOnce(storage)
+      .mockImplementation(() => refuse("localStorage"));
+    const deps = {
+      storage: reach,
+      fetchConfig: () => answer(200, SERVER_TEXT),
+    };
+
+    expect(await startInstallConfig(deps)).toEqual({
+      status: "ready",
+      held: { config: SERVER_CONFIG, stored: null },
+    });
+    expect(reach).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("outboxNamespaceOf", () => {
@@ -262,11 +324,10 @@ function memoryStorage(entries: Record<string, string> = {}) {
 
 function refusingStorage(refused: "getItem" | "setItem") {
   const storage = memoryStorage();
-  storage[refused] = () => {
-    throw new DOMException(
-      "The quota has been exceeded.",
-      "QuotaExceededError",
-    );
-  };
+  storage[refused] = () => refuse(refused);
   return storage;
+}
+
+function refuse(access: string): never {
+  throw new DOMException(`${access} is not allowed.`, "SecurityError");
 }

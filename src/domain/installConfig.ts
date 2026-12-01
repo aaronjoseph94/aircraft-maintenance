@@ -49,6 +49,13 @@ export const SECURITY_CONTACTS_RULE =
 /** Refusal of an additional deployment that is the install's `convexUrl`. */
 export const ADDITIONAL_DEPLOYMENT_DUPLICATE =
   "An additional Convex deployment repeats convexUrl.";
+/**
+ * The plain-text body of the Worker's 500 for `/config.json` when the
+ * install's variables do not validate. Browsers read only this exact answer
+ * as settings that need an administrator.
+ */
+export const INSTALL_SETTINGS_INVALID_TEXT =
+  "This install's settings are not valid.";
 
 // Plain http is only for a backend on this computer (development, local
 // tests); these are the hostnames URL gives for loopback.
