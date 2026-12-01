@@ -1,0 +1,23 @@
+/*
+ * Responsibility: The install settings notices and the earlier-server list's
+ *   row of actions.
+ * Layer: UI. Styles for src/components/InstallSettingsNotice.tsx and
+ *   src/components/StrandedWork.tsx.
+ * Dependencies: src/styles/design.css (.ds-notice, .ds-list-card).
+ *
+ * The buttons wrap under the text, so a phone never scrolls sideways.
+ */
+.install-notice p + p {
+  margin-top: 6px;
+}
+.install-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ds-list-card > .install-notice-actions {
+  margin: 0;
+  padding: 16px 24px 20px;
+}
