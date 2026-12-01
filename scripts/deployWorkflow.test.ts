@@ -43,17 +43,33 @@ import {
 
 const {
   BACKUP_STEP,
+  CHECKOUT_STEP,
   COMMIT_STEP,
   NEWEST_STEP,
   GREEN_CI_STEP,
   FIND_STEP,
+  MAPS_STEP,
   CHECK_STEP,
+  OVERLAY_STEP,
   CONVEX_STEP,
   UPLOAD_STEP,
   PUBLISH_STEP,
   SMOKE_STEP,
+  SUMMARY_STEP,
 } = STEP_NAMES;
 const SUPERSEDED_SKIPS = "steps.newest.outputs.superseded != 'true'";
+// The steps whose condition is not exactly "not superseded"; "" means none,
+// so the step always runs.
+const OWN_CONDITIONS: Readonly<Record<string, string>> = {
+  [BACKUP_STEP]:
+    "${{ env.INSTALL_KIND == 'customer' && env.CALLED != 'true' && !inputs.backup_taken }}",
+  [CHECKOUT_STEP]: "",
+  [COMMIT_STEP]: "",
+  [NEWEST_STEP]: "",
+  [GREEN_CI_STEP]: `\${{ env.CALLED != 'true' && ${SUPERSEDED_SKIPS} }}`,
+  [CONVEX_STEP]: `\${{ ${SUPERSEDED_SKIPS} && steps.overlay.outputs.convex-url != '' }}`,
+  [SUMMARY_STEP]: `\${{ always() && ${SUPERSEDED_SKIPS} }}`,
+};
 const REPOSITORY = "example-org/example-repo";
 
 /** What GitHub answers for one workflow run, reduced to what the step reads. */
@@ -362,6 +378,56 @@ describe("Deploy an install: the guards the job's settings hold", () => {
     );
   });
 
+  // An `if: false`, an `always()` or an inverted test would switch a guard off.
+  it("runs each step under exactly its own condition", () => {
+    const names = stepNames();
+    const expected = names.map(
+      (name) => OWN_CONDITIONS[name] ?? `\${{ ${SUPERSEDED_SKIPS} }}`,
+    );
+
+    expect(names.map(stepCondition)).toEqual(expected);
+  });
+
+  it("lets only the source-map download fail without stopping the deploy", () => {
+    expect(partsReading("continue-on-error:")).toEqual([MAPS_STEP]);
+  });
+
+  // An output read through an id no earlier step sets reads as "".
+  it("reads only the outputs of earlier steps, by ids they set", () => {
+    const names = stepNames();
+    const ids = names.map(stepId);
+
+    for (const [at, name] of names.entries())
+      for (const id of outputsRead(name))
+        expect(ids.slice(0, at), `${name} reads steps.${id}`).toContain(id);
+    expect(ids.filter(Boolean)).toEqual([
+      "newest",
+      "release",
+      "maps",
+      "overlay",
+      "smoke",
+    ]);
+  });
+
+  it("deploys under the install's own environment, whose rules and secrets apply", () => {
+    expect(jobLines()).toContain("    environment: ${{ inputs.environment }}");
+  });
+
+  // npm ci runs dependencies' install scripts in the checkout.
+  it("keeps the checkout's token out of the repository", () => {
+    expect(
+      settingsUnder(stepLines(CHECKOUT_STEP), `${STEP_KEY_INDENT}with:`),
+    ).toContain("persist-credentials: false");
+  });
+
+  // An install environment cannot shadow a name it is never given.
+  it.each(["vars.VENDOR_SENTRY_DSN", "vars.VENDOR_SECURITY_CONTACT"])(
+    "reads %s in the overlay step alone",
+    (name) => {
+      expect(partsReading(name)).toEqual([OVERLAY_STEP]);
+    },
+  );
+
   // With --keep-vars, a variable edited in the Cloudflare dashboard survives.
   it("publishes the Worker with the settings' variables only", () => {
     expect(partsReading("--keep-vars")).toEqual([]);
@@ -452,6 +518,20 @@ describe("Deploy an install: secrets", () => {
     );
   });
 });
+
+// The `id:` a step sets, or "" when it sets none.
+function stepId(name: string): string {
+  const prefix = `${STEP_KEY_INDENT}id: `;
+  const line = stepLines(name).find((text) => text.startsWith(prefix));
+  return line?.slice(prefix.length) ?? "";
+}
+
+// The ids of the steps whose outputs a step reads, comments aside.
+function outputsRead(name: string): string[] {
+  const code = stepLines(name).filter((line) => !line.trim().startsWith("#"));
+  const reads = code.join("\n").matchAll(/steps\.([\w-]+)\./g);
+  return [...reads].map((read) => read[1]);
+}
 
 function ciRun(overrides: Partial<CiRun>): CiRun {
   return {

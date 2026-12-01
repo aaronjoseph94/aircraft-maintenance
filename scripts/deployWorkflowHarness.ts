@@ -32,10 +32,12 @@ export const WORKFLOW = path.resolve(
 /** deploy-install.yml's steps, by the names the tests use. */
 export const STEP_NAMES = {
   BACKUP_STEP: "Require a backup first",
+  CHECKOUT_STEP: "Check out",
   COMMIT_STEP: "Require a commit on main",
   NEWEST_STEP: "Require the newest commit on main",
   GREEN_CI_STEP: "Require green CI for a manual run",
   FIND_STEP: "Find the release build",
+  MAPS_STEP: "Download the release build's source maps",
   CHECK_STEP: "Check the release build",
   OVERLAY_STEP: "Write the install's files",
   CONVEX_STEP: "Deploy Convex",
