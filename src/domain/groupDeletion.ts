@@ -18,9 +18,11 @@ import { Rejection } from "./rejection";
  * @returns The group name, its members with `losesProgramAccess`, and
  *   `expected`, a fingerprint of the group and members the delete must match.
  * @throws {Rejection} "Permission group not found."; "Flight Program
- *   administrator permission required."; OWN_ADMINISTRATION_REQUIRED when
- *   the group is the user's last source of administrator access to its
- *   program, so the review itself warns before anything is deleted.
+ *   administrator permission required."; "You cannot remove your own Flight
+ *   Program administrator access. Ask another administrator to make this
+ *   change." when the group is the user's last source of administrator
+ *   access to its program, so the review itself warns before anything is
+ *   deleted.
  */
 export function groupDeletionPlan(s: Snapshot, id: string) {
   const group = s.groups.find((g) => g.id === id);

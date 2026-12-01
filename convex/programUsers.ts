@@ -215,8 +215,9 @@ export const discard = internalMutation({
  *   required."; "Flight Program not found."; "Users can only be assigned
  *   groups in this Flight Program."; "User is not a member of this Flight
  *   Program."; "Select at least one permission group or remove program
- *   access."; "Select a group with read access.";
- *   OWN_ADMINISTRATION_REQUIRED.
+ *   access."; "Select a group with read access."; "You cannot remove your
+ *   own Flight Program administrator access. Ask another administrator to
+ *   make this change." for the caller's own row.
  * @throws As `checkContext`, first.
  */
 export const updateAccess = mutation({

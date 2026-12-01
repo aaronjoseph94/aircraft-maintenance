@@ -30,8 +30,11 @@ const args = { id: v.id("groups"), programUuid: v.optional(v.string()) };
  * @returns The group's name, its members and whether each loses access to
  *   the program, and `expected`, which {@link remove} must be given back.
  * @throws As `checkContext`, then `groupDeletionPlan`: "Permission group not
- *   found."; "Flight Program administrator permission required." (a
- *   Rejection reaches the user as a ConvexError).
+ *   found."; "Flight Program administrator permission required."; "You
+ *   cannot remove your own Flight Program administrator access. Ask another
+ *   administrator to make this change." when the group is the caller's last
+ *   administrator access to its program (a Rejection reaches the user as a
+ *   ConvexError).
  */
 export const preview = query({
   args,
@@ -48,7 +51,8 @@ export const preview = query({
  * @param expected - The reviewed plan's `expected`.
  * @throws {ConvexError} "This group or its members changed. Close this dialog
  *   and review deletion again." when the plan differs.
- * @throws As {@link preview}, first.
+ * @throws As {@link preview}, first, the own-administrator refusal included,
+ *   so nothing is deleted.
  */
 export const remove = mutation({
   args: { ...args, expected: v.string() },

@@ -295,8 +295,9 @@ export const remove = mutation({
  * @param actorId - Who saved them.
  * @param user - The member, as stored before the save.
  * @param submitted - The certifications as saved.
- * @throws {ConvexError} fileCertifications' refusal of a new or changed
- *   certificate dated after today, before anything is stored.
+ * @throws {ConvexError} "<Kind> date of issue cannot be in the future." for
+ *   a new or changed certificate dated after today, before anything is
+ *   stored.
  */
 export async function recordCertifications(
   ctx: MutationCtx,
