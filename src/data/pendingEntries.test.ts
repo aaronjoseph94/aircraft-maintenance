@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins which outbox entries are the user's, how much of their
- *   work has not synced, and the file that saves their entries.
+ *   work has not synced, and the files that save their entries or everyone's.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pendingEntries.ts, src/data/logbookPhotos.ts and
  *   src/domain/model.ts (types).
@@ -9,6 +9,7 @@ import { expect, it } from "vitest";
 import type { QueuedOperation } from "../domain/model";
 import type { PendingLogbookPhoto } from "./logbookPhotos";
 import {
+  allPendingEntriesFile,
   ownEntries,
   pendingEntriesFile,
   unsyncedItems,
@@ -46,6 +47,15 @@ it("saves the author's entries as indented JSON under one file name", () => {
   expect(file.name).toBe("pending-entries.json");
   expect(file.text).toBe(JSON.stringify([queue[0], queue[2]], null, 2));
   expect(file.text).toContain('\n  {\n    "operation": {');
+});
+
+it("saves every author's entries, in outbox order, under its own file name", () => {
+  const file = allPendingEntriesFile(queue);
+  expect(file.name).toBe("all-pending-entries.json");
+  expect(file.text).toBe(JSON.stringify(queue, null, 2));
+  expect(
+    JSON.parse(file.text).map((q: QueuedOperation) => q.operation.uuid),
+  ).toEqual(["a1", "b1", "a2"]);
 });
 
 it("counts the author's unsynced entries and photos, failed ones included", () => {

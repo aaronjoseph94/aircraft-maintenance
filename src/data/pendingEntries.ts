@@ -1,6 +1,7 @@
 /**
  * Responsibility: Which outbox entries are the signed-in user's, how much of
- *   their work has not synced, and the file that saves a copy of them.
+ *   their work has not synced, and the files that save a copy of them or of
+ *   everyone's.
  * Layer: Data. Pure functions over the outbox; no I/O, no React.
  * Dependencies: src/domain/model.ts (types), src/data/logbookPhotos.ts.
  *
@@ -58,5 +59,21 @@ export function pendingEntriesFile(queue: QueuedOperation[], userId: string) {
   return {
     name: "pending-entries.json",
     text: JSON.stringify(ownEntries(queue, userId), null, 2),
+  };
+}
+
+/**
+ * The JSON file a system administrator saves before moving a device to new
+ * install settings while entries still wait: every author's, so none is left
+ * without a copy.
+ *
+ * @param entries - The workspace's outbox, oldest first.
+ * @returns `name` "all-pending-entries.json", and `text`: the entries as
+ *   given, as JSON indented by two spaces.
+ */
+export function allPendingEntriesFile(entries: QueuedOperation[]) {
+  return {
+    name: "all-pending-entries.json",
+    text: JSON.stringify(entries, null, 2),
   };
 }
