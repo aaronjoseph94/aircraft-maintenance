@@ -267,7 +267,7 @@ describe("theme", () => {
   it("saves a chosen theme on the device and applies it even when storage is blocked", () => {
     const { stored, dark } = stub(null);
     setTheme("dark");
-    expect(stored.get("angelone-theme")).toBe("dark");
+    expect(stored.get("mr-theme")).toBe("dark");
     vi.stubGlobal("localStorage", {
       setItem() {
         throw new Error("Storage blocked");
@@ -281,7 +281,7 @@ describe("theme", () => {
     const device = stub("light", false);
     initTheme();
     setTheme("system");
-    expect(device.stored.get("angelone-theme")).toBe("system");
+    expect(device.stored.get("mr-theme")).toBe("system");
     device.turnDevice(true);
     expect(device.dark).toHaveBeenLastCalledWith("dark", true);
     device.turnDevice(false);

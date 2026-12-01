@@ -21,7 +21,7 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
   await page
     .getByRole("button", { name: "Favorite N206DF", exact: true })
     .click();
-  await page.evaluate(() => localStorage.setItem("angelone-theme", "dark"));
+  await page.evaluate(() => localStorage.setItem("mr-theme", "dark"));
   await page.getByRole("link", { name: "Flight log", exact: true }).click();
   await context.setOffline(true);
   await logFlightWithPhoto(page);
@@ -140,7 +140,7 @@ async function deviceRecords(page: Page) {
       outbox: await read<number>(cache, "outbox", "count"),
       photos: await read<number>(photos, "photos", "count"),
       favorites: (await read(cache, "settings", "get")) !== undefined,
-      theme: localStorage.getItem("angelone-theme"),
+      theme: localStorage.getItem("mr-theme"),
     };
     cache.close();
     photos.close();

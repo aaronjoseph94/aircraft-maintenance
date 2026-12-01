@@ -31,7 +31,7 @@ import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
 const PHONE_QUERY = "(max-width: 759px)";
-const THEME_KEY = "angelone-theme";
+const THEME_KEY = "mr-theme";
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 // tokens.css turns every transition off under this class on <html>.
 const THEME_SWITCHING_CLASS = "theme-switching";
@@ -127,7 +127,7 @@ export function initTheme() {
 
 /**
  * Switches the theme for every useTheme caller and saves the choice on the
- * device (localStorage "angelone-theme": "light", "dark" or "system").
+ * device (localStorage "mr-theme": "light", "dark" or "system").
  *
  * @param choice - Applied at once, every colour in the same frame; when
  *   storage is blocked it lasts this visit.
@@ -1147,7 +1147,7 @@ function useDismiss(
 }
 
 const DISCARD_QUESTION = "Discard what you have entered in this form?";
-const FORM_FILLED_EVENT = "angelone:form-filled";
+const FORM_FILLED_EVENT = "mr:form-filled";
 
 /**
  * Tells the enclosing dialog that the user filled its form in one action

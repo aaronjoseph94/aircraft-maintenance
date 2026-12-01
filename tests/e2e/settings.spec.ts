@@ -229,7 +229,7 @@ test("the theme chosen in Settings persists across reload", async ({
   await page.addInitScript(() => {
     sessionStorage.setItem("mr-demo", "true");
     if (!sessionStorage.getItem("theme-seeded")) {
-      localStorage.setItem("angelone-theme", "light");
+      localStorage.setItem("mr-theme", "light");
       sessionStorage.setItem("theme-seeded", "true");
     }
   });
@@ -264,7 +264,7 @@ test("Match this device follows the device's light or dark setting live (B9)", a
   await page.addInitScript(() => {
     sessionStorage.setItem("mr-demo", "true");
     if (!sessionStorage.getItem("theme-seeded")) {
-      localStorage.setItem("angelone-theme", "dark");
+      localStorage.setItem("mr-theme", "dark");
       sessionStorage.setItem("theme-seeded", "true");
     }
   });
@@ -283,7 +283,7 @@ test("Match this device follows the device's light or dark setting live (B9)", a
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveClass(/\bdark\b/);
   expect(
-    await page.evaluate(() => localStorage.getItem("angelone-theme")),
+    await page.evaluate(() => localStorage.getItem("mr-theme")),
   ).toBe("system");
   await page.reload();
   await expectSettings(page);

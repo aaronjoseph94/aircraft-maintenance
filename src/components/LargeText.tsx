@@ -13,7 +13,7 @@ import { Switch } from "./design";
 import { Block } from "./SettingsBlock";
 
 /** The localStorage key; public/theme-init.js reads it too. */
-const LARGE_TEXT_KEY = "angelone-large-text";
+const LARGE_TEXT_KEY = "mr-large-text";
 const LARGE_TEXT_CLASS = "large-text";
 const STORED_ON = "on";
 const listeners = new Set<() => void>();

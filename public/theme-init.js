@@ -15,7 +15,7 @@
 (function () {
   var theme = null;
   try {
-    var saved = localStorage.getItem("angelone-theme");
+    var saved = localStorage.getItem("mr-theme");
     if (saved === "dark" || saved === "light") theme = saved;
   } catch {
     // Storage blocked: fall through to the device's setting.
@@ -31,7 +31,7 @@
     }
   if (theme === "dark") document.documentElement.classList.add("dark");
   try {
-    if (localStorage.getItem("angelone-large-text") === "on")
+    if (localStorage.getItem("mr-large-text") === "on")
       document.documentElement.classList.add("large-text");
   } catch {
     // Storage blocked: normal text size.

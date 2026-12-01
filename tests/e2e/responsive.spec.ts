@@ -145,8 +145,8 @@ async function openDemo(
   await page.addInitScript(
     ({ t, large }) => {
       sessionStorage.setItem("mr-demo", "true");
-      localStorage.setItem("angelone-theme", t);
-      if (large) localStorage.setItem("angelone-large-text", "on");
+      localStorage.setItem("mr-theme", t);
+      if (large) localStorage.setItem("mr-large-text", "on");
     },
     { t: theme, large: largeText },
   );

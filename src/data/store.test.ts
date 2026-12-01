@@ -984,7 +984,7 @@ it("clears what the device keeps for the user on sign-out, except other people's
     [`angel-one-guided:${namespace}:user`]: "{}",
     [`angel-one-checks:${namespace}:user:list`]: "{}",
     "angel-one-guided:other:user": "{}",
-    "angelone-theme": "dark",
+    "mr-theme": "dark",
   };
   Object.defineProperty(storage, "removeItem", {
     value: (key: string) => delete storage[key],
@@ -1004,7 +1004,7 @@ it("clears what the device keeps for the user on sign-out, except other people's
 
   expect(Object.keys(storage).sort()).toEqual([
     "angel-one-guided:other:user",
-    "angelone-theme",
+    "mr-theme",
   ]);
   const state = workspace.getState();
   expect(state).toMatchObject({ snapshot: null, blocked: true, favorites: [] });

@@ -343,7 +343,7 @@ test.describe("theme before first paint (ui-2)", () => {
     await page.addInitScript((theme) => {
       sessionStorage.setItem("mr-demo", "true");
       if (theme && !sessionStorage.getItem("theme-seeded")) {
-        localStorage.setItem("angelone-theme", theme);
+        localStorage.setItem("mr-theme", theme);
         sessionStorage.setItem("theme-seeded", "true");
       }
       const observer = new MutationObserver(() => {
@@ -405,7 +405,7 @@ test.describe("theme before first paint (ui-2)", () => {
     await page.goto("/");
     await ready(page);
     expect(await darkAtBody(page)).toBe(true);
-    await page.evaluate(() => localStorage.setItem("angelone-theme", "light"));
+    await page.evaluate(() => localStorage.setItem("mr-theme", "light"));
     await page.reload();
     await ready(page);
     expect(await darkAtBody(page)).toBe(false);

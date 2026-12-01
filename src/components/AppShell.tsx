@@ -268,7 +268,7 @@ const GLOSSARY_LINK: NavItem = {
 // sheet says where the little they can change lives instead.
 const REDUCED_VIEW_NOTE =
   "No Settings page here: the sun and moon button at the top switches the theme, and your administrators change your name, email, password or access.";
-const CLOSED_GROUPS_KEY = "angelone-nav-closed";
+const CLOSED_GROUPS_KEY = "mr-nav-closed";
 /** Sidebar counts above this show as "99+". */
 const MAX_NAV_COUNT = 99;
 const FOOTER_YEAR = new Date().getFullYear();
