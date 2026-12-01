@@ -90,8 +90,9 @@ A pilot can also report from the flight form's **Discrepancy** field.
 
 **If something goes wrong:**
 
-- A description that is empty or only spaces is refused. The message names the
-  field.
+- A description that is empty or only spaces is refused: "Describe what was
+  observed in 1–5000 characters." This applies to every way of reporting, so an
+  aircraft is never grounded with no reason shown.
 - "You have too many open problem reports": see the limits below.
 - Offline: the report is saved on the device and sent when you reconnect.
 

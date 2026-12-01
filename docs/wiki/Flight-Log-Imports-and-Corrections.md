@@ -93,4 +93,20 @@ The reasons, checked in this order:
 | "Flight predates an aircraft counter change and requires chronology review."                                                             | The aircraft's totals were corrected after this flight      |
 | "Backdated or duplicate-time flight requires a chronology review."                                                                       | The start time is at or before the aircraft's latest flight |
 | "Hobbs reading is lower than the current counter." (or Collective hourmeter, Flight time log, Tach)                                      | A typing slip, or a missed flight                           |
+| "Flight date is more than a year in the past and requires a chronology review."                                                          | A mistyped year, or a flight logged long after the fact     |
 | "Hobbs reading is N hours past the current counter, longer than any single flight. Check for a missed decimal point or a decimal comma." | More than 24 hours on a meter: usually 23425 for 2342.5     |
+
+### Dates that are refused or held
+
+- **Refused:** a flight dated before 17 December 1903, the first powered
+  flight: "Flight date is before 17 December 1903. Check the year." A flight
+  more than five minutes in the future is refused too: "Flight time cannot be in
+  the future." Both are almost always a mistyped year, such as 0026 for 2026.
+- **Held:** a flight you log by hand, offline or in the guided flow that is
+  more than a year old. It waits for review, so it can't quietly change the
+  aircraft's totals.
+- **Not held for age:** rows from a logbook import, because importing history
+  is on purpose. They still get the 1903 limit and every other check.
+- A failed entry that you edit and retry from Sync center counts as a manual
+  entry, so the one-year hold applies to it. Correcting a stored flight does not
+  apply the hold again.

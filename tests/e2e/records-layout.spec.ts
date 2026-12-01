@@ -9,6 +9,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 
 const PHONE = { width: 390, height: 844 };
+// The route column's cap in records.css, plus a pixel of rounding.
+const MAX_ROUTE_WIDTH = 281;
 
 test("a 100-character route wraps in its column instead of widening the table", async ({
   page,
@@ -32,6 +34,10 @@ test("a 100-character route wraps in its column instead of widening the table", 
     };
   });
   expect(textRight).toBeLessThanOrEqual(cellRight);
+  // And the column keeps its cap, so the route can't widen the table either.
+  expect((await route.boundingBox())!.width).toBeLessThanOrEqual(
+    MAX_ROUTE_WIDTH,
+  );
 });
 
 test("flight log filters by status, links pending entries to Sync center and stacks cards on phones", async ({
