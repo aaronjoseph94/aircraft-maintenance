@@ -198,4 +198,15 @@ describe("who approves", () => {
       { userId: "crew-member", name: "crew-member", certificate: mechanic },
     ]);
   });
+
+  it("leaves a disabled account's certificates out of the queue until it is enabled again", () => {
+    const system = approverState(person("root", [], true));
+    const waiting = { ...crew, certifications: [pending(pilot)] };
+    const queued = (active: boolean) =>
+      certificatesAwaitingApproval(system, [{ ...waiting, active }]);
+    expect(queued(false)).toEqual([]);
+    expect(queued(true)).toEqual([
+      { userId: "crew-member", name: "crew-member", certificate: pilot },
+    ]);
+  });
 });

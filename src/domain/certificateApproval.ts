@@ -146,19 +146,21 @@ export function mayApproveCertificates(s: Snapshot, holder: Member): boolean {
 }
 
 /**
- * The certificates waiting for the signed-in user to approve them.
+ * The certificates waiting for the signed-in user to approve them. A disabled
+ * account cannot sign anything, so its certificates wait out of the queue
+ * until the account is enabled again.
  *
  * @param s - The approver's snapshot or program context.
  * @param members - The members to look through.
- * @returns One entry per pending certificate of a member the user may
- *   approve ({@link mayApproveCertificates}), in member order.
+ * @returns One entry per pending certificate of an active member the user
+ *   may approve ({@link mayApproveCertificates}), in member order.
  */
 export function certificatesAwaitingApproval(
   s: Snapshot,
   members: Member[],
 ): CertificateApproval[] {
   return members
-    .filter((m) => mayApproveCertificates(s, m))
+    .filter((m) => m.active && mayApproveCertificates(s, m))
     .flatMap((m) =>
       normalizeCertifications(m.certifications ?? [])
         .filter((c) => c.pending)
