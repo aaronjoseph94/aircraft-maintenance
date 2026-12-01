@@ -19,7 +19,7 @@
   align-items: center;
   justify-content: center;
   gap: 28px;
-  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px) 72px;
+  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px);
   background: var(--bg);
 }
 /* The card is the page's <main>: flex, max-width and margin undo the app
@@ -155,21 +155,4 @@
 }
 .setup-box p {
   margin-top: 6px;
-}
-.welcome-bottom {
-  position: absolute;
-  bottom: 18px;
-  left: 0;
-  right: 0;
-  margin: 0;
-  padding: 0 16px;
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  color: var(--muted);
-  text-align: center;
-}
-@media (max-width: 759px) {
-  .welcome {
-    padding-top: 72px;
-  }
 }

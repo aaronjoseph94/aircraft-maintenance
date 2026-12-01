@@ -486,9 +486,6 @@ function Welcome({ children }: { children: React.ReactNode }) {
         <Wordmark width={176} />
         {children}
       </main>
-      <p className="welcome-bottom">
-        TO EVERY NATION, KINDRED, TONGUE AND PEOPLE
-      </p>
     </div>
   );
 }

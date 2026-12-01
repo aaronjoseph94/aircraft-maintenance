@@ -878,10 +878,7 @@ function ConnectionStatus() {
 function AppFooter() {
   return (
     <footer className="app-footer">
-      <span>
-        {PRODUCT_NAME.toUpperCase()} <span className="footer-dot">·</span>{" "}
-        <em>To every nation, kindred, tongue and people.</em>
-      </span>
+      <span>{PRODUCT_NAME.toUpperCase()}</span>
       {hasKeyboardPointer() && (
         <span className="shortcut-hint">
           Press <kbd>?</kbd> for keyboard shortcuts

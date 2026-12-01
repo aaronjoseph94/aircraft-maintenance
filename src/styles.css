@@ -608,12 +608,6 @@ main {
   color: var(--muted);
   border-top: 1px solid var(--border);
 }
-.app-footer em {
-  font-weight: 300;
-}
-.footer-dot {
-  padding: 0 2px;
-}
 
 /* Bottom tab bar (<760px) */
 .tabbar {
