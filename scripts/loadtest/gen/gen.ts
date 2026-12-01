@@ -162,7 +162,7 @@ const state: { end: number; aircraft: Record<string, unknown> } = {
 };
 
 const AIRPORTS = [
-  "KCHA",
+  "KFDK",
   "KAVL",
   "KTYS",
   "KMEM",

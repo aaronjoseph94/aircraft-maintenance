@@ -232,7 +232,7 @@ function flight(
     startTime: new Date(start).toISOString(),
     landings: 1,
     cycles: 1,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     operation: "Private (Part 91)",
     flightRules: "VFR",

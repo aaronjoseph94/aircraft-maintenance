@@ -238,14 +238,14 @@ export function fixtureExport(now = Date.now()) {
   // for review and one rejected.
   const legs: Record<string, [string, string][]> = {
     N206MA: [
-      ["KCHA", "KAVL"],
+      ["KFDK", "KAVL"],
       ["KAVL", "KTYS"],
-      ["KTYS", "KCHA"],
+      ["KTYS", "KFDK"],
     ],
     N208MA: [
-      ["KCHA", "KMEM"],
+      ["KFDK", "KMEM"],
       ["KMEM", "KBNA"],
-      ["KBNA", "KCHA"],
+      ["KBNA", "KFDK"],
     ],
     N182MA: [
       ["KSAV", "KCHS"],
@@ -349,7 +349,7 @@ export function fixtureExport(now = Date.now()) {
     tachOn: demo.aircraft[1].currentHobbs + h(1.5) - h(80),
     landings: 1,
     cycles: 1,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KHSV",
     operation: "Commercial (Part 135)",
     flightRules: "IFR",

@@ -73,7 +73,7 @@ const FLEET = [
     status: "open",
     phase: "draft",
     shipped: 0,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     discrepancy: "Landing light intermittent",
   },
@@ -140,7 +140,7 @@ const FLEET = [
     phase: "issued",
     shipped: 4,
     origin: "KTRI",
-    destination: "KCHA",
+    destination: "KFDK",
     discrepancy: "Inspection panel fastener missing",
   },
 ] as const;

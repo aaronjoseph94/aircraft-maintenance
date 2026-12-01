@@ -23,7 +23,7 @@ import { localAppUrl } from "./guard.mjs";
 const OVERVIEW = "Your fleet, at a glance.";
 // The fleet cards have rendered once a registration shows.
 const FIRST_REGISTRATION = "N501LT";
-const SEEDED_AIRPORTS = /KCHA|KAVL|KBNA/;
+const SEEDED_AIRPORTS = /KFDK|KAVL|KBNA/;
 const OVERVIEW_TIMEOUT_MS = 45_000;
 const FLIGHTS_TIMEOUT_MS = 120_000;
 const SLOW_CPU = 4;

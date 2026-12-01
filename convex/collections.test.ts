@@ -439,7 +439,7 @@ it("derives a flight plan's departure as an instant, across offsets", () => {
     aircraftUuid: "a",
     registration: "N1",
     departureAt: "2026-10-03T21:30:00-05:00",
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     alternate: "",
     durationMinutes: 60,

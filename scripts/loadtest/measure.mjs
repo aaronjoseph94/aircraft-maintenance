@@ -303,7 +303,7 @@ async function measureNewFlight() {
     startTime,
     hobbsOn: current.currentHobbs + FLIGHT_SECONDS,
     tachOn: current.currentTach + FLIGHT_SECONDS,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     remarks: "Size test flight at " + step,
   });

@@ -834,7 +834,7 @@ async function insertFlight(
     landings: 1,
     cycles: 1,
     hobbsOn: 3600,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     operation: "Private (Part 91)",
     flightRules: "VFR",

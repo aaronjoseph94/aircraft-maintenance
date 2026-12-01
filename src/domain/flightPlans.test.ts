@@ -676,7 +676,7 @@ function flightOf(flightPlanUuid: string, aircraftUuid: string): Flight {
     startTime: "2026-05-01T12:00:00Z",
     landings: 1,
     cycles: 1,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     operation: "Private (Part 91)",
     flightRules: "VFR",

@@ -464,7 +464,7 @@ function plan(
     departureAt: new Date(a.end - OLD_DAYS * DAY)
       .toISOString()
       .replace(".000Z", "Z"),
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     alternate: "",
     durationMinutes: 60,
@@ -504,7 +504,7 @@ function heldFlight(a: EdgeAnchors, uuid: string, planUuid: string): Flight {
     hobbsOn: a.aircraft.currentHobbs - 899 * HOUR,
     landings: 1,
     cycles: 1,
-    origin: "KCHA",
+    origin: "KFDK",
     destination: "KAVL",
     operation: "Private (Part 91)",
     flightRules: "VFR",
