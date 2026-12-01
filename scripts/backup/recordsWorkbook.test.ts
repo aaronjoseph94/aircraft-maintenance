@@ -294,10 +294,7 @@ beforeAll(async () => {
   if (process.env.WRITE_SAMPLE)
     await copyFile(
       outPath,
-      path.resolve(
-        __dirname,
-        "../../docs/samples/angel-one-records-sample.xlsx",
-      ),
+      path.resolve(__dirname, "../../docs/samples/records-sample.xlsx"),
     );
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
