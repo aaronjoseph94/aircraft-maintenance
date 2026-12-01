@@ -109,7 +109,7 @@ test("program administrators see sectioned users, groups and aircraft, with expo
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open("angel-one-v1");
+        const request = indexedDB.open("mr-v1");
         request.onsuccess = () => {
           const db = request.result,
             tx = db.transaction("snapshots", "readwrite"),

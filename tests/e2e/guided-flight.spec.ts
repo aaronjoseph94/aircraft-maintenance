@@ -221,7 +221,7 @@ for (const rangeOil of [false, true])
 async function seedTurbineWithOil(page: Page) {
   await page.evaluate(async (records) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -250,7 +250,7 @@ async function seedTurbineWithOil(page: Page) {
 async function readOilStock(page: Page) {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

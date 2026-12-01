@@ -85,7 +85,7 @@ test("corrects an overhaul to a repair with a preview, keeps the original close-
 async function storeComponent(page: Page, component: Component) {
   await page.evaluate(async (record) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

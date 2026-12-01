@@ -357,7 +357,7 @@ async function storedWorkOrder(page: Page): Promise<WorkOrder> {
 async function addOverdueAnnual(page: Page) {
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -394,7 +394,7 @@ async function addOverdueAnnual(page: Page) {
 function demoSnapshotOf(page: Page): Promise<Snapshot> {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

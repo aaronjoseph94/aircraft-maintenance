@@ -529,7 +529,7 @@ async function becomeMember(page: Page, group: MemberGroup) {
   await expect(page.getByRole("main")).toBeVisible();
   await page.evaluate(async (g) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

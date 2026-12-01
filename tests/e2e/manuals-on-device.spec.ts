@@ -218,7 +218,7 @@ async function keptEntries(page: Page) {
 async function deleteDemoManualFile(page: Page, uuid: string) {
   await page.evaluate(async (key) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-manuals-v1");
+      const request = indexedDB.open("mr-manuals-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

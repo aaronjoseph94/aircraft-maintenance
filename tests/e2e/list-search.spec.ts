@@ -157,7 +157,7 @@ async function storeFlights(page: Page, count: number) {
       };
     });
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

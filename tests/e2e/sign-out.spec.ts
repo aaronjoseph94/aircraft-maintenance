@@ -134,8 +134,8 @@ async function deviceRecords(page: Page) {
         request.onerror = () => reject(request.error);
         request.onsuccess = () => resolve(request.result as T);
       });
-    const cache = await open("angel-one-v1");
-    const photos = await open("angel-one-logbook-photos-v1");
+    const cache = await open("mr-v1");
+    const photos = await open("mr-logbook-photos-v1");
     const records = {
       outbox: await read<number>(cache, "outbox", "count"),
       photos: await read<number>(photos, "photos", "count"),

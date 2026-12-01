@@ -123,7 +123,7 @@ test("prints two-inch labels and tags with decodable item links, including insta
 async function storeManagement(page: Page, management: Snapshot["management"]) {
   await page.evaluate(async (records) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

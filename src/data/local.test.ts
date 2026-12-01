@@ -68,7 +68,7 @@ it("keeps data under the database, store and key names devices hold", async () =
   await persistOperation("layout", discrepancy(1, "op-early"));
   await saveFavorites("layout:user", ["N1"]);
   await saveManualBlob("layout", "manual", new Blob(["pdf"]));
-  const cache = await openDB("angel-one-v1");
+  const cache = await openDB("mr-v1");
   expect(cache.version).toBe(2);
   expect([...cache.objectStoreNames]).toEqual([
     "outbox",
@@ -85,7 +85,7 @@ it("keeps data under the database, store and key names devices hold", async () =
   expect(await cache.get("settings", "layout:user")).toEqual(["N1"]);
   expect(await cache.get("snapshots", "layout")).toBeDefined();
   cache.close();
-  const manuals = await openDB("angel-one-manuals-v1");
+  const manuals = await openDB("mr-manuals-v1");
   expect(manuals.version).toBe(1);
   expect([...manuals.objectStoreNames]).toEqual(["files"]);
   expect(await manuals.getAllKeys("files")).toEqual(["layout:manual"]);
@@ -101,7 +101,7 @@ it("keeps data under the database, store and key names devices hold", async () =
 it("rewrites a cached snapshot that still holds retired work-order fields", async () => {
   const s = demoSnapshot();
   s.workOrders = [{ uuid: "wo", estimate: "100 USD" } as never];
-  const cache = await openDB("angel-one-v1");
+  const cache = await openDB("mr-v1");
   await cache.put("snapshots", s, "retired");
   expect((await readSnapshot("retired"))?.workOrders).toEqual([{ uuid: "wo" }]);
   expect((await cache.get("snapshots", "retired")).workOrders).toEqual([
@@ -173,7 +173,7 @@ it("clears one user's device data but keeps other authors' unsynced work and the
 it("releases its shared connection when another tab upgrades the database", async () => {
   await readQueue("upgrade-test");
   const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("angel-one-v1", 3);
+    const request = indexedDB.open("mr-v1", 3);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () =>
@@ -188,7 +188,7 @@ it("releases its shared connection when another tab upgrades the database", asyn
 
 it("releases the manual files connection when another tab upgrades it", async () => {
   await readManualBlob("upgrade-test", "manual");
-  const upgraded = await openDB("angel-one-manuals-v1", 2, {
+  const upgraded = await openDB("mr-manuals-v1", 2, {
     blocked: () => {
       throw new Error("A stale connection blocked the upgrade.");
     },
@@ -235,7 +235,7 @@ it("queues logbook page photos per namespace, replacing a photo saved again unde
   expect((await readPendingPhotos("demo")).map((p) => p.key)).toEqual([
     "demo.jpg",
   ]);
-  const db = await openDB("angel-one-logbook-photos-v1", 1);
+  const db = await openDB("mr-logbook-photos-v1", 1);
   expect([...db.objectStoreNames]).toEqual(["photos"]);
   expect(await db.getAllKeys("photos")).toEqual([
     "demo:demo.jpg",

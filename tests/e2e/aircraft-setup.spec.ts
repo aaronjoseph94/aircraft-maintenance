@@ -227,7 +227,7 @@ async function savedBulkCounts() {
   const snapshots = await new Promise<
     { inspections?: { description: string }[] }[]
   >((resolve, reject) => {
-    const request = indexedDB.open("angel-one-v1");
+    const request = indexedDB.open("mr-v1");
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const all = request.result

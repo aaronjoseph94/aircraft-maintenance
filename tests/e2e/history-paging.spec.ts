@@ -284,7 +284,7 @@ async function storeOlderRecords(
     // PDF font and library for an export made offline.
     await navigator.serviceWorker.ready;
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -313,7 +313,7 @@ async function storeOlderRecords(
 async function editStoredReport(page: Page, resolution: string) {
   await page.evaluate(async (text) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

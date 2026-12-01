@@ -459,7 +459,7 @@ function sealStock(uuid: string, partNumber: string, extra: object) {
 async function signAsJordanLee(page: Page, cardNumber: string) {
   await page.evaluate(async (number) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -491,7 +491,7 @@ async function signAsJordanLee(page: Page, cardNumber: string) {
 async function addManagementRecords(page: Page, records: object[]) {
   await page.evaluate(async (added) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("angel-one-v1");
+      const request = indexedDB.open("mr-v1");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

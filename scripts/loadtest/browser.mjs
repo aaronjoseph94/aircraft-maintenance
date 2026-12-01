@@ -31,7 +31,7 @@ const TEXT_LIMIT = 300;
 const ERRORS_KEPT = 5;
 const LOG_LIMIT = 300;
 // The app's IndexedDB database (src/data/local.ts).
-const APP_DATABASE = "angel-one-v1";
+const APP_DATABASE = "mr-v1";
 
 const appUrl = localAppUrl();
 const step = process.argv[process.argv.indexOf("--step") + 1];

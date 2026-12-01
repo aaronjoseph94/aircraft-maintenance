@@ -31,7 +31,7 @@ interface CacheSchema extends DBSchema {
 }
 
 const cacheDb = shareConnection<CacheSchema>(
-  "angel-one-v1",
+  "mr-v1",
   2,
   async (db, oldVersion, _newVersion, tx) => {
     if (oldVersion < 1) {
@@ -51,14 +51,14 @@ const cacheDb = shareConnection<CacheSchema>(
 
 // Manual PDFs live in their own database, outside cached snapshots and the
 // outbox, so large files never ride along with them.
-const manualDb = shareConnection<unknown>("angel-one-manuals-v1", 1, (db) => {
+const manualDb = shareConnection<unknown>("mr-manuals-v1", 1, (db) => {
   db.createObjectStore("files");
 });
 
 // Queued photos are blobs too, so they stay out of the outbox database and
 // never ride along with cached snapshots.
 const photoDb = shareConnection<PhotoSchema>(
-  "angel-one-logbook-photos-v1",
+  "mr-logbook-photos-v1",
   1,
   (db) => {
     db.createObjectStore("photos");

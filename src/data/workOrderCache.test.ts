@@ -15,7 +15,7 @@ import { workOrderCommand } from "../../tests/fixtures/workOrders";
 
 // src/data/local.ts's database: version 1 is the schema before the upgrade,
 // version 2 the schema after it.
-const CACHE_DB = "angel-one-v1";
+const CACHE_DB = "mr-v1";
 const UPGRADED_VERSION = 2;
 
 it("upgrades all cached namespaces, deletes authorization fields from cached orders, and keeps cached history as written", async () => {
