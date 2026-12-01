@@ -14,6 +14,7 @@ The size test: how many years of records a Flight Program can hold before a Conv
 - A local backend: `npm run dev:local` in its own terminal, then `npm run setup:auth` and `npm run test:local` once. The smoke test keeps the local administrator in `.env.local-admin.json`, which the seed signs in with.
 - For the browser scripts: `npm run build` (it picks up the local `VITE_CONVEX_URL`), served with `node scripts/serve-dist.mjs --report-csp --port 4391`. `--report-csp` lets the build reach the local backend. Set `LOADTEST_APP_URL` for another local address, and `CHROMIUM_PATH` if Playwright cannot find its browser.
 - `LOADTEST_DIR`: a folder outside the repository for the data, accounts, results and screenshots. Every script reads it.
+- At 20 fleet-years the local backend needs `CONVEX_LOCAL_BACKEND_STARTUP_TIMEOUT_SECS=900` to start on a busy machine, and its memory grows from about 1.7 GiB to 6 GB over about 30 full snapshots. Watch it, and restart it between measuring runs.
 
 ## Run
 
