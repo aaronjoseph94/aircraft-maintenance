@@ -306,6 +306,28 @@ describe("work order costs", () => {
     const everywhere = [["2026-12-31", "2027-01-01"], 1235];
     expect(seen).toEqual([everywhere, everywhere]);
   });
+  // The snapshot looks up only the work orders whose cost records name an
+  // aircraft the caller may read (convex/historyWindow.ts).
+  it("files a work order's cost record under the order's aircraft", () => {
+    const { s, order, run } = fixture();
+    for (const technician of ["Sam", "Lee"])
+      run({
+        action: "labor.add",
+        workOrderUuid: order.uuid,
+        entry: {
+          uuid: crypto.randomUUID(),
+          date: "2026-04-02",
+          technician,
+          minutes: 60,
+        },
+      });
+    const aircraft = (s.costs ?? []).flatMap((r) =>
+      r.kind === "workOrder" && r.workOrderUuid === order.uuid
+        ? [r.aircraftUuid]
+        : [],
+    );
+    expect(aircraft).toEqual([order.aircraftUuid]);
+  });
   it("totals labor, parts (stock cost or manual) and other costs", () => {
     const { s, order, run } = fixture();
     run({ action: "settings.laborRate", laborRateCents: 10000 });

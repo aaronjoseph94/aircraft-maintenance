@@ -25,6 +25,7 @@ import {
   isOpenPurchaseOrder,
   mayKeepRequest,
   purchasesByRequest,
+  requestActivity,
   requestSettledAt,
 } from "./purchasingWindow";
 import { requestPurchases } from "./partsRequests";
@@ -241,6 +242,20 @@ describe("the rules' edges", () => {
     expect(mayKeepRequest(settled, onOpen, at + 1)).toBe(true);
     const open = partsRequests.find((r) => edgeLabel(r.number) === "OPEN")!;
     expect(mayKeepRequest(open, none, Infinity)).toBe(true);
+  });
+
+  // A repair is fulfilled by its order's receipt, which its own record does
+  // not show, so with no order it may still be open.
+  it("may keep a repair no order has returned", () => {
+    const repair = partsRequests.find((r) => edgeLabel(r.number) === "REPAIR")!;
+    const cutoff = requestActivity(repair) + 1;
+    const none = { purchases: [], countsTowardKeptWork: false };
+    expect(isKeptRequest(edges(), repair, none, cutoff)).toBe(true);
+    const context = {
+      countsTowardKeptWork: false,
+      allocatedToOpenOrder: false,
+    };
+    expect(mayKeepRequest(repair, context, cutoff)).toBe(true);
   });
 
   it("settles a request only when its own record shows it closed", () => {
