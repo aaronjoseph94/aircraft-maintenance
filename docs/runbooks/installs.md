@@ -85,7 +85,7 @@ gh variable list                      # the repository: no INSTALL_SETTINGS
 
 ## The staging install
 
-The vendor's own install, deployed from every green `main`, holding fictional data only. It is where every merge, and so every data migration, runs before it reaches a customer.
+The vendor's own install, deployed after every green push to `main` once `STAGING_ENABLED` is `true`, holding fictional data only. It is where every merge, and so every data migration, runs before it reaches a customer.
 
 - **Accounts.** The vendor organisation on Convex, Cloudflare and Sentry, owned by Jeff with Aaron as administrator: the Convex project `staging` on the free plan, a Worker at `<workerName>.<subdomain>.workers.dev` until there is a product domain, and the vendor's Sentry project.
 - **Settings.** `environment` is `staging` and `demo` is `offered`, with the vendor's security address only:
@@ -200,6 +200,8 @@ A system administrator can move a held device on ([below](#a-held-devices-way-ou
 ### The three deploys
 
 Each deploy is: [check the settings](#check-settings-before-saving-them), save them as `INSTALL_SETTINGS`, and run **Deploy an install** from `main`. For a customer install, take a Convex backup first (in step 2, before anything changes). Each deploy changes the Content-Security-Policy, so devices show "A new version is ready". Tell the install's administrators before step 2: people should let their entries sync, and will sign in again.
+
+CI keeps the release build of each push to `main` for 90 days. If a deploy says `The release build for <commit> has expired`, push a commit to `main` so CI builds it again, then deploy.
 
 1. **Add the new address.** Keep `convexUrl`, and list the new address under `additionalConvexDeployments`:
 

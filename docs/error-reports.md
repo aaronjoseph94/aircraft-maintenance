@@ -68,7 +68,7 @@ Error reports are the only thing that leaves the device, scrubbed as above apart
 - **Route.** From the device straight to Sentry; the customer's servers take no part. Each install's Content-Security-Policy allows exactly that one Sentry host.
 - **How many.** Errors are not sampled: fleets are small and errors rare. At most 10 reports are made per page load (each time the app is opened or reloaded), Sentry's own failure reports included, which limits how much one noisy device can send; a crash-and-reload loop, or many devices, can still send more. A report counts once, in the page load that makes it. One made offline waits on the device, already scrubbed, and is sent once the device is online again: in the same visit as soon as the connection returns, or at a later start, on top of that page load's own 10. At most 30 wait on a device; later ones are dropped. The reporting code is not part of the app's offline install: a device keeps a copy once it has started online with the app installed (the first visit only installs it). An error met offline before then may not be recorded.
 - **How long.** Sentry keeps reports for the period of the vendor's Sentry plan ([retention](runbooks/monitoring.md#sentry-reports-by-install-and-retention)).
-- **Switching off.** Reporting is on for every install the vendor deploys while its deploy names the Sentry project; there is no switch for one install. Without it (development, tests), the app loads no Sentry code.
+- **Switching off.** Reporting is on for every install the vendor deploys while the repository variable `VENDOR_SENTRY_DSN` is set; there is no switch for one install. Without a DSN in the install config (development, tests), the app loads no Sentry code.
 
 ## Deleting one install's reports
 
@@ -94,6 +94,7 @@ The point the customer agreement covers. Fill in the placeholders.
 
 - `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
 - `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
+- **Prevent Storing of IP Addresses** is on in the vendor's Sentry project ([monitoring](runbooks/monitoring.md#sentry-browser-errors), step 1). Until it is, what this page and the privacy draft say about IP addresses is false.
 - "Is designed to remove" and "designed to carry no record content" rest on the scrubber, whose gaps are listed under [Limits](#limits).
 - There is no way for one customer to turn error reporting off in this version.
 - Server errors from the customer's Convex deployment are not reported until that is decided, and neither draft covers them.
