@@ -311,11 +311,15 @@ jobs:
 
       # Public curls from GitHub-hosted runners often get HTTP 403 from
       # Cloudflare's bot and WAF defenses even when the Worker is healthy, so
-      # the version tag is confirmed first and a persistent 403 only warns.
-      # Each request names its Sec-Fetch-Mode, as a browser does, to check
-      # Cloudflare's routing: a navigation gets the app shell, anything else
-      # at a Worker path gets the Worker's answer.
+      # the active version's tag is confirmed first, and a persistent 403
+      # skips the public checks with a warning the Summary repeats. The site
+      # must serve this release: another account's site at the same address
+      # would still name the right backend. Each request names its
+      # Sec-Fetch-Mode, as a browser does, to check Cloudflare's routing: a
+      # navigation gets the app shell, anything else at a Worker path gets the
+      # Worker's answer.
       - name: Smoke check the install
+        id: smoke
         if: ${{ steps.newest.outputs.superseded != 'true' }}
         env:
           SITE_URL: ${{ steps.overlay.outputs.site-url }}
@@ -342,18 +346,24 @@ jobs:
             grep -qi "^$3" <<<"$answer" || fail "GET $2 ($1) has no \"$3\" header."
           }
           tag="${DEPLOY_SHA::12}"
-          deployments=$(npx --no-install wrangler deployments list -c .install/wrangler.json)
-          echo "$deployments"
-          grep -qF "$tag" <<<"$deployments" || fail "Active Cloudflare deployments do not include tag $tag."
+          # Never printed: it names the account that deployed (an email).
+          active=$(npx --no-install wrangler deployments status -c .install/wrangler.json) ||
+            fail "Could not read the install's active Cloudflare deployment."
+          grep -qF "$tag" <<<"$active" ||
+            fail "The active Cloudflare deployment does not carry tag $tag."
 
           if ! curl -fsS --retry 6 --retry-all-errors --retry-delay 10 -o /dev/null "$SITE_URL/"; then
             code=$(curl -sS -o /dev/null -w "%{http_code}" "$SITE_URL/" || true)
             if [ "$code" = "403" ]; then
               echo "::warning::$SITE_URL returned 403 to this runner (Cloudflare bot/WAF). Version tag $tag is live; the public checks were skipped."
+              echo "public-checks=skipped" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             fail "$SITE_URL returned HTTP ${code:-unknown} after the deploy."
           fi
+          shell=$(get navigate /) || fail "GET / failed."
+          grep -qF "<meta name=\"release\" content=\"$DEPLOY_SHA\"" <<<"$shell" ||
+            fail "$SITE_URL is not release $DEPLOY_SHA: an older version, or another account's site, answers it."
           expect_header navigate / "content-security-policy: .*frame-ancestors 'none'"
           expect_header navigate / "strict-transport-security:"
           shell=$(get navigate /work-orders) || fail "GET /work-orders failed."

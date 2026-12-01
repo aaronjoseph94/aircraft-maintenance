@@ -62,16 +62,76 @@ if [ -n "$FAKE_GH_FAILS" ]; then
 fi
 exec jq -r "$4" "$FAKE_DIR/runs.json"
 `;
-// `npx --no-install sentry sourcemap upload <dir> ...`: records the call and
-// what the directory held.
-const FAKE_NPX = `#!/bin/sh
-echo "$*" >> "$FAKE_DIR/npx-calls.log"
-ls -A "$5" >> "$FAKE_DIR/npx-staged.log"
-if [ -n "$FAKE_NPX_FAILS" ]; then
-  echo "error: upload refused" >&2
-  exit 1
-fi
+// `npx --no-install <tool> ...`: records the call, then acts as the tool
+// does for the step under test. `convex deploy` runs --cmd with the key's
+// deployment's URLs (FAKE_CONVEX_URL and FAKE_CONVEX_SITE_URL), and pushes
+// only if it passes.
+const FAKE_NPX = String.raw`#!/usr/bin/env node
+const { appendFileSync, readdirSync, readFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const dir = process.env.FAKE_DIR;
+const args = process.argv.slice(2);
+const [, tool, command, subcommand] = args;
+appendFileSync(dir + "/npx-calls.log", args.join(" ") + "\n");
+if (tool === "sentry") {
+  const staged = readdirSync(args[4]).sort();
+  appendFileSync(dir + "/npx-staged.log", staged.join("\n") + "\n");
+  if (process.env.FAKE_NPX_FAILS) {
+    console.error("error: upload refused");
+    process.exit(1);
+  }
+} else if (tool === "convex" && command === "deploy") {
+  const cmd = args[args.indexOf("--cmd") + 1];
+  const env = { ...process.env };
+  env[args[args.indexOf("--cmd-url-env-var-name") + 1]] = env.FAKE_CONVEX_URL;
+  env.VITE_CONVEX_SITE_URL = env.FAKE_CONVEX_SITE_URL;
+  if (spawnSync("sh", ["-c", cmd], { env, stdio: "inherit" }).status !== 0)
+    process.exit(1);
+  appendFileSync(dir + "/convex-pushed.log", "pushed\n");
+} else if (tool === "wrangler" && command === "deployments" && subcommand === "status") {
+  process.stdout.write(readFileSync(dir + "/deployment.txt", "utf8"));
+} else {
+  console.error("The fake npx has no answer for: " + args.join(" "));
+  process.exit(127);
+}
 `;
+// `curl` as the smoke check calls it: answers from site.json, keyed by
+// "<Sec-Fetch-Mode, or none> <path>", with "*" for any other request.
+const FAKE_CURL = String.raw`#!/usr/bin/env node
+const { readFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const site = JSON.parse(readFileSync(process.env.FAKE_DIR + "/site.json", "utf8"));
+const at = args.indexOf("-H");
+const mode = at < 0 ? "none" : args[at + 1].replace("Sec-Fetch-Mode: ", "");
+const key = mode + " " + new URL(args[args.length - 1]).pathname;
+const answer = site[key] || site["*"] || { status: 404 };
+const status = answer.status || 200;
+if (args.includes("-w")) {
+  process.stdout.write(String(status));
+  process.exit(0);
+}
+if (status >= 400 && args.some((arg) => /^-[a-zA-Z]*f/.test(arg))) {
+  console.error("curl: (22) The requested URL returned error: " + status);
+  process.exit(22);
+}
+if (args.includes("-D")) {
+  const headers = Object.entries(answer.headers || {}).map((h) => h.join(": "));
+  process.stdout.write(["HTTP/2 " + status, ...headers, "", ""].join("\r\n"));
+}
+if (!args.includes("-o")) process.stdout.write(answer.body || "");
+`;
+const CONVEX_URL = "https://happy-otter-123.convex.cloud";
+const SITE_URL = "https://records.acme.example.test";
+// public/_headers' policy for the app's pages, and the Worker's own.
+const SHELL_HEADERS = {
+  "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+  "strict-transport-security": "max-age=63072000; includeSubDomains",
+};
+const WORKER_HEADERS = {
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+};
+const DEPLOYER = "deployer@vendor.example.test";
+const KEY_SECRET = "s3cret-part-of-the-key";
 
 /** What GitHub answers for one workflow run, reduced to what the step reads. */
 interface GivenRun {
@@ -82,6 +142,14 @@ interface GivenRun {
   readonly head_sha: string;
   readonly conclusion: string | null;
 }
+
+/** One answer of the fake `curl`. */
+interface Answer {
+  readonly status?: number;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: string;
+}
+type Site = Record<string, Answer>;
 
 interface CiRun {
   readonly id: number;
@@ -104,10 +172,13 @@ beforeEach(() => {
   for (const [name, script] of [
     ["gh", FAKE_GH],
     ["npx", FAKE_NPX],
+    ["curl", FAKE_CURL],
   ]) {
     writeFileSync(path.join(dir, "bin", name), script);
     chmodSync(path.join(dir, "bin", name), 0o755);
   }
+  // Steps run scripts/*.mjs from the repository root.
+  symlinkSync(__dirname, path.join(dir, "scripts"));
   git("init", "--quiet");
   older = commit("older release");
   newest = commit("newest release");
@@ -330,10 +401,6 @@ describe.skipIf(!jqInstalled)(
 // Each refusal is pinned in checkReleaseBuild.test.ts; these pin what the
 // step hands the script.
 describe("Deploy an install: checking the release build", () => {
-  beforeEach(() => {
-    symlinkSync(__dirname, path.join(dir, "scripts"));
-  });
-
   it("passes the commit's own build", () => {
     writeBuild(newest);
 
@@ -420,6 +487,152 @@ describe("Deploy an install: source maps for the vendor's Sentry", () => {
   });
 });
 
+// The guards that keep an install's site off another install's backend.
+describe("Deploy an install: the Convex deploy", () => {
+  it("deploys with a production key for the deployment the settings name", () => {
+    const run = runConvexStep(`prod:happy-otter-123|${KEY_SECRET}`, CONVEX_URL);
+
+    expect(run.status).toBe(0);
+    expect(readLog("npx-calls.log")).toEqual([
+      "--no-install convex deploy --cmd node scripts/assert-convex-url.mjs --cmd-url-env-var-name CONVEX_URL",
+    ]);
+    expect(readLog("convex-pushed.log")).toEqual(["pushed"]);
+  });
+
+  it.each([
+    [
+      "a development key",
+      `dev:happy-otter-123|${KEY_SECRET}`,
+      "::error::CONVEX_DEPLOY_KEY must be a production deploy key",
+    ],
+    [
+      "another deployment's key",
+      `prod:calm-fox-9|${KEY_SECRET}`,
+      "The deploy key's deployment is calm-fox-9, but INSTALL_SETTINGS names",
+    ],
+  ])("refuses %s before running convex", (_case, key, problem) => {
+    const run = runConvexStep(key, CONVEX_URL);
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(problem);
+    expect(run.output).not.toContain(KEY_SECRET);
+    expect(readLog("npx-calls.log")).toEqual([]);
+  });
+
+  // Only convex deploy knows which deployment a custom domain belongs to.
+  it("refuses, before anything is pushed, a deployment the settings' custom domain does not name", () => {
+    const run = runConvexStep(
+      `prod:calm-fox-9|${KEY_SECRET}`,
+      "https://records-api.acme.example.test",
+    );
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(
+      "If https://records-api.acme.example.test is a custom domain",
+    );
+    expect(run.output).not.toContain(KEY_SECRET);
+    expect(readLog("convex-pushed.log")).toEqual([]);
+  });
+});
+
+describe("Deploy an install: the smoke check", () => {
+  it("passes an install that serves this release, its backend and the Worker's paths", () => {
+    const run = runSmokeStep(goodSite());
+
+    expect(run.output).not.toContain("::");
+    expect(run.status).toBe(0);
+    expect(stepOutput()).toBe("");
+  });
+
+  it("passes a demo-only install, whose config names no backend", () => {
+    const site = goodSite();
+    site["cors /config.json"] = configAnswer({ schemaVersion: 1 });
+
+    expect(runSmokeStep(site, { EXPECTED_CONVEX_URL: "" }).status).toBe(0);
+  });
+
+  it.each<[string, (site: Site) => void, string]>([
+    [
+      "/config.json names another backend",
+      (site) => {
+        site["cors /config.json"] = configAnswer({
+          convexUrl: "https://calm-fox-9.convex.cloud",
+        });
+      },
+      `/config.json does not name ${CONVEX_URL}`,
+    ],
+    // Cloudflare runs the Worker first for a navigation (review S6).
+    [
+      "a navigation to /config.json reaches the Worker",
+      (site) => {
+        site["navigate /config.json"] = site["cors /config.json"];
+      },
+      'GET /config.json (navigate) has no "content-type: text/html" header.',
+    ],
+    [
+      "the manifest comes from the static site",
+      (site) => {
+        site["cors /manifest.webmanifest"] = site["navigate /"];
+      },
+      "GET /manifest.webmanifest (cors) has no",
+    ],
+    [
+      "the icon carries the page's policy",
+      (site) => {
+        site["no-cors /icons/192.png"] = {
+          headers: { "content-type": "image/png", ...SHELL_HEADERS },
+        };
+      },
+      `GET /icons/192.png (no-cors) has no "content-security-policy: default-src 'none'" header.`,
+    ],
+    // As another account's site would, if the publish had gone there.
+    [
+      "the site serves another release",
+      (site) => {
+        site["navigate /"] = shellAnswer(OTHER_SHA);
+      },
+      `${SITE_URL} is not release `,
+    ],
+  ])("fails when %s", (_case, spoil, problem) => {
+    const site = goodSite();
+    spoil(site);
+    const run = runSmokeStep(site);
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(`::error::${problem}`);
+  });
+
+  it("fails when the active deployment is not this commit's", () => {
+    const run = runSmokeStep(goodSite(), {}, older.slice(0, 12));
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(
+      `::error::The active Cloudflare deployment does not carry tag ${newest.slice(0, 12)}.`,
+    );
+  });
+
+  // CONSTRAINTS.md §6: wrangler's listing names who deployed.
+  it.each([
+    ["carries", true],
+    ["lacks", false],
+  ])(
+    "never prints the deploying account's email when the deployment %s the tag",
+    (_case, current) => {
+      const tag = (current ? newest : older).slice(0, 12);
+
+      expect(runSmokeStep(goodSite(), {}, tag).output).not.toContain(DEPLOYER);
+    },
+  );
+
+  it("only warns, and records that it skipped, when Cloudflare answers this runner 403", () => {
+    const run = runSmokeStep({ "*": { status: 403 } });
+
+    expect(run.status).toBe(0);
+    expect(run.output).toContain(`::warning::${SITE_URL} returned 403`);
+    expect(stepOutput()).toBe("public-checks=skipped\n");
+  });
+});
+
 describe("Deploy an install: secrets", () => {
   // npm ci runs dependencies' install scripts, so no secret sits on the job.
   it("hands secrets only to the steps that deploy, upload or smoke-check", () => {
@@ -503,6 +716,84 @@ function runAgainstGitHub(
     ...env,
   });
   return { ...run, ghCalls: readLog("gh-calls.log") };
+}
+
+// The deployment `convex deploy` reaches with the key: named in the key.
+function runConvexStep(key: string, expectedUrl: string) {
+  const name = key.slice(key.indexOf(":") + 1, key.indexOf("|"));
+  return runStep(CONVEX_STEP, {
+    CONVEX_DEPLOY_KEY: key,
+    EXPECTED_CONVEX_URL: expectedUrl,
+    EXPECTED_CONVEX_SITE_URL: expectedUrl.replace(
+      ".convex.cloud",
+      ".convex.site",
+    ),
+    FAKE_CONVEX_URL: `https://${name}.convex.cloud`,
+    FAKE_CONVEX_SITE_URL: `https://${name}.convex.site`,
+  });
+}
+
+function runSmokeStep(
+  site: Site,
+  env: NodeJS.ProcessEnv = {},
+  activeTag = newest.slice(0, 12),
+) {
+  writeFileSync(path.join(dir, "site.json"), JSON.stringify(site));
+  writeFileSync(
+    path.join(dir, "deployment.txt"),
+    [
+      "Created:     2026-12-01T19:00:00.000Z",
+      `Author:      ${DEPLOYER}`,
+      "Source:      Upload",
+      "Version(s):  (100%) 0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+      `                 Tag:  ${activeTag}`,
+      "",
+    ].join("\n"),
+  );
+  return runStep(SMOKE_STEP, {
+    DEPLOY_SHA: newest,
+    SITE_URL,
+    EXPECTED_CONVEX_URL: CONVEX_URL,
+    ...env,
+  });
+}
+
+// What a correctly deployed install answers, by Sec-Fetch-Mode and path.
+function goodSite(): Site {
+  const shell = shellAnswer(newest);
+  return {
+    "none /": shell,
+    "navigate /": shell,
+    "navigate /work-orders": shell,
+    "navigate /config.json": shell,
+    "cors /config.json": configAnswer({
+      schemaVersion: 1,
+      convexUrl: CONVEX_URL,
+    }),
+    "cors /manifest.webmanifest": {
+      headers: {
+        "content-type": "application/manifest+json",
+        ...WORKER_HEADERS,
+      },
+    },
+    "no-cors /icons/192.png": {
+      headers: { "content-type": "image/png", ...WORKER_HEADERS },
+    },
+  };
+}
+
+function shellAnswer(release: string): Answer {
+  return {
+    headers: { "content-type": "text/html", ...SHELL_HEADERS },
+    body: `${page(release)}<div id="root"></div>\n`,
+  };
+}
+
+function configAnswer(config: object): Answer {
+  return {
+    headers: { "content-type": "application/json", ...WORKER_HEADERS },
+    body: JSON.stringify(config),
+  };
 }
 
 function runUploadStep(env: NodeJS.ProcessEnv) {
