@@ -320,6 +320,7 @@ describe("reloadForInstallChange", () => {
     const { reloadForInstallChange, takeUnfinishedReload } =
       await import("./installReload");
     const reload = vi.fn();
+    const writes = vi.spyOn(session, "setItem");
 
     await reloadForInstallChange(
       NEXT,
@@ -332,6 +333,7 @@ describe("reloadForInstallChange", () => {
 
     expect(reload).toHaveBeenCalledOnce();
     expect(requested()).toBeNull();
+    expect(writes).toHaveBeenCalledOnce();
     expect(takeUnfinishedReload()).toBe(true);
   });
 

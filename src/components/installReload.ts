@@ -27,7 +27,7 @@ export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
 const UNFINISHED_RELOAD_KEY = "mr-install-reload-unfinished";
 
 interface ReloadDeps {
-  /** Asks for a newer version; settles once it is offered or none is found. */
+  /** Asks for a newer version; settles once it can be applied or none is. */
   checkForUpdate(): Promise<void>;
   /** Reloads the page on the version it has. */
   reload(): void;
@@ -43,21 +43,11 @@ const defaultReloadDeps: ReloadDeps = {
  * it, on the newest version of the app the server offers.
  *
  * @param next - The waiting config the person saw.
- * @param options.namespaceChange - Whether it moves the device to another
- *   backend. Only then is adoption requested ({@link requestAdoption}), for
- *   this exact copy, and only once the check has finished: right before a
- *   plain reload, or, when an update is applied, once the new version
- *   controls the page. After a check that failed or passed
- *   {@link UPDATE_CHECK_TIMEOUT_MS}, or an update that never took control,
- *   the change keeps waiting for one more press, and
- *   {@link takeUnfinishedReload} says so after the reload.
- * @param options.override - A system administrator's choice, after exporting
- *   every pending entry, to move with work still waiting.
+ * @param options - `namespaceChange`: it moves the device to another backend,
+ *   so adoption is requested ({@link requestAdoption}); `override`: a system
+ *   administrator's choice, after exporting every pending entry.
  * @param deps - The update check and the reload; the browser's by default.
- * @returns Once a waiting update is applied, whose activation reloads the
- *   page, or once the page reloads. When the new version reads the waiting
- *   copy differently, its start keeps the copy waiting, and the notice offers
- *   Reload now once more.
+ * @returns Once an update is applied or the page reloads.
  */
 export async function reloadForInstallChange(
   next: InstallConfig,
@@ -65,14 +55,13 @@ export async function reloadForInstallChange(
   deps: ReloadDeps = defaultReloadDeps,
 ): Promise<void> {
   const checked = await checkWithin(deps.checkForUpdate);
-  const adopt = options.namespaceChange
-    ? () => askToAdopt(next, options.override, checked)
-    : undefined;
-  // Unfinished until the new version controls the page: the backstop reload
-  // after a failed activation goes through the old one.
-  if (adopt) markUnfinished(true);
-  if (await applyWaitingUpdate(adopt)) return;
-  adopt?.();
+  if (options.namespaceChange) markUnfinished(true);
+  const request =
+    options.namespaceChange && checked
+      ? () => requestOnNewest(next, options.override)
+      : undefined;
+  if (await applyWaitingUpdate(request)) return;
+  request?.();
   deps.reload();
 }
 
@@ -116,16 +105,15 @@ async function checkWithin(check: () => Promise<void>): Promise<boolean> {
   }
 }
 
-// Never adopt a new backend on an old shell, whose CSP may block it: a check
-// that did not finish may leave the newest version installing. The mark lets
-// the notice ask for one more press.
-function askToAdopt(
-  next: InstallConfig,
-  override: boolean,
-  checked: boolean,
-): void {
-  markUnfinished(!checked);
-  if (checked) requestAdoption(next, { override });
+// Never adopt a new backend on an old shell, whose CSP may block it. The
+// request is written only after a check that finished, right before a plain
+// reload or, for an applied update, once the new version controls the page.
+// Until then the press stays marked unfinished (a failed or slow check, or a
+// version that never took control), so the notice can ask for one more. A new
+// version that reads the waiting copy differently also needs one, unmarked.
+function requestOnNewest(next: InstallConfig, override: boolean): void {
+  markUnfinished(false);
+  requestAdoption(next, { override });
 }
 
 function markUnfinished(unfinished: boolean): void {
