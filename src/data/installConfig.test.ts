@@ -78,6 +78,26 @@ const RENAMED_TEXT =
   '{"schemaVersion":1,"convexUrl":"https://stored-otter-123.convex.cloud",' +
   '"appName":"Ramp Records"}';
 const EARLIER_NAMESPACE = "live:https://earlier-tern-321.convex.cloud";
+// Copies another window adopts at any start, with the stored copy's backend
+// (correction 3): this window must stop for each, never take it as its own.
+const SAME_BACKEND_RESTARTS: [string, string][] = (
+  [
+    ["another environment", { environment: "staging" }],
+    [
+      "another error-report DSN",
+      { sentryDsn: "https://abc@o1.ingest.sentry.io/1" },
+    ],
+    ["another install id", { installId: "acme-ops" }],
+    ["the demo offered beside the same backend", { demo: "offered" }],
+    [
+      "a new name and another environment",
+      { appName: "Ramp Records", environment: "staging" },
+    ],
+  ] as const
+).map(([name, change]) => [
+  name,
+  JSON.stringify({ ...STORED_CONFIG, ...change }),
+]);
 // Cloudflare's own 500 when a Worker throws: not the Worker's settings error.
 const WORKER_THREW_PAGE =
   "<!DOCTYPE html><title>Worker threw exception | Cloudflare</title>" +
@@ -1217,11 +1237,17 @@ describe("refreshInstallConfig", () => {
     });
   });
 
-  it.each([
+  it.each<[string, Record<string, string>]>([
     ["a removed copy", {}],
     ["a copy that is not a config", { [INSTALL_CONFIG_KEY]: "{" }],
+    ...SAME_BACKEND_RESTARTS.map(
+      ([name, text]): [string, Record<string, string>] => [
+        name,
+        { [INSTALL_CONFIG_KEY]: text },
+      ],
+    ),
   ])(
-    "still says another window changed it for %s",
+    "still says another window changed it, without fetching, for %s",
     async (_, entries: Record<string, string>) => {
       const storage = memoryStorage(entries);
       const deps = depsFor(storage, () => answer(200, STORED_TEXT));
@@ -1230,6 +1256,7 @@ describe("refreshInstallConfig", () => {
         status: "changed-elsewhere",
       });
       expect(Object.fromEntries(storage.items)).toEqual(entries);
+      expect(deps.fetchConfig).not.toHaveBeenCalled();
     },
   );
 
@@ -1326,6 +1353,7 @@ describe("watchInstallConfig", () => {
     ["another backend", OTHER_BACKEND_TEXT],
     ["a copy that is not a config", "{"],
     ["a removal", null],
+    ...SAME_BACKEND_RESTARTS,
   ])("calls back that another window changed it for %s", (_, newValue) => {
     const target = new EventTarget();
     const watch = { onChangedElsewhere: vi.fn(), onLiveChange: vi.fn() };
