@@ -26,10 +26,9 @@ const UUID = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/i;
 const CONVEX_ID = /\b[\da-z]{31,37}\b/;
 const NUMBER = /\d+/;
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'()<>“”]+/;
-// The app quotes record text in curly quotes (“Hangar Supply Co.”).
+// The app quotes record text in curly quotes (“Hangar Supply Co.”). Empty
+// pairs match too, so each quote mark pairs with the next one.
 const QUOTED = /"[^"]*"|“[^”]*”/;
-// Caps how much of a message one stray quote mark can hide.
-const LONGEST_QUOTED_TEXT = 200;
 const SELECTOR_ATTRIBUTE = /\[([\w-]+)=".*?"\]/s;
 // A file link carries its signed token, with the file's name inside, as one
 // path segment (convex/fileTokens.ts); no route or asset name is this long.
@@ -51,10 +50,10 @@ const KEPT_DATA = new Map<string | undefined, readonly string[]>([
  * Replaces what can identify a person, an aircraft or a record in free text.
  *
  * @param text - A message, an exception value or a breadcrumb's text.
- * @returns The text with each http(s) URL as {@link scrubPath} leaves it, each
- *   run of 1 to 200 characters in straight or curly double quotes as
- *   `"[text]"` or `“[text]”`, emails as `[email]`, UUIDs and Convex ids as
- *   `[id]` and US registration marks as `[tail]`. Single-quoted names, as in
+ * @returns The text with each http(s) URL as {@link scrubPath} leaves it,
+ *   any text in straight or curly double quotes, however long, as `"[text]"`
+ *   or `“[text]”`, emails as `[email]`, UUIDs and Convex ids as `[id]` and US
+ *   registration marks as `[tail]`. Single-quoted names, as in
  *   "(reading 'hobbs')", stay for diagnosis.
  */
 export function scrubText(text: string): string {
@@ -89,12 +88,13 @@ export function scrubPath(url: string): string {
  *
  * @param event - The event as the SDK hands it to `beforeSend`.
  * @returns A copy without `user`, `extra`, stack-frame `vars` or logentry
- *   `params`, whose request holds only its URL, with only the browser, os,
- *   device and react contexts and the `installId` tag. The message, logentry
- *   message and exception values pass through {@link scrubText}, the
- *   transaction and request URL through {@link scrubPath}, and the
- *   breadcrumbs through {@link scrubBreadcrumb}. Scrubbing it again changes
- *   nothing, so breadcrumbs already scrubbed on the way in pass unchanged.
+ *   `params`, whose request holds only its URL and `User-Agent` header (any
+ *   case), with only the browser, os, device and react contexts and the
+ *   `installId` tag. The message, logentry message and exception values pass
+ *   through {@link scrubText}, the transaction and request URL through
+ *   {@link scrubPath}, and the breadcrumbs through {@link scrubBreadcrumb}.
+ *   Scrubbing it again changes nothing, so breadcrumbs already scrubbed on
+ *   the way in pass unchanged.
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const scrubbed: ErrorEvent = { ...event };
@@ -149,9 +149,7 @@ function everywhere(pattern: RegExp): RegExp {
 }
 
 function replaceQuotedText(quoted: string): string {
-  const length = quoted.length - 2;
-  if (length < 1 || length > LONGEST_QUOTED_TEXT) return quoted;
-  return `${quoted[0]}[text]${quoted.at(-1)}`;
+  return quoted.length > 2 ? `${quoted[0]}[text]${quoted.at(-1)}` : quoted;
 }
 
 function isIdSegment(segment: string): boolean {
@@ -163,8 +161,16 @@ function scrubLogEntry({ message }: LogEntry): LogEntry {
   return message === undefined ? {} : { message: scrubText(message) };
 }
 
-function scrubRequest({ url }: RequestEventData): RequestEventData {
-  return url === undefined ? {} : { url: scrubPath(url) };
+// Sentry fills the browser, os and device contexts from the User-Agent, which
+// describes the browser, not the person.
+function scrubRequest({ url, headers }: RequestEventData): RequestEventData {
+  const scrubbed: RequestEventData = {};
+  if (url !== undefined) scrubbed.url = scrubPath(url);
+  const userAgent = Object.entries(headers ?? {}).filter(
+    ([name]) => name.toLowerCase() === "user-agent",
+  );
+  if (userAgent.length > 0) scrubbed.headers = Object.fromEntries(userAgent);
+  return scrubbed;
 }
 
 function scrubException(exception: Exception): Exception {

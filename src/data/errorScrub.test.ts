@@ -24,6 +24,7 @@ const ASSET = "https://ops.example.org/assets/index-DdK3a9xQ.js";
 const FILE_LINK =
   "https://x.convex.site/files/v1/v1.k1.eyJzIjoia2cyYjdkNHg5bTFxNXc4bjNyNnQweTJwNGE3czlkMWYiLCJlIjoxNzY0NTkwNzAwMDAwLCJ0IjoiYXBwbGljYXRpb24vcGRmIiwibiI6Ik4yMDZERiBhbm51YWwgaW5zcGVjdGlvbi5wZGYifQ.yOT_kzSfuK0p9TO3IJxuUXm7WyL9Otem7JR033riAUI";
 const COMPONENT_STACK = "\n    at WorkOrderParts\n    at WorkOrders";
+const IPAD_AGENT = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X)";
 const MECHANISM = { type: "auto.function.react.error_handler", handled: false };
 const DEVICE_CONTEXTS = {
   browser: { name: "Mobile Safari", version: "18.1" },
@@ -48,6 +49,7 @@ describe("scrubEvent", () => {
           },
         ],
       },
+      request: { headers: { "User-Agent": IPAD_AGENT } },
       contexts: { react: { componentStack: COMPONENT_STACK } },
       tags: { installId: "acme-records" },
       breadcrumbs: [
@@ -81,6 +83,34 @@ describe("scrubEvent", () => {
       logentry: { message: "Sync failed for %s on [tail]" },
     });
   });
+
+  it.each([
+    [
+      "Sentry's casing",
+      {
+        "User-Agent": IPAD_AGENT,
+        Referer: `https://ops.example.org/aircraft/${AIRCRAFT_UUID}/records`,
+        Cookie: "session=s3ss10n",
+        Authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig",
+      },
+      { "User-Agent": IPAD_AGENT },
+    ],
+    [
+      "lower case",
+      { "user-agent": IPAD_AGENT, referer: "https://ops.example.org/fleet" },
+      { "user-agent": IPAD_AGENT },
+    ],
+    ["none", { Referer: "https://ops.example.org/fleet" }, undefined],
+  ])(
+    "keeps only the User-Agent request header (%s)",
+    (_casing, headers, kept) => {
+      const url = "https://ops.example.org/fleet";
+
+      expect(
+        scrubEvent({ type: undefined, request: { url, headers } }),
+      ).toEqual({ type: undefined, request: { url, headers: kept } });
+    },
+  );
 
   it("changes nothing on a second pass, as breadcrumbs get one", () => {
     expect(scrubEvent(scrubbedRenderError())).toEqual(scrubbedRenderError());
@@ -183,13 +213,12 @@ describe("scrubText", () => {
     expect(scrubText(text)).toBe(scrubbed);
   });
 
-  it("replaces quoted text of 1 to 200 characters only", () => {
-    const longest = `"${"x".repeat(200)}"`;
-    const tooLong = `"${"x".repeat(201)}"`;
+  it("removes quoted text of any length, and the quoted text after it", () => {
+    const description = "Left main gear shimmies on taxi. ".repeat(8);
 
-    expect(scrubText(`${longest} ${tooLong} ""`)).toBe(
-      `"[text]" ${tooLong} ""`,
-    );
+    expect(
+      scrubText(`Card “${description}”, "", "${description}", "short note"`),
+    ).toBe(`Card “[text]”, "", "[text]", "[text]"`);
   });
 });
 
@@ -228,7 +257,7 @@ function workOrderRenderError(): ErrorEvent {
       url: `https://ops.example.org/work-orders/${WORK_ORDER_ID}?tab=parts#notes`,
       cookies: { session: "s3ss10n" },
       headers: {
-        "User-Agent": "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X)",
+        "User-Agent": IPAD_AGENT,
         Referer: `https://ops.example.org/aircraft/${AIRCRAFT_UUID}/records`,
       },
       data: { description: "Left main gear shimmy" },
@@ -333,7 +362,10 @@ function scrubbedRenderError(): ErrorEvent {
     level: "error",
     platform: "javascript",
     environment: "production",
-    request: { url: "https://ops.example.org/work-orders/:id" },
+    request: {
+      url: "https://ops.example.org/work-orders/:id",
+      headers: { "User-Agent": IPAD_AGENT },
+    },
     transaction: "/work-orders/:id",
     exception: {
       values: [
