@@ -4,15 +4,15 @@
  *   files attached while creating stock, with a failed upload retried once.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, tests/fixtures/requiredParts,
- *   src/domain/model (types).
+ *   tests/fixtures/samplePhoto, src/domain/model (types).
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 import { partsFixture } from "../fixtures/requiredParts";
+import { SAMPLE_PHOTO_PATH as ICON_PNG } from "../fixtures/samplePhoto";
 import type { Snapshot } from "../../src/domain/model";
 
 const FLIGHT_PLAN_PDF = path.resolve("tests/fixtures/icao-flight-plan.pdf");
-const ICON_PNG = path.resolve("public/icon-192.png");
 
 test("uploads photos and PDFs to inventory and keeps them after reload and stock changes", async ({
   page,

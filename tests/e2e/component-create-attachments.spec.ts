@@ -3,10 +3,11 @@
  *   from Components and from Inventory: the file-type refusal, the calendar
  *   fields, and retrying an upload that fails after the component is saved.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:path.
+ * Dependencies: @playwright/test, node:path, tests/fixtures/samplePhoto.
  */
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
+import { SAMPLE_PHOTO_PATH } from "../fixtures/samplePhoto";
 
 for (const scenario of ["/components", "/inventory", "retry"]) {
   const route = scenario === "retry" ? "/components" : scenario;
@@ -74,7 +75,7 @@ for (const scenario of ["/components", "/inventory", "retry"]) {
     // Retry: the PNG's upload fails once after the component is saved, so
     // the dialog offers to upload that attachment again, not to save twice.
     if (scenario === "retry") {
-      await picker.setInputFiles(path.resolve("public/icon-192.png"));
+      await picker.setInputFiles(SAMPLE_PHOTO_PATH);
       await failFirstRead(page, "icon-192.png");
     }
     await dialog

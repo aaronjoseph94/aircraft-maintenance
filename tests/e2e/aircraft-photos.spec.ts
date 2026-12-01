@@ -2,10 +2,10 @@
  * Responsibility: Pins an aircraft photo: added from the aircraft editor,
  *   shown on the dashboard across a reload, and removable.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:path.
+ * Dependencies: @playwright/test, tests/fixtures/samplePhoto.
  */
 import { test, expect } from "@playwright/test";
-import path from "node:path";
+import { SAMPLE_PHOTO_PATH } from "../fixtures/samplePhoto";
 
 test("aircraft photo persists on dashboard and can be removed", async ({
   page,
@@ -21,7 +21,7 @@ test("aircraft photo persists on dashboard and can be removed", async ({
   await page
     .getByRole("region", { name: "Aircraft photo", exact: true })
     .locator("input[type=file]")
-    .setInputFiles(path.resolve("public/icon-192.png"));
+    .setInputFiles(SAMPLE_PHOTO_PATH);
   await expect(
     page.getByRole("img", { name: "N206DF photo preview", exact: true }),
   ).toBeVisible();

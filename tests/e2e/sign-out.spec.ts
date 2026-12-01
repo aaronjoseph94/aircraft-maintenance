@@ -3,15 +3,15 @@
  *   that has not synced, staying signed in to keep it, and a confirmed
  *   sign-out that leaves none of the user's data but keeps device settings.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:path, tests/fixtures/localDateTime.
+ * Dependencies: @playwright/test, tests/fixtures/localDateTime,
+ *   tests/fixtures/samplePhoto.
  */
 import { test, expect, type Page } from "@playwright/test";
-import path from "node:path";
 import { localDateTime } from "../fixtures/localDateTime";
+import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
 
 const HOME = "Your fleet, at a glance.";
 const HOUR_MS = 60 * 60 * 1000;
-const PHOTO = path.resolve("public/icon-192.png");
 
 test("warns before deleting unsynced work, keeps it on Stay signed in, and deletes it only when confirmed", async ({
   page,

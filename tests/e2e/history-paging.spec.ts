@@ -7,8 +7,9 @@
  *   card's older report load on demand, and the windowed copy on the device
  *   is enough to log a flight offline.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, fflate, node:fs, node:path, src/domain
- *   (workOrders, taskCards, flightPlans).
+ * Dependencies: @playwright/test, fflate, node:fs, node:path,
+ *   tests/fixtures/samplePhoto, src/domain (workOrders, taskCards,
+ *   flightPlans).
  *
  * The demo's records are dated now, so each test stores records older than
  * the retention window, which the demo's workspace then leaves to Load
@@ -21,12 +22,12 @@ import { strFromU8, unzipSync } from "fflate";
 import { newWorkTask, workOrderSchema } from "../../src/domain/workOrders";
 import { taskCardDefaults, taskCardSchema } from "../../src/domain/taskCards";
 import { flightPlanSchema } from "../../src/domain/flightPlans";
+import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;
 // Older than both windows: six months of flights, three of maintenance.
 const AGE_DAYS = 400;
-const PHOTO = path.resolve("public/icon-192.png");
 const N206 = "demo-206";
 const N208 = "demo-208";
 

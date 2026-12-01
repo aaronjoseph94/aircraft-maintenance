@@ -4,14 +4,14 @@
  *   and uploaded once it syncs, the thumbnail on the flight row, the
  *   full-size view and archiving with a reason.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:path, tests/fixtures/localDateTime.
+ * Dependencies: @playwright/test, tests/fixtures/localDateTime,
+ *   tests/fixtures/samplePhoto.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import path from "node:path";
 import { localDateTime } from "../fixtures/localDateTime";
+import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
 
 const HOUR_MS = 60 * 60 * 1000;
-const PHOTO = path.resolve("public/icon-192.png");
 const THUMBNAIL = { name: "Open logbook photo icon-192.png", exact: true };
 
 test("offers a photo after a flight saves, shows it on the row and archives it with a reason", async ({
