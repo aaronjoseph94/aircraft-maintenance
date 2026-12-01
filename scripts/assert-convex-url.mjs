@@ -7,14 +7,14 @@
  *
  * As `convex deploy --cmd`, it runs before the CLI pushes anything, with the
  * deployment's canonical URLs in CONVEX_URL (--cmd-url-env-var-name) and
- * VITE_CONVEX_SITE_URL (convex 1.49's name for a Vite project).
+ * VITE_CONVEX_SITE_URL (convex 1.49's name for a Vite project). It reads no
+ * other site name: one the CLI did not set was inherited, and may be stale.
  * `--from-deploy-key` runs earlier, before any step changes anything, but can
  * check only a *.convex.cloud URL, whose first label is the key's deployment
  * name: a custom domain's deployment is known only to the CLI.
  */
 
 const CLOUD_SUFFIX = ".convex.cloud";
-const SITE_VARIABLES = ["VITE_CONVEX_SITE_URL", "CONVEX_SITE_URL"];
 // A deployment key reads `<type>:<name>|<secret>`. Preview and project keys
 // carry more `:` parts and name no single deployment, so they never match.
 const DEPLOYMENT_KEY = /^[a-z]+:([^:|]+)\|/;
@@ -24,7 +24,7 @@ else checkDeployedUrls();
 
 function checkDeployedUrls() {
   const cloud = readUrl("CONVEX_URL").origin;
-  const site = readUrl(siteVariable()).origin;
+  const site = readUrl("VITE_CONVEX_SITE_URL").origin;
   const expectedCloud = readUrl("EXPECTED_CONVEX_URL").origin;
   const expectedSite = readUrl("EXPECTED_CONVEX_SITE_URL").origin;
   assertSameOrigin(cloud, expectedCloud);
@@ -66,12 +66,6 @@ function deploymentNameOf(key) {
     exitWithError(
       "CONVEX_DEPLOY_KEY is not a deployment key (<type>:<name>|<secret>).",
     );
-  return name;
-}
-
-function siteVariable() {
-  const name = SITE_VARIABLES.find((variable) => process.env[variable]);
-  if (!name) exitWithError(`Neither ${SITE_VARIABLES.join(" nor ")} is set.`);
   return name;
 }
 

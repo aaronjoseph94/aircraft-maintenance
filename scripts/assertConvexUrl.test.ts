@@ -51,10 +51,17 @@ describe("assert-convex-url.mjs while deploying", () => {
     expect(run.status).toBe(0);
   });
 
-  it("reads CONVEX_SITE_URL only when VITE_CONVEX_SITE_URL is not set", () => {
-    const fallback = { VITE_CONVEX_SITE_URL: undefined, CONVEX_SITE_URL: SITE };
+  // The CLI sets the site under one name; any other was inherited, and may
+  // be stale.
+  it("reads the site only from VITE_CONVEX_SITE_URL, never CONVEX_SITE_URL", () => {
+    const inherited = {
+      VITE_CONVEX_SITE_URL: undefined,
+      CONVEX_SITE_URL: SITE,
+    };
+    const run = assertUrls({ ...DEPLOYING, ...inherited });
 
-    expect(assertUrls({ ...DEPLOYING, ...fallback }).status).toBe(0);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toBe("VITE_CONVEX_SITE_URL is not set.\n");
     expect(
       assertUrls({ ...DEPLOYING, CONVEX_SITE_URL: OTHER_SITE }).status,
     ).toBe(0);
@@ -88,15 +95,17 @@ describe("assert-convex-url.mjs while deploying", () => {
     );
   });
 
-  it.each(["CONVEX_URL", "EXPECTED_CONVEX_URL", "EXPECTED_CONVEX_SITE_URL"])(
-    "refuses without %s, naming it",
-    (name) => {
-      const run = assertUrls({ ...DEPLOYING, [name]: undefined });
+  it.each([
+    "CONVEX_URL",
+    "VITE_CONVEX_SITE_URL",
+    "EXPECTED_CONVEX_URL",
+    "EXPECTED_CONVEX_SITE_URL",
+  ])("refuses without %s, naming it", (name) => {
+    const run = assertUrls({ ...DEPLOYING, [name]: undefined });
 
-      expect(run.status).toBe(1);
-      expect(run.stderr).toBe(`${name} is not set.\n`);
-    },
-  );
+    expect(run.status).toBe(1);
+    expect(run.stderr).toBe(`${name} is not set.\n`);
+  });
 
   // An unset GitHub variable or step output expands to an empty string.
   it("counts an empty variable as not set", () => {
@@ -104,15 +113,6 @@ describe("assert-convex-url.mjs while deploying", () => {
 
     expect(run.status).toBe(1);
     expect(run.stderr).toBe("EXPECTED_CONVEX_URL is not set.\n");
-  });
-
-  it("refuses without either site variable, naming both", () => {
-    const run = assertUrls({ ...DEPLOYING, VITE_CONVEX_SITE_URL: undefined });
-
-    expect(run.status).toBe(1);
-    expect(run.stderr).toBe(
-      "Neither VITE_CONVEX_SITE_URL nor CONVEX_SITE_URL is set.\n",
-    );
   });
 
   it("refuses a value that is not a URL, naming the variable", () => {
