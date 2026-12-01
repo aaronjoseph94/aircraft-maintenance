@@ -103,9 +103,15 @@ Seven days from sign-in ([Offline](Offline.md#seven-days)).
 The copy is not encrypted on the device. Use a screen lock, and sign out of
 shared devices.
 
-**The app shows "Configuration error". What do I do?**
-Reload the page. If it stays, tell your administrator; your device's data is
-safe ([Troubleshooting](Troubleshooting.md#configuration-error)).
+**The app shows "Time to connect." What do I do?**
+Connect to the internet, then press **Try again**. The app needs a connection
+the first time it opens on a device
+([Troubleshooting](Troubleshooting.md#the-app-will-not-open)).
+
+**The app shows "This install needs attention." What do I do?**
+Tell your administrator; your device's data is safe. Once it is fixed, press
+**Try again**
+([Troubleshooting](Troubleshooting.md#the-app-will-not-open)).
 
 **How do I get everything we hold on one aircraft?**
 **Export records package** on **View aircraft**

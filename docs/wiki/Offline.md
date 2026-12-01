@@ -33,7 +33,7 @@ flowchart LR
 
 | Works offline                                         | Needs a connection                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------- |
-| Log flights, Start flight and End flight              | First sign-in on a device                                         |
+| Log flights, Start flight and End flight              | First open and first sign-in on a device                          |
 | Resume a flight plan's preflight saved on the device  | Starting a flight from a flight plan                              |
 | Report problems                                       | Resolving and deferring problems                                  |
 | Photograph the logbook line for a flight              | Work orders, job cards, inspections, components, ADs              |
@@ -152,3 +152,13 @@ waits until you are online and your entries have synced. See
 Install the app ([Home](Home.md#install-it-on-a-phone)) and open it online once
 so it can save itself for offline use. The notice "App installed for offline
 use." confirms it.
+
+The first time the app opens on a device, it needs a connection to get your
+organization's settings. Without one it shows **Time to connect.**: connect,
+then press **Try again**
+([Troubleshooting](Troubleshooting.md#the-app-will-not-open)). After that, it
+opens offline.
+
+On an iPhone or iPad, the app on the Home Screen keeps its data apart from
+Safari. Open it from the Home Screen once while connected, even if you have
+already used it in Safari.
