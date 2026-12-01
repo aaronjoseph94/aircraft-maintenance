@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
     page.getByRole("heading", { name: "Checklists", exact: true }),
   ).toBeVisible();
 });
-test("imports N482PW, checks and skips offline, edits, exports and retains all original entries", async ({
+test("imports N441DF, checks and skips offline, edits, exports and retains all original entries", async ({
   page,
   context,
 }, testInfo) => {
@@ -32,7 +32,7 @@ test("imports N482PW, checks and skips offline, edits, exports and retains all o
   );
   await saveChecklist(dialog);
   await expect(
-    page.getByRole("heading", { name: "N482PW", exact: true }),
+    page.getByRole("heading", { name: "N441DF", exact: true }),
   ).toBeVisible();
   const first = page
     .getByRole("region", { name: "Interactive checklist" })
@@ -309,7 +309,7 @@ test("keeps a selected shared piston checklist when choosing another aircraft", 
   ).toHaveText("Mooney piston procedures");
 });
 
-/** Chooses the N482PW FMD file, which opens the import preview. */
+/** Chooses the N441DF FMD file, which opens the import preview. */
 async function importSampleChecklist(page: Page) {
   await page.getByLabel("Import FMD checklist file").setInputFiles(SAMPLE_FMD);
 }

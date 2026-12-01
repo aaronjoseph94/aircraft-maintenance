@@ -90,7 +90,7 @@ Plans still to fly, and those departed in the last 6 months, are on the device.
 **What this is for:** to load the checklists you fly with.
 
 **Example:** Alex Morgan imports the sample ForeFlight file
-`sample-checklist.fmd`. It holds a checklist set named N482PW with 12 lists.
+`sample-checklist.fmd`. It holds a checklist set named N441DF with 12 lists.
 
 1. Choose **Checklists**, then **Import .fmd**.
 2. Select the ForeFlight file.

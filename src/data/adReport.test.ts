@@ -4,8 +4,6 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts.
- *
- * AD_REPORT_SNAPSHOT=<snapshot.json> also writes a private preview of N482PW.
  */
 // @vitest-environment node
 import { test, expect, vi, afterEach } from "vitest";
@@ -14,7 +12,6 @@ import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask, type AD } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
 import { totalSeconds, type Snapshot } from "../domain/model";
-import { writeFileSync, readFileSync } from "node:fs";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -226,19 +223,6 @@ test("asks for pop-ups without a tab, and closes the tab when the report fails",
   );
   expect(tab.close).toHaveBeenCalled();
 });
-
-if (process.env.AD_REPORT_SNAPSHOT)
-  test("exports the current aircraft preview", () => {
-    const s = JSON.parse(readFileSync(process.env.AD_REPORT_SNAPSHOT!, "utf8"));
-    const a = s.aircraft.find(
-      (a: { registration: string }) => a.registration === "N482PW",
-    );
-    const { pdf } = adReport(s, a.uuid);
-    writeFileSync(
-      ".convex/production/N482PW-compliance-preview.pdf",
-      Buffer.from(pdf.output("arraybuffer")),
-    );
-  });
 
 test("names each work order the aircraft's compliance history cites, once", () => {
   const s = demoSnapshot();

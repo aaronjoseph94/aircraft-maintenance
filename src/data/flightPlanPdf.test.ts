@@ -50,7 +50,7 @@ it("imports the original ICAO PDF without modern Promise APIs", async () => {
       new File([bytes], "ipad-flight-plan.pdf", { type: "application/pdf" }),
     );
     expect(result).toMatchObject({
-      registration: "N735RX",
+      registration: "N441DF",
       origin: "MYNN",
       destination: "KTPA",
       sourceName: "ipad-flight-plan.pdf",
@@ -86,7 +86,7 @@ it("extracts flight-plan text without ReadableStream async iteration (Safari 18.
       new File([bytes], "ipad-flight-plan.pdf", { type: "application/pdf" }),
     );
     expect(result).toMatchObject({
-      registration: "N735RX",
+      registration: "N441DF",
       origin: "MYNN",
       destination: "KTPA",
     });

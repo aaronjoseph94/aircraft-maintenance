@@ -4,8 +4,8 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adImport.ts, fflate.
  *
- * The real N482PW report tables are pinned in
- * src/domain/airworthiness.test.ts.
+ * A sample report in the real report's table format (tail N441DF) is pinned
+ * in src/domain/airworthiness.test.ts.
  */
 import { strToU8, zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";

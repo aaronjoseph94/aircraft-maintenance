@@ -95,7 +95,7 @@ describe("ICAO import and flight queue", () => {
 
   it("extracts split characters, wrapped route and duration independently of endurance", () => {
     expect(parseIcao(items)).toMatchObject({
-      registration: "N735RX",
+      registration: "N441DF",
       aircraftType: "C441",
       flightRules: "I",
       flightType: "G",

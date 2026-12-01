@@ -1,11 +1,11 @@
 /**
- * Responsibility: Pins the .fmd checklist schema against a real file, its
+ * Responsibility: Pins the .fmd checklist schema against a sample file, its
  *   limits, who may read, edit and save a checklist set, and the change-log
  *   entry a save records.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/checklists.ts, src/domain/programs.ts,
  *   src/domain/rejection.ts, src/data/fmd.ts, src/data/demo.ts (fixture),
- *   tests/fixtures (a real .fmd file).
+ *   tests/fixtures (a sample in ForeFlight's .fmd format).
  */
 import { it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -47,7 +47,7 @@ it("imports a ForeFlight checklist export without changing its 598 entries and r
     entries: 598,
     checks: 401,
   });
-  expect(doc.payload.metadata.name).toBe("N482PW");
+  expect(doc.payload.metadata.name).toBe("N441DF");
   expect(doc.payload.groups[0].items[0].items[0].items[0]).toMatchObject({
     title: "Check item 1",
     detail: "Checked",

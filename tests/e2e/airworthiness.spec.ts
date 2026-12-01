@@ -8,8 +8,9 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 import { existsSync } from "node:fs";
-// A real customer AD report; kept out of git, so the import test runs only
-// where a local copy exists.
+// A sample AD report in the real Word report's format, holding the tables of
+// tests/fixtures/ad-report-tables.json. Word files are kept out of git
+// (.gitignore), so the import test runs only where a local copy exists.
 const adReport = path.resolve("tests/fixtures/sample-status-report.docx");
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -24,11 +25,11 @@ test.beforeEach(async ({ page }) => {
 test("previews the original Word report without inventing component assignments", async ({
   page,
 }) => {
-  test.skip(!existsSync(adReport), "Local customer AD report not present.");
+  test.skip(!existsSync(adReport), "Local sample AD report not present.");
   await page.getByLabel("Import AD Word report").setInputFiles(adReport);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("51 AD entries");
-  await expect(dialog).toContainText("N482PW");
+  await expect(dialog).toContainText("N441DF");
   await expect(dialog).toContainText("circular supersession");
   await expect(
     dialog.getByRole("button", { name: "Confirm import" }),

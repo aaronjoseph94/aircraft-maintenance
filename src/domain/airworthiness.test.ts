@@ -81,9 +81,9 @@ const entry = (taskUuid: string): ADCompliance => ({
   recordedBy: "",
 });
 describe("AD report import and compliance", () => {
-  it("parses all 51 actual report entries and flags circular references without inventing compliance", () => {
+  it("parses all 51 sample report entries and flags circular references without inventing compliance", () => {
     const p = parseADTables(tables);
-    expect(p.registration).toBe("N482PW");
+    expect(p.registration).toBe("N441DF");
     expect(p.entries).toHaveLength(51);
     expect(p.entries.filter((e) => e.section === "Engine")).toHaveLength(20);
     expect(p.entries.filter((e) => e.section === "Propeller")).toHaveLength(2);
