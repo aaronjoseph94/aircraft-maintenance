@@ -261,17 +261,12 @@ async function withDemoServer(port, run) {
   }
 }
 
-// The empty value overrides any .env file, so the pictures never depend on a
-// developer's error-reporting settings; the install gives everything else.
+// The build takes no settings: the served install gives them at load time.
 function buildApp(outDir) {
   const result = spawnSync(
     process.execPath,
     [VITE, "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"],
-    {
-      cwd: REPO,
-      stdio: "inherit",
-      env: { ...process.env, VITE_SENTRY_DSN: "" },
-    },
+    { cwd: REPO, stdio: "inherit" },
   );
   if (result.status !== 0)
     throw new Error(`The build failed (${result.status ?? result.signal}).`);

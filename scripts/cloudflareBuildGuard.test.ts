@@ -29,11 +29,11 @@ describe("assertNotCloudflareGitBuild", () => {
     ).toThrow(CLOUDFLARE_BUILD_REFUSAL);
   });
 
-  it("allows CI, Deploy and demo builds, which lack the variable", () => {
+  it("allows any build that lacks the variable, CI's included", () => {
     for (const env of [
       {},
       { CI: "true", GITHUB_ACTIONS: "true" },
-      { VITE_ALLOW_DEMO: "true" },
+      { SOME_BUILD_SETTING: "true" },
       { [WORKERS_BUILDS_VARIABLE]: "" },
     ])
       expect(() => assertNotCloudflareGitBuild(env)).not.toThrow();
