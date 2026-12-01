@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the Jobs CSV import: the sample task file lands on one
  *   template or inspection, keeps its task metadata and maintenance-data
- *   references, and a second import of the same file is refused.
+ *   references, a second import of the same file is refused, and a file
+ *   that is not UTF-8 is refused in plain words.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path.
  */
@@ -47,6 +48,35 @@ test("imports the sample task file to one template or inspection, retains metada
   await expect(
     page.getByLabel("Maintenance-data reference", { exact: true }),
   ).toHaveValue(FIRST_TASK_REFERENCE);
+});
+
+test("refuses a Windows-1252 task file, saying how to save it as UTF-8", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/inspections");
+  const dialog = await openTaskImport(page);
+  await dialog
+    .getByLabel("Target inspection", { exact: true })
+    .selectOption("demo-insp-1");
+  // Excel's plain "CSV" writes "°" and "é" as single bytes, not UTF-8.
+  const header = "Item code,Task,Zone,Manual reference,PDF page\r\n";
+  const row = Buffer.concat([
+    Buffer.from("D1,Check below 120"),
+    Buffer.from([0xb0]),
+    Buffer.from("F at the caf"),
+    Buffer.from([0xe9]),
+    Buffer.from(" panel,111,REF,7\r\n"),
+  ]);
+  await dialog.getByLabel("Task CSV file", { exact: true }).setInputFiles({
+    name: "tasks.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.concat([Buffer.from(header), row]),
+  });
+  await previewTaskFile(dialog);
+  await expect(dialog.getByRole("alert")).toHaveText(
+    'This file is not UTF-8 text. Save it as "CSV UTF-8 (Comma delimited)" in Excel, or as CSV with UTF-8 encoding in another spreadsheet, and choose it again.',
+  );
 });
 
 /** Saves an hour-limited template for the 441 and returns its editor. */

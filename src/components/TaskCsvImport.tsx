@@ -24,7 +24,7 @@ import {
   type TemplateTask,
 } from "../domain/inspectionTemplates";
 import type { Manual } from "../domain/manuals";
-import { CSV_MAX_BYTES } from "../domain/maintenanceCsv";
+import { CSV_MAX_BYTES, decodeCsvFile } from "../domain/maintenanceCsv";
 import { AsyncForm, Field, Modal, download } from "./ui";
 
 // Rows the preview shows at first, and adds with each "Show more tasks".
@@ -458,9 +458,7 @@ async function readTaskFile(
   // The file's bytes, the unit parseTaskCsv checks again after decoding.
   if (!(file instanceof File) || !file.size || file.size > CSV_MAX_BYTES)
     throw new Error("Choose a UTF-8 CSV up to 2 MiB.");
-  const csv = new TextDecoder("utf-8", { fatal: true }).decode(
-    await file.arrayBuffer(),
-  );
+  const csv = decodeCsvFile(await file.arrayBuffer());
   const tasks = parseTaskCsv(csv);
   if (manualUuid)
     assertPagesInManual(
