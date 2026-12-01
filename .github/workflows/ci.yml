@@ -2,9 +2,9 @@
 #   changed files, typecheck, lint, unit, server, backup-job and browser
 #   tests, Prettier, dependency audit, secret scan) on one release build, and
 #   keeps that build after a push.
-# Layer: Tooling (CI). Needs no secrets and never deploys. deploy.yml, run by
-#   hand, releases a commit only after this workflow passed for it, unless its
-#   emergency input is ticked.
+# Layer: Tooling (CI). Needs no secrets and never deploys. deploy-install.yml
+#   deploys the build a push run of this workflow kept: one that passed,
+#   unless its emergency input is ticked.
 # Dependencies: npm, Playwright Chromium, age, gitleaks, .gitleaks.toml,
 #   wrangler, .claude/hooks/check-standards.mjs,
 #   scripts/check-release-build.mjs, scripts/install-overlay.mjs,

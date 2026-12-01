@@ -1,12 +1,14 @@
 # Responsibility: Sets up a new, empty production Convex deployment: auth keys,
 #   site address, functions and schema, and the first system administrator.
 # Layer: Tooling (setup workflow). Manual, once, from main only; refuses a
-#   deployment that has users and never publishes the website (Deploy does).
+#   deployment that has users and never publishes the website (Deploy an
+#   install does).
 # Dependencies: the Convex CLI, scripts/configure-auth.mjs,
 #   scripts/bootstrap-admin.mjs.
 #
 # On the "production" environment; each secret goes only to steps that use it:
-#   CONVEX_DEPLOY_KEY     secret: Convex production deploy key (as for Deploy)
+#   CONVEX_DEPLOY_KEY     secret: Convex production deploy key (as for
+#                         Deploy an install)
 #   FIRST_ADMIN_PASSWORD  secret: first administrator's password; delete after
 #   PRODUCTION_URL        variable: https://... website address, no trailing /
 name: First-time setup
@@ -31,7 +33,8 @@ on:
 permissions:
   contents: read
 
-# Deploy's group: both change the production deployment and must not overlap.
+# Deploy an install's group for production: both change the production
+# deployment and must not overlap.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -51,7 +54,7 @@ jobs:
       - name: Require confirmation
         if: ${{ !inputs.empty_deployment }}
         run: |
-          echo "::error::Tick \"This is a new, empty production deployment\" and run the workflow again. To release to a deployment that is already set up, use the Deploy workflow."
+          echo "::error::Tick \"This is a new, empty production deployment\" and run the workflow again. To release to a deployment that is already set up, use Deploy an install."
           exit 1
 
       - name: Check out
@@ -126,7 +129,7 @@ jobs:
           # Never printed: a user document holds personal data.
           first_user=$(npx convex data users --limit 1 --format jsonLines)
           if [ -n "$first_user" ]; then
-            echo "::error::This production deployment already has users, so first-time setup stopped without changing it. To release to it, use the Deploy workflow."
+            echo "::error::This production deployment already has users, so first-time setup stopped without changing it. To release to it, use Deploy an install."
             exit 1
           fi
           echo "The users table is empty: the deployment has no accounts yet."
@@ -138,7 +141,8 @@ jobs:
           SITE_URL: ${{ vars.PRODUCTION_URL }}
         run: npm run setup:auth
 
-      # No --cmd: the website is built and published by the Deploy workflow.
+      # No --cmd: Deploy an install publishes the website, from CI's release
+      # build.
       - name: Deploy the Convex functions and schema
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
@@ -185,7 +189,7 @@ jobs:
               echo "The first system administrator exists. Next:"
               echo ""
               echo "1. Delete the FIRST_ADMIN_PASSWORD secret now: [Settings > Environments > production](${REPOSITORY_URL}/settings/environments)."
-              echo "2. Run the [Deploy workflow](${REPOSITORY_URL}/actions/workflows/deploy.yml) from main to publish the website. It asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
+              echo "2. Run [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) from main for the production environment to publish the website. It asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
               echo "3. Sign in at ${PRODUCTION_URL:-PRODUCTION_URL} with the administrator's email and that password."
             else
               echo "The administrator was not created. Read the failed step, fix the cause, and run First-time setup again: every step is safe to repeat while the deployment has no users."

@@ -341,7 +341,7 @@ Vitest picks files by [vitest.config.ts](../../../vitest.config.ts) (edge-runtim
 | `npm run check:standards` | Headers and suppressions in files changed since `origin/main`                                    | [check-standards.mjs](../../../.claude/hooks/check-standards.mjs)           |
 | CI                        | Standards, check, Prettier code & docs, backup tests, e2e, production dependency audit, gitleaks | [ci.yml](../../../.github/workflows/ci.yml)                                 |
 | Secret scan               | gitleaks on full history; test values allowed in [.gitleaks.toml](../../../.gitleaks.toml)       | [ci.yml](../../../.github/workflows/ci.yml)                                 |
-| Release                   | Deploy runs by hand on `main`, after CI passed for the newest commit                             | [deploy.yml](../../../.github/workflows/deploy.yml)                         |
+| Release                   | Deploy an install deploys the newest commit on `main` to one install, from CI's release build    | [deploy-install.yml](../../../.github/workflows/deploy-install.yml)         |
 
 Before you start:
 
