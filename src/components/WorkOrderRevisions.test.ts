@@ -134,7 +134,9 @@ describe("WorkOrderRevisions", () => {
 
   it("sends the revised record with its reason", async () => {
     const order = closedOrder();
-    expect(render(order, true)).toMatch(/name="releaseOutcome" required=""/);
+    const form = render(order, true);
+    expect(form).toMatch(/name="releaseOutcome" required=""/);
+    expect(form).toMatch(/name="workPerformed" required=""/);
     const data = new FormData();
     for (const name of ["reason", "supervisor", "scope", "releaseOutcome"])
       data.set(name, `New ${name}`);

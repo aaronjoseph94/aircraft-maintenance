@@ -843,8 +843,10 @@ function reviseOrder(
   return next;
 }
 
-// The fields compare as JSON, so the prior fields keep the revision schema's
-// key order.
+// A completed order's logbook entry needs its release statement and a
+// description of the work; the schema trims, so whitespace-only is blank. The
+// fields compare as JSON, so the prior fields keep the revision schema's key
+// order.
 function assertRevisable(
   s: Snapshot,
   existing: WorkOrder | undefined,
@@ -856,6 +858,10 @@ function assertRevisable(
     );
   if (existing.status === "completed" && !command.fields.releaseOutcome)
     throw new Rejection("A completed work order requires a release statement.");
+  if (existing.status === "completed" && !command.fields.workPerformed)
+    throw new Rejection(
+      "A completed work order requires a description of the work performed.",
+    );
   const prior = {
     supervisor: existing.supervisor,
     scope: existing.scope,

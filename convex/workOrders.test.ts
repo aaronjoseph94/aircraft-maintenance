@@ -708,6 +708,82 @@ it("persists closed-order revisions and their reasons without changing inspectio
   await expect(send(revision)).rejects.toThrow("changed");
 });
 
+describe("revising a completed order's work performed wording", () => {
+  // An order completed with "Cabin check" in its logbook entry, and a revision
+  // of it to the given wording.
+  async function completedOrder() {
+    const { t, tech } = await fixture();
+    const { newWorkTask } = await import("../src/domain/workOrders");
+    const command = workOrderCommand();
+    const check = {
+      ...newWorkTask({ kind: "manual", uuid: "manual" }, "Cabin check"),
+      includeInLogbook: true,
+    };
+    command.tasks = [check];
+    const send = (payload: unknown) =>
+      tech.mutation(api.workOrders.save, {
+        programUuid: PROGRAM,
+        payload: JSON.stringify(payload),
+      });
+    await send(command);
+    await send({
+      ...command,
+      version: 1,
+      tasks: [{ ...check, status: "completed" }],
+      fields: {
+        ...command.fields,
+        status: "completed",
+        completionDate: today(),
+        releaseOutcome: "Returned to service",
+      },
+    });
+    const revise = (workPerformed: string) =>
+      send({
+        action: "revise",
+        uuid: command.uuid,
+        version: 2,
+        reason: "Typo correction",
+        fields: {
+          supervisor: command.fields.supervisor,
+          scope: command.fields.scope,
+          releaseOutcome: "Returned to service",
+          workPerformed,
+        },
+      });
+    return { t, tech, revise };
+  }
+
+  it("refuses blank or whitespace-only wording, and writes nothing", async () => {
+    const { t, revise } = await completedOrder();
+    const stored = () =>
+      t.run(async (ctx) => ({
+        workOrders: await ctx.db.query("workOrders").collect(),
+        audit: await ctx.db.query("audit").collect(),
+      }));
+    const closed = await stored();
+    for (const blank of ["", " \n\t "])
+      expect(await refusal(revise(blank)), JSON.stringify(blank)).toMatchObject(
+        {
+          name: "ConvexError",
+          data: "A completed work order requires a description of the work performed.",
+        },
+      );
+    expect(await stored()).toEqual(closed);
+  });
+
+  it("saves other wording as a revision that keeps the earlier wording", async () => {
+    const { tech, revise } = await completedOrder();
+    await revise("Inspected cabin; no defects found.");
+    const [order] = (await tech.query(api.operations.snapshot, {}))!
+      .workOrders!;
+    expect(order.revisedWorkPerformed).toBe(
+      "Inspected cabin; no defects found.",
+    );
+    expect(order.closeout?.workPerformed).toContain("Cabin check");
+    expect(order.revisions).toHaveLength(1);
+  });
+});
+
 it("atomically corrects component tracking, retains original movements and audits the correction", async () => {
   const { t, tech, reader } = await fixture();
   const component = { ...workOrderComponent(), programUuid: PROGRAM };
