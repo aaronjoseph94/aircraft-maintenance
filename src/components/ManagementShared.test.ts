@@ -115,7 +115,7 @@ describe("change history", () => {
       ],
     });
     const html = render(h(History, { uuid: "r1" }));
-    expect(html).toContain("<strong>update</strong>");
+    expect(html).toContain("<strong>Update</strong>");
     expect(html).toContain("<p>Fix</p>");
     expect(html).toContain("&quot;a&quot;: 1");
   });
