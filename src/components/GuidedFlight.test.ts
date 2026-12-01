@@ -5,12 +5,13 @@
  *   saving need a browser: tests/e2e/guided-flight.spec.ts covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/GuidedFlight.tsx, src/data/demo.ts
- *   (demoSnapshot), react-dom/server.
+ *   (demoSnapshot), react-dom/server, tests/fixtures/pinnedClock.ts.
  */
 // @vitest-environment node
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
+import { pinClock } from "../../tests/fixtures/pinnedClock";
 import { demoSnapshot } from "../data/demo";
 import type { ChecklistRecord } from "../domain/checklists";
 import type { FlightPlan } from "../domain/flightPlans";
@@ -115,6 +116,9 @@ const TITLED = checklist("10000000-0000-4000-8000-000000000001", [
 const UNTITLED = checklist("20000000-0000-4000-8000-000000000002", [
   ...["Alpha", "Beta", "Gamma"],
 ]);
+// The plan departs on 5 Nov 2026, and the queue leaves out a plan that
+// departed before the six months of flights the workspace keeps.
+pinClock("2026-11-05T12:00:00Z");
 const plan = (flightRules: string) => ({
   uuid: "30000000-0000-4000-8000-000000000003",
   version: 1,
