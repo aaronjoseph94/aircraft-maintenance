@@ -2,12 +2,13 @@
  * Responsibility: Saving an inspection schedule and recording its completion,
  *   with the next due point each recurring interval sets.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ../model, ../maintenance, ../requiredParts, ../rejection,
- *   ./schemas, ./context, ./counters.
+ * Dependencies: ../components, ../model, ../maintenance, ../readings,
+ *   ../requiredParts, ../rejection, ./schemas, ./context, ./counters.
  */
 import { componentAircraftSeconds } from "../components";
 import { latestLocalDate, type Inspection, type Snapshot } from "../model";
 import { endOfDueMonth } from "../maintenance";
+import { MAX_ENTERED_COUNT, SECONDS_PER_HOUR } from "../readings";
 import { validateRequiredParts } from "../requiredParts";
 import { Rejection } from "../rejection";
 import type { CommandOf } from "./schemas";
@@ -15,6 +16,10 @@ import type { Context } from "./context";
 import { inspectionCounters } from "./counters";
 
 type InspectionRecord = CommandOf<"inspection.save">["record"];
+
+// 100 years: past any maintenance interval, and it keeps the due date in a
+// four-digit year (99,999 months printed one as "+010359-04").
+const MAX_INTERVAL_MONTHS = 1200;
 
 /**
  * Saves an aircraft or component inspection schedule, stamped with its
@@ -24,8 +29,9 @@ type InspectionRecord = CommandOf<"inspection.save">["record"];
  *   exemption."; "Create a new schedule with verified baselines to change its
  *   time source."; as {@link validateRequiredParts}; "Create a new schedule
  *   to change the tracked component."; as {@link inspectionCounters}; "Enter
- *   at least one due limit or recurring interval."; "Service dates cannot be
- *   in the future."; "Last compliance cannot exceed aircraft totals."; "Each
+ *   at least one due limit or recurring interval."; "Enter inspection hours,
+ *   cycles and landings of at most 1,000,000."; "Enter a calendar interval of
+ *   at most 1,200 months."; "Service dates cannot be in the future."; "Last compliance cannot exceed aircraft totals."; "Each
  *   interval requires its last compliance reading or date.".
  */
 export function saveInspection(
@@ -183,6 +189,7 @@ function assertInspectionLimits(
   ];
   if (!r.archived && !limits.some((v) => v !== undefined))
     throw new Rejection("Enter at least one due limit or recurring interval.");
+  assertLimitSizes(r);
   if (r.lastDate) checkDate(r.lastDate, now);
   if (
     (r.lastSeconds !== undefined &&
@@ -201,6 +208,25 @@ function assertInspectionLimits(
     throw new Rejection(
       "Each interval requires its last compliance reading or date.",
     );
+}
+
+// A recurring interval sets its own due point, so the interval is what was
+// entered; otherwise the absolute due is.
+function assertLimitSizes(r: Inspection) {
+  const hours = r.intervalSeconds ?? r.dueSeconds;
+  const counts = [
+    r.intervalCycles ?? r.dueCycles,
+    r.intervalLandings ?? r.dueLandings,
+  ];
+  if (
+    (hours !== undefined && hours > MAX_ENTERED_COUNT * SECONDS_PER_HOUR) ||
+    counts.some((n) => n !== undefined && n > MAX_ENTERED_COUNT)
+  )
+    throw new Rejection(
+      "Enter inspection hours, cycles and landings of at most 1,000,000.",
+    );
+  if (r.intervalMonths !== undefined && r.intervalMonths > MAX_INTERVAL_MONTHS)
+    throw new Rejection("Enter a calendar interval of at most 1,200 months.");
 }
 
 function withScheduledDue(r: InspectionRecord): Inspection {

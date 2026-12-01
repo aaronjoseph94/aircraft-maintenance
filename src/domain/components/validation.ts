@@ -2,12 +2,13 @@
  * Responsibility: The rules a new or edited component must meet before it is
  *   saved, including where an attached part may sit.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ../model, ../programs, ../componentInventory, ../rejection,
- *   ./records, ./usage, ./calendar, ./requirements.
+ * Dependencies: ../model, ../programs, ../componentInventory, ../readings,
+ *   ../rejection, ./records, ./usage, ./calendar, ./requirements.
  */
 import { latestLocalDate, type Aircraft, type Snapshot } from "../model";
 import { recordProgram } from "../programs";
 import { validateComponentLocation } from "../componentInventory";
+import { MAX_ENTERED_COUNT, SECONDS_PER_HOUR } from "../readings";
 import { Rejection } from "../rejection";
 import { assertPastDate } from "./calendar";
 import { ComponentUsageError, type Component } from "./records";
@@ -41,8 +42,9 @@ const USAGE_FIELDS = [
  * @param baseline - True for a verified-baseline edit, the only edit that may
  *   change installation and usage.
  * @throws {ComponentUsageError} For a parent attachment that changed, is
- *   missing, cyclic or placed elsewhere; or since-overhaul or since-repair
- *   time above since-new.
+ *   missing, cyclic or placed elsewhere; entered usage past
+ *   {@link MAX_ENTERED_COUNT} hours or cycles; or since-overhaul or
+ *   since-repair time above since-new.
  * @throws {Rejection} For any other refusal, such as a component out for
  *   repair, no tracked dimension, a duplicate part and serial, or a future
  *   date; and as `validateComponentLocation` and {@link componentTotals}.
@@ -66,6 +68,7 @@ export function validateComponent(
     throw new Rejection("Select at least one tracking dimension.");
   assertUniquePartSerial(s, r);
   for (const d of [r.installedDate, r.removedDate]) assertPastDate(d, now);
+  if (!existing || baseline) assertEnteredUsage(r);
   if (
     (r.timeSinceOverhaul !== null && r.timeSinceOverhaul > r.timeSinceNew) ||
     (r.timeSinceRepair != null && r.timeSinceRepair > r.timeSinceNew)
@@ -141,6 +144,20 @@ function assertParentAttachment(
   )
     throw new ComponentUsageError(
       "Attached parts must stay with their parent component's aircraft or inventory location.",
+    );
+}
+
+// Only a new component or a baseline enters usage, so an older record past
+// the limit still takes edits that leave its usage alone.
+function assertEnteredUsage(r: Component) {
+  const maxSeconds = MAX_ENTERED_COUNT * SECONDS_PER_HOUR;
+  const hours = [r.timeSinceNew, r.timeSinceOverhaul, r.timeSinceRepair];
+  if (
+    hours.some((seconds) => seconds != null && seconds > maxSeconds) ||
+    r.cyclesSinceNew > MAX_ENTERED_COUNT
+  )
+    throw new ComponentUsageError(
+      "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
     );
 }
 

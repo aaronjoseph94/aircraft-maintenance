@@ -601,6 +601,98 @@ it("returns a client-visible validation error when TSO exceeds TSN without savin
   });
 });
 
+// Typing slips such as 99,999,999,999 hours: past 1,000,000 (the maintenance
+// CSV import's limit) no reading is real, and 99,999 months put an
+// inspection's due date past year 9999, printed as "+010359-04".
+it("refuses a component's or inspection's absurd hours, cycles or months, saving nothing", async () => {
+  const { t, admin, ids } = await fixture();
+  const execute = (command: unknown) =>
+    admin.mutation(api.management.execute, {
+      programUuid: "demo-program",
+      payload: JSON.stringify(command),
+    });
+  const component = (fields: object) => ({
+    ...common(),
+    action: "record.save",
+    record: {
+      kind: "component",
+      uuid: crypto.randomUUID(),
+      version: 0,
+      aircraftUuid: "",
+      componentType: "Engine",
+      partNumber: "PN",
+      serial: crypto.randomUUID(),
+      manufacturer: "",
+      notes: "",
+      trackTime: true,
+      trackCycles: true,
+      trackCalendar: false,
+      installed: false,
+      partsLocation: "Shelf 1",
+      installedSeconds: 0,
+      installedCycles: 0,
+      timeSinceNew: 0,
+      timeSinceOverhaul: null,
+      timeSinceRepair: null,
+      cyclesSinceNew: 0,
+      serviceDaysBase: 0,
+      ...fields,
+    },
+  });
+  const inspection = (fields: object) => ({
+    ...common(),
+    action: "inspection.save",
+    record: {
+      uuid: crypto.randomUUID(),
+      version: 0,
+      aircraftUuid: ids.a.uuid,
+      description: "Recurring inspection",
+      materials: "",
+      archived: false,
+      lastDate: "2026-01-01",
+      lastSeconds: 0,
+      lastCycles: 0,
+      ...fields,
+    },
+  });
+  const limit = 1_000_000;
+  const hours =
+    "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.";
+  const counts =
+    "Enter inspection hours, cycles and landings of at most 1,000,000.";
+  const months = "Enter a calendar interval of at most 1,200 months.";
+  const refused: [string, unknown][] = [
+    [hours, component({ timeSinceNew: (limit + 1) * 3600 })],
+    [hours, component({ timeSinceNew: 99_999_999_999 * 3600 })],
+    [hours, component({ cyclesSinceNew: limit + 1 })],
+    [counts, inspection({ intervalSeconds: 100_000_000 * 3600 })],
+    [counts, inspection({ intervalCycles: limit + 1 })],
+    [counts, inspection({ dueLandings: limit + 1 })],
+    [months, inspection({ intervalMonths: 99_999 })],
+    [months, inspection({ intervalMonths: 1_201 })],
+  ];
+  for (const [message, command] of refused)
+    await expect(execute(command), message).rejects.toMatchObject({
+      name: "ConvexError",
+      data: message,
+    });
+  await t.run(async (ctx) => {
+    expect(await ctx.db.query("management").collect()).toEqual([]);
+    expect(await ctx.db.query("inspections").collect()).toEqual([]);
+  });
+  await execute(
+    component({ timeSinceNew: limit * 3600, cyclesSinceNew: limit }),
+  );
+  await execute(
+    inspection({ intervalSeconds: limit * 3600, intervalMonths: 1_200 }),
+  );
+  await t.run(async (ctx) => {
+    expect(await ctx.db.query("management").collect()).toHaveLength(1);
+    const [saved] = await ctx.db.query("inspections").collect();
+    expect(saved.dueDate).toBe("2126-01-31");
+  });
+});
+
 it("saves and completes recurring inspections while retaining source identity and stripping database metadata", async () => {
   const { t, admin, ids } = await fixture();
   const execute = (command: unknown) =>
