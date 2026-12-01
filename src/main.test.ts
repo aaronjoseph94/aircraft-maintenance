@@ -220,6 +220,7 @@ afterEach(() => {
   live.appRootFailure = undefined;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe("starting from the install config", () => {
@@ -283,31 +284,37 @@ describe("starting from the install config", () => {
     expect(opened()).toContain("Welcome back.");
   });
 
-  it("asks to connect, and reports why, when the start fails unexpectedly", async () => {
+  it("asks to connect, and logs and reports why, when the start fails unexpectedly", async () => {
+    const log = spyOnConsoleError();
     live.startFailure = new Error("The device cache could not be opened.");
     await startWith(LIVE_CONFIG);
     expect(await setupScreen()).toContain("Time to connect.");
     expect(live.reporting.captureError).toHaveBeenCalledWith(live.startFailure);
+    expect(log).toHaveBeenCalledWith(expect.any(String), live.startFailure);
   });
 
   it.each([
     ["the backend's client", "clientFailure"],
     ["the app's root", "appRootFailure"],
   ] as const)(
-    "reports a failure to make %s, and shows the failure screen",
+    "logs and reports a failure to make %s, and shows the failure screen",
     async (made, failure) => {
+      const log = spyOnConsoleError();
       const error = new Error(`Could not make ${made}.`);
       live[failure] = error;
       await startWith(LIVE_CONFIG);
       await vi.waitFor(() =>
         expect(live.reporting.captureError).toHaveBeenCalledWith(error),
       );
+      expect(log).toHaveBeenCalledWith(expect.any(String), error);
       expect(bootMarkup()).toContain("Something went wrong.");
       expect(appRoot()).toBeUndefined();
+      expect(mountedRoots()).toHaveLength(1);
     },
   );
 
   it("guards a start that Try again begins in the same way", async () => {
+    const log = spyOnConsoleError();
     await startWith(null, () => Promise.reject(new TypeError("offline")));
     await setupScreen();
     vi.stubGlobal("fetch", vi.fn(answer(200, JSON.stringify(LIVE_CONFIG))));
@@ -319,6 +326,8 @@ describe("starting from the install config", () => {
     expect(live.reporting.captureError).toHaveBeenCalledWith(
       live.appRootFailure,
     );
+    expect(log).toHaveBeenCalledWith(expect.any(String), live.appRootFailure);
+    expect(mountedRoots()).toHaveLength(1);
   });
 
   it("stores the config before it makes the backend's client", async () => {
@@ -711,6 +720,15 @@ async function setupScreen() {
 
 function appRoot() {
   return live.roots.find((root) => root.options === ROOT_HOOKS);
+}
+
+function mountedRoots() {
+  return live.roots.filter((root) => !root.unmounted);
+}
+
+// The spy also keeps the expected log out of the test output.
+function spyOnConsoleError() {
+  return vi.spyOn(console, "error").mockImplementation(() => {});
 }
 
 // The latest root without the app's error hooks: loading and set-up screens.

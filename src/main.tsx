@@ -127,16 +127,20 @@ async function boot(element: HTMLElement): Promise<void> {
 // root last, so the failure screen never replaces a running app.
 function bootOrShowFailure(element: HTMLElement): void {
   boot(element).catch((error: unknown) => {
+    // Without a DSN (development, the browser tests) nothing is reported, and
+    // the console is the only trace.
+    console.error("Start-up failed.", error);
     captureError(error);
     createRoot(element).render(<FailureScreen />);
   });
 }
 // The loader settles every failure it knows; anything else still ends on
-// Try again rather than an empty page, and is reported.
+// Try again rather than an empty page, and is logged and reported.
 async function startOrAskToConnect(): Promise<StartResult> {
   try {
     return await startInstallConfig();
   } catch (error) {
+    console.error("The install config could not be loaded.", error);
     captureError(error);
     return { status: "offline" };
   }
