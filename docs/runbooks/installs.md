@@ -87,7 +87,7 @@ gh variable list                      # the repository: no INSTALL_SETTINGS
 
 The vendor's own install, deployed after every green push to `main` once `STAGING_ENABLED` is `true`, holding fictional data only. It is where every merge, and so every data migration, runs before it reaches a customer.
 
-- **Accounts.** The vendor organisation on Convex, Cloudflare and Sentry, owned by Jeff with Aaron as administrator: the Convex project `staging` on the free plan, a Worker at `<workerName>.<subdomain>.workers.dev` until there is a product domain, and the vendor's Sentry project.
+- **Accounts.** The vendor organisation on Convex, Cloudflare and Sentry, held by the vendor's owner, with the vendor's administrator invited as an administrator: the Convex project `staging` on the free plan, a Worker at `<workerName>.<subdomain>.workers.dev` until there is a product domain, and the vendor's Sentry project.
 - **Settings.** `environment` is `staging` and `demo` is `offered`, with the vendor's security address only:
 
   ```json
@@ -121,7 +121,7 @@ bash scripts/setup-staging.sh
 
 It first names the repository it will change and asks to go on. It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
 
-1. The vendor organisation on Convex, Cloudflare and Sentry: Jeff owns each, Aaron is an administrator.
+1. The vendor organisation on Convex, Cloudflare and Sentry: the vendor's owner holds each, and the vendor's administrator is an administrator.
 2. The GitHub environment `staging`, restricted to `main`.
 3. The Convex project `staging`, its address, and its production deploy key as `CONVEX_DEPLOY_KEY`.
 4. The `workers.dev` subdomain, the Worker's name, and `CLOUDFLARE_ACCOUNT_ID`.

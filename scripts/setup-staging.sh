@@ -266,21 +266,21 @@ run_wizard() {
 stage_vendor_accounts() {
   stage "The vendor's accounts"
   say "Staging, and later the demo, run on one vendor organisation on Convex,"
-  say "Cloudflare and Sentry. Jeff creates each, so he owns it, and invites"
-  say "Aaron as an administrator."
-  step "Convex: a team for the vendor; invite Aaron with the Admin role."
+  say "Cloudflare and Sentry. The vendor's owner creates each, so the owner"
+  say "holds it, and invites the vendor's administrator."
+  step "Convex: a team for the vendor; invite the administrator as Admin."
   open_url "https://dashboard.convex.dev"
-  step "Cloudflare: an account for the vendor; invite Aaron as an Administrator."
+  step "Cloudflare: an account for the vendor; invite the administrator as an Administrator."
   open_url "https://dash.cloudflare.com"
-  step "Sentry: an organization for the vendor; invite Aaron as a Manager."
+  step "Sentry: an organization for the vendor; invite the administrator as a Manager."
   warn "Sentry asks for the data region (US or EU) once; it never changes."
   open_url "https://sentry.io"
-  verify "Convex: Jeff owns the team, with Aaron as an Admin" \
-    confirm "Convex: does Jeff own the team, with Aaron as an Admin?"
-  verify "Cloudflare: Jeff owns the account, with Aaron as an Administrator" \
-    confirm "Cloudflare: does Jeff own the account, with Aaron as an Administrator?"
-  verify "Sentry: Jeff owns the organization, with Aaron as a Manager" \
-    confirm "Sentry: does Jeff own the organization, with Aaron as a Manager?"
+  verify "Convex: the owner holds the team, with the administrator as Admin" \
+    confirm "Convex: does the owner hold the team, with the administrator as Admin?"
+  verify "Cloudflare: the owner holds the account, with the administrator as Administrator" \
+    confirm "Cloudflare: does the owner hold the account, with the administrator as Administrator?"
+  verify "Sentry: the owner holds the organization, with the administrator as Manager" \
+    confirm "Sentry: does the owner hold the organization, with the administrator as Manager?"
 }
 
 stage_staging_environment() {
