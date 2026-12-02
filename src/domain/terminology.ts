@@ -89,9 +89,15 @@ export const STANDARD_TERMS: Readonly<Record<TermKey, TermForms>> = {
 export type TermOverrides = Partial<Record<TermKey, TermForms>>;
 
 const TERM_FORM_MAX = 40;
-// Words of letters and digits (any script) and ' & - . /, one space apart.
-const TERM_FORM_PATTERN = /^[\p{L}\p{Nd}'&./-]+(?: [\p{L}\p{Nd}'&./-]+)*$/u;
-const FORM_RULE = `Write each word in 1–${TERM_FORM_MAX} characters: letters, digits, single spaces and ' & - . / only.`;
+// A letter with its combining marks (Devanagari, pointed Hebrew), a digit or
+// ' & - . /. Format characters such as a right-to-left override are refused.
+const WORD_CHARACTER = String.raw`(?:\p{L}\p{M}*|[\p{Nd}'&./-])`;
+// Runs of those, one space apart, with at least one letter somewhere.
+const TERM_FORM_PATTERN = new RegExp(
+  String.raw`^(?=.*\p{L})${WORD_CHARACTER}+(?: ${WORD_CHARACTER}+)*$`,
+  "u",
+);
+const FORM_RULE = `Write each word in 1–${TERM_FORM_MAX} characters of letters, digits, single spaces and ' & - . /, with at least one letter.`;
 // Names of FAA records and their parts (14 CFR Parts 39 and 43, 91.417), in
 // both numbers: a term renamed to one would read as regulatory text.
 const REGULATORY_KEYS = new Set(
@@ -120,8 +126,10 @@ const termFormSchema = z
   .string()
   .trim()
   .normalize("NFC")
-  .max(TERM_FORM_MAX, FORM_RULE)
-  .regex(TERM_FORM_PATTERN, FORM_RULE)
+  // Keyboards that type ’ for an apostrophe still meet the ' rule.
+  .overwrite((form) => form.replace(/[‘’]/g, "'"))
+  .max(TERM_FORM_MAX, { error: FORM_RULE, abort: true })
+  .regex(TERM_FORM_PATTERN, { error: FORM_RULE, abort: true })
   .refine((form) => !REGULATORY_KEYS.has(wordKey(form)), {
     error: (issue) =>
       `“${String(issue.input)}” is a regulatory word that FAA records use. Choose a different word.`,
@@ -143,10 +151,12 @@ const termFormsSchema = z
  * An install's stored renames. Each key is optional, so a release that does
  * not know a newer term drops it rather than refusing the whole set.
  *
- * @returns From `parse()`: the renames, trimmed and in NFC, each with its
- *   article ("an" before a vowel unless one is given); unknown keys dropped.
- * @throws {z.ZodError} From `parse()`: "Write each word in 1–40 characters:
- *   letters, digits, single spaces and ' & - . / only."; "“<word>” is a
+ * @returns From `parse()`: the renames, trimmed, in NFC and with ‘ ’ read as
+ *   ', each with its article ("an" before a vowel unless one is given);
+ *   unknown keys dropped.
+ * @throws {z.ZodError} From `parse()`, at most one issue a word: "Write each
+ *   word in 1–40 characters of letters, digits, single spaces and
+ *   ' & - . /, with at least one letter."; "“<word>” is a
  *   regulatory word that FAA records use. Choose a different word." (either
  *   number); on each renamed term whose word is another row's word or
  *   standard word, "“<word>” is another row's word, or its standard word.

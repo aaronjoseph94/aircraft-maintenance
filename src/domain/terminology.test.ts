@@ -21,7 +21,7 @@ const JOB = { one: "job", many: "jobs", article: "a" } as const;
 const JOB_WORDS = wordsFor({ workOrder: JOB });
 const BASE = { one: "base", many: "bases" };
 const FORM_RULE =
-  "Write each word in 1–40 characters: letters, digits, single spaces and ' & - . / only.";
+  "Write each word in 1–40 characters of letters, digits, single spaces and ' & - . /, with at least one letter.";
 
 describe("the words", () => {
   it("writes each term's forms, articles and capitals", () => {
@@ -144,6 +144,25 @@ describe("renames", () => {
     expect(
       issues({ jobCard: { one: "j".repeat(40), many: "A&P's job-log v2./x" } }),
     ).toEqual([]);
+  });
+
+  it("refuses an empty, letterless or oddly spaced word, with one issue each", () => {
+    const refused = ["", "   ", "job\tcard", "job\u00a0card", "job\u202e"];
+    for (const one of [...refused, "&", "-", ".", "337", "x!".repeat(21)])
+      expect(issues({ jobCard: { one, many: "jobs" } }), one).toEqual([
+        FORM_RULE,
+      ]);
+  });
+
+  it("reads a typographic apostrophe as ', and keeps letters' combining marks", () => {
+    const desk = { one: "owner’s desk", many: "owners‘ desks" };
+    expect(termOverridesSchema.parse({ ownerPortal: desk })).toMatchObject({
+      ownerPortal: { one: "owner's desk", many: "owners' desks" },
+    });
+    expect(issues({ jobCard: { one: "कार्य", many: "कार्य" } })).toEqual([]);
+    expect(issues({ jobCard: { one: "\u0301job", many: "jobs" } })).toEqual([
+      FORM_RULE,
+    ]);
   });
 
   it("refuses another row's standard word, even once that row is renamed", () => {
