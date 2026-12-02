@@ -87,22 +87,25 @@ Also at the root: `public/` (headers, icons, fonts), `wrangler.jsonc` (the templ
 
 ## 4. Data flow
 
-**Read path.** One reactive query feeds the whole UI.
+**Read path.** Two reactive queries feed the whole UI: the snapshot, and the install profile beside it.
 
 ```mermaid
 sequenceDiagram
   participant Q as operations.snapshot (convex)
+  participant P as installProfile.get (convex)
   participant WS as useWorkspace (src/data/store.ts)
   participant IDB as IndexedDB (src/data/local.ts)
   participant UI as screens
   Q->>Q: activeIdentity, context() and program-scoped loaders (programContext.ts), history and purchasing by the window's indexes (historyWindow.ts, windowedPurchasing.ts)
   Q->>Q: workspaceWindow() (src/domain/retention.ts): scopedSnapshot() strips what the caller may not see, history narrowed to the window
   Q-->>WS: Snapshot via useQueries (src/main.tsx, where a failure shows WorkspaceUnavailable) → receive()
-  WS->>IDB: saveSnapshot(namespace)
+  P-->>WS: InstallProfile via useQueries (src/main.tsx, where a failure changes nothing) → receiveProfile()
+  WS->>IDB: saveSnapshot(namespace), the profile inside the snapshot
   WS-->>UI: snapshot
 ```
 
 - `Snapshot` (`src/domain/model.ts`) holds the active Flight Program only, and of its history only the retention window (ADR-0013): open items, closed maintenance changed in the last three months, six months of flights, the five latest completed work orders per aircraft, and since H5's revision open parts requests and purchase orders, plans still to fly or departed in the six months, purchasing changed in the three months, the requests kept work counts and the orders allocating kept requests, and recurring request lists (`src/domain/purchasingWindow.ts`); inspections, ADs, management records, checklists and templates stay complete. Cached copies, that window, open offline for seven days from sign-in (`OFFLINE_WINDOW`, `offlineValid`).
+- The install profile (`installProfile.get`, [ADR-0017](docs/adr/0017-install-wide-settings-as-append-only-versions.md)) is not in the snapshot the server sends. The store keeps the newest one the server sent as `Snapshot.installProfile`, in the snapshot's IndexedDB record, so it opens offline with the snapshot for the same seven days and is removed with it at sign-out or the session's end. Each later snapshot takes it along; the device's own copy serves only until the server answers, and never replaces a profile the server sent. Screens read a setting through its reader (`flightTypesOf`), which falls back to the default when the copy lacks the field, as one cached by an older release does.
 - Paged or large data loads on demand through `Backend` queries: History (`auditPage`), older flights, problem reports, work orders, parts requests (with their purchases), purchase orders and flight plans (`historyPage`), one older work order (`workOrderHistory`) and records named by uuid, requests and orders among them (`historyRecords`), from `convex/history.ts`, read through `src/data/historyPages.ts` and `historyLoads.ts` ([history paging](docs/history-paging.md)); engine trends, attachment lists, certification files.
 - No stored file reaches the device by address: the snapshot and listings name files, and screens ask `Backend.fileLinks` (`convex/fileLinks.ts`) for links that expire after five minutes, while the file is on screen (`src/components/FileLink.tsx`; [file links](docs/file-links.md)).
 - Demo: `demoBackend` keeps the full fictional snapshot under `<namespace>:all` in IndexedDB and hands the workspace `workspaceWindow()` of it (`demoWorkspaceView`), as the server would; its history reads run the same domain functions over the full copy.

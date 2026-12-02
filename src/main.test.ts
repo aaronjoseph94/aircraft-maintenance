@@ -5,14 +5,15 @@
  *   while open (branding, refreshes, other windows), what a move to a new
  *   backend address removes from the device, the staging label on the
  *   screens outside the workspace, which screen a cached snapshot opens,
- *   when a sign-out clears the device, the sign-in failure message, signing
- *   out offline or with unsynced work, the service worker's notices, and
- *   where error reporting and the number field guard are wired.
+ *   when a sign-out clears the device, which install profiles reach the
+ *   workspace, the sign-in failure message, signing out offline or with
+ *   unsynced work, the service worker's notices, and where error reporting
+ *   and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
  *   src/data/flightSessionDrafts.ts, src/domain/installConfig.ts,
- *   src/components/installBranding.ts, scripts/devInstallConfig.ts,
- *   react-dom/server, convex/server.
+ *   src/domain/installProfile.ts, src/components/installBranding.ts,
+ *   scripts/devInstallConfig.ts, react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
  * the Convex and auth hooks are mocked; tests/e2e covers the demo screens.
@@ -30,6 +31,7 @@ import {
   installConfigSchema,
   type InstallConfig,
 } from "./domain/installConfig";
+import { installProfileOf, type InstallProfile } from "./domain/installProfile";
 import { PRODUCT_NAME } from "./domain/productIdentity";
 import { devInstallConfig } from "../scripts/devInstallConfig";
 
@@ -65,6 +67,7 @@ const live = vi.hoisted(() => ({
   auth: { isLoading: false, isAuthenticated: false },
   socket: true,
   result: undefined as unknown,
+  profile: undefined as unknown,
   effects: [] as (() => unknown)[],
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -214,19 +217,23 @@ vi.mock("convex/react", () => ({
     if (getFunctionName(query) !== "operations:snapshot") return [];
     return args === "skip" ? undefined : live.result;
   },
-  // The app reads the snapshot through useQueries, which hands a failure back
-  // instead of throwing; a disabled query is left out of the request.
+  // The app reads the snapshot and the install profile through useQueries,
+  // which hands a failure back instead of throwing; a disabled query is left
+  // out of the request.
   useQueries: (
     request: Record<string, { query: FunctionReference<"query"> }>,
-  ) =>
-    Object.fromEntries(
+  ) => {
+    const answers: Record<string, unknown> = {
+      "operations:snapshot": live.result,
+      "installProfile:get": live.profile,
+    };
+    return Object.fromEntries(
       Object.entries(request).map(([key, { query }]) => [
         key,
-        getFunctionName(query) === "operations:snapshot"
-          ? live.result
-          : undefined,
+        answers[getFunctionName(query)],
       ]),
-    ),
+    );
+  },
 }));
 vi.mock("@convex-dev/auth/react", () => ({
   ConvexAuthProvider: (props: { children: unknown; storage: TokenStorage }) => {
@@ -1132,6 +1139,21 @@ describe("handing the server's snapshot to the workspace", () => {
   });
 });
 
+describe("handing the install profile to the workspace", () => {
+  it("hands each signed-in profile to the workspace, and ignores null, loading and failures", () => {
+    const [first, second] = [profileAt(1), profileAt(2)];
+    expect(profilesReceived(first)).toEqual([[first]]);
+    expect(profilesReceived(second)).toEqual([[second]]);
+    expect(profilesReceived(null)).toEqual([]);
+    expect(profilesReceived(undefined)).toEqual([]);
+    expect(profilesReceived(new Error("Server Error"))).toEqual([]);
+    // The profile is kept in the device copy, which is not open yet.
+    expect(profilesReceived(first, { ready: false })).toEqual([]);
+    // Signed out, the server is not asked.
+    expect(profilesReceived(first, {}, SIGNED_OUT)).toEqual([]);
+  });
+});
+
 describe("signing in and out", () => {
   it("signs in with the password flow and names the likely cause on refusal", async () => {
     screen({}, SIGNED_OUT);
@@ -1273,6 +1295,7 @@ function screen(
     namespace: `live:${CONVEX_URL}`,
     initialize: vi.fn(async () => {}),
     receive: vi.fn(async () => {}),
+    receiveProfile: vi.fn(async () => {}),
     setConnection: vi.fn(),
     signOutLocal: vi.fn(async () => {}),
     ...workspace,
@@ -1290,6 +1313,29 @@ function received(
   for (const effect of live.effects) effect();
   const receive = live.workspace.receive as ReturnType<typeof vi.fn>;
   return receive.mock.calls;
+}
+
+// The profiles the workspace was handed when the profile query answers
+// `profile` beside a signed-in user's snapshot.
+function profilesReceived(
+  profile: unknown,
+  workspace: Record<string, unknown> = {},
+  auth: typeof live.auth = SIGNED_IN,
+) {
+  live.profile = profile;
+  screen(workspace, auth, snapshot("pilot"));
+  for (const effect of live.effects) effect();
+  live.profile = undefined;
+  const receiveProfile = live.workspace.receiveProfile as ReturnType<
+    typeof vi.fn
+  >;
+  return receiveProfile.mock.calls;
+}
+
+// Profiles told apart by the version of the flight-type list they report.
+function profileAt(version: number): InstallProfile {
+  const profile = installProfileOf({}, {});
+  return { ...profile, versions: { ...profile.versions, flightType: version } };
 }
 
 // A signed-out start on a working connection, after every effect has run: the

@@ -57,6 +57,7 @@ import {
   OFFLINE_WINDOW,
 } from "./domain/model";
 import type { InstallConfig } from "./domain/installConfig";
+import type { InstallProfile } from "./domain/installProfile";
 import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
@@ -552,8 +553,10 @@ function useLiveSession(
 ): LiveSession {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const connection = useConvexConnectionState();
-  const { ready, snapshot, initialize, receive, online } = useWorkspace();
+  const { ready, snapshot, initialize, receive, receiveProfile, online } =
+    useWorkspace();
   const outcome = useQueryOutcome(api.operations.snapshot, isAuthenticated);
+  const profile = useQueryOutcome(api.installProfile.get, isAuthenticated);
   const failure = outcome instanceof Error ? outcome : undefined;
   const result = outcome instanceof Error ? undefined : outcome;
   const signedIn = useQueryOutcome(api.operations.signedInUser, !!failure);
@@ -574,6 +577,7 @@ function useLiveSession(
   };
   useReportConnection(session);
   useReceiveSnapshot(session, receive);
+  useReceiveProfile(profile, ready, receiveProfile);
   useConnection(false);
   return session;
 }
@@ -615,6 +619,21 @@ function useReceiveSnapshot(
     else if (!isLoading && !isAuthenticated && online && socket)
       void receive(null);
   }, [result, isAuthenticated, isLoading, online, socket, ready, receive]);
+}
+// The profile is kept in the snapshot's device copy, so it is handed over
+// once that copy is open. Without an answer (still loading, no active
+// session, a failed read) the device keeps the profile it has: the app must
+// open without it, as it does offline, and each setting's reader falls back
+// to its default.
+function useReceiveProfile(
+  profile: InstallProfile | Error | null | undefined,
+  ready: boolean,
+  receiveProfile: Workspace["receiveProfile"],
+) {
+  useEffect(() => {
+    if (!ready || !profile || profile instanceof Error) return;
+    void receiveProfile(profile);
+  }, [profile, ready, receiveProfile]);
 }
 async function signOutOfLive(
   signOut: AuthActions["signOut"],
