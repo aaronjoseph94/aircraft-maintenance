@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins what the flight form collects in each phase, how it
  *   saves new flights (behind the user's own unsynced legs too), preflights
- *   and reviews, and the dispatch gate.
+ *   and reviews, the dispatch gate, and the types of operation it offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/FlightForm.tsx, src/data/demo.ts
  *   (demoSnapshot), src/domain/model.ts (types), react-dom/server.
@@ -9,7 +9,7 @@
 // @vitest-environment node
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { QueuedOperation } from "../domain/model";
 import { FlightForm } from "./FlightForm";
@@ -334,3 +334,63 @@ it("reviews a held flight online only, keeping its stored oil", async () => {
     expect.objectContaining({ oil: held!.oil }),
   );
 });
+
+describe("type of operation", () => {
+  const list = {
+    types: [
+      { id: "private-91", label: "Private (Part 91)", retired: false },
+      { id: "maintenance-ferry", label: "Maintenance/ferry", retired: true },
+      { id: "discovery-flight", label: "Discovery flight", retired: false },
+      { id: "banner-tow", label: "Banner tow", retired: false },
+    ],
+    defaultId: "discovery-flight",
+  };
+  beforeEach(() => {
+    snapshot = { ...snapshot, installProfile: { flightTypes: list } };
+  });
+
+  it("offers the install's active types and starts on its default", () => {
+    expect(operationOptions(form({}))).toEqual([
+      "Private (Part 91)",
+      "* Discovery flight",
+      "Banner tow",
+    ]);
+  });
+
+  it("shows a retired type held by Same as last flight as (retired)", () => {
+    const html = form({ prefill: { operation: "Maintenance/ferry" } });
+    expect(operationOptions(html)).toEqual([
+      "Private (Part 91)",
+      "Discovery flight",
+      "Banner tow",
+      "* Maintenance/ferry (retired)",
+    ]);
+    expect(html).toContain('value="Maintenance/ferry"');
+  });
+
+  it("says \"not on this device's list yet\" for a held type the device's list does not have", () => {
+    const initial = {
+      uuid: "held",
+      aircraftUuid: snapshot.aircraft[0].uuid,
+      startTime: "2026-01-01T10:00:00.000Z",
+      status: "review",
+      operation: "Glider tow",
+    } as ComponentProps<typeof FlightForm>["initial"];
+    const html = form({ initial });
+    expect(operationOptions(html).at(-1)).toBe(
+      "* Glider tow (not on this device's list yet)",
+    );
+    expect(html).toContain('value="Glider tow"');
+    expect(html).not.toContain("Glider tow (retired)");
+  });
+});
+
+// The type-of-operation options as shown, the selected one marked "* ".
+function operationOptions(html: string) {
+  const select = html.match(/<select name="operation"[^>]*>(.*?)<\/select>/);
+  const options = select![1].matchAll(/<option([^>]*)>([^<]*)<\/option>/g);
+  return [...options].map(([, attributes, text]) => {
+    const shown = text.replaceAll("&#x27;", "'");
+    return attributes.includes('selected=""') ? `* ${shown}` : shown;
+  });
+}
