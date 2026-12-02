@@ -122,9 +122,10 @@ const USAGE = [
 
 // Crockford base32 as normalizeSetupCode reads it: any letter or digit but U.
 const CODE_GROUP = "[0-9A-TV-Za-tv-z]{5}";
-// What people and their tools put between groups: spaces, dashes, invisible
-// marks, email quoting, and the dots, underscores and slashes of other tools.
-const GROUP_SEPARATOR = String.raw`[\s\p{Pd}\p{Cf}>._/]*`;
+// What people and their tools put between groups: spaces, invisible marks,
+// any punctuation or symbol (dashes, email quoting, commas, bullets, brackets,
+// quotes, emoji).
+const GROUP_SEPARATOR = String.raw`[\s\p{P}\p{S}\p{Cf}]*`;
 // Three groups are the selector (src/domain/setupCode.ts), and with four the
 // fingerprint gives up the fifth offline at once.
 const LEAKED_GROUPS = 3;
@@ -385,12 +386,17 @@ function readFingerprint(env: SetupCodeDeps["env"]): string {
 
 // Three or more groups of five code characters, apart or run together,
 // anywhere in a paste: with a label, quoted in an email, or beside the
-// fingerprint, whose own digests are removed first, wrapped or not. Five-letter
-// words can read as groups; asking for a new code is the safe error.
+// fingerprint. Every fingerprint's digest pair is removed first, even one
+// wrapped, quoted or holding invisible marks, so its digests are not read as
+// groups; what is left of a damaged scheme is too short to. Five-letter words
+// can read as groups; asking for a new code is the safe error.
 function holdsCode(text: string): boolean {
   const rest = text
     .normalize("NFKC")
-    .replace(/sc1\.(?:[\s>]*[\w-]){43}[\s>]*\.(?:[\s>]*[\w-]){43}/g, " ");
+    .replace(
+      /(?:[\s\p{Cf}>]*[\w-]){43}[\s\p{Cf}>]*\.(?:[\s\p{Cf}>]*[\w-]){43}/gu,
+      " ",
+    );
   return CODE_GROUPS.test(rest);
 }
 

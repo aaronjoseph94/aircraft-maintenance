@@ -217,12 +217,20 @@ describe("a pasted code", () => {
       groups.join("."),
       groups.join("_"),
       groups.join("/"),
+      ...[",", ":", "|", "+", "\u2022", "\u00B7", " \u{1F511} "].map((mark) =>
+        groups.join(mark),
+      ),
+      groups.map((group) => `(${group})`).join(" "),
+      groups.map((group) => `"${group}"`).join(", "),
       toFullwidth(CODE),
       groups.join(" ".repeat(12)),
       // Four groups and the fingerprint give up the fifth offline at once;
       // three give up the selector.
       groups.slice(0, 4).join("-"),
       `${groups.slice(0, 3).join("-")}\n${fingerprint}`,
+      `${fingerprint}\n${groups.slice(2).join("-")}`,
+      `${fingerprint.slice(4)}\n${groups.slice(2).join("-")}`,
+      `${groups.slice(0, 3).join("-")}${fingerprint.slice(4)}`,
     ])
       for (const mode of FINGERPRINT_MODES) {
         const { run, calls, output, errors, printed } = harness({
@@ -246,12 +254,27 @@ describe("a pasted code", () => {
         wrapped,
         `> ${fingerprint.slice(0, 60)}\n> ${fingerprint.slice(60)}`,
         `Fingerprint:\n${wrapped}`,
+        // Damaged in transit or by an editor.
+        fingerprint.replace("sc1.", "SC1."),
+        fingerprint.slice("sc1.".length),
+        fingerprint.replace("sc1.", "sc1 ."),
+        `${fingerprint.slice(0, 20)}\u200B${fingerprint.slice(20)}`,
+        `${fingerprint.slice(0, 30)}-\n${fingerprint.slice(30)}`,
+        `${fingerprint}\n${fingerprint}`,
       ]) {
         const { run, errors } = harness({ SETUP_CODE_FINGERPRINT: pasted });
         expect(await run("--check"), pasted).toBe(1);
         expect(errors, pasted).toEqual([FINGERPRINT_INVALID]);
       }
     }
+  });
+
+  it("does not read two groups as part of a code", async () => {
+    const { run, errors } = harness({
+      SETUP_CODE_FINGERPRINT: `Fingerprint: ${CODE.slice(0, 11)}`,
+    });
+    expect(await run("--check")).toBe(1);
+    expect(errors).toEqual([FINGERPRINT_INVALID]);
   });
 
   it("does not read U as a code character, as the code reader does not", async () => {
