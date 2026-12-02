@@ -423,6 +423,14 @@ describe("type of operation", () => {
     }
   });
 
+  it("keeps no prefilled type unless it is a started flight's", async () => {
+    form({ prefill: { operation: "Maintenance/ferry" } });
+    const data = flightData();
+    data.set("operation", "Maintenance/ferry");
+    await submit!(data);
+    expect(enqueue).toHaveBeenCalledWith(expect.anything(), undefined);
+  });
+
   it("passes a started flight's type to the outbox as kept", async () => {
     form({
       prefill: { operation: "Maintenance/ferry" },

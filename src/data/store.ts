@@ -131,8 +131,7 @@ export interface Workspace {
    *
    * @param operation - The entry, written by the signed-in user.
    * @param keptType - The type of operation a started flight was flown under
-   *   (End flight, the guided-flight review): the entry may keep it even if
-   *   it was retired since.
+   *   (End flight): the entry may keep it even if it was retired since.
    * @throws {Error} "Your offline access expired. Reconnect and sign in;
    *   pending entries are preserved."; "Account does not match this
    *   entry."; "You cannot add entries for this aircraft."; for a flight

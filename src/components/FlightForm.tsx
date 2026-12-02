@@ -126,7 +126,7 @@ type FlightFormProps = {
   onSavePreflight?: (input: FlightInput) => Promise<void>;
   /** An administrator override already entered, e.g. at guided flight start. */
   dispatchOverrideReason?: string;
-  /** A started flight's type of operation, kept even if retired since. */
+  /** A started flight's type (End flight), kept even if retired since. */
   keptType?: string;
 };
 
@@ -147,7 +147,7 @@ type FlightFormProps = {
  *   queued, so the caller can offer a logbook page photo.
  * @param props.replaces - A failed outbox entry to replace with this one.
  * @param props.keptType - The type a started flight was flown under (End
- *   flight, the guided-flight review), which it may keep if retired since.
+ *   flight), which it may keep if retired since.
  * @returns The form. A new flight queues in the outbox against the readings
  *   it opened with; a grounded aircraft needs an administrator's override.
  *   A review needs a connection and shows the held entry beside the
