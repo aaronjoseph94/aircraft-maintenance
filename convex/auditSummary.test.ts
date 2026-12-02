@@ -472,6 +472,7 @@ it("counts each row of the program once, whichever index reaches it, and none of
     parts: 1,
     access: 0,
     faa: 0,
+    settings: 0,
     other: 1,
   });
   expect(summary.notable.map((n) => [n.kind, n.entityUuid])).toEqual([
