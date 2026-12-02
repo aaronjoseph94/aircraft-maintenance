@@ -5,8 +5,8 @@ A new install has no accounts. The customer creates its first system administrat
 ## The setup code
 
 1. **The customer makes the code** in their own browser. It is 25 characters in five groups of five, such as `7KQ2M-X9D4R-…`. The same page shows its **fingerprint**, `sc1.` followed by two hashes.
-2. **The customer keeps the code and sends only the fingerprint** to whoever deploys the install. The fingerprint alone cannot claim the install. The code must never be shared or shown, not even in part: each of its first 15 characters someone learns makes the fingerprint 32 times cheaper to search offline, and five of them bring that search within a GPU-day or two.
-3. **The deploy step opens setup** with the fingerprint (`setupCode:open`, run by First-time setup) for 7 days.
+2. **The customer keeps the code and sends only the fingerprint** to whoever deploys the install. The fingerprint alone cannot claim the install. The code must never be shared or shown, not even in part: each of its first 15 characters someone learns makes an offline search of the fingerprint cheaper, about 32 times for each of the first four, and five of them bring it within a GPU-day or two.
+3. **The deploy step opens setup** with the fingerprint (`setupCode:open`, run by First-time setup) for 7 days. A fingerprint is not tied to an install: used for another install, it would let this customer's code claim that one, so each fingerprint goes only to the install it came for.
 4. **The customer claims the install** at `<site>/setup`: the code, their name and email, and a password of 15 to 128 characters that is not a common one ([ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md)). They become an active system administrator in no permission group, and can sign in with that email and password.
 
 The code reads in any case, with spaces or dashes anywhere, and with I, L or O typed for 1 and 0. It works once.
@@ -25,11 +25,11 @@ A password or account refusal is shown as for an administrator creating an accou
 
 ### What is recorded
 
-Each opening of setup writes `setupCode.opened` to the change log as `deploy`, with when setup closes and whether it replaced a pending code. A claim writes `user.created` and `setupCode.claimed`, with how many wrong codes were tried and when setup was opened. The rows name no Flight Program, so a system administrator finds them under **Unassigned records**. The code itself is never stored: the install keeps the fingerprint's two hashes until the claim, then deletes them.
+Each opening of setup writes `setupCode.opened` to the change log as `deploy`, with when setup closes and whether it replaced a pending code. Opening it again also records how many wrong codes the replaced code had seen and when it would have expired. A claim writes `user.created`, with the system administrator grant, and `setupCode.claimed`, with how many wrong codes were tried since setup was last opened and when that was. The rows name no Flight Program, so a system administrator finds them under **Unassigned records**. The code itself is never stored: the install keeps the fingerprint's two hashes until the claim, then deletes them.
 
 ## Opening setup again
 
-When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the attempt count starts again.
+When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the new code has its own hourly allowance of attempts. Running First-time setup again with the same fingerprint gives that code another 7 days, but keeps the attempts it has spent in the current clock hour: the allowance belongs to the code.
 
 Opening setup is refused once the install has any account or a code was claimed: "This install already has accounts; setup stays closed." From then on, a system administrator creates accounts in the app.
 
