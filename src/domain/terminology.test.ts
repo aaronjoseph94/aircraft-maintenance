@@ -1,0 +1,220 @@
+/**
+ * Responsibility: Pins the term dictionary: each term's forms, phrases and
+ *   their renders, the rename rules, relabelled messages and fixed wording.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/domain/terminology.ts.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  STANDARD_WORDS,
+  T,
+  TERM_KEYS,
+  TERM_ROWS,
+  fixed,
+  phrase,
+  relabel,
+  termOverridesSchema,
+  wordsFor,
+} from "./terminology";
+
+const JOB = { one: "job", many: "jobs", article: "a" } as const;
+const JOB_WORDS = wordsFor({ workOrder: JOB });
+const BASE = { one: "base", many: "bases" };
+const TAKEN =
+  "“base” is already in use on another row. Choose a different word.";
+const FORM_RULE =
+  "Write each word in 1–40 characters: letters, digits, single spaces and ' & - . / only.";
+
+describe("the words", () => {
+  it("writes each term's forms, articles and capitals", () => {
+    const w = STANDARD_WORDS;
+    expect([
+      w.one.workOrder,
+      w.many.workOrder,
+      w.One.workOrder,
+      w.A.workOrder,
+      w.a.discrepancy,
+      w.One.flightProgram,
+    ]).toEqual([
+      "work order",
+      "work orders",
+      "Work order",
+      "A work order",
+      "a discrepancy",
+      "Flight Program",
+    ]);
+    expect([
+      w.count(1, "workOrder"),
+      w.count(1204, "workOrder"),
+      w.noun(2, "jobCard"),
+    ]).toEqual(["1 work order", "1,204 work orders", "job cards"]);
+    expect([w.a.ownerPortal, w.Many.boardView, w.noun(0, "jobCard")]).toEqual([
+      "an owner portal",
+      "Board views",
+      "job cards",
+    ]);
+  });
+
+  it("puts a rename in every form, capitalizing only its first letter", () => {
+    const w = wordsFor({
+      partsRequest: { one: "order", many: "orders", article: "an" },
+    });
+    expect([
+      w.A.partsRequest,
+      w.Many.partsRequest,
+      w.count(3, "partsRequest"),
+    ]).toEqual(["An order", "Orders", "3 orders"]);
+    expect(
+      wordsFor({ jobCard: { one: "eTask", many: "eTasks", article: "an" } }).One
+        .jobCard,
+    ).toBe("ETask");
+    expect(w.one.workOrder).toBe("work order");
+  });
+
+  it("builds one set of words per overrides object", () => {
+    const overrides = { workOrder: JOB };
+    expect(wordsFor(overrides)).toBe(wordsFor(overrides));
+  });
+
+  it("lists every term on one of nine rows, the problem report beside the discrepancy", () => {
+    expect(TERM_ROWS).toHaveLength(9);
+    expect(TERM_ROWS.flat()).toEqual(TERM_KEYS);
+    expect(TERM_ROWS).toContainEqual(["discrepancy", "problemReport"]);
+  });
+});
+
+describe("phrases", () => {
+  it("renders a phrase in the standard words as its text, and in a rename", () => {
+    const p = phrase`This ${T.one.workOrder} is closed.`;
+    expect(p.text).toBe("This work order is closed.");
+    expect(
+      p.render(
+        wordsFor({ workOrder: { one: "job", many: "jobs", article: "a" } }),
+      ),
+    ).toBe("This job is closed.");
+  });
+
+  it("renders counts, capitals, strings and numbers in place", () => {
+    const p = phrase`${T.A.workOrder} for ${"N123AB"} has ${T.count(2, "workOrder")} and ${3} notes.`;
+    expect(p.text).toBe(
+      "A work order for N123AB has 2 work orders and 3 notes.",
+    );
+    expect(p.render(JOB_WORDS)).toBe(
+      "A job for N123AB has 2 jobs and 3 notes.",
+    );
+  });
+});
+
+describe("renames", () => {
+  it("refuses a rename that collides, is reserved or breaks the character rule", () => {
+    const clash = termOverridesSchema.safeParse({
+      flightProgram: BASE,
+      workOrder: BASE,
+    });
+    expect(
+      clash.error?.issues.map((issue) => [issue.path, issue.message]),
+    ).toEqual([
+      [["flightProgram"], TAKEN],
+      [["workOrder"], TAKEN],
+    ]);
+    expect(
+      issues({
+        flightProgram: BASE,
+        workOrder: { one: "Bases", many: "depots" },
+      }),
+    ).toHaveLength(2);
+    expect(
+      issues({ flightProgram: { one: "work order", many: "orders" } }),
+    ).toHaveLength(1);
+    const squawk = { one: "squawk", many: "squawks" };
+    expect(issues({ discrepancy: squawk, problemReport: squawk })).toEqual([]);
+    expect(
+      issues({ workOrder: { one: "logbook entry", many: "entries" } }),
+    ).toEqual([
+      "“logbook entry” is a regulatory word that FAA records use. Choose a different word.",
+    ]);
+    expect(
+      issues({ jobCard: { one: "check", many: "Inspections" } }),
+    ).toHaveLength(1);
+    expect(issues({ jobCard: { one: "j".repeat(41), many: "jobs" } })).toEqual([
+      FORM_RULE,
+    ]);
+    expect(issues({ jobCard: { one: "job!!", many: "jobs" } })).toEqual([
+      FORM_RULE,
+    ]);
+    expect(issues({ jobCard: { one: "job  card", many: "jobs" } })).toEqual([
+      FORM_RULE,
+    ]);
+    expect(
+      issues({ jobCard: { one: "j".repeat(40), many: "A&P's job-log v2./x" } }),
+    ).toEqual([]);
+  });
+
+  it("defaults the article by the first letter, and keeps one given", () => {
+    const parsed = termOverridesSchema.parse({
+      workOrder: { one: "order", many: "orders" },
+      jobCard: { one: " task ", many: "tasks" },
+      partsRequest: { one: "hour", many: "hours", article: "an" },
+    });
+    expect(parsed).toEqual({
+      workOrder: { one: "order", many: "orders", article: "an" },
+      jobCard: { one: "task", many: "tasks", article: "a" },
+      partsRequest: { one: "hour", many: "hours", article: "an" },
+    });
+  });
+
+  it("strips keys an older release does not know", () => {
+    const stored = {
+      workOrder: { ...JOB, possessive: "job's" },
+      crewRoster: BASE,
+    };
+    expect(termOverridesSchema.parse(stored)).toEqual({ workOrder: JOB });
+  });
+
+  it("refuses, without throwing, stored renames of the wrong shape", () => {
+    for (const stored of [
+      null,
+      [],
+      { workOrder: "job" },
+      { jobCard: { one: 5, many: "x" } },
+    ])
+      expect(termOverridesSchema.safeParse(stored).success).toBe(false);
+  });
+});
+
+describe("relabel and fixed", () => {
+  it("relabels a message, or each joined issue, equal to a static phrase's text", () => {
+    const closed = phrase`This ${T.one.workOrder} is closed.`;
+    expect(relabel(closed.text, JOB_WORDS)).toBe("This job is closed.");
+    expect(relabel(`${closed.text}; Other.`, JOB_WORDS)).toBe(
+      "This job is closed.; Other.",
+    );
+    expect(relabel("Other.\nThis work order is closed.", JOB_WORDS)).toBe(
+      "Other.\nThis job is closed.",
+    );
+    expect(relabel("This work order is closed", JOB_WORDS)).toBe(
+      "This work order is closed",
+    );
+  });
+
+  it("leaves a phrase with a string or number in it to the edges", () => {
+    const withId = phrase`Close ${T.one.workOrder} ${"WO-7"}.`;
+    const withCount = phrase`${T.Many.workOrder}: ${4}.`;
+    expect(relabel(withId.text, JOB_WORDS)).toBe("Close work order WO-7.");
+    expect(relabel(withCount.text, JOB_WORDS)).toBe("Work orders: 4.");
+  });
+
+  it("leaves fixed wording as written", () => {
+    expect(fixed`Compliance from completed work order ${"WO-1"}.`).toBe(
+      "Compliance from completed work order WO-1.",
+    );
+    expect(fixed`Line one\nline ${2}`).toBe("Line one\nline 2");
+  });
+});
+
+function issues(overrides: unknown): string[] {
+  const result = termOverridesSchema.safeParse(overrides);
+  return result.success
+    ? []
+    : result.error.issues.map((issue) => issue.message);
+}
