@@ -1,12 +1,13 @@
 /**
  * Responsibility: Pins what installProfile.get serves: the same profile to
- *   every role, owner and board views included, with exactly the listed
- *   fields and nothing of who saved a setting or why; defaults in place of a
- *   damaged stored setting; nothing without an active session.
+ *   every role, owner and board views and an account in no group included,
+ *   with exactly the listed fields and nothing of who saved a setting or
+ *   why; defaults in place of a damaged stored setting; nothing without an
+ *   active session.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/installProfile.ts, convex/settingVersions.ts,
- *   src/domain/flightTypes.ts, src/domain/settingVersions.ts,
- *   tests/fixtures/sampleRoles.ts.
+ *   convex/alerts.ts (a checkContext query), src/domain/flightTypes.ts,
+ *   src/domain/settingVersions.ts, tests/fixtures/sampleRoles.ts.
  */
 import { expect, it } from "vitest";
 import { api } from "./_generated/api";
@@ -17,7 +18,11 @@ import {
   flightTypeListSchema,
 } from "../src/domain/flightTypes";
 import { SETTING_KEYS, settingTable } from "../src/domain/settingVersions";
-import { seedSampleRoles } from "../tests/fixtures/sampleRoles";
+import {
+  addMember,
+  PROGRAM,
+  seedSampleRoles,
+} from "../tests/fixtures/sampleRoles";
 
 const REASON = "REASON-SENTINEL";
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
@@ -37,25 +42,42 @@ it("gives every role the same profile with exactly these fields", async () => {
   const added = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
     action: "add",
     label: "Banner tow",
+  }).list;
+  const retired = applyFlightTypeCommand(added, {
+    action: "retire",
+    id: "maintenance-ferry",
   });
   await roles.t.run((ctx) =>
     appendVersion(ctx, "flightType", {
       expectedVersion: 0,
       savedBy: rootId,
       reason: REASON,
-      payload: added.list,
+      payload: retired.list,
       schema: flightTypeListSchema,
-      action: added.action,
-      after: added.after,
+      action: retired.action,
+      after: retired.after,
     }),
   );
+  // The fixture's owner and board are real reduced views: a program query
+  // still refuses them.
+  await expect(
+    roles.owner.query(api.alerts.readKeys, { programUuid: PROGRAM }),
+  ).rejects.toThrow("Aircraft owner access is read-only.");
+  await expect(
+    roles.board.query(api.alerts.readKeys, { programUuid: PROGRAM }),
+  ).rejects.toThrow("Board access is read-only.");
+  const inNoGroup = await roles.t.run((ctx) => addMember(ctx, "none", []));
+  const callers = [
+    ...ROLES.map((name) => roles[name]),
+    roles.t.withIdentity(inNoGroup),
+  ];
   const rootProfile = await roles.root.query(api.installProfile.get, {});
   expect(rootProfile).toEqual({
-    flightTypes: added.list,
+    flightTypes: retired.list,
     versions: { ...NEVER_SAVED, flightType: 1 },
   });
-  for (const name of ROLES) {
-    const profile = await roles[name].query(api.installProfile.get, {});
+  for (const caller of callers) {
+    const profile = await caller.query(api.installProfile.get, {});
     expect(profile).toEqual(rootProfile);
     expect(Object.keys(profile!).sort()).toEqual(["flightTypes", "versions"]);
     expect(JSON.stringify(profile)).not.toContain(rootId);
