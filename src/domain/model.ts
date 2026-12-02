@@ -400,6 +400,13 @@ export interface Snapshot {
   boardCosts?: import("./boardView").BoardAircraftCosts[];
   /** When the newest off-site backup finished; set for the board view. */
   offsiteBackupAt?: number;
+  /** The install profile, kept on the device with the snapshot. Optional:
+   * the server's snapshot never carries it, and a copy cached by an older
+   * release lacks it or some of its fields. Read it through its readers. */
+  installProfile?: import("./installProfile").CachedProfile;
+  /** Demo mode only: every setting's versions, from which each demo view's
+   * profile is built; never in a view or a server snapshot. */
+  settingVersions?: import("./settingVersions").SettingHistory;
 }
 
 /**

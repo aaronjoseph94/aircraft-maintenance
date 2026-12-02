@@ -1,0 +1,83 @@
+/**
+ * Responsibility: The install profile, the install-wide settings every
+ *   signed-in member reads, and its build from the settings' versions.
+ * Layer: Domain. Pure types and functions shared by the server and the demo.
+ * Dependencies: zod (type), ./flightTypes, ./settingVersions.
+ *
+ * Owner and board views read it too, so it holds settings' values and
+ * version numbers only: who saved a version, and why, stay in the versions.
+ */
+import type { z } from "zod";
+import {
+  flightTypeListFrom,
+  flightTypeListSchema,
+  type FlightTypeList,
+} from "./flightTypes";
+import {
+  newestVersion,
+  readPayload,
+  versionsOf,
+  type SettingHistory,
+  type SettingKey,
+} from "./settingVersions";
+
+/** The install-wide settings, as the server serves them to every role. */
+export interface InstallProfile {
+  flightTypes: FlightTypeList;
+  /** Each setting's current version, 0 when never saved; a form's save
+   * names the version it was made against. */
+  versions: Record<SettingKey, number>;
+}
+
+/** Every field of {@link InstallProfile}, one per name. */
+export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
+  "flightTypes",
+  "versions",
+];
+
+/**
+ * The profile as a device holds it. A copy cached by an older release lacks
+ * the fields added since, so readers check each field and fall back.
+ */
+export type CachedProfile = Partial<InstallProfile>;
+
+/** Anything that carries a cached profile, such as a snapshot. */
+export interface ProfileHolder {
+  installProfile?: CachedProfile;
+}
+
+/**
+ * Builds the profile from each setting's newest versions.
+ *
+ * @param history - Each setting's newest versions, newest first.
+ * @param _names - Display names by user id, for a field that lists who
+ *   changed a setting. No field does yet; callers pass it already, so the
+ *   first such field changes no caller.
+ * @returns Each field from its setting's newest version, or its default
+ *   when the setting was never saved or its stored payload is damaged; never
+ *   throws.
+ */
+export function installProfileOf(
+  history: SettingHistory,
+  _names: Readonly<Record<string, string>>,
+): InstallProfile {
+  return {
+    flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
+      flightTypeListFrom(null),
+    ),
+    versions: versionsOf(history),
+  };
+}
+
+// A damaged row reads as its default, as a missing one does, so one bad
+// setting never fails every member's profile. Commands that edit the value
+// still refuse it, so the damage shows where it can be repaired.
+function newestValue<T>(
+  history: SettingHistory,
+  key: SettingKey,
+  schema: z.ZodType<T>,
+  fallback: () => T,
+): T {
+  const read = readPayload(key, newestVersion(history, key), schema);
+  return read.state === "read" ? read.value : fallback();
+}
