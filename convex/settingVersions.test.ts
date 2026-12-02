@@ -5,7 +5,8 @@
  *   history depth read; and that no other module touches the tables.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/settingVersions.ts, convex/schema.ts,
- *   src/domain (settingVersions, rejection), convex/*.ts (as raw text).
+ *   src/domain (settingVersions, rejection), every convex module (as raw
+ *   text).
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
@@ -37,7 +38,14 @@ const HELPER_SOURCE = import.meta.glob<string>("./settingVersions.ts", {
   eager: true,
 })["./settingVersions.ts"];
 const OTHER_SOURCES = import.meta.glob<string>(
-  ["./*.ts", "!./*.test.ts", "!./schema.ts", "!./settingVersions.ts"],
+  [
+    "./**/*.ts",
+    "!./**/*.test.ts",
+    "!./**/*.d.ts",
+    "!./_generated/**",
+    "!./schema.ts",
+    "!./settingVersions.ts",
+  ],
   { query: "?raw", import: "default", eager: true },
 );
 const BANNER_TOW = { id: "banner-tow", label: "Banner tow", retired: false };
@@ -196,10 +204,14 @@ it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
 it("lets no other server module name a versions table, and never patches, replaces or deletes one", () => {
   expect(OTHER_SOURCES).toHaveProperty("./access.ts");
   const tables = SETTING_KEYS.map(settingTable);
+  // A module could reach a table without its literal name, through the
+  // domain's settingTable or a template that builds the name.
+  const namesTable = (source: string) =>
+    tables.some((table) => new RegExp(`["'\`]${table}["'\`]`).test(source)) ||
+    /\bsettingTable\b/.test(source) ||
+    /Versions`/.test(source);
   const naming = Object.entries(OTHER_SOURCES)
-    .filter(([, source]) =>
-      tables.some((table) => new RegExp(`["'\`]${table}["'\`]`).test(source)),
-    )
+    .filter(([, source]) => namesTable(source))
     .map(([path]) => path);
   expect(naming).toEqual([]);
   expect(HELPER_SOURCE).toContain("ctx.db.insert(");
