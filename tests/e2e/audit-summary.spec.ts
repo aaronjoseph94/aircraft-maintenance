@@ -43,6 +43,10 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
   await expect(
     page.getByText(/System administrators review them under Unassigned/),
   ).toBeVisible();
+  // So the settings column's 0 reads as "not yours", not "none made".
+  await expect(
+    page.getByText(/organization and system settings belong to no Flight/),
+  ).toBeVisible();
   // Free text never reaches the summary: only counts and notable actions.
   await expect(page.getByText("cabin door seal worn")).toHaveCount(0);
 
