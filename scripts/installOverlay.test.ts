@@ -83,7 +83,7 @@ const SW =
   `{"revision":"${INDEX_REVISION}","url":"index.html"},` +
   '{"revision":null,"url":"assets/index-Cx1.js"}]);';
 const TEMPLATE: RawWranglerConfig = {
-  $schema: "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+  $schema: "https://unpkg.com/wrangler@4.168.0/config-schema.json",
   name: "maintenance-records",
   compatibility_date: "2026-10-01",
   main: "./worker/index.ts",
@@ -682,7 +682,7 @@ describe("wranglerConfigFor", () => {
     );
 
     expect(config).toStrictEqual({
-      $schema: "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+      $schema: "https://unpkg.com/wrangler@4.168.0/config-schema.json",
       name: "acme-records",
       compatibility_date: "2026-10-01",
       main: "../worker/index.ts",
