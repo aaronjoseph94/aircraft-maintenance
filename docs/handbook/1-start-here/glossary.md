@@ -331,6 +331,10 @@ An account refusing sign-in after 10 failed password attempts within an hour, re
 The vendor's own install, deployed after every green push to `main` once switched on (`STAGING_ENABLED`), holding fictional data only.
 _Avoid_: staging server
 
+**Terminology**:
+The install's names for nine key terms: Flight Program, work order, job card, discrepancy and problem report, parts request, purchase order, permission group, owner portal and board view. Screens, emails, the refusals people read and export headings use them; logbook entries, release statements, 14 CFR wording, stored reasons, CSV headings and WO-/TC- numbers keep the standard terms.
+_Avoid_: install terms
+
 **Unencrypted backup**:
 An off-site copy made without a backup key: stored without encryption and named `.unencrypted.zip` (ADR-0014). Its sign-in session and token rows are emptied.
 
