@@ -3,7 +3,8 @@
  *   rules: one version and one audit entry per save, newest first, under
  *   whoever saved; the payload as its schema parses it; the stale-save and
  *   misfit refusals, which change nothing; and the profile built from the
- *   demo's own versions.
+ *   demo's own versions, read to the server's depth, with defaults for a
+ *   damaged row.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/demoSettings.ts, src/data/demo.ts (seed), zod,
  *   src/domain (flightTypes, rejection, settingVersions, model).
@@ -11,7 +12,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { demoSnapshot } from "./demo";
-import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
+import {
+  appendDemoSetting,
+  demoInstallProfile,
+  demoSettingHistory,
+} from "./demoSettings";
 import {
   applyFlightTypeCommand,
   DEFAULT_FLIGHT_TYPES,
@@ -20,6 +25,7 @@ import {
 } from "../domain/flightTypes";
 import { StaleRecordRejection } from "../domain/rejection";
 import {
+  SETTING_HISTORY_DEPTH,
   SETTING_KEYS,
   type SettingAppend,
   type SettingVersion,
@@ -184,6 +190,35 @@ it("builds the demo's profile from its own versions", () => {
     flightTypes: RETIRED.list,
     versions: { ...NEVER_SAVED, flightType: 2 },
   });
+});
+
+it("reads a damaged stored list as the defaults, for every view to open", () => {
+  const full = demoSnapshot();
+  const damaged = { ...HIDDEN_CARD, payload: "{" };
+  full.settingVersions = { flightType: [damaged] };
+  expect(demoInstallProfile(full)).toEqual({
+    flightTypes: DEFAULT_FLIGHT_TYPES,
+    versions: { ...NEVER_SAVED, flightType: 1 },
+  });
+});
+
+it("gives each profile its own copy of the default flight types", () => {
+  const { flightTypes } = demoInstallProfile(demoSnapshot());
+  expect(flightTypes).not.toBe(DEFAULT_FLIGHT_TYPES);
+  expect(flightTypes.types).not.toBe(DEFAULT_FLIGHT_TYPES.types);
+});
+
+it("reads each setting's history to the depth the server's profile reads", () => {
+  const full = demoSnapshot();
+  const rows = [3, 2, 1].map((version) => ({ ...HIDDEN_CARD, version }));
+  full.settingVersions = { flightType: [], gettingStarted: rows };
+  // While every depth is 1 this expects one row; raising a depth must add a
+  // case that expects more.
+  expect(demoSettingHistory(full)).toEqual({
+    gettingStarted: rows.slice(0, SETTING_HISTORY_DEPTH.gettingStarted),
+  });
+  expect(SETTING_HISTORY_DEPTH.gettingStarted).toBeLessThan(rows.length);
+  expect(demoSettingHistory(demoSnapshot())).toEqual({});
 });
 
 // An applied flight-type command as the save a backend makes of it.

@@ -1,7 +1,8 @@
 /**
  * Responsibility: The demo's setting versions and the install profile built
  *   from them, kept in its full snapshot as the server keeps its tables.
- * Layer: Data. Pure functions on the demo's full snapshot; no storage.
+ * Layer: Data. Works on the demo's full snapshot in memory; a save changes
+ *   it in place and reads the clock. No storage, no React.
  * Dependencies: src/domain (installProfile, settingVersions, model).
  *
  * The demo has no server, so a save here follows the rules of the server's
@@ -14,8 +15,11 @@ import {
 import {
   newestVersion,
   nextVersion,
+  SETTING_HISTORY_DEPTH,
+  SETTING_KEYS,
   settingEntity,
   type SettingAppend,
+  type SettingHistory,
   type SettingKey,
   type SettingVersion,
 } from "../domain/settingVersions";
@@ -32,7 +36,23 @@ import type { AuditEntry, Snapshot } from "../domain/model";
 export function demoInstallProfile(full: Snapshot): InstallProfile {
   // No field yet lists who changed a setting, so the profile is built without
   // anyone's name, as the server builds it.
-  return installProfileOf(full.settingVersions ?? {}, {});
+  return installProfileOf(demoSettingHistory(full), {});
+}
+
+/**
+ * The demo's setting versions as the server's profile query loads them.
+ *
+ * @param full - The full, unscoped demo snapshot.
+ * @returns Up to SETTING_HISTORY_DEPTH rows per setting, newest first; a
+ *   setting never saved has no key.
+ */
+export function demoSettingHistory(full: Snapshot): SettingHistory {
+  const stored = full.settingVersions ?? {};
+  const entries = SETTING_KEYS.map(
+    (key) =>
+      [key, (stored[key] ?? []).slice(0, SETTING_HISTORY_DEPTH[key])] as const,
+  );
+  return Object.fromEntries(entries.filter(([, rows]) => rows.length > 0));
 }
 
 /**
