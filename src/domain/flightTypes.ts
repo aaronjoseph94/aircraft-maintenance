@@ -193,7 +193,7 @@ export function applyFlightTypeCommand(
  * @param list - The install's list.
  * @param label - The flight's type of operation.
  * @param o.allowRetired - True where the entry may have chosen its type before
- *   it was retired: a queued entry, or a held flight keeping its own type.
+ *   it was retired: a queued entry.
  * @throws {Rejection} "“<label>” is not a type of operation on this install.
  *   Edit the entry and choose one from the list."; "“<label>” is retired.
  *   Choose a current type of operation." unless `allowRetired`.
