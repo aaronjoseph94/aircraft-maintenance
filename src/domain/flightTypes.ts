@@ -240,7 +240,7 @@ export function flightTypeListFrom(
  */
 export function flightTypesOf(s: ProfileHolder): FlightTypeList {
   const cached = flightTypeListSchema.safeParse(s.installProfile?.flightTypes);
-  return cached.success ? cached.data : flightTypeListFrom(null);
+  return cached.success ? cached.data : structuredClone(DEFAULT_FLIGHT_TYPES);
 }
 
 /**

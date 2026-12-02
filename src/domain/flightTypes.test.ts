@@ -539,9 +539,12 @@ it("reads the defaults from a profile cached by an older release, field by field
     { installProfile: { versions } as CachedProfile },
     { installProfile: noTypes },
   ]) {
+    const pristine = structuredClone(DEFAULT_FLIGHT_TYPES);
     const read = flightTypesOf(holder);
     expect(read).toEqual(DEFAULT_FLIGHT_TYPES);
-    expect(read).not.toBe(DEFAULT_FLIGHT_TYPES);
+    read.types[0].retired = true;
+    read.types.pop();
+    expect(DEFAULT_FLIGHT_TYPES).toStrictEqual(pristine);
   }
 });
 
