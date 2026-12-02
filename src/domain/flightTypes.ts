@@ -1,15 +1,18 @@
 /**
  * Responsibility: An install's flight-type list: its rules, the commands that
- *   edit it, the check on a flight's type, and the choices a form offers.
+ *   edit it, the check on a flight's type, the choices a form offers, and its
+ *   read from the install profile.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./model (FLIGHT_OPERATIONS, DEFAULT_FLIGHT_OPERATION),
- *   ./installConfig (isPrintableText), ./rejection, ./settingVersions.
+ *   ./installConfig (isPrintableText), ./installProfile (type), ./rejection,
+ *   ./settingVersions.
  *
  * Flights store a type's label as text, so a type is retired, never renamed or
  * deleted: every stored or queued flight keeps a label the list knows.
  */
 import { z } from "zod";
 import { isPrintableText } from "./installConfig";
+import type { ProfileHolder } from "./installProfile";
 import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./model";
 import { Rejection } from "./rejection";
 import { parsePayload, type SettingVersion } from "./settingVersions";
@@ -225,6 +228,19 @@ export function flightTypeListFrom(
 ): FlightTypeList {
   const stored = parsePayload("flightType", row, flightTypeListSchema);
   return stored ?? structuredClone(DEFAULT_FLIGHT_TYPES);
+}
+
+/**
+ * The install's flight types, as the device's copy of the profile holds them.
+ *
+ * @param s - A snapshot, or anything else that holds a cached profile.
+ * @returns The cached list, or a fresh copy of {@link DEFAULT_FLIGHT_TYPES}
+ *   when the profile or its list is missing or no longer fits the list rules,
+ *   as in a copy cached by an older release; never throws.
+ */
+export function flightTypesOf(s: ProfileHolder): FlightTypeList {
+  const cached = flightTypeListSchema.safeParse(s.installProfile?.flightTypes);
+  return cached.success ? cached.data : flightTypeListFrom(null);
 }
 
 /**

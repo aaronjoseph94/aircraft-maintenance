@@ -2,9 +2,11 @@
  * Responsibility: Pins the rules of an install's flight-type list: the
  *   default list, label and list rules, each command's change and refusals,
  *   that every list a command makes keeps the rules, the check on a flight's
- *   type, the form's choices and the stored read.
+ *   type, the form's choices, the stored read and the read of a cached
+ *   profile.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/flightTypes.ts, ./rejection, ./settingVersions.
+ * Dependencies: src/domain/flightTypes.ts, ./installProfile (type),
+ *   ./rejection, ./settingVersions.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -18,12 +20,18 @@ import {
   flightTypeListFrom,
   flightTypeListSchema,
   flightTypeSchema,
+  flightTypesOf,
   type FlightType,
   type FlightTypeCommand,
   type FlightTypeList,
 } from "./flightTypes";
+import type { CachedProfile } from "./installProfile";
 import { Rejection } from "./rejection";
-import { SettingPayloadError, type SettingVersion } from "./settingVersions";
+import {
+  SETTING_KEYS,
+  SettingPayloadError,
+  type SettingVersion,
+} from "./settingVersions";
 
 const PRIVATE = {
   id: "private-91",
@@ -519,4 +527,27 @@ it("throws a SettingPayloadError for a stored list it cannot read", () => {
   }
   const notJson = { ...storedRow(null), payload: "{" };
   expect(() => flightTypeListFrom(notJson)).toThrow(SettingPayloadError);
+});
+
+it("reads the defaults from a profile cached by an older release, field by field", () => {
+  const versions = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
+  const noTypes = JSON.parse(
+    JSON.stringify({ flightTypes: { types: [], defaultId: "private-91" } }),
+  ) as CachedProfile;
+  for (const holder of [
+    {},
+    { installProfile: { versions } as CachedProfile },
+    { installProfile: noTypes },
+  ]) {
+    const read = flightTypesOf(holder);
+    expect(read).toEqual(DEFAULT_FLIGHT_TYPES);
+    expect(read).not.toBe(DEFAULT_FLIGHT_TYPES);
+  }
+});
+
+it("reads the flight types a cached profile holds", () => {
+  const list = add(DEFAULT_FLIGHT_TYPES, "Banner tow").list;
+  expect(flightTypesOf({ installProfile: { flightTypes: list } })).toEqual(
+    list,
+  );
 });
