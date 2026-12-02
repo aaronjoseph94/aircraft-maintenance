@@ -1518,7 +1518,7 @@ async function signOutAndReopen(workspace: Workspace) {
 
 it.each([
   ["the session ends", (workspace: Workspace) => workspace.receive(null)],
-  ["the user signs out", signOutAndReopen],
+  ["the user signs out and the namespace reopens", signOutAndReopen],
 ])("drops the profile with the snapshot when %s", async (ending, end) => {
   const namespace = `profile-dropped-test:${ending}`;
   const workspace = await openWorkspace(namespace);
@@ -1589,6 +1589,29 @@ it("takes a profile that arrives while the device copy is still being read over 
   await useWorkspace.getState().receive(snapshot);
   const kept = { ...snapshot, installProfile: profileAt(2) };
   expect(useWorkspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  vi.unstubAllGlobals();
+});
+
+it("keeps a profile with the newer snapshot when an older one finishes first", async () => {
+  const namespace = "profile-after-replaced-test";
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  const releases = await holdSnapshotWrites();
+  const [a, b] = [serverSnapshot(2), serverSnapshot(3)];
+  const first = workspace.getState().receive(a);
+  await vi.waitFor(() => expect(releases).toHaveLength(1));
+  const second = workspace.getState().receive(b);
+  await vi.waitFor(() => expect(releases).toHaveLength(2));
+  releases[0]();
+  await first;
+  const patched = workspace.getState().receiveProfile(profileAt(1));
+  await vi.waitFor(() => expect(releases).toHaveLength(3));
+  releases[1]();
+  releases[2]();
+  await Promise.all([second, patched]);
+  const kept = { ...b, installProfile: profileAt(1) };
+  expect(workspace.getState().snapshot).toEqual(kept);
   expect(await readSnapshot(namespace)).toEqual(kept);
   vi.unstubAllGlobals();
 });
