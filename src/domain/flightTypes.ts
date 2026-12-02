@@ -3,9 +3,9 @@
  *   edit it, the check on a flight's type, the choices a form offers, and its
  *   read from the install profile.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, ./model (FLIGHT_OPERATIONS, DEFAULT_FLIGHT_OPERATION),
- *   ./installConfig (isPrintableText), ./installProfile (type), ./rejection,
- *   ./settingVersions.
+ * Dependencies: zod, ./installConfig (isPrintableText), ./installProfile
+ *   (type), ./rejection, ./settingVersions. Never ./model, which re-exports
+ *   the standard labels from here.
  *
  * Flights store a type's label as text, so a type is retired, never renamed or
  * deleted: every stored or queued flight keeps a label the list knows.
@@ -13,7 +13,6 @@
 import { z } from "zod";
 import { isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
-import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./model";
 import { Rejection } from "./rejection";
 import { parsePayload, type SettingVersion } from "./settingVersions";
 
@@ -21,6 +20,20 @@ import { parsePayload, type SettingVersion } from "./settingVersions";
 export const FLIGHT_TYPE_LABEL_MAX = 40;
 /** The most flight types an install lists, retired ones included. */
 export const FLIGHT_TYPES_MAX = 40;
+
+/**
+ * The four standard types of operation, in display order: the seed of every
+ * install's list.
+ */
+export const FLIGHT_OPERATIONS = [
+  "Private (Part 91)",
+  "Training (Part 61/141)",
+  "Commercial (Part 135)",
+  "Maintenance/ferry",
+] as const;
+
+/** The standard type a new flight starts with until an install changes it. */
+export const DEFAULT_FLIGHT_OPERATION = FLIGHT_OPERATIONS[0];
 
 const ID_MAX_LENGTH = 40;
 // The id of an added type whose label has no a–z letter or digit.

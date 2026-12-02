@@ -5,11 +5,12 @@
  *   rules.
  * Layer: Domain. Pure types, zod schemas and functions; no I/O, no React.
  * Dependencies: zod; src/domain/flightFluids.ts, flightChecklistSchema.ts,
- *   programs.ts, readings.ts, rejection.ts and fieldRules.ts; types from the
- *   feature modules.
+ *   flightTypes.ts (the standard labels), programs.ts, readings.ts,
+ *   rejection.ts and fieldRules.ts; types from the feature modules.
  */
 import { fuelSchema, oilSchema } from "./flightFluids";
 import { checklistFlightSchema } from "./flightChecklistSchema";
+import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./flightTypes";
 import { ownsActive, activeProgram, groupCoversAircraft } from "./programs";
 import { meterReadingSchema } from "./readings";
 import { Rejection } from "./rejection";
@@ -24,18 +25,9 @@ import { z } from "zod";
 /** Typed hours as stored seconds; see ./readings, kept here for importers. */
 export { parseHours } from "./readings";
 
-/**
- * The selectable types of operation for a logged flight, in display order.
- */
-export const FLIGHT_OPERATIONS = [
-  "Private (Part 91)",
-  "Training (Part 61/141)",
-  "Commercial (Part 135)",
-  "Maintenance/ferry",
-] as const;
-
-/** The type of operation a new flight starts with. */
-export const DEFAULT_FLIGHT_OPERATION = FLIGHT_OPERATIONS[0];
+// The flight-type module owns the standard labels, the seed of an install's
+// list; the model re-exports them so the dependency runs one way only.
+export { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS };
 
 const HOUR_SECONDS = 3600;
 const HOUR_MS = HOUR_SECONDS * 1000;

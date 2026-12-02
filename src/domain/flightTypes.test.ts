@@ -5,10 +5,11 @@
  *   type, the form's choices, the stored read and the read of a cached
  *   profile.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/flightTypes.ts, ./installProfile (type),
- *   ./rejection, ./settingVersions.
+ * Dependencies: node:fs; src/domain/flightTypes.ts, ./installProfile (type),
+ *   ./model, ./rejection, ./settingVersions.
  */
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyFlightTypeCommand,
   assertFlightType,
@@ -105,6 +106,21 @@ it("keeps the four labels as the default list, with stable ids", () => {
   expect(flightTypeListSchema.parse(DEFAULT_FLIGHT_TYPES)).toEqual(
     DEFAULT_FLIGHT_TYPES,
   );
+});
+
+// The model re-exports the labels; an import back from the model would make
+// whichever module loads first read the other before it is initialized.
+it("loads before or after the model, and imports nothing from it", async () => {
+  const source = readFileSync(new URL("./flightTypes.ts", import.meta.url));
+  expect(source.toString()).not.toMatch(/from "\.\/model"/);
+  for (const modelFirst of [false, true]) {
+    const { model, types } = await loadFresh(modelFirst);
+    expect(types.FLIGHT_OPERATIONS).toEqual(model.FLIGHT_OPERATIONS);
+    expect(model.DEFAULT_FLIGHT_OPERATION).toBe("Private (Part 91)");
+    expect(defaultFlightLabel(types.DEFAULT_FLIGHT_TYPES)).toBe(
+      model.DEFAULT_FLIGHT_OPERATION,
+    );
+  }
 });
 
 it("accepts any printable label of 1–40 characters and refuses the rest", () => {
@@ -554,3 +570,13 @@ it("reads the flight types a cached profile holds", () => {
     list,
   );
 });
+
+async function loadFresh(modelFirst: boolean) {
+  vi.resetModules();
+  if (modelFirst) {
+    const model = await import("./model");
+    return { model, types: await import("./flightTypes") };
+  }
+  const types = await import("./flightTypes");
+  return { model: await import("./model"), types };
+}
