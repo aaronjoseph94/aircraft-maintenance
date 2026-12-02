@@ -3,14 +3,18 @@
  *   or checks the customer's fingerprint and opens setup with it.
  * Layer: Script. Operator tooling; never imported by the app or by Convex.
  * Dependencies: src/domain/setupCode.ts, src/domain/rejection.ts, zod,
- *   node:child_process.
+ *   node:child_process, node:fs, node:util.
  *
  * On a customer's install the deploy step runs only the fingerprint modes,
  * which take a fingerprint from SETUP_CODE_FINGERPRINT, never a code, and
  * never print one, so whoever deploys never sees the customer's code. Only
- * the modes that make a code here print it, for the person at this terminal.
+ * the modes that make a code here print it, for the person at this terminal,
+ * and `--open` refuses any deployment but a local or development one. That
+ * guards against a mistake, not a key holder, who can open setup directly.
  */
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { z } from "zod";
 import { Rejection } from "../src/domain/rejection";
 import {
@@ -29,8 +33,8 @@ export interface ConvexCliResult {
 }
 
 /**
- * Runs `npx --no-install convex <args>` on the deployment the CLI selects:
- * CONVEX_DEPLOY_KEY's, else the development deployment in .env.local.
+ * Runs `npx --no-install convex <args>` on the deployment the CLI selects
+ * from the environment, .env.local and .env.
  */
 export type ConvexCli = (args: readonly string[]) => ConvexCliResult;
 
@@ -40,11 +44,18 @@ export interface SetupCodeDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Fills the 16 bytes a code is made from; crypto.getRandomValues if absent. */
   readonly random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
+  /** The variables in one of the files the Convex CLI loads; {} if absent. */
+  readonly readEnvFile: (
+    name: EnvFileName,
+  ) => Readonly<Record<string, string | undefined>>;
   /** Standard output: what a workflow step may capture. */
   readonly print: (line: string) => void;
   /** Standard error: refusals and failures. */
   readonly printError: (line: string) => void;
 }
+
+/** The files the Convex CLI reads its deployment from, in its order. */
+export type EnvFileName = ".env.local" | ".env";
 
 /** A code made here, and the setup its fingerprint opened. */
 export interface OpenedSetup {
@@ -62,14 +73,26 @@ const OPEN_FLAG = "--open";
 const CHECK_FLAG = "--check";
 const OPEN_FINGERPRINT_FLAG = "--open-fingerprint";
 const FINGERPRINT_VARIABLE = "SETUP_CODE_FINGERPRINT";
-const DEPLOY_KEY_VARIABLE = "CONVEX_DEPLOY_KEY";
+const DEPLOYMENT_VARIABLE = "CONVEX_DEPLOYMENT";
+const ENV_FILES: readonly EnvFileName[] = [".env.local", ".env"];
+// Each one sends the Convex CLI (1.49) somewhere other than CONVEX_DEPLOYMENT.
+const REMOTE_CLI_VARIABLES = [
+  "CONVEX_DEPLOY_KEY",
+  "CONVEX_DEPLOYMENT_TOKEN",
+  "CONVEX_SELF_HOSTED_URL",
+  "CONVEX_SELF_HOSTED_ADMIN_KEY",
+  "CONVEX_OVERRIDE_ACCESS_TOKEN",
+];
+// `convex dev --local` writes local: or anonymous:; a cloud project's own
+// development deployment is dev:. A production one is prod:.
+const DEVELOPMENT_DEPLOYMENT = /^(local|anonymous|dev):/;
 const OPEN_FUNCTION = "setupCode:open";
 
 // Never repeats the arguments: a person may have pasted a code as one.
 const USAGE = [
   `Usage: npm run setup:code [-- ${OPEN_FLAG} | ${CHECK_FLAG} | ${OPEN_FINGERPRINT_FLAG}]`,
   "  (none)              make a setup code; print it and its fingerprint",
-  `  ${OPEN_FLAG}              also open setup with it on the development deployment`,
+  `  ${OPEN_FLAG}              also open setup with it on a local or development deployment`,
   `  ${CHECK_FLAG}             check the fingerprint in ${FINGERPRINT_VARIABLE}`,
   `  ${OPEN_FINGERPRINT_FLAG}  open setup with the fingerprint in ${FINGERPRINT_VARIABLE}`,
 ].join("\n");
@@ -108,23 +131,28 @@ export async function main(
 }
 
 /**
- * Makes a code in this process and opens setup with its fingerprint on the
- * development deployment, for a person or a local test about to claim it.
+ * Makes a code in this process and opens setup with its fingerprint on a
+ * local or development deployment, for a person or a local test about to
+ * claim it.
  *
- * @param deps - The CLI, the environment and the random source.
+ * @param deps - The CLI, the environment, its files and the random source.
  * @returns The code, its fingerprint and when setup closes.
- * @throws Error naming the refusal when CONVEX_DEPLOY_KEY is set, so no code
- *   made here can open a deployment a deploy key reaches, or when the
- *   deployment refuses or gives no expiry.
+ * @throws Error before making a code: "A setup code is never made in a
+ *   workflow run…" under GITHUB_ACTIONS; "--open makes the code in this
+ *   terminal, so it runs only on a local or development deployment: <why>…"
+ *   when a key or self-hosted variable is set in the environment, .env.local
+ *   or .env (named, never printed), or CONVEX_DEPLOYMENT is not local:,
+ *   anonymous: or dev:. After it: the deployment's refusal, or a missing
+ *   expiry.
  */
 export async function openSetupWithNewCode(
-  deps: Pick<SetupCodeDeps, "convex" | "env" | "random"> = TERMINAL,
+  deps: Pick<
+    SetupCodeDeps,
+    "convex" | "env" | "random" | "readEnvFile"
+  > = TERMINAL,
 ): Promise<OpenedSetup> {
-  if (deps.env[DEPLOY_KEY_VARIABLE])
-    throw new CommandFailure(
-      `${OPEN_FLAG} makes the code in this terminal, so it runs only on the development deployment .env.local selects. Unset ${DEPLOY_KEY_VARIABLE}. To open setup on an install, use the customer's fingerprint with ${OPEN_FINGERPRINT_FLAG}.`,
-    );
-  const { code, fingerprint } = await makeCode(deps.random);
+  assertDevelopmentDeployment(deps);
+  const { code, fingerprint } = await makeCode(deps);
   const expiresAt = openSetup(deps.convex, fingerprint);
   return { code, fingerprint, expiresAt };
 }
@@ -134,7 +162,7 @@ async function runMode(argv: readonly string[], deps: SetupCodeDeps) {
   if (rest.length > 0) throw new CommandFailure(USAGE);
   switch (mode) {
     case undefined:
-      return printCode(await makeCode(deps.random), deps);
+      return printCode(await makeCode(deps), deps);
     case OPEN_FLAG:
       return printOpened(deps);
     case CHECK_FLAG:
@@ -171,8 +199,41 @@ function printCode(
   deps.print(`Fingerprint: ${made.fingerprint}`);
 }
 
-async function makeCode(random: SetupCodeDeps["random"]) {
-  const code = generateSetupCode(random);
+function assertDevelopmentDeployment(
+  deps: Pick<SetupCodeDeps, "env" | "readEnvFile">,
+) {
+  const sources = [
+    { where: "the environment", values: deps.env },
+    ...ENV_FILES.map((name) => ({
+      where: name,
+      values: deps.readEnvFile(name),
+    })),
+  ];
+  for (const { where, values } of sources) {
+    const remote = REMOTE_CLI_VARIABLES.find((name) => values[name]);
+    if (remote) refuseOpen(`${remote} is set in ${where}`);
+  }
+  // The environment wins over the files, as it does for the CLI.
+  const deployment =
+    sources.map(({ values }) => values[DEPLOYMENT_VARIABLE]).find(Boolean) ??
+    "";
+  if (!DEVELOPMENT_DEPLOYMENT.test(deployment))
+    refuseOpen(`${DEPLOYMENT_VARIABLE} is ${deployment || "not set"}`);
+}
+
+function refuseOpen(reason: string): never {
+  throw new CommandFailure(
+    `${OPEN_FLAG} makes the code in this terminal, so it runs only on a local or development deployment: ${reason}. To open setup on an install, use the customer's fingerprint with ${OPEN_FINGERPRINT_FLAG}.`,
+  );
+}
+
+async function makeCode(deps: Pick<SetupCodeDeps, "env" | "random">) {
+  // A run's log is readable by everyone with access to the repository.
+  if (deps.env.GITHUB_ACTIONS)
+    throw new CommandFailure(
+      "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
+    );
+  const code = generateSetupCode(deps.random);
   const normalized = normalizeSetupCode(code);
   if (normalized === null)
     throw new Error("A generated setup code did not read back as a code.");
@@ -188,18 +249,30 @@ function readFingerprint(env: SetupCodeDeps["env"]): string {
     throw new CommandFailure(
       `${FINGERPRINT_VARIABLE} is not set. Set it to the fingerprint from the customer's setup-code page.`,
     );
-  // A code that reached the deploy step is no longer only the customer's.
-  if (normalizeSetupCode(text) !== null)
-    throw new CommandFailure(
-      `${FINGERPRINT_VARIABLE} holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.`,
-    );
   try {
     return fingerprintOf(parseFingerprint(text));
   } catch (error) {
+    if (!(error instanceof Rejection)) throw error;
+    // A code that reached the deploy step is no longer only the customer's.
+    if (holdsCode(text))
+      throw new CommandFailure(
+        `${FINGERPRINT_VARIABLE} holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.`,
+      );
     // The Rejection's message never repeats the value.
-    if (error instanceof Rejection) throw new CommandFailure(error.message);
-    throw error;
+    throw new CommandFailure(error.message);
   }
+}
+
+// Five groups of five code characters, apart or run together, anywhere in a
+// paste: with a label, in quotes, or beside the fingerprint. A fingerprint's
+// own digests are removed first. A line-wrapped fingerprint may now and then
+// read as a code; asking for a new code is the safe error.
+function holdsCode(text: string): boolean {
+  const rest = text.replace(/sc1\.[\w-]{43}\.[\w-]{43}/g, " ");
+  const candidates = rest.matchAll(
+    /(?<![0-9A-Za-z])[0-9A-Za-z]{5}(?:[\s\p{Pd}]*[0-9A-Za-z]{5}){4}(?![0-9A-Za-z])/gu,
+  );
+  return [...candidates].some(([found]) => normalizeSetupCode(found) !== null);
 }
 
 // The fingerprint goes in an argument: it is not secret, and no code ever does.
@@ -214,7 +287,7 @@ function openSetup(convex: ConvexCli, fingerprint: string): number {
   const answer = openAnswerSchema.safeParse(parseJson(result.stdout));
   if (!answer.success)
     throw new CommandFailure(
-      "The deployment did not say when setup closes, so setup may be open. Run this again to open it with the same fingerprint.",
+      "The deployment did not say when setup closes, so setup may be open. Run this again to open it afresh.",
     );
   return answer.data.expiresAt;
 }
@@ -240,9 +313,27 @@ function runConvex(args: readonly string[]): ConvexCliResult {
   };
 }
 
+// The CLI reads these files from the directory it runs in, as this does.
+function readEnvFileHere(
+  name: EnvFileName,
+): Readonly<Record<string, string | undefined>> {
+  try {
+    return parseEnv(readFileSync(name, "utf8"));
+  } catch (error) {
+    // A file that is not there sets nothing, for the CLI too.
+    if (isMissingFile(error)) return {};
+    throw error;
+  }
+}
+
+function isMissingFile(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 const TERMINAL: SetupCodeDeps = {
   convex: runConvex,
   env: process.env,
+  readEnvFile: readEnvFileHere,
   print: (line) => process.stdout.write(`${line}\n`),
   printError: (line) => process.stderr.write(`${line}\n`),
 };

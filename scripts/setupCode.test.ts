@@ -7,7 +7,7 @@
  *
  * @vitest-environment node
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   main,
   openSetupWithNewCode,
@@ -32,6 +32,28 @@ const OPENED: ConvexCliResult = {
   stderr: "",
 };
 const FINGERPRINT_MODES = ["--check", "--open-fingerprint"] as const;
+const LOCAL_FILES: EnvFiles = {
+  ".env.local": { CONVEX_DEPLOYMENT: "anonymous:anonymous-agent" },
+};
+// Each one sends the Convex CLI to a deployment other than CONVEX_DEPLOYMENT.
+const REMOTE_VARIABLES = [
+  "CONVEX_DEPLOY_KEY",
+  "CONVEX_DEPLOYMENT_TOKEN",
+  "CONVEX_SELF_HOSTED_URL",
+  "CONVEX_SELF_HOSTED_ADMIN_KEY",
+  "CONVEX_OVERRIDE_ACCESS_TOKEN",
+];
+const SECRET = "happy-otter-123|secret-part";
+const OPEN_REFUSAL =
+  "--open makes the code in this terminal, so it runs only on a local or development deployment";
+
+type EnvFiles = Partial<
+  Record<".env.local" | ".env", Readonly<Record<string, string>>>
+>;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function fingerprintOfCode(code: string): Promise<string> {
   const normalized = normalizeSetupCode(code);
@@ -42,6 +64,7 @@ async function fingerprintOfCode(code: string): Promise<string> {
 function harness(
   env: Readonly<Record<string, string | undefined>> = {},
   answer: ConvexCliResult = OPENED,
+  files: EnvFiles = LOCAL_FILES,
 ) {
   const calls: (readonly string[])[] = [];
   const output: string[] = [];
@@ -56,6 +79,7 @@ function harness(
       bytes.set(ASCENDING_BYTES);
       return bytes;
     },
+    readEnvFile: (name) => files[name] ?? {},
     print: (line) => output.push(line),
     printError: (line) => errors.push(line),
   };
@@ -150,6 +174,33 @@ describe("the fingerprint modes", () => {
   });
 });
 
+describe("a pasted code", () => {
+  it("is refused as a code, with anything around it, and never printed", async () => {
+    const fingerprint = await fingerprintOfCode(CODE);
+    const groups = CODE.split("-");
+    for (const pasted of [
+      `Setup code:  ${CODE}`,
+      `Setup code:  ${CODE}\nFingerprint: ${fingerprint}`,
+      `"${CODE}"`,
+      `${CODE} ${fingerprint}`,
+      groups.join(" ").toLowerCase(),
+      `1. Your setup code\n${CODE}\nCopy the code\n2. Its fingerprint\n${fingerprint}`,
+    ])
+      for (const mode of FINGERPRINT_MODES) {
+        const { run, calls, output, errors, printed } = harness({
+          SETUP_CODE_FINGERPRINT: pasted,
+        });
+        expect(await run(mode)).toBe(1);
+        expect(errors).toEqual([
+          "SETUP_CODE_FINGERPRINT holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.",
+        ]);
+        expect(output).toEqual([]);
+        for (const group of groups) expect(printed()).not.toContain(group);
+        expect(calls).toEqual([]);
+      }
+  });
+});
+
 describe("--open-fingerprint", () => {
   it("--open-fingerprint opens setup with the fingerprint as one argument and prints expires-at", async () => {
     const fingerprint = await fingerprintOfCode(CODE);
@@ -183,6 +234,13 @@ describe("--open-fingerprint", () => {
     expect(output).toEqual([]);
   });
 
+  it("counts a failed call as a failure even when it printed an expiry", async () => {
+    const env = { SETUP_CODE_FINGERPRINT: await fingerprintOfCode(CODE) };
+    const { run, output } = harness(env, { ...OPENED, status: 1 });
+    expect(await run("--open-fingerprint")).toBe(1);
+    expect(output).toEqual([]);
+  });
+
   it("refuses an answer without a usable expiry", async () => {
     const env = { SETUP_CODE_FINGERPRINT: await fingerprintOfCode(CODE) };
     for (const stdout of ["", "null\n", '{ "expiresAt": "soon" }\n']) {
@@ -193,7 +251,7 @@ describe("--open-fingerprint", () => {
       });
       expect(await run("--open-fingerprint")).toBe(1);
       expect(errors).toEqual([
-        "The deployment did not say when setup closes, so setup may be open. Run this again to open it with the same fingerprint.",
+        "The deployment did not say when setup closes, so setup may be open. Run this again to open it afresh.",
       ]);
       expect(output).toEqual([]);
     }
@@ -215,16 +273,96 @@ describe("--open", () => {
     ]);
   });
 
-  it("refuses to make a code for a deployment that a deploy key selects", async () => {
-    const { run, calls, output, errors } = harness({
-      CONVEX_DEPLOY_KEY: "prod:happy-otter-123|secret",
-    });
-    expect(await run("--open")).toBe(1);
-    expect(errors).toEqual([
-      "--open makes the code in this terminal, so it runs only on the development deployment .env.local selects. Unset CONVEX_DEPLOY_KEY. To open setup on an install, use the customer's fingerprint with --open-fingerprint.",
-    ]);
-    expect(output).toEqual([]);
-    expect(calls).toEqual([]);
+  it("opens only a local or development deployment the CLI would select", async () => {
+    const refusals: [string, Record<string, string>, EnvFiles][] = [];
+    for (const name of REMOTE_VARIABLES) {
+      refusals.push([
+        `${name} is set in the environment`,
+        { [name]: SECRET },
+        LOCAL_FILES,
+      ]);
+      for (const file of [".env.local", ".env"] as const)
+        refusals.push([
+          `${name} is set in ${file}`,
+          {},
+          { ...LOCAL_FILES, [file]: { ...LOCAL_FILES[file], [name]: SECRET } },
+        ]);
+    }
+    refusals.push(
+      [
+        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
+        { CONVEX_DEPLOYMENT: "prod:happy-otter-123" },
+        LOCAL_FILES,
+      ],
+      [
+        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
+        {},
+        { ".env.local": { CONVEX_DEPLOYMENT: "prod:happy-otter-123" } },
+      ],
+      [
+        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
+        {},
+        { ".env": { CONVEX_DEPLOYMENT: "prod:happy-otter-123" } },
+      ],
+      ["CONVEX_DEPLOYMENT is not set", {}, {}],
+    );
+    for (const [reason, env, files] of refusals) {
+      const message = `${OPEN_REFUSAL}: ${reason}. To open setup on an install, use the customer's fingerprint with --open-fingerprint.`;
+      const { run, deps, calls, output, errors, printed } = harness(
+        env,
+        OPENED,
+        files,
+      );
+      expect(await run("--open")).toBe(1);
+      expect(errors).toEqual([message]);
+      expect(output).toEqual([]);
+      await expect(openSetupWithNewCode(deps)).rejects.toThrow(message);
+      expect(printed()).not.toContain("secret-part");
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("opens a deployment that CONVEX_DEPLOYMENT names as local or development", async () => {
+    for (const deployment of [
+      "local:local-x",
+      "anonymous:anonymous-agent",
+      "dev:calm-heron-456",
+    ]) {
+      const fromFile = harness({}, OPENED, {
+        ".env": { CONVEX_DEPLOYMENT: deployment },
+      });
+      expect(await fromFile.run("--open")).toBe(0);
+      const fromEnv = harness({ CONVEX_DEPLOYMENT: deployment }, OPENED, {});
+      expect(await fromEnv.run("--open")).toBe(0);
+    }
+  });
+
+  it("makes no code in a workflow run", async () => {
+    for (const argv of [[], ["--open"]]) {
+      const { run, calls, output, errors } = harness({
+        GITHUB_ACTIONS: "true",
+      });
+      expect(await run(...argv)).toBe(1);
+      expect(errors).toEqual([
+        "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
+      ]);
+      expect(output).toEqual([]);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("writes only through its printers", async () => {
+    const writes = [
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "info"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(process.stdout, "write"),
+      vi.spyOn(process.stderr, "write"),
+    ];
+    for (const argv of [[], ["--open"], ["--open", "x"]])
+      await harness().run(...argv);
+    for (const write of writes) expect(write).not.toHaveBeenCalled();
   });
 
   it("prints no code when setup does not open", async () => {
