@@ -3,15 +3,29 @@
  *   here is printed only by the modes that make it, and the fingerprint modes
  *   take a well-formed fingerprint, never a code, and never print one.
  * Layer: Test. A recording fake stands in for the Convex CLI.
- * Dependencies: vitest, scripts/setupCode.ts, src/domain/setupCode.ts.
+ * Dependencies: vitest, node:child_process, node:fs, node:os, node:path,
+ *   scripts/setupCode.ts, scripts/setup-code.mjs, src/domain/setupCode.ts.
  *
  * @vitest-environment node
  */
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   main,
   openSetupWithNewCode,
   type ConvexCliResult,
+  type EnvFileName,
   type SetupCodeDeps,
 } from "./setupCode";
 import {
@@ -33,7 +47,7 @@ const OPENED: ConvexCliResult = {
 };
 const FINGERPRINT_MODES = ["--check", "--open-fingerprint"] as const;
 const LOCAL_FILES: EnvFiles = {
-  ".env.local": { CONVEX_DEPLOYMENT: "anonymous:anonymous-agent" },
+  ".env.local": "CONVEX_DEPLOYMENT=anonymous:anonymous-agent\n",
 };
 // Each one sends the Convex CLI to a deployment other than CONVEX_DEPLOYMENT.
 const REMOTE_VARIABLES = [
@@ -44,12 +58,12 @@ const REMOTE_VARIABLES = [
   "CONVEX_OVERRIDE_ACCESS_TOKEN",
 ];
 const SECRET = "happy-otter-123|secret-part";
+const LAUNCHER = path.resolve(__dirname, "setup-code.mjs");
 const OPEN_REFUSAL =
   "--open makes the code in this terminal, so it runs only on a local or development deployment";
 
-type EnvFiles = Partial<
-  Record<".env.local" | ".env", Readonly<Record<string, string>>>
->;
+// Each file's text, as the Convex CLI would read it; absent files are left out.
+type EnvFiles = Partial<Record<EnvFileName, string>>;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -79,7 +93,7 @@ function harness(
       bytes.set(ASCENDING_BYTES);
       return bytes;
     },
-    readEnvFile: (name) => files[name] ?? {},
+    readEnvFile: (name) => files[name],
     print: (line) => output.push(line),
     printError: (line) => errors.push(line),
   };
@@ -274,39 +288,7 @@ describe("--open", () => {
   });
 
   it("opens only a local or development deployment the CLI would select", async () => {
-    const refusals: [string, Record<string, string>, EnvFiles][] = [];
-    for (const name of REMOTE_VARIABLES) {
-      refusals.push([
-        `${name} is set in the environment`,
-        { [name]: SECRET },
-        LOCAL_FILES,
-      ]);
-      for (const file of [".env.local", ".env"] as const)
-        refusals.push([
-          `${name} is set in ${file}`,
-          {},
-          { ...LOCAL_FILES, [file]: { ...LOCAL_FILES[file], [name]: SECRET } },
-        ]);
-    }
-    refusals.push(
-      [
-        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
-        { CONVEX_DEPLOYMENT: "prod:happy-otter-123" },
-        LOCAL_FILES,
-      ],
-      [
-        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
-        {},
-        { ".env.local": { CONVEX_DEPLOYMENT: "prod:happy-otter-123" } },
-      ],
-      [
-        "CONVEX_DEPLOYMENT is prod:happy-otter-123",
-        {},
-        { ".env": { CONVEX_DEPLOYMENT: "prod:happy-otter-123" } },
-      ],
-      ["CONVEX_DEPLOYMENT is not set", {}, {}],
-    );
-    for (const [reason, env, files] of refusals) {
+    for (const [reason, env, files] of openRefusals()) {
       const message = `${OPEN_REFUSAL}: ${reason}. To open setup on an install, use the customer's fingerprint with --open-fingerprint.`;
       const { run, deps, calls, output, errors, printed } = harness(
         env,
@@ -322,6 +304,28 @@ describe("--open", () => {
     }
   });
 
+  it("reads the files as the Convex CLI's dotenv does", async () => {
+    for (const text of [
+      "CONVEX_DEPLOYMENT=prod:cust\n",
+      "﻿CONVEX_DEPLOYMENT=prod:cust\n",
+      "CONVEX_DEPLOYMENT: prod:cust\n",
+      "A=1\rCONVEX_DEPLOYMENT=prod:cust\rB=2",
+      " CONVEX_DEPLOYMENT=prod:cust\n",
+      "\vCONVEX_DEPLOYMENT=prod:cust\n",
+      "CONVEX_DEPLOYMENT=dev:mine\nCONVEX_DEPLOYMENT=prod:cust\n",
+    ]) {
+      const { run, errors, calls } = harness({}, OPENED, {
+        ".env.local": text,
+        ".env": "CONVEX_DEPLOYMENT=dev:mine\n",
+      });
+      expect(await run("--open")).toBe(1);
+      expect(errors.join("\n")).toContain(
+        "CONVEX_DEPLOYMENT is prod:cust. To open",
+      );
+      expect(calls).toEqual([]);
+    }
+  });
+
   it("opens a deployment that CONVEX_DEPLOYMENT names as local or development", async () => {
     for (const deployment of [
       "local:local-x",
@@ -329,7 +333,7 @@ describe("--open", () => {
       "dev:calm-heron-456",
     ]) {
       const fromFile = harness({}, OPENED, {
-        ".env": { CONVEX_DEPLOYMENT: deployment },
+        ".env": `CONVEX_DEPLOYMENT=${deployment}\n`,
       });
       expect(await fromFile.run("--open")).toBe(0);
       const fromEnv = harness({ CONVEX_DEPLOYMENT: deployment }, OPENED, {});
@@ -337,18 +341,36 @@ describe("--open", () => {
     }
   });
 
-  it("makes no code in a workflow run", async () => {
-    for (const argv of [[], ["--open"]]) {
-      const { run, calls, output, errors } = harness({
-        GITHUB_ACTIONS: "true",
-      });
-      expect(await run(...argv)).toBe(1);
-      expect(errors).toEqual([
-        "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
-      ]);
-      expect(output).toEqual([]);
-      expect(calls).toEqual([]);
+  it("reads quoted, exported, commented and CRLF lines as the CLI does", async () => {
+    for (const text of [
+      "# Deployment used by `npx convex dev`\r\nCONVEX_DEPLOYMENT=dev:calm-heron-456 # team: t\r\n",
+      'export CONVEX_DEPLOYMENT="dev:calm-heron-456"\n',
+      "CONVEX_DEPLOYMENT = 'dev:calm-heron-456'\n",
+    ]) {
+      const { run, errors } = harness({}, OPENED, { ".env.local": text });
+      expect(await run("--open")).toBe(0);
+      expect(errors).toEqual([]);
     }
+  });
+
+  it("makes no code in a workflow or CI run", async () => {
+    for (const [variable, message] of [
+      [
+        "GITHUB_ACTIONS",
+        "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
+      ],
+      [
+        "CI",
+        "A setup code is never made in a CI run, whose log others can read. Ask the customer for the fingerprint from their setup-code page.",
+      ],
+    ])
+      for (const argv of [[], ["--open"]]) {
+        const { run, calls, output, errors } = harness({ [variable]: "true" });
+        expect(await run(...argv)).toBe(1);
+        expect(errors).toEqual([message]);
+        expect(output).toEqual([]);
+        expect(calls).toEqual([]);
+      }
   });
 
   it("writes only through its printers", async () => {
@@ -385,5 +407,142 @@ describe("--open", () => {
     expect(calls).toEqual([
       ["run", "setupCode:open", JSON.stringify({ fingerprint })],
     ]);
+  });
+});
+
+// Each refusal's reason, environment and files. A remote variable is refused
+// wherever a file names it, in every shape dotenv 16 reads (a BOM, a colon,
+// bare CR line ends, NBSP or VT before the name) and in a comment.
+function openRefusals(): [string, Record<string, string>, EnvFiles][] {
+  const refusals: [string, Record<string, string>, EnvFiles][] = [];
+  const local = LOCAL_FILES[".env.local"];
+  for (const name of [...REMOTE_VARIABLES, "DOTENV_KEY"]) {
+    refusals.push([
+      `${name} is set in the environment`,
+      { [name]: SECRET },
+      LOCAL_FILES,
+    ]);
+    for (const file of [".env.local", ".env"] as const)
+      for (const line of [
+        `${name}=${SECRET}`,
+        `﻿${name}=${SECRET}`,
+        `${name}: ${SECRET}`,
+        ` ${name}=${SECRET}`,
+        `\v${name}=${SECRET}`,
+        `# ${name}=${SECRET}`,
+      ])
+        refusals.push([
+          `${name} is named in ${file}`,
+          {},
+          { ...LOCAL_FILES, [file]: `${line}\r${local}` },
+        ]);
+  }
+  for (const vault of [".env.vault", ".env.local.vault"] as const)
+    refusals.push([`${vault} exists`, {}, { ...LOCAL_FILES, [vault]: "" }]);
+  const prod = "prod:happy-otter-123";
+  refusals.push(
+    [`CONVEX_DEPLOYMENT is ${prod}`, { CONVEX_DEPLOYMENT: prod }, LOCAL_FILES],
+    [
+      `CONVEX_DEPLOYMENT is ${prod}`,
+      {},
+      { ".env.local": `CONVEX_DEPLOYMENT=${prod}` },
+    ],
+    [
+      `CONVEX_DEPLOYMENT is ${prod}`,
+      {},
+      { ".env": `CONVEX_DEPLOYMENT=${prod}` },
+    ],
+    // The CLI keeps the name after the last colon, whatever precedes it.
+    [
+      "CONVEX_DEPLOYMENT is prod:dev:x",
+      { CONVEX_DEPLOYMENT: "prod:dev:x" },
+      {},
+    ],
+    [
+      "CONVEX_DEPLOYMENT is dev:prod:x",
+      { CONVEX_DEPLOYMENT: "dev:prod:x" },
+      {},
+    ],
+    ["CONVEX_DEPLOYMENT is dev:", { CONVEX_DEPLOYMENT: "dev:" }, {}],
+    ["CONVEX_DEPLOYMENT is not set", {}, {}],
+    // dotenv never replaces a value already set, even an empty one.
+    ["CONVEX_DEPLOYMENT is not set", { CONVEX_DEPLOYMENT: "" }, LOCAL_FILES],
+    [
+      "CONVEX_DEPLOYMENT is not set",
+      {},
+      { ".env.local": "CONVEX_DEPLOYMENT=\n", ".env": local },
+    ],
+    [
+      "CONVEX_DEPLOYMENT is named in .env.local, but not on a line this check reads",
+      {},
+      { ".env.local": `#${local}`, ".env": local },
+    ],
+  );
+  return refusals;
+}
+
+describe("--open through the launcher", () => {
+  // The files' real reader, run where they are, with a fake `npx` first on
+  // PATH that records each call and answers as `convex run` does.
+  function launch(files: EnvFiles) {
+    const dir = mkdtempSync(path.join(tmpdir(), "setup-code-"));
+    try {
+      const bin = path.join(dir, "bin");
+      const calls = path.join(dir, "calls");
+      mkdirSync(bin);
+      const npx = path.join(bin, "npx");
+      writeFileSync(
+        npx,
+        `#!/bin/sh\necho "$*" >> "${calls}"\necho '{"expiresAt": ${EXPIRES_AT}}'\n`,
+      );
+      chmodSync(npx, 0o755);
+      for (const [name, text] of Object.entries(files))
+        writeFileSync(path.join(dir, name), text);
+      const run = spawnSync(process.execPath, [LAUNCHER, "--open"], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir },
+      });
+      const called = existsSync(calls) ? readFileSync(calls, "utf8") : "";
+      return { status: run.status, stderr: run.stderr, called };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("refuses a remote deployment that only the CLI's dotenv would read", () => {
+    const key = `CONVEX_DEPLOY_KEY=${SECRET}`;
+    const dev = "CONVEX_DEPLOYMENT=dev:calm-heron-456";
+    for (const [files, reason] of [
+      [
+        { ".env.local": `\uFEFF${key}\n${dev}\n` },
+        "CONVEX_DEPLOY_KEY is named in .env.local",
+      ],
+      [
+        { ".env.local": `${dev}\rCONVEX_DEPLOY_KEY: x\r` },
+        "CONVEX_DEPLOY_KEY is named in .env.local",
+      ],
+      [
+        {
+          ".env.local": "\uFEFFCONVEX_DEPLOYMENT=prod:cust\n",
+          ".env": `${dev}\n`,
+        },
+        "CONVEX_DEPLOYMENT is prod:cust",
+      ],
+    ] as const) {
+      const { status, stderr, called } = launch(files);
+      expect(status).toBe(1);
+      expect(stderr).toContain(`${OPEN_REFUSAL}: ${reason}.`);
+      expect(stderr).not.toContain("secret-part");
+      expect(called).toBe("");
+    }
+  });
+
+  it("opens setup on the development deployment a real file names", () => {
+    const { status, called } = launch({
+      ".env.local": "CONVEX_DEPLOYMENT=dev:calm-heron-456\n",
+    });
+    expect(status).toBe(0);
+    expect(called).toMatch(/^--no-install convex run setupCode:open /);
   });
 });

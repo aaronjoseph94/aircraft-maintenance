@@ -3,18 +3,18 @@
  *   or checks the customer's fingerprint and opens setup with it.
  * Layer: Script. Operator tooling; never imported by the app or by Convex.
  * Dependencies: src/domain/setupCode.ts, src/domain/rejection.ts, zod,
- *   node:child_process, node:fs, node:util.
+ *   node:child_process, node:fs.
  *
  * On a customer's install the deploy step runs only the fingerprint modes,
  * which take a fingerprint from SETUP_CODE_FINGERPRINT, never a code, and
  * never print one, so whoever deploys never sees the customer's code. Only
  * the modes that make a code here print it, for the person at this terminal,
  * and `--open` refuses any deployment but a local or development one. That
- * guards against a mistake, not a key holder, who can open setup directly.
+ * guards against a mistake, not a key holder, who can open setup directly:
+ * the `dev:` prefix is the user's own claim, which the CLI never checks.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
 import { z } from "zod";
 import { Rejection } from "../src/domain/rejection";
 import {
@@ -44,18 +44,20 @@ export interface SetupCodeDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Fills the 16 bytes a code is made from; crypto.getRandomValues if absent. */
   readonly random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
-  /** The variables in one of the files the Convex CLI loads; {} if absent. */
-  readonly readEnvFile: (
-    name: EnvFileName,
-  ) => Readonly<Record<string, string | undefined>>;
+  /** The text of one of the files the Convex CLI loads; undefined if absent. */
+  readonly readEnvFile: (name: EnvFileName) => string | undefined;
   /** Standard output: what a workflow step may capture. */
   readonly print: (line: string) => void;
   /** Standard error: refusals and failures. */
   readonly printError: (line: string) => void;
 }
 
-/** The files the Convex CLI reads its deployment from, in its order. */
-export type EnvFileName = ".env.local" | ".env";
+/**
+ * The files the Convex CLI reads its deployment from: .env.local, then .env,
+ * or their encrypted `.vault` forms when DOTENV_KEY is set.
+ */
+export type EnvFileName =
+  ".env.local" | ".env" | ".env.local.vault" | ".env.vault";
 
 /** A code made here, and the setup its fingerprint opened. */
 export interface OpenedSetup {
@@ -74,18 +76,28 @@ const CHECK_FLAG = "--check";
 const OPEN_FINGERPRINT_FLAG = "--open-fingerprint";
 const FINGERPRINT_VARIABLE = "SETUP_CODE_FINGERPRINT";
 const DEPLOYMENT_VARIABLE = "CONVEX_DEPLOYMENT";
-const ENV_FILES: readonly EnvFileName[] = [".env.local", ".env"];
-// Each one sends the Convex CLI (1.49) somewhere other than CONVEX_DEPLOYMENT.
+const ENV_FILES = [".env.local", ".env"] as const;
+const VAULT_FILES = [".env.local.vault", ".env.vault"] as const;
+// Each one sends the Convex CLI (1.49) somewhere other than CONVEX_DEPLOYMENT;
+// DOTENV_KEY makes its dotenv read the vault files instead.
 const REMOTE_CLI_VARIABLES = [
   "CONVEX_DEPLOY_KEY",
   "CONVEX_DEPLOYMENT_TOKEN",
   "CONVEX_SELF_HOSTED_URL",
   "CONVEX_SELF_HOSTED_ADMIN_KEY",
   "CONVEX_OVERRIDE_ACCESS_TOKEN",
+  "DOTENV_KEY",
 ];
 // `convex dev --local` writes local: or anonymous:; a cloud project's own
-// development deployment is dev:. A production one is prod:.
-const DEVELOPMENT_DEPLOYMENT = /^(local|anonymous|dev):/;
+// development deployment is dev:. A production one is prod:. One colon only:
+// the CLI keeps the name after the last one, so `dev:prod:x` reaches x.
+const DEVELOPMENT_DEPLOYMENT = /^(local|anonymous|dev):[\w-]+$/;
+// A run's log is readable by everyone with access to the repository or the
+// CI service; GitHub Actions sets both.
+const CI_VARIABLES = [
+  ["GITHUB_ACTIONS", "workflow run"],
+  ["CI", "CI run, whose log others can read"],
+] as const;
 const OPEN_FUNCTION = "setupCode:open";
 
 // Never repeats the arguments: a person may have pasted a code as one.
@@ -138,12 +150,13 @@ export async function main(
  * @param deps - The CLI, the environment, its files and the random source.
  * @returns The code, its fingerprint and when setup closes.
  * @throws Error before making a code: "A setup code is never made in a
- *   workflow run…" under GITHUB_ACTIONS; "--open makes the code in this
- *   terminal, so it runs only on a local or development deployment: <why>…"
- *   when a key or self-hosted variable is set in the environment, .env.local
- *   or .env (named, never printed), or CONVEX_DEPLOYMENT is not local:,
- *   anonymous: or dev:. After it: the deployment's refusal, or a missing
- *   expiry.
+ *   workflow run…" or "…in a CI run…" when GITHUB_ACTIONS or CI is set;
+ *   "--open makes the code in this terminal, so it runs only on a local or
+ *   development deployment: <why>…" when a key, self-hosted or DOTENV_KEY
+ *   variable is set in the environment or named anywhere in .env.local or
+ *   .env (named, never printed), a `.vault` file exists, or CONVEX_DEPLOYMENT
+ *   as the CLI's dotenv reads it is not `local:`, `anonymous:` or `dev:` and
+ *   one name. After it: the deployment's refusal, or a missing expiry.
  */
 export async function openSetupWithNewCode(
   deps: Pick<
@@ -202,23 +215,66 @@ function printCode(
 function assertDevelopmentDeployment(
   deps: Pick<SetupCodeDeps, "env" | "readEnvFile">,
 ) {
-  const sources = [
-    { where: "the environment", values: deps.env },
-    ...ENV_FILES.map((name) => ({
-      where: name,
-      values: deps.readEnvFile(name),
-    })),
-  ];
-  for (const { where, values } of sources) {
-    const remote = REMOTE_CLI_VARIABLES.find((name) => values[name]);
-    if (remote) refuseOpen(`${remote} is set in ${where}`);
-  }
-  // The environment wins over the files, as it does for the CLI.
+  const remote = REMOTE_CLI_VARIABLES.find((name) => deps.env[name]);
+  if (remote) refuseOpen(`${remote} is set in the environment`);
+  for (const vault of VAULT_FILES)
+    if (deps.readEnvFile(vault) !== undefined) refuseOpen(`${vault} exists`);
+  const files = ENV_FILES.map((name) => readLikeConvexCli(name, deps));
+  // dotenv never replaces a value already set, so the first one set wins.
   const deployment =
-    sources.map(({ values }) => values[DEPLOYMENT_VARIABLE]).find(Boolean) ??
-    "";
+    [deps.env, ...files]
+      .map((values) => values[DEPLOYMENT_VARIABLE])
+      .find((value) => value !== undefined) ?? "";
   if (!DEVELOPMENT_DEPLOYMENT.test(deployment))
     refuseOpen(`${DEPLOYMENT_VARIABLE} is ${deployment || "not set"}`);
+}
+
+// Refuses a file that names a remote variable anywhere, even where no parser
+// would read it, so a parser that differs from the CLI's cannot hide one.
+function readLikeConvexCli(
+  name: EnvFileName,
+  deps: Pick<SetupCodeDeps, "readEnvFile">,
+): Readonly<Record<string, string>> {
+  const text = deps.readEnvFile(name) ?? "";
+  const remote = REMOTE_CLI_VARIABLES.find((variable) =>
+    namesVariable(text, variable),
+  );
+  if (remote) refuseOpen(`${remote} is named in ${name}`);
+  const values = parseLikeDotenv16(text);
+  if (
+    namesVariable(text, DEPLOYMENT_VARIABLE) &&
+    !(DEPLOYMENT_VARIABLE in values)
+  )
+    refuseOpen(
+      `${DEPLOYMENT_VARIABLE} is named in ${name}, but not on a line this check reads`,
+    );
+  return values;
+}
+
+function namesVariable(text: string, variable: string): boolean {
+  return new RegExp(`(?<![\\w.-])${variable}(?![\\w.-])`).test(text);
+}
+
+// dotenv 16.6.1's parse, as the Convex CLI 1.49 bundles it. Its `\s` takes a
+// BOM, NBSP or VT before a name, and it reads `KEY: value` and bare-CR line
+// ends; node:util parseEnv drops all of those lines.
+function parseLikeDotenv16(text: string): Readonly<Record<string, string>> {
+  const line =
+    /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/gm;
+  const values = new Map<string, string>();
+  for (const [, name, raw = ""] of text
+    .replace(/\r\n?/g, "\n")
+    .matchAll(line)) {
+    const value = raw.trim();
+    const unquoted = value.replace(/^(['"`])([\s\S]*)\1$/gm, "$2");
+    values.set(
+      name,
+      value.startsWith('"')
+        ? unquoted.replace(/\\n/g, "\n").replace(/\\r/g, "\r")
+        : unquoted,
+    );
+  }
+  return Object.fromEntries(values);
 }
 
 function refuseOpen(reason: string): never {
@@ -228,10 +284,10 @@ function refuseOpen(reason: string): never {
 }
 
 async function makeCode(deps: Pick<SetupCodeDeps, "env" | "random">) {
-  // A run's log is readable by everyone with access to the repository.
-  if (deps.env.GITHUB_ACTIONS)
+  const ci = CI_VARIABLES.find(([variable]) => deps.env[variable]);
+  if (ci)
     throw new CommandFailure(
-      "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
+      `A setup code is never made in a ${ci[1]}. Ask the customer for the fingerprint from their setup-code page.`,
     );
   const code = generateSetupCode(deps.random);
   const normalized = normalizeSetupCode(code);
@@ -314,14 +370,12 @@ function runConvex(args: readonly string[]): ConvexCliResult {
 }
 
 // The CLI reads these files from the directory it runs in, as this does.
-function readEnvFileHere(
-  name: EnvFileName,
-): Readonly<Record<string, string | undefined>> {
+function readEnvFileHere(name: EnvFileName): string | undefined {
   try {
-    return parseEnv(readFileSync(name, "utf8"));
+    return readFileSync(name, "utf8");
   } catch (error) {
     // A file that is not there sets nothing, for the CLI too.
-    if (isMissingFile(error)) return {};
+    if (isMissingFile(error)) return undefined;
     throw error;
   }
 }
