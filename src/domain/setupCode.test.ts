@@ -155,6 +155,7 @@ describe("parseFingerprint", () => {
     const refused = [
       "",
       fingerprint.replace("sc1.", "sc2."),
+      fingerprint.replace("sc1.", "SC1."),
       fingerprint.replace("sc1.", ""),
       `x${fingerprint}`,
       `${fingerprint}.${HASHES.codeHash}`,
