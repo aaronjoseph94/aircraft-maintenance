@@ -48,11 +48,16 @@ Publish this value with each release somewhere other than the page's host, such 
 
 ### Hosting rules
 
-Whoever hosts the page:
+The host must:
 
-- serves it from an origin with nothing else on it: no other page, and no script from anywhere else;
-- sends the headers `Content-Security-Policy: frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. A policy inside the page cannot forbid framing, so the page also refuses to make a code inside a frame;
-- turns off every host feature that rewrites HTML or adds scripts, such as minifying, analytics or email obfuscation. Any change breaks the published hash, and the page's own policy then stops its script, so it makes no code.
+- serve it over HTTPS only, with `Strict-Transport-Security: max-age=31536000`, so nobody on the network can swap in another page. Over plain http the page refuses to run, because browsers withhold Web Crypto there;
+- serve it from an origin with nothing else on it: no other page, and no script from anywhere else;
+- send the headers `Content-Security-Policy: frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. A policy inside the page cannot forbid framing, so the page also refuses to make a code inside a frame;
+- turn off every host feature that rewrites HTML or adds scripts, such as minifying, analytics or email obfuscation. Any change breaks the published hash, and the page's own policy then stops its script, so it makes no code.
+
+The host may also send `X-Frame-Options: DENY`, for browsers older than `frame-ancestors`, and `Cache-Control: no-store`.
+
+Nothing in this repository checks the host. Before each release, the vendor runs `curl -sI <page URL>`, confirms the five required headers above, and checks `curl -s <page URL> | sha256sum` against the published hash.
 
 ## Opening setup again
 
