@@ -2,12 +2,14 @@
  * Responsibility: Counts the standard terms still hard-coded in text people
  *   read, file by file, for the ratchet that lets no file's count rise.
  * Layer: Script. Development and CI only; nothing here ships in the bundle.
- * Dependencies: oxc-parser, src/domain/terminology.ts.
+ * Dependencies: node:fs, node:path, oxc-parser, src/domain/terminology.ts.
  *
  * A term in text people read must come from the install's words, so a rename
  * reaches it. Each count is a site still to move onto those words, or to mark
  * as wording that never follows a rename.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { parseSync, visitorKeys, type Node } from "oxc-parser";
 import { STANDARD_TERMS } from "../src/domain/terminology";
 
@@ -26,6 +28,7 @@ export const FIXED_WORDING_FILES: Readonly<Record<string, string>> = {
     "The SAMPLE program's seed records: stored text, never renamed",
 };
 
+const SOURCE_FILE = /\.tsx?$/;
 // Tests and fixtures pin today's wording; no person reads them in the app.
 const TEST_OR_FIXTURE = /\.test\.tsx?$|(^|\/)fixtures\//;
 // One lower-case word is a kind, an id or a route, not a sentence.
@@ -66,6 +69,36 @@ export function countStandardTerms(source: string, fileName: string): number {
   const [error] = parsed.errors;
   if (error) throw new Error(`Cannot sweep ${fileName}: ${error.message}`);
   return countIn(parsed.program);
+}
+
+/**
+ * Sweeps every source file under {@link SWEEP_ROOTS}, in the baseline's shape.
+ *
+ * @param repoRoot - The repository's root folder.
+ * @returns Each file that hard-codes a term, by repository path in path
+ *   order, with its count; a file at zero is left out.
+ * @throws {Error} As {@link countStandardTerms}, for a file that does not
+ *   parse.
+ */
+export function sweepRepository(repoRoot: string): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const file of sourceFiles(repoRoot)) {
+    const source = readFileSync(path.join(repoRoot, file), "utf8");
+    const count = countStandardTerms(source, file);
+    if (count > 0) counts[file] = count;
+  }
+  return counts;
+}
+
+function sourceFiles(repoRoot: string): string[] {
+  return SWEEP_ROOTS.flatMap((root) =>
+    readdirSync(path.join(repoRoot, root), {
+      recursive: true,
+      encoding: "utf8",
+    }).map((entry) => `${root}/${entry.split(path.sep).join("/")}`),
+  )
+    .filter((file) => SOURCE_FILE.test(file))
+    .sort();
 }
 
 function countIn(node: Node): number {
