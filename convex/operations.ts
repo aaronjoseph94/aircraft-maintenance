@@ -797,10 +797,11 @@ async function flightState(
   };
 }
 
-// The install's flight types for a submit or review check, read from the
-// stored list itself, never the defaults in its place: a list that cannot be
-// read throws SettingPayloadError, which is not a Rejection, so the caller
-// sees a fault to retry after the repair and not a refusal of their entry.
+// The install's flight types for a submit or review check. A stored list
+// that cannot be read throws SettingPayloadError and is never read as the
+// defaults, so no flight is judged against a list the install does not
+// have. The error is not a Rejection, so the caller sees a fault to retry
+// after the repair, not a refusal of their entry.
 async function storedFlightTypes(ctx: MutationCtx): Promise<CachedProfile> {
   const stored = await latestVersion(ctx, "flightType");
   return { flightTypes: flightTypeListFrom(stored) };
