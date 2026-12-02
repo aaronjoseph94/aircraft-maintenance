@@ -2,19 +2,20 @@
 <!--
   Responsibility: The customer's setup-code page: makes the one-time code
     that claims a new install, shown once with the fingerprint they send on.
-  Layer: UI. One self-contained file outside the app, opened from the
-    vendor's site or saved; its policy forbids every request.
-  Dependencies: the browser's Web Crypto only (getRandomValues, subtle).
+  Layer: UI. One self-contained file outside the app, saved or hosted alone
+    on its own origin (docs/install-setup.md); its policy blocks sub-resource
+    and connection requests, scripts a host injects included.
+  Dependencies: the browser's Web Crypto and clipboard only.
 
   It must make the code and fingerprint src/domain/setupCode.ts makes from
   the same bytes: scripts/setupCodeGenerator.test.ts runs this script against
-  it. After an edit to the script or the style, put their new hashes in the
-  policy; that test's failure shows them.
+  it. After any edit, put the script's and style's new hashes in the policy
+  and the file's new SHA-256 in docs/install-setup.md; the test shows them.
 -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-d4aekjIjIb2GEI+hrDXms4XqpuAhDRyfNOB4y02VbjU='; style-src 'sha256-UiY7nqrvafx0zrIvOXh2oE9Yuqv+Yho/5gaLWZcFQmw='; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zwOHA3a1ywDnC52g93XyAo1Enu2DQmXaFR2yKCDASik='; style-src 'sha256-UiY7nqrvafx0zrIvOXh2oE9Yuqv+Yho/5gaLWZcFQmw='; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Make your setup code</title>
     <style>
@@ -63,43 +64,47 @@
       <h1>Make your setup code</h1>
       <p>
         Your install's first system administrator is created with a one-time
-        setup code that only you see. Make it here, keep it, and send only its
-        fingerprint to your vendor.
+        setup code that only you see. Make it here, keep it secret, and send
+        only its fingerprint to your vendor.
       </p>
       <p>
         <strong>Nothing leaves this page.</strong> It works with no
-        connection, also saved and opened from your own computer, and it keeps
-        no copy of the code. Make the code where nobody can see your screen.
+        connection and keeps no copy of the code. Make the code in a private
+        browser window, where nobody can see your screen.
       </p>
-      <noscript>
-        <p class="problem">
-          Turn on JavaScript for this page to make a code. It runs only here.
-        </p>
-      </noscript>
-      <p id="unsupported" class="problem" role="alert" hidden>
-        This browser cannot make a code here. Open this page in a current
-        browser, from an https:// address or as a file on your computer.
+      <p>
+        To check this page first, save it to your computer before you make a
+        code. Compare the saved file's SHA-256 with the value your vendor
+        publishes, then disconnect from the internet and open the saved file.
       </p>
-      <button id="make" type="button">Make a setup code</button>
+      <p id="problem" class="problem" role="alert">
+        This page cannot make a code here. Open the page exactly as your
+        vendor published it, on its own in a current browser, from an
+        https:// address or as a file saved on your computer.
+      </p>
+      <button id="make" type="button" hidden>Make a setup code</button>
+      <p id="gone" hidden>
+        This page no longer shows the code. Reload it to make a new code.
+      </p>
 
       <section id="result" hidden>
-        <h2>1. Your setup code</h2>
-        <code id="code" class="value"></code>
+        <h2>1. Your setup code: keep it secret</h2>
+        <code id="code" class="value" translate="no"></code>
         <button id="copy-code" type="button">Copy the code</button>
         <span id="code-status" role="status"></span>
         <p>
-          Save it in your password manager now. Once you close or reload this
+          Save it in your password manager now. Once you leave or reload this
           page, the code cannot be shown again. Never send it, or any part of
           it, to anyone, your vendor included.
         </p>
 
-        <h2>2. Its fingerprint</h2>
-        <code id="fingerprint" class="value"></code>
+        <h2>2. Its fingerprint: send it to your vendor</h2>
+        <code id="fingerprint" class="value" translate="no"></code>
         <button id="copy-fingerprint" type="button">Copy the fingerprint</button>
         <span id="fingerprint-status" role="status"></span>
         <p>
-          Send the fingerprint to your vendor. It cannot set up your install
-          on its own.
+          Send only the fingerprint, which starts with <code>sc1.</code>, to
+          your vendor. It cannot set up your install on its own.
         </p>
 
         <h2>3. Claim your install</h2>
@@ -129,8 +134,12 @@
       const BITS_PER_CHARACTER = 5;
 
       const make = element("make");
-      // Web Crypto's digest exists only in a secure context: https or a file.
-      if (!crypto.subtle) showProblem();
+      // Web Crypto's digest exists only in a secure context (https or a
+      // file), and a page framed by another can be overlaid or misled.
+      if (crypto.subtle && self === top) {
+        element("problem").hidden = true;
+        make.hidden = false;
+      }
       make.addEventListener("click", () => showNewCode().catch(showProblem));
       element("copy-code").addEventListener("click", () =>
         copy(element("code"), element("code-status")),
@@ -138,6 +147,8 @@
       element("copy-fingerprint").addEventListener("click", () =>
         copy(element("fingerprint"), element("fingerprint-status")),
       );
+      // The back-forward cache would show the same code again after Back.
+      addEventListener("pagehide", forgetCode);
 
       // One code per visit: once shown, its fingerprint may be on its way.
       async function showNewCode() {
@@ -192,9 +203,17 @@
         }
       }
 
+      function forgetCode() {
+        element("code").textContent = "";
+        element("fingerprint").textContent = "";
+        element("result").hidden = true;
+        element("gone").hidden = false;
+      }
+
       function showProblem() {
         make.disabled = true;
-        element("unsupported").hidden = false;
+        make.hidden = true;
+        element("problem").hidden = false;
       }
 
       function element(id) {

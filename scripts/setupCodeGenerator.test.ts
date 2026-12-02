@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the customer's setup-code page: it makes the code and
- *   fingerprint the app accepts, one code per visit, and can neither send
- *   anything anywhere nor keep the code in a URL, storage or a log.
+ *   fingerprint the app accepts, one code per visit, forgets it on leaving,
+ *   and neither requests nor navigates anywhere nor keeps the code in a URL,
+ *   storage or a log.
  * Layer: Test. Runs the page's inline script in node:vm against a fake page
  *   and Node's Web Crypto; reads the page as text.
  * Dependencies: vitest, node:crypto, node:fs, node:path, node:vm,
@@ -49,6 +50,8 @@ interface FakeElement {
 
 interface PageOptions {
   readonly bytes?: Uint8Array;
+  /** Opened inside another page's frame. */
+  readonly framed?: boolean;
   readonly subtle?: Pick<SubtleCrypto, "digest">;
   readonly writeText?: (text: string) => Promise<void>;
 }
@@ -104,12 +107,30 @@ describe("the setup-code page", () => {
     );
   });
 
-  it("says when the browser cannot make a code, and makes none", async () => {
-    const page = openPage({ subtle: undefined });
-    expect(page.element("unsupported").hidden).toBe(false);
-    expect(page.element("make").disabled).toBe(true);
+  it("says when the browser cannot make a code, and offers none", async () => {
+    for (const options of [{ subtle: undefined }, { framed: true }]) {
+      const page = openPage(options);
+      expect(page.element("problem").hidden).toBe(false);
+      expect(page.element("make").hidden).toBe(true);
+    }
+  });
+
+  it("shows the problem, and no button, until its script runs", () => {
+    expect(startsHidden("problem")).toBe(false);
+    expect(startsHidden("make")).toBe(true);
+    const page = openPage();
+    expect(page.element("problem").hidden).toBe(true);
+    expect(page.element("make").hidden).toBe(false);
+  });
+
+  it("forgets the code when the page is left, so Back cannot show it", async () => {
+    const page = openPage();
     await page.element("make").click();
-    expect(page.randomCalls()).toBe(0);
+    page.leave();
+    expect(page.element("code").textContent).toBe("");
+    expect(page.element("fingerprint").textContent).toBe("");
+    expect(page.element("result").hidden).toBe(true);
+    expect(page.element("gone").hidden).toBe(false);
   });
 
   it("shows the problem, and no code, when hashing fails", async () => {
@@ -117,7 +138,7 @@ describe("the setup-code page", () => {
       subtle: { digest: () => Promise.reject(new Error("OperationError")) },
     });
     await page.element("make").click();
-    expect(page.element("unsupported").hidden).toBe(false);
+    expect(page.element("problem").hidden).toBe(false);
     expect(page.element("result").hidden).toBe(true);
     expect(page.element("code").textContent).toBe("");
   });
@@ -130,13 +151,37 @@ describe("the setup-code page", () => {
     for (const id of looked) expect(PAGE_IDS).toContain(id);
   });
 
-  it('says "Nothing leaves this page."', () => {
-    expect(PAGE).toContain("Nothing leaves this page.");
+  it("tells the customer what to keep and what to send", () => {
+    for (const promise of [
+      "Nothing leaves this page.",
+      "send\n        only its fingerprint to your vendor",
+      "Never send it, or any part of\n          it, to anyone, your vendor included.",
+    ])
+      expect(PAGE).toContain(promise);
+  });
+
+  it("shows the code under its keep heading and the fingerprint under its send heading", () => {
+    const order = [
+      "<h2>1. Your setup code: keep it secret</h2>",
+      'id="code"',
+      'id="copy-code"',
+      "<h2>2. Its fingerprint: send it to your vendor</h2>",
+      'id="fingerprint"',
+      'id="copy-fingerprint"',
+      "<h2>3. Claim your install</h2>",
+    ].map((marker) => PAGE.indexOf(marker));
+    expect(order).not.toContain(-1);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("keeps both values out of page translation", () => {
+    for (const id of ["code", "fingerprint"])
+      expect(PAGE).toMatch(new RegExp(`id="${id}"[^>]*translate="no"`));
   });
 });
 
 describe("what the page can reach", () => {
-  it("makes no network request", () => {
+  it("makes no network request and navigates nowhere", () => {
     for (const call of [
       "fetch(",
       "XMLHttpRequest",
@@ -144,6 +189,14 @@ describe("what the page can reach", () => {
       "EventSource",
       "sendBeacon",
       "import(",
+      "RTCPeerConnection",
+      "://",
+      "open(",
+      ".click(",
+      ".submit(",
+      "createElement",
+      "document.write",
+      "window",
     ])
       expect(SCRIPT).not.toContain(call);
     for (const markup of ["<link", "<img", "<iframe", "<form", "<object"])
@@ -151,7 +204,9 @@ describe("what the page can reach", () => {
     expect(PAGE).not.toMatch(/\b(src|href|action)\s*=/i);
   });
 
-  it("forbids every request in its content security policy", () => {
+  it("blocks sub-resource and connection requests in its content security policy", () => {
+    expect(PAGE.match(/<script/g)).toHaveLength(1);
+    expect(PAGE.match(/<style/g)).toHaveLength(1);
     expect(SCRIPTS).toHaveLength(1);
     expect(STYLES).toHaveLength(1);
     const policy =
@@ -183,6 +238,9 @@ describe("what the page can reach", () => {
       "caches",
       "postMessage",
       "innerHTML",
+      "title",
+      "globalThis",
+      "Math.random",
     ])
       expect(SCRIPT).not.toContain(reach);
     // A field's value can be kept in the browser's form history.
@@ -207,45 +265,55 @@ async function fingerprintOfCode(code: string): Promise<string> {
 }
 
 function openPage(options: PageOptions = {}) {
-  const { bytes = ASCENDING_BYTES, writeText } = options;
-  // An explicit undefined stands for a browser without Web Crypto's subtle.
-  const subtle = "subtle" in options ? options.subtle : webcrypto.subtle;
   const elements = new Map<string, FakeElement>();
-  const copied: string[] = [];
-  let randomCalls = 0;
   const getElementById = (id: string) => {
     if (!PAGE_IDS.has(id)) return null;
     if (!elements.has(id)) elements.set(id, fakeElement(startsHidden(id)));
     return elements.get(id);
   };
+  const browser = fakeBrowser(options);
   vm.runInNewContext(SCRIPT, {
+    ...browser.globals,
     document: { getElementById },
-    crypto: {
-      getRandomValues: (array: Uint8Array) => {
-        randomCalls += 1;
-        array.set(bytes);
-        return array;
-      },
-      subtle,
-    },
-    navigator: {
-      clipboard: {
-        writeText:
-          writeText ??
-          (async (text: string) => {
-            copied.push(text);
-          }),
-      },
-    },
-    TextEncoder,
-    btoa,
   });
   const element = (id: string): FakeElement => {
     const found = getElementById(id);
     if (!found) throw new Error(`The page has no element "${id}".`);
     return found;
   };
-  return { element, copied, randomCalls: () => randomCalls };
+  return { ...browser.record, element };
+}
+
+// Everything the script reaches besides the document, and what it did there.
+function fakeBrowser(options: PageOptions) {
+  const { bytes = ASCENDING_BYTES, writeText } = options;
+  // An explicit undefined stands for a browser without Web Crypto's subtle.
+  const subtle = "subtle" in options ? options.subtle : webcrypto.subtle;
+  const copied: string[] = [];
+  const pageHide: (() => unknown)[] = [];
+  let randomCalls = 0;
+  const window = {};
+  const getRandomValues = (array: Uint8Array) => {
+    randomCalls += 1;
+    array.set(bytes);
+    return array;
+  };
+  const keep = async (text: string) => {
+    copied.push(text);
+  };
+  const globals = {
+    crypto: { getRandomValues, subtle },
+    navigator: { clipboard: { writeText: writeText ?? keep } },
+    self: window,
+    top: options.framed ? {} : window,
+    addEventListener: (type: string, listener: () => unknown) => {
+      if (type === "pagehide") pageHide.push(listener);
+    },
+    TextEncoder,
+    btoa,
+  };
+  const leave = () => pageHide.forEach((listener) => listener());
+  return { globals, record: { copied, leave, randomCalls: () => randomCalls } };
 }
 
 // Whether the element's own tag carries the hidden attribute.
