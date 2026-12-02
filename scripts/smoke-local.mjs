@@ -4,8 +4,8 @@
  *   and session revocation.
  * Layer: Script. Local, disposable deployments only; refuses any other URL.
  * Dependencies: convex/browser, convex/_generated/api.js, node:assert,
- *   scripts/importBundle.mjs, scripts/loadtest/guard.mjs, scripts/setupCode.ts
- *   (which runs the Convex CLI).
+ *   scripts/importBundle.mjs, scripts/loadtest/guard.mjs, scripts/loopbackUrl.ts,
+ *   scripts/setupCode.ts (which runs the Convex CLI).
  *
  * The first run claims the empty local deployment with a setup code made in
  * process, as a customer would, and keeps the administrator's generated
@@ -25,8 +25,12 @@ const ADMIN_FILE = ".env.local-admin.json";
 // Meter readings are stored in seconds.
 const HOUR = 3600;
 
-// Also checks the deployment the Convex CLI would select, which opens setup.
-const url = localBackendUrl();
+// The guard also checks the deployment the Convex CLI would select, which
+// opens setup; its URL pattern alone would pass a host after an `@`.
+const { loopbackBackendOrigin } = await importBundle({
+  entryPoints: [fileURLToPath(new URL("./loopbackUrl.ts", import.meta.url))],
+});
+const url = loopbackBackendOrigin(localBackendUrl());
 const account = await readOrCreateAdmin();
 const client = await signInAdmin(account);
 let snapshot = await client.query(api.operations.snapshot, {});
