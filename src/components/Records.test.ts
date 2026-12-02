@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins what the record screens' docs promise: flight order,
- *   search, filters, paging and optional columns, who may correct or resolve,
- *   the report search and counts, the Sync center's entries, discard and its
- *   place for work from an earlier server, the history filter, account rows
- *   naming their account, and how an older refused sign-in reads.
+ *   search, filters, paging, optional columns and the type of operation, who
+ *   may correct or resolve, the report search and counts, the Sync center's
+ *   entries, discard and its place for work from an earlier server, the
+ *   history filter, account rows naming their account, and how an older
+ *   refused sign-in reads.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Records.tsx, Discrepancies.tsx,
  *   src/data/demo.ts, react-dom/server.
@@ -301,6 +302,24 @@ describe("Flights columns and actions", () => {
     });
     const used = render(Flights);
     for (const column of columns) expect(used).toContain(column);
+  });
+
+  it("shows the type of operation on a flight's card and row", () => {
+    // Retired since, or missing from this device's list: printed as stored.
+    setWorkspace(
+      withFlights(
+        flight("a", "2026-10-01", { operation: "Banner tow" }),
+        flight("b", "2026-10-02", { operation: "Maintenance/ferry" }),
+      ),
+    );
+    const row = render(Flights);
+    expect(row).toContain('<th scope="col">Route · operation</th>');
+    expect(row).toMatch(/2026-10-01.*<span class="rec-when">Banner tow</s);
+    expect(row).toContain("Maintenance/ferry");
+    ui.breakpoint = "phone";
+    const card = render(Flights);
+    expect(card).toContain("<dt>Type of operation</dt><dd>Banner tow</dd>");
+    expect(card).toContain("<dd>Maintenance/ferry</dd>");
   });
 
   it("lets administrators correct, or review a held flight, only while connected", () => {
