@@ -36,15 +36,15 @@ Until now the vendor chose the first administrator's password and held it as the
 
 Someone holding the fingerprint can search for the code offline. With _s_ the number of selector characters they already know, in any positions, that costs about **2^(75 − 5s) + 2^50** SHA-256 operations: first the rest of the selector against its digest, then the verifier against the code's. The times assume one GPU at 2×10^10 hashes a second, worst case; half that is enough on average.
 
-| Selector characters known | Work | One GPU                                           |
-| ------------------------- | ---- | ------------------------------------------------- |
-| 0 (the fingerprint only)  | 2^75 | about 60,000 years                                |
-| 1                         | 2^70 | about 1,900 years                                 |
-| 2                         | 2^65 | about 59 years                                    |
-| 3                         | 2^60 | about 1.8 years (a week on about 100 rented GPUs) |
-| 4                         | 2^55 | about 22 days                                     |
-| 5                         | 2^51 | about 31 hours                                    |
-| 6 to 15                   | 2^50 | about 16 hours                                    |
+| Selector characters known | Work        | One GPU                                           |
+| ------------------------- | ----------- | ------------------------------------------------- |
+| 0 (the fingerprint only)  | 2^75        | about 60,000 years                                |
+| 1                         | 2^70        | about 1,900 years                                 |
+| 2                         | 2^65        | about 59 years                                    |
+| 3                         | 2^60        | about 1.8 years (a week on about 100 rented GPUs) |
+| 4                         | 2^55 + 2^50 | about 22 days                                     |
+| 5                         | 2^51        | about 31 hours                                    |
+| 6 to 15                   | 2^50        | about 16 hours                                    |
 
 - **The precondition is holding the fingerprint.** Only the vendor, who receives it and passes it to First-time setup, and the install, in its stored digests until the claim deletes them, hold it. Without it, the only attack is online guessing (threat 1).
 - **Every part of the code is secret.** Any five characters of the selector bring the search down to a GPU-day or two, well within the 7 days and past the attempt limit; three bring it under two GPU-years. The generator page and the install guide must say never to share or show any part of the code.
@@ -69,7 +69,7 @@ Someone holding the fingerprint can search for the code offline. With _s_ the nu
 | 13  | A login left with the email but no user          | Refused with the uniform "This email cannot be used for a new account" whether or not its password matches, so the answer never tells which; the login is never adopted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 14  | A library upgrade changes account creation       | The convex-test suite pins the new administrator's profile and that they can sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
-`convex/setupCode.test.ts` pins what the claim and `open` enforce, with two exceptions. The constant-time compare is reviewed, not tested: a unit test cannot see timing. Two claims at once are kept apart by Convex's serializable transactions; convex-test runs mutations one at a time, so the race test shows only the sequential outcome, that the second claim answers `closed`. Threats 5, 9, 10 and 12 are met outside this module.
+`convex/setupCode.test.ts` pins what the claim and `open` enforce, with two exceptions; the domain tests of the account and password rules pin that each bound runs before any pattern or character count. The constant-time compare is reviewed, not tested: a unit test cannot see timing. Two claims at once are kept apart by Convex's serializable transactions; convex-test runs mutations one at a time, so the race test shows only the sequential outcome, that the second claim answers `closed`. Threats 5, 9, 10 and 12 are met outside this module.
 
 ## Consequences
 
