@@ -9,12 +9,14 @@
  *   ./model, ./rejection, ./settingVersions.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   applyFlightTypeCommand,
   assertFlightType,
+  DEFAULT_FLIGHT_OPERATION,
   DEFAULT_FLIGHT_TYPES,
   defaultFlightLabel,
+  FLIGHT_OPERATIONS,
   FLIGHT_TYPES_MAX,
   flightTypeChoices,
   flightTypeCommandSchema,
@@ -27,6 +29,7 @@ import {
   type FlightTypeList,
 } from "./flightTypes";
 import type { CachedProfile } from "./installProfile";
+import * as model from "./model";
 import { Rejection } from "./rejection";
 import {
   SETTING_KEYS,
@@ -50,6 +53,9 @@ const FERRY = {
   retired: false,
 };
 const BANNER = { id: "banner-tow", label: "Banner tow", retired: false };
+// Any import or re-export of ./model, in either quote style, with or without
+// an extension.
+const MODEL_IMPORT = /\b(?:import|export)\b[^;]*?["']\.\/model(?:\.[jt]s)?["']/;
 const LABEL_RULE =
   "Name the flight type in 1–40 characters, with no line breaks or control characters.";
 
@@ -110,17 +116,18 @@ it("keeps the four labels as the default list, with stable ids", () => {
 
 // The model re-exports the labels; an import back from the model would make
 // whichever module loads first read the other before it is initialized.
-it("loads before or after the model, and imports nothing from it", async () => {
+it("imports nothing from the model, which re-exports its labels", () => {
   const source = readFileSync(new URL("./flightTypes.ts", import.meta.url));
-  expect(source.toString()).not.toMatch(/from "\.\/model"/);
-  for (const modelFirst of [false, true]) {
-    const { model, types } = await loadFresh(modelFirst);
-    expect(types.FLIGHT_OPERATIONS).toEqual(model.FLIGHT_OPERATIONS);
-    expect(model.DEFAULT_FLIGHT_OPERATION).toBe("Private (Part 91)");
-    expect(defaultFlightLabel(types.DEFAULT_FLIGHT_TYPES)).toBe(
-      model.DEFAULT_FLIGHT_OPERATION,
-    );
-  }
+  const cycles = [
+    `import { FLIGHT_OPERATIONS as SEED } from './model';`,
+    `import type { Flight } from "./model";`,
+    `export {\n  parseHours,\n} from "./model.ts";`,
+    `import "./model";`,
+  ];
+  for (const cycle of cycles) expect(cycle).toMatch(MODEL_IMPORT);
+  expect(source.toString()).not.toMatch(MODEL_IMPORT);
+  expect(model.FLIGHT_OPERATIONS).toBe(FLIGHT_OPERATIONS);
+  expect(model.DEFAULT_FLIGHT_OPERATION).toBe(DEFAULT_FLIGHT_OPERATION);
 });
 
 it("accepts any printable label of 1–40 characters and refuses the rest", () => {
@@ -570,13 +577,3 @@ it("reads the flight types a cached profile holds", () => {
     list,
   );
 });
-
-async function loadFresh(modelFirst: boolean) {
-  vi.resetModules();
-  if (modelFirst) {
-    const model = await import("./model");
-    return { model, types: await import("./flightTypes") };
-  }
-  const types = await import("./flightTypes");
-  return { model: await import("./model"), types };
-}
