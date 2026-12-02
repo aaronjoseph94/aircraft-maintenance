@@ -53,6 +53,7 @@ import type * as historyScan from "../historyScan.js";
 import type * as historyWindow from "../historyWindow.js";
 import type * as http from "../http.js";
 import type * as inspectionTemplates from "../inspectionTemplates.js";
+import type * as installProfile from "../installProfile.js";
 import type * as inventoryFiles from "../inventoryFiles.js";
 import type * as mailer from "../mailer.js";
 import type * as management from "../management.js";
@@ -146,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   historyWindow: typeof historyWindow;
   http: typeof http;
   inspectionTemplates: typeof inspectionTemplates;
+  installProfile: typeof installProfile;
   inventoryFiles: typeof inventoryFiles;
   mailer: typeof mailer;
   management: typeof management;

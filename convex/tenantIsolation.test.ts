@@ -175,6 +175,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "pushSubscriptions:held": "Answers for the caller's own device only.",
   "alerts:emailEnabled":
     "Says whether the deployment sends email, the same for everyone.",
+  "installProfile:get":
+    "Install-wide settings every member reads; takes no program and gives every role the same answer.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
