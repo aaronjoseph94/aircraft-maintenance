@@ -71,9 +71,14 @@ const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const BITS_PER_CHARACTER = 5;
 const CHARACTER_MASK = BigInt(ALPHABET.length - 1);
 const RANDOM_BYTES = 16;
-// "sc1" names this scheme so a later one can be told apart. A SHA-256 digest
-// is 32 bytes: 43 base64url characters unpadded.
-const FINGERPRINT_PATTERN = /^sc1\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
+// "sc1" names this scheme so a later one can be told apart.
+const FINGERPRINT_SCHEME = "sc1";
+// A SHA-256 digest is 32 bytes: 43 base64url characters unpadded.
+const DIGEST_CHARACTERS = 43;
+const DIGEST = `([A-Za-z0-9_-]{${DIGEST_CHARACTERS}})`;
+const FINGERPRINT_PATTERN = new RegExp(
+  String.raw`^${FINGERPRINT_SCHEME}\.${DIGEST}\.${DIGEST}$`,
+);
 
 /**
  * Makes a new setup code from 125 random bits, formatted for a person to copy.
@@ -153,7 +158,7 @@ export async function setupCodeHashes(code: string): Promise<SetupCodeHashes> {
  * @returns `sc1.<selectorHash>.<codeHash>`.
  */
 export function fingerprintOf(h: SetupCodeHashes): string {
-  return `sc1.${h.selectorHash}.${h.codeHash}`;
+  return `${FINGERPRINT_SCHEME}.${h.selectorHash}.${h.codeHash}`;
 }
 
 /**
@@ -173,16 +178,19 @@ export function parseFingerprint(text: string): SetupCodeHashes {
 }
 
 /**
- * Compares two digests in a time that depends only on their length, so a
+ * Compares two digests in a time that does not depend on their content, so a
  * wrong guess's timing does not show how much of it matched.
  *
  * @param a - A digest from setupCodeHashes or a stored row.
  * @param b - The digest to compare it with.
- * @returns Whether the two are identical.
+ * @returns Whether both are 43 characters long and identical; false for any
+ *   other length, so a deleted hash passed as "" never matches.
  */
 export function sameDigest(a: string, b: string): boolean {
-  // Lengths are public: every digest here is 43 characters.
-  if (a.length !== b.length) return false;
+  // A digest's length is public, so refusing another length at once leaks
+  // nothing.
+  if (a.length !== DIGEST_CHARACTERS || b.length !== DIGEST_CHARACTERS)
+    return false;
   let difference = 0;
   for (let i = 0; i < a.length; i++)
     difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
