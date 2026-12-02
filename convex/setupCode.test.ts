@@ -27,6 +27,7 @@ import { api, internal } from "./_generated/api";
 import type { TableNames } from "./_generated/dataModel";
 import { HOUR } from "./rateLimits";
 import {
+  FINGERPRINT_INVALID,
   fingerprintOf,
   formatSetupCode,
   SETUP_ATTEMPTS_PER_HOUR,
@@ -196,6 +197,23 @@ it("refuses to open with accounts or after a claim, and a new fingerprint retire
     data: SETUP_HAS_ACCOUNTS,
   });
   expect(await setupRow(withAccount)).toBeNull();
+});
+
+it("refuses a malformed fingerprint before writing anything", async () => {
+  const t = await opened();
+  const before = await dump(t);
+  const valid = fingerprintOf(await setupCodeHashes(OTHER_CODE));
+  const malformed = [
+    "",
+    valid.replace("sc1.", "sc2."),
+    valid.slice(0, -1),
+    `${valid}.extra`,
+  ];
+  for (const fingerprint of malformed)
+    await expect(
+      t.mutation(internal.setupCode.open, { fingerprint }),
+    ).rejects.toMatchObject({ name: "ConvexError", data: FINGERPRINT_INVALID });
+  expect(await dump(t)).toEqual(before);
 });
 
 it("refuses a weak password before writing anything", async () => {
