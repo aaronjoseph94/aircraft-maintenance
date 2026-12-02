@@ -58,7 +58,14 @@ const REMOTE_VARIABLES = [
   "CONVEX_OVERRIDE_ACCESS_TOKEN",
 ];
 const SECRET = "happy-otter-123|secret-part";
+// A code whose fingerprint's first digest holds "RWfVzfaga1vDaPI": three
+// groups of code characters, unless the fingerprint is removed first.
+const GROUPED_FINGERPRINT_CODE = "0D1N9-4RK72-PH50M-F3YJD-1WGBZ";
 const LAUNCHER = path.resolve(__dirname, "setup-code.mjs");
+// From an ASCII letter or digit to its fullwidth form (U+FF01 block).
+const FULLWIDTH_OFFSET = 0xfee0;
+const HOLDS_CODE =
+  "SETUP_CODE_FINGERPRINT holds a setup code, or part of one, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.";
 const OPEN_REFUSAL =
   "--open makes the code in this terminal, so it runs only on a local or development deployment";
 
@@ -177,9 +184,7 @@ describe("the fingerprint modes", () => {
           SETUP_CODE_FINGERPRINT: code,
         });
         expect(await run(mode)).toBe(1);
-        expect(errors).toEqual([
-          "SETUP_CODE_FINGERPRINT holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.",
-        ]);
+        expect(errors).toEqual([HOLDS_CODE]);
         expect(output).toEqual([]);
         expect(printed()).not.toContain(code.trim());
         expect(printed()).not.toContain(CODE.replace(/-/g, "").slice(0, 5));
@@ -199,19 +204,55 @@ describe("a pasted code", () => {
       `${CODE} ${fingerprint}`,
       groups.join(" ").toLowerCase(),
       `1. Your setup code\n${CODE}\nCopy the code\n2. Its fingerprint\n${fingerprint}`,
+      groups.join("\u200B"),
+      `> ${groups.slice(0, 2).join("-")}-\n> ${groups.slice(2).join("-")}`,
+      `> ${groups.slice(0, 2).join("-")}-\n> ${groups.slice(2, 4).join("-")}-\n> ${groups[4]}`,
+      groups.join("."),
+      groups.join("_"),
+      groups.join("/"),
+      toFullwidth(CODE),
+      groups.join(" ".repeat(12)),
+      // Four groups and the fingerprint give up the fifth offline at once;
+      // three give up the selector.
+      groups.slice(0, 4).join("-"),
+      `${groups.slice(0, 3).join("-")}\n${fingerprint}`,
     ])
       for (const mode of FINGERPRINT_MODES) {
         const { run, calls, output, errors, printed } = harness({
           SETUP_CODE_FINGERPRINT: pasted,
         });
-        expect(await run(mode)).toBe(1);
-        expect(errors).toEqual([
-          "SETUP_CODE_FINGERPRINT holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.",
-        ]);
+        expect(await run(mode), pasted).toBe(1);
+        expect(errors, pasted).toEqual([HOLDS_CODE]);
         expect(output).toEqual([]);
         for (const group of groups) expect(printed()).not.toContain(group);
         expect(calls).toEqual([]);
       }
+  });
+
+  it("does not read a labelled, wrapped or quoted fingerprint as a code", async () => {
+    for (const code of [CODE, GROUPED_FINGERPRINT_CODE]) {
+      const fingerprint = await fingerprintOfCode(code);
+      const wrapped = `${fingerprint.slice(0, 40)}\n${fingerprint.slice(40)}`;
+      for (const pasted of [
+        `Fingerprint: ${fingerprint}`,
+        `"${fingerprint}"`,
+        wrapped,
+        `> ${fingerprint.slice(0, 60)}\n> ${fingerprint.slice(60)}`,
+        `Fingerprint:\n${wrapped}`,
+      ]) {
+        const { run, errors } = harness({ SETUP_CODE_FINGERPRINT: pasted });
+        expect(await run("--check"), pasted).toBe(1);
+        expect(errors, pasted).toEqual([FINGERPRINT_INVALID]);
+      }
+    }
+  });
+
+  it("does not read U as a code character, as the code reader does not", async () => {
+    const { run, errors } = harness({
+      SETUP_CODE_FINGERPRINT: "UUUUU-UUUUU-UUUUU-UUUUU-UUUUU",
+    });
+    expect(await run("--check")).toBe(1);
+    expect(errors).toEqual([FINGERPRINT_INVALID]);
   });
 });
 
@@ -546,3 +587,10 @@ describe("--open through the launcher", () => {
     expect(called).toMatch(/^--no-install convex run setupCode:open /);
   });
 });
+
+// The code in fullwidth forms, as some input methods type it.
+function toFullwidth(text: string): string {
+  return text.replace(/[0-9A-Z]/g, (character) =>
+    String.fromCodePoint(character.codePointAt(0)! + FULLWIDTH_OFFSET),
+  );
+}

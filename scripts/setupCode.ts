@@ -109,6 +109,19 @@ const USAGE = [
   `  ${OPEN_FINGERPRINT_FLAG}  open setup with the fingerprint in ${FINGERPRINT_VARIABLE}`,
 ].join("\n");
 
+// Crockford base32 as normalizeSetupCode reads it: any letter or digit but U.
+const CODE_GROUP = "[0-9A-TV-Za-tv-z]{5}";
+// What people and their tools put between groups: spaces, dashes, invisible
+// marks, email quoting, and the dots, underscores and slashes of other tools.
+const GROUP_SEPARATOR = String.raw`[\s\p{Pd}\p{Cf}>._/]*`;
+// Three groups are the selector (src/domain/setupCode.ts), and with four the
+// fingerprint gives up the fifth offline at once.
+const LEAKED_GROUPS = 3;
+const CODE_GROUPS = new RegExp(
+  `(?<![0-9A-Za-z])${CODE_GROUP}(?:${GROUP_SEPARATOR}${CODE_GROUP}){${LEAKED_GROUPS - 1},}(?![0-9A-Za-z])`,
+  "u",
+);
+
 // What `convex run setupCode:open` prints when its output is not a terminal.
 const openAnswerSchema = z.object({ expiresAt: z.number().int().positive() });
 
@@ -312,23 +325,22 @@ function readFingerprint(env: SetupCodeDeps["env"]): string {
     // A code that reached the deploy step is no longer only the customer's.
     if (holdsCode(text))
       throw new CommandFailure(
-        `${FINGERPRINT_VARIABLE} holds a setup code, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.`,
+        `${FINGERPRINT_VARIABLE} holds a setup code, or part of one, not its fingerprint. Do not use it: ask the customer to make a new code and send only its fingerprint.`,
       );
     // The Rejection's message never repeats the value.
     throw new CommandFailure(error.message);
   }
 }
 
-// Five groups of five code characters, apart or run together, anywhere in a
-// paste: with a label, in quotes, or beside the fingerprint. A fingerprint's
-// own digests are removed first. A line-wrapped fingerprint may now and then
-// read as a code; asking for a new code is the safe error.
+// Three or more groups of five code characters, apart or run together,
+// anywhere in a paste: with a label, quoted in an email, or beside the
+// fingerprint, whose own digests are removed first, wrapped or not. Five-letter
+// words can read as groups; asking for a new code is the safe error.
 function holdsCode(text: string): boolean {
-  const rest = text.replace(/sc1\.[\w-]{43}\.[\w-]{43}/g, " ");
-  const candidates = rest.matchAll(
-    /(?<![0-9A-Za-z])[0-9A-Za-z]{5}(?:[\s\p{Pd}]*[0-9A-Za-z]{5}){4}(?![0-9A-Za-z])/gu,
-  );
-  return [...candidates].some(([found]) => normalizeSetupCode(found) !== null);
+  const rest = text
+    .normalize("NFKC")
+    .replace(/sc1\.(?:[\s>]*[\w-]){43}[\s>]*\.(?:[\s>]*[\w-]){43}/g, " ");
+  return CODE_GROUPS.test(rest);
 }
 
 // The fingerprint goes in an argument: it is not secret, and no code ever does.
