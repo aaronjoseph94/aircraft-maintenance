@@ -42,7 +42,6 @@ import {
   assertKeepsOwnSystemAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
-  normalizeAccount,
   normalizeGroup,
   normalizeMemberName,
   observersGroup,
@@ -52,11 +51,11 @@ import {
 } from "../src/domain/accountRules";
 import {
   assertCreatedHere,
-  assertNewPassword,
   clearSignInLockout,
   endSessions,
   reserveNewAccount,
   uniformCreateError,
+  validateAccount,
 } from "./accountGuards";
 import { exposeRejections } from "./userErrors";
 
@@ -454,12 +453,6 @@ export const saveReleaseStatements = mutation({
     });
   },
 });
-
-function validateAccount(email: string, name: string, password: string) {
-  const account = exposeRejections(() => normalizeAccount(email, name));
-  assertNewPassword(password, email);
-  return account;
-}
 
 // Reads every account only when the save takes an active administrator
 // away, so ordinary saves stay out of a conflict with every account write.

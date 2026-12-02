@@ -1,9 +1,10 @@
 /**
- * Responsibility: Pins the account helpers' answers: which logins hold an
- *   email, what signing out and unlocking report, and the uniform refusal.
+ * Responsibility: Pins the account helpers' answers: a new account's checks,
+ *   which logins hold an email, what signing out and unlocking report, and
+ *   the uniform refusal.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/accountGuards, convex/schema, convex/values,
- *   src/domain/accountRules.
+ *   src/domain/accountRules, src/domain/passwordRules.
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
@@ -18,8 +19,13 @@ import {
   endSessions,
   normalizeEmail,
   uniformCreateError,
+  validateAccount,
 } from "./accountGuards";
 import { EMAIL_UNAVAILABLE } from "../src/domain/accountRules";
+import {
+  PASSWORD_COMMON_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+} from "../src/domain/passwordRules";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -38,6 +44,31 @@ async function signIn(ctx: MutationCtx, userId: Id<"users">) {
     expirationTime: Date.now() + 1000,
   });
 }
+
+it("gives a new account as stored, and refuses a bad one or a weak password as ConvexErrors", () => {
+  const password = "Tarmac-sunrise gauge 4417";
+  expect(
+    validateAccount(" Pat@Example.TEST ", " Pat Pilot ", password),
+  ).toEqual({ email: "pat@example.test", name: "Pat Pilot" });
+  const refusals: [string, () => unknown][] = [
+    [
+      "A valid email and name are required.",
+      () => validateAccount("not-an-email", "Pat", password),
+    ],
+    [
+      PASSWORD_LENGTH_MESSAGE,
+      () => validateAccount("p@x.test", "Pat", "short"),
+    ],
+    [
+      PASSWORD_COMMON_MESSAGE,
+      () => validateAccount("pat@x.test", "Pat", `${password} pat@x.test`),
+    ],
+  ];
+  for (const [message, run] of refusals)
+    expect(run, message).toThrow(
+      expect.objectContaining({ name: "ConvexError", data: message }),
+    );
+});
 
 it("finds an email held by a user or a password login, not another login", async () => {
   expect(normalizeEmail("  Pilot@Example.TEST ")).toBe("pilot@example.test");
