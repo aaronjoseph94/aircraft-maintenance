@@ -10,7 +10,11 @@
  */
 import { fuelSchema, oilSchema } from "./flightFluids";
 import { checklistFlightSchema } from "./flightChecklistSchema";
-import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./flightTypes";
+import {
+  DEFAULT_FLIGHT_OPERATION,
+  FLIGHT_OPERATIONS,
+  FLIGHT_TYPE_LABEL_MAX,
+} from "./flightTypes";
 import { ownsActive, activeProgram, groupCoversAircraft } from "./programs";
 import { meterReadingSchema } from "./readings";
 import { Rejection } from "./rejection";
@@ -50,6 +54,7 @@ const ENGINE_LAYOUT =
 const DISPATCH_OVERRIDE_MAX_LENGTH = 1000;
 const AIRCRAFT_REQUIRED = "Select the aircraft.";
 const PILOT_REQUIRED = "Select the pilot.";
+const OPERATION_REQUIRED = "Select the type of operation.";
 // Flight text is kept as typed; only its length is checked.
 const flightText = (noun: string, max: number) =>
   z.string().max(max, textTooLong(noun, max));
@@ -205,7 +210,13 @@ export const flightInputSchema = z.object({
   cycles: wholeNumber("Cycles", 0, FLIGHT_COUNT_MAX),
   origin: flightText("origin", FLIGHT_PLACE_MAX_LENGTH),
   destination: flightText("destination", FLIGHT_PLACE_MAX_LENGTH),
-  operation: z.enum(FLIGHT_OPERATIONS, "Select the type of operation."),
+  // Any label fits here; submission and review check it against the
+  // install's flight-type list, which is the rule.
+  operation: z
+    .string(OPERATION_REQUIRED)
+    .trim()
+    .min(1, OPERATION_REQUIRED)
+    .max(FLIGHT_TYPE_LABEL_MAX, OPERATION_REQUIRED),
   flightRules: z.enum(["VFR", "IFR"], "Select VFR or IFR."),
   remarks: flightText("remarks", NOTE_MAX_LENGTH),
   discrepancy: flightText("discrepancy", NOTE_MAX_LENGTH),

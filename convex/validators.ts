@@ -200,12 +200,9 @@ export const flightFields = {
   cycles: v.number(),
   origin: v.string(),
   destination: v.string(),
-  operation: v.union(
-    v.literal("Private (Part 91)"),
-    v.literal("Training (Part 61/141)"),
-    v.literal("Commercial (Part 135)"),
-    v.literal("Maintenance/ferry"),
-  ),
+  // Text, so an install's own flight types fit. Forward-only: once one is
+  // stored, a schema with the old fixed labels refuses to deploy.
+  operation: v.string(),
   flightRules: v.union(v.literal("VFR"), v.literal("IFR")),
   remarks: v.string(),
   discrepancy: v.string(),
