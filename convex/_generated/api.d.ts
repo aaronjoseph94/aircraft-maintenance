@@ -80,6 +80,7 @@ import type * as sampleProgram from "../sampleProgram.js";
 import type * as savedAddresses from "../savedAddresses.js";
 import type * as secrets from "../secrets.js";
 import type * as secretsMigration from "../secretsMigration.js";
+import type * as setupCode from "../setupCode.js";
 import type * as spruceHttp from "../spruceHttp.js";
 import type * as storageReferences from "../storageReferences.js";
 import type * as taskCards from "../taskCards.js";
@@ -172,6 +173,7 @@ declare const fullApi: ApiFromModules<{
   savedAddresses: typeof savedAddresses;
   secrets: typeof secrets;
   secretsMigration: typeof secretsMigration;
+  setupCode: typeof setupCode;
   spruceHttp: typeof spruceHttp;
   storageReferences: typeof storageReferences;
   taskCards: typeof taskCards;
