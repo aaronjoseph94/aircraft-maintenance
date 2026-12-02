@@ -69,7 +69,8 @@ export interface SettingAppend<K extends SettingKey> {
   /** A user id, or "system". */
   savedBy: string;
   reason?: string;
-  /** Already parsed by the setting's schema. */
+  /** The setting's payload schema; the save stores what it parses. */
+  schema: z.ZodType<unknown>;
   payload: unknown;
   /** The audit action, such as "flightType.retired". */
   action: `${K}.${string}`;
