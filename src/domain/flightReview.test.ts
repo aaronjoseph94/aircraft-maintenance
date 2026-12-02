@@ -11,7 +11,13 @@ import { demoSnapshot } from "../data/demo";
 import { blankAD } from "./airworthiness";
 import { applyFlight } from "./flights";
 import { flightPlanSchema, type FlightPlan } from "./flightPlans";
-import type { Flight, FlightInput, Member, Snapshot } from "./model";
+import {
+  FLIGHT_OPERATIONS,
+  type Flight,
+  type FlightInput,
+  type Member,
+  type Snapshot,
+} from "./model";
 import { Rejection } from "./rejection";
 import {
   assertReviewer,
@@ -553,6 +559,26 @@ describe("reviewFlight changes", () => {
       expect(JSON.parse(absent.audit[0].after!)).not.toHaveProperty(key);
     },
   );
+});
+
+describe("a reviewed flight's type of operation", () => {
+  it("keeps or corrects among the four standard types when the snapshot holds no install profile", () => {
+    for (const logged of FLIGHT_OPERATIONS)
+      for (const corrected of FLIGHT_OPERATIONS) {
+        const { s, held, input } = fixture();
+        held.operation = logged;
+        const changes = reviewFlight(
+          { ...s, installProfile: undefined },
+          {
+            uuid: held.uuid,
+            decision: "accept",
+            reason: REASON,
+            input: { ...input, operation: corrected },
+          },
+        );
+        expect(changes.reviewed.operation).toBe(corrected);
+      }
+  });
 });
 
 // Changes with each entry's random id and time blanked, for comparing reviews.

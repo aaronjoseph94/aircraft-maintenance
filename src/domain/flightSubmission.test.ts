@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import type { Flight, Snapshot } from "./model";
+import { FLIGHT_OPERATIONS, type Flight, type Snapshot } from "./model";
 import type { ManagedRecord, Stock } from "./management";
 import {
   aircraftAfterPendingFlights,
@@ -630,5 +630,16 @@ describe("legs logged behind the user's own unsynced legs", () => {
       aircraftAfterPendingFlights(s, a.uuid, [synced, other, elsewhere]),
     ).toBe(a);
     expect(aircraftAfterPendingFlights(s, "missing", [])).toBeUndefined();
+  });
+});
+
+describe("a submitted flight's type of operation", () => {
+  it("accepts each of the four standard types when the snapshot holds no install profile", () => {
+    for (const operation of FLIGHT_OPERATIONS) {
+      const s: Snapshot = { ...world(), installProfile: undefined };
+      const submitted = submitOperation(s, flight(s, { operation }), options);
+      expect(submitted.status).toBe("accepted");
+      expect(submitted.changes!.flight!.operation).toBe(operation);
+    }
   });
 });
