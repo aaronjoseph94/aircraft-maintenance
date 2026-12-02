@@ -20,11 +20,10 @@ import {
 const NO_NAMES: Readonly<Record<string, string>> = {};
 
 /**
- * The install-wide settings every member reads, owner and board views
- * included.
+ * The install profile.
  *
- * @returns The same profile for every role, a damaged stored setting read as
- *   its default; null without an active account and session.
+ * @returns The profile, a damaged stored setting read as its default; null
+ *   without an active account and session.
  */
 export const get = query({
   args: {},
