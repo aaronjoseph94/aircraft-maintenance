@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins where the guided flight keeps and exports its draft,
  *   how a new flight picks its sections and follows the open checklist, and
- *   how a plan's flight rules reach the flight log. Pausing, readings and
- *   saving need a browser: tests/e2e/guided-flight.spec.ts covers them.
+ *   how a plan's flight rules and the install's default type of operation
+ *   reach the flight log. Pausing, readings and saving need a browser:
+ *   tests/e2e/guided-flight.spec.ts covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/GuidedFlight.tsx, src/data/demo.ts
  *   (demoSnapshot), react-dom/server, tests/fixtures/pinnedClock.ts.
@@ -217,6 +218,20 @@ it.each([
   render({ enabled: true, draft: draft(rules) }, {});
   hooks.clicks.get("Review flight log")!();
   expect(hooks.validated?.flightRules).toBe(logged);
+});
+
+it("starts a guided flight on the install's default type", () => {
+  const types = [
+    { id: "private-91", label: "Private (Part 91)", retired: false },
+    { id: "discovery-flight", label: "Discovery flight", retired: false },
+  ];
+  const flightTypes = { types, defaultId: "discovery-flight" };
+  const before = workspace.snapshot;
+  workspace.snapshot = { ...before, installProfile: { flightTypes } };
+  render({ enabled: true, draft: draft("V") }, {});
+  hooks.clicks.get("Review flight log")!();
+  workspace.snapshot = before;
+  expect(hooks.validated?.operation).toBe("Discovery flight");
 });
 
 it("exports the open draft, else the stored one, as guided-flight-draft.json", async () => {

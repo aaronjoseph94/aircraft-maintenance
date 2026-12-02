@@ -4,9 +4,9 @@
  * Layer: UI. React components; flight rules live in src/domain.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
  *   (flightFluids, model, programs, checklists, guidedFlight, flights,
- *   flightPlans, flightSession, flightSubmission, readings, aircraftStatus),
- *   ./Checklists, ./FlightFluids, ./FlightForm, ./FlightParts,
- *   ./AircraftStatus, ./design, ./ui.
+ *   flightPlans, flightSession, flightSubmission, flightTypes, readings,
+ *   aircraftStatus), ./Checklists, ./FlightFluids, ./FlightForm,
+ *   ./FlightParts, ./AircraftStatus, ./design, ./ui.
  *
  * Drafts live only in this browser's localStorage, so every storage failure
  * offers an export of the draft rather than losing its readings.
@@ -17,7 +17,6 @@ import { useWorkspace } from "../data/store";
 import {
   can,
   aircraftMeterLabels,
-  DEFAULT_FLIGHT_OPERATION,
   type Aircraft,
   type Flight,
   type FlightInput,
@@ -25,6 +24,7 @@ import {
   type Snapshot,
 } from "../domain/model";
 import { activeProgram } from "../domain/programs";
+import { defaultFlightLabel, flightTypesOf } from "../domain/flightTypes";
 import {
   checklistReadable,
   type ChecklistList,
@@ -1359,7 +1359,7 @@ function flightInput(
     landings: plan.landings,
     cycles: plan.cycles,
     flightRules: plannedFlightRules(plan),
-    operation: DEFAULT_FLIGHT_OPERATION,
+    operation: defaultFlightLabel(flightTypesOf(s)),
     remarks: `Planned route: ${plan.route}`,
     discrepancy: "",
   };
