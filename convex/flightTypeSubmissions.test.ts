@@ -43,6 +43,12 @@ const modules = import.meta.glob([
 ]);
 const PROGRAM = "demo-program";
 const OPENING = demoSnapshot().aircraft[0];
+// An aircraft of another Flight Program, which no review here may name.
+const ELSEWHERE = {
+  ...OPENING,
+  uuid: "aircraft-elsewhere",
+  programUuid: "another-program",
+};
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const FIRST_START = Date.parse("2026-11-30T08:00:00Z");
 const HOUR_MS = 3_600_000;
@@ -56,6 +62,8 @@ const FERRY_RETIRED =
   "“Maintenance/ferry” is retired. Choose a current type of operation.";
 const COMMERCIAL_NOT_LISTED =
   "“Commercial (Part 135)” is not a type of operation on this install. Edit the entry and choose one from the list.";
+const RESENT_WITH_CHANGES =
+  "This entry was already received with different details, which were not saved. Check the flight log, then discard this copy or log the flight again.";
 
 type Db = TestConvex<typeof schema>;
 type Member = { id: Id<"users">; subject: string };
@@ -79,6 +87,7 @@ async function fixture(): Promise<Fixture> {
     await ctx.db.insert("aircraft", OPENING);
     const pilots = await addGroup(ctx, ["read", "flight", "discrepancy"]);
     const observers = await addGroup(ctx, ["read"]);
+    await ctx.db.insert("aircraft", ELSEWHERE);
     return {
       admin: await signIn(ctx),
       pilot: await signIn(ctx, [pilots]),
@@ -117,7 +126,10 @@ async function signIn(ctx: MutationCtx, groupIds?: Id<"groups">[]) {
 // call must leave as it was.
 function records({ t }: Fixture) {
   return t.run(async (ctx) => ({
-    aircraft: (await ctx.db.query("aircraft").collect())[0],
+    aircraft: (await ctx.db
+      .query("aircraft")
+      .withIndex("uuid", (q) => q.eq("uuid", OPENING.uuid))
+      .unique())!,
     flights: await ctx.db.query("flights").collect(),
     audit: await ctx.db.query("audit").collect(),
   }));
@@ -269,6 +281,23 @@ it("accepts each of the four standard types on an install that never changed its
   const { flights } = await records(f);
   expect(flights.map((flight) => flight.operation)).toEqual([
     ...FLIGHT_OPERATIONS,
+  ]);
+});
+
+it("files the problem report a flight carries once its type is checked", async () => {
+  const f = await fixture();
+  await changeList(f, RETIRE_FERRY);
+  const entry = await nextEntry(f, FERRY);
+  const reporting = {
+    ...entry,
+    input: { ...entry.input, discrepancy: "Nose strut is low." },
+  };
+  expect(await submit(f, f.pilot, reporting)).toEqual({ status: "accepted" });
+  const reports = await f.t.run((ctx) =>
+    ctx.db.query("discrepancies").collect(),
+  );
+  expect(reports).toMatchObject([
+    { flightUuid: entry.uuid, description: "Nose strut is low." },
   ]);
 });
 
@@ -427,6 +456,28 @@ it("refuses a caller without permission before it reads the list", async () => {
   expect(await errorOf(review(f, f.pilot, late))).toMatchObject({
     data: "Flight Program administrator required.",
   });
+  // An administrator passes the reviewer check, so only the aircraft check
+  // stands between this review and the list.
+  const elsewhere = { ...late.input, aircraftUuid: ELSEWHERE.uuid };
+  const outside = { ...late, input: elsewhere };
+  expect(await errorOf(review(f, f.admin, outside))).toMatchObject({
+    data: "You do not have permission for this aircraft.",
+  });
+});
+
+it("refuses a resent flight whose type differs, storing nothing", async () => {
+  const f = await fixture();
+  const types = DEFAULT_FLIGHT_TYPES.types.filter(
+    (type) => type.label !== COMMERCIAL,
+  );
+  await replaceList(f, { ...DEFAULT_FLIGHT_TYPES, types });
+  const sent = await nextEntry(f, PRIVATE);
+  await submit(f, f.pilot, sent);
+  const before = await records(f);
+  const error = await errorOf(submit(f, f.pilot, retyped(sent, COMMERCIAL)));
+  expect(error).toBeInstanceOf(ConvexError);
+  expect(error).toMatchObject({ data: RESENT_WITH_CHANGES });
+  expect(await records(f)).toEqual(before);
 });
 
 it("answers a resent flight and files a problem report while the stored list cannot be read", async () => {

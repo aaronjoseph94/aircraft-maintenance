@@ -703,4 +703,17 @@ describe("a submitted flight's type of operation", () => {
     s.flights.push(submitOperation(listed, op, options).changes!.flight!);
     expect(submitOperation(s, op, options)).toEqual({ status: "accepted" });
   });
+  it("refuses a resent entry whose type differs from the one stored", () => {
+    const s = withTypes(world(), without(COMMERCIAL));
+    const op = flight(s);
+    s.flights.push(submitOperation(s, op, options).changes!.flight!);
+    const retyped = flight(s, { operation: COMMERCIAL });
+    const error = rejection(() => submitOperation(s, retyped, options));
+    expect(error).toBeInstanceOf(FlightRejection);
+    expect(error).toMatchObject({
+      message: expect.stringMatching(
+        /^This entry was already received with different details/,
+      ),
+    });
+  });
 });
