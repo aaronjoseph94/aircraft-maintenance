@@ -18,15 +18,16 @@ import {
 const operationSchema = flightInputSchema.shape.operation;
 
 describe("the type of operation", () => {
-  it("stores the type of operation as text", () => {
+  it("stores the type of operation as required text", () => {
     expect(flightFields.operation.kind).toBe("string");
+    expect(flightFields.operation.isOptional).toBe("required");
   });
 
   it("starts new flights on the first standard type", () => {
     expect(DEFAULT_FLIGHT_OPERATION).toBe("Private (Part 91)");
   });
 
-  it("accepts the four standard labels and any printable label of 1–40 characters", () => {
+  it("accepts the four standard labels and any text of 1–40 characters after trimming", () => {
     for (const label of [...FLIGHT_OPERATIONS, "Banner tow", "x".repeat(40)])
       expect(operationSchema.parse(label)).toBe(label);
     expect(operationSchema.parse("  Banner tow ")).toBe("Banner tow");
