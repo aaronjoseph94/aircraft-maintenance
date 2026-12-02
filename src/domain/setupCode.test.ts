@@ -6,7 +6,7 @@
  *
  * The code and hash vectors were computed independently with Node's crypto.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Rejection } from "./rejection";
 import {
   FINGERPRINT_INVALID,
@@ -26,6 +26,11 @@ const HASHES = {
   codeHash: "AfS0hfPfZWevX0c-IazeCrQnE_inA1Ji3XbyEyJRBSs",
 };
 const FORMATTED = /^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/;
+// Bytes whose code runs through symbols 7 to 31 in order; with the bytes 0–15
+// vector it fixes the alphabet's order.
+const TAIL = Uint8Array.from([
+  58, 18, 165, 177, 174, 124, 35, 41, 210, 182, 190, 51, 173, 243, 190, 248,
+]);
 
 describe("generateSetupCode", () => {
   it("makes a code from 125 random bits, in five groups", () => {
@@ -35,18 +40,45 @@ describe("generateSetupCode", () => {
     expect(generateSetupCode(() => new Uint8Array(16).fill(255))).toBe(
       "ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ",
     );
+    expect(generateSetupCode(() => TAIL)).toBe("789AB-CDEFG-HJKMN-PQRST-VWXYZ");
   });
 
-  it("draws a fresh code from the platform's random source by default", () => {
+  it("reads back every code it makes, whichever of the 32 symbols it holds", () => {
+    const symbols = new Set<string>();
+    for (let byte = 0; byte < 256; byte++) {
+      const code = generateSetupCode(() => new Uint8Array(16).fill(byte));
+      expect(normalizeSetupCode(code)).toBe(code.replace(/-/g, ""));
+      for (const symbol of code.replace(/-/g, "")) symbols.add(symbol);
+    }
+    expect(symbols.size).toBe(32);
+  });
+
+  it("draws its bytes from crypto.getRandomValues by default", () => {
+    const spy = vi
+      .spyOn(crypto, "getRandomValues")
+      .mockImplementation((bytes) => {
+        if (bytes instanceof Uint8Array) bytes.fill(255);
+        return bytes;
+      });
+    try {
+      expect(generateSetupCode()).toBe("ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ");
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("draws a fresh code each time by default", () => {
     const first = generateSetupCode();
     expect(first).toMatch(FORMATTED);
     expect(generateSetupCode()).not.toBe(first);
   });
 
   it("refuses a random source that gives other than 16 bytes", () => {
-    expect(() => generateSetupCode(() => new Uint8Array(15))).toThrow(
-      "16 random bytes",
-    );
+    for (const length of [15, 17])
+      expect(() => generateSetupCode(() => new Uint8Array(length))).toThrow(
+        "16 random bytes",
+      );
   });
 });
 
@@ -56,7 +88,16 @@ describe("normalizeSetupCode", () => {
     expect(normalizeSetupCode("I1234-56789-ABCDE-FGHJK-MNPQL")).toBe(
       "1123456789ABCDEFGHJKMNPQ1",
     );
+    expect(normalizeSetupCode("OOIIL-56789-ABCDE-FGHJK-MNPQR")).toBe(
+      `00111${CODE.slice(5)}`,
+    );
     expect(normalizeSetupCode("U1234-56789-ABCDE-FGHJK-MNPQR")).toBeNull();
+  });
+
+  it("reads a code wrapped across lines or spaced with tabs", () => {
+    expect(normalizeSetupCode("01234\t56789\nABCDE\u00a0FGHJK MNPQR")).toBe(
+      CODE,
+    );
   });
 
   it("refuses a code one character short or long", () => {
@@ -106,6 +147,7 @@ describe("parseFingerprint", () => {
       "",
       fingerprint.replace("sc1.", "sc2."),
       fingerprint.replace("sc1.", ""),
+      `x${fingerprint}`,
       `${fingerprint}.${HASHES.codeHash}`,
       fingerprint.slice(0, -1),
       `${fingerprint}A`,
