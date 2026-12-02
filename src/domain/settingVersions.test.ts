@@ -1,18 +1,25 @@
 /**
  * Responsibility: Pins the append-only rule for install-wide setting
  *   versions: table and change-log names, the next version only against the
- *   current one, the newest version read, and a stored payload's parse.
+ *   current one, the newest version read, and a stored payload's read and
+ *   parse, a damaged one included.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/settingVersions.ts, ./rejection, zod.
  */
 import { expect, it } from "vitest";
 import { z, ZodError } from "zod";
-import { STALE_RECORD_MESSAGE, StaleRecordRejection } from "./rejection";
+import {
+  Rejection,
+  STALE_RECORD_MESSAGE,
+  StaleRecordRejection,
+} from "./rejection";
 import {
   newestVersion,
   nextVersion,
   parsePayload,
+  readPayload,
   SETTING_KEYS,
+  SettingPayloadError,
   settingEntity,
   settingTable,
   versionsOf,
@@ -20,6 +27,7 @@ import {
 } from "./settingVersions";
 
 const listSchema = z.object({ labels: z.array(z.string()) });
+const SENTINEL = "PAYLOAD-SENTINEL";
 
 function row(version: number, payload: unknown): SettingVersion {
   return {
@@ -98,5 +106,45 @@ it("parses a stored payload with the setting's schema, and nothing for no row", 
   });
   expect(() => parsePayload(row(1, { labels: "A" }), listSchema)).toThrow(
     ZodError,
+  );
+});
+
+it("reads a stored payload without throwing: absent, read, or damaged", () => {
+  expect(readPayload("flightType", undefined, listSchema)).toEqual({
+    state: "absent",
+  });
+  expect(readPayload("flightType", null, listSchema)).toEqual({
+    state: "absent",
+  });
+  const trimmed = z.object({ labels: z.array(z.string().trim()) });
+  expect(
+    readPayload("flightType", row(1, { labels: [" A "] }), trimmed),
+  ).toEqual({ state: "read", value: { labels: ["A"] } });
+  // JSON.parse's message quotes a short text it could not read.
+  const notJson = { ...row(4, null), payload: SENTINEL };
+  const damaged = [
+    [notJson, SyntaxError],
+    [row(4, { labels: SENTINEL }), ZodError],
+  ] as const;
+  for (const [stored, causeClass] of damaged) {
+    const read = readPayload("recordsTimeZone", stored, listSchema);
+    if (read.state !== "damaged") throw new Error("Expected a damaged read.");
+    expect(read.error).toBeInstanceOf(SettingPayloadError);
+    expect(read.error).not.toBeInstanceOf(Rejection);
+    expect(read.error).not.toBeInstanceOf(ZodError);
+    expect(read.error).toMatchObject({ key: "recordsTimeZone", version: 4 });
+    expect(read.error.cause).toBeInstanceOf(causeClass);
+    expect(read.error.message).toBe(
+      "The stored recordsTimeZone setting, version 4, cannot be read.",
+    );
+  }
+});
+
+it("lets a fault in the schema itself through, rather than calling the row damaged", () => {
+  const faulty = z.unknown().refine(() => {
+    throw new TypeError("A broken refinement.");
+  });
+  expect(() => readPayload("branding", row(1, {}), faulty)).toThrow(
+    "A broken refinement.",
   );
 });

@@ -7,7 +7,7 @@
  * Each save inserts a new version and never edits an old one, so the history
  * of who changed an install's settings, and when, is never rewritten.
  */
-import type { z } from "zod";
+import { ZodError, type z } from "zod";
 import { StaleRecordRejection } from "./rejection";
 
 /** The install-wide settings that are kept as versions. */
@@ -79,8 +79,36 @@ export interface SettingAppend<K extends SettingKey> {
 }
 
 /**
+ * A stored version whose payload is not JSON or no longer fits its schema: a
+ * fault in the stored data, never a refusal, so it is never shown as one.
+ * The message names the setting and version only; the payload may hold
+ * personal data.
+ *
+ * @param cause - The JSON or schema error, for diagnosis.
+ */
+export class SettingPayloadError extends Error {
+  readonly key: SettingKey;
+  readonly version: number;
+  constructor(key: SettingKey, version: number, cause: unknown) {
+    super(`The stored ${key} setting, version ${version}, cannot be read.`, {
+      cause,
+    });
+    this.name = "SettingPayloadError";
+    this.key = key;
+    this.version = version;
+  }
+}
+
+/** A stored payload as a read model sees it. */
+export type PayloadRead<T> =
+  | { state: "absent" }
+  | { state: "read"; value: T }
+  | { state: "damaged"; error: SettingPayloadError };
+
+/**
  * The table a setting's versions are stored in.
  *
+ * @param key - The setting.
  * @returns The key with "Versions" appended, such as "flightTypeVersions".
  */
 export function settingTable(key: SettingKey): SettingTable {
@@ -90,6 +118,7 @@ export function settingTable(key: SettingKey): SettingTable {
 /**
  * The change-log entity a setting's saves are filed under.
  *
+ * @param key - The setting.
  * @returns The key in kebab case, such as "records-time-zone".
  */
 export function settingEntity(key: SettingKey): string {
@@ -99,6 +128,7 @@ export function settingEntity(key: SettingKey): string {
 /**
  * The version a save creates, refused unless the form loaded the current one.
  *
+ * @param key - The setting, the refusal's record kind.
  * @param current - The newest stored version, 0 when never saved.
  * @param expected - The version the save was made against.
  * @returns `current + 1`.
@@ -117,6 +147,8 @@ export function nextVersion(
 /**
  * A setting's current version.
  *
+ * @param history - The versions read, newest first per setting.
+ * @param key - The setting.
  * @returns The first row of its history, or undefined when never saved.
  */
 export function newestVersion(
@@ -129,6 +161,7 @@ export function newestVersion(
 /**
  * The current version number of every setting.
  *
+ * @param history - The versions read, newest first per setting.
  * @returns Each key's newest version, 0 for one never saved.
  */
 export function versionsOf(
@@ -145,6 +178,7 @@ export function versionsOf(
  * A stored version's payload, read with the setting's schema.
  *
  * @param row - The version, or nothing when the setting was never saved.
+ * @param schema - The setting's payload schema.
  * @returns The parsed payload, or undefined for no row.
  * @throws {z.ZodError} When the stored payload no longer fits the schema.
  */
@@ -154,4 +188,32 @@ export function parsePayload<T>(
 ): T | undefined {
   if (!row) return undefined;
   return schema.parse(JSON.parse(row.payload));
+}
+
+/**
+ * A stored version's payload, read with the setting's schema, for a read
+ * model that falls back to the default rather than fail every reader.
+ *
+ * @param key - The setting, named in a damaged read's error.
+ * @param row - The version, or nothing when the setting was never saved.
+ * @param schema - The setting's payload schema.
+ * @returns "absent" for no row, "read" with the parsed value, or "damaged"
+ *   when the payload is not JSON or does not fit `schema`.
+ * @throws Any error from `schema` other than a ZodError: a fault in the
+ *   schema itself, not in the row.
+ */
+export function readPayload<T>(
+  key: SettingKey,
+  row: SettingVersion | null | undefined,
+  schema: z.ZodType<T>,
+): PayloadRead<T> {
+  if (!row) return { state: "absent" };
+  try {
+    return { state: "read", value: schema.parse(JSON.parse(row.payload)) };
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError || cause instanceof ZodError))
+      throw cause;
+    const error = new SettingPayloadError(key, row.version, cause);
+    return { state: "damaged", error };
+  }
 }
