@@ -12,7 +12,9 @@
  * scripts/setupCodeGenerator.test.ts pins the policy's hashes to the inline
  * text; only a browser shows that it accepts them and that Web Crypto runs
  * on a page opened from a file. A navigation is the one exit the page's
- * policy cannot block, so timers are run forward to catch a delayed one.
+ * policy cannot block, so the test clicks every button, runs timers forward
+ * and waits, to catch a delayed one. A longer delay that is not a timer is
+ * left to the word list in that unit test and the published hash.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -26,8 +28,9 @@ const PAGE_URL = pathToFileURL(PAGE_FILE).href;
 const CODE_SHAPE = /^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/;
 // Longer than a person would watch the page for a code to leave it.
 const TIMERS_RUN_MS = 10 * 60_000;
-// Real time for a request a timer started to reach the route.
-const SETTLE_MS = 1_000;
+// Real time for a delay that is not a JS timer (a meta refresh, a message
+// loop) to run out and its request to reach the route.
+const SETTLE_MS = 4_000;
 // Playwright launches Chromium with the back-forward cache off.
 const BACK_FORWARD_CACHE_OFF = "--disable-back-forward-cache";
 
@@ -59,6 +62,12 @@ test("makes a code and its fingerprint offline from a saved file, making no requ
   await expect(
     page.getByRole("button", { name: "Make a setup code" }),
   ).toBeHidden();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const name of ["Copy the code", "Copy the fingerprint"])
+    await page.getByRole("button", { name }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    fingerprintOf(code),
+  );
   await page.clock.runFor(TIMERS_RUN_MS);
   await new Promise((settled) => setTimeout(settled, SETTLE_MS));
   expect(requests).toEqual([PAGE_URL]);
