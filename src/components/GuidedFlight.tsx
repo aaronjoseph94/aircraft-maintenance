@@ -948,8 +948,9 @@ function DraftActions({ drafts: d, done }: { drafts: Drafts; done: boolean }) {
   );
 }
 
-// The flight has been flown by now, so the type its review opened with is
-// kept even if it is retired while the review is open.
+// The draft holds no type of operation: the review proposes the install's
+// default, so it keeps none, and one retired while the review is open is
+// refused on save, as on any open form.
 function ReviewDialog(props: {
   draft: GuidedDraft;
   review: Partial<FlightInput>;
@@ -970,7 +971,6 @@ function ReviewDialog(props: {
         prefill={props.review}
         openingOverride={draft.opening}
         operationUuid={draft.uuid}
-        keptType={props.review.operation}
         dispatchOverrideReason={draft.dispatchOverrideReason}
         onCancel={close}
         onDone={() => {

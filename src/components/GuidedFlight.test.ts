@@ -247,10 +247,13 @@ it("starts a guided flight on the install's default type", () => {
   expect(hooks.validated?.operation).toBe("Discovery flight");
 });
 
-it("keeps the type its review was opened with if it is retired meanwhile", () => {
+it("keeps no type through its review, so a default retired meanwhile is refused", () => {
+  // The draft holds no type: the review proposes one, like any new entry.
+  hooks.flightForm = undefined;
   const review = { operation: "Discovery flight" };
   render({ enabled: true, draft: draft("V"), review }, {});
-  expect(hooks.flightForm?.keptType).toBe("Discovery flight");
+  expect(hooks.flightForm).toBeDefined();
+  expect(hooks.flightForm).not.toHaveProperty("keptType");
 });
 
 it("exports the open draft, else the stored one, as guided-flight-draft.json", async () => {
