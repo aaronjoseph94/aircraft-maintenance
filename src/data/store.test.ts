@@ -885,19 +885,16 @@ it("refuses a new entry with a retired type and keeps an edited entry's own type
   const snapshot = demoSnapshot();
   const types = DEFAULT_FLIGHT_TYPES.types.map((t) => ({
     ...t,
-    retired: t.label === "Maintenance/ferry",
+    retired: ["Maintenance/ferry", "Commercial (Part 135)"].includes(t.label),
   }));
   const flightTypes = { ...DEFAULT_FLIGHT_TYPES, types };
   workspace.setState({
     snapshot: { ...snapshot, installProfile: { flightTypes } },
   });
   const a = snapshot.aircraft[0];
-  const ferry = () => {
+  const ferry = (operation = "Maintenance/ferry") => {
     const flight = demoFlight(a.uuid, 1, a.currentHobbs + 3600, a.version);
-    return {
-      ...flight,
-      input: { ...flight.input, operation: "Maintenance/ferry" },
-    };
+    return { ...flight, input: { ...flight.input, operation } };
   };
   await expect(workspace.getState().enqueue(ferry())).rejects.toThrow(
     "“Maintenance/ferry” is retired. Choose a current type of operation.",
@@ -910,12 +907,49 @@ it("refuses a new entry with a retired type and keeps an edited entry's own type
   expect(workspace.getState().queue.map((q) => q.operation.uuid)).toEqual([
     edited.uuid,
   ]);
+  // Only the entry's own type is kept: another retired one is refused, and
+  // the entry is put back.
+  await expect(
+    workspace.getState().replace(edited.uuid, ferry("Commercial (Part 135)")),
+  ).rejects.toThrow("“Commercial (Part 135)” is retired.");
+  expect(workspace.getState().queue.map((q) => q.operation.uuid)).toEqual([
+    edited.uuid,
+  ]);
   // A label the device's list lacks may be newer than the list: the server
   // checks it when the entry syncs.
   const banner = ferry();
   banner.input.operation = "Banner tow";
   await workspace.getState().enqueue(banner);
   expect(workspace.getState().queue).toHaveLength(2);
+  vi.unstubAllGlobals();
+});
+
+it("keeps the type a started flight was flown under, and only that type", async () => {
+  const workspace = await signedInWorkspace("started-type-test");
+  const snapshot = demoSnapshot();
+  const types = DEFAULT_FLIGHT_TYPES.types.map((t) => ({
+    ...t,
+    retired: ["Maintenance/ferry", "Commercial (Part 135)"].includes(t.label),
+  }));
+  const flightTypes = { ...DEFAULT_FLIGHT_TYPES, types };
+  workspace.setState({
+    snapshot: { ...snapshot, installProfile: { flightTypes } },
+    connected: false,
+  });
+  const a = snapshot.aircraft[0];
+  const ended = (operation: string) => {
+    const flight = demoFlight(a.uuid, 1, a.currentHobbs + 3600, a.version);
+    return { ...flight, input: { ...flight.input, operation } };
+  };
+  await expect(
+    workspace
+      .getState()
+      .enqueue(ended("Commercial (Part 135)"), "Maintenance/ferry"),
+  ).rejects.toThrow("“Commercial (Part 135)” is retired.");
+  await workspace
+    .getState()
+    .enqueue(ended("Maintenance/ferry"), "Maintenance/ferry");
+  expect(workspace.getState().queue).toHaveLength(1);
   vi.unstubAllGlobals();
 });
 

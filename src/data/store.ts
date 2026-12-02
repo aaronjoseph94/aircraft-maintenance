@@ -36,7 +36,7 @@ import {
   type AircraftFileLink,
 } from "../domain/aircraftFiles";
 import { Rejection } from "../domain/rejection";
-import { assertFlightType, flightTypesOf } from "../domain/flightTypes";
+import { assertNewEntryType, flightTypesOf } from "../domain/flightTypes";
 import * as local from "./local";
 import {
   pendingPhotoFile,
@@ -130,6 +130,9 @@ export interface Workspace {
    * program, then tries to sync it.
    *
    * @param operation - The entry, written by the signed-in user.
+   * @param keptType - The type of operation a started flight was flown under
+   *   (End flight, the guided-flight review): the entry may keep it even if
+   *   it was retired since.
    * @throws {Error} "Your offline access expired. Reconnect and sign in;
    *   pending entries are preserved."; "Account does not match this
    *   entry."; "You cannot add entries for this aircraft."; for a flight
@@ -141,7 +144,7 @@ export interface Workspace {
    *   server); and as validateFlight, validateChecklistFlight, dispatchGate
    *   and validatePlanFlight.
    */
-  enqueue(operation: Operation): Promise<void>;
+  enqueue(operation: Operation, keptType?: string): Promise<void>;
   /**
    * Attaches a photo of the paper logbook line or signed page to a flight or
    * work order on the aircraft. Connected, with the record already synced,
@@ -372,8 +375,8 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     set({ online, connected });
     if (online && connected) void get().flush();
   },
-  enqueue(operation) {
-    return queueEntry(operation);
+  enqueue(operation, keptType) {
+    return queueEntry(operation, keptType);
   },
   async attachLogbookPhoto(target, file) {
     const state = get();
@@ -646,8 +649,9 @@ async function openDemoSnapshot(
   return snapshot;
 }
 
-// The one queueing step: `keptType` is the type of operation of an entry
-// this one replaces, which it may keep even if retired since.
+// The one queueing step: `keptType` is a type of operation chosen before it
+// could have been retired (a started flight's, or the entry this one
+// replaces), which the entry may keep.
 async function queueEntry(operation: Operation, keptType?: string) {
   const { getState: get, setState: set } = useWorkspace;
   const { snapshot, namespace } = get();
@@ -696,7 +700,8 @@ function assertFlightEntry(
   keptType: string | undefined,
 ) {
   const { input } = operation;
-  if (input.operation !== keptType) assertTypeInUse(snapshot, input.operation);
+  if (input.operation !== keptType)
+    assertNewEntryType(flightTypesOf(snapshot), input.operation);
   validateFlight(
     snapshot.aircraft.find((a) => a.uuid === input.aircraftUuid)!,
     input,
@@ -707,14 +712,6 @@ function assertFlightEntry(
   if (!input.flightPlanUuid) return;
   validatePlanFlight(snapshot, input);
   assertPlanFree(queue, input.flightPlanUuid);
-}
-
-// A label this device's list lacks may have been added on another device
-// since, so only the server, when the entry syncs, refuses it.
-function assertTypeInUse(snapshot: Snapshot, label: string) {
-  const list = flightTypesOf(snapshot);
-  if (list.types.some((t) => t.label === label))
-    assertFlightType(list, label, { allowRetired: false });
 }
 
 // A flight the aircraft was grounded after it began is queued: the server
