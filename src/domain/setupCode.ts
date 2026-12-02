@@ -6,10 +6,12 @@
  * Dependencies: ./rejection.
  *
  * The first 15 characters (75 bits) select the code and the last 10 (50 bits)
- * verify it. Only a selector match counts an attempt, so a stranger cannot
- * spend the hourly allowance, and 75 bits keep anyone from searching the
- * public fingerprint offline for the selector. A fast hash suffices for 125
- * random bits; slow hashing is for passwords.
+ * verify it; only a selector match counts an attempt, so a stranger cannot
+ * spend the hourly allowance. The public fingerprint gives the code up only
+ * after a 75-bit search for the selector (tens of thousands of GPU-years), so
+ * a fast hash is enough. Whoever learns the first 15 characters, though, finds
+ * the 50-bit verifier offline in about a GPU-day, past the attempt limit:
+ * every part of the code is secret.
  */
 import { Rejection } from "./rejection";
 
@@ -75,6 +77,8 @@ const FINGERPRINT_PATTERN = /^sc1\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
 
 /**
  * Makes a new setup code from 125 random bits, formatted for a person to copy.
+ * Make codes in the browser or Node only, never in a Convex query or
+ * mutation, which must stay deterministic.
  *
  * @param random - Returns 16 random bytes, given an array of that size to
  *   fill; tests pass a fixed source. Defaults to `crypto.getRandomValues`.
@@ -141,7 +145,7 @@ export async function setupCodeHashes(code: string): Promise<SetupCodeHashes> {
 
 /**
  * Writes the fingerprint the customer hands to whoever deploys the install.
- * It is not secret: the code cannot be recovered from it.
+ * It may travel openly, as long as no part of the code does.
  *
  * @param h - The code's hashes.
  * @returns `sc1.<selectorHash>.<codeHash>`.
