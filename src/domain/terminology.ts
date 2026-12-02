@@ -1,7 +1,8 @@
 /**
  * Responsibility: The terms an install may rename, their forms and rename
  *   rules, and the helpers for text that names them: words, phrases, `fixed`.
- * Layer: Domain. Pure zod schema and functions; no I/O, no React.
+ * Layer: Domain. No I/O, no React; its one state is the registry of static
+ *   phrases that `phrase` fills and `relabel` reads.
  * Dependencies: zod.
  *
  * A renamed term must never reach regulatory text (14 CFR 43.9, 43.11,
@@ -55,8 +56,8 @@ export const TERM_ROWS: readonly (readonly TermKey[])[] = [
   ["boardView"],
 ];
 
-/** What each term is called until an install renames it. */
-export const STANDARD_TERMS: Readonly<Record<TermKey, TermForms>> = {
+/** What each term is called until an install renames it. Frozen. */
+export const STANDARD_TERMS: Readonly<Record<TermKey, TermForms>> = freezeEach({
   flightProgram: {
     one: "Flight Program",
     many: "Flight Programs",
@@ -83,7 +84,7 @@ export const STANDARD_TERMS: Readonly<Record<TermKey, TermForms>> = {
   },
   ownerPortal: { one: "owner portal", many: "owner portals", article: "an" },
   boardView: { one: "board view", many: "board views", article: "a" },
-};
+});
 
 /** An install's renames; a term absent here keeps its standard forms. */
 export type TermOverrides = Partial<Record<TermKey, TermForms>>;
@@ -154,14 +155,14 @@ const termFormsSchema = z
  * @returns From `parse()`: the renames, trimmed, in NFC and with ‘ ’ read as
  *   ', each with its article: the one given, or a guess from the sound of
  *   the first letter, digit or initial. Unknown keys are dropped.
- * @throws {z.ZodError} From `parse()`, at most one issue a word: "Write each
- *   word in 1–40 characters of letters, digits, single spaces and
- *   ' & - . /, with at least one letter."; "“<word>” is a
- *   regulatory word that FAA records use. Choose a different word." (either
- *   number); on each renamed term whose word is another row's word or
- *   standard word, "“<word>” is another row's word, or its standard word.
- *   Choose a different word." Words match when they agree after NFKC, lower
- *   case, and hyphens and spaces folded to one space.
+ * @throws {z.ZodError} From `parse()`. For a word, at most one of: "Write
+ *   each word in 1–40 characters of letters, digits, single spaces and
+ *   ' & - . /, with at least one letter."; "“<word>” is a regulatory word
+ *   that FAA records use. Choose a different word." (either number). For a
+ *   renamed term whose word is another row's word or standard word:
+ *   "“<word>” is another row's word, or its standard word. Choose a
+ *   different word." Words match when they agree after NFKC, lower case,
+ *   and hyphens and spaces folded to one space.
  */
 export const termOverridesSchema: z.ZodType<TermOverrides> = z
   .object(mapTerms(() => termFormsSchema.optional()))
@@ -218,7 +219,8 @@ const wordsByOverrides = new WeakMap<TermOverrides, Words>();
  *
  * @param overrides - Renames already read through
  *   {@link termOverridesSchema}; a term absent keeps its standard forms.
- * @returns The words; the same object each time for the same `overrides`.
+ * @returns The words, frozen; the same object each time for the same
+ *   `overrides`.
  */
 export function wordsFor(overrides: TermOverrides): Words {
   const known = wordsByOverrides.get(overrides);
@@ -244,13 +246,14 @@ export interface TermRef {
 
 /**
  * The terms a phrase leaves open: `T.one.workOrder`, `T.count(n, "jobCard")`.
+ * Frozen.
  */
 export const T: WordForms<TermRef> & {
   count(n: number, key: TermKey): TermRef;
-} = {
+} = Object.freeze({
   ...wordForms((form, key) => ({ key, form })),
-  count: (n, key) => ({ key, form: "count", n }),
-};
+  count: (n: number, key: TermKey): TermRef => ({ key, form: "count", n }),
+});
 
 /** A refusal's wording with its terms left open until it is shown. */
 export interface Phrase {
@@ -265,7 +268,8 @@ const staticPhrases = new Map<string, Phrase>();
 /**
  * Wording for a refusal that names terms:
  * ``phrase`This ${T.one.workOrder} is closed.` ``. A phrase whose values are
- * all terms is static: {@link relabel} finds its text in a plain message.
+ * all terms, none a count, is static: {@link relabel} finds its text in a
+ * plain message. A count, like a string or a number, varies from call to call.
  *
  * @param strings - The template's text.
  * @param values - Terms from {@link T}; strings and numbers show as written.
@@ -283,7 +287,7 @@ export function phrase(
       ),
     );
   const built: Phrase = { text: render(STANDARD_WORDS), render };
-  if (values.length > 0 && values.every((value) => typeof value === "object"))
+  if (values.length > 0 && values.every(isStaticValue))
     staticPhrases.set(built.text, built);
   return built;
 }
@@ -291,7 +295,9 @@ export function phrase(
 /**
  * A plain message in the given words, for refusals that lost their phrase
  * (a zod message, a ConvexError's data). Only static phrases already built
- * are known; a module's own are built when it loads.
+ * are known: one at module level once its module loads, one inside a
+ * function once that line has run. A static phrase whose text holds "; " or
+ * a line break is found only as the whole message.
  *
  * @param message - The message, possibly issues joined by "; " or a line
  *   break.
@@ -312,6 +318,8 @@ export function relabel(message: string, words: Words): string {
  * Marks wording that never follows a rename (regulatory text, stored
  * reasons, CSV headers) so the term sweep skips it.
  *
+ * @param strings - The template's text.
+ * @param values - The values, each shown as `String(value)` shows it.
  * @returns The string an untagged template literal would build.
  */
 export function fixed(
@@ -326,17 +334,19 @@ function buildWords(overrides: TermOverrides): Words {
     const term = termOf(overrides, key);
     return n === 1 ? term.one : term.many;
   };
-  return {
+  return Object.freeze({
     ...wordForms((form, key) => RENDER_FORM[form](termOf(overrides, key))),
     noun,
-    count: (n, key) => `${n.toLocaleString("en-US")} ${noun(n, key)}`,
-  };
+    count: (n: number, key: TermKey) =>
+      `${n.toLocaleString("en-US")} ${noun(n, key)}`,
+  });
 }
 
 function wordForms<V>(
   valueOf: (form: WordForm, key: TermKey) => V,
 ): WordForms<V> {
-  const forms = (form: WordForm) => mapTerms((key) => valueOf(form, key));
+  const forms = (form: WordForm) =>
+    Object.freeze(mapTerms((key) => valueOf(form, key)));
   return {
     one: forms("one"),
     many: forms("many"),
@@ -352,6 +362,17 @@ function mapTerms<V>(valueOf: (key: TermKey) => V): Record<TermKey, V> {
   return Object.fromEntries(
     TERM_KEYS.map((key) => [key, valueOf(key)]),
   ) as Record<TermKey, V>;
+}
+
+function freezeEach(
+  terms: Record<TermKey, TermForms>,
+): Readonly<Record<TermKey, TermForms>> {
+  Object.values(terms).forEach((term) => Object.freeze(term));
+  return Object.freeze(terms);
+}
+
+function isStaticValue(value: TermRef | string | number): boolean {
+  return typeof value === "object" && value.form !== "count";
 }
 
 function termOf(overrides: TermOverrides, key: TermKey): TermForms {

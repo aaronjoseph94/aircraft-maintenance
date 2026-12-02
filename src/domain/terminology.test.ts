@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  STANDARD_TERMS,
   STANDARD_WORDS,
   T,
   TERM_KEYS,
@@ -24,6 +25,45 @@ const FORM_RULE =
   "Write each word in 1–40 characters of letters, digits, single spaces and ' & - . /, with at least one letter.";
 
 describe("the words", () => {
+  it("calls each term by its standard forms until an install renames it", () => {
+    const term = (one: string, many: string, article = "a") => ({
+      one,
+      many,
+      article,
+    });
+    expect(STANDARD_TERMS).toEqual({
+      flightProgram: term("Flight Program", "Flight Programs"),
+      workOrder: term("work order", "work orders"),
+      jobCard: term("job card", "job cards"),
+      discrepancy: term("discrepancy", "discrepancies"),
+      problemReport: term("problem report", "problem reports"),
+      partsRequest: term("parts request", "parts requests"),
+      purchaseOrder: term("purchase order", "purchase orders"),
+      permissionGroup: term("permission group", "permission groups"),
+      ownerPortal: term("owner portal", "owner portals", "an"),
+      boardView: term("board view", "board views"),
+    });
+  });
+
+  it("keeps the standard terms and every set of words unchangeable", () => {
+    expect(() => {
+      STANDARD_TERMS.jobCard.one = "x";
+    }).toThrow(TypeError);
+    expect(() => {
+      STANDARD_WORDS.one.workOrder = "x";
+    }).toThrow(TypeError);
+    expect(() => {
+      JOB_WORDS.noun = () => "x";
+    }).toThrow(TypeError);
+    expect(() => {
+      T.one.workOrder = T.one.jobCard;
+    }).toThrow(TypeError);
+    expect(() => {
+      T.count = () => T.one.jobCard;
+    }).toThrow(TypeError);
+    expect(Object.isFrozen(STANDARD_TERMS)).toBe(true);
+  });
+
   it("writes each term's forms, articles and capitals", () => {
     const w = STANDARD_WORDS;
     expect([
@@ -99,6 +139,9 @@ describe("phrases", () => {
     );
     expect(p.render(JOB_WORDS)).toBe(
       "A job for N123AB has 2 jobs and 3 notes.",
+    );
+    expect(phrase`${{ key: "workOrder", form: "count" }}`.text).toBe(
+      "0 work orders",
     );
   });
 });
@@ -266,13 +309,19 @@ describe("relabel and fixed", () => {
     expect(relabel("This work order is closed", JOB_WORDS)).toBe(
       "This work order is closed",
     );
+    const twoClauses = phrase`Close the ${T.one.workOrder}; then sign.`;
+    expect(relabel(twoClauses.text, JOB_WORDS)).toBe(
+      "Close the job; then sign.",
+    );
   });
 
-  it("leaves a phrase with a string or number in it to the edges", () => {
+  it("leaves a phrase with a string, number or count in it to the edges", () => {
     const withId = phrase`Close ${T.one.workOrder} ${"WO-7"}.`;
-    const withCount = phrase`${T.Many.workOrder}: ${4}.`;
+    const withNumber = phrase`${T.Many.workOrder}: ${4}.`;
+    const withCount = phrase`${T.count(7, "workOrder")} are open.`;
     expect(relabel(withId.text, JOB_WORDS)).toBe("Close work order WO-7.");
-    expect(relabel(withCount.text, JOB_WORDS)).toBe("Work orders: 4.");
+    expect(relabel(withNumber.text, JOB_WORDS)).toBe("Work orders: 4.");
+    expect(relabel(withCount.text, JOB_WORDS)).toBe("7 work orders are open.");
   });
 
   it("leaves fixed wording as written", () => {
