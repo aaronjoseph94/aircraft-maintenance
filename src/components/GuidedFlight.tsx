@@ -948,6 +948,8 @@ function DraftActions({ drafts: d, done }: { drafts: Drafts; done: boolean }) {
   );
 }
 
+// The flight has been flown by now, so the type its review opened with is
+// kept even if it is retired while the review is open.
 function ReviewDialog(props: {
   draft: GuidedDraft;
   review: Partial<FlightInput>;
@@ -968,6 +970,7 @@ function ReviewDialog(props: {
         prefill={props.review}
         openingOverride={draft.opening}
         operationUuid={draft.uuid}
+        keptType={props.review.operation}
         dispatchOverrideReason={draft.dispatchOverrideReason}
         onCancel={close}
         onDone={() => {

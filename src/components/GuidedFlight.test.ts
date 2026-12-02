@@ -11,7 +11,7 @@
 // @vitest-environment node
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pinClock } from "../../tests/fixtures/pinnedClock";
 import { demoSnapshot } from "../data/demo";
 import type { ChecklistRecord } from "../domain/checklists";
@@ -33,6 +33,7 @@ const hooks = vi.hoisted(() => ({
   slot: 0,
   clicks: new Map<string, () => void>(),
   validated: undefined as FlightInput | undefined,
+  flightForm: undefined as { keptType?: string } | undefined,
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -64,8 +65,19 @@ vi.mock("../domain/flights", () => ({
     (hooks.validated = input),
 }));
 vi.mock("./Checklists", () => ({ ChecklistReader: () => null }));
-vi.mock("./FlightForm", () => ({ FlightForm: () => null }));
-const workspace = { snapshot: demoSnapshot(), namespace: "ns", queue: [] };
+// The review dialog portals into the document, which a server render lacks.
+vi.mock("./design", async (original) => ({
+  ...(await original<typeof import("./design")>()),
+  Dialog: ({ children }: { children?: ReactNode }) => children,
+}));
+vi.mock("./FlightForm", () => ({
+  FlightForm: (props: { keptType?: string }) => {
+    hooks.flightForm = props;
+    return null;
+  },
+}));
+const SEED = demoSnapshot();
+const workspace = { snapshot: SEED, namespace: "ns", queue: [] };
 vi.mock("../data/store", () => ({ useWorkspace: () => workspace }));
 let stored: Record<string, string> = {};
 vi.stubGlobal("localStorage", {
@@ -166,6 +178,9 @@ const selected = (html: string, label: string) =>
 beforeEach(() => {
   stored = {};
 });
+afterEach(() => {
+  workspace.snapshot = SEED;
+});
 
 it("keeps the draft per user and Flight Program", () => {
   stored = { [`${KEY}:enabled`]: "true", [KEY]: JSON.stringify(draft("I")) };
@@ -226,12 +241,16 @@ it("starts a guided flight on the install's default type", () => {
     { id: "discovery-flight", label: "Discovery flight", retired: false },
   ];
   const flightTypes = { types, defaultId: "discovery-flight" };
-  const before = workspace.snapshot;
-  workspace.snapshot = { ...before, installProfile: { flightTypes } };
+  workspace.snapshot = { ...SEED, installProfile: { flightTypes } };
   render({ enabled: true, draft: draft("V") }, {});
   hooks.clicks.get("Review flight log")!();
-  workspace.snapshot = before;
   expect(hooks.validated?.operation).toBe("Discovery flight");
+});
+
+it("keeps the type its review was opened with if it is retired meanwhile", () => {
+  const review = { operation: "Discovery flight" };
+  render({ enabled: true, draft: draft("V"), review }, {});
+  expect(hooks.flightForm?.keptType).toBe("Discovery flight");
 });
 
 it("exports the open draft, else the stored one, as guided-flight-draft.json", async () => {
