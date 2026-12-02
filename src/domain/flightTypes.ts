@@ -4,11 +4,11 @@
  *   read from the install profile.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./installConfig (isPrintableText), ./installProfile
- *   (type), ./rejection, ./settingVersions. Never ./model, which re-exports
- *   the standard labels from here.
+ *   (type), ./rejection, ./settingVersions.
  *
  * Flights store a type's label as text, so a type is retired, never renamed or
- * deleted: every stored or queued flight keeps a label the list knows.
+ * deleted: every stored or queued flight keeps a label the list knows. Never
+ * import ./model, which re-exports the standard labels from here.
  */
 import { z } from "zod";
 import { isPrintableText } from "./installConfig";
