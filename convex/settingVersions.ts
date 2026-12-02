@@ -28,6 +28,8 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 /**
  * A setting's current version.
  *
+ * @param ctx - Query or mutation context.
+ * @param key - The setting.
  * @returns The newest stored version, or null when the setting was never
  *   saved (its default applies).
  */
@@ -43,11 +45,16 @@ export async function latestVersion(
  * Saves a new version of a setting and its change-log row, in the calling
  * mutation's transaction: both are written, or neither.
  *
- * @param change - The save; `payload` is stored as JSON, and the audit row
- *   takes `action`, `reason`, `before` and `after`.
+ * @param ctx - Mutation context; writes the version and the audit row.
+ * @param key - The setting.
+ * @param change - The save; `payload` is stored as JSON as `schema` parses
+ *   it, and the audit row takes `action`, `reason`, `before` and `after`.
  * @returns The new version, `expectedVersion + 1`.
  * @throws {ConvexError} STALE_RECORD_MESSAGE when `expectedVersion` is not
  *   the current version; nothing is written.
+ * @throws {z.ZodError} When `payload` does not fit `schema`; nothing is
+ *   written. A fault, not a refusal: parse the user's input inside
+ *   `exposeRejections` first to show its message.
  */
 export async function appendVersion<K extends SettingKey>(
   ctx: MutationCtx,
@@ -58,12 +65,13 @@ export async function appendVersion<K extends SettingKey>(
   const version = exposeRejections(() =>
     nextVersion(key, current, change.expectedVersion),
   );
+  const payload = JSON.stringify(change.schema.parse(change.payload));
   await ctx.db.insert(settingTable(key), {
     version,
     savedAt: Date.now(),
     savedBy: change.savedBy,
     reason: change.reason,
-    payload: JSON.stringify(change.payload),
+    payload,
   });
   // Install-wide, so the row names no Flight Program: only a system
   // administrator in Unassigned records reads it (readsAccountWideAudit).
@@ -78,6 +86,7 @@ export async function appendVersion<K extends SettingKey>(
 /**
  * The newest versions of every setting, as the install profile reads them.
  *
+ * @param ctx - Query context.
  * @returns Up to SETTING_HISTORY_DEPTH rows per setting, newest first; a
  *   setting never saved has no key.
  */

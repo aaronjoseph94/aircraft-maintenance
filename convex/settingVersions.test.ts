@@ -1,16 +1,18 @@
 /**
  * Responsibility: Pins the setting-version helper: one version and one audit
  *   row per save in one transaction, with its reason, before and after; the
- *   stale-save refusal, also between two concurrent saves; inserts only; the
- *   history depth read; and that no other module touches the tables.
+ *   payload as its schema parses it, refused unwritten when it does not fit;
+ *   the stale-save refusal, also between two concurrent saves; inserts only;
+ *   the history depth read; and that no other module touches the tables.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/settingVersions.ts, convex/schema.ts,
+ * Dependencies: convex/settingVersions.ts, convex/schema.ts, zod,
  *   src/domain (settingVersions, rejection), every convex module (as raw
  *   text).
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import { expect, it } from "vitest";
+import { z, ZodError } from "zod";
 import schema from "./schema";
 import {
   appendVersion,
@@ -50,6 +52,12 @@ const OTHER_SOURCES = import.meta.glob<string>(
 );
 const BANNER_TOW = { id: "banner-tow", label: "Banner tow", retired: false };
 const RETIRED_TOW = { ...BANNER_TOW, retired: true };
+const TYPES = z.object({
+  types: z.array(
+    z.object({ id: z.string(), label: z.string(), retired: z.boolean() }),
+  ),
+});
+const LABELS = z.array(z.string());
 const RETIRE_REASON = "Sold the tow hook";
 const LISTS = [["A"], ["A", "B"], ["A", "B", "C"]];
 
@@ -62,6 +70,7 @@ it("appends version 1 and its audit row in one transaction", async () => {
       expectedVersion: 0,
       savedBy: root,
       reason: RETIRE_REASON,
+      schema: TYPES,
       payload: { types: [RETIRED_TOW] },
       action: "flightType.retired",
       before: BANNER_TOW,
@@ -101,6 +110,7 @@ it("leaves the reason and before off both rows when the save gives none", async 
     appendVersion(ctx, "flightType", {
       expectedVersion: 0,
       savedBy: "system",
+      schema: TYPES,
       payload: { types: [BANNER_TOW] },
       action: "flightType.added",
       after: BANNER_TOW,
@@ -111,6 +121,34 @@ it("leaves the reason and before off both rows when the save gives none", async 
   expect(audit[0]).not.toHaveProperty("reason");
   expect(audit[0]).not.toHaveProperty("before");
   expect(audit[0]).toMatchObject({ after: JSON.stringify(BANNER_TOW) });
+});
+
+it("stores the payload as its schema gives it, and refuses one that does not fit before writing", async () => {
+  const t = convexTest(schema, modules);
+  const trimmed = z.object({ labels: z.array(z.string().trim()) });
+  const save = (ctx: MutationCtx, payload: unknown) =>
+    appendVersion(ctx, "flightType", {
+      expectedVersion: 0,
+      savedBy: "system",
+      schema: trimmed,
+      payload,
+      action: "flightType.added",
+    });
+  const refused = await t.run(async (ctx) => {
+    const error = await save(ctx, { labels: "A" }).catch((e: unknown) => e);
+    const versions = await ctx.db.query("flightTypeVersions").collect();
+    const audit = await ctx.db.query("audit").collect();
+    return {
+      zodError: error instanceof ZodError,
+      written: versions.length + audit.length,
+    };
+  });
+  expect(refused).toEqual({ zodError: true, written: 0 });
+  await t.run((ctx) => save(ctx, { labels: [" A "], unknownKey: true }));
+  const { rows } = await readRows(t);
+  expect(rows.map((r) => r.payload)).toEqual([
+    JSON.stringify({ labels: ["A"] }),
+  ]);
 });
 
 it("refuses a stale expected version with the stale-save message, writing nothing", async () => {
@@ -186,6 +224,7 @@ it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
     appendVersion(ctx, "gettingStarted", {
       expectedVersion: 0,
       savedBy: "system",
+      schema: z.object({ hidden: z.boolean() }),
       payload: { hidden: true },
       action: "gettingStarted.hidden",
     }),
@@ -225,6 +264,7 @@ function saveList(ctx: MutationCtx, expectedVersion: number, labels: string[]) {
     expectedVersion,
     savedBy: "system",
     reason: `Reason ${expectedVersion + 1}`,
+    schema: LABELS,
     payload: labels,
     action: "flightType.added",
   });
