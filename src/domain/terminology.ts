@@ -94,32 +94,35 @@ const TERM_FORM_PATTERN = /^[\p{L}\p{Nd}'&./-]+(?: [\p{L}\p{Nd}'&./-]+)*$/u;
 const FORM_RULE = `Write each word in 1–${TERM_FORM_MAX} characters: letters, digits, single spaces and ' & - . / only.`;
 // Names of FAA records and their parts (14 CFR Parts 39 and 43, 91.417), in
 // both numbers: a term renamed to one would read as regulatory text.
-const REGULATORY_WORDS = new Set([
-  "logbook entry",
-  "logbook entries",
-  "inspection",
-  "inspections",
-  "maintenance record",
-  "maintenance records",
-  "return to service",
-  "returns to service",
-  "airworthiness directive",
-  "airworthiness directives",
-  "form 337",
-  "form 337s",
-  "forms 337",
-  "major repair",
-  "major repairs",
-  "major alteration",
-  "major alterations",
-]);
+const REGULATORY_KEYS = new Set(
+  [
+    "logbook entry",
+    "logbook entries",
+    "inspection",
+    "inspections",
+    "maintenance record",
+    "maintenance records",
+    "return to service",
+    "returns to service",
+    "airworthiness directive",
+    "airworthiness directives",
+    "form 337",
+    "form 337s",
+    "forms 337",
+    "major repair",
+    "major repairs",
+    "major alteration",
+    "major alterations",
+  ].map(wordKey),
+);
 
 const termFormSchema = z
   .string()
   .trim()
+  .normalize("NFC")
   .max(TERM_FORM_MAX, FORM_RULE)
   .regex(TERM_FORM_PATTERN, FORM_RULE)
-  .refine((form) => !REGULATORY_WORDS.has(form.toLowerCase()), {
+  .refine((form) => !REGULATORY_KEYS.has(wordKey(form)), {
     error: (issue) =>
       `“${String(issue.input)}” is a regulatory word that FAA records use. Choose a different word.`,
   });
@@ -140,13 +143,15 @@ const termFormsSchema = z
  * An install's stored renames. Each key is optional, so a release that does
  * not know a newer term drops it rather than refusing the whole set.
  *
- * @returns From `parse()`: the renames, trimmed, each with its article ("an"
- *   before a vowel unless one is given); unknown keys are dropped.
+ * @returns From `parse()`: the renames, trimmed and in NFC, each with its
+ *   article ("an" before a vowel unless one is given); unknown keys dropped.
  * @throws {z.ZodError} From `parse()`: "Write each word in 1–40 characters:
  *   letters, digits, single spaces and ' & - . / only."; "“<word>” is a
  *   regulatory word that FAA records use. Choose a different word." (either
- *   number); on each renamed term whose word another row uses, ignoring case,
- *   "“<word>” is already in use on another row. Choose a different word."
+ *   number); on each renamed term whose word is another row's word or
+ *   standard word, "“<word>” is another row's word, or its standard word.
+ *   Choose a different word." Words match when they agree after NFKC, lower
+ *   case, and hyphens and spaces folded to one space.
  */
 export const termOverridesSchema: z.ZodType<TermOverrides> = z
   .object(mapTerms(() => termFormsSchema.optional()))
@@ -157,7 +162,7 @@ export const termOverridesSchema: z.ZodType<TermOverrides> = z
         ctx.addIssue({
           code: "custom",
           path: [key],
-          message: `“${word}” is already in use on another row. Choose a different word.`,
+          message: `“${word}” is another row's word, or its standard word. Choose a different word.`,
         });
     }
   });
@@ -356,16 +361,29 @@ function interleave(
   return strings.reduce((text, part, i) => `${text}${values[i - 1]}${part}`);
 }
 
-// A word of `key` that a term on another row also uses, ignoring case.
+// A word of `key` that another row has, or had as standard: fixed wording
+// keeps the standard words, so a swap would make one word name two records.
 function takenWord(overrides: TermOverrides, key: TermKey): string | undefined {
   const taken = new Set(
     TERM_KEYS.filter((other) => !shareRow(key, other))
-      .flatMap((other) => formsOf(termOf(overrides, other)))
-      .map((word) => word.toLowerCase()),
+      .flatMap((other) => [
+        ...formsOf(termOf(overrides, other)),
+        ...formsOf(STANDARD_TERMS[other]),
+      ])
+      .map(wordKey),
   );
   return formsOf(termOf(overrides, key)).find((word) =>
-    taken.has(word.toLowerCase()),
+    taken.has(wordKey(word)),
   );
+}
+
+// The key two words share when a reader would take them as one word:
+// compatibility forms (full-width letters), case, and hyphens or spaces.
+function wordKey(word: string): string {
+  return word
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s-]+/g, " ");
 }
 
 function formsOf(term: TermForms): string[] {

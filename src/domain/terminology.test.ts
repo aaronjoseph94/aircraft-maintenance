@@ -20,8 +20,6 @@ import {
 const JOB = { one: "job", many: "jobs", article: "a" } as const;
 const JOB_WORDS = wordsFor({ workOrder: JOB });
 const BASE = { one: "base", many: "bases" };
-const TAKEN =
-  "“base” is already in use on another row. Choose a different word.";
 const FORM_RULE =
   "Write each word in 1–40 characters: letters, digits, single spaces and ' & - . / only.";
 
@@ -114,8 +112,8 @@ describe("renames", () => {
     expect(
       clash.error?.issues.map((issue) => [issue.path, issue.message]),
     ).toEqual([
-      [["flightProgram"], TAKEN],
-      [["workOrder"], TAKEN],
+      [["flightProgram"], taken("base")],
+      [["workOrder"], taken("base")],
     ]);
     expect(
       issues({
@@ -130,9 +128,7 @@ describe("renames", () => {
     expect(issues({ discrepancy: squawk, problemReport: squawk })).toEqual([]);
     expect(
       issues({ workOrder: { one: "logbook entry", many: "entries" } }),
-    ).toEqual([
-      "“logbook entry” is a regulatory word that FAA records use. Choose a different word.",
-    ]);
+    ).toEqual([regulatory("logbook entry")]);
     expect(
       issues({ jobCard: { one: "check", many: "Inspections" } }),
     ).toHaveLength(1);
@@ -148,6 +144,41 @@ describe("renames", () => {
     expect(
       issues({ jobCard: { one: "j".repeat(40), many: "A&P's job-log v2./x" } }),
     ).toEqual([]);
+  });
+
+  it("refuses another row's standard word, even once that row is renamed", () => {
+    const swapped = {
+      workOrder: { one: "job card", many: "job cards" },
+      jobCard: { one: "work order", many: "work orders" },
+    };
+    expect(issues(swapped)).toEqual([taken("job card"), taken("work order")]);
+    const moved = { one: "work order", many: "work orders" };
+    expect(issues({ workOrder: JOB, flightProgram: moved })).toEqual([
+      taken("work order"),
+    ]);
+    const merged = { one: "problem report", many: "problem reports" };
+    expect(issues({ discrepancy: merged })).toEqual([]);
+  });
+
+  it("compares words on one key: compatibility forms, case, hyphens and spaces", () => {
+    const wide = "ｌｏｇｂｏｏｋ ｅｎｔｒｙ";
+    expect(issues({ workOrder: { one: wide, many: "entries" } })).toEqual([
+      regulatory(wide),
+    ]);
+    expect(
+      issues({ workOrder: { one: "return-to-service", many: "returns" } }),
+    ).toEqual([regulatory("return-to-service")]);
+    expect(
+      issues({ flightProgram: { one: "work-order", many: "bases" } }),
+    ).toEqual([taken("work-order")]);
+    const wideBase = { one: "ｂａｓｅ", many: "ｂａｓｅｓ" };
+    expect(issues({ flightProgram: wideBase, workOrder: BASE })).toHaveLength(
+      2,
+    );
+    const decomposed = { one: "E\u0301quipe", many: "E\u0301quipes" };
+    expect(termOverridesSchema.parse({ jobCard: decomposed })).toMatchObject({
+      jobCard: { one: "\u00c9quipe", many: "\u00c9quipes" },
+    });
   });
 
   it("defaults the article by the first letter, and keeps one given", () => {
@@ -211,6 +242,14 @@ describe("relabel and fixed", () => {
     expect(fixed`Line one\nline ${2}`).toBe("Line one\nline 2");
   });
 });
+
+function taken(word: string): string {
+  return `“${word}” is another row's word, or its standard word. Choose a different word.`;
+}
+
+function regulatory(word: string): string {
+  return `“${word}” is a regulatory word that FAA records use. Choose a different word.`;
+}
 
 function issues(overrides: unknown): string[] {
   const result = termOverridesSchema.safeParse(overrides);
