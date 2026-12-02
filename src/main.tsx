@@ -577,7 +577,8 @@ function useLiveSession(
   };
   useReportConnection(session);
   useReceiveSnapshot(session, receive);
-  useReceiveProfile(profile, ready, receiveProfile);
+  const kept = snapshot?.installProfile;
+  useReceiveProfile(profile, ready && kept !== profile, receiveProfile);
   useConnection(false);
   return session;
 }
@@ -621,19 +622,22 @@ function useReceiveSnapshot(
   }, [result, isAuthenticated, isLoading, online, socket, ready, receive]);
 }
 // The profile is kept in the snapshot's device copy, so it is handed over
-// once that copy is open. Without an answer (still loading, no active
-// session, a failed read) the device keeps the profile it has: the app must
-// open without it, as it does offline, and each setting's reader falls back
-// to its default.
+// once that copy is open, and again whenever the snapshot shown does not
+// hold that very answer: a session's end forgets the profile while the query
+// may keep its answer, and the next session's snapshot must not fall back to
+// the defaults. Without an answer (still loading, no active session, a
+// failed read) the device keeps the profile it has: the app must open
+// without it, as it does offline, and each setting's reader falls back to
+// its default.
 function useReceiveProfile(
   profile: InstallProfile | Error | null | undefined,
-  ready: boolean,
+  wanted: boolean,
   receiveProfile: Workspace["receiveProfile"],
 ) {
   useEffect(() => {
-    if (!ready || !profile || profile instanceof Error) return;
+    if (!wanted || !profile || profile instanceof Error) return;
     void receiveProfile(profile);
-  }, [profile, ready, receiveProfile]);
+  }, [profile, wanted, receiveProfile]);
 }
 async function signOutOfLive(
   signOut: AuthActions["signOut"],

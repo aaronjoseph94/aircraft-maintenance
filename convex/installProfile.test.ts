@@ -85,6 +85,17 @@ it("gives every role the same profile with exactly these fields", async () => {
   }
 });
 
+// The device orders profiles by arrival and trusts one a snapshot carries
+// (the demo's), so the server's snapshot must never bring its own.
+it("leaves the profile out of every role's workspace snapshot", async () => {
+  const roles = await seedSampleRoles();
+  for (const name of ROLES) {
+    const snapshot = await roles[name].query(api.operations.snapshot, {});
+    expect(snapshot).not.toBeNull();
+    expect(snapshot).not.toHaveProperty("installProfile");
+  }
+});
+
 it("gives every role the default flight types when the stored list is damaged", async () => {
   const roles = await seedSampleRoles();
   // A row no save could write now: appendVersion parses every payload.

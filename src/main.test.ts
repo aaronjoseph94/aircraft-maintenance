@@ -1152,6 +1152,19 @@ describe("handing the install profile to the workspace", () => {
     // Signed out, the server is not asked.
     expect(profilesReceived(first, {}, SIGNED_OUT)).toEqual([]);
   });
+
+  // The session's end forgets the profile while the query can keep its
+  // answer, so the same object has to be handed over again.
+  it("hands the profile over again unless the snapshot shown already holds that very one", () => {
+    const [first, second] = [profileAt(1), profileAt(1)];
+    const showing = (installProfile?: InstallProfile) => ({
+      snapshot: { ...snapshot("pilot"), installProfile },
+    });
+    expect(profilesReceived(first, showing(first))).toEqual([]);
+    expect(profilesReceived(first, showing())).toEqual([[first]]);
+    expect(profilesReceived(first, showing(second))).toEqual([[first]]);
+    expect(profilesReceived(first, { snapshot: null })).toEqual([[first]]);
+  });
 });
 
 describe("signing in and out", () => {
