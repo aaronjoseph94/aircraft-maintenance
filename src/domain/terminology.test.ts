@@ -208,6 +208,23 @@ describe("renames", () => {
     ]);
   });
 
+  it("refuses every regulatory word, in either number", () => {
+    const words = [
+      ["Logbook entry", "Logbook entries"],
+      ["Inspection", "Inspections"],
+      ["Maintenance record", "Maintenance records"],
+      ["Return to service", "Returns to service"],
+      ["Airworthiness directive", "Airworthiness directives"],
+      ["Form 337", "Form 337s"],
+      ["Major repair", "Major repairs"],
+      ["Major alteration", "Major alterations"],
+    ];
+    for (const word of [...words.flat(), "Forms 337"])
+      expect(issues({ jobCard: { one: word, many: "zz" } })).toEqual([
+        regulatory(word),
+      ]);
+  });
+
   it("refuses another row's standard word, even once that row is renamed", () => {
     const swapped = {
       workOrder: { one: "job card", many: "job cards" },
@@ -322,6 +339,16 @@ describe("relabel and fixed", () => {
     expect(relabel(withId.text, JOB_WORDS)).toBe("Close work order WO-7.");
     expect(relabel(withNumber.text, JOB_WORDS)).toBe("Work orders: 4.");
     expect(relabel(withCount.text, JOB_WORDS)).toBe("7 work orders are open.");
+  });
+
+  it("keeps a phrase with no terms from hiding a static phrase's text", () => {
+    const signing = phrase`Sign the ${T.one.jobCard}.`;
+    const plain = phrase`Sign the job card.`;
+    expect(plain.text).toBe(signing.text);
+    const task = { one: "task", many: "tasks", article: "a" } as const;
+    expect(relabel(plain.text, wordsFor({ jobCard: task }))).toBe(
+      "Sign the task.",
+    );
   });
 
   it("leaves fixed wording as written", () => {
