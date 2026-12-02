@@ -16,7 +16,7 @@ import { FLIGHT_RETENTION_DAYS, retentionCutoff } from "../domain/retention";
 import {
   can,
   DEFAULT_FLIGHT_OPERATION,
-  flightInputSchema,
+  FLIGHT_OPERATIONS,
   hours,
   type FlightInput,
   type Operation,
@@ -35,7 +35,6 @@ import {
 import { AsyncForm, Field, errorText, value } from "./ui";
 import { Dialog, StatusPill } from "./design";
 
-const OPERATIONS = flightInputSchema.shape.operation.options;
 const PAGE_SIZE = 200;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -274,7 +273,7 @@ function ImportOptions() {
       </Field>
       <Field label="Operation for imported flights">
         <select name="operation" defaultValue={DEFAULT_FLIGHT_OPERATION}>
-          {OPERATIONS.map((o) => (
+          {FLIGHT_OPERATIONS.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>

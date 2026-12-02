@@ -38,6 +38,7 @@ import {
   FLIGHT_PLACE_MAX_LENGTH,
   flightInputSchema,
   DEFAULT_FLIGHT_OPERATION,
+  FLIGHT_OPERATIONS,
   isAvailablePilot,
   logsEngineStartsAsCycles,
   NOTE_MAX_LENGTH,
@@ -69,7 +70,6 @@ import { DifferenceTable } from "./StaleSave";
 import { TermTip } from "./TermTip";
 
 const MINUTE_MS = 60_000;
-const OPERATIONS = flightInputSchema.shape.operation.options;
 const FLIGHT_RULES = flightInputSchema.shape.flightRules.options;
 const METER_INPUTS = ["hobbs", "tach", "cyclic", "flightTimeLog"] as const;
 /** The FlightInput field each ending meter reading fills. */
@@ -640,7 +640,7 @@ function RouteSection({ m, rulesId }: { m: Model; rulesId: string }) {
             name="operation"
             defaultValue={defaults?.operation ?? DEFAULT_FLIGHT_OPERATION}
           >
-            {OPERATIONS.map((o) => (
+            {FLIGHT_OPERATIONS.map((o) => (
               <option key={o}>{o}</option>
             ))}
           </select>
