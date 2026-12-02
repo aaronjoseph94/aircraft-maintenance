@@ -2,13 +2,13 @@
  * Responsibility: Reads the versions of install-wide settings, and appends a
  *   version with its change-log row.
  * Layer: Server. Convex helpers; the version rule is src/domain's.
- * Dependencies: ./_generated, ./access (audit), ./userErrors,
+ * Dependencies: ./_generated, ./access (admin, audit), ./userErrors,
  *   src/domain/settingVersions.
  *
  * The only module that names a versions table. It inserts and never patches,
  * replaces or deletes a row, so no save can rewrite a setting's history.
  */
-import { audit } from "./access";
+import { admin, audit } from "./access";
 import { exposeRejections } from "./userErrors";
 import {
   nextVersion,
@@ -100,6 +100,27 @@ export async function loadSettingHistory(
     ),
   );
   return Object.fromEntries(entries.filter(([, rows]) => rows.length > 0));
+}
+
+/**
+ * A setting's stored versions, with who saved each one and why, for the
+ * history a system administrator reads.
+ *
+ * @param limit - The most versions to return.
+ * @returns At most `limit` versions, newest first; [] for a setting never
+ *   saved.
+ * @throws {Error} "An active account and session are required."
+ * @throws {ConvexError} "Administrator permission required."
+ */
+export async function listVersions(
+  ctx: QueryCtx,
+  key: SettingKey,
+  limit: number,
+): Promise<SettingVersion[]> {
+  // Raw rows name who saved each version and why. Every view but a system
+  // administrator's reads only what the install profile builds from them.
+  await admin(ctx);
+  return newestRows(ctx, key, limit);
 }
 
 async function newestRows(
