@@ -7,7 +7,8 @@
  * Dependencies: zustand, convex/values, src/data (local, backend, demo,
  *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos),
  *   src/domain (model, installProfile, flights, flightChecklistLink,
- *   flightPlans, flightSubmission, aircraftStatus, aircraftFiles, rejection).
+ *   flightPlans, flightSubmission, flightTypes, aircraftStatus, aircraftFiles,
+ *   rejection).
  *
  * Only flights and problem reports queue offline; every other write needs a
  * connection. A logbook page photo is the one exception: it waits on the
@@ -35,6 +36,7 @@ import {
   type AircraftFileLink,
 } from "../domain/aircraftFiles";
 import { Rejection } from "../domain/rejection";
+import { assertFlightType, flightTypesOf } from "../domain/flightTypes";
 import * as local from "./local";
 import {
   pendingPhotoFile,
@@ -134,8 +136,10 @@ export interface Workspace {
    *   linked to a plan with a queued flight, "This plan has a failed flight
    *   entry. Discard it in the Sync center before logging the flight
    *   again." or "This plan already has a flight pending synchronization.";
-   *   and as validateFlight, validateChecklistFlight, dispatchGate and
-   *   validatePlanFlight.
+   *   "“<label>” is retired. Choose a current type of operation." for a
+   *   type this device's list has retired (a label it lacks is left to the
+   *   server); and as validateFlight, validateChecklistFlight, dispatchGate
+   *   and validatePlanFlight.
    */
   enqueue(operation: Operation): Promise<void>;
   /**
@@ -186,7 +190,8 @@ export interface Workspace {
    * {@link Workspace.enqueue} does, under its own request id. If queuing is
    * refused, the old entry is put back with its error, so nothing recorded on
    * the device is lost. Logbook page photos waiting on a replaced flight move
-   * to the new one.
+   * to the new one. A flight keeps the replaced entry's type of operation
+   * even if it was retired since.
    *
    * @param uuid - The entry to replace.
    * @param operation - The edited entry, with a new uuid.
@@ -367,25 +372,8 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     set({ online, connected });
     if (online && connected) void get().flush();
   },
-  async enqueue(operation) {
-    const { snapshot, namespace } = get();
-    if (!snapshot || get().blocked || !offlineValid(snapshot))
-      throw new Error(
-        "Your offline access expired. Reconnect and sign in; pending entries are preserved.",
-      );
-    assertEntryAllowed(snapshot, operation);
-    if (operation.kind === "flight") {
-      assertFlightEntry(snapshot, operation, get().queue);
-      operation = chainAfterPendingFlights(snapshot, operation, get().queue);
-    }
-    operation = { ...operation, programUuid: snapshot.activeProgramUuid };
-    const entry = { operation, queuedAt: Date.now() };
-    await local.persistOperation(namespace, entry);
-    set({
-      queue: await local.readQueue(namespace),
-      notice: "Entry saved on this device. It will sync when connected.",
-    });
-    void get().flush();
+  enqueue(operation) {
+    return queueEntry(operation);
   },
   async attachLogbookPhoto(target, file) {
     const state = get();
@@ -463,11 +451,11 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     set({ pendingPhotos: await local.readPendingPhotos(namespace) });
   },
   async replace(uuid, operation) {
-    const { namespace, queue, discard, enqueue } = get();
+    const { namespace, queue, discard } = get();
     const previous = queue.find((q) => q.operation.uuid === uuid);
     await discard(uuid);
     try {
-      await enqueue(operation);
+      await queueEntry(operation, typeOf(previous?.operation));
     } catch (error) {
       if (previous) {
         await local.persistOperation(namespace, previous);
@@ -658,6 +646,34 @@ async function openDemoSnapshot(
   return snapshot;
 }
 
+// The one queueing step: `keptType` is the type of operation of an entry
+// this one replaces, which it may keep even if retired since.
+async function queueEntry(operation: Operation, keptType?: string) {
+  const { getState: get, setState: set } = useWorkspace;
+  const { snapshot, namespace } = get();
+  if (!snapshot || get().blocked || !offlineValid(snapshot))
+    throw new Error(
+      "Your offline access expired. Reconnect and sign in; pending entries are preserved.",
+    );
+  assertEntryAllowed(snapshot, operation);
+  if (operation.kind === "flight") {
+    assertFlightEntry(snapshot, operation, get().queue, keptType);
+    operation = chainAfterPendingFlights(snapshot, operation, get().queue);
+  }
+  operation = { ...operation, programUuid: snapshot.activeProgramUuid };
+  const entry = { operation, queuedAt: Date.now() };
+  await local.persistOperation(namespace, entry);
+  set({
+    queue: await local.readQueue(namespace),
+    notice: "Entry saved on this device. It will sync when connected.",
+  });
+  void get().flush();
+}
+
+function typeOf(operation: Operation | undefined) {
+  return operation?.kind === "flight" ? operation.input.operation : undefined;
+}
+
 function assertEntryAllowed(snapshot: Snapshot, operation: Operation) {
   if (operation.authorId !== snapshot.user.id)
     throw new Error("Account does not match this entry.");
@@ -677,8 +693,10 @@ function assertFlightEntry(
   snapshot: Snapshot,
   operation: FlightEntry,
   queue: QueuedOperation[],
+  keptType: string | undefined,
 ) {
   const { input } = operation;
+  if (input.operation !== keptType) assertTypeInUse(snapshot, input.operation);
   validateFlight(
     snapshot.aircraft.find((a) => a.uuid === input.aircraftUuid)!,
     input,
@@ -689,6 +707,14 @@ function assertFlightEntry(
   if (!input.flightPlanUuid) return;
   validatePlanFlight(snapshot, input);
   assertPlanFree(queue, input.flightPlanUuid);
+}
+
+// A label this device's list lacks may have been added on another device
+// since, so only the server, when the entry syncs, refuses it.
+function assertTypeInUse(snapshot: Snapshot, label: string) {
+  const list = flightTypesOf(snapshot);
+  if (list.types.some((t) => t.label === label))
+    assertFlightType(list, label, { allowRetired: false });
 }
 
 // A flight the aircraft was grounded after it began is queued: the server

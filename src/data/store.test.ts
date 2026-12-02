@@ -879,6 +879,46 @@ it("allows one queued flight per flight plan", async () => {
   vi.unstubAllGlobals();
 });
 
+it("refuses a new entry with a retired type and keeps an edited entry's own type", async () => {
+  const namespace = "retired-type-test";
+  const workspace = await signedInWorkspace(namespace);
+  const snapshot = demoSnapshot();
+  const types = DEFAULT_FLIGHT_TYPES.types.map((t) => ({
+    ...t,
+    retired: t.label === "Maintenance/ferry",
+  }));
+  const flightTypes = { ...DEFAULT_FLIGHT_TYPES, types };
+  workspace.setState({
+    snapshot: { ...snapshot, installProfile: { flightTypes } },
+  });
+  const a = snapshot.aircraft[0];
+  const ferry = () => {
+    const flight = demoFlight(a.uuid, 1, a.currentHobbs + 3600, a.version);
+    return {
+      ...flight,
+      input: { ...flight.input, operation: "Maintenance/ferry" },
+    };
+  };
+  await expect(workspace.getState().enqueue(ferry())).rejects.toThrow(
+    "“Maintenance/ferry” is retired. Choose a current type of operation.",
+  );
+  const queued = { operation: ferry(), queuedAt: 1, error: "Rejected" };
+  await persistOperation(namespace, queued);
+  workspace.setState({ queue: await readQueue(namespace), connected: false });
+  const edited = ferry();
+  await workspace.getState().replace(queued.operation.uuid, edited);
+  expect(workspace.getState().queue.map((q) => q.operation.uuid)).toEqual([
+    edited.uuid,
+  ]);
+  // A label the device's list lacks may be newer than the list: the server
+  // checks it when the entry syncs.
+  const banner = ferry();
+  banner.input.operation = "Banner tow";
+  await workspace.getState().enqueue(banner);
+  expect(workspace.getState().queue).toHaveLength(2);
+  vi.unstubAllGlobals();
+});
+
 // Three legs logged offline on one aircraft, each queued from the stored
 // readings the form opened with, then synced through the demo backend.
 async function syncOfflineLegs(namespace: string, firstLegHours = 1) {
