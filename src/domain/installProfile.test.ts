@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the install profile's build: each field from its
- *   setting's newest version, defaults where none or where the stored
- *   payload is damaged, no saver or reason, and the field list.
+ *   setting's newest version, defaults where none or where any setting's
+ *   stored payload is damaged, defaults that share nothing with the
+ *   constants, no saver or reason, and the field list.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/installProfile.ts, ./flightTypes,
  *   ./settingVersions.
@@ -32,12 +33,15 @@ function row(version: number, payload: unknown): SettingVersion {
 }
 
 it("builds the profile from the newest version of each setting, defaults where none", () => {
+  const pristine = structuredClone(DEFAULT_FLIGHT_TYPES);
   const fresh = installProfileOf({}, {});
-  expect(fresh).toEqual({
+  expect(fresh).toStrictEqual({
     flightTypes: DEFAULT_FLIGHT_TYPES,
     versions: NEVER_SAVED,
   });
-  expect(fresh.flightTypes).not.toBe(DEFAULT_FLIGHT_TYPES);
+  fresh.flightTypes.types[0].retired = true;
+  fresh.flightTypes.types.pop();
+  expect(DEFAULT_FLIGHT_TYPES).toStrictEqual(pristine);
   const first = add(DEFAULT_FLIGHT_TYPES, "Banner tow");
   const second = add(first, "Glider tow");
   const history = { flightType: [row(2, second), row(1, first)] };
@@ -54,6 +58,17 @@ it("falls back to a field's default when its stored payload is damaged, keeping 
     expect(installProfileOf({ flightType: [damaged] }, {})).toEqual({
       flightTypes: DEFAULT_FLIGHT_TYPES,
       versions: { ...NEVER_SAVED, flightType: 1 },
+    });
+  }
+});
+
+it("falls back for a damaged newest row of every setting", () => {
+  const neverSaved = installProfileOf({}, {});
+  for (const key of SETTING_KEYS) {
+    const damaged = { ...row(3, null), payload: "{" };
+    expect(installProfileOf({ [key]: [damaged] }, {})).toStrictEqual({
+      ...neverSaved,
+      versions: { ...NEVER_SAVED, [key]: 3 },
     });
   }
 });
