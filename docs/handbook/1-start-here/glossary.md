@@ -297,6 +297,10 @@ One deployed copy of the product, for one customer or for the vendor's own use (
 **Install config**:
 What an install's Worker answers at `/config.json` and each device stores: the browser's part of the install settings, plus the deploy's Sentry DSN and install id, and the icons version (`installConfigSchema`).
 
+**Install profile**:
+The install-wide settings every signed-in member reads (`installProfile.get`), kept on the device with the snapshot.
+_Avoid_: install settings (the deploy-time object)
+
 **Install settings**:
 The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
 
