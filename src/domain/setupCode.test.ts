@@ -175,11 +175,13 @@ describe("parseFingerprint", () => {
 describe("sameDigest", () => {
   it("compares digests without stopping at the first difference", () => {
     const { codeHash } = HASHES;
-    const changedAt = (index: number) =>
-      `${codeHash.slice(0, index)}_${codeHash.slice(index + 1)}`;
+    const changedAt = (index: number) => {
+      const other = codeHash[index] === "_" ? "-" : "_";
+      return `${codeHash.slice(0, index)}${other}${codeHash.slice(index + 1)}`;
+    };
     expect(sameDigest(codeHash, HASHES.codeHash)).toBe(true);
-    expect(sameDigest(codeHash, changedAt(0))).toBe(false);
-    expect(sameDigest(codeHash, changedAt(codeHash.length - 1))).toBe(false);
+    for (let index = 0; index < codeHash.length; index++)
+      expect(sameDigest(codeHash, changedAt(index)), `${index}`).toBe(false);
     expect(sameDigest(codeHash, codeHash.slice(0, -1))).toBe(false);
     expect(sameDigest(codeHash, `${codeHash}A`)).toBe(false);
   });
