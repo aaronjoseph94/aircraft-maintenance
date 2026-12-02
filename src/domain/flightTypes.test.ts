@@ -4,8 +4,7 @@
  *   that every list a command makes keeps the rules, the check on a flight's
  *   type, the form's choices and the stored read.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/flightTypes.ts, ./rejection, ./settingVersions
- *   (type), zod.
+ * Dependencies: src/domain/flightTypes.ts, ./rejection, ./settingVersions.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -42,6 +41,8 @@ const FERRY = {
   retired: false,
 };
 const BANNER = { id: "banner-tow", label: "Banner tow", retired: false };
+const LABEL_RULE =
+  "Name the flight type in 1–40 characters, with no line breaks or control characters.";
 
 function listOf(...types: FlightType[]): FlightTypeList {
   return { types, defaultId: "private-91" };
@@ -99,8 +100,6 @@ it("keeps the four labels as the default list, with stable ids", () => {
 });
 
 it("accepts any printable label of 1–40 characters and refuses the rest", () => {
-  const rule =
-    "Name the flight type in 1–40 characters, with no line breaks or control characters.";
   for (const label of ["A", "x".repeat(40), "Vol découverte ✈"]) {
     expect(flightTypeSchema.parse({ id: "t", label, retired: false })).toEqual({
       id: "t",
@@ -114,7 +113,7 @@ it("accepts any printable label of 1–40 characters and refuses the rest", () =
   for (const label of refused) {
     const type = { id: "t", label, retired: false };
     expect(flightTypeSchema.safeParse(type).success).toBe(false);
-    expect(refusalOf(() => add(DEFAULT_FLIGHT_TYPES, label))).toBe(rule);
+    expect(refusalOf(() => add(DEFAULT_FLIGHT_TYPES, label))).toBe(LABEL_RULE);
   }
 });
 
@@ -133,6 +132,13 @@ describe("the list rules", () => {
       false,
     );
     expect(parses(listOf(allRetired, BANNER))).toBe(false);
+  });
+
+  it("refuses a stored label with a format character, or two labels that differ only in compatibility form", () => {
+    const hidden = { ...BANNER, label: "Banner\u200btow" };
+    expect(flightTypeSchema.safeParse(hidden).success).toBe(false);
+    const fullWidth = { id: "wide", label: "\uff22anner tow", retired: true };
+    expect(parses(listOf(PRIVATE, BANNER, fullWidth))).toBe(false);
   });
 
   it("refuses a list whose default is missing, whose ids repeat or break the id rule, or with more than 40 types", () => {
@@ -180,6 +186,36 @@ it("adds a type with an id made from its label", () => {
   // Lower-casing "İ" gives two characters, so the id outgrows the label.
   expect(add(DEFAULT_FLIGHT_TYPES, "İ".repeat(40)).after).toMatchObject({
     id: expect.stringMatching(/^[a-z0-9-]{1,40}$/),
+  });
+});
+
+it("treats labels that look alike as one type", () => {
+  const listed = add(
+    add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
+    "Caf\u00e9 hop",
+  ).list;
+  const duplicateOf = (label: string) =>
+    `“${label}” is already a flight type. Restore it if it was retired.`;
+  const banners = ["Banner\u00a0tow", "Banner  tow", "\uff22anner \uff54ow"];
+  for (const lookalike of banners)
+    expect(refusalOf(() => add(listed, lookalike))).toBe(
+      duplicateOf("Banner tow"),
+    );
+  expect(refusalOf(() => add(listed, "Cafe\u0301 hop"))).toBe(
+    duplicateOf("Caf\u00e9 hop"),
+  );
+  for (const hidden of ["\u202ewot rennaB", "Banner\u200btow"])
+    expect(refusalOf(() => add(listed, hidden))).toBe(LABEL_RULE);
+});
+
+it("stores a typed label composed, with single spaces", () => {
+  expect(add(DEFAULT_FLIGHT_TYPES, "Glider\u00a0\u3000 tow").after).toEqual({
+    id: "glider-tow",
+    label: "Glider tow",
+    retired: false,
+  });
+  expect(add(DEFAULT_FLIGHT_TYPES, "Cafe\u0301 hop").after).toMatchObject({
+    label: "Caf\u00e9 hop",
   });
 });
 
