@@ -1,0 +1,203 @@
+/**
+ * Responsibility: Pins the demo's setting versions to the server helper's
+ *   rules: one version and one audit entry per save, newest first, under
+ *   whoever saved; the payload as its schema parses it; the stale-save and
+ *   misfit refusals, which change nothing; and the profile built from the
+ *   demo's own versions.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/data/demoSettings.ts, src/data/demo.ts (seed), zod,
+ *   src/domain (flightTypes, rejection, settingVersions, model).
+ */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
+import { demoSnapshot } from "./demo";
+import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
+import {
+  applyFlightTypeCommand,
+  DEFAULT_FLIGHT_TYPES,
+  flightTypeListSchema,
+  type FlightTypeChange,
+} from "../domain/flightTypes";
+import { StaleRecordRejection } from "../domain/rejection";
+import {
+  SETTING_KEYS,
+  type SettingAppend,
+  type SettingVersion,
+} from "../domain/settingVersions";
+import type { AuditEntry } from "../domain/model";
+
+const NOW = Date.UTC(2026, 11, 2, 15, 30);
+const MINUTE = 60_000;
+const ADMIN = "demo-admin";
+const RETIRE_REASON = "Sold the tow hook";
+const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
+const ADDED = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+  action: "add",
+  label: "Banner tow",
+});
+const RETIRED = applyFlightTypeCommand(ADDED.list, {
+  action: "retire",
+  id: "banner-tow",
+  reason: RETIRE_REASON,
+});
+const MISFIT_LIST = { types: [], defaultId: "private-91" };
+const HIDDEN_CARD: SettingVersion = {
+  version: 1,
+  savedAt: NOW - MINUTE,
+  savedBy: ADMIN,
+  payload: JSON.stringify({ hidden: true }),
+};
+const EARLIER_ENTRY: AuditEntry = {
+  uuid: "earlier-entry",
+  actorId: ADMIN,
+  at: NOW - MINUTE,
+  action: "gettingStarted.hidden",
+  entityUuid: "getting-started",
+};
+
+beforeEach(() => vi.useFakeTimers({ now: NOW }));
+afterEach(() => vi.useRealTimers());
+
+it("appends a version and its audit entry, newest first", () => {
+  const full = demoSnapshot();
+  full.settingVersions = { gettingStarted: [HIDDEN_CARD] };
+  full.audit = [EARLIER_ENTRY];
+  const demoUser = full.user.id;
+  expect(
+    appendDemoSetting(full, "flightType", saveOf(ADDED, 0, demoUser)),
+  ).toBe(1);
+  vi.setSystemTime(NOW + MINUTE);
+  expect(
+    appendDemoSetting(full, "flightType", saveOf(RETIRED, 1, demoUser)),
+  ).toBe(2);
+  expect(full.settingVersions).toEqual({
+    gettingStarted: [HIDDEN_CARD],
+    flightType: [
+      {
+        version: 2,
+        savedAt: NOW + MINUTE,
+        savedBy: demoUser,
+        reason: RETIRE_REASON,
+        payload: JSON.stringify(RETIRED.list),
+      },
+      {
+        version: 1,
+        savedAt: NOW,
+        savedBy: demoUser,
+        payload: JSON.stringify(ADDED.list),
+      },
+    ],
+  });
+  expect(full.audit).toEqual([
+    {
+      uuid: expect.any(String),
+      actorId: demoUser,
+      at: NOW + MINUTE,
+      action: "flightType.retired",
+      entityUuid: "flight-type",
+      reason: RETIRE_REASON,
+      before: JSON.stringify(RETIRED.before),
+      after: JSON.stringify(RETIRED.after),
+    },
+    {
+      uuid: expect.any(String),
+      actorId: demoUser,
+      at: NOW,
+      action: "flightType.added",
+      entityUuid: "flight-type",
+      after: JSON.stringify(ADDED.after),
+    },
+    EARLIER_ENTRY,
+  ]);
+  expect(full.audit.map((entry) => entry.programUuid)).toEqual(
+    full.audit.map(() => undefined),
+  );
+  expect(new Set(full.audit.map((entry) => entry.uuid)).size).toBe(3);
+});
+
+it("files a save under whoever made it, the system included", () => {
+  const full = demoSnapshot();
+  appendDemoSetting(full, "flightType", saveOf(ADDED, 0, "system"));
+  expect(full.settingVersions?.flightType?.[0].savedBy).toBe("system");
+  expect(full.audit[0].actorId).toBe("system");
+});
+
+it("refuses a stale version and changes nothing", () => {
+  const full = demoSnapshot();
+  appendDemoSetting(full, "flightType", saveOf(ADDED, 0));
+  const before = structuredClone(full);
+  for (const expectedVersion of [0, 2]) {
+    const save = () =>
+      appendDemoSetting(full, "flightType", saveOf(RETIRED, expectedVersion));
+    expect(save).toThrow(StaleRecordRejection);
+    expect(save).toThrow(
+      expect.objectContaining({ recordKind: "flightType", currentVersion: 1 }),
+    );
+  }
+  expect(full).toStrictEqual(before);
+});
+
+it("refuses a stale save as stale even when its payload does not fit, as the server does", () => {
+  const full = demoSnapshot();
+  const staleMisfit = { ...saveOf(ADDED, 1), payload: MISFIT_LIST };
+  expect(() => appendDemoSetting(full, "flightType", staleMisfit)).toThrow(
+    StaleRecordRejection,
+  );
+});
+
+it("refuses a payload that does not fit its schema and changes nothing", () => {
+  const full = demoSnapshot();
+  const before = structuredClone(full);
+  const misfit = { ...saveOf(ADDED, 0), payload: MISFIT_LIST };
+  expect(() => appendDemoSetting(full, "flightType", misfit)).toThrow(ZodError);
+  expect(full).toStrictEqual(before);
+});
+
+it("stores the payload as its schema parses it", () => {
+  const full = demoSnapshot();
+  const payload = { ...ADDED.list, fromAnOlderForm: true };
+  appendDemoSetting(full, "flightType", { ...saveOf(ADDED, 0), payload });
+  expect(full.settingVersions?.flightType?.[0].payload).toBe(
+    JSON.stringify(ADDED.list),
+  );
+});
+
+it("writes neither the version nor the audit entry when the entry cannot be built", () => {
+  const full = demoSnapshot();
+  const before = structuredClone(full);
+  const unserializable = { ...saveOf(ADDED, 0), after: 1n };
+  expect(() => appendDemoSetting(full, "flightType", unserializable)).toThrow(
+    TypeError,
+  );
+  expect(full).toStrictEqual(before);
+});
+
+it("builds the demo's profile from its own versions", () => {
+  const full = demoSnapshot();
+  expect(demoInstallProfile(full)).toEqual({
+    flightTypes: DEFAULT_FLIGHT_TYPES,
+    versions: NEVER_SAVED,
+  });
+  appendDemoSetting(full, "flightType", saveOf(ADDED, 0));
+  appendDemoSetting(full, "flightType", saveOf(RETIRED, 1));
+  expect(demoInstallProfile(full)).toEqual({
+    flightTypes: RETIRED.list,
+    versions: { ...NEVER_SAVED, flightType: 2 },
+  });
+});
+
+// An applied flight-type command as the save a backend makes of it.
+function saveOf(
+  change: FlightTypeChange,
+  expectedVersion: number,
+  savedBy = ADMIN,
+): SettingAppend<"flightType"> {
+  const { list, ...auditFields } = change;
+  return {
+    expectedVersion,
+    savedBy,
+    schema: flightTypeListSchema,
+    payload: list,
+    ...auditFields,
+  };
+}
