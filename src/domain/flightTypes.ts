@@ -12,7 +12,7 @@ import { z } from "zod";
 import { isPrintableText } from "./installConfig";
 import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./model";
 import { Rejection } from "./rejection";
-import { readPayload, type SettingVersion } from "./settingVersions";
+import { parsePayload, type SettingVersion } from "./settingVersions";
 
 /** The longest flight-type label, in characters after trimming. */
 export const FLIGHT_TYPE_LABEL_MAX = 40;
@@ -65,7 +65,7 @@ export const flightTypeSchema: z.ZodType<FlightType> = z.object({
     .max(ID_MAX_LENGTH)
     .regex(/^[a-z0-9-]+$/),
   label: labelSchema,
-  retired: z.boolean().default(false),
+  retired: z.boolean(),
 });
 
 /**
@@ -223,11 +223,8 @@ export function assertFlightType(
 export function flightTypeListFrom(
   row: SettingVersion | null | undefined,
 ): FlightTypeList {
-  const read = readPayload("flightType", row, flightTypeListSchema);
-  if (read.state === "damaged") throw read.error;
-  return read.state === "read"
-    ? read.value
-    : structuredClone(DEFAULT_FLIGHT_TYPES);
+  const stored = parsePayload("flightType", row, flightTypeListSchema);
+  return stored ?? structuredClone(DEFAULT_FLIGHT_TYPES);
 }
 
 /**
@@ -245,20 +242,36 @@ export function defaultFlightLabel(list: FlightTypeList): string {
   return type.label;
 }
 
+/** One type of operation a flight form offers. */
+export interface FlightTypeChoice {
+  label: string;
+  /** On the list but retired: the form asks for a current type. */
+  retired: boolean;
+  /**
+   * False for a held label this copy of the list lacks: it may have been
+   * added on another device since, so it is not called retired.
+   */
+  listed: boolean;
+}
+
 /**
- * The types a form offers: the active ones in list order, then the label the
- * entry holds when it is not one of them (retired, or unknown to this copy
- * of the list), marked retired so the form asks for a current one.
+ * The types a form offers.
+ *
+ * @param list - The install's list.
+ * @param held - The label the entry holds, if any.
+ * @returns The active types in list order, then `held` when it is not one
+ *   of them: retired if the list has it, unlisted if not.
  */
 export function flightTypeChoices(
   list: FlightTypeList,
   held?: string,
-): { label: string; retired: boolean }[] {
+): FlightTypeChoice[] {
   const choices = list.types
     .filter((t) => !t.retired)
-    .map((t) => ({ label: t.label, retired: false }));
+    .map((t) => ({ label: t.label, retired: false, listed: true }));
   if (!held || choices.some((c) => c.label === held)) return choices;
-  return [...choices, { label: held, retired: true }];
+  const listed = list.types.some((t) => t.label === held);
+  return [...choices, { label: held, retired: listed, listed }];
 }
 
 function addType(list: FlightTypeList, typed: string): FlightTypeChange {
