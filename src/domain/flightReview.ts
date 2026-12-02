@@ -4,9 +4,9 @@
  *   flights.
  * Layer: Domain. Pure functions; no I/O, no React (the change-log stamp
  *   reads the clock).
- * Dependencies: ./model, ./programs, ./flights, ./flightReplay, ./changeLog,
- *   ./flightChecklistLink, ./oilInventory, ./flightPlans, ./management,
- *   ./rejection, ./fieldDiff.
+ * Dependencies: ./model, ./programs, ./flights, ./flightReplay, ./flightTypes,
+ *   ./changeLog, ./flightChecklistLink, ./oilInventory, ./flightPlans,
+ *   ./management, ./rejection, ./fieldDiff.
  *
  * The server and the demo adapter run this one sequence; each loads the state
  * it reads and stores the changes it returns.
@@ -31,6 +31,7 @@ import {
   validateFlight,
 } from "./flights";
 import { latestAccepted, replayFromCheckpoint } from "./flightReplay";
+import { assertFlightType, flightTypesOf } from "./flightTypes";
 import { auditEntry, type AuditChange } from "./changeLog";
 import { Rejection } from "./rejection";
 import { preserveChecklistLink } from "./flightChecklistLink";
@@ -207,8 +208,10 @@ export function assertReviewer(s: Snapshot): void {
  * accepted flights, and returns what to store. Nothing in `s` is changed.
  *
  * @param s - The aircraft, its flights (the reviewed one among them), the
- *   flight's plan and that plan's flights, the crew in `members`, and the
- *   aircraft's management records and inspections.
+ *   flight's plan and that plan's flights, the crew in `members`, the
+ *   aircraft's management records and inspections, and the install's flight
+ *   types in `installProfile` (the four standard types when the snapshot
+ *   holds none).
  * @param review - The flight, the decision, the reason and the corrections.
  * @param loaded - The window the replay reads instead of the aircraft's
  *   flights in `s`, which then need not all be there.
@@ -217,8 +220,12 @@ export function assertReviewer(s: Snapshot): void {
  * @throws {Rejection} Every refusal, checking in this order: the
  *   administrator, read access to the aircraft, the reason, the flight, its
  *   checklist run, oil inventory, plan link and (accepting a rejected flight)
- *   plan, aircraft and problem report, the crew, then validateFlight, the
- *   replay and the maintenance totals, with their messages.
+ *   plan, aircraft and problem report, the crew, then validateFlight, a
+ *   changed type of operation, the replay and the maintenance totals, with
+ *   their messages. A changed type must be in use: "“<type>” is retired.
+ *   Choose a current type of operation." or "“<type>” is not a type of
+ *   operation on this install. Edit the entry and choose one from the
+ *   list."; the type the flight already holds is always kept.
  * @throws {z.ZodError} When the input or a checklist run does not parse.
  * @throws {IncompleteFlightHistory} When `loaded` cannot settle the replay.
  */
@@ -236,6 +243,7 @@ export function reviewFlight(
     validateFlight(aircraft, review.input);
     assertPlausibleStart(review.input);
   });
+  assertTypeInUse(s, flight, review.input);
   const entries = listCorrectedEntries(flight, review.input);
   const next = reviewedFlight(flight, review);
   const stored =
@@ -310,6 +318,15 @@ function assertLinksKept(s: Snapshot, flight: Flight, review: FlightReview) {
     throw new Rejection(
       "Use the discrepancy workflow to update problem reports.",
     );
+}
+
+// The type a flight already holds was on the list when it was logged, so a
+// review keeps it whatever the list says now: retiring a type must never
+// stop a stored flight being accepted or rejected. A changed type is a new
+// choice, made now, so it must be in use.
+function assertTypeInUse(s: Snapshot, flight: Flight, input: FlightInput) {
+  if (input.operation === flight.operation) return;
+  assertFlightType(flightTypesOf(s), input.operation, { allowRetired: false });
 }
 
 // Both crew must exist; anyone newly named must belong to the aircraft's
