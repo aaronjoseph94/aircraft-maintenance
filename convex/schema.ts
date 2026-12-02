@@ -413,6 +413,19 @@ export default defineSchema({
     version: v.number(),
     updatedAt: v.number(),
   }),
+  // The one first-administrator setup code row (convex/setupCode.ts): its
+  // hashes while it is pending, never the code. A claim deletes the hashes
+  // and sets `claimedAt`, which closes setup for good, a restored backup
+  // included.
+  setupCode: defineTable({
+    selectorHash: v.optional(v.string()),
+    codeHash: v.optional(v.string()),
+    openedAt: v.number(),
+    expiresAt: v.number(),
+    failedAttempts: v.number(),
+    claimedAt: v.optional(v.number()),
+    claimedBy: v.optional(v.id("users")),
+  }),
   // One row per successful off-site copy (convex/backups.ts).
   backupRuns: defineTable({
     completedAt: v.number(),
