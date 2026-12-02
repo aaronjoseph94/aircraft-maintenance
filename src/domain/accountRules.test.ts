@@ -5,7 +5,7 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/accountRules.ts, ./model (types), ./rejection.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assertAccessGroups,
   assertAccountAdministrator,
@@ -263,6 +263,8 @@ describe("normalizeGroup", () => {
 });
 
 describe("normalizeAccount", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("trims and lower-cases the email and trims the name", () => {
     expect(normalizeAccount("  Pat@Example.ORG ", "  Pat Lee ")).toEqual({
       email: "pat@example.org",
@@ -278,6 +280,18 @@ describe("normalizeAccount", () => {
       () => normalizeAccount(`a${longest}`, "Pat"),
       "A valid email and name are required.",
     );
+  });
+
+  // The email pattern backtracks quadratically, and the public setup claim
+  // runs it for anyone, so the length bound must come first.
+  it("never runs the email pattern on an email over the length bound", () => {
+    const test = vi.spyOn(RegExp.prototype, "test");
+    expectRejection(
+      () => normalizeAccount(`a@${".".repeat(300)}@`, "Pat"),
+      "A valid email and name are required.",
+    );
+    const lengths = test.mock.calls.map(([text]) => text.length);
+    expect(lengths.filter((length) => length > EMAIL_MAX_LENGTH)).toEqual([]);
   });
 
   it("measures the name after trimming", () => {
