@@ -189,6 +189,18 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* A custom type of operation runs to 40 characters; it wraps under the
+   route rather than widening the column. */
+.rec-operation {
+  display: block;
+  max-width: 280px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: var(--fw-light);
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .rec-route > svg {
   color: var(--muted);
   flex: none;

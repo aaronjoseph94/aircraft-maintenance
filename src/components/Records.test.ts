@@ -314,7 +314,7 @@ describe("Flights columns and actions", () => {
     );
     const row = render(Flights);
     expect(row).toContain('<th scope="col">Route · operation</th>');
-    expect(row).toMatch(/2026-10-01.*<span class="rec-when">Banner tow</s);
+    expect(row).toMatch(/2026-10-01.*<span class="rec-operation">Banner tow</s);
     expect(row).toContain("Maintenance/ferry");
     ui.breakpoint = "phone";
     const card = render(Flights);

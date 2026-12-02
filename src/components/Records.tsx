@@ -693,7 +693,7 @@ function RouteCell({ flight: f }: { flight: Flight }) {
         <span className="sr-only">to</span>
         <Place code={f.destination} />
       </span>
-      <span className="rec-when">{f.operation}</span>
+      <span className="rec-operation">{f.operation}</span>
     </td>
   );
 }
