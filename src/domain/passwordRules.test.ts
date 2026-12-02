@@ -4,13 +4,16 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/passwordRules.ts, src/domain/commonPasswords.ts.
  */
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   PASSWORD_COMMON_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
   passwordProblem,
 } from "./passwordRules";
 import { COMMON_PASSWORDS } from "./commonPasswords";
+import { PASSWORD_MAX_LENGTH } from "./accountRules";
+
+afterEach(() => vi.restoreAllMocks());
 
 it("accepts any password of 15 to 128 characters with no composition rules", () => {
   for (const password of [
@@ -79,6 +82,27 @@ it("trims the email, and ignores a blank one", () => {
     PASSWORD_COMMON_MESSAGE,
   );
   expect(passwordProblem("plain lower case words", "  ")).toBeUndefined();
+});
+
+// The public setup claim checks a password from anyone, so a huge one is
+// refused from its length in UTF-16 units before its characters are counted.
+it("refuses an over-long password without counting its characters", () => {
+  const from = vi.spyOn(Array, "from");
+  expect(passwordProblem("q".repeat(100_000))).toBe(PASSWORD_LENGTH_MESSAGE);
+  const counted = from.mock.calls.map(([items]) =>
+    typeof items === "string" ? items.length : 0,
+  );
+  expect(counted.filter((length) => length > 2 * PASSWORD_MAX_LENGTH)).toEqual(
+    [],
+  );
+  const astral = (count: number) =>
+    String.fromCodePoint(
+      ...Array.from({ length: count }, (_, i) => 0x1f600 + i),
+    );
+  expect(passwordProblem(astral(PASSWORD_MAX_LENGTH))).toBeUndefined();
+  expect(passwordProblem(astral(PASSWORD_MAX_LENGTH + 1))).toBe(
+    PASSWORD_LENGTH_MESSAGE,
+  );
 });
 
 it("checks the length before anything else", () => {
