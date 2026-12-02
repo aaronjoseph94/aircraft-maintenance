@@ -268,8 +268,10 @@ function ImportHelp() {
   );
 }
 
+// The list the dialog opened with: a type retired meanwhile would drop out
+// of the select, which would then show and use the first type instead.
 function ImportOptions({ s }: { s: Snapshot }) {
-  const types = flightTypesOf(s);
+  const [types] = useState(() => flightTypesOf(s));
   return (
     <div className="form-grid">
       <Field label="Logbook CSV">

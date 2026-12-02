@@ -17,6 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Operation, Permission, Snapshot } from "../domain/model";
+import { DEFAULT_FLIGHT_TYPES } from "../domain/flightTypes";
 import { FlightLogImportButton } from "./FlightLogImport";
 
 const hooks = vi.hoisted(() => ({
@@ -114,14 +115,23 @@ describe("FlightLogImportButton", () => {
     const flightTypes = { types, defaultId: "discovery-flight" };
     hooks.workspace.snapshot = { ...s, installProfile: { flightTypes } };
     hooks.states[0] = true;
-    const select = render().match(
-      /<select name="operation"[^>]*>(.*?)<\/select>/,
-    );
-    expect(select![1]).toBe(
+    expect(operationSelect(render())).toBe(
       '<option value="Private (Part 91)">Private (Part 91)</option>' +
         '<option value="Discovery flight" selected="">Discovery flight</option>' +
         '<option value="Banner tow">Banner tow</option>',
     );
+  });
+
+  it("keeps offering the types it opened with while it stays open", () => {
+    hooks.states[0] = true;
+    const opened = operationSelect(render());
+    const types = DEFAULT_FLIGHT_TYPES.types.map((t) => ({
+      ...t,
+      retired: t.label === "Private (Part 91)",
+    }));
+    const flightTypes = { types, defaultId: "commercial-135" };
+    hooks.workspace.snapshot = { ...s, installProfile: { flightTypes } };
+    expect(operationSelect(render())).toBe(opened);
   });
 
   it("refuses an empty file or one over 5 MiB", async () => {
@@ -218,4 +228,9 @@ function loggedFlight(date: string, hobbsHours: number) {
     remarks: "",
     discrepancy: "",
   };
+}
+
+// The options of the import's type-of-operation select, as markup.
+function operationSelect(html: string) {
+  return html.match(/<select name="operation"[^>]*>(.*?)<\/select>/)![1];
 }
