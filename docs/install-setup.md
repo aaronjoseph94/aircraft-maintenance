@@ -1,0 +1,43 @@
+# Install setup: the first administrator
+
+A new install has no accounts. The customer creates its first system administrator on the install's setup page, `<site>/setup`, with a one-time **setup code** that only they have seen. Setup then closes for good, and administrators create every other account ([ADR-0002](adr/0002-administrator-provisioned-accounts.md)). The decision, the code's strength and the threats it answers are in [ADR-0018](adr/0018-first-administrator-by-one-time-setup-code.md).
+
+## The setup code
+
+1. **The customer makes the code** in their own browser. It is 25 characters in five groups of five, such as `7KQ2M-X9D4R-…`. The same page shows its **fingerprint**, `sc1.` followed by two hashes.
+2. **The customer keeps the code and sends only the fingerprint** to whoever deploys the install. The fingerprint alone cannot claim the install. The code must never be shared or shown, not even in part: each of its first 15 characters someone learns makes the fingerprint 32 times cheaper to search offline, and five of them bring that search within a GPU-day or two.
+3. **The deploy step opens setup** with the fingerprint (`setupCode:open`, run by First-time setup) for 7 days.
+4. **The customer claims the install** at `<site>/setup`: the code, their name and email, and a password of 15 to 128 characters that is not a common one ([ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md)). They become an active system administrator in no permission group, and can sign in with that email and password.
+
+The code reads in any case, with spaces or dashes anywhere, and with I, L or O typed for 1 and 0. It works once.
+
+### What a claim can answer
+
+| Answer                                                                             | When                                                                                                                |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The account is created                                                             | The code matches the pending one, within its 7 days                                                                 |
+| "That setup code was not accepted. Check it, or ask for a new one."                | Any other code. A wrong code counts as an attempt only when its first 15 characters match                           |
+| "Too many attempts with this setup code. Try again within the hour."               | This code's first 15 characters were already tried 5 times in the current clock hour; the right code is refused too |
+| "This install is not open for setup. Ask whoever deployed it to open setup again." | No code is pending, or its 7 days are over                                                                          |
+| "This install is already set up. Sign in."                                         | The install has an account, or a code was claimed. A claim sent again after its answer was lost gets this answer    |
+
+A password or account refusal is shown as for an administrator creating an account, and changes nothing: no attempt is counted.
+
+### What is recorded
+
+Each opening of setup writes `setupCode.opened` to the change log as `deploy`, with when setup closes and whether it replaced a pending code. A claim writes `user.created` and `setupCode.claimed`, with how many wrong codes were tried and when setup was opened. The rows name no Flight Program, so a system administrator finds them under **Unassigned records**. The code itself is never stored: the install keeps the fingerprint's two hashes until the claim, then deletes them.
+
+## Opening setup again
+
+When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the attempt count starts again.
+
+Opening setup is refused once the install has any account or a code was claimed: "This install already has accounts; setup stays closed." From then on, a system administrator creates accounts in the app.
+
+## An install claimed by someone else
+
+The customer tries their code and sees "This install is already set up. Sign in." although nobody on their side claimed it. Treat it as an incident:
+
+1. Do not use the install. Whoever claimed it is its system administrator, and the customer's code can no longer open it.
+2. Someone with access to the install's Convex dashboard reads the `setupCode` row and the `setupCode.claimed` change-log row: when the claim happened, which account it created and how many wrong codes were tried first.
+3. No records exist yet, so the vendor gives the install a fresh Convex deployment instead of repairing this one. The customer makes a new code, and First-time setup opens setup on the new deployment with its fingerprint.
+4. Find how the code leaked before the new one is made. Anyone holding a code, or five of its first 15 characters together with the fingerprint, can claim an open install.

@@ -324,6 +324,10 @@ The quarterly practice restore of a monthly archive into a scratch deployment, w
 The part of a Flight Program's history the workspace holds: open items, three months of closed records, six months of flights and the five latest completed work orders per aircraft. Inspections, ADs, components' records, checklists and templates stay complete (ADR-0013); older records load as history pages.
 _Avoid_: archive, cutoff (bare)
 
+**Setup code**:
+The one-time code that creates an install's first system administrator: 25 characters the customer makes in their own browser and enters on the install's setup page within 7 days of the deploy step opening setup. Whoever deploys the install receives only its fingerprint, which cannot claim it. Once claimed, setup closes for good (ADR-0018).
+_Avoid_: invite code, bootstrap password
+
 **Sign-in lockout**:
 An account refusing sign-in after 10 failed password attempts within an hour, regaining one attempt every 6 minutes; a system administrator's password reset clears it at once.
 
