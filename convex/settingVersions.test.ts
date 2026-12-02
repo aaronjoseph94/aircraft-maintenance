@@ -3,7 +3,8 @@
  *   row per save in one transaction, with its reason, before and after; the
  *   payload as its schema parses it, refused unwritten when it does not fit;
  *   the stale-save refusal, also between two concurrent saves; inserts only;
- *   the history depth read; and that no other module touches the tables.
+ *   the history depth read; the administrators-only version list; and that
+ *   no other module touches the tables.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/settingVersions.ts, convex/schema.ts, zod,
  *   src/domain (settingVersions, rejection), every convex module (as raw
@@ -17,6 +18,7 @@ import schema from "./schema";
 import {
   appendVersion,
   latestVersion,
+  listVersions,
   loadSettingHistory,
 } from "./settingVersions";
 import {
@@ -60,12 +62,13 @@ const TYPES = z.object({
 const LABELS = z.array(z.string());
 const RETIRE_REASON = "Sold the tow hook";
 const LISTS = [["A"], ["A", "B"], ["A", "B", "C"]];
+const SESSION_MS = 86_400_000;
 
 it("appends version 1 and its audit row in one transaction", async () => {
   const t = convexTest(schema, modules);
   const startedAt = Date.now();
   const { root, version } = await t.run(async (ctx) => {
-    const root = await insertAdmin(ctx);
+    const root = await insertUser(ctx, true);
     const version = await appendVersion(ctx, "flightType", {
       expectedVersion: 0,
       savedBy: root,
@@ -240,6 +243,45 @@ it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
   expect(history.gettingStarted?.map((r) => r.version)).toEqual([1]);
 });
 
+it("lists a setting's versions newest first, at most the limit", async () => {
+  const t = convexTest(schema, modules);
+  const labels = ["A", "B", "C", "D", "E"];
+  for (const index of labels.keys())
+    await t.run((ctx) => saveList(ctx, index, labels.slice(0, index + 1)));
+  const root = await signIn(t, true);
+  const { listed, neverSaved } = await root.run(async (ctx) => ({
+    listed: await listVersions(ctx, "flightType", 3),
+    neverSaved: await listVersions(ctx, "branding", 3),
+  }));
+  expect(listed.map((r) => [r.version, JSON.parse(r.payload)])).toEqual([
+    [5, ["A", "B", "C", "D", "E"]],
+    [4, ["A", "B", "C", "D"]],
+    [3, ["A", "B", "C"]],
+  ]);
+  expect(listed[0]).toEqual({
+    version: 5,
+    savedAt: expect.any(Number),
+    savedBy: "system",
+    reason: "Reason 5",
+    payload: JSON.stringify(labels),
+  });
+  expect(neverSaved).toEqual([]);
+});
+
+it("lists a setting's versions only for a system administrator", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) => saveList(ctx, 0, ["A"]));
+  const list = (ctx: MutationCtx) => listVersions(ctx, "flightType", 1);
+  await expect(t.run(list)).rejects.toThrow(
+    "An active account and session are required.",
+  );
+  const pilot = await signIn(t, false);
+  await expect(pilot.run(list)).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Administrator permission required.",
+  });
+});
+
 it("lets no other server module name a versions table, and never patches, replaces or deletes one", () => {
   expect(OTHER_SOURCES).toHaveProperty("./access.ts");
   const tables = SETTING_KEYS.map(settingTable);
@@ -270,10 +312,10 @@ function saveList(ctx: MutationCtx, expectedVersion: number, labels: string[]) {
   });
 }
 
-function insertAdmin(ctx: MutationCtx): Promise<Id<"users">> {
+function insertUser(ctx: MutationCtx, isAdmin: boolean): Promise<Id<"users">> {
   return ctx.db.insert("users", {
     active: true,
-    isAdmin: true,
+    isAdmin,
     name: "Root",
     email: "root@example.test",
     groupIds: [],
@@ -285,6 +327,19 @@ function readRows(t: ReturnType<typeof convexTest>) {
     rows: await ctx.db.query("flightTypeVersions").collect(),
     audit: await ctx.db.query("audit").collect(),
   }));
+}
+
+// A caller with an active account and a current session.
+async function signIn(t: ReturnType<typeof convexTest>, isAdmin: boolean) {
+  const subject = await t.run(async (ctx) => {
+    const userId = await insertUser(ctx, isAdmin);
+    const sessionId = await ctx.db.insert("authSessions", {
+      userId,
+      expirationTime: Date.now() + SESSION_MS,
+    });
+    return `${userId}|${sessionId}`;
+  });
+  return t.withIdentity({ subject });
 }
 
 async function countRows(t: ReturnType<typeof convexTest>) {
