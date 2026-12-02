@@ -37,7 +37,9 @@ export function demoInstallProfile(full: Snapshot): InstallProfile {
 
 /**
  * Saves a new version of a demo setting with its change-log entry, as the
- * server's `appendVersion` does: both are added, or neither.
+ * server's `appendVersion` does: both are added, or neither. Like it, this
+ * checks no permission; the calling command refuses a non-administrator
+ * first.
  *
  * @param full - The full demo snapshot. The version goes first in
  *   `settingVersions[key]`, and the entry first in `audit`.
@@ -63,32 +65,24 @@ export function appendDemoSetting<K extends SettingKey>(
   const savedAt = Date.now();
   const { savedBy, reason } = change;
   const row: SettingVersion = { version, savedAt, savedBy, reason, payload };
-  const entry = settingAuditEntry(key, change, savedAt);
+  // Install-wide, so the entry names no Flight Program: only a system
+  // administrator in Unassigned records reads it (readsAccountWideAudit).
+  const entry: AuditEntry = {
+    uuid: crypto.randomUUID(),
+    actorId: savedBy,
+    at: savedAt,
+    action: change.action,
+    entityUuid: settingEntity(key),
+    reason,
+    before: toJson(change.before),
+    after: toJson(change.after),
+  };
   // The server writes both rows in one transaction. Here both are built
   // before either is stored, so a save that fails leaves no version without
   // its entry.
   full.settingVersions = { ...history, [key]: [row, ...(history[key] ?? [])] };
   full.audit.unshift(entry);
   return version;
-}
-
-// Install-wide, so the entry names no Flight Program: only a system
-// administrator in Unassigned records reads it (readsAccountWideAudit).
-function settingAuditEntry<K extends SettingKey>(
-  key: K,
-  change: SettingAppend<K>,
-  at: number,
-): AuditEntry {
-  return {
-    uuid: crypto.randomUUID(),
-    actorId: change.savedBy,
-    at,
-    action: change.action,
-    entityUuid: settingEntity(key),
-    reason: change.reason,
-    before: toJson(change.before),
-    after: toJson(change.after),
-  };
 }
 
 function toJson(value: unknown): string | undefined {
