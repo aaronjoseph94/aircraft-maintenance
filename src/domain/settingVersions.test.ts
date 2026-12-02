@@ -99,14 +99,19 @@ it("reads the newest version, and 0 for a setting never saved", () => {
 });
 
 it("parses a stored payload with the setting's schema, and nothing for no row", () => {
-  expect(parsePayload(undefined, listSchema)).toBeUndefined();
-  expect(parsePayload(null, listSchema)).toBeUndefined();
-  expect(parsePayload(row(1, { labels: ["A"] }), listSchema)).toEqual({
-    labels: ["A"],
-  });
-  expect(() => parsePayload(row(1, { labels: "A" }), listSchema)).toThrow(
-    ZodError,
-  );
+  expect(parsePayload("flightType", undefined, listSchema)).toBeUndefined();
+  expect(parsePayload("flightType", null, listSchema)).toBeUndefined();
+  expect(
+    parsePayload("flightType", row(1, { labels: ["A"] }), listSchema),
+  ).toEqual({ labels: ["A"] });
+  const notJson = { ...row(2, null), payload: "{" };
+  for (const stored of [notJson, row(2, { labels: "A" })]) {
+    const parse = () => parsePayload("flightType", stored, listSchema);
+    expect(parse).toThrow(SettingPayloadError);
+    expect(parse).toThrow(
+      expect.objectContaining({ key: "flightType", version: 2 }),
+    );
+  }
 });
 
 it("reads a stored payload without throwing: absent, read, or damaged", () => {

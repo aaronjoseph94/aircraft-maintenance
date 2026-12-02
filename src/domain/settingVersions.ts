@@ -175,19 +175,25 @@ export function versionsOf(
 }
 
 /**
- * A stored version's payload, read with the setting's schema.
+ * A stored version's payload, for a command that edits part of the stored
+ * value and so cannot go on without it. A read model uses
+ * {@link readPayload}.
  *
+ * @param key - The setting, named in the error.
  * @param row - The version, or nothing when the setting was never saved.
  * @param schema - The setting's payload schema.
  * @returns The parsed payload, or undefined for no row.
- * @throws {z.ZodError} When the stored payload no longer fits the schema.
+ * @throws {SettingPayloadError} When the payload is not JSON or does not fit
+ *   `schema`.
  */
 export function parsePayload<T>(
+  key: SettingKey,
   row: SettingVersion | null | undefined,
   schema: z.ZodType<T>,
 ): T | undefined {
-  if (!row) return undefined;
-  return schema.parse(JSON.parse(row.payload));
+  const read = readPayload(key, row, schema);
+  if (read.state === "damaged") throw read.error;
+  return read.state === "read" ? read.value : undefined;
 }
 
 /**
