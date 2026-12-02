@@ -261,9 +261,10 @@ function SummaryBody({
       </p>
       {!accountWide && (
         <p className="muted">
-          Password resets, ended sessions and permissions set by a system
-          administrator belong to no Flight Program. System administrators
-          review them under Unassigned records.
+          Password resets, ended sessions, permissions set by a system
+          administrator and changes to organization and system settings belong
+          to no Flight Program. System administrators review them under
+          Unassigned records.
         </p>
       )}
       <FamilyBar summary={summary} />
