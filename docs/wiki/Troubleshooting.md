@@ -60,14 +60,14 @@ flowchart TD
 
 ## Pending entries
 
-| Message or status                                                                                                                                      | Fix                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| **Needs attention** in Sync center                                                                                                                     | Read the reason. **Edit and retry**, or **Discard entry**.                                                                 |
-| "This entry was already received with different readings, which were not saved. Check the flight log, then discard this copy or log the flight again." | The flight is already on the server. Check the Flight log, then discard the copy.                                          |
-| "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again."       | The same, for a problem report                                                                                             |
-| "You have too many open problem reports. Ask an administrator to resolve or defer some of your open reports, then send this one again."                | An administrator resolves or defers some reports; then **Sync now**                                                        |
-| An entry never sends                                                                                                                                   | Check it was made in the Flight Program now active; switch back if not                                                     |
-| Entries under **From an earlier server** in Sync center                                                                                                | They can't sync here. Export them ([When the settings change](Install-Settings-Changes.md#entries-from-an-earlier-server)) |
+| Message or status                                                                                                                                     | Fix                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Needs attention** in Sync center                                                                                                                    | Read the reason. **Edit and retry**, or **Discard entry**.                                                                 |
+| "This entry was already received with different details, which were not saved. Check the flight log, then discard this copy or log the flight again." | The flight is already on the server. Check the Flight log, then discard the copy.                                          |
+| "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again."      | The same, for a problem report                                                                                             |
+| "You have too many open problem reports. Ask an administrator to resolve or defer some of your open reports, then send this one again."               | An administrator resolves or defers some reports; then **Sync now**                                                        |
+| An entry never sends                                                                                                                                  | Check it was made in the Flight Program now active; switch back if not                                                     |
+| Entries under **From an earlier server** in Sync center                                                                                               | They can't sync here. Export them ([When the settings change](Install-Settings-Changes.md#entries-from-an-earlier-server)) |
 
 ## This record was changed by someone else
 

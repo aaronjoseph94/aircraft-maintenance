@@ -293,7 +293,7 @@ function resubmitted(
 }
 
 const RESENT_FLIGHT_MESSAGE =
-  "This entry was already received with different readings, which were not saved. Check the flight log, then discard this copy or log the flight again.";
+  "This entry was already received with different details, which were not saved. Check the flight log, then discard this copy or log the flight again.";
 const RESENT_REPORT_MESSAGE =
   "This report was already received with different details, which were not saved. Check Discrepancies, then discard this copy or report it again.";
 
