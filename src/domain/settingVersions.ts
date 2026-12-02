@@ -61,6 +61,12 @@ export const SETTING_HISTORY_DEPTH: Readonly<Record<SettingKey, number>> = {
 };
 
 /**
+ * The most versions a setting's history lists at once, the design's "at most
+ * 100"; older versions stay in the change log.
+ */
+export const SETTING_VERSION_LIST_MAX = 100;
+
+/**
  * One save: the version it was made against, the new payload and its audit
  * row.
  */
