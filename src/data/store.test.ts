@@ -1509,9 +1509,16 @@ it("never puts the device's older profile back over one the server sent", async 
   vi.unstubAllGlobals();
 });
 
+// After a sign-out the workspace takes nothing until the namespace opens
+// again, as the reload that follows a sign-out does.
+async function signOutAndReopen(workspace: Workspace) {
+  await workspace.signOutLocal();
+  await workspace.initialize(workspace.namespace, false);
+}
+
 it.each([
   ["the session ends", (workspace: Workspace) => workspace.receive(null)],
-  ["the user signs out", (workspace: Workspace) => workspace.signOutLocal()],
+  ["the user signs out", signOutAndReopen],
 ])("drops the profile with the snapshot when %s", async (ending, end) => {
   const namespace = `profile-dropped-test:${ending}`;
   const workspace = await openWorkspace(namespace);
@@ -1547,6 +1554,85 @@ it.each([
     vi.unstubAllGlobals();
   },
 );
+
+it("writes nothing back that the server sends once a sign-out has begun", async () => {
+  const namespace = "sign-out-latch-test";
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  const leaving = workspace.getState().signOutLocal();
+  const during = workspace.getState().receive(serverSnapshot(2));
+  await Promise.all([leaving, during]);
+  await workspace.getState().receive(serverSnapshot(3));
+  await workspace.getState().receiveProfile(profileAt(1));
+  expect(workspace.getState()).toMatchObject({ snapshot: null, blocked: true });
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  // The profile was not kept for whoever signs in after the reload.
+  await workspace.getState().initialize(namespace, false);
+  const next = serverSnapshot(4);
+  await workspace.getState().receive(next);
+  expect(workspace.getState().snapshot).toEqual(next);
+  vi.unstubAllGlobals();
+});
+
+it("takes a profile that arrives while the device copy is still being read over the copy's own", async () => {
+  const namespace = "profile-during-open-test";
+  await saveSnapshot(namespace, {
+    ...serverSnapshot(),
+    installProfile: profileAt(1),
+  });
+  vi.stubGlobal("navigator", { onLine: true });
+  const { useWorkspace } = await import("./store");
+  const opening = useWorkspace.getState().initialize(namespace, false);
+  await useWorkspace.getState().receiveProfile(profileAt(2));
+  await opening;
+  const snapshot = serverSnapshot(2);
+  await useWorkspace.getState().receive(snapshot);
+  const kept = { ...snapshot, installProfile: profileAt(2) };
+  expect(useWorkspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  vi.unstubAllGlobals();
+});
+
+it("patches the snapshot shown after a newer one could not be cached", async () => {
+  const namespace = "profile-after-failed-write-test";
+  const workspace = await openWorkspace(namespace);
+  const shown = serverSnapshot();
+  await workspace.getState().receive(shown);
+  const device = await import("./local");
+  const failing = vi
+    .spyOn(device, "saveSnapshot")
+    .mockRejectedValueOnce(new Error("Quota exceeded"));
+  onTestFinished(() => failing.mockRestore());
+  await expect(workspace.getState().receive(serverSnapshot(2))).rejects.toThrow(
+    "Quota exceeded",
+  );
+  await workspace.getState().receiveProfile(profileAt(1));
+  const kept = { ...shown, installProfile: profileAt(1) };
+  expect(workspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  vi.unstubAllGlobals();
+});
+
+it("still takes a profile after the session's end could not clear the device", async () => {
+  const namespace = "profile-after-failed-clear-test";
+  const workspace = await openWorkspace(namespace);
+  const shown = serverSnapshot();
+  await workspace.getState().receive(shown);
+  const device = await import("./local");
+  const failing = vi
+    .spyOn(device, "clearSnapshot")
+    .mockRejectedValueOnce(new Error("Storage failed"));
+  onTestFinished(() => failing.mockRestore());
+  await expect(workspace.getState().receive(null)).rejects.toThrow(
+    "Storage failed",
+  );
+  await workspace.getState().receiveProfile(profileAt(1));
+  expect(workspace.getState().snapshot).toEqual({
+    ...shown,
+    installProfile: profileAt(1),
+  });
+  vi.unstubAllGlobals();
+});
 
 it("forgets the profile when another namespace opens", async () => {
   const workspace = await openWorkspace("profile-install-a");
@@ -1603,6 +1689,7 @@ it.each([
 it.each([
   ["no profile", {}],
   ["a profile that lacks its fields", { installProfile: {} }],
+  ["a damaged profile", { installProfile: JSON.parse('{"flightTypes":"x"}') }],
 ])(
   "opens a cached snapshot with %s offline and queues a flight",
   async (kind, cached) => {

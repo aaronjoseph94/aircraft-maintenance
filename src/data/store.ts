@@ -206,7 +206,8 @@ export interface Workspace {
    * entries and queued photos they recorded, favorites, read-alert lists),
    * every unsent form draft and kept manual for the namespace. Other people's
    * unsynced entries and photos stay, and so do device settings such as the
-   * theme. A snapshot or profile still arriving is not written back. Callers
+   * theme. Nothing the server sends after a sign-out begins is shown or
+   * written back, until {@link Workspace.initialize} opens a namespace. Callers
    * confirm with the user first when anything has not synced (unsyncedItems
    * in src/data/pendingEntries.ts): it cannot be recovered.
    */
@@ -253,6 +254,10 @@ let receivedProfile: InstallProfile | undefined;
 // on its way to the device, or null while the session's end clears it. A
 // profile that arrives meanwhile belongs with this, not with what is shown.
 let arriving: Snapshot | null | undefined;
+// Set from the start of a sign-out until a namespace opens: the server can
+// still send the signed-out user's records until the page reloads, and a
+// copy written back would open offline for the next person on the device.
+let signedOut = false;
 // Unsent form drafts, kept per namespace under these localStorage prefixes by
 // the guided-flight, flight-session, checklist and aircraft-setup screens;
 // cleared on sign-out.
@@ -296,6 +301,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   backend: null,
   async initialize(namespace, demo) {
     dropArrivals();
+    signedOut = false;
     set({
       ready: false,
       snapshot: null,
@@ -329,7 +335,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   },
   async receive(snapshot) {
     const { namespace } = get();
-    if (!namespace) return;
+    if (!namespace || signedOut) return;
     if (snapshot)
       return showSnapshot(namespace, withNewestProfile(snapshot, get()));
     const sequence = ++receiveSequence;
@@ -337,13 +343,17 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     // the profile goes with the snapshot it was kept in.
     receivedProfile = undefined;
     arriving = null;
-    await local.clearSnapshot(namespace);
-    await removeAllKeptManuals(namespace);
-    if (sequence !== receiveSequence) return;
-    arriving = undefined;
-    set({ snapshot: null, blocked: true });
+    try {
+      await local.clearSnapshot(namespace);
+      await removeAllKeptManuals(namespace);
+      if (sequence !== receiveSequence) return;
+      set({ snapshot: null, blocked: true });
+    } finally {
+      settleArrival(sequence);
+    }
   },
   async receiveProfile(profile) {
+    if (signedOut) return;
     receivedProfile = profile;
     const snapshot = newestSnapshot(get());
     // Nothing to keep it in yet: the next snapshot takes it.
@@ -487,6 +497,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     // Blocked first, so no entry is queued or sent while the device is
     // cleared, and a refusal arriving afterwards is not stored again.
     set({ blocked: true });
+    signedOut = true;
     dropArrivals();
     if (snapshot) await local.clearUserData(namespace, snapshot.user.id);
     else await local.clearSnapshot(namespace);
@@ -547,6 +558,18 @@ async function submitEntry(
 async function showSnapshot(namespace: string, snapshot: Snapshot) {
   arriving = snapshot;
   const sequence = ++receiveSequence;
+  try {
+    await cacheAndShow(namespace, snapshot, sequence);
+  } finally {
+    settleArrival(sequence);
+  }
+}
+
+async function cacheAndShow(
+  namespace: string,
+  snapshot: Snapshot,
+  sequence: number,
+) {
   const favorites =
     (await local.readFavorites(
       local.favoritesKey(namespace, snapshot.user.id),
@@ -556,7 +579,6 @@ async function showSnapshot(namespace: string, snapshot: Snapshot) {
   if (sequence !== receiveSequence) return;
   await local.saveSnapshot(namespace, snapshot);
   if (sequence !== receiveSequence) return;
-  arriving = undefined;
   useWorkspace.setState({ snapshot, favorites, blocked: false });
   // Kept manuals follow the snapshot: access revoked, aircraft transferred
   // or program switched away removes the device copy.
@@ -564,13 +586,18 @@ async function showSnapshot(namespace: string, snapshot: Snapshot) {
   void useWorkspace.getState().flush();
 }
 
+// Once the newest arrival has shown, or failed to reach the device, what is
+// shown is the newest again. A call a newer one replaced leaves `arriving`
+// to that one.
+function settleArrival(sequence: number) {
+  if (sequence === receiveSequence) arriving = undefined;
+}
+
 // The snapshot a new profile is kept in: the one arriving, else the one
-// shown. None while the session's end (arriving is null) or a sign-out
-// (blocked) clears the device, so a profile never writes back a copy that
-// is being removed.
+// shown. None while the session's end clears the device (arriving is null),
+// so a profile never writes back a copy that is being removed.
 function newestSnapshot(state: Workspace): Snapshot | null {
-  if (arriving !== undefined) return arriving;
-  return state.blocked ? null : state.snapshot;
+  return arriving !== undefined ? arriving : state.snapshot;
 }
 
 // A server snapshot never carries the profile, so it takes the newest the
