@@ -103,6 +103,9 @@ A member of one Flight Program saw or changed another program's records, or an o
    Installed apps show the update prompt; **Reload now** loads the older version. If the newer release raised the install config's `schemaVersion`, a device that stored its config finds that copy invalid on the older release: it fetches `/config.json` again when online, and shows **Time to connect.** until then.
 
 3. **Data or functions broken**: Convex has no rollback. Revert the commit on `main` with a pull request; when CI is green, enable **Deploy an install** and run it from `main` for each install. If the reverted schema rejects documents the newer code wrote, write a forward fix instead.
+
+   Once an install has stored a flight with a custom flight type, it cannot roll back past the release that stores the type of operation as text: the older schema refuses that flight. Write a forward fix.
+
 4. If data was damaged, go on to [Data loss or corruption](#data-loss-or-corruption).
 5. Enable **Deploy an install**, and any workflow that calls it, again once `main` is good.
 
