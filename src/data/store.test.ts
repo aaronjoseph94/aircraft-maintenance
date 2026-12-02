@@ -1,13 +1,15 @@
 /**
  * Responsibility: Pins the workspace store: outbox queuing and refusals, sync
- *   passes and failures, the logbook photo queue, snapshot order, sign-out,
- *   and the demo backend commands run through it.
+ *   passes and failures, the logbook photo queue, snapshot order, the install
+ *   profile kept with the snapshot, sign-out, and the demo backend commands
+ *   run through it.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/store.ts, src/data/local.ts, src/data/demo.ts,
- *   tests/fixtures, convex/values, src/domain/model.ts (types).
+ *   tests/fixtures, convex/values, src/domain (flightTypes, installProfile,
+ *   rejection; model for types).
  */
 import "fake-indexeddb/auto";
-import { it, expect, vi } from "vitest";
+import { it, expect, onTestFinished, vi } from "vitest";
 import {
   persistOperation,
   readFavorites,
@@ -18,10 +20,16 @@ import {
   savePendingPhoto,
   saveSnapshot,
 } from "./local";
-import type { Flight } from "../domain/model";
+import type { Flight, Snapshot } from "../domain/model";
+import { DEFAULT_FLIGHT_TYPES, flightTypesOf } from "../domain/flightTypes";
+import {
+  installProfileOf,
+  type InstallProfile,
+} from "../domain/installProfile";
 import { STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { demoSnapshot } from "./demo";
 import type { Backend } from "./backend";
+import type { Workspace } from "./store";
 import type { Value } from "convex/values";
 it("automatically flushes preserved entries when login supplies a new snapshot", async () => {
   vi.stubGlobal("navigator", { onLine: true });
@@ -1303,6 +1311,355 @@ it("opens a live device copy only in the current program scope format, with its 
     snapshot: current,
     favorites: ["a1"],
   });
+  vi.unstubAllGlobals();
+});
+
+// A snapshot as the server sends it: in the current program scope format,
+// and never with the install profile.
+function serverSnapshot(syncedAt = 1): Snapshot {
+  const { installProfile: _none, ...snapshot } = demoSnapshot();
+  return { ...snapshot, programScopeVersion: 1, syncedAt };
+}
+
+// Profiles told apart by the version of the flight-type list they report.
+function profileAt(version: number): InstallProfile {
+  const profile = installProfileOf({}, {});
+  return { ...profile, versions: { ...profile.versions, flightType: version } };
+}
+
+async function openWorkspace(namespace: string, online = true) {
+  vi.stubGlobal("navigator", { onLine: online });
+  const { useWorkspace } = await import("./store");
+  await useWorkspace.getState().initialize(namespace, false);
+  useWorkspace.setState({ online, connected: false });
+  return useWorkspace;
+}
+
+// Each device write of a snapshot is applied at once, in call order as
+// IndexedDB applies them, but reports back only when the test releases it.
+async function holdSnapshotWrites() {
+  const device = await import("./local");
+  const write = device.saveSnapshot;
+  const releases: (() => void)[] = [];
+  const spy = vi
+    .spyOn(device, "saveSnapshot")
+    .mockImplementation(async (...args) => {
+      await write(...args);
+      await new Promise<void>((release) => releases.push(release));
+    });
+  onTestFinished(() => spy.mockRestore());
+  return releases;
+}
+
+// The favorites read that showing a snapshot starts with waits for the test.
+async function holdFavoritesRead() {
+  const device = await import("./local");
+  const read = device.readFavorites;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const spy = vi
+    .spyOn(device, "readFavorites")
+    .mockImplementation(async (key) => {
+      await held;
+      return read(key);
+    });
+  onTestFinished(() => spy.mockRestore());
+  return release;
+}
+
+it("keeps a profile that arrives before the snapshot, and shows both", async () => {
+  const namespace = "profile-first-test";
+  const workspace = await openWorkspace(namespace);
+  const snapshot = serverSnapshot();
+  await workspace.getState().receiveProfile(profileAt(1));
+  expect(workspace.getState().snapshot).toBeNull();
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  await workspace.getState().receive(snapshot);
+  const kept = { ...snapshot, installProfile: profileAt(1) };
+  expect(workspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  vi.unstubAllGlobals();
+});
+
+it("patches a profile into the snapshot shown and into its device copy", async () => {
+  const namespace = "profile-patch-test";
+  const workspace = await openWorkspace(namespace);
+  const snapshot = serverSnapshot();
+  await workspace.getState().receive(snapshot);
+  expect(workspace.getState().snapshot).toBe(snapshot);
+  for (const profile of [profileAt(1), profileAt(2)]) {
+    await workspace.getState().receiveProfile(profile);
+    const kept = { ...snapshot, installProfile: profile };
+    expect(workspace.getState().snapshot).toEqual(kept);
+    expect(await readSnapshot(namespace)).toEqual(kept);
+  }
+  vi.unstubAllGlobals();
+});
+
+it("carries the cached profile into each later snapshot", async () => {
+  const namespace = "profile-carried-test";
+  await saveSnapshot(namespace, {
+    ...serverSnapshot(),
+    installProfile: profileAt(1),
+  });
+  const workspace = await openWorkspace(namespace);
+  for (const snapshot of [serverSnapshot(2), serverSnapshot(3)]) {
+    await workspace.getState().receive(snapshot);
+    const kept = { ...snapshot, installProfile: profileAt(1) };
+    expect(workspace.getState().snapshot).toEqual(kept);
+    expect(await readSnapshot(namespace)).toEqual(kept);
+  }
+  vi.unstubAllGlobals();
+});
+
+it("keeps the profile a snapshot carries, as a demo view does", async () => {
+  const namespace = "profile-carried-by-snapshot-test";
+  const workspace = await openWorkspace(namespace);
+  for (const profile of [profileAt(1), profileAt(2)]) {
+    const view = { ...serverSnapshot(), installProfile: profile };
+    await workspace.getState().receive(view);
+    expect(workspace.getState().snapshot).toBe(view);
+    expect(await readSnapshot(namespace)).toEqual(view);
+  }
+  vi.unstubAllGlobals();
+});
+
+it("keeps the newest snapshot and the newest profile when their device writes overlap", async () => {
+  const namespace = "profile-overlap-test";
+  const workspace = await openWorkspace(namespace);
+  const releases = await holdSnapshotWrites();
+  const { receive, receiveProfile } = workspace.getState();
+  const [a, b] = [serverSnapshot(1), serverSnapshot(2)];
+  const calls = [receive(a)];
+  await vi.waitFor(() => expect(releases).toHaveLength(1));
+  calls.push(receiveProfile(profileAt(1)));
+  await vi.waitFor(() => expect(releases).toHaveLength(2));
+  calls.push(receive(b));
+  await vi.waitFor(() => expect(releases).toHaveLength(3));
+  // Newest first: a call that finishes late must not show what it carried.
+  for (const release of releases.reverse()) release();
+  await Promise.all(calls);
+  const kept = { ...b, installProfile: profileAt(1) };
+  expect(workspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  vi.unstubAllGlobals();
+});
+
+it("shows a snapshot still being cached with the profile that arrives meanwhile, then syncs", async () => {
+  const namespace = "profile-carries-snapshot-test";
+  const snapshot = serverSnapshot();
+  const entry = discrepancy(snapshot.activeProgramUuid!);
+  await persistOperation(namespace, { operation: entry, queuedAt: 1 });
+  await saveFavorites(`${namespace}:${snapshot.user.id}`, ["demo-206"]);
+  const submit = vi.fn().mockResolvedValue({ status: "accepted" });
+  const workspace = await openWorkspace(namespace);
+  workspace.setState({
+    connected: true,
+    backend: { submit } as unknown as Backend,
+  });
+  const releases = await holdSnapshotWrites();
+  const arriving = workspace.getState().receive(snapshot);
+  await vi.waitFor(() => expect(releases).toHaveLength(1));
+  const patched = workspace.getState().receiveProfile(profileAt(1));
+  await vi.waitFor(() => expect(releases).toHaveLength(2));
+  for (const release of releases.reverse()) release();
+  await Promise.all([arriving, patched]);
+  const kept = { ...snapshot, installProfile: profileAt(1) };
+  expect(workspace.getState()).toMatchObject({
+    snapshot: kept,
+    favorites: ["demo-206"],
+    blocked: false,
+  });
+  expect(await readSnapshot(namespace)).toEqual(kept);
+  await vi.waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith(entry));
+  vi.unstubAllGlobals();
+});
+
+it("never puts the device's older profile back over one the server sent", async () => {
+  const namespace = "profile-newest-test";
+  await saveSnapshot(namespace, {
+    ...serverSnapshot(),
+    installProfile: profileAt(1),
+  });
+  const workspace = await openWorkspace(namespace);
+  const releases = await holdSnapshotWrites();
+  // The snapshot is on its way to the device with the copy's older profile
+  // when the server's newer one arrives.
+  const snapshot = serverSnapshot(2);
+  const arriving = workspace.getState().receive(snapshot);
+  await vi.waitFor(() => expect(releases).toHaveLength(1));
+  const patched = workspace.getState().receiveProfile(profileAt(2));
+  await vi.waitFor(() => expect(releases).toHaveLength(2));
+  for (const release of releases.reverse()) release();
+  await Promise.all([arriving, patched]);
+  vi.restoreAllMocks();
+  const kept = { ...snapshot, installProfile: profileAt(2) };
+  expect(workspace.getState().snapshot).toEqual(kept);
+  expect(await readSnapshot(namespace)).toEqual(kept);
+
+  const later = serverSnapshot(3);
+  await workspace.getState().receive(later);
+  expect(workspace.getState().snapshot?.installProfile).toEqual(profileAt(2));
+  // A reload opens the device copy before the server answers.
+  await workspace.getState().initialize(namespace, false);
+  expect(workspace.getState().snapshot).toEqual({
+    ...later,
+    installProfile: profileAt(2),
+  });
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  ["the session ends", (workspace: Workspace) => workspace.receive(null)],
+  ["the user signs out", (workspace: Workspace) => workspace.signOutLocal()],
+])("drops the profile with the snapshot when %s", async (ending, end) => {
+  const namespace = `profile-dropped-test:${ending}`;
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  await workspace.getState().receiveProfile(profileAt(1));
+  await end(workspace.getState());
+  expect(workspace.getState().snapshot).toBeNull();
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  const next = serverSnapshot(2);
+  await workspace.getState().receive(next);
+  expect(workspace.getState().snapshot).toEqual(next);
+  expect(await readSnapshot(namespace)).toEqual(next);
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  ["the session's end", (workspace: Workspace) => workspace.receive(null)],
+  ["a sign-out", (workspace: Workspace) => workspace.signOutLocal()],
+])(
+  "keeps the device clear when a profile arrives while %s is clearing it",
+  async (ending, end) => {
+    const namespace = `profile-while-clearing-test:${ending}`;
+    const workspace = await openWorkspace(namespace);
+    await workspace.getState().receive(serverSnapshot());
+    const clearing = end(workspace.getState());
+    const late = workspace.getState().receiveProfile(profileAt(1));
+    await Promise.all([clearing, late]);
+    expect(workspace.getState()).toMatchObject({
+      snapshot: null,
+      blocked: true,
+    });
+    expect(await readSnapshot(namespace)).toBeUndefined();
+    vi.unstubAllGlobals();
+  },
+);
+
+it("forgets the profile when another namespace opens", async () => {
+  const workspace = await openWorkspace("profile-install-a");
+  await workspace.getState().receiveProfile(profileAt(1));
+  await workspace.getState().initialize("profile-install-b", false);
+  const snapshot = serverSnapshot();
+  await workspace.getState().receive(snapshot);
+  expect(workspace.getState().snapshot).toEqual(snapshot);
+  vi.unstubAllGlobals();
+});
+
+it("shows nothing that was still arriving once another namespace opens", async () => {
+  const workspace = await openWorkspace("arriving-install-a");
+  const release = await holdFavoritesRead();
+  const arriving = workspace.getState().receive(serverSnapshot());
+  await workspace.getState().initialize("arriving-install-b", false);
+  release();
+  await arriving;
+  expect(workspace.getState().snapshot).toBeNull();
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  [
+    "a snapshot",
+    (workspace: Workspace) => workspace.receive(serverSnapshot(2)),
+  ],
+  [
+    "a profile",
+    (workspace: Workspace) => workspace.receiveProfile(profileAt(1)),
+  ],
+])(
+  "writes nothing back that %s was still bringing when the user signed out",
+  async (what, bring) => {
+    const namespace = `sign-out-arriving-test:${what}`;
+    const workspace = await openWorkspace(namespace);
+    await workspace.getState().receive(serverSnapshot());
+    const release = await holdFavoritesRead();
+    const arriving = bring(workspace.getState());
+    await workspace.getState().signOutLocal();
+    release();
+    await arriving;
+    // Nor does a profile that arrives once the device is clear.
+    await workspace.getState().receiveProfile(profileAt(2));
+    expect(workspace.getState()).toMatchObject({
+      snapshot: null,
+      blocked: true,
+    });
+    expect(await readSnapshot(namespace)).toBeUndefined();
+    vi.unstubAllGlobals();
+  },
+);
+
+it.each([
+  ["no profile", {}],
+  ["a profile that lacks its fields", { installProfile: {} }],
+])(
+  "opens a cached snapshot with %s offline and queues a flight",
+  async (kind, cached) => {
+    const namespace = `older-release-test:${kind}`;
+    await saveSnapshot(namespace, {
+      ...serverSnapshot(),
+      programScopeVersion: 1,
+      ...cached,
+    });
+    const workspace = await openWorkspace(namespace, false);
+    const snapshot = workspace.getState().snapshot!;
+    expect(flightTypesOf(snapshot)).toEqual(DEFAULT_FLIGHT_TYPES);
+    const a = snapshot.aircraft[0];
+    const flight = demoFlight(a.uuid, 1, a.currentHobbs + 3600, a.version);
+    await workspace.getState().enqueue(flight);
+    expect((await readQueue(namespace)).map((q) => q.operation.uuid)).toEqual([
+      flight.uuid,
+    ]);
+    vi.unstubAllGlobals();
+  },
+);
+
+it("syncs the outbox oldest first when a profile arrives, and leaves what may not sync", async () => {
+  const namespace = "profile-outbox-test";
+  const [refused, elsewhere, older, newer] = [
+    discrepancy("demo-program"),
+    discrepancy("another-program"),
+    discrepancy("demo-program"),
+    discrepancy("demo-program"),
+  ];
+  const queued = [
+    { operation: newer, queuedAt: 4 },
+    { operation: refused, queuedAt: 1, error: "Rejected" },
+    { operation: older, queuedAt: 3 },
+    { operation: elsewhere, queuedAt: 2 },
+  ];
+  for (const entry of queued) await persistOperation(namespace, entry);
+  await savePendingPhoto(namespace, waitingPhoto("own", refused.authorId));
+  const submit = vi.fn().mockResolvedValue({ status: "accepted" });
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  workspace.setState({
+    connected: true,
+    backend: { submit } as unknown as Backend,
+  });
+  await workspace.getState().receiveProfile(profileAt(1));
+  await vi.waitFor(() => expect(workspace.getState().queue).toHaveLength(2));
+  expect(submit.mock.calls).toEqual([[older], [newer]]);
+  const left = [
+    { operation: refused, queuedAt: 1, error: "Rejected", namespace },
+    { operation: elsewhere, queuedAt: 2, namespace },
+  ];
+  expect(workspace.getState().queue).toEqual(left);
+  expect(await readQueue(namespace)).toEqual(left);
+  expect((await readPendingPhotos(namespace)).map((p) => p.key)).toEqual([
+    "f1:own",
+  ]);
   vi.unstubAllGlobals();
 });
 

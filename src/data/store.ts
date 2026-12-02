@@ -1,12 +1,13 @@
 /**
- * Responsibility: The workspace store: the scoped snapshot every screen reads,
- *   the device outbox of offline flights and problem reports, the queue of
- *   logbook page photos waiting on them, and their sync.
+ * Responsibility: The workspace store: the scoped snapshot every screen reads
+ *   with the install profile kept in it, the device outbox of offline flights
+ *   and problem reports, the queue of logbook page photos waiting on them,
+ *   and their sync.
  * Layer: Data. Zustand store over IndexedDB and the Backend; no UI.
  * Dependencies: zustand, convex/values, src/data (local, backend, demo,
  *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos),
- *   src/domain (model, flights, flightChecklistLink, flightPlans,
- *   flightSubmission, aircraftStatus, aircraftFiles, rejection).
+ *   src/domain (model, installProfile, flights, flightChecklistLink,
+ *   flightPlans, flightSubmission, aircraftStatus, aircraftFiles, rejection).
  *
  * Only flights and problem reports queue offline; every other write needs a
  * connection. A logbook page photo is the one exception: it waits on the
@@ -23,6 +24,7 @@ import {
 import { create } from "zustand";
 import { ConvexError } from "convex/values";
 import type { Operation, QueuedOperation, Snapshot } from "../domain/model";
+import type { InstallProfile } from "../domain/installProfile";
 import { can, localDate, offlineValid } from "../domain/model";
 import { dispatchGate, groundedDuringFlight } from "../domain/aircraftStatus";
 import { assertPlausibleStart, validateFlight } from "../domain/flights";
@@ -80,7 +82,8 @@ export interface Workspace {
   /**
    * Opens a namespace from the device cache: its snapshot and outbox. The
    * demo opens its full snapshot (else the cached one, else a fresh demo)
-   * and scopes it. Sets
+   * and scopes it. A snapshot or profile still arriving for the namespace
+   * open before is dropped. Sets
    * `error` to "Persistent storage is unavailable. Enable browser storage
    * before adding offline entries." when IndexedDB fails.
    *
@@ -90,13 +93,28 @@ export interface Workspace {
   initialize(namespace: string, demo: boolean): Promise<void>;
   /**
    * Shows and caches a snapshot from the server, then reconciles kept manuals
-   * and flushes. Null means the session ended: the cached snapshot and kept
-   * manuals are removed and the workspace is blocked. A call that finishes
-   * after a newer one started is dropped.
+   * and flushes. The snapshot keeps the install profile it carries, which is
+   * how the demo, with no server to ask, supplies one; else it takes the
+   * newest {@link Workspace.receiveProfile} was given, else the one already
+   * on the device. Null means the session ended: the cached snapshot, the
+   * profile and kept manuals are removed and the workspace is blocked. A
+   * call that finishes after a newer one started is dropped.
    *
    * @param snapshot - The new snapshot, or null when signed out.
    */
   receive(snapshot: Snapshot | null): Promise<void>;
+  /**
+   * Keeps the install profile the server sent in the snapshot, shown and
+   * cached as {@link Workspace.receive} does, so it opens offline and after
+   * a reload for the same seven days. The profile given last is the newest:
+   * it replaces an earlier one and the device's own copy, and no later
+   * snapshot brings an older one back. One that arrives before a snapshot
+   * waits for it. The session's end, a sign-out and opening a namespace
+   * forget it.
+   *
+   * @param profile - What `installProfile.get` answers a signed-in member.
+   */
+  receiveProfile(profile: InstallProfile): Promise<void>;
   /**
    * Records the browser's and the backend's connection; flushes once both
    * are up.
@@ -188,8 +206,9 @@ export interface Workspace {
    * entries and queued photos they recorded, favorites, read-alert lists),
    * every unsent form draft and kept manual for the namespace. Other people's
    * unsynced entries and photos stay, and so do device settings such as the
-   * theme. Callers confirm with the user first when anything has not synced
-   * (unsyncedItems in src/data/pendingEntries.ts): it cannot be recovered.
+   * theme. A snapshot or profile still arriving is not written back. Callers
+   * confirm with the user first when anything has not synced (unsyncedItems
+   * in src/data/pendingEntries.ts): it cannot be recovered.
    */
   signOutLocal(): Promise<void>;
 }
@@ -223,8 +242,17 @@ function canFlush(state: Workspace) {
 // another pass instead of dropping the request.
 let flushRequested = false;
 let retryRequested = false;
-// Drops snapshot completions that finish after a newer receive() started.
+// Drops a snapshot or profile that finishes arriving after a newer one
+// started, the namespace was opened again or the user signed out.
 let receiveSequence = 0;
+// The newest profile the server sent since the namespace opened or the last
+// session ended. Kept apart from the snapshot because it can arrive first:
+// the next snapshot takes it.
+let receivedProfile: InstallProfile | undefined;
+// What the server sent last and the workspace does not show yet: a snapshot
+// on its way to the device, or null while the session's end clears it. A
+// profile that arrives meanwhile belongs with this, not with what is shown.
+let arriving: Snapshot | null | undefined;
 // Unsent form drafts, kept per namespace under these localStorage prefixes by
 // the guided-flight, flight-session, checklist and aircraft-setup screens;
 // cleared on sign-out.
@@ -267,6 +295,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   favorites: [],
   backend: null,
   async initialize(namespace, demo) {
+    dropArrivals();
     set({
       ready: false,
       snapshot: null,
@@ -301,29 +330,28 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   async receive(snapshot) {
     const { namespace } = get();
     if (!namespace) return;
+    if (snapshot)
+      return showSnapshot(namespace, withNewestProfile(snapshot, get()));
     const sequence = ++receiveSequence;
-    if (snapshot) {
-      const favorites =
-        (await local.readFavorites(
-          local.favoritesKey(namespace, snapshot.user.id),
-        )) ?? [];
-      // Check before writing too: IndexedDB applies writes in issue order, so a
-      // newer receive() always persists after this one.
-      if (sequence !== receiveSequence) return;
-      await local.saveSnapshot(namespace, snapshot);
-      if (sequence !== receiveSequence) return;
-      set({ snapshot, favorites, blocked: false });
-      // Kept manuals follow the snapshot: access revoked, aircraft transferred
-      // or program switched away removes the device copy.
-      void reconcileKeptManuals(namespace, snapshot);
-      void get().flush();
-    } else {
-      // The session ended: nobody on this device may open kept manuals.
-      await local.clearSnapshot(namespace);
-      await removeAllKeptManuals(namespace);
-      if (sequence !== receiveSequence) return;
-      set({ snapshot: null, blocked: true });
-    }
+    // The session ended: nobody on this device may open kept manuals, and
+    // the profile goes with the snapshot it was kept in.
+    receivedProfile = undefined;
+    arriving = null;
+    await local.clearSnapshot(namespace);
+    await removeAllKeptManuals(namespace);
+    if (sequence !== receiveSequence) return;
+    arriving = undefined;
+    set({ snapshot: null, blocked: true });
+  },
+  async receiveProfile(profile) {
+    receivedProfile = profile;
+    const snapshot = newestSnapshot(get());
+    // Nothing to keep it in yet: the next snapshot takes it.
+    if (!snapshot) return;
+    await showSnapshot(get().namespace, {
+      ...snapshot,
+      installProfile: profile,
+    });
   },
   setConnection(online, connected) {
     set({ online, connected });
@@ -459,6 +487,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     // Blocked first, so no entry is queued or sent while the device is
     // cleared, and a refusal arriving afterwards is not stored again.
     set({ blocked: true });
+    dropArrivals();
     if (snapshot) await local.clearUserData(namespace, snapshot.user.id);
     else await local.clearSnapshot(namespace);
     clearDeviceDrafts(namespace);
@@ -512,6 +541,56 @@ async function submitEntry(
     });
   }
 }
+// Caches and shows a snapshot, then reconciles kept manuals and flushes. A
+// call that finishes after a newer one started is dropped: the newer one
+// carries this snapshot or a later one, with the newest profile.
+async function showSnapshot(namespace: string, snapshot: Snapshot) {
+  arriving = snapshot;
+  const sequence = ++receiveSequence;
+  const favorites =
+    (await local.readFavorites(
+      local.favoritesKey(namespace, snapshot.user.id),
+    )) ?? [];
+  // Check before writing too: IndexedDB applies writes in issue order, so a
+  // newer call always persists after this one.
+  if (sequence !== receiveSequence) return;
+  await local.saveSnapshot(namespace, snapshot);
+  if (sequence !== receiveSequence) return;
+  arriving = undefined;
+  useWorkspace.setState({ snapshot, favorites, blocked: false });
+  // Kept manuals follow the snapshot: access revoked, aircraft transferred
+  // or program switched away removes the device copy.
+  void reconcileKeptManuals(namespace, snapshot);
+  void useWorkspace.getState().flush();
+}
+
+// The snapshot a new profile is kept in: the one arriving, else the one
+// shown. None while the session's end (arriving is null) or a sign-out
+// (blocked) clears the device, so a profile never writes back a copy that
+// is being removed.
+function newestSnapshot(state: Workspace): Snapshot | null {
+  if (arriving !== undefined) return arriving;
+  return state.blocked ? null : state.snapshot;
+}
+
+// A server snapshot never carries the profile, so it takes the newest the
+// server sent, else the one already on the device. One that carries its own
+// keeps it: the demo has no server to ask.
+function withNewestProfile(snapshot: Snapshot, state: Workspace): Snapshot {
+  if (snapshot.installProfile) return snapshot;
+  const installProfile =
+    receivedProfile ?? newestSnapshot(state)?.installProfile;
+  return installProfile ? { ...snapshot, installProfile } : snapshot;
+}
+
+// A namespace opening and a sign-out start afresh: what was still arriving
+// is neither shown nor cached, and the profile goes with the snapshot.
+function dropArrivals() {
+  receiveSequence += 1;
+  receivedProfile = undefined;
+  arriving = undefined;
+}
+
 // The device copy a namespace opens with. The demo rebuilds its scoped view
 // from the full fictional snapshot and saves both before the workspace shows,
 // so once it renders no startup write is still pending that could overwrite
