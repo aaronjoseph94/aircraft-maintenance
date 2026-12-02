@@ -42,18 +42,22 @@ export interface FlightTypeList {
   defaultId: string;
 }
 
+// Format characters (direction overrides, zero-width spaces) are invisible,
+// so a label holding one could look the same as another type's.
 const labelSchema = z
   .string()
   .trim()
   .min(1, LABEL_RULE)
   .max(FLIGHT_TYPE_LABEL_MAX, LABEL_RULE)
-  .refine(isPrintableText, LABEL_RULE);
+  .refine(isPrintableText, LABEL_RULE)
+  .refine((label) => !/\p{Cf}/u.test(label), LABEL_RULE);
 
 /**
  * One stored flight type.
  *
  * @throws {z.ZodError} From `parse()`: a label of 1–40 printable characters
- *   after trimming; an id of 1–40 characters from a–z, 0–9 and "-".
+ *   after trimming, none of them a format character; an id of 1–40
+ *   characters from a–z, 0–9 and "-".
  */
 export const flightTypeSchema: z.ZodType<FlightType> = z.object({
   id: z
@@ -68,8 +72,8 @@ export const flightTypeSchema: z.ZodType<FlightType> = z.object({
  * A stored flight-type list.
  *
  * @throws {z.ZodError} From `parse()`: 1–40 types; labels unique ignoring
- *   case, retired ones included; unique ids; a default on the list and not
- *   retired, so at least one type is in use.
+ *   case and compatibility forms (NFKC), retired ones included; unique ids;
+ *   a default on the list and not retired, so at least one type is in use.
  */
 export const flightTypeListSchema: z.ZodType<FlightTypeList> = z
   .object({
@@ -258,7 +262,10 @@ export function flightTypeChoices(
 }
 
 function addType(list: FlightTypeList, typed: string): FlightTypeChange {
-  const parsed = labelSchema.safeParse(typed);
+  // Pasted text brings no-break and doubled spaces and decomposed accents,
+  // which the flight form shows as the plain forms: store one form.
+  const composed = typed.normalize("NFC").replace(/\p{Zs}+/gu, " ");
+  const parsed = labelSchema.safeParse(composed);
   if (!parsed.success) throw new Rejection(LABEL_RULE);
   const label = parsed.data;
   const existing = list.types.find(
@@ -376,10 +383,11 @@ function newId(list: FlightTypeList, label: string): string {
   return id;
 }
 
-// Unique ignoring case: two labels that differ only in case would read as
-// one type on the flight form and in the flight log.
+// Unique ignoring case and compatibility forms (no-break spaces, full-width
+// letters): two such labels would read as one type on the flight form and
+// in the flight log.
 function labelKey(label: string): string {
-  return label.toLowerCase();
+  return label.normalize("NFKC").toLowerCase();
 }
 
 function findType(list: FlightTypeList, id: string): FlightType | undefined {
