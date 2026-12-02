@@ -251,6 +251,10 @@ it("checks the account before anything else, so a refused account counts no atte
       data: message,
     });
   expect(await dump(t)).toEqual(before);
+  const neverOpened = convexTest(schema, modules);
+  await expect(
+    claim(neverOpened, CODE, { password: "fourteen-chars" }),
+  ).rejects.toMatchObject({ data: PASSWORD_LENGTH_MESSAGE });
   await addAccount(t);
   await expect(
     claim(t, CODE, { password: "fourteen-chars" }),
