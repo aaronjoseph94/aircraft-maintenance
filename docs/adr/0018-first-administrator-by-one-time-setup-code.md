@@ -24,6 +24,8 @@ Until now the vendor chose the first administrator's password and held it as the
   7. creates the account through the auth library's own store, as a nested mutation in the same transaction: active, a system administrator, in no permission group;
   8. deletes the digests, sets `claimedAt` and `claimedBy`, and writes `user.created` (the account as its own actor, with the grant `{ isAdmin: true, groupIds: [] }`) and `setupCode.claimed` with `{ failedAttempts, openedAt }`.
 
+  The account check comes before `closed` and `waiting` on purpose: `status` already tells anyone whether the install is set up, so answering `closed` first would hide nothing, and every argument is bounded, so the check stays cheap on an install that is set up.
+
   Digests are compared in constant time (`sameDigest`). Convex runs each mutation as one serializable transaction, so of two claims racing, the second is retried, finds the install closed and answers `closed`.
 
 - **`setupCode:status`**, a public query, answers `ready`, `open` or `waiting`, so the sign-in screen can offer setup.

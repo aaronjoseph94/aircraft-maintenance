@@ -31,6 +31,8 @@ Each opening of setup writes `setupCode.opened` to the change log as `deploy`, w
 
 When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the new code has its own hourly allowance of attempts. Running First-time setup again with the same fingerprint gives that code another 7 days, but keeps the attempts it has spent in the current clock hour: the allowance belongs to the code.
 
+If "Too many attempts" keeps appearing although nobody on the customer's side typed a wrong code, someone else knows the code's first 15 characters. Make a new code: reopening with the same fingerprint keeps the spent allowance.
+
 Opening setup is refused once the install has any account or a code was claimed: "This install already has accounts; setup stays closed." From then on, a system administrator creates accounts in the app.
 
 ## An install claimed by someone else
