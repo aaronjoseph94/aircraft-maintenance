@@ -228,6 +228,22 @@ export function assertFlightType(
 }
 
 /**
+ * Checks the type of operation a new entry chose on this device, against the
+ * device's copy of the list. A label the copy lacks passes: it may have been
+ * added on another device since, and the server checks it when the entry
+ * syncs.
+ *
+ * @param list - This device's copy of the install's list.
+ * @param label - The type the entry chose.
+ * @throws {Rejection} "“<label>” is retired. Choose a current type of
+ *   operation." when the copy has it retired.
+ */
+export function assertNewEntryType(list: FlightTypeList, label: string): void {
+  if (list.types.some((t) => t.label === label))
+    assertFlightType(list, label, { allowRetired: false });
+}
+
+/**
  * The list a stored version holds, for a command that edits it.
  *
  * @param row - The newest `flightType` version, or none when never saved.

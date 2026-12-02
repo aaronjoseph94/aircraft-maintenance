@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyFlightTypeCommand,
   assertFlightType,
+  assertNewEntryType,
   DEFAULT_FLIGHT_OPERATION,
   DEFAULT_FLIGHT_TYPES,
   defaultFlightLabel,
@@ -489,6 +490,18 @@ it("accepts a retired label only when asked", () => {
       assertFlightType(list, "banner tow", { allowRetired: true }),
     ),
   ).toContain("is not a type of operation");
+});
+
+it("refuses a retired type for a new entry, leaving a label it lacks to the server", () => {
+  const list = retire(
+    add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
+    "banner-tow",
+  );
+  expect(() => assertNewEntryType(list, "Private (Part 91)")).not.toThrow();
+  expect(() => assertNewEntryType(list, "Crop dusting")).not.toThrow();
+  expect(refusalOf(() => assertNewEntryType(list, "Banner tow"))).toBe(
+    "“Banner tow” is retired. Choose a current type of operation.",
+  );
 });
 
 it("offers active types in order, then a held retired type or a held label this list lacks", () => {
