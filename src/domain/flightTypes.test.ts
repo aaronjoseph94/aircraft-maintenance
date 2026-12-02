@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the rules of an install's flight-type list: the
  *   default list, label and list rules, each command's change and refusals,
- *   the check on a flight's type, the form's choices and the stored read.
+ *   that every list a command makes keeps the rules, the check on a flight's
+ *   type, the form's choices and the stored read.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/flightTypes.ts, ./rejection, ./settingVersions
  *   (type), zod.
@@ -12,12 +13,14 @@ import {
   assertFlightType,
   DEFAULT_FLIGHT_TYPES,
   defaultFlightLabel,
+  FLIGHT_TYPES_MAX,
   flightTypeChoices,
   flightTypeCommandSchema,
   flightTypeListFrom,
   flightTypeListSchema,
   flightTypeSchema,
   type FlightType,
+  type FlightTypeCommand,
   type FlightTypeList,
 } from "./flightTypes";
 import { Rejection } from "./rejection";
@@ -60,6 +63,16 @@ function refusalOf(work: () => unknown): string {
     throw error;
   }
   throw new Error("Expected a refusal.");
+}
+
+// The command's change, or undefined when a list rule refuses it.
+function changeOrRefusal(list: FlightTypeList, command: FlightTypeCommand) {
+  try {
+    return applyFlightTypeCommand(list, command);
+  } catch (error) {
+    if (error instanceof Rejection) return undefined;
+    throw error;
+  }
 }
 
 function storedRow(payload: unknown): SettingVersion {
@@ -170,13 +183,61 @@ it("adds a type with an id made from its label", () => {
   });
 });
 
-it("refuses a 41st type", () => {
+it("refuses a 41st type, counting retired ones", () => {
   let list = DEFAULT_FLIGHT_TYPES;
   for (let n = 5; n <= 40; n++) list = add(list, `Type ${n}`).list;
   expect(list.types).toHaveLength(40);
-  expect(refusalOf(() => add(list, "One more"))).toBe(
-    "An install can list at most 40 flight types.",
+  const someRetired = ["type-5", "type-6", "type-7"].reduce(
+    (retiring, id) => retire(retiring, id),
+    list,
   );
+  for (const full of [list, someRetired])
+    expect(refusalOf(() => add(full, "One more"))).toBe(
+      "An install can list at most 40 flight types.",
+    );
+});
+
+it("never reuses a retired type's id", () => {
+  const retired = retire(
+    add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
+    "banner-tow",
+  );
+  expect(add(retired, "Banner—tow").after).toEqual({
+    id: "banner-tow-2",
+    label: "Banner—tow",
+    retired: false,
+  });
+});
+
+it("keeps every list a run of commands makes within the list rules", () => {
+  const adds = (from: number, to: number): FlightTypeCommand[] =>
+    Array.from({ length: to - from + 1 }, (_, n) => ({
+      action: "add",
+      label: `Type ${from + n}`,
+    }));
+  const script: FlightTypeCommand[] = [
+    ...adds(5, 38),
+    { action: "retire", id: "type-6", reason: "Sold the glider" },
+    { action: "add", label: "Type-6" },
+    { action: "add", label: "Type 39" },
+    { action: "add", label: "One more" },
+    { action: "restore", id: "type-6" },
+    { action: "move", id: "type-39", to: 0 },
+    { action: "makeDefault", id: "type-39" },
+    { action: "retire", id: "private-91" },
+    { action: "add", label: "Another" },
+  ];
+  let list = DEFAULT_FLIGHT_TYPES;
+  const applied: string[] = [];
+  for (const command of script) {
+    const change = changeOrRefusal(list, command);
+    if (!change) continue;
+    expect(flightTypeListSchema.parse(change.list)).toEqual(change.list);
+    applied.push(change.action);
+    list = change.list;
+  }
+  expect(applied).toHaveLength(script.length - 2);
+  expect(list.types).toHaveLength(FLIGHT_TYPES_MAX);
 });
 
 it("retires with an optional reason, but never the last active type or the default", () => {
@@ -210,6 +271,12 @@ it("retires with an optional reason, but never the last active type or the defau
       retire(DEFAULT_FLIGHT_TYPES, "maintenance-ferry", "x".repeat(501)),
     ),
   ).toBe("Keep the reason for retiring to 500 characters.");
+  const longest = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+    action: "retire",
+    id: "maintenance-ferry",
+    reason: "x".repeat(500),
+  });
+  expect(longest.reason).toBe("x".repeat(500));
   expect(refusalOf(() => retire(DEFAULT_FLIGHT_TYPES, "private-91"))).toBe(
     "Make another type the default before retiring this one.",
   );
@@ -290,6 +357,18 @@ it("restores, moves and makes default, and refuses a retired default or an unkno
     expect(refusalOf(() => applyFlightTypeCommand(retired, command))).toBe(
       "That flight type is no longer on the list.",
     );
+});
+
+it("accepts a command that changes nothing, leaving an equal list", () => {
+  const retired = retire(DEFAULT_FLIGHT_TYPES, "maintenance-ferry");
+  const quiet: FlightTypeCommand[] = [
+    { action: "retire", id: "maintenance-ferry" },
+    { action: "restore", id: "private-91" },
+    { action: "makeDefault", id: "private-91" },
+    { action: "move", id: "commercial-135", to: 2 },
+  ];
+  for (const command of quiet)
+    expect(applyFlightTypeCommand(retired, command).list).toEqual(retired);
 });
 
 it("parses the five commands, and has none that deletes a type", () => {

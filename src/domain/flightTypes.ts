@@ -145,9 +145,14 @@ export interface FlightTypeChange {
 /**
  * Applies an administrator's command to the list; `list` is not changed.
  *
+ * @param list - The current list.
+ * @param command - The change, its shape already checked.
  * @returns The new list and its audit fields: `after` the added type;
  *   `before` and `after` the changed type (a moved one with its `position`)
- *   or the old and new default; a retire's `reason`, trimmed, if any.
+ *   or the old and new default; a retire's `reason`, trimmed, if any. A
+ *   command that changes nothing (retiring a retired type, restoring an
+ *   active one, making the default the default, moving a type to its own
+ *   place) succeeds with a list equal to `list`.
  * @throws {Rejection} The label rule; "“<existing label>” is already a flight
  *   type. Restore it if it was retired."; "An install can list at most 40
  *   flight types."; "That flight type is no longer on the list."; "Keep at
@@ -178,6 +183,8 @@ export function applyFlightTypeCommand(
  * Checks a flight's type of operation against the list, matching the label
  * exactly as listed.
  *
+ * @param list - The install's list.
+ * @param label - The flight's type of operation.
  * @param o.allowRetired - True where the entry may have chosen its type before
  *   it was retired: a queued entry, or a held flight keeping its own type.
  * @throws {Rejection} "“<label>” is not a type of operation on this install.
@@ -222,6 +229,8 @@ export function flightTypeListFrom(
 /**
  * The type of operation a new flight starts with.
  *
+ * @param list - The install's list.
+ * @returns The label of the list's default type.
  * @throws {Error} For a list whose default is not on it, which no parsed list
  *   is.
  */
