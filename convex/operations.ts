@@ -6,9 +6,10 @@
  *   ./programContext, ./access, ./aircraftFiles, ./fileColumns, ./backups,
  *   ./faaCredentials, ./urgentAlerts, ./memberships, ./validators,
  *   ./recordsDate, ./costLedger, ./workingSet, ./historyWindow,
- *   ./windowedPurchasing, src/domain (model, programs, retention,
- *   flightSubmission, flightReview, ownerView, boardView, costs, deferrals,
- *   requiredParts, rejection, aircraftStatus).
+ *   ./windowedPurchasing, ./settingVersions, src/domain (model, programs,
+ *   retention, flightSubmission, flightReview, flightTypes, installProfile,
+ *   ownerView, boardView, costs, deferrals, requiredParts, rejection,
+ *   aircraftStatus).
  */
 import { v } from "convex/values";
 import {
@@ -51,6 +52,7 @@ import { evidenceByCard, inventoryFilesByItem } from "./fileColumns";
 import { faaCredentialStatus } from "./faaCredentials";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
 import { recordsDate } from "./recordsDate";
+import { latestVersion } from "./settingVersions";
 import { programUsers } from "./memberships";
 import { flightFields, operationValidator } from "./validators";
 import {
@@ -64,6 +66,8 @@ import {
   type LoadedWindow,
   type ReviewChanges,
 } from "../src/domain/flightReview";
+import { flightTypeListFrom } from "../src/domain/flightTypes";
+import type { CachedProfile } from "../src/domain/installProfile";
 import {
   saveDiscrepancyParts as applyDiscrepancyParts,
   requiredPartsSchema,
@@ -158,12 +162,17 @@ export const signedInUser = query({
  * (convex/urgentAlerts.ts).
  *
  * @returns The entry's status.
- * @throws {ConvexError} A FlightRejection's message; a malformed field's
- *   plain message, such as "Landings must be a whole number from 0 to
- *   1,000."; the program refusals of checkContext, or "You do not have
- *   permission for this aircraft."
+ * @throws {ConvexError} A FlightRejection's message; "“<type>” is not a type
+ *   of operation on this install. Edit the entry and choose one from the
+ *   list." for a new flight whose type the install's list never had; a
+ *   malformed field's plain message, such as "Landings must be a whole
+ *   number from 0 to 1,000."; the program refusals of checkContext, or "You
+ *   do not have permission for this aircraft."
  * @throws {Error} The session refusal, or "This offline entry belongs to a
  *   different user. Sign in with the original account."
+ * @throws {SettingPayloadError} For a new flight while the stored flight-type
+ *   list cannot be read: nothing is stored, and the entry can be sent again
+ *   once the list is repaired.
  */
 export const submit = mutation({
   args: { operation: operationValidator },
@@ -274,11 +283,15 @@ const reviewArgs = {
  *   required, so a call without one is refused by argument validation.
  * @throws {ConvexError} The refusals of checkContext; "Flight Program
  *   administrator required."; "You do not have permission for this
- *   aircraft."; then reviewFlight's refusals, such as "Flight not found.";
- *   a corrected field's plain message, such as "Origin can be at most 100
- *   characters."; "Request identifier already used." for an id spent on
- *   another review.
+ *   aircraft."; then reviewFlight's refusals, such as "Flight not found." or,
+ *   for a type of operation changed to a retired one, "“<type>” is retired.
+ *   Choose a current type of operation."; a corrected field's plain message,
+ *   such as "Origin can be at most 100 characters."; "Request identifier
+ *   already used." for an id spent on another review.
  * @throws {Error} checkContext's session refusal.
+ * @throws {SettingPayloadError} While the stored flight-type list cannot be
+ *   read: nothing is changed, and the review can be sent again once the
+ *   list is repaired.
  */
 export const reviewFlight = mutation({
   args: reviewArgs,
@@ -743,11 +756,11 @@ async function reportState(
   };
 }
 
-// A new flight is checked against this aircraft's airworthiness state for the
-// dispatch gate (program-wide ADs, so those that follow an installed
-// component count), the program's stock for oil drawn on the flight line,
-// its checklist run and plan, its crew, and, when it files a report, its
-// author's open reports for their backlog limit.
+// A new flight is checked against the install's flight types, this
+// aircraft's airworthiness state for the dispatch gate (program-wide ADs, so
+// those that follow an installed component count), the program's stock for
+// oil drawn on the flight line, its checklist run and plan, its crew, and,
+// when it files a report, its author's open reports for their backlog limit.
 async function flightState(
   ctx: MutationCtx,
   state: Snapshot,
@@ -766,6 +779,7 @@ async function flightState(
   );
   return {
     ...state,
+    installProfile: await storedFlightTypes(ctx),
     management: decode("management", management),
     inspections: await inspectionDocs(ctx, only, management),
     airworthiness: decode(
@@ -781,6 +795,15 @@ async function flightState(
     flights: await planFlights(ctx, input.flightPlanUuid),
     members: crew.filter((u): u is Doc<"users"> => u !== null).map(member),
   };
+}
+
+// The install's flight types for a submit or review check, read from the
+// stored list itself, never the defaults in its place: a list that cannot be
+// read throws SettingPayloadError, which is not a Rejection, so the caller
+// sees a fault to retry after the repair and not a refusal of their entry.
+async function storedFlightTypes(ctx: MutationCtx): Promise<CachedProfile> {
+  const stored = await latestVersion(ctx, "flightType");
+  return { flightTypes: flightTypeListFrom(stored) };
 }
 
 async function checklistRunRows(ctx: MutationCtx, input: FlightInput) {
@@ -882,9 +905,9 @@ interface ReviewState {
 
 // Loads what a review reads (see reviewFlight): the reviewed flight, the
 // aircraft's flights its replay reads (reviewReplayDocs), the flight's plan
-// and that plan's flights, the crew, and the maintenance records and
-// inspections. The administrator is checked first, then the aircraft, before
-// any record is read.
+// and that plan's flights, the crew, the maintenance records and
+// inspections, and the install's flight types. The administrator is checked
+// first, then the aircraft, before any record is read.
 async function loadReview(
   ctx: MutationCtx,
   state: Snapshot,
@@ -909,6 +932,7 @@ async function loadReview(
   const management = await managementDocs(ctx, aircraft.programUuid);
   const snapshot: Snapshot = {
     ...state,
+    installProfile: await storedFlightTypes(ctx),
     flights,
     flightPlans: decode("flightPlans", await planRows(ctx, input)),
     members: await crewMembers(ctx, input),
