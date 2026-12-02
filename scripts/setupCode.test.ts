@@ -56,8 +56,15 @@ const REMOTE_VARIABLES = [
   "CONVEX_SELF_HOSTED_URL",
   "CONVEX_SELF_HOSTED_ADMIN_KEY",
   "CONVEX_OVERRIDE_ACCESS_TOKEN",
+  "CONVEX_PROVISION_HOST",
 ];
 const SECRET = "happy-otter-123|secret-part";
+// The reason for any CONVEX_DEPLOYMENT value that is set but not allowed; the
+// value itself is never repeated, since it may be a misplaced deploy key.
+const NOT_DEVELOPMENT =
+  "CONVEX_DEPLOYMENT is set, but not to local:<name>, anonymous:anonymous-<name> or dev:<name>";
+const CI_REFUSAL = (variable: string) =>
+  `A setup code is never made in a CI or workflow run, whose log others can read: ${variable} found in the environment. Ask the customer for the fingerprint from their setup-code page.`;
 // A code whose fingerprint's first digest holds "RWfVzfaga1vDaPI": three
 // groups of code characters, unless the fingerprint is removed first.
 const GROUPED_FINGERPRINT_CODE = "0D1N9-4RK72-PH50M-F3YJD-1WGBZ";
@@ -360,9 +367,7 @@ describe("--open", () => {
         ".env": "CONVEX_DEPLOYMENT=dev:mine\n",
       });
       expect(await run("--open")).toBe(1);
-      expect(errors.join("\n")).toContain(
-        "CONVEX_DEPLOYMENT is prod:cust. To open",
-      );
+      expect(errors.join("\n")).toContain(`${NOT_DEVELOPMENT}. To open`);
       expect(calls).toEqual([]);
     }
   });
@@ -394,24 +399,52 @@ describe("--open", () => {
     }
   });
 
-  it("makes no code in a workflow or CI run", async () => {
-    for (const [variable, message] of [
+  it("makes no code in a CI or workflow run, whatever CI is set to", async () => {
+    for (const [env, named] of [
+      [{ CI: "1" }, "CI"],
+      [{ CI: "false" }, "CI"],
+      [{ GITHUB_ACTIONS: "true" }, "GITHUB_ACTIONS"],
+      [{ TF_BUILD: "True" }, "TF_BUILD"],
+      [{ CODEBUILD_BUILD_ID: "b:1" }, "CODEBUILD_BUILD_ID"],
+      [{ JENKINS_URL: "https://ci.example/" }, "JENKINS_URL"],
       [
-        "GITHUB_ACTIONS",
-        "A setup code is never made in a workflow run. Ask the customer for the fingerprint from their setup-code page.",
+        { BUILD_ID: "7", JENKINS_HOME: "/var/jenkins" },
+        "BUILD_ID and JENKINS_HOME",
       ],
-      [
-        "CI",
-        "A setup code is never made in a CI run, whose log others can read. Ask the customer for the fingerprint from their setup-code page.",
-      ],
-    ])
+      [{ TEAMCITY_VERSION: "2025.1" }, "TEAMCITY_VERSION"],
+      [{ tf_build: "True" }, "TF_BUILD"],
+    ] as const)
       for (const argv of [[], ["--open"]]) {
-        const { run, calls, output, errors } = harness({ [variable]: "true" });
-        expect(await run(...argv)).toBe(1);
-        expect(errors).toEqual([message]);
+        const { run, calls, output, errors } = harness(env);
+        expect(await run(...argv), named).toBe(1);
+        expect(errors).toEqual([CI_REFUSAL(named)]);
         expect(output).toEqual([]);
         expect(calls).toEqual([]);
       }
+  });
+
+  it("makes a code where BUILD_ID is set without JENKINS_HOME", async () => {
+    expect(await harness({ BUILD_ID: "7" }).run("--open")).toBe(0);
+  });
+
+  it("never prints a deploy key put in CONVEX_DEPLOYMENT, in CI or out", async () => {
+    const key = `prod:${SECRET}`;
+    for (const [env, files, error] of [
+      [{ CONVEX_DEPLOYMENT: key }, {}, NOT_DEVELOPMENT],
+      [{}, { ".env.local": `CONVEX_DEPLOYMENT=${key}\n` }, NOT_DEVELOPMENT],
+      [{ CI: "true", CONVEX_DEPLOYMENT: key }, {}, CI_REFUSAL("CI")],
+      [
+        { CI: "true" },
+        { ".env.local": `CONVEX_DEPLOYMENT=${key}\n` },
+        CI_REFUSAL("CI"),
+      ],
+    ] as const) {
+      const { run, errors, printed } = harness(env, OPENED, files);
+      expect(await run("--open")).toBe(1);
+      expect(errors.join("\n")).toContain(error);
+      expect(printed()).not.toContain("secret-part");
+      expect(printed()).not.toContain("happy-otter");
+    }
   });
 
   it("writes only through its printers", async () => {
@@ -463,9 +496,16 @@ function openRefusals(): [string, Record<string, string>, EnvFiles][] {
       { [name]: SECRET },
       LOCAL_FILES,
     ]);
+    refusals.push([
+      `${name} is set in the environment`,
+      { [mixedCase(name)]: SECRET },
+      LOCAL_FILES,
+    ]);
     for (const file of [".env.local", ".env"] as const)
       for (const line of [
         `${name}=${SECRET}`,
+        `${mixedCase(name)}=${SECRET}`,
+        `${name.toLowerCase()}: ${SECRET}`,
         `﻿${name}=${SECRET}`,
         `${name}: ${SECRET}`,
         ` ${name}=${SECRET}`,
@@ -481,30 +521,35 @@ function openRefusals(): [string, Record<string, string>, EnvFiles][] {
   for (const vault of [".env.vault", ".env.local.vault"] as const)
     refusals.push([`${vault} exists`, {}, { ...LOCAL_FILES, [vault]: "" }]);
   const prod = "prod:happy-otter-123";
+  const dev = "CONVEX_DEPLOYMENT=dev:calm-heron-456\n";
   refusals.push(
-    [`CONVEX_DEPLOYMENT is ${prod}`, { CONVEX_DEPLOYMENT: prod }, LOCAL_FILES],
-    [
-      `CONVEX_DEPLOYMENT is ${prod}`,
-      {},
-      { ".env.local": `CONVEX_DEPLOYMENT=${prod}` },
-    ],
-    [
-      `CONVEX_DEPLOYMENT is ${prod}`,
-      {},
-      { ".env": `CONVEX_DEPLOYMENT=${prod}` },
-    ],
+    [NOT_DEVELOPMENT, { CONVEX_DEPLOYMENT: prod }, LOCAL_FILES],
+    [NOT_DEVELOPMENT, {}, { ".env.local": `CONVEX_DEPLOYMENT=${prod}` }],
+    [NOT_DEVELOPMENT, {}, { ".env": `CONVEX_DEPLOYMENT=${prod}` }],
     // The CLI keeps the name after the last colon, whatever precedes it.
+    [NOT_DEVELOPMENT, { CONVEX_DEPLOYMENT: "prod:dev:x" }, {}],
+    [NOT_DEVELOPMENT, { CONVEX_DEPLOYMENT: "dev:prod:x" }, {}],
+    [NOT_DEVELOPMENT, { CONVEX_DEPLOYMENT: "dev:" }, {}],
+    // The CLI reads only `anonymous-` names as anonymous; any other is a
+    // cloud deployment.
+    [NOT_DEVELOPMENT, { CONVEX_DEPLOYMENT: "anonymous:customer-prod" }, {}],
+    // Windows reads names in any case: these reach the CLI as
+    // CONVEX_DEPLOYMENT there.
     [
-      "CONVEX_DEPLOYMENT is prod:dev:x",
-      { CONVEX_DEPLOYMENT: "prod:dev:x" },
+      "CONVEX_DEPLOYMENT is named in .env.local in another case",
       {},
+      { ".env.local": "convex_deployment=prod:cust\n", ".env": dev },
     ],
     [
-      "CONVEX_DEPLOYMENT is dev:prod:x",
-      { CONVEX_DEPLOYMENT: "dev:prod:x" },
+      "CONVEX_DEPLOYMENT is named in .env in another case",
       {},
+      { ".env": `${dev}Convex_Deployment=prod:cust\n` },
     ],
-    ["CONVEX_DEPLOYMENT is dev:", { CONVEX_DEPLOYMENT: "dev:" }, {}],
+    [
+      "CONVEX_DEPLOYMENT is set in the environment in another case",
+      { convex_deployment: prod },
+      { ".env.local": dev },
+    ],
     ["CONVEX_DEPLOYMENT is not set", {}, {}],
     // dotenv never replaces a value already set, even an empty one.
     ["CONVEX_DEPLOYMENT is not set", { CONVEX_DEPLOYMENT: "" }, LOCAL_FILES],
@@ -568,7 +613,7 @@ describe("--open through the launcher", () => {
           ".env.local": "\uFEFFCONVEX_DEPLOYMENT=prod:cust\n",
           ".env": `${dev}\n`,
         },
-        "CONVEX_DEPLOYMENT is prod:cust",
+        NOT_DEVELOPMENT,
       ],
     ] as const) {
       const { status, stderr, called } = launch(files);
@@ -593,4 +638,14 @@ function toFullwidth(text: string): string {
   return text.replace(/[0-9A-Z]/g, (character) =>
     String.fromCodePoint(character.codePointAt(0)! + FULLWIDTH_OFFSET),
   );
+}
+
+// The name with its letters in alternating case, as a Windows user may type
+// it.
+function mixedCase(name: string): string {
+  return [...name]
+    .map((letter, index) =>
+      index % 2 ? letter.toLowerCase() : letter.toUpperCase(),
+    )
+    .join("");
 }

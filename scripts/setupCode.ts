@@ -86,18 +86,29 @@ const REMOTE_CLI_VARIABLES = [
   "CONVEX_SELF_HOSTED_URL",
   "CONVEX_SELF_HOSTED_ADMIN_KEY",
   "CONVEX_OVERRIDE_ACCESS_TOKEN",
+  "CONVEX_PROVISION_HOST",
   "DOTENV_KEY",
 ];
-// `convex dev --local` writes local: or anonymous:; a cloud project's own
-// development deployment is dev:. A production one is prod:. One colon only:
-// the CLI keeps the name after the last one, so `dev:prod:x` reaches x.
-const DEVELOPMENT_DEPLOYMENT = /^(local|anonymous|dev):[\w-]+$/;
-// A run's log is readable by everyone with access to the repository or the
-// CI service; GitHub Actions sets both.
-const CI_VARIABLES = [
-  ["GITHUB_ACTIONS", "workflow run"],
-  ["CI", "CI run, whose log others can read"],
-] as const;
+// What `convex dev --local` writes, or a cloud project's own development
+// deployment. A `local:` name reads only local state, whatever it is; the CLI
+// treats only `anonymous-` names as anonymous, and any other anonymous: or
+// dev: name as a cloud deployment. One colon only: the CLI keeps the name
+// after the last one, so `dev:prod:x` reaches x.
+const DEVELOPMENT_DEPLOYMENT =
+  /^(?:local:[\w-]+|anonymous:anonymous-[\w-]+|dev:[\w-]+)$/;
+// A CI run's log is readable by everyone with access to the repository or the
+// CI service. Most services set CI; Jenkins, Azure Pipelines, AWS CodeBuild
+// and TeamCity set only their own markers. Jenkins's BUILD_ID is too common a
+// name to count alone.
+const CI_MARKERS: readonly (readonly string[])[] = [
+  ["CI"],
+  ["GITHUB_ACTIONS"],
+  ["TF_BUILD"],
+  ["CODEBUILD_BUILD_ID"],
+  ["JENKINS_URL"],
+  ["BUILD_ID", "JENKINS_HOME"],
+  ["TEAMCITY_VERSION"],
+];
 const OPEN_FUNCTION = "setupCode:open";
 
 // Never repeats the arguments: a person may have pasted a code as one.
@@ -162,14 +173,15 @@ export async function main(
  *
  * @param deps - The CLI, the environment, its files and the random source.
  * @returns The code, its fingerprint and when setup closes.
- * @throws Error before making a code: "A setup code is never made in a
- *   workflow run…" or "…in a CI run…" when GITHUB_ACTIONS or CI is set;
- *   "--open makes the code in this terminal, so it runs only on a local or
- *   development deployment: <why>…" when a key, self-hosted or DOTENV_KEY
- *   variable is set in the environment or named anywhere in .env.local or
- *   .env (named, never printed), a `.vault` file exists, or CONVEX_DEPLOYMENT
- *   as the CLI's dotenv reads it is not `local:`, `anonymous:` or `dev:` and
- *   one name. After it: the deployment's refusal, or a missing expiry.
+ * @throws Error before making a code: "A setup code is never made in a CI
+ *   or workflow run…" when a CI marker is set; "--open makes the code in this
+ *   terminal, so it runs only on a local or development deployment: <why>…"
+ *   when a remote-selecting or DOTENV_KEY variable is set in the environment
+ *   or named in .env.local or .env, in any case, a `.vault` file exists, or
+ *   CONVEX_DEPLOYMENT is in another case or, as the CLI's dotenv reads it,
+ *   not `local:<name>`, `anonymous:anonymous-<name>` or `dev:<name>`. No
+ *   value is ever printed. After it: the deployment's refusal, or a missing
+ *   expiry.
  */
 export async function openSetupWithNewCode(
   deps: Pick<
@@ -177,6 +189,8 @@ export async function openSetupWithNewCode(
     "convex" | "env" | "random" | "readEnvFile"
   > = TERMINAL,
 ): Promise<OpenedSetup> {
+  // First, so no refusal below can print a value into a CI log.
+  assertNotInCi(deps.env);
   assertDevelopmentDeployment(deps);
   const { code, fingerprint } = await makeCode(deps);
   const expiresAt = openSetup(deps.convex, fingerprint);
@@ -188,6 +202,7 @@ async function runMode(argv: readonly string[], deps: SetupCodeDeps) {
   if (rest.length > 0) throw new CommandFailure(USAGE);
   switch (mode) {
     case undefined:
+      assertNotInCi(deps.env);
       return printCode(await makeCode(deps), deps);
     case OPEN_FLAG:
       return printOpened(deps);
@@ -228,18 +243,22 @@ function printCode(
 function assertDevelopmentDeployment(
   deps: Pick<SetupCodeDeps, "env" | "readEnvFile">,
 ) {
-  const remote = REMOTE_CLI_VARIABLES.find((name) => deps.env[name]);
+  const remote = REMOTE_CLI_VARIABLES.find((name) => isSet(deps.env, name));
   if (remote) refuseOpen(`${remote} is set in the environment`);
   for (const vault of VAULT_FILES)
     if (deps.readEnvFile(vault) !== undefined) refuseOpen(`${vault} exists`);
+  assertOneCase(deps.env, "set in the environment");
   const files = ENV_FILES.map((name) => readLikeConvexCli(name, deps));
   // dotenv never replaces a value already set, so the first one set wins.
-  const deployment =
-    [deps.env, ...files]
-      .map((values) => values[DEPLOYMENT_VARIABLE])
-      .find((value) => value !== undefined) ?? "";
+  const deployment = [deps.env, ...files]
+    .map((values) => values[DEPLOYMENT_VARIABLE])
+    .find((value) => value !== undefined);
+  if (!deployment) refuseOpen(`${DEPLOYMENT_VARIABLE} is not set`);
+  // The value is never repeated: it may be a deploy key put there by mistake.
   if (!DEVELOPMENT_DEPLOYMENT.test(deployment))
-    refuseOpen(`${DEPLOYMENT_VARIABLE} is ${deployment || "not set"}`);
+    refuseOpen(
+      `${DEPLOYMENT_VARIABLE} is set, but not to local:<name>, anonymous:anonymous-<name> or dev:<name>`,
+    );
 }
 
 // Refuses a file that names a remote variable anywhere, even where no parser
@@ -254,6 +273,7 @@ function readLikeConvexCli(
   );
   if (remote) refuseOpen(`${remote} is named in ${name}`);
   const values = parseLikeDotenv16(text);
+  assertOneCase(values, `named in ${name}`);
   if (
     namesVariable(text, DEPLOYMENT_VARIABLE) &&
     !(DEPLOYMENT_VARIABLE in values)
@@ -264,8 +284,34 @@ function readLikeConvexCli(
   return values;
 }
 
+// Windows reads environment names in any case (Node's process.env), and the
+// CLI's dotenv writes each file's values into it, so on Windows
+// `convex_deployment` reaches the CLI as CONVEX_DEPLOYMENT. Every name check
+// here ignores case for that reason.
+function assertOneCase(
+  values: Readonly<Record<string, string | undefined>>,
+  where: string,
+) {
+  const other = Object.keys(values).some(
+    (key) =>
+      key !== DEPLOYMENT_VARIABLE &&
+      key.toUpperCase() === DEPLOYMENT_VARIABLE &&
+      values[key] !== undefined,
+  );
+  if (other) refuseOpen(`${DEPLOYMENT_VARIABLE} is ${where} in another case`);
+}
+
+function isSet(
+  values: Readonly<Record<string, string | undefined>>,
+  variable: string,
+): boolean {
+  return Object.entries(values).some(
+    ([key, value]) => key.toUpperCase() === variable && Boolean(value),
+  );
+}
+
 function namesVariable(text: string, variable: string): boolean {
-  return new RegExp(`(?<![\\w.-])${variable}(?![\\w.-])`).test(text);
+  return new RegExp(`(?<![\\w.-])${variable}(?![\\w.-])`, "i").test(text);
 }
 
 // dotenv 16.6.1's parse, as the Convex CLI 1.49 bundles it. Its `\s` takes a
@@ -296,12 +342,17 @@ function refuseOpen(reason: string): never {
   );
 }
 
-async function makeCode(deps: Pick<SetupCodeDeps, "env" | "random">) {
-  const ci = CI_VARIABLES.find(([variable]) => deps.env[variable]);
-  if (ci)
+function assertNotInCi(env: SetupCodeDeps["env"]) {
+  const marker = CI_MARKERS.find((names) =>
+    names.every((name) => isSet(env, name)),
+  );
+  if (marker)
     throw new CommandFailure(
-      `A setup code is never made in a ${ci[1]}. Ask the customer for the fingerprint from their setup-code page.`,
+      `A setup code is never made in a CI or workflow run, whose log others can read: ${marker.join(" and ")} found in the environment. Ask the customer for the fingerprint from their setup-code page.`,
     );
+}
+
+async function makeCode(deps: Pick<SetupCodeDeps, "random">) {
   const code = generateSetupCode(deps.random);
   const normalized = normalizeSetupCode(code);
   if (normalized === null)
