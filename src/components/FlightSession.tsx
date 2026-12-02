@@ -6,7 +6,7 @@
  *   until the completed flight is queued.
  * Dependencies: react, @phosphor-icons/react, src/data (store,
  *   flightSessionDrafts), src/domain (model, programs, flightPlans, flights,
- *   flightSession), ./FlightForm.tsx, ./PreflightMaintenance.tsx,
+ *   flightSession, flightTypes), ./FlightForm.tsx, ./PreflightMaintenance.tsx,
  *   ./FlightParts.tsx, ./design.tsx, ./ui.tsx.
  */
 import { useState, type ReactNode } from "react";
@@ -24,6 +24,7 @@ import {
 } from "../domain/model";
 import { activeProgram } from "../domain/programs";
 import { flightOptionalEntries } from "../domain/flights";
+import { assertNewEntryType, flightTypesOf } from "../domain/flightTypes";
 import {
   flightSessionSchema,
   plannedFlightPrefill,
@@ -63,7 +64,9 @@ type SessionProps = FlowProps & { session: FlightSession };
  * Program: verify an aircraft's maintenance status and meter readings, save
  * the preflight in this browser, and later end the flight from it. With a
  * flight plan, only its dialog shows: Start flight, or End flight when its
- * preflight is already saved.
+ * preflight is already saved. The type of operation is chosen at Start
+ * flight, which refuses a retired one; End flight keeps it even if it is
+ * retired during the flight.
  *
  * @param props.plan - Starts (or resumes) the flight for this plan.
  * @param props.onClose - Called when a dialog is closed or cancelled, and
@@ -252,6 +255,9 @@ function savePreflight(flow: Flow, verified: Verified, input: FlightInput) {
     throw new Error(
       "Aircraft readings changed. Go back and verify the latest readings.",
     );
+  // The type is chosen here, so one retired while the form was open is
+  // refused now; End flight then keeps it (`keptType`).
+  assertNewEntryType(flightTypesOf(s), input.operation);
   validatePlanFlight(s, input);
   if (
     input.flightPlanUuid &&
@@ -585,6 +591,7 @@ function EndDialog({ flow, session }: SessionProps) {
         prefill={session.input}
         openingOverride={session.opening}
         operationUuid={session.uuid}
+        keptType={session.input.operation}
         phase="end"
         onCancel={() => closeEnd(flow)}
         onSaved={flow.onFlightSaved}

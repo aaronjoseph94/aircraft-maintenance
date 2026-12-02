@@ -1,10 +1,10 @@
 /**
  * Responsibility: Pins Start flight / End flight: which saved preflights are
- *   listed, the checks before a preflight is saved, what is removed when, and
- *   which plans' preflights can be resumed.
+ *   listed, the checks before a preflight is saved, the type End flight
+ *   keeps, what is removed when, and which plans' preflights can be resumed.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/FlightSession.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain/flightSession.ts.
+ *   src/data/demo.ts (seed), src/domain (flightSession, flightTypes).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep
  * useState values in call order and capture buttons, forms and the flight
@@ -20,6 +20,7 @@ import {
   type FlightSession,
 } from "../domain/flightSession";
 import type { FlightPlan } from "../domain/flightPlans";
+import { DEFAULT_FLIGHT_TYPES } from "../domain/flightTypes";
 import type { FlightInput, QueuedOperation, Snapshot } from "../domain/model";
 import { FlightSessions, useResumablePlans } from "./FlightSession";
 
@@ -29,6 +30,7 @@ type FormProps = {
   onSavePreflight?: (input: FlightInput) => Promise<void>;
   onDone: () => void;
   prefill?: Partial<FlightInput>;
+  keptType?: string;
 };
 
 const ui = vi.hoisted(() => ({
@@ -245,6 +247,34 @@ describe("FlightSessions", () => {
     ).rejects.toThrow(
       "Aircraft readings changed. Go back and verify the latest readings.",
     );
+  });
+
+  it("refuses a preflight whose type was retired while the form was open", async () => {
+    const types = DEFAULT_FLIGHT_TYPES.types.map((t) => ({
+      ...t,
+      retired: t.label === "Maintenance/ferry",
+    }));
+    render();
+    await press("Start flight");
+    render();
+    await ui.forms.get("Verified — continue to flight information")!();
+    render();
+    const flightTypes = { ...DEFAULT_FLIGHT_TYPES, types };
+    ui.workspace.snapshot = { ...s, installProfile: { flightTypes } };
+    render();
+    const ferry = input(s.aircraft[0].uuid, { operation: "Maintenance/ferry" });
+    await expect(ui.flightForm!.onSavePreflight!(ferry)).rejects.toThrow(
+      "“Maintenance/ferry” is retired. Choose a current type of operation.",
+    );
+    expect(stored()).toEqual([]);
+  });
+
+  it("keeps the type a started flight was flown under at End flight", async () => {
+    store([saved(FIRST, 0, { operation: "Banner tow" })]);
+    render();
+    await press("End flight");
+    render();
+    expect(ui.flightForm!.keptType).toBe("Banner tow");
   });
 
   it("opens a plan's saved preflight as End flight, without the panel", () => {
