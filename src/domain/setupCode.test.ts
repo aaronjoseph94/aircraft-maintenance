@@ -186,6 +186,8 @@ describe("sameDigest", () => {
 
   it("matches only strings of a digest's length, so a deleted hash never does", () => {
     expect(sameDigest("", "")).toBe(false);
+    expect(sameDigest("", HASHES.codeHash)).toBe(false);
+    expect(sameDigest(HASHES.codeHash, "")).toBe(false);
     expect(sameDigest("abc", "abc")).toBe(false);
   });
 });

@@ -9,9 +9,9 @@
  * verify it; only a selector match counts an attempt, so a stranger cannot
  * spend the hourly allowance. The public fingerprint gives the code up only
  * after a 75-bit search for the selector (tens of thousands of GPU-years), so
- * a fast hash is enough. Whoever learns the first 15 characters, though, finds
- * the 50-bit verifier offline in about a GPU-day, past the attempt limit:
- * every part of the code is secret.
+ * a fast hash is enough. Each selector character a person learns cuts that
+ * search by 5 bits: with five known, the rest falls offline in a GPU-day or
+ * two, past the attempt limit. Every part of the code is secret.
  */
 import { Rejection } from "./rejection";
 
