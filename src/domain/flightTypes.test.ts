@@ -134,6 +134,12 @@ describe("the list rules", () => {
     expect(parses(listOf(allRetired, BANNER))).toBe(false);
   });
 
+  it("refuses a stored type without its retired flag, rather than reading it as active", () => {
+    expect(flightTypeSchema.safeParse({ id: "t", label: "T" }).success).toBe(
+      false,
+    );
+  });
+
   it("refuses a stored label with a format character, or two labels that differ only in compatibility form", () => {
     const hidden = { ...BANNER, label: "Banner\u200btow" };
     expect(flightTypeSchema.safeParse(hidden).success).toBe(false);
@@ -454,26 +460,26 @@ it("accepts a retired label only when asked", () => {
   ).toContain("is not a type of operation");
 });
 
-it("offers active types in order, and a held retired type marked retired", () => {
+it("offers active types in order, then a held retired type or a held label this list lacks", () => {
   const list = retire(
     add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
     "banner-tow",
   );
   const current = [
-    { label: "Private (Part 91)", retired: false },
-    { label: "Training (Part 61/141)", retired: false },
-    { label: "Commercial (Part 135)", retired: false },
-    { label: "Maintenance/ferry", retired: false },
-  ];
+    "Private (Part 91)",
+    "Training (Part 61/141)",
+    "Commercial (Part 135)",
+    "Maintenance/ferry",
+  ].map((label) => ({ label, retired: false, listed: true }));
   expect(flightTypeChoices(list)).toEqual(current);
   expect(flightTypeChoices(list, "Banner tow")).toEqual([
     ...current,
-    { label: "Banner tow", retired: true },
+    { label: "Banner tow", retired: true, listed: true },
   ]);
   expect(flightTypeChoices(list, "Maintenance/ferry")).toEqual(current);
   expect(flightTypeChoices(list, "Glider tow")).toEqual([
     ...current,
-    { label: "Glider tow", retired: true },
+    { label: "Glider tow", retired: false, listed: false },
   ]);
 });
 
