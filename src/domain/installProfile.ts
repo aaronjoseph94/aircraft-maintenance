@@ -4,12 +4,13 @@
  * Layer: Domain. Pure types and functions shared by the server and the demo.
  * Dependencies: zod (type), ./flightTypes, ./settingVersions.
  *
- * Owner and board views read it too, so it holds settings' values and
- * version numbers only: who saved a version, and why, stay in the versions.
+ * Owner and board views read it too. Today it holds settings' values and
+ * version numbers only; a field that shows who changed a setting, or why, is
+ * a further widening of what they read (ADR-0017).
  */
 import type { z } from "zod";
 import {
-  flightTypeListFrom,
+  DEFAULT_FLIGHT_TYPES,
   flightTypeListSchema,
   type FlightTypeList,
 } from "./flightTypes";
@@ -21,7 +22,10 @@ import {
   type SettingKey,
 } from "./settingVersions";
 
-/** The install-wide settings, as the server serves them to every role. */
+/**
+ * The install-wide settings, as the server serves them to every role. A new
+ * field follows ADR-0017, "Adding a profile field".
+ */
 export interface InstallProfile {
   flightTypes: FlightTypeList;
   /** Each setting's current version, 0 when never saved; a form's save
@@ -63,7 +67,7 @@ export function installProfileOf(
 ): InstallProfile {
   return {
     flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
-      flightTypeListFrom(null),
+      structuredClone(DEFAULT_FLIGHT_TYPES),
     ),
     versions: versionsOf(history),
   };
@@ -71,7 +75,7 @@ export function installProfileOf(
 
 // A damaged row reads as its default, as a missing one does, so one bad
 // setting never fails every member's profile. Commands that edit the value
-// still refuse it, so the damage shows where it can be repaired.
+// still fail on it, so the damage shows where it can be repaired.
 function newestValue<T>(
   history: SettingHistory,
   key: SettingKey,
