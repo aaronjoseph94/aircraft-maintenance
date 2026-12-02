@@ -118,8 +118,11 @@ export const claim = mutation({
 
 /**
  * Opens setup for 7 days with the customer's fingerprint, for the deploy
- * step; any pending code stops working and the attempt count starts again.
- * Audits "setupCode.opened" as the deploy.
+ * step. A new fingerprint retires any pending code and gets its own hourly
+ * allowance; the same fingerprint keeps its code and the allowance it has
+ * spent this hour, since the allowance belongs to the code. Audits
+ * "setupCode.opened" as the deploy, with the replaced row's failed attempts
+ * and expiry as `before`, so reopening never loses the count of wrong codes.
  *
  * @param fingerprint - As the customer's setup-code page wrote it.
  * @returns When setup closes unless claimed first.
@@ -142,6 +145,9 @@ export const open = internalMutation({
     if (row) await ctx.db.replace(row._id, opened);
     else await ctx.db.insert("setupCode", opened);
     await audit(ctx, DEPLOY_ACTOR, "setupCode.opened", SETUP_CODE_ENTITY, {
+      before: row
+        ? { failedAttempts: row.failedAttempts, expiresAt: row.expiresAt }
+        : undefined,
       after: {
         expiresAt: opened.expiresAt,
         replacedPending: isPending(row, now),
@@ -214,7 +220,11 @@ async function closeSetup(
     claimedAt: Date.now(),
     claimedBy: userId,
   });
-  await audit(ctx, userId, "user.created", userId);
+  // The only public route that grants system administration, so the row
+  // records the grant as well as the account.
+  await audit(ctx, userId, "user.created", userId, {
+    after: { isAdmin: true, groupIds: [] },
+  });
   await audit(ctx, userId, "setupCode.claimed", SETUP_CODE_ENTITY, {
     after: { failedAttempts: row.failedAttempts, openedAt: row.openedAt },
   });

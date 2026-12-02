@@ -41,7 +41,11 @@ import {
   PASSWORD_COMMON_MESSAGE,
   PASSWORD_LENGTH_MESSAGE,
 } from "../src/domain/passwordRules";
-import { EMAIL_UNAVAILABLE } from "../src/domain/accountRules";
+import {
+  EMAIL_MAX_LENGTH,
+  EMAIL_UNAVAILABLE,
+  PASSWORD_MAX_LENGTH,
+} from "../src/domain/accountRules";
 
 vi.setConfig({ testTimeout: 30_000 });
 const modules = import.meta.glob([
@@ -223,6 +227,8 @@ it("refuses a weak password before writing anything", async () => {
     [PASSWORD_LENGTH_MESSAGE, "fourteen-chars"],
     [PASSWORD_COMMON_MESSAGE, "123456789012345"],
     [PASSWORD_COMMON_MESSAGE, `xx-${FIRST_ADMIN.email}-xx`],
+    [PASSWORD_LENGTH_MESSAGE, "x".repeat(PASSWORD_MAX_LENGTH + 1)],
+    [PASSWORD_LENGTH_MESSAGE, "Tarmac sunrise ".repeat(10_000)],
   ];
   for (const [message, password] of weak)
     await expect(claim(t, CODE, { password })).rejects.toMatchObject({
@@ -232,26 +238,76 @@ it("refuses a weak password before writing anything", async () => {
   expect(await dump(t)).toEqual(before);
 });
 
+it("checks the account before anything else, so a refused account counts no attempt", async () => {
+  const t = await opened();
+  const before = await dump(t);
+  const refused: [Account, string][] = [
+    [{ password: "fourteen-chars" }, PASSWORD_LENGTH_MESSAGE],
+    [{ email: "not-an-email" }, ACCOUNT_INVALID],
+  ];
+  for (const [account, message] of refused)
+    await expect(claim(t, wrongVerifier(CODE), account)).rejects.toMatchObject({
+      name: "ConvexError",
+      data: message,
+    });
+  expect(await dump(t)).toEqual(before);
+  await addAccount(t);
+  await expect(
+    claim(t, CODE, { password: "fourteen-chars" }),
+  ).rejects.toMatchObject({ data: PASSWORD_LENGTH_MESSAGE });
+});
+
+it("keeps a reopened code's hourly allowance, as the allowance belongs to the code", async () => {
+  const t = await opened();
+  for (let i = 0; i < SETUP_ATTEMPTS_PER_HOUR; i++)
+    expect(await claim(t, wrongVerifier(CODE))).toEqual(INVALID);
+  await openSetup(t, CODE);
+  expect(await setupRow(t)).toMatchObject({ failedAttempts: 0 });
+  await expect(claim(t, CODE)).rejects.toMatchObject({
+    data: SETUP_TOO_MANY_ATTEMPTS,
+  });
+  vi.setSystemTime(OPENED_AT + HOUR);
+  expect(await claim(t, CODE)).toEqual({ ok: true });
+});
+
 it("audits the opening as deploy and the claim with the account's creation", async () => {
   const t = convexTest(schema, modules);
   const first = await openSetup(t, OTHER_CODE);
+  for (const code of [wrongVerifier(OTHER_CODE), wrongVerifier(OTHER_CODE)])
+    expect(await claim(t, code)).toEqual(INVALID);
   const replacing = await openSetup(t, CODE);
   vi.setSystemTime(replacing.expiresAt);
   const afterExpiry = await openSetup(t, CODE);
   expect(await claim(t, wrongVerifier(CODE))).toEqual(INVALID);
   expect(await claim(t, CODE)).toEqual({ ok: true });
   const [admin] = await users(t);
-  const opening = (expiresAt: number, replacedPending: boolean) => ({
+  const opening = (
+    expiresAt: number,
+    replacedPending: boolean,
+    replaced?: { failedAttempts: number; expiresAt: number },
+  ) => ({
     actorId: "deploy",
     action: "setupCode.opened",
     entityUuid: "setup-code",
+    ...(replaced === undefined ? {} : { before: replaced }),
     after: { expiresAt, replacedPending },
   });
   expect(await changeLog(t)).toEqual([
     opening(first.expiresAt, false),
-    opening(replacing.expiresAt, true),
-    opening(afterExpiry.expiresAt, false),
-    { actorId: admin._id, action: "user.created", entityUuid: admin._id },
+    opening(replacing.expiresAt, true, {
+      failedAttempts: 2,
+      expiresAt: first.expiresAt,
+    }),
+    opening(afterExpiry.expiresAt, false, {
+      failedAttempts: 0,
+      expiresAt: replacing.expiresAt,
+    }),
+    {
+      actorId: admin._id,
+      action: "user.created",
+      entityUuid: admin._id,
+      after: { isAdmin: true, groupIds: [] },
+    },
     {
       actorId: admin._id,
       action: "setupCode.claimed",
@@ -371,6 +427,9 @@ it("refuses a malformed account before writing anything", async () => {
   const before = await dump(t);
   const accounts = [
     { email: "not-an-email" },
+    { email: `${"a".repeat(EMAIL_MAX_LENGTH)}@example.test` },
+    // Backtracks quadratically in a name@domain.tld pattern without a bound.
+    { email: `a@${".".repeat(100_000)}@` },
     { name: "   " },
     { name: "x".repeat(151) },
   ];
@@ -459,13 +518,19 @@ function users(t: Convex) {
 
 async function changeLog(t: Convex) {
   const rows = await t.run((ctx) => ctx.db.query("audit").collect());
-  return rows.map(({ actorId, action, entityUuid, programUuid, after }) => ({
-    actorId,
-    action,
-    entityUuid,
-    ...(programUuid === undefined ? {} : { programUuid }),
-    ...(after === undefined ? {} : { after: JSON.parse(after) as unknown }),
-  }));
+  return rows.map((row) => {
+    const { actorId, action, entityUuid, programUuid, before, after } = row;
+    return {
+      actorId,
+      action,
+      entityUuid,
+      ...(programUuid === undefined ? {} : { programUuid }),
+      ...(before === undefined
+        ? {}
+        : { before: JSON.parse(before) as unknown }),
+      ...(after === undefined ? {} : { after: JSON.parse(after) as unknown }),
+    };
+  });
 }
 
 // Every row of every table, to show that a call wrote nothing.
