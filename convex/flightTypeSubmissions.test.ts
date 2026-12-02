@@ -2,9 +2,9 @@
  * Responsibility: Pins how submitting and reviewing a flight check its type
  *   of operation against the install's stored list on the server: the four
  *   standard types on an install that never changed its list, a type retired
- *   while an entry waited, a review keeping or changing a type, stored
- *   flights left as logged by a replay, and a stored list that cannot be
- *   read.
+ *   while an entry waited, an install's own type and a label it does not
+ *   list, a review keeping or changing a type, stored flights left as
+ *   logged by a replay, and a stored list that cannot be read.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations.ts (submit, reviewFlight),
  *   convex/settingVersions.ts, convex/schema.ts, convex/values,
@@ -62,6 +62,9 @@ const FERRY_RETIRED =
   "“Maintenance/ferry” is retired. Choose a current type of operation.";
 const COMMERCIAL_NOT_LISTED =
   "“Commercial (Part 135)” is not a type of operation on this install. Edit the entry and choose one from the list.";
+const BANNER_TOW = "Banner tow";
+const BANNER_TOW_NOT_LISTED =
+  "“Banner tow” is not a type of operation on this install. Edit the entry and choose one from the list.";
 const RESENT_WITH_CHANGES =
   "This entry was already received with different details, which were not saved. Check the flight log, then discard this copy or log the flight again.";
 
@@ -403,6 +406,39 @@ it("refuses a standard type the stored list lacks as a ConvexError, storing noth
   const error = await errorOf(submit(f, f.pilot, queued));
   expect(error).toBeInstanceOf(ConvexError);
   expect(error).toMatchObject({ data: COMMERCIAL_NOT_LISTED });
+  expect(await records(f)).toEqual(before);
+});
+
+it("accepts a custom active type", async () => {
+  const f = await fixture();
+  await changeList(f, [{ action: "add", label: BANNER_TOW }]);
+  const queued = await nextEntry(f, BANNER_TOW);
+  expect(await submit(f, f.pilot, queued)).toEqual({ status: "accepted" });
+  const late = await lateEntry(f, PRIVATE);
+  expect(await submit(f, f.pilot, late)).toEqual({ status: "review" });
+  await review(f, f.admin, retyped(late, BANNER_TOW));
+  const { flights } = await records(f);
+  expect(flights.map((flight) => [flight.operation, flight.status])).toEqual([
+    [BANNER_TOW, "accepted"],
+    [BANNER_TOW, "accepted"],
+  ]);
+});
+
+it("refuses an unknown label as a ConvexError, storing nothing", async () => {
+  const f = await fixture();
+  await submit(f, f.pilot, await nextEntry(f, PRIVATE));
+  const late = await lateEntry(f, PRIVATE);
+  await submit(f, f.pilot, late);
+  const before = await records(f);
+  const refusals = [
+    submit(f, f.pilot, await nextEntry(f, BANNER_TOW)),
+    review(f, f.admin, retyped(late, BANNER_TOW)),
+  ];
+  for (const refused of refusals) {
+    const error = await errorOf(refused);
+    expect(error).toBeInstanceOf(ConvexError);
+    expect(error).toMatchObject({ data: BANNER_TOW_NOT_LISTED });
+  }
   expect(await records(f)).toEqual(before);
 });
 
