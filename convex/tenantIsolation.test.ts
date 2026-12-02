@@ -177,6 +177,10 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Says whether the deployment sends email, the same for everyone.",
   "installProfile:get":
     "Install-wide settings every member reads; takes no program and gives every role the same answer.",
+  "setupCode:status":
+    "Says whether the install is open for its first administrator, the same for everyone; the caller has no session yet.",
+  "setupCode:claim":
+    "Creates the first administrator with the one-time setup code, and answers closed once any account exists, so no Flight Program record can exist yet.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
