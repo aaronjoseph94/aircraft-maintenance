@@ -1,7 +1,7 @@
 /**
  * Responsibility: Convex validators for the aircraft, flight, outbox,
- *   deferral and parts-request source shapes shared by convex/schema.ts and
- *   function arguments.
+ *   deferral, parts-request source and setting-version shapes shared by
+ *   convex/schema.ts and function arguments.
  * Layer: Server. Declarations only; no functions.
  * Dependencies: convex/values.
  *
@@ -303,3 +303,17 @@ export const requestSourceValidator = v.object({
   uuid: v.string(),
   workOrderUuid: v.string(),
 });
+
+/**
+ * Fields of one version of an install-wide setting, as `SettingVersion`
+ * (src/domain/settingVersions.ts). The payload is the setting's JSON, read by
+ * its zod schema: a setting that gains a field never changes this validator,
+ * so a rollback deploy is never refused over a newer version's field.
+ */
+export const settingVersionFields = {
+  version: v.number(),
+  savedAt: v.number(),
+  savedBy: v.union(v.id("users"), v.literal("system")),
+  reason: v.optional(v.string()),
+  payload: v.string(),
+};
