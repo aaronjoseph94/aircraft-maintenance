@@ -24,6 +24,7 @@ import {
 import {
   SETTING_HISTORY_DEPTH,
   SETTING_KEYS,
+  SETTING_VERSION_LIST_MAX,
   settingTable,
 } from "../src/domain/settingVersions";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
@@ -266,6 +267,44 @@ it("lists a setting's versions newest first, at most the limit", async () => {
     payload: JSON.stringify(labels),
   });
   expect(neverSaved).toEqual([]);
+});
+
+it("refuses a list limit outside 1 to SETTING_VERSION_LIST_MAX with a RangeError naming the setting", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) => saveList(ctx, 0, ["A"]));
+  const root = await signIn(t, true);
+  const list = (limit: number) =>
+    root.run((ctx) => listVersions(ctx, "flightType", limit));
+  expect(SETTING_VERSION_LIST_MAX).toBe(100);
+  expect(await list(SETTING_VERSION_LIST_MAX)).toHaveLength(1);
+  for (const limit of [0, -1, 2.5, Number.NaN, SETTING_VERSION_LIST_MAX + 1]) {
+    const refused = list(limit);
+    await expect(refused).rejects.toBeInstanceOf(RangeError);
+    await expect(refused).rejects.toThrow(
+      `A flightType version list takes 1 to 100 versions, not ${limit}.`,
+    );
+  }
+});
+
+it("lists payloads as stored, so a damaged row comes back with the rest", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) => saveList(ctx, 0, ["A"]));
+  await t.run((ctx) =>
+    ctx.db.insert("flightTypeVersions", {
+      version: 2,
+      savedAt: Date.now(),
+      savedBy: "system",
+      payload: "{not json",
+    }),
+  );
+  const root = await signIn(t, true);
+  const listed = await root.run((ctx) =>
+    listVersions(ctx, "flightType", SETTING_VERSION_LIST_MAX),
+  );
+  expect(listed.map((r) => [r.version, r.payload])).toEqual([
+    [2, "{not json"],
+    [1, JSON.stringify(["A"])],
+  ]);
 });
 
 it("lists a setting's versions only for a system administrator", async () => {

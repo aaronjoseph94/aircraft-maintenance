@@ -14,6 +14,7 @@ import {
   nextVersion,
   SETTING_HISTORY_DEPTH,
   SETTING_KEYS,
+  SETTING_VERSION_LIST_MAX,
   settingEntity,
   settingTable,
   type SettingAppend,
@@ -106,9 +107,12 @@ export async function loadSettingHistory(
  * A setting's stored versions, with who saved each one and why, for the
  * history a system administrator reads.
  *
- * @param limit - The most versions to return.
- * @returns At most `limit` versions, newest first; [] for a setting never
- *   saved.
+ * @param limit - The most versions to return: a whole number from 1 to
+ *   SETTING_VERSION_LIST_MAX.
+ * @returns At most `limit` versions, newest first, with payloads as stored
+ *   and unparsed; [] for a setting never saved. Read each row with
+ *   `readPayload`, so a damaged row shows as damaged and the list still loads.
+ * @throws {RangeError} For any other limit, naming the setting.
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."
  */
@@ -117,8 +121,13 @@ export async function listVersions(
   key: SettingKey,
   limit: number,
 ): Promise<SettingVersion[]> {
-  // Raw rows name who saved each version and why. Every view but a system
-  // administrator's reads only what the install profile builds from them.
+  if (!Number.isInteger(limit) || limit < 1 || limit > SETTING_VERSION_LIST_MAX)
+    throw new RangeError(
+      `A ${key} version list takes 1 to ${SETTING_VERSION_LIST_MAX} versions, not ${limit}.`,
+    );
+  // Raw rows name who saved each version and why, so this history reader is
+  // for system administrators only. latestVersion and loadSettingHistory
+  // return the same fields unchecked; their callers choose what to show.
   await admin(ctx);
   return newestRows(ctx, key, limit);
 }
