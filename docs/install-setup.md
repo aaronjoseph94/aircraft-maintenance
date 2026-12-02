@@ -27,6 +27,33 @@ A password or account refusal is shown as for an administrator creating an accou
 
 Each opening of setup writes `setupCode.opened` to the change log as `deploy`, with when setup closes and whether it replaced a pending code. Opening it again also records how many wrong codes the replaced code had seen and when it would have expired. A claim writes `user.created`, with the system administrator grant, and `setupCode.claimed`, with how many wrong codes were tried since setup was last opened and when that was. The rows name no Flight Program, so a system administrator finds them under **Unassigned records**. The code itself is never stored: the install keeps the fingerprint's two hashes until the claim, then deletes them.
 
+## The setup-code page
+
+The customer makes the code on the [setup-code page](guide/setup-code.html), one self-contained file that the vendor publishes on its own site or sends as a file. Its script runs only in the customer's browser: it sends nothing, keeps no copy of the code, and forgets the code when the page is left, so Back cannot show it again. Its content security policy blocks every sub-resource and connection request, scripts a host injects included. No policy in a page can stop it navigating away, and anything else on the same origin can read the code from it, so the page must stay exactly as published and be hosted alone.
+
+### The published hash
+
+The page's file has this SHA-256:
+
+```
+b67f09dd7d1163d960f32b8932494eaec2f35c98bffd696a2c7f84c0185fd58b
+```
+
+Publish this value with each release somewhere other than the page's host, such as the install guide or the release notes. To check the page, the customer saves it before making a code, compares the saved file's hash, then disconnects from the internet and opens the saved file:
+
+- macOS or Linux: `shasum -a 256 setup-code.html`
+- Windows: `certutil -hashfile setup-code.html SHA256`
+
+`scripts/setupCodeGenerator.test.ts` fails, and shows the new value, whenever the page changes and this one does not.
+
+### Hosting rules
+
+Whoever hosts the page:
+
+- serves it from an origin with nothing else on it: no other page, and no script from anywhere else;
+- sends the headers `Content-Security-Policy: frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. A policy inside the page cannot forbid framing, so the page also refuses to make a code inside a frame;
+- turns off every host feature that rewrites HTML or adds scripts, such as minifying, analytics or email obfuscation. Any change breaks the published hash, and the page's own policy then stops its script, so it makes no code.
+
 ## Opening setup again
 
 When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the new code has its own hourly allowance of attempts. Running First-time setup again with the same fingerprint gives that code another 7 days, but keeps the attempts it has spent in the current clock hour: the allowance belongs to the code.

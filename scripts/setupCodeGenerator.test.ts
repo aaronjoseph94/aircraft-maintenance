@@ -180,6 +180,22 @@ describe("the setup-code page", () => {
   });
 });
 
+describe("checking the page", () => {
+  it("matches the SHA-256 published in docs/install-setup.md", () => {
+    const guide = readFileSync(
+      path.join(__dirname, "../docs/install-setup.md"),
+      "utf8",
+    );
+    const published =
+      /The page's file has this SHA-256:\s*```\s*([0-9a-f]{64})\s*```/.exec(
+        guide,
+      );
+    expect(published?.[1]).toBe(
+      createHash("sha256").update(PAGE, "utf8").digest("hex"),
+    );
+  });
+});
+
 describe("what the page can reach", () => {
   it("makes no network request and navigates nowhere", () => {
     for (const call of [
