@@ -2,9 +2,10 @@
  * Responsibility: Submits a flight-line entry (a flight or a problem report)
  *   from the offline outbox: its checks, its records and its change log.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./model, ./management, ./flights, ./flightChecklistLink,
- *   ./flightPlans, ./aircraftStatus, ./oilInventory, ./programs, ./rejection,
- *   ./changeLog, ./fieldDiff (sameValue, for a resent entry), ./reportBacklog.
+ * Dependencies: ./model, ./management, ./flights, ./flightTypes,
+ *   ./flightChecklistLink, ./flightPlans, ./aircraftStatus, ./oilInventory,
+ *   ./programs, ./rejection, ./changeLog, ./fieldDiff (sameValue, for a
+ *   resent entry), ./reportBacklog.
  *
  * The server and the demo adapter run this one sequence; each loads the state
  * it reads and stores the changes it returns.
@@ -27,6 +28,7 @@ import {
   heldReason,
   validateFlight,
 } from "./flights";
+import { assertFlightType, flightTypesOf } from "./flightTypes";
 import { validateChecklistFlight } from "./flightChecklistLink";
 import { validatePlanFlight } from "./flightPlans";
 import {
@@ -85,14 +87,18 @@ export interface SubmitOptions {
  * @param s - The aircraft; the flights, discrepancies, checklist and flight
  *   plan the entry refers to; the crew in `members`; the aircraft's
  *   management, inspections, airworthiness and discrepancies for the gate;
- *   and, for an entry that files a report, its author's open reports.
+ *   for an entry that files a report, its author's open reports; and, for a
+ *   new flight, the install's flight types in `installProfile` (the four
+ *   standard types when the snapshot holds none).
  * @returns The entry's status, with the changes to store unless resubmitted.
  * @throws {Rejection} Every refusal a user can act on, so the server shows
  *   its reason in the Sync center: a FlightRejection for the crew, an unknown
  *   aircraft, a reused entry id, a bad flight link, a problem report with
  *   no text, the author's open-report limit, the dispatch gate or the oil
  *   stock; a Rejection from the readings, checklist, flight plan and
- *   flight date (before 17 December 1903) checks.
+ *   flight date (before 17 December 1903) checks, and "“<type>” is not a
+ *   type of operation on this install. Edit the entry and choose one from
+ *   the list." for a type the list never had (a retired one is accepted).
  */
 export function submitOperation(
   s: Snapshot,
@@ -113,7 +119,8 @@ export function submitOperation(
  *   report and the audit: oil used, the flight, its problem report, then any
  *   dispatch override.
  * @throws As {@link submitOperation}, checking the checklist, the plan, the
- *   crew's program, the readings, active crew, the gate, then the oil stock.
+ *   crew's program, the readings, the type of operation, active crew, the
+ *   gate, then the oil stock.
  */
 function submitFlight(
   s: Snapshot,
@@ -339,6 +346,9 @@ function validateEntry(
   assertCrewInProgram(s, input, aircraft);
   validateFlight(aircraft, input, now);
   assertPlausibleStart(input);
+  // An entry can wait offline for days, and nothing in it says when its
+  // type was chosen, so a type retired since is taken as logged.
+  assertFlightType(flightTypesOf(s), input.operation, { allowRetired: true });
   assertActiveCrew(s, input);
 }
 

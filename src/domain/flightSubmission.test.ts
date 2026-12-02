@@ -1,10 +1,12 @@
 /**
  * Responsibility: Pins submitting outbox entries: checks in the server's order,
- *   held flights, stored changes, change-log entries, refusal classes, and
- *   the aircraft a later offline leg starts from.
+ *   held flights, stored changes, change-log entries, refusal classes, the
+ *   type of operation against the install's list, and the aircraft a later
+ *   offline leg starts from.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/flightSubmission.ts, src/domain/flights.ts,
- *   src/domain/rejection.ts, src/data/demo.ts (fixture).
+ *   src/domain/flightTypes.ts, src/domain/model.ts, src/domain/rejection.ts,
+ *   src/data/demo.ts (fixture).
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -18,6 +20,7 @@ import {
   type DiscrepancyOperation,
 } from "./flightSubmission";
 import { applyFlight } from "./flights";
+import { DEFAULT_FLIGHT_TYPES, type FlightTypeList } from "./flightTypes";
 import { Rejection } from "./rejection";
 
 const now = Date.parse("2026-10-20T12:00:00Z");
@@ -634,6 +637,26 @@ describe("legs logged behind the user's own unsynced legs", () => {
 });
 
 describe("a submitted flight's type of operation", () => {
+  const FERRY = "Maintenance/ferry";
+  const COMMERCIAL = "Commercial (Part 135)";
+  const notListed = (label: string) =>
+    `“${label}” is not a type of operation on this install. Edit the entry and choose one from the list.`;
+  const withTypes = (s: Snapshot, flightTypes: FlightTypeList): Snapshot => ({
+    ...s,
+    installProfile: { flightTypes },
+  });
+  // The standard list with one type retired, or left off.
+  const retiring = (label: string): FlightTypeList => ({
+    ...DEFAULT_FLIGHT_TYPES,
+    types: DEFAULT_FLIGHT_TYPES.types.map((type) =>
+      type.label === label ? { ...type, retired: true } : type,
+    ),
+  });
+  const without = (label: string): FlightTypeList => ({
+    ...DEFAULT_FLIGHT_TYPES,
+    types: DEFAULT_FLIGHT_TYPES.types.filter((type) => type.label !== label),
+  });
+
   it("accepts each of the four standard types when the snapshot holds no install profile", () => {
     for (const operation of FLIGHT_OPERATIONS) {
       const s: Snapshot = { ...world(), installProfile: undefined };
@@ -641,5 +664,43 @@ describe("a submitted flight's type of operation", () => {
       expect(submitted.status).toBe("accepted");
       expect(submitted.changes!.flight!.operation).toBe(operation);
     }
+  });
+  it("accepts a flight whose type was retired after it was queued", () => {
+    const s = withTypes(world(), retiring(FERRY));
+    const op = flight(s, { operation: FERRY });
+    const submitted = submitOperation(s, op, options);
+    expect(submitted.status).toBe("accepted");
+    expect(submitted.changes!.flight!.operation).toBe(FERRY);
+  });
+  it("refuses a type the install does not list, with the Sync center message", () => {
+    const s = withTypes(world(), without(COMMERCIAL));
+    const op = flight(s, { operation: COMMERCIAL });
+    const error = rejection(() => submitOperation(s, op, options));
+    expect(error).toBeInstanceOf(Rejection);
+    expect(error).toMatchObject({ message: notListed(COMMERCIAL) });
+  });
+  it("checks the type after the readings and before active crew", () => {
+    const s = withTypes(world(), without(COMMERCIAL));
+    s.members = s.members.map((m) =>
+      m.id === s.user.id ? { ...m, active: false } : m,
+    );
+    const unread = { operation: COMMERCIAL, hobbsOn: undefined } as const;
+    expect(() => submitOperation(s, flight(s, unread), options)).toThrow(
+      "The hobbs reading is required for this aircraft.",
+    );
+    const unlisted = flight(s, { operation: COMMERCIAL });
+    expect(() => submitOperation(s, unlisted, options)).toThrow(
+      notListed(COMMERCIAL),
+    );
+    expect(() => submitOperation(s, flight(s), options)).toThrow(
+      "Select an active pilot.",
+    );
+  });
+  it("answers a resent entry without checking its type again", () => {
+    const s = withTypes(world(), without(COMMERCIAL));
+    const op = flight(s, { operation: COMMERCIAL });
+    const listed = withTypes(s, DEFAULT_FLIGHT_TYPES);
+    s.flights.push(submitOperation(listed, op, options).changes!.flight!);
+    expect(submitOperation(s, op, options)).toEqual({ status: "accepted" });
   });
 });
