@@ -85,6 +85,8 @@ export interface SettingAppend<K extends SettingKey> {
  * The message names the setting and version only; the payload may hold
  * personal data.
  *
+ * @param key - The setting whose stored version is damaged.
+ * @param version - The damaged version.
  * @param cause - The JSON or schema error, for diagnosis.
  */
 export class SettingPayloadError extends Error {
@@ -218,6 +220,8 @@ export function readPayload<T>(
   try {
     return { state: "read", value: schema.parse(JSON.parse(row.payload)) };
   } catch (cause) {
+    // Only a damaged row is expected here; any other error is a fault in the
+    // schema itself and must surface.
     if (!(cause instanceof SyntaxError || cause instanceof ZodError))
       throw cause;
     const error = new SettingPayloadError(key, row.version, cause);
