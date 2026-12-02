@@ -1,0 +1,381 @@
+/**
+ * Responsibility: Pins the rules of an install's flight-type list: the
+ *   default list, label and list rules, each command's change and refusals,
+ *   the check on a flight's type, the form's choices and the stored read.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/domain/flightTypes.ts, ./rejection, ./settingVersions
+ *   (type), zod.
+ */
+import { describe, expect, it } from "vitest";
+import { ZodError } from "zod";
+import {
+  applyFlightTypeCommand,
+  assertFlightType,
+  DEFAULT_FLIGHT_TYPES,
+  defaultFlightLabel,
+  flightTypeChoices,
+  flightTypeCommandSchema,
+  flightTypeListFrom,
+  flightTypeListSchema,
+  flightTypeSchema,
+  type FlightType,
+  type FlightTypeList,
+} from "./flightTypes";
+import { Rejection } from "./rejection";
+import type { SettingVersion } from "./settingVersions";
+
+const PRIVATE = {
+  id: "private-91",
+  label: "Private (Part 91)",
+  retired: false,
+};
+const TRAINING = {
+  id: "training-61-141",
+  label: "Training (Part 61/141)",
+  retired: false,
+};
+const FERRY = {
+  id: "maintenance-ferry",
+  label: "Maintenance/ferry",
+  retired: false,
+};
+const BANNER = { id: "banner-tow", label: "Banner tow", retired: false };
+
+function listOf(...types: FlightType[]): FlightTypeList {
+  return { types, defaultId: "private-91" };
+}
+
+function add(list: FlightTypeList, label: string) {
+  return applyFlightTypeCommand(list, { action: "add", label });
+}
+
+function retire(list: FlightTypeList, id: string, reason?: string) {
+  return applyFlightTypeCommand(list, { action: "retire", id, reason }).list;
+}
+
+function refusalOf(work: () => unknown): string {
+  try {
+    work();
+  } catch (error) {
+    if (error instanceof Rejection) return error.message;
+    throw error;
+  }
+  throw new Error("Expected a refusal.");
+}
+
+function storedRow(payload: unknown): SettingVersion {
+  return {
+    version: 1,
+    savedAt: 1,
+    savedBy: "system",
+    payload: JSON.stringify(payload),
+  };
+}
+
+it("keeps the four labels as the default list, with stable ids", () => {
+  expect(DEFAULT_FLIGHT_TYPES.types.map((t) => [t.id, t.label])).toEqual([
+    ["private-91", "Private (Part 91)"],
+    ["training-61-141", "Training (Part 61/141)"],
+    ["commercial-135", "Commercial (Part 135)"],
+    ["maintenance-ferry", "Maintenance/ferry"],
+  ]);
+  expect(DEFAULT_FLIGHT_TYPES.defaultId).toBe("private-91");
+  expect(DEFAULT_FLIGHT_TYPES.types.every((t) => !t.retired)).toBe(true);
+  expect(flightTypeListSchema.parse(DEFAULT_FLIGHT_TYPES)).toEqual(
+    DEFAULT_FLIGHT_TYPES,
+  );
+});
+
+it("accepts any printable label of 1–40 characters and refuses the rest", () => {
+  const rule =
+    "Name the flight type in 1–40 characters, with no line breaks or control characters.";
+  for (const label of ["A", "x".repeat(40), "Vol découverte ✈"]) {
+    expect(flightTypeSchema.parse({ id: "t", label, retired: false })).toEqual({
+      id: "t",
+      label,
+      retired: false,
+    });
+    expect(add(DEFAULT_FLIGHT_TYPES, label).after).toMatchObject({ label });
+  }
+  expect(add(DEFAULT_FLIGHT_TYPES, "  Banner tow  ").after).toEqual(BANNER);
+  const refused = ["", " ", "x".repeat(41), "A\nB", "A\tB", "A\u2028B"];
+  for (const label of refused) {
+    const type = { id: "t", label, retired: false };
+    expect(flightTypeSchema.safeParse(type).success).toBe(false);
+    expect(refusalOf(() => add(DEFAULT_FLIGHT_TYPES, label))).toBe(rule);
+  }
+});
+
+describe("the list rules", () => {
+  const parses = (list: unknown) =>
+    flightTypeListSchema.safeParse(list).success;
+
+  it("refuses a list with a label repeated in any case, retired included, with no active type, or with a retired default", () => {
+    expect(parses(listOf(PRIVATE, BANNER))).toBe(true);
+    const shouted = { id: "shouted", label: "BANNER TOW", retired: false };
+    expect(parses(listOf(PRIVATE, BANNER, shouted))).toBe(false);
+    const retiredTwin = { id: "twin", label: "banner tow", retired: true };
+    expect(parses(listOf(PRIVATE, BANNER, retiredTwin))).toBe(false);
+    const allRetired = { ...PRIVATE, retired: true };
+    expect(parses(listOf(allRetired, { ...BANNER, retired: true }))).toBe(
+      false,
+    );
+    expect(parses(listOf(allRetired, BANNER))).toBe(false);
+  });
+
+  it("refuses a list whose default is missing, whose ids repeat or break the id rule, or with more than 40 types", () => {
+    expect(parses({ types: [PRIVATE, BANNER], defaultId: "gone" })).toBe(false);
+    expect(parses(listOf(PRIVATE, { ...BANNER, id: "private-91" }))).toBe(
+      false,
+    );
+    for (const id of ["", "Banner-tow", "banner tow", "b".repeat(41)])
+      expect(parses(listOf(PRIVATE, { ...BANNER, id }))).toBe(false);
+    expect(parses(listOf(PRIVATE, { ...BANNER, id: "b".repeat(40) }))).toBe(
+      true,
+    );
+    const types = (count: number) =>
+      Array.from({ length: count }, (_, n) =>
+        n === 0 ? PRIVATE : { id: `t${n}`, label: `Type ${n}`, retired: false },
+      );
+    expect(parses(listOf(...types(40)))).toBe(true);
+    expect(parses(listOf(...types(41)))).toBe(false);
+    expect(parses(listOf())).toBe(false);
+  });
+});
+
+it("adds a type with an id made from its label", () => {
+  const before = structuredClone(DEFAULT_FLIGHT_TYPES);
+  const added = add(DEFAULT_FLIGHT_TYPES, "Banner tow");
+  expect(added).toEqual({
+    list: { ...before, types: [...before.types, BANNER] },
+    action: "flightType.added",
+    after: BANNER,
+  });
+  expect(DEFAULT_FLIGHT_TYPES).toEqual(before);
+  const duplicate =
+    "“Banner tow” is already a flight type. Restore it if it was retired.";
+  expect(refusalOf(() => add(added.list, "Banner Tow"))).toBe(duplicate);
+  const withRetired = retire(added.list, "banner-tow");
+  expect(refusalOf(() => add(withRetired, "BANNER TOW"))).toBe(duplicate);
+  const enDash = add(added.list, "Banner–tow");
+  expect(enDash.after).toEqual({
+    id: "banner-tow-2",
+    label: "Banner–tow",
+    retired: false,
+  });
+  expect(flightTypeListSchema.parse(enDash.list)).toEqual(enDash.list);
+  expect(add(DEFAULT_FLIGHT_TYPES, "滑空").after).toMatchObject({ id: "type" });
+  // Lower-casing "İ" gives two characters, so the id outgrows the label.
+  expect(add(DEFAULT_FLIGHT_TYPES, "İ".repeat(40)).after).toMatchObject({
+    id: expect.stringMatching(/^[a-z0-9-]{1,40}$/),
+  });
+});
+
+it("refuses a 41st type", () => {
+  let list = DEFAULT_FLIGHT_TYPES;
+  for (let n = 5; n <= 40; n++) list = add(list, `Type ${n}`).list;
+  expect(list.types).toHaveLength(40);
+  expect(refusalOf(() => add(list, "One more"))).toBe(
+    "An install can list at most 40 flight types.",
+  );
+});
+
+it("retires with an optional reason, but never the last active type or the default", () => {
+  const change = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+    action: "retire",
+    id: "maintenance-ferry",
+    reason: "  Sold the ferry permit  ",
+  });
+  expect(change).toEqual({
+    list: listOf(...DEFAULT_FLIGHT_TYPES.types.slice(0, 3), {
+      ...FERRY,
+      retired: true,
+    }),
+    action: "flightType.retired",
+    reason: "Sold the ferry permit",
+    before: FERRY,
+    after: { ...FERRY, retired: true },
+  });
+  for (const reason of [undefined, "   "]) {
+    const quiet = {
+      action: "retire",
+      id: "maintenance-ferry",
+      reason,
+    } as const;
+    expect(applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, quiet).reason).toBe(
+      undefined,
+    );
+  }
+  expect(
+    refusalOf(() =>
+      retire(DEFAULT_FLIGHT_TYPES, "maintenance-ferry", "x".repeat(501)),
+    ),
+  ).toBe("Keep the reason for retiring to 500 characters.");
+  expect(refusalOf(() => retire(DEFAULT_FLIGHT_TYPES, "private-91"))).toBe(
+    "Make another type the default before retiring this one.",
+  );
+  const onlyDefault = [
+    "training-61-141",
+    "commercial-135",
+    "maintenance-ferry",
+  ].reduce((list, id) => retire(list, id), DEFAULT_FLIGHT_TYPES);
+  expect(refusalOf(() => retire(onlyDefault, "private-91"))).toBe(
+    "Keep at least one flight type in use.",
+  );
+});
+
+it("restores, moves and makes default, and refuses a retired default or an unknown id", () => {
+  const retired = retire(DEFAULT_FLIGHT_TYPES, "maintenance-ferry");
+  expect(
+    applyFlightTypeCommand(retired, {
+      action: "restore",
+      id: "maintenance-ferry",
+    }),
+  ).toEqual({
+    list: DEFAULT_FLIGHT_TYPES,
+    action: "flightType.restored",
+    before: { ...FERRY, retired: true },
+    after: FERRY,
+  });
+  const moved = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+    action: "move",
+    id: "maintenance-ferry",
+    to: 0,
+  });
+  expect(moved.list.types.map((t) => t.id)).toEqual([
+    "maintenance-ferry",
+    "private-91",
+    "training-61-141",
+    "commercial-135",
+  ]);
+  expect(moved).toMatchObject({
+    action: "flightType.moved",
+    before: { ...FERRY, position: 3 },
+    after: { ...FERRY, position: 0 },
+  });
+  for (const to of [-1, 4, 1.5])
+    expect(
+      refusalOf(() =>
+        applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+          action: "move",
+          id: "private-91",
+          to,
+        }),
+      ),
+    ).toBe("Choose a position on the list.");
+  expect(
+    applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+      action: "makeDefault",
+      id: "training-61-141",
+    }),
+  ).toEqual({
+    list: { ...DEFAULT_FLIGHT_TYPES, defaultId: "training-61-141" },
+    action: "flightType.default_changed",
+    before: PRIVATE,
+    after: TRAINING,
+  });
+  expect(
+    refusalOf(() =>
+      applyFlightTypeCommand(retired, {
+        action: "makeDefault",
+        id: "maintenance-ferry",
+      }),
+    ),
+  ).toBe("Restore this type before making it the default.");
+  for (const command of [
+    { action: "retire", id: "gone" },
+    { action: "restore", id: "gone" },
+    { action: "move", id: "gone", to: 0 },
+    { action: "makeDefault", id: "gone" },
+  ] as const)
+    expect(refusalOf(() => applyFlightTypeCommand(retired, command))).toBe(
+      "That flight type is no longer on the list.",
+    );
+});
+
+it("parses the five commands, and has none that deletes a type", () => {
+  const commands = [
+    { action: "add", label: "Banner tow" },
+    { action: "retire", id: "banner-tow", reason: "Sold the tow hook" },
+    { action: "restore", id: "banner-tow" },
+    { action: "move", id: "banner-tow", to: 2 },
+    { action: "makeDefault", id: "banner-tow" },
+  ];
+  for (const command of commands)
+    expect(
+      flightTypeCommandSchema.parse(JSON.parse(JSON.stringify(command))),
+    ).toEqual(command);
+  const removal = { action: "delete", id: "banner-tow" };
+  expect(flightTypeCommandSchema.safeParse(removal).success).toBe(false);
+});
+
+it("accepts a retired label only when asked", () => {
+  const list = retire(
+    add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
+    "banner-tow",
+  );
+  for (const allowRetired of [false, true])
+    expect(() =>
+      assertFlightType(list, "Private (Part 91)", { allowRetired }),
+    ).not.toThrow();
+  expect(() =>
+    assertFlightType(list, "Banner tow", { allowRetired: true }),
+  ).not.toThrow();
+  expect(
+    refusalOf(() =>
+      assertFlightType(list, "Banner tow", { allowRetired: false }),
+    ),
+  ).toBe("“Banner tow” is retired. Choose a current type of operation.");
+  expect(
+    refusalOf(() =>
+      assertFlightType(list, "Crop dusting", { allowRetired: true }),
+    ),
+  ).toBe(
+    "“Crop dusting” is not a type of operation on this install. Edit the entry and choose one from the list.",
+  );
+  expect(
+    refusalOf(() =>
+      assertFlightType(list, "banner tow", { allowRetired: true }),
+    ),
+  ).toContain("is not a type of operation");
+});
+
+it("offers active types in order, and a held retired type marked retired", () => {
+  const list = retire(
+    add(DEFAULT_FLIGHT_TYPES, "Banner tow").list,
+    "banner-tow",
+  );
+  const current = [
+    { label: "Private (Part 91)", retired: false },
+    { label: "Training (Part 61/141)", retired: false },
+    { label: "Commercial (Part 135)", retired: false },
+    { label: "Maintenance/ferry", retired: false },
+  ];
+  expect(flightTypeChoices(list)).toEqual(current);
+  expect(flightTypeChoices(list, "Banner tow")).toEqual([
+    ...current,
+    { label: "Banner tow", retired: true },
+  ]);
+  expect(flightTypeChoices(list, "Maintenance/ferry")).toEqual(current);
+  expect(flightTypeChoices(list, "Glider tow")).toEqual([
+    ...current,
+    { label: "Glider tow", retired: true },
+  ]);
+});
+
+it("names the default type's label", () => {
+  expect(defaultFlightLabel(DEFAULT_FLIGHT_TYPES)).toBe("Private (Part 91)");
+  const training = { ...DEFAULT_FLIGHT_TYPES, defaultId: "training-61-141" };
+  expect(defaultFlightLabel(training)).toBe("Training (Part 61/141)");
+  expect(() => defaultFlightLabel({ ...training, defaultId: "gone" })).toThrow(
+    Error,
+  );
+});
+
+it("reads the default list when no version exists", () => {
+  expect(flightTypeListFrom(null)).toEqual(DEFAULT_FLIGHT_TYPES);
+  expect(flightTypeListFrom(undefined)).toEqual(DEFAULT_FLIGHT_TYPES);
+  const saved = add(DEFAULT_FLIGHT_TYPES, "Banner tow").list;
+  expect(flightTypeListFrom(storedRow(saved))).toEqual(saved);
+  expect(() => flightTypeListFrom(storedRow({ types: [] }))).toThrow(ZodError);
+});
