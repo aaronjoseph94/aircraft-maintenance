@@ -79,6 +79,9 @@
     "convex": {
       "ws": "8.23.1"
     },
+    "@sentry/bundler-plugins": {
+      "glob": "^14.0.6"
+    },
     "exceljs": {
       "uuid": "11.1.1"
     },
