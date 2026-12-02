@@ -11,6 +11,7 @@ import type { AuditEntry } from "./model";
 import {
   actionFamily,
   auditSummaryCsvRows,
+  FAMILY_LABELS,
   FAMILY_ORDER,
   familyShares,
   summarizeAudit,
@@ -52,6 +53,25 @@ describe("weekly summary", () => {
     expect(actionFamily("faa.check")).toBe("faa");
     expect(actionFamily("manual.rename")).toBe("other");
     expect(actionFamily("nodot")).toBe("other");
+  });
+
+  it("files install-wide settings, the setup code and email sending under one family", () => {
+    for (const action of [
+      "organization.updated",
+      "branding.image_removed",
+      "terminology.updated",
+      "flightType.added",
+      "recordsTimeZone.changed",
+      "defaultCurrency.confirmed",
+      "privacyNotice.published",
+      "termsOfUse.published",
+      "gettingStarted.hidden",
+      "setupCode.claimed",
+      "emailSettings.updated",
+    ])
+      expect(actionFamily(action)).toBe("settings");
+    expect(FAMILY_LABELS.settings).toBe("Organization and system settings");
+    expect(FAMILY_ORDER.slice(-2)).toEqual(["settings", "other"]);
   });
 
   it("counts the last 7 or 30 days ending today, inclusive", () => {
@@ -163,6 +183,7 @@ describe("weekly summary", () => {
         "Parts and purchasing": 0,
         "Users and access": 0,
         FAA: 0,
+        "Organization and system settings": 0,
         Other: 0,
         Total: 1,
       },

@@ -4,7 +4,7 @@
  *   notable events worth a second look, the CSV rows of the table, the
  *   families as parts of a whole for the summary's bar, and the period check.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./model (types, localDate), ./rejection.
+ * Dependencies: ./model (types, localDate), ./rejection, ./settingVersions.
  *
  * Older `user.sign_in_refused` entries, from the sign-in ADR-0015 removed,
  * are left out: they carry the email a stranger typed, and the count of them
@@ -12,6 +12,7 @@
  */
 import { localDate, type AuditEntry } from "./model";
 import { Rejection } from "./rejection";
+import { SETTING_KEYS } from "./settingVersions";
 
 /** The kinds of work the summary groups actions into. */
 export type ActionFamily =
@@ -22,6 +23,7 @@ export type ActionFamily =
   | "parts"
   | "access"
   | "faa"
+  | "settings"
   | "other";
 
 /**
@@ -47,6 +49,11 @@ const ACTION_FAMILIES: Readonly<Record<string, ActionFamily>> = {
   group: "access",
   program: "access",
   faa: "faa",
+  // Install-wide rows name no Flight Program, so only a system administrator
+  // in Unassigned records counts them (readsAccountWideAudit).
+  ...Object.fromEntries(SETTING_KEYS.map((key) => [key, "settings" as const])),
+  setupCode: "settings",
+  emailSettings: "settings",
 };
 
 /** The families in table order, with their column labels. */
@@ -58,6 +65,7 @@ export const FAMILY_LABELS: Readonly<Record<ActionFamily, string>> = {
   parts: "Parts and purchasing",
   access: "Users and access",
   faa: "FAA",
+  settings: "Organization and system settings",
   other: "Other",
 };
 
