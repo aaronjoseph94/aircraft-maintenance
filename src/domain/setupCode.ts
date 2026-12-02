@@ -97,8 +97,9 @@ export function generateSetupCode(
 }
 
 /**
- * Reads a setup code as a person typed or pasted it: any case, with spaces
- * and hyphens, and I, L or O for the 1 and 0 they resemble.
+ * Reads a setup code as a person typed or pasted it: any case or width, with
+ * spaces, dashes or invisible formatting marks anywhere, and I, L or O for the
+ * 1 and 0 they resemble. Look-alike letters from other scripts do not read.
  *
  * @param input - The text entered.
  * @returns The 25-character code, or null when the input is longer than
@@ -107,8 +108,9 @@ export function generateSetupCode(
 export function normalizeSetupCode(input: string): string | null {
   if (input.length > SETUP_CODE_INPUT_MAX) return null;
   const code = input
+    .normalize("NFKC")
     .toUpperCase()
-    .replace(/[\s-]/g, "")
+    .replace(/[\s\p{Pd}\p{Cf}]/gu, "")
     .replace(/[IL]/g, "1")
     .replace(/O/g, "0");
   return isNormalized(code) ? code : null;

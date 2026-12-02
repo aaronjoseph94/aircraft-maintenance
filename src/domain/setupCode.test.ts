@@ -100,6 +100,15 @@ describe("normalizeSetupCode", () => {
     );
   });
 
+  it("reads a code pasted from a document, with dashes, invisible marks or full-width digits", () => {
+    expect(
+      normalizeSetupCode(
+        "０１２３４\u201356789\u2011ABCDE\u200bFGHJK\u00adMNPQR",
+      ),
+    ).toBe(CODE);
+    expect(normalizeSetupCode(CODE.replace("A", "\u0410"))).toBeNull();
+  });
+
   it("refuses a code one character short or long", () => {
     expect(normalizeSetupCode(CODE.slice(1))).toBeNull();
     expect(normalizeSetupCode(`${CODE}0`)).toBeNull();
