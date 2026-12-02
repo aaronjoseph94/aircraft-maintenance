@@ -152,8 +152,8 @@ const termFormsSchema = z
  * not know a newer term drops it rather than refusing the whole set.
  *
  * @returns From `parse()`: the renames, trimmed, in NFC and with ‘ ’ read as
- *   ', each with its article ("an" before a vowel unless one is given);
- *   unknown keys dropped.
+ *   ', each with its article: the one given, or a guess from the sound of
+ *   the first letter, digit or initial. Unknown keys are dropped.
  * @throws {z.ZodError} From `parse()`, at most one issue a word: "Write each
  *   word in 1–40 characters of letters, digits, single spaces and
  *   ' & - . /, with at least one letter."; "“<word>” is a
@@ -404,9 +404,14 @@ function shareRow(a: TermKey, b: TermKey): boolean {
   return TERM_ROWS.some((row) => row.includes(a) && row.includes(b));
 }
 
-// A guess from spelling; "an hour" or "a unit" needs the article given.
+// The sound of the first letter (accents aside), digit ("an 8", "an 11") or
+// initial ("an MX", "a UPS"). A spelling that hides the sound ("an hour", "a
+// unit") needs the article given.
 function articleFor(one: string): TermForms["article"] {
-  return /^[aeiou]/i.test(one) ? "an" : "a";
+  const start = one.normalize("NFD");
+  if (/^\p{Lu}{2}/u.test(start))
+    return /^[AEFHILMNORSX]/.test(start) ? "an" : "a";
+  return /^(?:[aeiou]|8|1[18](?!\d))/i.test(start) ? "an" : "a";
 }
 
 function capitalize(text: string): string {

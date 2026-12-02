@@ -200,7 +200,7 @@ describe("renames", () => {
     });
   });
 
-  it("defaults the article by the first letter, and keeps one given", () => {
+  it("keeps an article given, and guesses one when none is", () => {
     const parsed = termOverridesSchema.parse({
       workOrder: { one: "order", many: "orders" },
       jobCard: { one: " task ", many: "tasks" },
@@ -211,6 +211,27 @@ describe("renames", () => {
       jobCard: { one: "task", many: "tasks", article: "a" },
       partsRequest: { one: "hour", many: "hours", article: "an" },
     });
+  });
+
+  it("guesses the article from the sound of the first letter, digit or initial", () => {
+    const guesses: Record<string, string> = {
+      Order: "an",
+      base: "a",
+      "E\u0301quipe": "an",
+      "MX order": "an",
+      "FBO desk": "an",
+      "UPS desk": "a",
+      "8D report": "an",
+      "11-day check": "an",
+      "18 list": "an",
+      "110 list": "a",
+      // Characterizes current behaviour: the spelling hides the sound, so
+      // these need the article given.
+      hour: "a",
+      unit: "an",
+    };
+    for (const [one, article] of Object.entries(guesses))
+      expect(articleOf(one), one).toBe(article);
   });
 
   it("strips keys an older release does not know", () => {
@@ -268,6 +289,11 @@ function taken(word: string): string {
 
 function regulatory(word: string): string {
   return `“${word}” is a regulatory word that FAA records use. Choose a different word.`;
+}
+
+function articleOf(one: string): string | undefined {
+  return termOverridesSchema.parse({ jobCard: { one, many: "x" } }).jobCard
+    ?.article;
 }
 
 function issues(overrides: unknown): string[] {
