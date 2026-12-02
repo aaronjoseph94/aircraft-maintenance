@@ -21,6 +21,7 @@ import {
   dispatchOverrideValidator,
   flightFields,
   permission,
+  settingVersionFields,
 } from "./validators";
 
 /**
@@ -865,4 +866,22 @@ export default defineSchema({
     chtMaxF: v.number(),
     oilPressureMinPsi: v.number(),
   }).index("aircraft", ["aircraftUuid"]),
+  // One table per install-wide setting (src/domain/settingVersions.ts). Rows
+  // are only inserted, never patched or deleted: the newest version is the
+  // setting, and the older ones record who changed it, when and why.
+  // convex/settingVersions.ts is their only reader and writer.
+  organizationVersions: settingVersionsTable(),
+  brandingVersions: settingVersionsTable(),
+  terminologyVersions: settingVersionsTable(),
+  flightTypeVersions: settingVersionsTable(),
+  recordsTimeZoneVersions: settingVersionsTable(),
+  defaultCurrencyVersions: settingVersionsTable(),
+  privacyNoticeVersions: settingVersionsTable(),
+  termsOfUseVersions: settingVersionsTable(),
+  gettingStartedVersions: settingVersionsTable(),
 });
+
+/** A table of one setting's versions, read newest first by `version`. */
+function settingVersionsTable() {
+  return defineTable(settingVersionFields).index("version", ["version"]);
+}
