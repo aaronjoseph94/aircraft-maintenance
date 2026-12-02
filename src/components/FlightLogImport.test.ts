@@ -1,6 +1,7 @@
 /**
- * Responsibility: Pins who sees the Import logbook button, which files it
- *   refuses, which rows a preview selects, and what importing queues.
+ * Responsibility: Pins who sees the Import logbook button, the types of
+ *   operation it offers, which files it refuses, which rows a preview
+ *   selects, and what importing queues.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/FlightLogImport.tsx, react-dom/server,
  *   src/data/demo.ts (seed), tests/fixtures/foreflight-logbook.csv.
@@ -101,6 +102,26 @@ describe("FlightLogImportButton", () => {
     const user = { ...s.user, isAdmin: false, groupIds: [group.id] };
     hooks.workspace.snapshot = { ...s, user, groups: [group] };
     expect(render()).toBe("");
+  });
+
+  it("offers the active types and starts on the install's default", () => {
+    const types = [
+      { id: "private-91", label: "Private (Part 91)", retired: false },
+      { id: "maintenance-ferry", label: "Maintenance/ferry", retired: true },
+      { id: "discovery-flight", label: "Discovery flight", retired: false },
+      { id: "banner-tow", label: "Banner tow", retired: false },
+    ];
+    const flightTypes = { types, defaultId: "discovery-flight" };
+    hooks.workspace.snapshot = { ...s, installProfile: { flightTypes } };
+    hooks.states[0] = true;
+    const select = render().match(
+      /<select name="operation"[^>]*>(.*?)<\/select>/,
+    );
+    expect(select![1]).toBe(
+      '<option value="Private (Part 91)">Private (Part 91)</option>' +
+        '<option value="Discovery flight" selected="">Discovery flight</option>' +
+        '<option value="Banner tow">Banner tow</option>',
+    );
   });
 
   it("refuses an empty file or one over 5 MiB", async () => {
