@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the setting-version helper: one version and one audit
- *   row per save in one transaction, the stale-save refusal, inserts only,
- *   the history depth read, and that no other module touches the tables.
+ *   row per save in one transaction, with its reason, before and after; the
+ *   stale-save refusal, also between two concurrent saves; inserts only; the
+ *   history depth read; and that no other module touches the tables.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/settingVersions.ts, convex/schema.ts,
  *   src/domain (settingVersions, rejection), convex/*.ts (as raw text).
@@ -40,44 +41,68 @@ const OTHER_SOURCES = import.meta.glob<string>(
   { query: "?raw", import: "default", eager: true },
 );
 const BANNER_TOW = { id: "banner-tow", label: "Banner tow", retired: false };
+const RETIRED_TOW = { ...BANNER_TOW, retired: true };
+const RETIRE_REASON = "Sold the tow hook";
 const LISTS = [["A"], ["A", "B"], ["A", "B", "C"]];
 
 it("appends version 1 and its audit row in one transaction", async () => {
   const t = convexTest(schema, modules);
+  const startedAt = Date.now();
   const { root, version } = await t.run(async (ctx) => {
     const root = await insertAdmin(ctx);
     const version = await appendVersion(ctx, "flightType", {
       expectedVersion: 0,
       savedBy: root,
-      payload: { types: [BANNER_TOW] },
-      action: "flightType.added",
-      after: BANNER_TOW,
+      reason: RETIRE_REASON,
+      payload: { types: [RETIRED_TOW] },
+      action: "flightType.retired",
+      before: BANNER_TOW,
+      after: RETIRED_TOW,
     });
     return { root, version };
   });
-  const { rows, audit } = await t.run(async (ctx) => ({
-    rows: await ctx.db.query("flightTypeVersions").collect(),
-    audit: await ctx.db.query("audit").collect(),
-  }));
+  const finishedAt = Date.now();
+  const { rows, audit } = await readRows(t);
   expect(version).toBe(1);
   expect(rows).toEqual([
     expect.objectContaining({
       version: 1,
-      savedAt: expect.any(Number),
       savedBy: root,
-      payload: JSON.stringify({ types: [BANNER_TOW] }),
+      reason: RETIRE_REASON,
+      payload: JSON.stringify({ types: [RETIRED_TOW] }),
     }),
   ]);
+  expect(rows[0].savedAt).toBeGreaterThanOrEqual(startedAt);
+  expect(rows[0].savedAt).toBeLessThanOrEqual(finishedAt);
   expect(audit).toEqual([
     expect.objectContaining({
       actorId: root,
-      action: "flightType.added",
+      action: "flightType.retired",
       entityUuid: "flight-type",
-      after: JSON.stringify(BANNER_TOW),
+      reason: RETIRE_REASON,
+      before: JSON.stringify(BANNER_TOW),
+      after: JSON.stringify(RETIRED_TOW),
     }),
   ]);
   expect(audit[0]).not.toHaveProperty("programUuid");
+});
+
+it("leaves the reason and before off both rows when the save gives none", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) =>
+    appendVersion(ctx, "flightType", {
+      expectedVersion: 0,
+      savedBy: "system",
+      payload: { types: [BANNER_TOW] },
+      action: "flightType.added",
+      after: BANNER_TOW,
+    }),
+  );
+  const { rows, audit } = await readRows(t);
+  expect(rows[0]).not.toHaveProperty("reason");
+  expect(audit[0]).not.toHaveProperty("reason");
   expect(audit[0]).not.toHaveProperty("before");
+  expect(audit[0]).toMatchObject({ after: JSON.stringify(BANNER_TOW) });
 });
 
 it("refuses a stale expected version with the stale-save message, writing nothing", async () => {
@@ -90,6 +115,21 @@ it("refuses a stale expected version with the stale-save message, writing nothin
       data: STALE_RECORD_MESSAGE,
     });
   }
+  expect(await countRows(t)).toEqual({ versions: 1, audit: 1 });
+});
+
+it("stores one of two saves made against the same version, refusing the other", async () => {
+  const t = convexTest(schema, modules);
+  const results = await Promise.allSettled([
+    t.run((ctx) => saveList(ctx, 0, ["A"])),
+    t.run((ctx) => saveList(ctx, 0, ["B"])),
+  ]);
+  const saved = results.filter((r) => r.status === "fulfilled");
+  const refused = results.filter((r) => r.status === "rejected");
+  expect(saved.map((r) => r.value)).toEqual([1]);
+  expect(refused.map((r) => r.reason)).toEqual([
+    expect.objectContaining({ data: STALE_RECORD_MESSAGE }),
+  ]);
   expect(await countRows(t)).toEqual({ versions: 1, audit: 1 });
 });
 
@@ -143,6 +183,9 @@ it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
     }),
   );
   const history = await t.run((ctx) => loadSettingHistory(ctx));
+  // While every depth is 1 this cannot tell SETTING_HISTORY_DEPTH from a
+  // depth of 1 written into the read: raising a depth must add a case that
+  // expects more than one row.
   expect(Object.keys(history).sort()).toEqual(["flightType", "gettingStarted"]);
   expect(history.flightType?.map((r) => r.version)).toEqual(
     [3, 2, 1].slice(0, SETTING_HISTORY_DEPTH.flightType),
@@ -183,6 +226,13 @@ function insertAdmin(ctx: MutationCtx): Promise<Id<"users">> {
     email: "root@example.test",
     groupIds: [],
   });
+}
+
+function readRows(t: ReturnType<typeof convexTest>) {
+  return t.run(async (ctx) => ({
+    rows: await ctx.db.query("flightTypeVersions").collect(),
+    audit: await ctx.db.query("audit").collect(),
+  }));
 }
 
 async function countRows(t: ReturnType<typeof convexTest>) {
