@@ -1,0 +1,134 @@
+/**
+ * Responsibility: Pins the setup code's rules: how a code is made, read back
+ *   from what a person types, hashed into its fingerprint, and compared.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/domain/setupCode.ts, ./rejection.
+ *
+ * The code and hash vectors were computed independently with Node's crypto.
+ */
+import { describe, expect, it } from "vitest";
+import { Rejection } from "./rejection";
+import {
+  FINGERPRINT_INVALID,
+  SETUP_CODE_INPUT_MAX,
+  fingerprintOf,
+  formatSetupCode,
+  generateSetupCode,
+  normalizeSetupCode,
+  parseFingerprint,
+  sameDigest,
+  setupCodeHashes,
+} from "./setupCode";
+
+const CODE = "0123456789ABCDEFGHJKMNPQR";
+const HASHES = {
+  selectorHash: "VYlHkQWjamGp8de3hYPshtHBoOZMjYqjDZfvvNdubW4",
+  codeHash: "AfS0hfPfZWevX0c-IazeCrQnE_inA1Ji3XbyEyJRBSs",
+};
+const FORMATTED = /^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/;
+
+describe("generateSetupCode", () => {
+  it("makes a code from 125 random bits, in five groups", () => {
+    expect(
+      generateSetupCode(() => Uint8Array.from({ length: 16 }, (_, i) => i)),
+    ).toBe("000G4-0R40M-30E20-9185G-R38E1");
+    expect(generateSetupCode(() => new Uint8Array(16).fill(255))).toBe(
+      "ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ",
+    );
+  });
+
+  it("draws a fresh code from the platform's random source by default", () => {
+    const first = generateSetupCode();
+    expect(first).toMatch(FORMATTED);
+    expect(generateSetupCode()).not.toBe(first);
+  });
+
+  it("refuses a random source that gives other than 16 bytes", () => {
+    expect(() => generateSetupCode(() => new Uint8Array(15))).toThrow(
+      "16 random bytes",
+    );
+  });
+});
+
+describe("normalizeSetupCode", () => {
+  it("normalizes what a person types", () => {
+    expect(normalizeSetupCode(" o1234 56789-abcde-fghjk-mnpqr ")).toBe(CODE);
+    expect(normalizeSetupCode("I1234-56789-ABCDE-FGHJK-MNPQL")).toBe(
+      "1123456789ABCDEFGHJKMNPQ1",
+    );
+    expect(normalizeSetupCode("U1234-56789-ABCDE-FGHJK-MNPQR")).toBeNull();
+  });
+
+  it("refuses a code one character short or long", () => {
+    expect(normalizeSetupCode(CODE.slice(1))).toBeNull();
+    expect(normalizeSetupCode(`${CODE}0`)).toBeNull();
+  });
+
+  it("refuses input over the length limit, even if it would read", () => {
+    const padded = (length: number) => CODE.padEnd(length, " ");
+    expect(normalizeSetupCode(padded(SETUP_CODE_INPUT_MAX))).toBe(CODE);
+    expect(normalizeSetupCode(padded(SETUP_CODE_INPUT_MAX + 1))).toBeNull();
+  });
+
+  it("reads back the code it formats", () => {
+    expect(formatSetupCode(CODE)).toBe("01234-56789-ABCDE-FGHJK-MNPQR");
+    expect(normalizeSetupCode(formatSetupCode(CODE))).toBe(CODE);
+  });
+});
+
+describe("setupCodeHashes", () => {
+  it("hashes the 15-character selector and the whole code", async () => {
+    const h = await setupCodeHashes(CODE);
+    expect(h).toEqual(HASHES);
+    expect(parseFingerprint(fingerprintOf(h))).toEqual(h);
+  });
+
+  it("refuses to hash a code that was not normalized", async () => {
+    await expect(setupCodeHashes(formatSetupCode(CODE))).rejects.toThrow(
+      "normalized",
+    );
+  });
+});
+
+describe("parseFingerprint", () => {
+  const fingerprint = `sc1.${HASHES.selectorHash}.${HASHES.codeHash}`;
+
+  it("writes sc1, the selector hash and the code hash", () => {
+    expect(fingerprintOf(HASHES)).toBe(fingerprint);
+  });
+
+  it("reads a fingerprint pasted with spaces or a line break around it", () => {
+    expect(parseFingerprint(` ${fingerprint}\n`)).toEqual(HASHES);
+  });
+
+  it("refuses a fingerprint with another prefix, another length or other characters", () => {
+    const refused = [
+      "",
+      fingerprint.replace("sc1.", "sc2."),
+      fingerprint.replace("sc1.", ""),
+      `${fingerprint}.${HASHES.codeHash}`,
+      fingerprint.slice(0, -1),
+      `${fingerprint}A`,
+      fingerprint.replace(".Af", ".A+"),
+      fingerprint.replace("VY", "V/"),
+      `${fingerprint.slice(0, -1)}=`,
+    ];
+    for (const text of refused) {
+      expect(() => parseFingerprint(text)).toThrow(Rejection);
+      expect(() => parseFingerprint(text)).toThrow(FINGERPRINT_INVALID);
+    }
+  });
+});
+
+describe("sameDigest", () => {
+  it("compares digests without stopping at the first difference", () => {
+    const { codeHash } = HASHES;
+    const changedAt = (index: number) =>
+      `${codeHash.slice(0, index)}_${codeHash.slice(index + 1)}`;
+    expect(sameDigest(codeHash, HASHES.codeHash)).toBe(true);
+    expect(sameDigest(codeHash, changedAt(0))).toBe(false);
+    expect(sameDigest(codeHash, changedAt(codeHash.length - 1))).toBe(false);
+    expect(sameDigest(codeHash, codeHash.slice(0, -1))).toBe(false);
+    expect(sameDigest(codeHash, `${codeHash}A`)).toBe(false);
+  });
+});
