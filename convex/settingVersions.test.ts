@@ -220,7 +220,7 @@ it("only inserts: three saves leave versions 3, 2 and 1 with their own payloads"
   expect(await t.run((ctx) => latestVersion(ctx, "branding"))).toBeNull();
 });
 
-it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
+it("loads SETTING_HISTORY_DEPTH rows per setting, newest first, with no session", async () => {
   const t = convexTest(schema, modules);
   for (const [index, labels] of LISTS.entries())
     await t.run((ctx) => saveList(ctx, index, labels));
@@ -233,6 +233,8 @@ it("loads SETTING_HISTORY_DEPTH rows per setting, newest first", async () => {
       action: "gettingStarted.hidden",
     }),
   );
+  // The install profile reads this for every role, so it must not require
+  // a session, let alone a system administrator.
   const history = await t.run((ctx) => loadSettingHistory(ctx));
   // While every depth is 1 this cannot tell SETTING_HISTORY_DEPTH from a
   // depth of 1 written into the read: raising a depth must add a case that
@@ -311,9 +313,10 @@ it("lists a setting's versions only for a system administrator", async () => {
   const t = convexTest(schema, modules);
   await t.run((ctx) => saveList(ctx, 0, ["A"]));
   const list = (ctx: MutationCtx) => listVersions(ctx, "flightType", 1);
-  await expect(t.run(list)).rejects.toThrow(
-    "An active account and session are required.",
-  );
+  await expect(t.run(list)).rejects.toMatchObject({
+    name: "Error",
+    message: "An active account and session are required.",
+  });
   const pilot = await signIn(t, false);
   await expect(pilot.run(list)).rejects.toMatchObject({
     name: "ConvexError",
@@ -355,7 +358,7 @@ function insertUser(ctx: MutationCtx, isAdmin: boolean): Promise<Id<"users">> {
   return ctx.db.insert("users", {
     active: true,
     isAdmin,
-    name: "Root",
+    name: isAdmin ? "Root" : "Member",
     email: "root@example.test",
     groupIds: [],
   });
@@ -368,7 +371,6 @@ function readRows(t: ReturnType<typeof convexTest>) {
   }));
 }
 
-// A caller with an active account and a current session.
 async function signIn(t: ReturnType<typeof convexTest>, isAdmin: boolean) {
   const subject = await t.run(async (ctx) => {
     const userId = await insertUser(ctx, isAdmin);
