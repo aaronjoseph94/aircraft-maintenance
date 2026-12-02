@@ -4,7 +4,7 @@
  *   and reviews, the dispatch gate, and the types of operation it offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/FlightForm.tsx, src/data/demo.ts
- *   (demoSnapshot), src/domain/model.ts (types), react-dom/server.
+ *   (demoSnapshot), src/domain/model.ts (types), react, react-dom/server.
  */
 // @vitest-environment node
 import { createElement, type ComponentProps } from "react";
@@ -20,6 +20,24 @@ const enqueue = vi.fn();
 const replace = vi.fn();
 const backend = { review: vi.fn() };
 let submit: ((data: FormData) => Promise<void>) | undefined;
+// Server rendering keeps no state, so a test that renders an open form again
+// turns this on: each useState slot then keeps its value across renders.
+const kept = vi.hoisted(() => ({
+  on: false,
+  states: [] as unknown[],
+  next: 0,
+}));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  const useState = (initial: unknown) => {
+    if (!kept.on) return react.useState(initial);
+    const slot = kept.next++;
+    if (!(slot in kept.states))
+      kept.states[slot] = typeof initial === "function" ? initial() : initial;
+    return [kept.states[slot], () => {}];
+  };
+  return { ...react, useState };
+});
 vi.mock("./ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./ui")>();
   return {
@@ -154,6 +172,7 @@ it("retains the plan link when ending a restored session without the plan object
       kind: "flight",
       input: expect.objectContaining({ flightPlanUuid: planUuid }),
     }),
+    undefined,
   );
 });
 it("shows grounding reasons, requires an administrator override and disables saving for others", () => {
@@ -212,6 +231,7 @@ it("lets a pilot end a flight the aircraft was grounded after it began, to be he
   await submit!(flightData());
   expect(enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ dispatchOverrideReason: undefined }),
+    undefined,
   );
   // Logging a new flight is still gated, as is an end when the aircraft
   // was grounded before take-off.
@@ -266,6 +286,7 @@ it("queues a new flight against its opening version without legacy oil ends", as
         oil: [{ engine: "single", unit: "US qt", start: 5 }],
       }),
     }),
+    undefined,
   );
 });
 it("opens behind the user's own unsynced leg on its ending readings and version", async () => {
@@ -303,6 +324,7 @@ it("opens behind the user's own unsynced leg on its ending readings and version"
   await submit!(flightData());
   expect(enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ baseVersion: 5 }),
+    undefined,
   );
   // Edit and retry of that same entry does not count it as an earlier leg.
   form({ replaces: "leg-1" });
@@ -357,7 +379,7 @@ describe("type of operation", () => {
     ]);
   });
 
-  it("shows a retired type held by Same as last flight as (retired)", () => {
+  it("shows a retired type held by an entry being edited as (retired)", () => {
     const html = form({ prefill: { operation: "Maintenance/ferry" } });
     expect(operationOptions(html)).toEqual([
       "Private (Part 91)",
@@ -382,6 +404,39 @@ describe("type of operation", () => {
     );
     expect(html).toContain('value="Glider tow"');
     expect(html).not.toContain("Glider tow (retired)");
+  });
+
+  it("keeps offering the types it opened with while it stays open", () => {
+    kept.on = true;
+    try {
+      const opened = operationOptions(form({}));
+      const types = list.types.map((t) => ({
+        ...t,
+        retired: t.label !== "Private (Part 91)",
+      }));
+      const retired = { ...list, types, defaultId: "private-91" };
+      snapshot = { ...snapshot, installProfile: { flightTypes: retired } };
+      kept.next = 0;
+      expect(operationOptions(form({}))).toEqual(opened);
+    } finally {
+      Object.assign(kept, { on: false, states: [], next: 0 });
+    }
+  });
+
+  it("passes a started flight's type to the outbox as kept", async () => {
+    form({
+      prefill: { operation: "Maintenance/ferry" },
+      keptType: "Maintenance/ferry",
+    });
+    const data = flightData();
+    data.set("operation", "Maintenance/ferry");
+    await submit!(data);
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({ operation: "Maintenance/ferry" }),
+      }),
+      "Maintenance/ferry",
+    );
   });
 });
 

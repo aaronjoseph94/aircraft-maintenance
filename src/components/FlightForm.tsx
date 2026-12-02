@@ -126,6 +126,8 @@ type FlightFormProps = {
   onSavePreflight?: (input: FlightInput) => Promise<void>;
   /** An administrator override already entered, e.g. at guided flight start. */
   dispatchOverrideReason?: string;
+  /** A started flight's type of operation, kept even if retired since. */
+  keptType?: string;
 };
 
 /**
@@ -144,6 +146,8 @@ type FlightFormProps = {
  * @param props.onSaved - Receives a new flight's uuid and aircraft once it is
  *   queued, so the caller can offer a logbook page photo.
  * @param props.replaces - A failed outbox entry to replace with this one.
+ * @param props.keptType - The type a started flight was flown under (End
+ *   flight, the guided-flight review), which it may keep if retired since.
  * @returns The form. A new flight queues in the outbox against the readings
  *   it opened with; a grounded aircraft needs an administrator's override.
  *   A review needs a connection and shows the held entry beside the
@@ -645,11 +649,12 @@ function RouteSection({ m, rulesId }: { m: Model; rulesId: string }) {
   );
 }
 
-// The held type (the entry's own, or the one carried over) stays on offer:
-// an uncontrolled select with no matching option would show, and save, the
-// first type instead.
+// An uncontrolled select whose chosen option disappears shows, and saves,
+// the first type instead. So the held type (the entry's own, or the one
+// carried over) stays on offer, and the list is the one the form opened
+// with: a type retired meanwhile stays chosen, and saving is refused.
 function OperationField({ m, wide }: { m: Model; wide: boolean }) {
-  const list = flightTypesOf(m.s);
+  const [list] = useState(() => flightTypesOf(m.s));
   const held = m.defaults?.operation;
   return (
     <FlightField label="Type of operation" wide={wide}>
@@ -873,7 +878,7 @@ async function queueFlight(m: Model, input: FlightInput) {
   };
   await (m.props.replaces
     ? m.replace(m.props.replaces, operation)
-    : m.enqueue(operation));
+    : m.enqueue(operation, m.props.keptType));
   m.props.onSaved?.({
     uuid: operation.uuid,
     aircraftUuid: input.aircraftUuid,
