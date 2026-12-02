@@ -12,7 +12,7 @@ import { z } from "zod";
 import { isPrintableText } from "./installConfig";
 import { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS } from "./model";
 import { Rejection } from "./rejection";
-import { parsePayload, type SettingVersion } from "./settingVersions";
+import { readPayload, type SettingVersion } from "./settingVersions";
 
 /** The longest flight-type label, in characters after trimming. */
 export const FLIGHT_TYPE_LABEL_MAX = 40;
@@ -201,16 +201,22 @@ export function assertFlightType(
 }
 
 /**
- * The list a stored version holds.
+ * The list a stored version holds, for a command that edits it.
  *
  * @param row - The newest `flightType` version, or none when never saved.
- * @returns Its list, or {@link DEFAULT_FLIGHT_TYPES} for no row.
- * @throws {z.ZodError} When the stored list no longer fits the list rules.
+ * @returns Its list, or a fresh copy of {@link DEFAULT_FLIGHT_TYPES} for no
+ *   row, so a caller that changes it never changes the default.
+ * @throws {SettingPayloadError} When the stored list is not JSON or no longer
+ *   fits the list rules.
  */
 export function flightTypeListFrom(
   row: SettingVersion | null | undefined,
 ): FlightTypeList {
-  return parsePayload(row, flightTypeListSchema) ?? DEFAULT_FLIGHT_TYPES;
+  const read = readPayload("flightType", row, flightTypeListSchema);
+  if (read.state === "damaged") throw read.error;
+  return read.state === "read"
+    ? read.value
+    : structuredClone(DEFAULT_FLIGHT_TYPES);
 }
 
 /**

@@ -7,7 +7,6 @@
  *   (type), zod.
  */
 import { describe, expect, it } from "vitest";
-import { ZodError } from "zod";
 import {
   applyFlightTypeCommand,
   assertFlightType,
@@ -22,7 +21,7 @@ import {
   type FlightTypeList,
 } from "./flightTypes";
 import { Rejection } from "./rejection";
-import type { SettingVersion } from "./settingVersions";
+import { SettingPayloadError, type SettingVersion } from "./settingVersions";
 
 const PRIVATE = {
   id: "private-91",
@@ -377,5 +376,26 @@ it("reads the default list when no version exists", () => {
   expect(flightTypeListFrom(undefined)).toEqual(DEFAULT_FLIGHT_TYPES);
   const saved = add(DEFAULT_FLIGHT_TYPES, "Banner tow").list;
   expect(flightTypeListFrom(storedRow(saved))).toEqual(saved);
-  expect(() => flightTypeListFrom(storedRow({ types: [] }))).toThrow(ZodError);
+});
+
+it("gives each reader its own copy of the default list", () => {
+  const pristine = structuredClone(DEFAULT_FLIGHT_TYPES);
+  const read = flightTypeListFrom(null);
+  read.types.push(BANNER);
+  read.types[0].retired = true;
+  read.defaultId = "banner-tow";
+  expect(DEFAULT_FLIGHT_TYPES).toEqual(pristine);
+  expect(flightTypeListFrom(undefined)).toEqual(pristine);
+});
+
+it("throws a SettingPayloadError for a stored list it cannot read", () => {
+  for (const payload of [{ types: [] }, "not a list"]) {
+    const read = () => flightTypeListFrom(storedRow(payload));
+    expect(read).toThrow(SettingPayloadError);
+    expect(read).toThrow(
+      expect.objectContaining({ key: "flightType", version: 1 }),
+    );
+  }
+  const notJson = { ...storedRow(null), payload: "{" };
+  expect(() => flightTypeListFrom(notJson)).toThrow(SettingPayloadError);
 });
