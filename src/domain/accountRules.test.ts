@@ -12,6 +12,7 @@ import {
   assertGrantsRead,
   assertKnownGroups,
   assertProgramGroups,
+  EMAIL_MAX_LENGTH,
   grantsRead,
   isProgramMember,
   normalizeAccount,
@@ -267,6 +268,16 @@ describe("normalizeAccount", () => {
       email: "pat@example.org",
       name: "Pat Lee",
     });
+  });
+
+  it("accepts an email of up to 254 characters after trimming, and refuses a longer one", () => {
+    const domain = "@example.org";
+    const longest = `${"a".repeat(EMAIL_MAX_LENGTH - domain.length)}${domain}`;
+    expect(normalizeAccount(` ${longest} `, "Pat").email).toBe(longest);
+    expectRejection(
+      () => normalizeAccount(`a${longest}`, "Pat"),
+      "A valid email and name are required.",
+    );
   });
 
   it("measures the name after trimming", () => {

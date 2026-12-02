@@ -65,6 +65,13 @@ export const PASSWORD_MAX_LENGTH = 128;
 export const ACCOUNT_NAME_MAX_LENGTH = 150;
 
 /**
+ * Longest account email, counted after trimming: RFC 5321's limit on a
+ * mailbox path. The bound also keeps the email pattern, which backtracks
+ * quadratically, fast on the public setup claim.
+ */
+export const EMAIL_MAX_LENGTH = 254;
+
+/**
  * The refusal for a change that would end the acting administrator's own
  * Flight Program administrator access, which only another administrator could
  * give back.
@@ -463,8 +470,8 @@ export function normalizeMemberName(name: string): string {
  *
  * @returns The email trimmed and lower-cased, and the name trimmed.
  * @throws {Rejection} "A valid email and name are required." for an email
- *   that is not name@domain.tld, or a name blank or over 150 characters
- *   after trimming.
+ *   over 254 characters or not name@domain.tld, or a name blank or over 150
+ *   characters, each counted after trimming.
  */
 export function normalizeAccount(
   email: string,
@@ -472,6 +479,7 @@ export function normalizeAccount(
 ): { email: string; name: string } {
   const account = { email: email.trim().toLowerCase(), name: name.trim() };
   if (
+    account.email.length > EMAIL_MAX_LENGTH ||
     !EMAIL_PATTERN.test(account.email) ||
     !account.name ||
     account.name.length > ACCOUNT_NAME_MAX_LENGTH
