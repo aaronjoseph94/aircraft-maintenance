@@ -5,11 +5,12 @@
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
  *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
- *   productIdentity).
+ *   productIdentity, settingsAnchors).
  */
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
 import { PRODUCT_NAME } from "./domain/productIdentity";
+import { ABOUT_PATH } from "./domain/settingsAnchors";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
 import { InstallSettingsNotice } from "./components/InstallSettingsNotice";
@@ -156,6 +157,11 @@ const ScanPage = lazy(() =>
 );
 const GlossaryPage = lazy(() =>
   import("./components/Glossary").then((m) => ({ default: m.GlossaryPage })),
+);
+const AboutRecords = lazy(() =>
+  import("./components/AboutRecords").then((m) => ({
+    default: m.AboutRecords,
+  })),
 );
 const Inventory = lazy(() =>
   import("./components/Management").then((m) => ({ default: m.Inventory })),
@@ -372,6 +378,11 @@ const routes = [
     path: GLOSSARY_PATH,
     component: GlossaryPage,
   }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: ABOUT_PATH,
+    component: AboutRecords,
+  }),
 ];
 // A lazy screen suspends inside the router's own boundary, so the router
 // shows the loading skeleton while the screen's code downloads.
@@ -442,12 +453,12 @@ function Shell() {
 // Owners and board members get their one view whatever the route, so a
 // bookmarked or typed path cannot open a screen they cannot use. An owner
 // who also sits on the board opens the board view at its own path and the
-// owner portal everywhere else. The Glossary holds no records, so it opens
-// for everyone.
+// owner portal everywhere else. The Glossary and About these records hold no
+// program's records, so they open for everyone.
 function Screen({ s }: { s: Snapshot }) {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const onBoardPath = pathname === BOARD_PATH;
-  if (pathname === GLOSSARY_PATH) return <Outlet />;
+  if (pathname === GLOSSARY_PATH || pathname === ABOUT_PATH) return <Outlet />;
   const owner = isOwnerView(s);
   if (isBoardView(s) && (!owner || onBoardPath)) return <Board />;
   if (owner) return <OwnerPortal />;
