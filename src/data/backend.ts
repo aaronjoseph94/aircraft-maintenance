@@ -57,6 +57,7 @@ import type { PlanCommand } from "../domain/flightPlans";
 import type { FlightTypeCommand } from "../domain/flightTypes";
 import type { BrandingCommand } from "../domain/branding";
 import type { Organization, OrganizationRecord } from "../domain/organization";
+import type { TimeZoneChangeInput } from "../domain/recordsSettings";
 import type {
   EmailSettingsInput,
   EmailSettingsStatus,
@@ -893,6 +894,23 @@ export interface Backend {
     reason?: string;
   }): Promise<{ version: number }>;
   /**
+   * Changes or confirms the records time zone, the calendar the server's
+   * dates and exports count in, from now on: a system administrator's save,
+   * appended as a new version with its change-log row. The live server then
+   * runs the urgent alert check; the demo has no alerts.
+   *
+   * @param input - The zone, why, and the `recordsTimeZone` version the form
+   *   was opened on.
+   * @returns null once saved; the profile then carries the new zone.
+   * @throws Live, a `ConvexError` and in the demo the domain's error, with
+   *   "Administrator permission required.", "Choose a time zone from the
+   *   list.", "Enter the reason for the change.", "Reason for the change can
+   *   be at most 500 characters.", "The records time zone is already
+   *   <zone>." or STALE_RECORD_MESSAGE; offline, the demo's "Reconnect to
+   *   make this change." A refusal saves nothing.
+   */
+  setRecordsTimeZone(input: TimeZoneChangeInput): Promise<null>;
+  /**
    * Where alert email comes from, its sender and the latest test, for system
    * administrators; never the key. The demo always answers "none".
    *
@@ -1305,6 +1323,8 @@ function bindSettingCalls(client: ConvexReactClient) {
         version,
         reason,
       }),
+    setRecordsTimeZone: ({ timeZone, reason, version }) =>
+      client.mutation(api.recordsTimeZone.set, { timeZone, reason, version }),
     emailSettings: () => client.query(api.emailSettings.status, {}),
     saveEmailSettings: (input) => client.action(api.emailSettings.save, input),
     sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),

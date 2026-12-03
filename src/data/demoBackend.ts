@@ -120,7 +120,12 @@ import { releaseStatementsSchema } from "../domain/releaseStatements";
 import { logbookPhrasesSchema } from "../domain/logbookWording";
 import { saveDiscrepancyParts } from "../domain/requiredParts";
 import { importTaskCsv } from "../domain/taskCsv";
-import { recordsTodayOf } from "../domain/recordsSettings";
+import {
+  planTimeZoneChange,
+  recordsTodayOf,
+  type TimeZoneChangeInput,
+} from "../domain/recordsSettings";
+import { recordsTimeZonePayloadSchema } from "../domain/recordsTimeZone";
 import { activateTemplate } from "../domain/activateTemplate";
 import { saveInspectionTemplates } from "../domain/inspectionTemplates";
 import {
@@ -1206,6 +1211,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       });
       return saved;
     },
+    setRecordsTimeZone: async (input) => {
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        changeDemoZone(s, input);
+      });
+      return null;
+    },
     organizationRecord: async () => {
       const current = workspace.getState();
       const s =
@@ -1580,4 +1592,24 @@ function changeDemoBranding(
 // New numbers take the records date's year, as the server's saves do.
 function demoToday(s: Snapshot, now = Date.now()): string {
   return recordsTodayOf({ installProfile: demoInstallProfile(s) }, now);
+}
+
+// The server's recordsTimeZone.set on the demo's versions: planned against
+// the zone the profile reports, and a damaged version never echoed into the
+// change log.
+function changeDemoZone(s: Snapshot, input: TimeZoneChangeInput) {
+  const state = demoInstallProfile(s).records.timeZone;
+  const plan = planTimeZoneChange(state, input);
+  appendDemoSetting(s, "recordsTimeZone", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason: plan.reason,
+    schema: recordsTimeZonePayloadSchema,
+    payload: plan.payload,
+    action: plan.action,
+    before: state.damaged
+      ? undefined
+      : { timeZone: state.zone, source: state.source },
+    after: { timeZone: plan.payload.timeZone },
+  });
 }

@@ -233,6 +233,18 @@ const CASES: Case[] = [
     args: { organization: JSON.stringify(SKYLINE), version: 2, reason: "Why" },
   },
   {
+    method: "setRecordsTimeZone",
+    call: (b) =>
+      b.setRecordsTimeZone({
+        timeZone: "America/Chicago",
+        reason: "Why",
+        version: 3,
+      }),
+    kind: "mutation",
+    name: "recordsTimeZone:set",
+    args: { timeZone: "America/Chicago", reason: "Why", version: 3 },
+  },
+  {
     method: "branding",
     call: (b) =>
       b.branding({
