@@ -151,6 +151,12 @@ beforeEach(() => {
         refuse(input.version);
         sent.push(input);
       },
+      // The Look block reads the stored branding to offer its repair.
+      brandingRecord: async () => ({
+        value: { accent: "cobalt" },
+        version: 0,
+        damaged: false,
+      }),
     },
   };
   vi.stubGlobal("document", {

@@ -220,6 +220,12 @@ beforeEach(() => {
       costs: async (command: unknown) => void calls.push(["costs", command]),
       latestOffsiteCopy: () => latestCopy(),
       alertEmailEnabled: () => features.email(),
+      // The Look block reads the stored branding to offer its repair.
+      brandingRecord: async () => ({
+        value: { accent: "cobalt" },
+        version: 0,
+        damaged: false,
+      }),
       // Deployment status reads the alert email row from the email settings.
       emailSettings: async () => ({
         source: (await features.email()) ? "app" : "none",
