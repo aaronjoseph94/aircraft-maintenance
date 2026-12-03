@@ -171,18 +171,11 @@ function demoFile(
   return file ? { kind, assetVersion, file, url } : { kind, assetVersion, url };
 }
 
-// The same bytes give the same version, so an image already on file keeps
-// its one copy, as the server keeps one row.
+// One copy of each kind: every change rewrites the snapshot and every view
+// carries it, so a replaced image is dropped; the change log keeps its
+// SHA-256, and uploading it again brings its bytes back.
 function fileImages(s: Snapshot, files: DemoFile[]): void {
-  const kept = s.brandingFiles ?? [];
-  const added = files.filter(
-    (f) =>
-      !kept.some(
-        (k) =>
-          k.kind === f.kind &&
-          k.assetVersion === f.assetVersion &&
-          k.file === f.file,
-      ),
-  );
-  if (added.length) s.brandingFiles = [...kept, ...added];
+  const kinds = new Set(files.map((f) => f.kind));
+  const kept = (s.brandingFiles ?? []).filter((f) => !kinds.has(f.kind));
+  s.brandingFiles = [...kept, ...files];
 }

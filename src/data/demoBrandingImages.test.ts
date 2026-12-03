@@ -113,6 +113,39 @@ it("writes nothing for the logo already in place, and refuses a stale form", asy
   expect(after.brandingFiles).toEqual(before.brandingFiles);
 });
 
+// Every view carries the snapshot and every change rewrites it, so a
+// replaced image is dropped; the change log keeps its SHA-256.
+it("keeps one copy of the current images of each kind", async () => {
+  const { backend, stored } = await demo("demo-logo-replaced");
+  const second = pngOf(200, 100);
+  await backend.uploadBrandingImages({
+    kind: "logo",
+    files: [png(pngOf(300, 100))],
+    version: 0,
+  });
+  await backend.uploadBrandingImages({
+    kind: "icons",
+    files: icons(),
+    version: 1,
+    source: "white",
+  });
+  await backend.uploadBrandingImages({
+    kind: "logo",
+    files: [png(second)],
+    version: 2,
+  });
+  const logo = assetVersionOf(await sha256Hex(second));
+  const kept = (await stored()).brandingFiles ?? [];
+  expect(kept.filter((f) => f.kind === "logo")).toEqual([
+    {
+      kind: "logo",
+      assetVersion: logo,
+      url: `data:image/png;base64,${Buffer.from(second).toString("base64")}`,
+    },
+  ]);
+  expect(kept.filter((f) => f.kind === "icons")).toHaveLength(ICON_SET.length);
+});
+
 it("uploads an icon set by its set version and background", async () => {
   const { backend, stored } = await demo("demo-icons");
   const files = icons();
