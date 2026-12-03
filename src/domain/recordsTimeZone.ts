@@ -2,7 +2,7 @@
  * Responsibility: Calendar arithmetic in a records time zone: its dates,
  *   midnights and hours, the zone rule, labels and change notes.
  * Layer: Domain. Pure functions shared by the browser, Convex and the
- *   backup workbook; no I/O, no React.
+ *   backup workbook, except that zoneLabel reads the clock; no I/O, no React.
  * Dependencies: zod.
  *
  * Convex runs in UTC, where the date turns in the evening across the
@@ -15,6 +15,8 @@ import { z } from "zod";
 export const DEFAULT_RECORDS_TIME_ZONE = "America/New_York";
 
 const UTC = "UTC";
+
+const DAY_MS = 86_400_000;
 
 /** The zones offered first: US states and territories, then UTC. */
 export const RECOMMENDED_TIME_ZONES: readonly string[] = [
@@ -35,11 +37,10 @@ export const RECOMMENDED_TIME_ZONES: readonly string[] = [
 // abbreviations (EST, PST) are outside them, so they are refused.
 const ZONE_AREAS =
   "Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific";
-// Capitalised parts, as in McMurdo; two leading capitals allow DumontDUrville.
-const ZONE_WORD = "(?:[A-Z]{1,2}[a-z]+)+";
-// Words joined by "_" or "-"; lower-case joining words allow Port-au-Prince
-// and Dar_es_Salaam.
-const ZONE_SEGMENT = `${ZONE_WORD}(?:[-_](?:${ZONE_WORD}|[a-z]+))*`;
+// One capital per word; McMurdo and DumontDUrville are IANA's only exceptions.
+const ZONE_WORD = "(?:[A-Z][a-z]+|McMurdo|DumontDUrville)";
+// Port-au-Prince, Dar_es_Salaam and Port_of_Spain join with lower-case words.
+const ZONE_SEGMENT = `${ZONE_WORD}(?:[-_](?:${ZONE_WORD}|au|es|of))*`;
 // Area/Location or Area/Region/Location (America/Argentina/Buenos_Aires).
 const IANA_ZONE_NAME = new RegExp(
   `^(?:${ZONE_AREAS})(?:/${ZONE_SEGMENT}){1,2}$`,
@@ -122,8 +123,11 @@ export function dateInZone(zone: string, now: number): string {
 
 /**
  * The first moment of a date in a zone: its 00:00, or, where the clocks jump
- * over midnight (Cuba, Chile, Paraguay), the jump itself. Where midnight
- * repeats, the earlier one.
+ * over midnight (Cuba, Chile), the jump itself. Where midnight repeats, the
+ * earlier one.
+ *
+ * Wrong only for a date a zone skipped whole (Apia and Fakaofo,
+ * 2011-12-30), which has no first moment.
  *
  * @param zone - Any name Intl accepts.
  * @param date - The date as YYYY-MM-DD.
@@ -132,15 +136,17 @@ export function dateInZone(zone: string, now: number): string {
  */
 export function midnightInZone(zone: string, date: string): number {
   const utcMidnight = Date.parse(date + "T00:00:00Z");
-  // The offset can differ between UTC midnight and local midnight on a
-  // daylight-saving day, so the guess is corrected once with the offset at
-  // the guess itself.
-  const guess = utcMidnight - zoneOffset(zone, utcMidnight);
-  const midnight = utcMidnight - zoneOffset(zone, guess);
-  if (dateInZone(zone, midnight) === date) return midnight;
-  // No 00:00 exists, so the guess fell in the previous date's last hour. The
-  // date begins at the jump: midnight at the offset in force before it.
-  return utcMidnight - zoneOffset(zone, midnight);
+  // A day either side, the offsets in force are the only two a midnight on
+  // this date can have.
+  const before = utcMidnight - zoneOffset(zone, utcMidnight - DAY_MS);
+  const after = utcMidnight - zoneOffset(zone, utcMidnight + DAY_MS);
+  const real = [before, after].filter(
+    (candidate) => zoneOffset(zone, candidate) === utcMidnight - candidate,
+  );
+  if (real.length > 0) return Math.min(...real);
+  // No 00:00 exists: the date begins at the jump, which is midnight at the
+  // offset in force before it.
+  return before;
 }
 
 /**
@@ -157,13 +163,14 @@ export function hourInZone(zone: string, now: number): number {
 
 /**
  * A zone's name for people, with its IANA name: "Central Time
- * (America/Chicago)", or "Coordinated Universal Time (UTC)".
+ * (America/Chicago)", or "Coordinated Universal Time (UTC)". Reads the clock,
+ * because the name a zone goes by is today's.
  *
  * @param zone - Any name Intl accepts.
  * @returns The label in US English.
  */
 export function zoneLabel(zone: string): string {
-  return `${zoneName(zone)} (${zone})`;
+  return `${zoneName(zone, Date.now())} (${zone})`;
 }
 
 /**
@@ -182,7 +189,7 @@ export function deviceOffsetNote(
   deviceZone: string,
 ): string | undefined {
   if (zoneOffset(zone, now) === zoneOffset(deviceZone, now)) return undefined;
-  return `Emails judge dates in ${zoneLabel(zone)}; this device is on ${zoneName(deviceZone)}.`;
+  return `Emails judge dates in ${zoneLabel(zone)}; this device is on ${zoneName(deviceZone, now)}.`;
 }
 
 /**
@@ -216,14 +223,15 @@ function resolvedZone(name: string): string | undefined {
   }
 }
 
-// Intl names UTC "GMT+00:00", which reads as an offset, not a zone.
-function zoneName(zone: string): string {
+// Intl names UTC "GMT+00:00", which reads as an offset, not a zone. The
+// name depends on the date, because a zone can change its metazone.
+function zoneName(zone: string, at: number): string {
   if (zone === UTC) return "Coordinated Universal Time";
   const name = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
     timeZoneName: "longGeneric",
   })
-    .formatToParts(new Date())
+    .formatToParts(new Date(at))
     .find((part) => part.type === "timeZoneName")?.value;
   return name ?? zone;
 }

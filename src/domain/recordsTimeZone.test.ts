@@ -83,12 +83,43 @@ describe("dates and midnights", () => {
     expect(midnightInZone(zone, "2026-11-02")).toBe(at("2026-11-02T05:00:00Z"));
   });
 
+  it("starts a date whose midnight repeats east of UTC at the first one", () => {
+    // Jordan fell back from 01:00 to 00:00 on 29 Oct 2021, at UTC+3 then +2.
+    expect(midnightInZone("Asia/Amman", "2021-10-29")).toBe(
+      at("2021-10-28T21:00:00Z"),
+    );
+  });
+
+  it("keeps southern-hemisphere midnights across daylight saving", () => {
+    // Chile springs forward from 00:00 to 01:00 on 6 Sep 2026.
+    const santiago = "America/Santiago";
+    expect(midnightInZone(santiago, "2026-09-06")).toBe(
+      at("2026-09-06T04:00:00Z"),
+    );
+    expect(hourInZone(santiago, at("2026-09-06T04:00:00Z"))).toBe(1);
+    expect(midnightInZone("Pacific/Auckland", "2026-09-27")).toBe(
+      at("2026-09-26T12:00:00Z"),
+    );
+  });
+
+  it("starts a UTC date at UTC midnight", () => {
+    expect(midnightInZone("UTC", "2026-12-01")).toBe(
+      at("2026-12-01T00:00:00Z"),
+    );
+  });
+
   it("turns the date at half- and three-quarter-hour offsets", () => {
     const newYear = "2026-12-31T18:30:00Z";
     expect(dateInZone("Asia/Kolkata", at("2026-12-31T18:29:59Z"))).toBe(
       "2026-12-31",
     );
     expect(dateInZone("Asia/Kolkata", at(newYear))).toBe("2027-01-01");
+    expect(dateInZone("Asia/Kathmandu", at("2026-12-31T18:14:59Z"))).toBe(
+      "2026-12-31",
+    );
+    expect(dateInZone("Asia/Kathmandu", at("2026-12-31T18:15:00Z"))).toBe(
+      "2027-01-01",
+    );
     expect(dateInZone("Pacific/Chatham", at("2026-12-31T10:15:00Z"))).toBe(
       "2027-01-01",
     );
@@ -143,6 +174,15 @@ describe("the zone rule", () => {
       "America/new_york",
       "America/New_york",
       "AMERICA/CHICAGO",
+      "Asia/KolKata",
+      "Asia/YanGon",
+      "Europe/KyIv",
+      "Asia/Ho_chi_Minh",
+      "Asia/Ho_Chi_minh",
+      "America/NuUk",
+      "Pacific/KanTon",
+      "America/Port-Au-Prince",
+      "Africa/Dar_es_salaam",
       "utc",
       "Nowhere/Special",
       "Asia/Nowhere",
