@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the legal text rules: the plain-text format and its
  *   safe links, the placeholder finder, the publish refusals in their order,
- *   and the profile's version-and-date stamps.
+ *   and the profile's version-and-date stamps and their reader.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/legalTexts.ts, ./rejection, ./settingVersions.
  */
@@ -10,6 +10,7 @@ import {
   checkPublication,
   LEGAL_REFUSALS,
   LEGAL_TEXT_MAX,
+  legalOf,
   legalStampsFrom,
   parseLegalText,
   publishLegalInput,
@@ -214,5 +215,23 @@ describe("legalStampsFrom", () => {
         privacyNotice: null,
         termsOfUse: null,
       });
+  });
+});
+
+describe("legalOf", () => {
+  const stamps = {
+    privacyNotice: { version: 2, savedAt: 20 },
+    termsOfUse: null,
+  };
+
+  it("reads the cached stamps", () => {
+    expect(legalOf({ installProfile: { legal: stamps } })).toEqual(stamps);
+  });
+
+  it("cannot tell from a copy without the field or one that no longer fits", () => {
+    expect(legalOf({})).toBeUndefined();
+    expect(legalOf({ installProfile: {} })).toBeUndefined();
+    const misfit = { ...stamps, termsOfUse: { version: 0, savedAt: 1 } };
+    expect(legalOf({ installProfile: { legal: misfit } })).toBeUndefined();
   });
 });

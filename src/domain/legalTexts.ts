@@ -2,13 +2,15 @@
  * Responsibility: The rules for the privacy notice and terms of use: their
  *   plain-text format, limits, publish refusals and the profile's stamps.
  * Layer: Domain. Pure functions shared by the browser and Convex; no I/O.
- * Dependencies: zod, ./rejection, ./settingVersions.
+ * Dependencies: zod, ./installProfile (type), ./rejection,
+ *   ./settingVersions.
  *
  * The customer is the data controller and publishes its own texts. A text is
  * rendered from these blocks as text nodes only, so stored text can never
  * become markup, and only https: and mailto: addresses become links.
  */
 import { z } from "zod";
+import type { ProfileHolder } from "./installProfile";
 import { Rejection } from "./rejection";
 import {
   newestVersion,
@@ -87,6 +89,14 @@ export type LegalStamps = Record<
   LegalKind,
   { version: number; savedAt: number } | null
 >;
+
+const legalStampSchema = z
+  .object({ version: z.number().int().positive(), savedAt: z.number() })
+  .nullable();
+const legalStampsSchema = z.object({
+  privacyNotice: legalStampSchema,
+  termsOfUse: legalStampSchema,
+});
 
 /** A legal text's stored payload. */
 export const legalTextPayloadSchema = z.object({ text: z.string() });
@@ -176,6 +186,20 @@ export function legalStampsFrom(history: SettingHistory): LegalStamps {
     privacyNotice: stamp("privacyNotice"),
     termsOfUse: stamp("termsOfUse"),
   };
+}
+
+/**
+ * Each legal text's version and date as the device's cached profile holds
+ * them, for /about and the links shown in every view.
+ *
+ * @param s - A snapshot or anything else that carries the cached profile.
+ * @returns The stamps; undefined when the copy lacks the field (cached by an
+ *   older release) or it no longer fits, so a screen says it cannot tell
+ *   rather than "not published".
+ */
+export function legalOf(s: ProfileHolder): LegalStamps | undefined {
+  const cached = legalStampsSchema.safeParse(s.installProfile?.legal);
+  return cached.success ? cached.data : undefined;
 }
 
 interface Draft {
