@@ -109,3 +109,11 @@ their placeholders (`<vendor name>`, `<Sentry data region>`,
 
 The vendor releases to a customer install only once a lawyer has approved the
 error-report paragraph. The staging and demo installs may run with the draft.
+
+**Deploy an install** enforces this: for a customer install, its step "Require
+approved error-report wording" stops the deploy before anything is deployed
+while the paragraph is not approved or any of its facts is unsettled, and
+names each one. It reads the facts of the commit being deployed, so approving
+the wording is a reviewed change to `docs/error-reports.md` and
+`src/domain/legalTemplates.ts`, merged to `main`
+([facts to settle](error-reports.md#facts-to-settle-before-either-draft-is-used)).
