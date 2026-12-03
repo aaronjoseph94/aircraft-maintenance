@@ -66,7 +66,7 @@ No daily copies older than 90 days.
 
 Then open the file from the Dropbox folder and read its **Read me** sheet.
 
-Read me's title, the file's author (creator) and every page footer carry the organization's name from **Settings**, or the product name until one is saved. If the saved organization cannot be read, Read me says so in a **Note** and the product name is used. The organization's contact person is never in the file.
+Read me's title, the file's author (creator) and every page footer carry the organization's name from **Settings**, or the product name until one is saved. If the saved organization cannot be read, Read me says so in a **Note** and the product name is used. The organization's contact person is never in the file: on **Change history**, the organization's saves show the address without the contact's name, email and phone, and without the reason given, and say "Contact details omitted; kept in the app's change history." The app's own change history keeps them in full.
 
 ## Who may have access to the folder
 
