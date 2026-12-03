@@ -91,8 +91,9 @@ test("maintenance users export a complete records package for one aircraft", asy
     '"Adopted"',
     '"Confirmed"',
   ]);
-  // The zone's notes follow the data as rows, as under the table on paper.
-  expect(zoneRows[3]).toBe(
+  // The zone's notes follow the data and one blank row, as every CSV's do.
+  expect(zoneRows[3]).toBe('"","","","","",""');
+  expect(zoneRows[4]).toBe(
     '"Records time zone: Eastern Time (America/New_York)","","","","",""',
   );
   expect(readme).toContain("14 CFR 91.417(c)");
