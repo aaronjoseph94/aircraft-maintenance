@@ -820,6 +820,11 @@ const CASES: Case[] = [
     organization: JSON.stringify({ name: "Hijacked" }),
     version: 0,
   })).refuses(ADMIN),
+  callMutation(api.recordsTimeZone.set, "the records time zone", () => ({
+    timeZone: "America/Chicago",
+    reason: "Test",
+    version: 0,
+  })).refuses(ADMIN),
   callQuery(
     api.organization.get,
     "the organization's contact",
