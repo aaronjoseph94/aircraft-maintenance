@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkPublication,
+  hiddenDirectionLines,
   LEGAL_REFUSALS,
   LEGAL_TEXT_MAX,
   legalOf,
@@ -15,9 +16,25 @@ import {
   parseLegalText,
   publishLegalInput,
   unfilledPlaceholders,
+  withoutHiddenDirection,
 } from "./legalTexts";
 import { Rejection } from "./rejection";
 import type { SettingVersion } from "./settingVersions";
+
+// Every embedding, override and isolate control: U+202A-U+202E and
+// U+2066-U+2069.
+const DIRECTION_CONTROLS = [
+  "\u202A",
+  "\u202B",
+  "\u202C",
+  "\u202D",
+  "\u202E",
+  "\u2066",
+  "\u2067",
+  "\u2068",
+  "\u2069",
+];
+const RLO = "\u202E";
 
 function row(version: number, payload: string): SettingVersion {
   return { version, savedAt: version * 10, savedBy: "user-sentinel", payload };
@@ -108,6 +125,24 @@ describe("parseLegalText", () => {
     ]);
   });
 
+  it("drops hidden reading-direction controls, so a link shows the address it opens", () => {
+    const text = `Write to https://skyline.example/${RLO}fdp.exe now`;
+    expect(parseLegalText(text)).toEqual([
+      {
+        type: "paragraph",
+        parts: [
+          { type: "text", text: "Write to " },
+          {
+            type: "link",
+            href: "https://skyline.example/fdp.exe",
+            text: "https://skyline.example/fdp.exe",
+          },
+          { type: "text", text: " now" },
+        ],
+      },
+    ]);
+  });
+
   it("returns no blocks for blank text", () => {
     expect(parseLegalText(" \n\n ")).toEqual([]);
   });
@@ -118,6 +153,27 @@ it("finds each unfilled [[placeholder]] once, in order", () => {
     unfilledPlaceholders("[[b]] text [[a]] [[b]] [[]] [x] [[c\nd]]"),
   ).toEqual(["[[b]]", "[[a]]", "[[c\nd]]"]);
   expect(unfilledPlaceholders("No placeholders.")).toEqual([]);
+});
+
+describe("hidden reading-direction controls", () => {
+  it("finds the lines that hold any of them, counting from 1", () => {
+    const text = DIRECTION_CONTROLS.map((c) => `line ${c}`).join("\n");
+    expect(hiddenDirectionLines(`ok\r\n${text}`)).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ]);
+  });
+
+  it("leaves the characters on either side of each range alone", () => {
+    const neighbours = "\u2029 \u202F \u2065 \u206A \u200F";
+    expect(hiddenDirectionLines(neighbours)).toEqual([]);
+    expect(withoutHiddenDirection(neighbours)).toBe(neighbours);
+  });
+
+  it("removes every one of them and nothing else", () => {
+    expect(withoutHiddenDirection(`a${DIRECTION_CONTROLS.join("")}b\n`)).toBe(
+      "ab\n",
+    );
+  });
 });
 
 describe("checkPublication", () => {
@@ -159,6 +215,17 @@ describe("checkPublication", () => {
     );
     expect(refusal({ text: "Hi [[contact email]] [[website]]" })).toBe(
       "Fill in or delete these before publishing: [[contact email]], [[website]].",
+    );
+    expect(refusal({ text: `[[a]]\nSee https://x.example/${RLO}` })).toBe(
+      "Fill in or delete these before publishing: [[a]].",
+    );
+    expect(
+      refusal({ text: `Our notice.\nSee https://x.example/${RLO}fdp\n\u2066` }),
+    ).toBe(
+      "Remove the hidden characters that change the reading direction, on lines 2, 3.",
+    );
+    expect(LEGAL_REFUSALS.direction([7])).toBe(
+      "Remove the hidden characters that change the reading direction, on line 7.",
     );
     const current = { version: 3, text: "Our notice." };
     expect(refusal({}, current as never)).toBe(

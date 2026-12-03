@@ -7,7 +7,9 @@
  *
  * The customer is the data controller and publishes its own texts. A text is
  * rendered from these blocks as text nodes only, so stored text can never
- * become markup, and only https: and mailto: addresses become links.
+ * become markup, and only https: and mailto: addresses become links. Hidden
+ * reading-direction controls are refused on publish and dropped on reading:
+ * they can make a link show one address and open another.
  */
 import { z } from "zod";
 import type { ProfileHolder } from "./installProfile";
@@ -108,15 +110,22 @@ export const LEGAL_REFUSALS = {
   reason: `Say what changed, in up to ${LEGAL_REASON_MAX} characters.`,
   placeholders: (left: readonly string[]) =>
     `Fill in or delete these before publishing: ${left.join(", ")}.`,
+  direction: (lines: readonly number[]) =>
+    `Remove the hidden characters that change the reading direction, on line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.`,
   unchanged: (version: number) => `Nothing changed since version ${version}.`,
 } as const;
 
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
+// The embedding, override and isolate controls (U+202A-U+202E,
+// U+2066-U+2069): invisible, yet they reorder the text around them.
+const DIRECTION_CONTROL = /[\u202A-\u202E\u2066-\u2069]/;
 
 /**
  * Splits a legal text into the blocks a reader sees. Only `# ` and `## `
  * headings, blank-line paragraphs and `- ` bullets are read; anything else,
- * HTML and other Markdown included, stays plain text.
+ * HTML and other Markdown included, stays plain text. Hidden
+ * reading-direction controls are dropped, also from a text published before
+ * they were refused.
  *
  * @param text - The text as stored or typed.
  * @returns The blocks in order; lines of a paragraph are trimmed and joined
@@ -124,7 +133,8 @@ const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
  */
 export function parseLegalText(text: string): LegalBlock[] {
   const draft: Draft = { blocks: [], paragraph: [], bullets: [] };
-  for (const line of text.split(/\r\n?|\n/)) addLine(draft, line.trim());
+  for (const line of linesOf(withoutHiddenDirection(text)))
+    addLine(draft, line.trim());
   flushParagraph(draft);
   flushBullets(draft);
   return draft.blocks;
@@ -141,6 +151,29 @@ export function unfilledPlaceholders(text: string): string[] {
 }
 
 /**
+ * The lines of a text that hold a hidden reading-direction control, which
+ * blocks publishing.
+ *
+ * @param text - A draft, or a text about to be published.
+ * @returns Line numbers, counting from 1, in order.
+ */
+export function hiddenDirectionLines(text: string): number[] {
+  return linesOf(text).flatMap((line, n) =>
+    DIRECTION_CONTROL.test(line) ? [n + 1] : [],
+  );
+}
+
+/**
+ * A text without its hidden reading-direction controls.
+ *
+ * @param text - Any text.
+ * @returns The text with U+202A-U+202E and U+2066-U+2069 removed.
+ */
+export function withoutHiddenDirection(text: string): string {
+  return text.replace(/[\u202A-\u202E\u2066-\u2069]/g, "");
+}
+
+/**
  * Checks a publish request against the current version's text.
  *
  * @param input - The request.
@@ -149,7 +182,8 @@ export function unfilledPlaceholders(text: string): string[] {
  *   unchanged.
  * @returns The text and reason to store, trimmed.
  * @throws {Rejection} One of {@link LEGAL_REFUSALS}, checked in this order:
- *   empty text, over-long text, the reason, placeholders left, unchanged.
+ *   empty text, over-long text, the reason, placeholders left, hidden
+ *   reading-direction controls, unchanged.
  */
 export function checkPublication(
   input: PublishLegalInput,
@@ -163,6 +197,8 @@ export function checkPublication(
     throw new Rejection(LEGAL_REFUSALS.reason);
   const left = unfilledPlaceholders(text);
   if (left.length) throw new Rejection(LEGAL_REFUSALS.placeholders(left));
+  const hidden = hiddenDirectionLines(text);
+  if (hidden.length) throw new Rejection(LEGAL_REFUSALS.direction(hidden));
   if (current?.text === text)
     throw new Rejection(LEGAL_REFUSALS.unchanged(current.version));
   return { text, reason };
@@ -201,6 +237,10 @@ export function legalStampsFrom(history: SettingHistory): LegalStamps {
 export function legalOf(s: ProfileHolder): LegalStamps | undefined {
   const cached = legalStampsSchema.safeParse(s.installProfile?.legal);
   return cached.success ? cached.data : undefined;
+}
+
+function linesOf(text: string): string[] {
+  return text.split(/\r\n?|\n/);
 }
 
 interface Draft {
