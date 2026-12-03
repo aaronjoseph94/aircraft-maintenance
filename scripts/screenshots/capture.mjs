@@ -43,7 +43,8 @@ const TARGET_KEYS = ["role", "name", "label", "text", "in", "nth"];
 const ACTION_TIMEOUT_MS = 15_000;
 // Charts size themselves from a ResizeObserver after the first paint.
 const SETTLE_MS = 500;
-// The records' default zone (convex/recordsDate.ts), shown on the forms.
+// The records' default zone (DEFAULT_RECORDS_TIME_ZONE in
+// src/domain/recordsTimeZone.ts), shown on the forms.
 const TIME_ZONE = "America/New_York";
 // The phone's top bar, which would otherwise cover a scrolled-to card.
 const STICKY_BAR_PX = 72;

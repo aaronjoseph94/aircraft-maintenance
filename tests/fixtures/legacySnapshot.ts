@@ -5,8 +5,8 @@
  * Layer: Test. Fixture for convex-test suites; never shipped in the build.
  * Dependencies: convex (_generated, access, collections, programContext,
  *   aircraftFiles, faaCredentials, memberships, backups, costLedger,
- *   workingSet, recordsDate), src/domain (programs, ownerView, boardView,
- *   costs, model).
+ *   workingSet), src/domain (programs, ownerView, boardView, costs, model,
+ *   recordsTimeZone).
  *
  * The oracle for the windowed snapshot (ADR-0013, stage S7): the server's
  * result must equal this load narrowed by the window. Kept as it was, so a
@@ -44,7 +44,6 @@ import { programUsers } from "../../convex/memberships";
 import { latestCopy } from "../../convex/backups";
 import { ledgerRowsOf } from "../../convex/costLedger";
 import { budgetAndSettingsDocs } from "../../convex/workingSet";
-import { recordsDate } from "../../convex/recordsDate";
 import { activeProgram, programPermission } from "../../src/domain/programs";
 import {
   isOwnerView,
@@ -59,6 +58,10 @@ import {
 import { ledgerTotals } from "../../src/domain/costs/ledger";
 import type { Period } from "../../src/domain/costs/period";
 import type { Aircraft, Flight, Snapshot } from "../../src/domain/model";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../../src/domain/recordsTimeZone";
 
 /** Narrows a whole load: scopedSnapshot alone gives the old workspace. */
 export type LegacyView = (full: Snapshot, today: string) => Snapshot;
@@ -81,7 +84,7 @@ export async function legacySnapshot(
   const identity = await activeIdentity(ctx);
   if (!identity) return null;
   const state = await context(ctx, identity.user);
-  const today = recordsDate();
+  const today = dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now());
   if (!isOwnerView(state) && !isBoardView(state))
     return addWorkspaceExtras(
       ctx,
