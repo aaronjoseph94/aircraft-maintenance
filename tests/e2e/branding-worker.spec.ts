@@ -3,13 +3,14 @@
  *   Worker reads it from the install's Convex, through Convex outages.
  * Layer: Test. Playwright spec against the production build, served through
  *   the install's Worker (scripts/serve-dist.mjs), with a fake Convex site.
- * Dependencies: @playwright/test, tests/fixtures/fakeConvexSite.ts,
- *   tests/fixtures/installControl.ts.
+ * Dependencies: @playwright/test, tests/fixtures/brandImages.ts,
+ *   tests/fixtures/fakeConvexSite.ts, tests/fixtures/installControl.ts.
  *
  * A device must keep the organization's name when Convex is down or hangs:
  * the Worker answers from its edge copies, then a device from its own.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { pngOf } from "../fixtures/brandImages";
 import {
   startFakeConvexSite,
   type FakeConvexSite,
@@ -27,6 +28,11 @@ const HOME = "Your fleet, at a glance.";
 const PAST_FRESH_SECONDS = 61;
 // The Worker gives up on Convex at 1.5 s; the rest is the server's own time.
 const HANGING_CONFIG_LIMIT_MS = 2_000;
+
+const LOGO = "0123456789abcdef";
+const ICONS = "fedcba9876543210";
+const LOGO_PNG = pngOf(300, 100);
+const ICON_PNG = pngOf(192, 192);
 
 let site: FakeConvexSite;
 
@@ -114,6 +120,42 @@ test("an offline reload keeps the branded title", async ({
   await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
   await expect(page).toHaveTitle(`Overview · ${NAME}`);
   await context.setOffline(false);
+});
+
+test("the Worker serves the install's logo and icons from Convex, and the bundled icon when Convex is down", async ({
+  request,
+}) => {
+  site.set({
+    schemaVersion: 1,
+    accent: "plum",
+    logo: { version: LOGO },
+    icons: { version: ICONS },
+  });
+  site.setImage(`logo/${LOGO}`, LOGO_PNG);
+  site.setImage(`icons/${ICONS}/192.png`, ICON_PNG);
+  await setInstall(request, { vars: withBackend() });
+
+  const logo = await request.get(`/brand/logo?v=${LOGO}`);
+  expect(logo.status()).toBe(200);
+  expect(logo.headers()).toMatchObject({
+    "content-type": "image/png",
+    etag: `"${LOGO}"`,
+    "cache-control": "no-cache",
+    "x-content-type-options": "nosniff",
+  });
+  expect(new Uint8Array(await logo.body())).toEqual(new Uint8Array(LOGO_PNG));
+  const icon = await request.get(`/icons/192.png?v=${ICONS}`);
+  expect(new Uint8Array(await icon.body())).toEqual(new Uint8Array(ICON_PNG));
+  expect((await request.get("/brand/aircraft")).status()).toBe(404);
+
+  site.fail("down");
+  await ageEdgeCache(request, PAST_FRESH_SECONDS);
+  const bundled = await request.get(`/icons/192.png?v=${ICONS}`);
+  expect(bundled.status()).toBe(200);
+  expect(bundled.headers()["content-type"]).toBe("image/png");
+  expect(new Uint8Array(await bundled.body())).not.toEqual(
+    new Uint8Array(ICON_PNG),
+  );
 });
 
 // A backend makes the first screen the sign-in screen; none runs there.

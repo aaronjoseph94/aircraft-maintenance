@@ -1,11 +1,15 @@
 /**
- * Responsibility: Pins the install's manifest and icons in the service
- *   worker: an offline start after one online visit has both, each icon
- *   keeps one copy whatever its version, a page answered at an icon path is
- *   never kept, and the cached manifest stands in for a failing Worker.
+ * Responsibility: Pins the install's manifest, icons and logo in the service
+ *   worker: an offline start after one online visit has the manifest and
+ *   icons, each icon and the logo keep one copy whatever their version, a
+ *   copy never answers for another logo version, a page answered at an icon
+ *   path is never kept, and the cached manifest stands in for a failing
+ *   Worker.
  * Layer: Test. Playwright spec against the demo in a production build,
  *   served through the install's Worker (scripts/serve-dist.mjs).
- * Dependencies: @playwright/test, src/domain/productIdentity.ts.
+ * Dependencies: @playwright/test, src/domain/productIdentity.ts,
+ *   tests/fixtures/brandImages.ts, tests/fixtures/fakeConvexSite.ts,
+ *   tests/fixtures/installControl.ts.
  *
  * The headless browser fetches neither the favicon nor the manifest on its
  * own, so the page fetches them; its requests go through the service worker
@@ -14,6 +18,16 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
+import { pngOf } from "../fixtures/brandImages";
+import {
+  startFakeConvexSite,
+  type FakeConvexSite,
+} from "../fixtures/fakeConvexSite";
+import {
+  ageEdgeCache,
+  resetInstall,
+  setInstall,
+} from "../fixtures/installControl";
 
 const BRANDING_CACHE = "install-branding";
 // Never linked by the page, so only this spec's requests cache it.
@@ -24,6 +38,11 @@ const CONCURRENT_ROUNDS = 5;
 // path keeps that copy however long the wait, so it cannot fail a correct
 // worker.
 const SETTLE_MS = 300;
+const LOGO = "/brand/logo";
+const OLD_LOGO = "aaaaaaaaaaaaaaaa";
+const NEW_LOGO = "bbbbbbbbbbbbbbbb";
+// Past the Worker's 60 s fresh copy of the branding.
+const PAST_FRESH_SECONDS = 61;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -114,6 +133,78 @@ test("the cached manifest answers when the Worker fails", async ({
     }),
   ).toBe(PRODUCT_NAME);
 });
+
+test.describe("the install's logo", () => {
+  let site: FakeConvexSite;
+
+  test.beforeAll(async () => {
+    site = await startFakeConvexSite();
+  });
+
+  test.afterAll(() => site.close());
+
+  test.afterEach(({ request }) => resetInstall(request));
+
+  test("a logo fetched at a new version replaces the old copy, which never answers for it", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await showLogo(site, OLD_LOGO, 100);
+    await setInstall(request, {
+      vars: { DEMO: "offered", CONVEX_SITE_URL: site.url },
+    });
+    await openControlled(page);
+    await page.evaluate((at) => fetch(at), `${LOGO}?v=${OLD_LOGO}`);
+    await expect.poll(() => cachedLogoTags(page)).toEqual([`"${OLD_LOGO}"`]);
+
+    await showLogo(site, NEW_LOGO, 200);
+    await ageEdgeCache(request, PAST_FRESH_SECONDS);
+    expect(await logoBytes(page, NEW_LOGO)).toBe(200);
+    await expect.poll(() => cachedLogoTags(page)).toEqual([`"${NEW_LOGO}"`]);
+
+    await context.setOffline(true);
+    expect(await logoBytes(page, NEW_LOGO)).toBe(200);
+    expect(await logoBytes(page, OLD_LOGO)).toBeNull();
+    await context.setOffline(false);
+  });
+});
+
+// The fixture's pixels never decode, so each version is told by its size.
+async function showLogo(site: FakeConvexSite, version: string, bytes: number) {
+  site.set({ schemaVersion: 1, accent: "cobalt", logo: { version } });
+  site.setImage(`logo/${version}`, pngOf(300, 100, bytes));
+}
+
+/** The size of the logo the page gets at `version`, or null for none. */
+function logoBytes(page: Page, version: string): Promise<number | null> {
+  return page.evaluate(async (at) => {
+    try {
+      const answer = await fetch(at);
+      return answer.ok ? (await answer.arrayBuffer()).byteLength : null;
+    } catch {
+      // Offline with no copy of this version: the fetch fails, as intended.
+      return null;
+    }
+  }, `${LOGO}?v=${version}`);
+}
+
+/** The ETag of each copy of the logo the worker keeps. */
+function cachedLogoTags(page: Page): Promise<(string | null)[]> {
+  return page.evaluate(
+    async ([cacheName, logo]) => {
+      const cache = await caches.open(cacheName);
+      const tags: (string | null)[] = [];
+      for (const key of await cache.keys()) {
+        const copy = await cache.match(key);
+        if (copy && new URL(key.url).pathname === logo)
+          tags.push(copy.headers.get("ETag"));
+      }
+      return tags;
+    },
+    [BRANDING_CACHE, LOGO],
+  );
+}
 
 /** Opens the demo once the worker is active, its install finished. */
 async function openInstalled(page: Page): Promise<void> {

@@ -1,6 +1,7 @@
 /**
  * Responsibility: A stand-in for an install's Convex site that answers the
- *   public branding route, and can fail on demand, for the Worker's tests.
+ *   public branding route and its images, and can fail on demand, for the
+ *   Worker's tests.
  * Layer: Test. Node HTTP server on 127.0.0.1 only; never shipped.
  * Dependencies: node:http, node:net (types), src/domain/branding.ts.
  */
@@ -21,6 +22,11 @@ export interface FakeConvexSite {
   /** The branding it answers while `ok`. */
   set(branding: PublicBranding): void;
   /**
+   * Serves a PNG at `<branding path>/<path>`, such as `logo/<version>`, as
+   * Convex's image routes do; null stops serving it.
+   */
+  setImage(path: string, bytes: ArrayBuffer | null): void;
+  /**
    * `down` drops each connection, `slow` never answers, `invalid` answers a
    * body the strict public schema refuses, and `ok` answers the branding.
    */
@@ -29,6 +35,7 @@ export interface FakeConvexSite {
   close(): Promise<void>;
 }
 
+const IMAGES_PREFIX = `${PUBLIC_BRANDING_PATH}/`;
 // A field the public allow-list never carries, so the Worker must refuse it.
 const OFF_SCHEMA = { schemaVersion: 1, accent: "cobalt", website: "x" };
 
@@ -41,12 +48,15 @@ const OFF_SCHEMA = { schemaVersion: 1, accent: "cobalt", website: "x" };
 export async function startFakeConvexSite(): Promise<FakeConvexSite> {
   let branding: PublicBranding = { schemaVersion: 1, accent: "cobalt" };
   let mode: FakeSiteMode = "ok";
+  const images = new Map<string, ArrayBuffer>();
   const sockets = new Set<Socket>();
   const server = createServer((request, response) => {
-    if (request.url !== PUBLIC_BRANDING_PATH)
-      return answer(response, 404, { error: "Not found" });
     if (mode === "down") return request.socket.destroy();
     if (mode === "slow") return;
+    const image = images.get(request.url ?? "");
+    if (image !== undefined) return answerImage(response, image);
+    if (request.url !== PUBLIC_BRANDING_PATH)
+      return answer(response, 404, { error: "Not found" });
     answer(response, 200, mode === "invalid" ? OFF_SCHEMA : branding);
   });
   server.on("connection", (socket) => {
@@ -57,6 +67,10 @@ export async function startFakeConvexSite(): Promise<FakeConvexSite> {
   return {
     url: `http://127.0.0.1:${port}`,
     set: (next) => void (branding = next),
+    setImage: (path, bytes) => {
+      if (bytes === null) images.delete(IMAGES_PREFIX + path);
+      else images.set(IMAGES_PREFIX + path, bytes);
+    },
     fail: (next) => void (mode = next),
     close: () => {
       for (const socket of sockets) socket.destroy();
@@ -68,6 +82,11 @@ export async function startFakeConvexSite(): Promise<FakeConvexSite> {
 function answer(response: ServerResponse, status: number, body: object) {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(JSON.stringify(body));
+}
+
+function answerImage(response: ServerResponse, bytes: ArrayBuffer) {
+  response.writeHead(200, { "Content-Type": "image/png" });
+  response.end(Buffer.from(bytes));
 }
 
 function listen(server: ReturnType<typeof createServer>): Promise<number> {
