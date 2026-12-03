@@ -916,7 +916,9 @@ function AppFooter() {
   return (
     <footer className="app-footer">
       <span>{PRODUCT_NAME.toUpperCase()}</span>
-      <Link to={ABOUT_PATH}>{ABOUT_TITLE}</Link>
+      <Link to={ABOUT_PATH} className="standalone-link">
+        {ABOUT_TITLE}
+      </Link>
       {hasKeyboardPointer() && (
         <span className="shortcut-hint">
           Press <kbd>?</kbd> for keyboard shortcuts

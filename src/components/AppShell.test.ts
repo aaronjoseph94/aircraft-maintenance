@@ -179,7 +179,7 @@ describe("AppShell", () => {
       const html = render(asUser(role));
       expect(html).toContain("<span>About these records</span>");
       expect(html).toMatch(
-        /<footer class="app-footer">.*<a href="\/about">About these records<\/a>/,
+        /<footer class="app-footer">.*<a href="\/about" class="standalone-link">About these records<\/a>/,
       );
     }
   });
