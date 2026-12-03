@@ -2,10 +2,10 @@
  * Responsibility: Pins how the server picks the records time zone: the
  *   newest stored version, else RECORDS_TIME_ZONE, else US Eastern, and the
  *   state naming its source; the fallback for a damaged or unknown stored
- *   zone; that an install with no stored zone keeps the dates the
- *   environment-only reader gives; and the fixture's saves.
+ *   zone; that an install with no stored zone keeps the dates
+ *   RECORDS_TIME_ZONE gave; and the fixture's saves.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/recordsZone.ts, convex/recordsDate.ts, convex/schema,
+ * Dependencies: convex/recordsZone.ts, convex/schema,
  *   convex/_generated, src/domain/recordsTimeZone.ts,
  *   tests/fixtures/recordsSettings.ts.
  */
@@ -13,7 +13,6 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { internal } from "./_generated/api";
-import * as environmentOnly from "./recordsDate";
 import {
   environmentZone,
   recordsDate,
@@ -21,7 +20,7 @@ import {
   recordsZone,
   recordsZoneState,
 } from "./recordsZone";
-import { dateInZone } from "../src/domain/recordsTimeZone";
+import { dateInZone, midnightInZone } from "../src/domain/recordsTimeZone";
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 
 const modules = import.meta.glob([
@@ -196,7 +195,20 @@ it("states a damaged row as damaged, with the zone the server falls back to", as
   });
 });
 
-it("gives the environment-only reader's dates while no row exists", async () => {
+// The zones the environment-only reader used before the stored setting: the
+// name as RECORDS_TIME_ZONE gives it when Intl accepts it, else US Eastern.
+// An install with no stored zone must keep those dates (append-only records).
+const ZONE_BEFORE_THE_SETTING: Record<string, string> = {
+  "": "America/New_York",
+  "Pacific/Auckland": "Pacific/Auckland",
+  "America/Chicago": "America/Chicago",
+  "US/Central": "America/Chicago",
+  "america/chicago": "America/Chicago",
+  "+05:30": "+05:30",
+  "Nowhere/Special": "America/New_York",
+};
+
+it("keeps the dates RECORDS_TIME_ZONE gave while no row exists", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const t = convexTest(schema, modules);
   const moments = [
@@ -206,26 +218,26 @@ it("gives the environment-only reader's dates while no row exists", async () => 
     Date.parse("2027-01-01T04:30:00Z"),
     Date.parse("2027-03-14T07:30:00Z"),
   ];
-  const settings = [
-    "",
-    "Pacific/Auckland",
-    "America/Chicago",
-    "US/Central",
-    "america/chicago",
-    "+05:30",
-    "Nowhere/Special",
-  ];
-  for (const setting of settings) {
+  for (const [setting, zone] of Object.entries(ZONE_BEFORE_THE_SETTING)) {
     vi.stubEnv("RECORDS_TIME_ZONE", setting);
     for (const now of moments) {
       const date = await t.run((ctx) => recordsDate(ctx, now));
-      expect(date, `${setting} at ${now}`).toBe(
-        environmentOnly.recordsDate(now),
-      );
+      expect(date, `${setting} at ${now}`).toBe(dateInZone(zone, now));
       const midnight = await t.run((ctx) => recordsMidnight(ctx, date));
-      expect(midnight).toBe(environmentOnly.recordsMidnight(date));
+      expect(midnight).toBe(midnightInZone(zone, date));
     }
   }
+});
+
+it("gives the US Eastern date by default, not the UTC date", async () => {
+  const t = convexTest(schema, modules);
+  const dateAt = (iso: string) =>
+    t.run((ctx) => recordsDate(ctx, Date.parse(iso)));
+  // 23:59 and 00:00 Eastern Standard Time, then Daylight Time.
+  expect(await dateAt("2026-11-11T04:59:59Z")).toBe("2026-11-10");
+  expect(await dateAt("2026-11-11T05:00:00Z")).toBe("2026-11-11");
+  expect(await dateAt("2026-07-01T03:59:59Z")).toBe("2026-06-30");
+  expect(await dateAt("2026-07-01T04:00:00Z")).toBe("2026-07-01");
 });
 
 it("stores a person's save as the app does: from the zone in force", async () => {

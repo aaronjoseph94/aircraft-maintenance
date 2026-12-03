@@ -76,7 +76,6 @@ import type * as push from "../push.js";
 import type * as pushSubscriptions from "../pushSubscriptions.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as recordNumbers from "../recordNumbers.js";
-import type * as recordsDate from "../recordsDate.js";
 import type * as recordsTimeZone from "../recordsTimeZone.js";
 import type * as recordsZone from "../recordsZone.js";
 import type * as recurringParts from "../recurringParts.js";
@@ -176,7 +175,6 @@ declare const fullApi: ApiFromModules<{
   pushSubscriptions: typeof pushSubscriptions;
   rateLimits: typeof rateLimits;
   recordNumbers: typeof recordNumbers;
-  recordsDate: typeof recordsDate;
   recordsTimeZone: typeof recordsTimeZone;
   recordsZone: typeof recordsZone;
   recurringParts: typeof recurringParts;
