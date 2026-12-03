@@ -266,8 +266,8 @@ it("caches only the PDF viewer, PDF export, print font and error reporting on fi
     );
   };
   expect(cached("/pdfjs/pdf.worker.mjs")).toBe(true);
-  // The status sheet and records package embed it; one online export keeps
-  // it for offline ones.
+  // Every PDF that prints user text embeds it; one online export keeps it
+  // for offline ones.
   expect(cached("/fonts/DejaVuSans.ttf")).toBe(true);
   expect(cached("/assets/pdfRuntime-abc.js")).toBe(true);
   expect(cached("/assets/jspdf.es.min-abc.js")).toBe(true);

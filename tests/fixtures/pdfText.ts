@@ -88,12 +88,17 @@ export async function pdfColoredRuns(pdf: jsPDF): Promise<ColoredRun[]> {
   return runs;
 }
 
+/**
+ * Pairs each text run with the fill color last set before it, ignoring q/Q
+ * graphics-state saves, which the app's PDF code never makes.
+ */
 function coloredRunsOf(
   fnArray: number[],
   argsArray: unknown[][],
 ): ColoredRun[] {
   const runs: ColoredRun[] = [];
-  let color = "";
+  // PDF's initial fill color, until a page sets another.
+  let color = "#000000";
   fnArray.forEach((fn, i) => {
     if (fn === OPS.setFillRGBColor) color = String(argsArray[i][0]);
     if (fn === OPS.showText)
