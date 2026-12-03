@@ -3,9 +3,10 @@
  *   to: its off, report and delete modes, the start day before which it
  *   touches nothing, the age a file must reach, that a file any storage table
  *   refers to is never deleted, branding images included through uploads,
- *   removals and a damaged branding row, and the bounded batch that resumes
- *   where the last run stopped, a page edge between files of equal creation
- *   time included. storageReferences.test.ts pins the list itself.
+ *   re-uploads, returns to the standard ones, removals, every serial order
+ *   of a racing run, and a damaged branding row, and the bounded batch that
+ *   resumes where the last run stopped, a page edge between files of equal
+ *   creation time included. storageReferences.test.ts pins the list itself.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fileSweep, convex/crons, convex/storageReferences,
  *   convex/schema, convex/_generated, src/domain (brandingImages,
@@ -44,8 +45,7 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 // A fixed morning: each test's first sweep runs on this UTC day.
@@ -310,20 +310,28 @@ describe("branding images", () => {
   it("keeps an image whose upload stored it before a run and filed it after", async () => {
     const roles = await brandedInstall();
     const bytes = OLD_LOGO;
+    const sha256 = await sha256Hex(bytes);
     const storageId = await roles.t.run((ctx) =>
       ctx.storage.store(new Blob([bytes], { type: PNG })),
     );
-    // An action runs for at most ten minutes, so this is as late as a run
-    // can find the file still unfiled.
-    await sweepInstallAfter(roles, 9 * MINUTE);
+    // An upload files its image within one action, at most ten minutes;
+    // the sweep leaves every file alone until it is more than a day old,
+    // so a run with the file still unfiled at exactly a day keeps it.
+    const createdAt = await roles.t.run(
+      async (ctx) => (await ctx.db.system.get(storageId))!._creationTime,
+    );
+    vi.setSystemTime(Math.floor(createdAt + DAY));
+    await roles.t.mutation(SWEEP_FILES, {});
+    expect(await stored(roles, storageId)).toBe(true);
+    await keepSignedIn(roles);
     await roles.root.mutation(internal.branding.commitUpload, {
       kind: "logo",
-      version: 0,
-      assetVersion: assetVersionOf(await sha256Hex(bytes)),
+      version: await brandingVersion(roles),
+      assetVersion: assetVersionOf(sha256),
       images: [
         {
           storageId,
-          sha256: await sha256Hex(bytes),
+          sha256,
           contentType: PNG,
           bytes: bytes.byteLength,
           width: 400,
@@ -335,25 +343,55 @@ describe("branding images", () => {
     expect(await stored(roles, storageId)).toBe(true);
   });
 
-  it("keeps every live image when a run races an upload and a removal", async () => {
+  it("keeps a day-old replaced image an upload of the same bytes makes current again", async () => {
     const roles = await brandedInstall();
     await brandEveryWay(roles);
-    const [old] = await brandingFiles(roles);
+    const images = await brandingFiles(roles);
     vi.setSystemTime(Date.now() + DAY + HOUR);
     await keepSignedIn(roles);
-    await Promise.all([
-      roles.t.mutation(SWEEP_FILES, {}),
-      removeOldest(roles, 4),
-      uploadImage(roles, "logo", logoFile(LATEST_LOGO), 5),
-    ]);
-    const live = await brandingFiles(roles);
-    expect(live).toHaveLength(2 + ICON_SET.length + 1);
-    expect(live).not.toContain(old);
-    await sweepInstallAfter(roles, 2 * DAY);
-    expect(await brandingFiles(roles)).toEqual(live);
-    for (const id of live) expect(await stored(roles, id)).toBe(true);
-    expect(await stored(roles, old)).toBe(false);
+    await uploadImage(roles, "logo", logoFile(OLD_LOGO), 4);
+    expect(await brandingFiles(roles)).toEqual(images);
+    await sweepInstallAfter(roles, 0);
+    for (const id of images) expect(await stored(roles, id)).toBe(true);
   });
+
+  it("keeps every image after a return to the standard logo, icons and photo", async () => {
+    const roles = await brandedInstall();
+    await brandEveryWay(roles);
+    const images = await brandingFiles(roles);
+    for (const kind of ["removeLogo", "defaultIcons", "defaultAircraftPhoto"])
+      await roles.root.mutation(api.branding.command, {
+        command: JSON.stringify({ kind }),
+        version: await brandingVersion(roles),
+      });
+    await sweepInstallAfter(roles, DAY + HOUR);
+    expect(await brandingFiles(roles)).toEqual(images);
+    for (const id of images) expect(await stored(roles, id)).toBe(true);
+  });
+
+  // Convex runs mutations one at a time in effect (serializable), so these
+  // orders of a run, a removal and an upload's commit are every outcome a
+  // race can have. Each step reads the version it is sent with, as a form
+  // would, so no order fails as a stale save.
+  it.each(RACE_ORDERS)(
+    "keeps every live image when a run, a removal and an upload commit as %s",
+    async (order) => {
+      const roles = await brandedInstall();
+      await brandEveryWay(roles);
+      const [old] = await brandingFiles(roles);
+      vi.setSystemTime(Date.now() + DAY + HOUR);
+      await keepSignedIn(roles);
+      for (const step of order.split(", ") as RaceStep[])
+        await runRaceStep(roles, step);
+      const live = await brandingFiles(roles);
+      expect(live).toHaveLength(2 + ICON_SET.length + 1);
+      expect(live).not.toContain(old);
+      await sweepInstallAfter(roles, 2 * DAY);
+      expect(await brandingFiles(roles)).toEqual(live);
+      for (const id of live) expect(await stored(roles, id)).toBe(true);
+      expect(await stored(roles, old)).toBe(false);
+    },
+  );
 });
 
 describe("the page after the cursor", () => {
@@ -605,5 +643,33 @@ function keepSignedIn({ t }: SampleRoles) {
   return t.run(async (ctx) => {
     for (const session of await ctx.db.query("authSessions").collect())
       await ctx.db.patch(session._id, { expirationTime: Date.now() + DAY });
+  });
+}
+
+type RaceStep = "sweep" | "removal" | "upload";
+
+const RACE_ORDERS = [
+  "sweep, removal, upload",
+  "sweep, upload, removal",
+  "removal, sweep, upload",
+  "removal, upload, sweep",
+  "upload, sweep, removal",
+  "upload, removal, sweep",
+];
+
+// One step of the race: a run, removing the first logo, or uploading a new
+// logo, each sent with the branding version it reads.
+async function runRaceStep(roles: SampleRoles, step: RaceStep) {
+  if (step === "sweep") return roles.t.mutation(SWEEP_FILES, {});
+  const version = await brandingVersion(roles);
+  if (step === "removal") return removeOldest(roles, version);
+  return uploadImage(roles, "logo", logoFile(LATEST_LOGO), version);
+}
+
+// The newest branding version, as a form opened now would send it.
+function brandingVersion({ t }: SampleRoles) {
+  return t.run(async (ctx) => {
+    const rows = await ctx.db.query(settingTable("branding")).collect();
+    return Math.max(0, ...rows.map((row) => row.version));
   });
 }
