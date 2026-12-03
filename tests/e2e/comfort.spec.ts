@@ -126,6 +126,11 @@ test("the Glossary searches, jumps by letter and opens at a linked term", async 
   await openDemo(page);
   await page.getByRole("link", { name: "Glossary", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
+  await expect(
+    page.getByText(
+      "The aviation and record-keeping words used in the app, in plain language.",
+    ),
+  ).toBeVisible();
   await page.getByRole("searchbox", { name: "Search terms" }).fill("minimum");
   await expect(page.getByRole("status").filter({ hasText: "term" })).toHaveText(
     "1 term",

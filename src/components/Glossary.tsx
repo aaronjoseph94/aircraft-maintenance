@@ -3,7 +3,7 @@
  *   search, a letter jump bar and an anchor per term for term tips to open.
  * Layer: UI. React screen over the domain glossary; no workspace data.
  * Dependencies: react, @tanstack/react-router, src/domain/glossaryTerms.ts,
- *   src/domain/productIdentity.ts, ./design, src/styles/screens/glossary.css.
+ *   ./design, src/styles/screens/glossary.css.
  *
  * For readers outside aviation: board members, owners, office staff and
  * partners. Every signed-in role reaches it, and it needs no connection.
@@ -20,7 +20,6 @@ import {
   type TermId,
   type LetterGroup,
 } from "../domain/glossaryTerms";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 import { EmptyState, PageHeader, SearchField } from "./design";
 import "../styles/screens/glossary.css";
 
@@ -42,7 +41,7 @@ export function GlossaryPage() {
       <PageHeader
         eyebrow="HELP"
         title="Glossary"
-        description={`The aviation and record-keeping words used in ${PRODUCT_NAME}, in plain language.`}
+        description="The aviation and record-keeping words used in the app, in plain language."
       />
       <div className="glossary-tools">
         <SearchField label="Search terms" value={query} onChange={setQuery} />
