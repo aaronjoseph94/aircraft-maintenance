@@ -2,9 +2,10 @@
  * Responsibility: The design system's shared building blocks: layout, status
  *   and data display, loading placeholders, controls, dialogs, the wordmark,
  *   breakpoint and theme.
- * Layer: UI. Presentational React components and hooks; no workspace data.
+ * Layer: UI. Presentational React components and hooks; no workspace data
+ *   beyond the install's aircraft photo address.
  * Dependencies: react, @phosphor-icons/react, src/domain/productIdentity.ts,
- *   src/styles/design.css.
+ *   src/styles/design.css, ./brandingImages.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -28,6 +29,7 @@ import {
 } from "react";
 import { MagnifyingGlass, X, type IconWeight } from "@phosphor-icons/react";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import { useBrandingImageSrc } from "./brandingImages";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
@@ -929,9 +931,12 @@ export function Wordmark({
 }
 
 /**
- * The aircraft picture the owner supplied, shown small on a white card with a
- * fine drop shadow; the same picture for every aircraft. Decorative, so
- * hidden from screen readers, and loaded only when it nears the screen.
+ * The aircraft picture, shown small on a white card with a fine drop shadow;
+ * the same picture for every aircraft without its own photo. It is the
+ * install's default aircraft photo when one is set, else the bundled photo,
+ * which also shows when the install's fails to load (offline at a version
+ * the device lacks, or removed). Decorative, so hidden from screen readers,
+ * and loaded only when it nears the screen.
  *
  * @param props.width - In CSS pixels; defaults to 128. The height follows
  *   the picture's proportions, and the picture never outgrows its container.
@@ -943,12 +948,17 @@ export function AircraftArt({
   width?: number;
   className?: string;
 }) {
+  const photo = useBrandingImageSrc("aircraftPhoto");
+  // Keyed by address, so a new version is tried again after a failure.
+  const [failed, setFailed] = useState<string>();
+  const src = photo !== undefined && photo !== failed ? photo : AIRCRAFT_SRC;
   const height = Math.round(
     (width * AIRCRAFT_PIXELS.height) / AIRCRAFT_PIXELS.width,
   );
   return (
     <img
-      src={AIRCRAFT_SRC}
+      src={src}
+      onError={() => setFailed(photo)}
       alt=""
       aria-hidden="true"
       loading="lazy"
