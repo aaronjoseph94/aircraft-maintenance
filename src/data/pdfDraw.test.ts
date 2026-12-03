@@ -23,6 +23,7 @@ const HEBREW = "\u05D0\u05D1\u05D2";
 const ARABIC =
   "\u0634\u0631\u0643\u0629 \u0627\u0644\u0637\u064A\u0631\u0627\u0646";
 const RECORD = "N55X due 2027-01-02 AD 2020-01-02";
+const ZONE_CHANGE = "2026-03-01 08:00 UTC zone set to UTC by ";
 const font = dejaVuFont();
 
 describe("drawText", () => {
@@ -79,6 +80,20 @@ describe("drawText", () => {
     expect((await pdfColoredRuns(doc)).map(({ text }) => text)).toEqual([
       RECORD,
     ]);
+  });
+
+  it("keeps a Hebrew name before the colon and the Hebrew reason after it", async () => {
+    const reason = "\u05D3\u05D4\u05D5";
+    const [line] = await drawnLines([`${ZONE_CHANGE}${HEBREW}: ${reason}`]);
+    expect(line).toBe(`${ZONE_CHANGE}\u05D2\u05D1\u05D0: \u05D5\u05D4\u05D3`);
+  });
+
+  it("adds no invisible mark to a colon on a line without right-to-left text", async () => {
+    const doc = new jsPDF({ unit: "mm" });
+    embedFont(doc, font);
+    const line = `${ZONE_CHANGE}Records Office: moved base`;
+    drawText(doc, line, 10, 10);
+    expect((await pdfColoredRuns(doc)).map(({ text }) => text)).toEqual([line]);
   });
 
   it("keeps the order on every line of a block", async () => {

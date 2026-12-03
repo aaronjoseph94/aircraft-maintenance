@@ -32,7 +32,8 @@ const MM_PER_PT = 25.4 / 72;
  * Draws text with `PDF_TEXT_DIRECTION`. Number groups after Hebrew or
  * Arabic text keep their order: the bidi algorithm would otherwise read
  * "N55X <letters> 1/2/2027 3/4/2028" as one right-to-left run and print the
- * dates swapped. Callers pass text already made printable.
+ * dates swapped; a ": " after Hebrew or Arabic stays between the text
+ * either side of it. Callers pass text already made printable.
  *
  * @param doc - The document to draw on, at its current font and color.
  * @param text - One line, or lines drawn one below the other.
@@ -48,8 +49,8 @@ export function drawText(
   options: TextOptionsLight = {},
 ): void {
   const drawn = Array.isArray(text)
-    ? text.map(keepNumberOrder)
-    : keepNumberOrder(text);
+    ? text.map(keepLeftToRightOrder)
+    : keepLeftToRightOrder(text);
   doc.text(drawn, x, y, { ...options, ...PDF_TEXT_DIRECTION });
 }
 
@@ -99,14 +100,19 @@ export function cutToWidth(
 // before each run of digits makes the bidi algorithm place every number
 // group left to right: without it, digits after any strong right-to-left
 // character (a letter, a geresh or maqaf, Arabic punctuation) join that
-// character's run and print in swapped order. Lines without right-to-left
-// text are left as they are, so they copy out of the PDF without marks.
-function keepNumberOrder(line: string): string {
+// character's run and print in swapped order. A mark before each ": " keeps
+// a label and its text apart the same way, so a Hebrew name and the Hebrew
+// reason after it never print as one run with the colon misplaced. Lines
+// without right-to-left text are left as they are, so they copy out of the
+// PDF without marks.
+function keepLeftToRightOrder(line: string): string {
   if (
     !/[\p{scx=Hebrew}\p{scx=Arabic}\p{scx=Syriac}\p{scx=Thaana}\p{scx=Nko}\p{scx=Samaritan}\p{scx=Mandaic}]/u.test(
       line,
     )
   )
     return line;
-  return line.replace(/\p{N}+/gu, `${LEFT_TO_RIGHT_MARK}$&`);
+  return line
+    .replace(/\p{N}+/gu, `${LEFT_TO_RIGHT_MARK}$&`)
+    .replaceAll(": ", `${LEFT_TO_RIGHT_MARK}: `);
 }
