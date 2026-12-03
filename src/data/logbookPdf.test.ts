@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the logbook PDF: lines per page, page-number and
- *   records time zone footers, tabs and dropped control characters,
- *   right-to-left text drawn without reordering numbers, and the font-load
- *   error.
+ *   records time zone footers and the line explaining a box, tabs and
+ *   dropped control characters, right-to-left text drawn without
+ *   reordering numbers, and the font-load error.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/logbookPdf.ts, src/data/tablePdf.ts (embedFont),
  *   src/domain/recordsSettings.ts, jspdf, pdfjs-dist,
@@ -15,7 +15,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { logbookPdf } from "./logbookPdf";
 import { jsPDF } from "jspdf";
-import { embedFont } from "./tablePdf";
+import { embedFont, MISSING_GLYPH_NOTE } from "./tablePdf";
 import { pageFooterNoteLines } from "../domain/recordsSettings";
 import {
   dejaVuFont,
@@ -98,7 +98,7 @@ it("ends a line at CRLF and prints other control characters as spaces", async ()
 
 it("prints a character the font lacks as a box, never drops it", async () => {
   expect(await pageTexts("P/N AB-漢字-12 🔥")).toEqual([
-    ["P/N AB-□□-12 □", NOTE, "Page 1 of 1"],
+    ["P/N AB-□□-12 □", NOTE, MISSING_GLYPH_NOTE, "Page 1 of 1"],
   ]);
 });
 
@@ -123,6 +123,27 @@ it.each(RTL_SAMPLES)(
     expect(note.endsWith(` ${groups}`)).toBe(true);
   },
 );
+
+it("explains a box on every page under the longest note, clear of the text", async () => {
+  const note = pageFooterNoteLines(MAX_RECORDS, 0).join(" ");
+  const lines = numberedLines(LINES_PER_PAGE);
+  lines[0] += " \u{1F6E9}";
+  const pdf = await logbookPdf(lines.join("\n"), note);
+  expect(pdf.getNumberOfPages()).toBe(2);
+  for (let page = 1; page <= 2; page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    expect(linesOf(runs, note)).toBe(note);
+    const box = runs.filter((run) => run.text === MISSING_GLYPH_NOTE);
+    expect(box).toHaveLength(1);
+    for (const run of zoneNoteRuns(runs))
+      expect(run.top).toBeLessThan(box[0].top);
+  }
+});
+
+it("adds no box line for a box typed as text", async () => {
+  expect((await pageTexts("Seal \u25A1"))[0]).not.toContain(MISSING_GLYPH_NOTE);
+});
 
 it("asks the user to reconnect when the font cannot be loaded", async () => {
   vi.stubGlobal(

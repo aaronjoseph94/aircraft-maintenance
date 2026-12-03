@@ -3,7 +3,7 @@
  *   sign.
  * Layer: Data. Browser-only: loads the bundled font; no React.
  * Dependencies: jspdf, src/data/pdfDraw.ts, src/data/pdfFont.ts,
- *   src/data/tablePdf.ts.
+ *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE).
  *
  * Embeds DejaVu Sans because jsPDF's standard fonts only encode Windows-1252,
  * and an entry can hold any character.
@@ -11,7 +11,7 @@
 import { jsPDF } from "jspdf";
 import { drawText } from "./pdfDraw";
 import { loadDejaVuFont } from "./pdfFont";
-import { embedFont } from "./tablePdf";
+import { embedFont, MISSING_GLYPH_NOTE } from "./tablePdf";
 
 const A4_WIDTH_MM = 210;
 const MARGIN_MM = 18;
@@ -20,13 +20,16 @@ const LAST_LINE_MM = 275;
 const LINE_HEIGHT_MM = 5;
 const FOOTER_BASELINE_MM = 287;
 const FOOTER_FONT_PT = 8;
-// Three wrapped note lines still clear the last text line at 275 mm.
+// Three wrapped note lines still clear the last text line at 275 mm; each
+// further footer line moves the last text line up by as much.
 const NOTE_LINE_MM = 3.5;
 const FOOTER_GAP_MM = 4;
 
 /**
  * Renders logbook-entry text as a paginated A4 document, 52 lines a page,
- * with a note at the foot of each page left of "Page n of N".
+ * with a note at the foot of each page left of "Page n of N". When a
+ * character printed as a box, a line under the note says so on every page,
+ * and pages hold 51 lines to make room for it.
  *
  * @param text - The entry text. CRLF ends a line; every other control
  *   character except newline (tab and lone CR included) prints as one space;
@@ -50,15 +53,17 @@ export async function logbookPdf(
     printable(text),
     A4_WIDTH_MM - 2 * MARGIN_MM,
   );
-  writeLines(pdf, lines);
-  writeFooters(pdf, printable(footerNote));
+  const notes = [printable(footerNote)];
+  if (printable.hadMissingGlyph()) notes.push(MISSING_GLYPH_NOTE);
+  writeLines(pdf, lines, LAST_LINE_MM - (notes.length - 1) * NOTE_LINE_MM);
+  writeFooters(pdf, notes);
   return pdf;
 }
 
-function writeLines(pdf: jsPDF, lines: string[]): void {
+function writeLines(pdf: jsPDF, lines: string[], lastLine: number): void {
   let y = TOP_MM;
   for (const line of lines) {
-    if (y > LAST_LINE_MM) {
+    if (y > lastLine) {
       pdf.addPage();
       y = TOP_MM;
     }
@@ -67,9 +72,9 @@ function writeLines(pdf: jsPDF, lines: string[]): void {
   }
 }
 
-// Runs after layout, once the page count is known. The note wraps to the
-// room the widest page label leaves, so it reads the same on every page.
-function writeFooters(pdf: jsPDF, note: string): void {
+// Runs after layout, once the page count is known. The notes wrap to the
+// room the widest page label leaves, so they read the same on every page.
+function writeFooters(pdf: jsPDF, notes: string[]): void {
   const pages = pdf.getNumberOfPages();
   const label = (page: number) => `Page ${page} of ${pages}`;
   pdf.setFontSize(FOOTER_FONT_PT);
@@ -78,7 +83,9 @@ function writeFooters(pdf: jsPDF, note: string): void {
     2 * MARGIN_MM -
     pdf.getTextWidth(label(pages)) -
     FOOTER_GAP_MM;
-  const noteLines: string[] = pdf.splitTextToSize(note, room);
+  const noteLines = notes.flatMap((note): string[] =>
+    pdf.splitTextToSize(note, room),
+  );
   const noteTop = FOOTER_BASELINE_MM - (noteLines.length - 1) * NOTE_LINE_MM;
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
