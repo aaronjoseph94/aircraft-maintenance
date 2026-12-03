@@ -1,18 +1,19 @@
 /**
- * Responsibility: System administrators change the install's branding and
- *   upload its images; the server reads them for the public routes and other
- *   features.
+ * Responsibility: System administrators change the install's branding,
+ *   upload its images and remove replaced ones; the server reads them for
+ *   the public routes and other features.
  * Layer: Server. Public mutation, query and action over internal steps; the
  *   rules are src/domain's.
  * Dependencies: convex/values, ./_generated, ./access (admin),
  *   ./attachments, ./organization, ./rateLimits, ./settingVersions,
- *   ./userErrors, src/domain (branding, brandingImages, settingVersions).
+ *   ./userErrors, src/domain (branding, brandingImages, brandingRemoval,
+ *   rejection, settingVersions).
  *
  * One look per install, so nothing here takes a Flight Program. Images are
  * public once in place, so an upload is checked by its bytes on the server
  * and stored only after every check passes.
  */
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -30,6 +31,7 @@ import { consume, HOUR } from "./rateLimits";
 import {
   appendVersion,
   latestVersion,
+  listVersions,
   reportDamagedSetting,
 } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
@@ -57,10 +59,19 @@ import {
   sha256Hex,
   type BrandImageKind,
 } from "../src/domain/brandingImages";
+import {
+  brandingImagesOf,
+  brandingRemovalFor,
+  brandingVersionSchema,
+  IMAGE_ALREADY_REMOVED,
+  removalReason,
+  type BrandingImages,
+} from "../src/domain/brandingRemoval";
 import { Rejection } from "../src/domain/rejection";
 import {
   nextVersion,
   readPayload,
+  SETTING_VERSION_LIST_MAX,
   settingReason,
 } from "../src/domain/settingVersions";
 
@@ -189,6 +200,10 @@ const UPLOADS_PER_HOUR = 20;
 const UPLOAD_ALLOWANCE =
   "Branding uploads are limited to 20 an hour. Try again later.";
 const NO_ICON_SOURCE = "Choose a background for the icons.";
+// A hundred icon sets' rows: a year of monthly changes many times over.
+// Older images stay on file and are listed once newer ones are removed.
+const ASSET_ROWS_LISTED = 400;
+const UNKNOWN_USER = "Unknown user";
 const literals = <T extends string>(values: readonly T[]) =>
   v.union(...values.map((value) => v.literal(value)));
 const uploadKind = literals(BRAND_IMAGE_KINDS);
@@ -378,6 +393,112 @@ export const publicAsset = internalQuery({
   },
 });
 
+/**
+ * Removes a replaced image for good: its file and image rows (all four of
+ * an icon set), with one version that copies the latest branding and names
+ * the image and its SHA-256s, and its `branding.image_removed` change-log
+ * row, in one transaction. Copies already on devices, at the edge for up to
+ * five minutes, or in saved PDFs stay where they are.
+ *
+ * @param assetId - Any row of the image, as `images` lists it.
+ * @param reason - Why; required, trimmed and kept on the version and its
+ *   change-log row.
+ * @param version - The `branding` version the list was read at.
+ * @returns The new branding version.
+ * @throws {Error} "An active account and session are required."
+ * @throws {ConvexError} "Administrator permission required."; "Enter a
+ *   reason."; "Keep the reason to 500 characters."; "This image was already
+ *   removed."; STALE_RECORD_MESSAGE for a stale `version`; "This image is in
+ *   use. Replace it or return to the standard one first." Each writes
+ *   nothing.
+ * @throws {SettingPayloadError} While the stored branding cannot be read,
+ *   shown as "Server Error"; a reset repairs it.
+ */
+export const removeImage = mutation({
+  args: {
+    assetId: v.id("brandingAssets"),
+    reason: v.string(),
+    version: v.number(),
+  },
+  handler: async (ctx, args): Promise<{ version: number }> => {
+    const user = await admin(ctx);
+    const reason = exposeRejections(() => removalReason(args.reason));
+    const asset = await ctx.db.get(args.assetId);
+    if (!asset) throw new ConvexError(IMAGE_ALREADY_REMOVED);
+    const { kind, assetVersion } = asset;
+    const rows = await imageRows(ctx, kind, assetVersion);
+    const row = await latestVersion(ctx, "branding");
+    const removed = {
+      assetId: args.assetId,
+      kind,
+      assetVersion,
+      sha256: rows.map((image) => image.sha256),
+    };
+    const removal = exposeRejections(() => {
+      nextVersion("branding", row?.version ?? 0, args.version);
+      return brandingRemovalFor(row, removed);
+    });
+    for (const image of rows) {
+      await ctx.storage.delete(image.storageId);
+      await ctx.db.delete(image._id);
+    }
+    const version = await appendVersion(ctx, "branding", {
+      expectedVersion: args.version,
+      savedBy: user._id,
+      reason,
+      schema: brandingVersionSchema,
+      payload: removal.next,
+      action: removal.action,
+      after: removal.after,
+    });
+    return { version };
+  },
+});
+
+/**
+ * The install's branding images for the administrators' Look block: the
+ * current branding, the replaced images that may be removed, and the
+ * removals among the newest SETTING_VERSION_LIST_MAX versions (older ones
+ * stay in the change log).
+ *
+ * @returns As `brandingImagesOf`: names, never user ids; a version that
+ *   cannot be read listed as damaged, never failing the list.
+ * @throws {Error} "An active account and session are required."
+ * @throws {ConvexError} "Administrator permission required."
+ */
+export const images = query({
+  args: {},
+  handler: async (ctx): Promise<BrandingImages> => {
+    await admin(ctx);
+    const versions = await listVersions(
+      ctx,
+      "branding",
+      SETTING_VERSION_LIST_MAX,
+    );
+    const assets = await ctx.db
+      .query("brandingAssets")
+      .order("desc")
+      .take(ASSET_ROWS_LISTED);
+    const names = await userNames(ctx, [
+      ...versions.map((row) => row.savedBy),
+      ...assets.map((row) => row.uploadedBy),
+    ]);
+    return brandingImagesOf({
+      versions,
+      assets: assets.map(
+        ({ _id, kind, assetVersion, uploadedAt, uploadedBy }) => ({
+          assetId: _id,
+          kind,
+          assetVersion,
+          uploadedAt,
+          uploadedBy,
+        }),
+      ),
+      nameOf: (id) => names.get(id) ?? UNKNOWN_USER,
+    });
+  },
+});
+
 // The rows of one image: one file, or the four of an icon set.
 function imageRows(ctx: QueryCtx, kind: BrandImageKind, assetVersion: string) {
   return ctx.db
@@ -438,4 +559,17 @@ async function fileImages(
       uploadedBy,
     });
   }
+}
+
+async function userNames(
+  ctx: QueryCtx,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const id of new Set(ids)) {
+    const userId = ctx.db.normalizeId("users", id);
+    const user = userId && (await ctx.db.get(userId));
+    if (user) names.set(id, user.name ?? "Unnamed user");
+  }
+  return names;
 }

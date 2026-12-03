@@ -198,6 +198,10 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "The install's one branding with its version and damage flag; system administrators only.",
   "branding:upload":
     "Install-wide public images; system administrators only, refused before anything is stored.",
+  "branding:removeImage":
+    "Install-wide public images; system administrators only, refused before anything is deleted.",
+  "branding:images":
+    "Install-wide public images and who changed them; system administrators only.",
   "legalTexts:published":
     "Public by design: a published privacy notice or terms of use, without who published it.",
   "legalTexts:versions":
@@ -880,6 +884,16 @@ const CASES: Case[] = [
     files: [{ type: "image/png", bytes: pngOf(64, 64) }],
     version: 0,
   })).refuses(ADMIN),
+  callMutation(api.branding.removeImage, "a replaced logo", (a) => ({
+    assetId: a.row.brandingAssets._id,
+    reason: "Not ours to remove.",
+    version: 0,
+  })).refuses(ADMIN),
+  callQuery(
+    api.branding.images,
+    "the install's branding images",
+    () => ({}),
+  ).refuses(ADMIN),
 ];
 
 const ATTACKERS = [
@@ -1409,6 +1423,20 @@ async function addFilesOfA(
   });
   const storageId = await storePdf(ctx);
   await ctx.db.insert("aircraftPhotos", { aircraftUuid, storageId });
+  // A replaced logo: install-wide, so only a system administrator removes it.
+  const logo = pngOf(64, 64);
+  await ctx.db.insert("brandingAssets", {
+    kind: "logo",
+    assetVersion: "0123456789abcdef",
+    storageId: await ctx.storage.store(new Blob([logo], { type: "image/png" })),
+    sha256: "a".repeat(64),
+    contentType: "image/png",
+    bytes: logo.byteLength,
+    width: 64,
+    height: 64,
+    uploadedAt: Date.now(),
+    uploadedBy: alice,
+  });
   const name = ADDRESS.organization;
   await ctx.db.insert(
     "savedAddresses",
