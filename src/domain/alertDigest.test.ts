@@ -15,6 +15,8 @@ import {
 } from "./alertDigest";
 import type { Alert } from "./alerts";
 
+const JUDGED = { date: "2026-12-01", zone: "America/Chicago" };
+
 const alert = (key: string, severity: Alert["severity"]): Alert => ({
   key,
   kind: "inspection-overdue",
@@ -28,7 +30,7 @@ const alert = (key: string, severity: Alert["severity"]): Alert => ({
 it("groups alerts action required, coming due, then for review, leaving out empty groups", () => {
   const email = digestEmail(
     [alert("a", "info"), alert("b", "danger"), alert("c", "info")],
-    { programName: "Ops" },
+    { programName: "Ops", judged: JUDGED },
   );
   expect(email.text).toBe(
     [
@@ -41,6 +43,7 @@ it("groups alerts action required, coming due, then for review, leaving out empt
       "- Title a\n  Detail a",
       "- Title c\n  Detail c",
       "",
+      "Due dates judged on 1 Dec 2026, Central Time (America/Chicago).",
       "Turn these emails off under My certifications in the app.",
     ].join("\n"),
   );
@@ -50,13 +53,26 @@ it("groups alerts action required, coming due, then for review, leaving out empt
   expect(email.html).not.toContain("Coming due");
 });
 
+it("ends the HTML with the date and zone due dates were judged in, before the opt-out", () => {
+  const { html } = digestEmail([alert("a", "info")], {
+    programName: "Ops",
+    judged: { date: "2026-09-07", zone: "UTC" },
+  });
+  expect(html).toMatch(
+    /<p>Due dates judged on 7 Sep 2026, Coordinated Universal Time \(UTC\)\.<\/p><p>Turn these emails off under My certifications in the app\.<\/p>$/,
+  );
+});
+
 it("keeps each alert to one line of title and one of detail in the text", () => {
   const multiline = {
     ...alert("a", "warning"),
     title: "First\r\nsecond",
     detail: " Detail\nmore ",
   };
-  const email = digestEmail([multiline], { programName: "Ops" });
+  const email = digestEmail([multiline], {
+    programName: "Ops",
+    judged: JUDGED,
+  });
   expect(email.text).toContain("- First second\n  Detail more\n");
 });
 
@@ -64,7 +80,10 @@ it("shows the first DIGEST_LIMIT alerts", () => {
   const alerts = Array.from({ length: DIGEST_LIMIT + 1 }, (_, i) =>
     alert(String(i), "danger"),
   );
-  const { shown } = digestEmail(alerts, { programName: "Ops" });
+  const { shown } = digestEmail(alerts, {
+    programName: "Ops",
+    judged: JUDGED,
+  });
   expect(shown.map((a) => a.key)).toEqual(
     alerts.slice(0, DIGEST_LIMIT).map((a) => a.key),
   );

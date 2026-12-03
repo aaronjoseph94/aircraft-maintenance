@@ -4,17 +4,14 @@
  *   and the warning that a program's share of urgent emails is spent, as
  *   subject, plain text and HTML.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./alerts.
+ * Dependencies: ./alerts, ./recordsDay, ./recordsTimeZone.
  *
  * Record text is escaped in the HTML and flattened to one line elsewhere, so
  * it cannot add markup or headers; a site URL that is not http(s) is dropped.
  */
-import {
-  ALERT_DIGEST_HOUR_UTC,
-  IMMEDIATE_EMAILS_PER_DAY,
-  severityLabels,
-  type Alert,
-} from "./alerts";
+import { IMMEDIATE_EMAILS_PER_DAY, severityLabels, type Alert } from "./alerts";
+import { jobTimeText } from "./recordsDay";
+import { zoneLabel } from "./recordsTimeZone";
 
 /** The most alerts one digest lists; the rest are counted, not listed. */
 export const DIGEST_LIMIT = 50;
@@ -37,6 +34,7 @@ interface DigestParts {
   program: string;
   base: string;
   backup: { text: string[]; html: string[] };
+  judged: string;
   groups: { label: string; rows: DigestAlert[] }[];
   moreText: string;
 }
@@ -58,13 +56,21 @@ const URGENT_FOOTER =
  *
  * @param alerts - The alerts, in the order to list them.
  * @param options - The program's name; the site URL to link to, used only
- *   when it is http(s); the off-site backup warning to put first, if any.
+ *   when it is http(s); the off-site backup warning to put first, if any;
+ *   the records date and zone the alerts were judged on.
  * @returns The subject, HTML and text, and the alerts `shown`: the first
- *   {@link DIGEST_LIMIT}; the text and HTML count the rest.
+ *   {@link DIGEST_LIMIT}; the text and HTML count the rest and end with
+ *   "Due dates judged on 1 Dec 2026, Central Time (America/Chicago)." before
+ *   the opt-out line.
  */
 export function digestEmail<T extends DigestAlert>(
   alerts: T[],
-  options: { programName: string; siteUrl?: string; backupWarning?: string },
+  options: {
+    programName: string;
+    siteUrl?: string;
+    backupWarning?: string;
+    judged?: { date: string; zone: string };
+  },
 ) {
   const shown = alerts.slice(0, DIGEST_LIMIT);
   const more = alerts.length - shown.length;
@@ -73,6 +79,7 @@ export function digestEmail<T extends DigestAlert>(
     program: oneLine(options.programName),
     base,
     backup: backupLines(options.backupWarning, base),
+    judged: options.judged ? judgedLine(options.judged) : "",
     groups: SEVERITY_ORDER.map((severity) => ({
       label: severityLabels[severity],
       rows: shown.filter((a) => a.severity === severity),
@@ -149,20 +156,21 @@ export function urgentEmail<T extends DigestAlert>(
  *
  * @param programName - The program whose share is spent.
  * @param share - How many immediate emails the program may send a day.
- * @param options - The site URL to link to, used only when it is http(s).
+ * @param options - The site URL to link to, used only when it is http(s);
+ *   the records time zone, to say when the digest comes.
  * @returns The subject ("System: <program> reached its share of urgent alert
  *   emails"), plain text and HTML.
  */
 export function shareReachedEmail(
   programName: string,
   share: number,
-  options: { siteUrl?: string },
+  options: { siteUrl?: string; zone?: string },
 ) {
   const program = oneLine(programName);
   const base = siteBase(options.siteUrl);
   const lines = [
     `${program} has sent its ${share} immediate urgent-alert emails for today, its share of the deployment's ${IMMEDIATE_EMAILS_PER_DAY}.`,
-    `Its members' further urgent alerts wait for the daily digest at ${ALERT_DIGEST_HOUR_UTC}:00 UTC; the bell and alerts on devices are not held back. Shares start again at 00:00 UTC.`,
+    `Its members' further urgent alerts wait for the daily digest at ${jobTimeText("digest", options.zone)}; the bell and alerts on devices are not held back. Shares start again at 00:00 UTC.`,
     "If this happens often, review the program's alert email choices, or raise the cap as the monitoring runbook describes.",
   ];
   const link = base && `${base}/settings#system`;
@@ -230,7 +238,22 @@ function backupLines(warning: string | undefined, base: string) {
   };
 }
 
-function digestText({ program, base, backup, groups, moreText }: DigestParts) {
+// "Due dates judged on 1 Dec 2026, Central Time (America/Chicago).": an email
+// read in another zone or days later still says which day "overdue" meant.
+function judgedLine({ date, zone }: { date: string; zone: string }) {
+  const at = new Date(date + "T00:00:00Z");
+  const part = (type: "day" | "month" | "year") =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      [type]: type === "month" ? "short" : "numeric",
+    })
+      .formatToParts(at)
+      .find((p) => p.type === type)?.value;
+  return `Due dates judged on ${part("day")} ${part("month")} ${part("year")}, ${zoneLabel(zone)}.`;
+}
+
+function digestText(parts: DigestParts) {
+  const { program, base, backup, judged, groups, moreText } = parts;
   return [
     ...backup.text,
     `${program} maintenance alerts`,
@@ -244,6 +267,7 @@ function digestText({ program, base, backup, groups, moreText }: DigestParts) {
     ]),
     ...(moreText ? ["", moreText] : []),
     "",
+    ...(judged ? [judged] : []),
     FOOTER,
   ].join("\n");
 }
@@ -256,7 +280,8 @@ function alertItemHtml(a: DigestAlert, base: string) {
   return `<li>${linked}<br>${escapeHtml(a.detail)}</li>`;
 }
 
-function digestHtml({ program, base, backup, groups, moreText }: DigestParts) {
+function digestHtml(parts: DigestParts) {
+  const { program, base, backup, judged, groups, moreText } = parts;
   return [
     ...backup.html,
     `<p>${escapeHtml(program)} maintenance alerts</p>`,
@@ -267,6 +292,7 @@ function digestHtml({ program, base, backup, groups, moreText }: DigestParts) {
           .join("")}</ul>`,
     ),
     ...(moreText ? [`<p>${escapeHtml(moreText)}</p>`] : []),
+    ...(judged ? [`<p>${escapeHtml(judged)}</p>`] : []),
     `<p>${FOOTER}</p>`,
   ].join("");
 }
