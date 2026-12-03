@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins how system administrators change the branding: who
  *   may, one version and one change-log row per real change in the same
- *   transaction, stale, command and reason refusals that write nothing, and
- *   the server's read, which never fails on a damaged row.
+ *   transaction, stale, command and reason refusals that write nothing, the
+ *   reset that repairs a damaged row, and the server's read, which never
+ *   fails on a damaged row.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/branding.ts, convex/_generated,
  *   src/domain (branding, rejection, settingVersions),
@@ -176,4 +177,69 @@ it("refuses to change a damaged branding row, and reads it as the defaults with 
     "The stored branding setting, version 1, cannot be read.",
   );
   expect(await stored(roles)).toEqual(before);
+});
+
+const RESET = { kind: "reset" };
+
+function insertDamaged({ t, ids }: SampleRoles) {
+  return t.run((ctx) =>
+    ctx.db.insert(settingTable("branding"), {
+      version: 1,
+      savedAt: Date.now(),
+      savedBy: ids.root,
+      payload: '{"accent":"RAW-SENTINEL"',
+    }),
+  );
+}
+
+it("lets only system administrators reset branding", async () => {
+  const roles = await seedSampleRoles();
+  await insertDamaged(roles);
+  const before = await stored(roles);
+  for (const name of NOT_ADMINS)
+    await expectRefusal(change(roles[name], RESET, 1), ADMIN_ONLY);
+  await expect(change(roles.t, RESET, 1)).rejects.toThrow(NO_SESSION);
+  expect(await stored(roles)).toEqual(before);
+});
+
+it("repairs a damaged row by a reset against its version, never copying its payload", async () => {
+  const roles = await seedSampleRoles();
+  await insertDamaged(roles);
+  const damaged = await stored(roles);
+  await expectRefusal(change(roles.root, RESET, 0), STALE_RECORD_MESSAGE);
+  expect(await stored(roles)).toEqual(damaged);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await change(roles.root, RESET, 1, REASON)).toEqual({ version: 2 });
+  const { versions, audit } = await stored(roles);
+  expect(versions[0]).toEqual(damaged.versions[0]);
+  expect(versions[1]).toMatchObject({
+    version: 2,
+    payload: JSON.stringify(DEFAULT_BRANDING),
+  });
+  expect(audit).toHaveLength(1);
+  expect(audit[0]).toMatchObject({
+    action: "branding.reset",
+    actorId: roles.ids.root,
+    reason: REASON,
+  });
+  expect(JSON.parse(audit[0].before!)).toEqual({ damaged: true });
+  expect(JSON.parse(audit[0].after!)).toEqual({ accent: "cobalt" });
+  expect(JSON.stringify(audit)).not.toContain("RAW-SENTINEL");
+  expect(await roles.t.run(readBranding)).toEqual(DEFAULT_BRANDING);
+  expect(await change(roles.root, PLUM, 2)).toEqual({ version: 3 });
+});
+
+// A deliberate "back to the defaults" works on a readable row too, and
+// writes nothing when the branding already is the defaults.
+it("resets readable branding to the defaults, or writes nothing when already there", async () => {
+  const roles = await seedSampleRoles();
+  expect(await change(roles.root, RESET, 0)).toEqual({ version: 0 });
+  expect(await stored(roles)).toEqual({ versions: [], audit: [] });
+  await change(roles.root, PLUM, 0);
+  expect(await change(roles.root, RESET, 1)).toEqual({ version: 2 });
+  const { audit } = await stored(roles);
+  expect(audit[0].action).toBe("branding.reset");
+  expect(JSON.parse(audit[0].before!)).toEqual({ accent: "plum" });
+  expect(JSON.parse(audit[0].after!)).toEqual({ accent: "cobalt" });
+  expect(await roles.t.run(readBranding)).toEqual(DEFAULT_BRANDING);
 });

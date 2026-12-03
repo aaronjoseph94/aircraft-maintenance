@@ -15,7 +15,7 @@ import { admin } from "./access";
 import { appendVersion, latestVersion } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import {
-  applyBrandingCommand,
+  brandingChangeFor,
   brandingCommandSchema,
   brandingStateSchema,
   changesBranding,
@@ -24,7 +24,6 @@ import {
 } from "../src/domain/branding";
 import {
   nextVersion,
-  parsePayload,
   readPayload,
   settingReason,
 } from "../src/domain/settingVersions";
@@ -32,7 +31,8 @@ import {
 /**
  * Applies one administrator's command to the branding. Writes one version
  * and its `branding.*` change-log row in one transaction, or nothing for a
- * command that leaves the branding as it is.
+ * command that leaves the branding as it is. A reset writes the defaults,
+ * and is the repair for a stored value that cannot be read.
  *
  * @param command - A `BrandingCommand` as JSON.
  * @param version - The `branding` version the form was opened on.
@@ -45,8 +45,9 @@ import {
  *   the accent colors."; the command's shape refusal; "Keep the reason to
  *   500 characters."; STALE_RECORD_MESSAGE for a stale `version`, even for a
  *   command that would change nothing.
- * @throws {SettingPayloadError} When the stored branding cannot be read: a
- *   command keeps the stored images, so it never guesses at them.
+ * @throws {SettingPayloadError} For any command but a reset while the stored
+ *   branding cannot be read: an accent change keeps the stored images, so it
+ *   never guesses at them.
  */
 export const command = mutation({
   args: {
@@ -61,11 +62,9 @@ export const command = mutation({
     );
     const reason = exposeRejections(() => settingReason(args.reason));
     const row = await latestVersion(ctx, "branding");
-    const current =
-      parsePayload("branding", row, brandingStateSchema) ?? DEFAULT_BRANDING;
     const applied = exposeRejections(() => {
       nextVersion("branding", row?.version ?? 0, args.version);
-      return applyBrandingCommand(current, command);
+      return brandingChangeFor(row, command);
     });
     if (!changesBranding(applied)) return { version: args.version };
     const version = await appendVersion(ctx, "branding", {
