@@ -58,6 +58,16 @@ The issuing rule for each kind is the one its listing applies today, so nobody g
 - An online manual is downloaded whole before the viewer shows it, as a kept copy is read whole.
 - A removed member, or one whose password was reset, can no longer open files from links they already had.
 
+## Branding images are public
+
+The install's logo, icons and default aircraft photo are the exception to the rule above: anyone who opens the app's address sees them, before sign-in, so they carry no token. A system administrator uploads them (`branding.upload`, checked by their bytes before anything is stored), and each is named by a version taken from its content.
+
+- **Convex** serves `GET /public/v1/branding/logo/<version>` and `/icons/<version>/<file>` (`convex/publicHttp.ts`) with the checked image type, `nosniff`, `default-src 'none'` and `Cache-Control: public, max-age=300`, or 404.
+- **The Worker** answers `/brand/logo`, `/brand/aircraft` and `/icons/*` under the app's own origin (`worker/brandAssets.ts`). It asks Convex only for the version the install's branding names now, whatever the request's `?v=` says, and refuses (502) an answer that is a redirect, an error, another type or over the upload's size cap. It sends its own headers, never Convex's, with `ETag` set to the version, so a browser revalidates and gets a 304 while it holds the current version. An uploaded icon Convex cannot give falls back to the bundled one.
+- **The service worker** keeps one copy of each image per path in its `install-branding` cache, fetched at install and as the page asks. A logo or photo copy answers only a request for its own version (or one that names none), so a replaced or removed image never stands in for the current one; offline, a request for a version the device has no copy of fails.
+
+A removed or replaced image can stay reachable for up to five minutes: Convex's `max-age=300` lets Cloudflare's edge, and any other cache between it and Convex, keep the old version's bytes that long. A copy already on a device, or printed into a saved PDF, stays where it is.
+
 ## What is left
 
 Built: the signing key, the token, the HTTP action, `fileLinks.links` for all eight kinds, every screen on links, and no file link in the snapshot or any listing. Server tests issue a link for exactly the files each role's snapshot lists (workspace reader, owner, owner who is also on a board, program and system administrators), refuse board-only members, signed-out callers and a stale program, pin the manual, purchase-order and license-copy rules with their features, and attack every kind from another Flight Program in the tenant-isolation suite.
