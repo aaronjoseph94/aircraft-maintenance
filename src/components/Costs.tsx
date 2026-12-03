@@ -48,11 +48,7 @@ import {
   ledgerReportCsvRows,
   type CostReportView,
 } from "../domain/costs/costReport";
-import {
-  MAX_LISTED_SETTING_CHANGES,
-  recordsOf,
-  timeZoneNoteLines,
-} from "../domain/recordsSettings";
+import { recordsOf, timeZoneCsvNoteLines } from "../domain/recordsSettings";
 import { AsyncForm, Field, download, errorText, value } from "./ui";
 import { NumberInput } from "./NumberInput";
 import {
@@ -108,7 +104,11 @@ export function CostsPage() {
   const { report } = loaded;
   return (
     <>
-      <CostsHeader s={s} aircraft={aircraft} report={report} />
+      <CostsHeader
+        aircraft={aircraft}
+        report={report}
+        noteLines={timeZoneCsvNoteLines(recordsOf(s))}
+      />
       <Toolbar className="shop-toolbar">
         <AircraftPicker s={s} aircraft={aircraft} onChange={setAircraftUuid} />
         <PeriodPicker
@@ -280,13 +280,13 @@ function AdministratorsOnly() {
 }
 
 function CostsHeader({
-  s,
   aircraft,
   report,
+  noteLines,
 }: {
-  s: Snapshot;
   aircraft?: Aircraft;
   report?: CostReportView;
+  noteLines: readonly string[];
 }) {
   return (
     <PageHeader
@@ -294,21 +294,26 @@ function CostsHeader({
       title="Costs"
       description="Labor, parts and other work-order costs per aircraft, against flight hours and the annual budget."
       actions={
-        report && <ExportButton s={s} aircraft={aircraft!} report={report} />
+        report && (
+          <ExportButton
+            aircraft={aircraft!}
+            report={report}
+            noteLines={noteLines}
+          />
+        )
       }
     />
   );
 }
 
-// A CSV has room for every change the profile lists, unlike a page footer.
 function ExportButton({
-  s,
   aircraft,
   report,
+  noteLines,
 }: {
-  s: Snapshot;
   aircraft: Aircraft;
   report: CostReportView;
+  noteLines: readonly string[];
 }) {
   const { from, to } = report.period;
   return (
@@ -318,12 +323,7 @@ function ExportButton({
       onClick={() =>
         download(
           `${aircraft.registration}-costs-${from}-${to}.csv`,
-          toCsv(
-            ledgerReportCsvRows(
-              report,
-              timeZoneNoteLines(recordsOf(s), MAX_LISTED_SETTING_CHANGES),
-            ),
-          ),
+          toCsv(ledgerReportCsvRows(report, noteLines)),
           "text/csv",
         )
       }

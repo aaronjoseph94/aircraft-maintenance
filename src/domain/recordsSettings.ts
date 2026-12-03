@@ -319,6 +319,20 @@ export function timeZoneNoteLines(
 }
 
 /**
+ * The records time zone notes a CSV export writes after its data (R79).
+ *
+ * @param records - The profile's records settings, if known.
+ * @returns {@link timeZoneNoteLines} listing every change the profile holds
+ *   (at most {@link MAX_LISTED_SETTING_CHANGES}), since a CSV, unlike a page
+ *   footer, has room for them all.
+ */
+export function timeZoneCsvNoteLines(
+  records: RecordsSettings | undefined,
+): string[] {
+  return timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES);
+}
+
+/**
  * The line an export dates its statuses by: the records date and the zone it
  * was counted in.
  *

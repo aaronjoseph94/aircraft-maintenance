@@ -21,6 +21,7 @@ import {
   settingChanges,
   settingChangeWords,
   statusesAsOfLine,
+  timeZoneCsvNoteLines,
   timeZoneNoteLines,
   type SettingRow,
 } from "./recordsSettings";
@@ -394,6 +395,33 @@ describe("timeZoneNoteLines", () => {
       expect.stringContaining("Records time zone:"),
       "100 changes are listed in About these records.",
       "Earlier changes are in the change log.",
+    ]);
+  });
+});
+
+describe("timeZoneCsvNoteLines", () => {
+  // R79: a CSV lists every change the profile holds, as records-time-zone.csv
+  // does, never a page footer's few.
+  it("lists every change the profile holds, then points to the change log", () => {
+    const rows = Array.from({ length: 101 }, (_, i) =>
+      zoneRow(101 - i, {
+        timeZone: i % 2 ? NEW_YORK : CHICAGO,
+        confirmed: true,
+        previousTimeZone: i % 2 ? CHICAGO : NEW_YORK,
+      }),
+    );
+    const records = recordsSettingsOf({ recordsTimeZone: rows }, {});
+    const lines = timeZoneCsvNoteLines(records);
+    expect(lines).toHaveLength(102);
+    expect(lines.slice(0, 101)).toEqual(
+      timeZoneNoteLines(records, 101).slice(0, 101),
+    );
+    expect(lines[101]).toBe("Earlier changes are in the change log.");
+  });
+
+  it("says the zone is not yet known without a profile", () => {
+    expect(timeZoneCsvNoteLines(undefined)).toEqual([
+      "Records time zone: not yet known on this device",
     ]);
   });
 });
