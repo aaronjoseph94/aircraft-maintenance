@@ -1,10 +1,12 @@
 /**
  * Responsibility: Pins inventory labels and tags: the QR code decodes to the
- *   item's link, the label prints on one 2 × 1.25 in page, the link opens the
- *   item, and a localhost address or a missing item is refused.
+ *   item's link, the label prints on one 2 × 1.25 in page, a tag naming the
+ *   longest organization prints on one label, the link opens the item, and a
+ *   localhost address or a missing item is refused.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, sharp, jsqr, pdfjs-dist, tests/fixtures
- *   (requiredParts, workOrders), src/domain/model (types).
+ *   (requiredParts, workOrders, demoOrganization, organizationMaximums),
+ *   src/domain/model (types).
  */
 import {
   test,
@@ -19,6 +21,12 @@ import jsQR from "jsqr";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { partsFixture } from "../fixtures/requiredParts";
 import { workOrderComponent } from "../fixtures/workOrders";
+import { saveDemoOrganization } from "../fixtures/demoOrganization";
+import {
+  MAX_CERTIFICATE,
+  MAX_NAME,
+  WIDE_NAME,
+} from "../fixtures/organizationMaximums";
 import type { Snapshot } from "../../src/domain/model";
 
 const QR_SITE = "https://stock.example.test";
@@ -113,6 +121,53 @@ test("prints two-inch labels and tags with decodable item links, including insta
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("prints a removal tag naming the longest organization on one label", async ({
+  page,
+  context,
+}) => {
+  await saveDemoOrganization(page, MAX_NAME, MAX_CERTIFICATE);
+  await page.goto("/inventory");
+  const fixture = partsFixture();
+  fixture.management!.push(workOrderComponent());
+  await storeManagement(page, fixture.management);
+  await page.reload();
+  await page.goto("/inventory?item=engine&program=demo-program");
+  await page
+    .getByRole("dialog", { name: "Stock item", exact: true })
+    .getByRole("button", { name: "Print Tag", exact: true })
+    .click();
+  const tag = page.getByRole("dialog", { name: "Print Tag", exact: true });
+  await tag.getByLabel("QR website address").fill(QR_SITE);
+  const frame = page.frameLocator(PRINT_PREVIEW);
+  await expect(frame.getByText(MAX_NAME, { exact: true })).toBeVisible();
+  await expectOneLabel(page, context, tag);
+  await tag.getByText("Tag details", { exact: true }).click();
+  await tag.getByLabel("Company / Flight Program").fill(WIDE_NAME);
+  await expect(frame.getByText(WIDE_NAME, { exact: true })).toBeVisible();
+  await expectOneLabel(page, context, tag);
+});
+
+// The default 4 in and the longest 6 in tag each print on a single label.
+async function expectOneLabel(
+  page: Page,
+  context: BrowserContext,
+  tag: Locator,
+) {
+  for (const inches of [4, 6]) {
+    await tag.getByLabel("Sticker length (inches)").fill(String(inches));
+    const preview = page.locator(PRINT_PREVIEW);
+    await expect(preview).toHaveAttribute(
+      "srcdoc",
+      new RegExp(`size:2in ${inches}in`),
+    );
+    const sheet = await printToPdf(
+      context,
+      (await preview.getAttribute("srcdoc"))!,
+    );
+    expect(sheet.pages, `${inches} in tag`).toBe(1);
+  }
+}
 
 /**
  * Replaces the management records in every snapshot on the device, so the
