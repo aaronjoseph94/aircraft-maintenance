@@ -1,10 +1,11 @@
 /**
- * Responsibility: Pins the CSV layout and the spreadsheet-formula guard.
+ * Responsibility: Pins the CSV layout, the spreadsheet-formula guard and the
+ *   note rows that follow an export's data.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/csv.ts.
  */
 import { describe, expect, it } from "vitest";
-import { toCsv } from "./csv";
+import { appendNoteRows, toCsv } from "./csv";
 
 const BOM = "\uFEFF";
 
@@ -32,6 +33,44 @@ describe("toCsv", () => {
   it("leaves numbers and other text as they are", () => {
     expect(toCsv([{ delta: -5, note: "1=1" }])).toBe(
       `${BOM}"delta","note"\r\n"-5","1=1"`,
+    );
+  });
+});
+
+describe("appendNoteRows", () => {
+  const rows = [
+    { "Work order": "WO-1", Total: 5 },
+    { "Work order": "Total", Total: 5, "Flight hours": 2 },
+  ];
+
+  it("adds a blank row, then each line in the first column, under the same header", () => {
+    const lines = toCsv(appendNoteRows(rows, "Work order", ["a", "b"])).split(
+      "\r\n",
+    );
+    expect(lines[0]).toBe(toCsv(rows).split("\r\n")[0]);
+    expect(lines.slice(3)).toEqual(['"","",""', '"a","",""', '"b","",""']);
+  });
+
+  it("leaves the rows as they are when there are no lines", () => {
+    expect(appendNoteRows(rows, "Work order", [])).toEqual(rows);
+  });
+
+  it("returns new rows and leaves the caller's array alone", () => {
+    const before = structuredClone(rows);
+    expect(appendNoteRows(rows, "Work order", ["a"])).not.toBe(rows);
+    expect(appendNoteRows(rows, "Work order", [])).not.toBe(rows);
+    expect(rows).toEqual(before);
+  });
+
+  it("refuses a first column the rows do not have, which would add a column", () => {
+    expect(() => appendNoteRows(rows, "Work Order", ["a"])).toThrow(
+      new RangeError('Note rows need a column the rows have: "Work Order".'),
+    );
+  });
+
+  it("writes the notes alone under the first column when there is no data", () => {
+    expect(toCsv(appendNoteRows([], "Work order", ["a"]))).toBe(
+      `${BOM}"Work order"\r\n""\r\n"a"`,
     );
   });
 });

@@ -1,6 +1,7 @@
 /**
- * Responsibility: Writes records as CSV text that spreadsheets open safely.
- * Layer: Domain. Pure function; no I/O, no React.
+ * Responsibility: Writes records as CSV text that spreadsheets open safely,
+ *   with an export's notes as rows after its data.
+ * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: None.
  */
 
@@ -26,6 +27,32 @@ export function toCsv(rows: Record<string, unknown>[]): string {
     ...rows.map((row) => keys.map((key) => formatCell(row[key]))),
   ];
   return UTF8_BOM + lines.map((cells) => cells.join(",")).join("\r\n");
+}
+
+/**
+ * Adds an export's notes after its data, where someone who opens the CSV
+ * alone still reads them.
+ *
+ * @param rows - The export's records, as {@link toCsv} takes them.
+ * @param firstColumn - The column the note text goes under; one of the
+ *   rows' keys, so the header stays as it was.
+ * @param lines - The notes, in order.
+ * @returns New rows: `rows`, one blank row, then one row per line holding
+ *   only `firstColumn`. Without lines, a copy of `rows` with nothing added.
+ * @throws {RangeError} "Note rows need a column the rows have: "<column>"."
+ *   when `rows` has data but no row has `firstColumn`.
+ */
+export function appendNoteRows(
+  rows: readonly Record<string, unknown>[],
+  firstColumn: string,
+  lines: readonly string[],
+): Record<string, unknown>[] {
+  if (!lines.length) return [...rows];
+  if (rows.length && !rows.some((row) => Object.hasOwn(row, firstColumn)))
+    throw new RangeError(
+      `Note rows need a column the rows have: "${firstColumn}".`,
+    );
+  return [...rows, {}, ...lines.map((line) => ({ [firstColumn]: line }))];
 }
 
 function formatCell(value: unknown): string {
