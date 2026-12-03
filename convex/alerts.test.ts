@@ -6,14 +6,18 @@
  *   stopping the others' digests.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/alerts.ts, convex/backups.ts, convex/memberships.ts,
- *   convex/recordsDate.ts, convex/schema.ts, src/data/demo.ts (fixture).
+ *   convex/schema.ts, src/domain/recordsTimeZone.ts, src/data/demo.ts
+ *   (fixture).
  */
 import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const modules = import.meta.glob([
@@ -433,7 +437,9 @@ it("forgets the deliveries of cleared alerts only, one program at a time", async
     (await deliveries(t)).filter((d) => d.userId === userId).map((d) => d.key);
   const forget = () => t.mutation(internal.alerts.forgetCleared, demo);
   // Nothing has cleared: the rows stay, so nothing is emailed twice.
-  expect(await forget()).toEqual({ today: recordsDate() });
+  expect(await forget()).toEqual({
+    today: dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
+  });
   expect(await keysOf(ids.a.userId)).toHaveLength(2);
   await t.run(async (ctx) => {
     for (const i of await ctx.db.query("inspections").collect())

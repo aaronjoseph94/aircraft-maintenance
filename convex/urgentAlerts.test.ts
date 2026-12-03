@@ -13,14 +13,18 @@
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/urgentAlerts.ts, convex/alerts.ts,
  *   convex/expiringItems.ts, convex/rateLimits.ts, convex/schema.ts,
- *   src/domain (alerts, reportBacklog), tests/fixtures/alertProgram.ts.
+ *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
+ *   (alertProgram, recordsSettings).
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { DAY } from "./rateLimits";
-import { recordsDate } from "./recordsDate";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
 import { computeAlerts } from "../src/domain/alerts";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import { MAX_OPEN_REPORTS_PER_MEMBER } from "../src/domain/reportBacklog";
 import {
   DEMO_PROGRAM,
@@ -30,6 +34,7 @@ import {
   stubResend,
   type AlertWorld,
 } from "../tests/fixtures/alertProgram";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 
 const inProgram = { programUuid: DEMO_PROGRAM };
 const SUBJECT = "Demo Flight Operations: 2 urgent alerts";
@@ -436,13 +441,13 @@ it("judges calendar limits on the records time zone's date, not the UTC date", a
   vi.setSystemTime(new Date("2026-11-11T05:00:00Z"));
   expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
   expect(sentEmails(request)[2].text).toContain("N206DF is grounded");
-  // A deployment further west sets RECORDS_TIME_ZONE.
+  // An install further west keeps its records in Pacific time.
   const west = await seedAlertProgram();
   await west.t.run(async (ctx) => {
     for (const i of await ctx.db.query("inspections").collect())
       await ctx.db.patch(i._id, { dueDate: "2026-11-10" });
   });
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Los_Angeles");
+  await insertZoneRow(west.t, "America/Los_Angeles");
   expect(await sendImmediate(west.t)).toMatchObject({ sent: 0 });
 });
 
@@ -522,7 +527,10 @@ it("makes a returning alert unread again, and keeps the marks of alerts that las
   await ground(world, true);
   const shown = async () => {
     const snapshot = await a.query(api.operations.snapshot, {});
-    return computeAlerts(snapshot!, recordsDate()).map((x) => x.key);
+    return computeAlerts(
+      snapshot!,
+      dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
+    ).map((x) => x.key);
   };
   const before = await shown();
   const grounded = before.find((k) => k.startsWith("aircraft-grounded"))!;

@@ -7,7 +7,7 @@
  *   from the daily cron and sends through the mailer. The alert rules are
  *   the domain's.
  * Dependencies: convex (access, faaCredentials, mailer, memberships,
- *   programContext, recordsDate), src/domain (alerts, alertDigest,
+ *   programContext, recordsZone), src/domain (alerts, alertDigest,
  *   offsiteBackups, aircraftStatus, airworthiness, expiringItems, faa,
  *   management, programs, model).
  *
@@ -36,7 +36,7 @@ import { currentUser, group, member } from "./access";
 import { faaCredentialStatus } from "./faaCredentials";
 import { createMailer, mailerSettings, type Mailer } from "./mailer";
 import { programUsers } from "./memberships";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import {
   checkContext,
   managementDocs,
@@ -338,7 +338,7 @@ export const forgetCleared = internalMutation({
   args: { programUuid: v.string() },
   handler: async (ctx, { programUuid }) => {
     const now = Date.now();
-    const today = recordsDate(now);
+    const today = await recordsDate(ctx, now);
     const system = programUuid === SYSTEM_SCOPE;
     const audience = await alertAudience(ctx, programUuid);
     let sources: AlertSources | undefined;
