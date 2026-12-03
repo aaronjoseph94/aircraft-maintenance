@@ -22,8 +22,9 @@ UTC.
 
 Only system administrators change the zone, and each save needs a reason.
 The zone must be on the list: an IANA name such as `America/Chicago`, or
-`UTC`. Offsets (`+05:00`), abbreviations (`EST`) and old aliases
-(`US/Central`) are refused with "Choose a time zone from the list."
+`UTC`. Offsets (`+05:00`), abbreviations (`EST`), wrong case
+(`america/chicago`) and aliases outside IANA's areas (`US/Central`) are
+refused with "Choose a time zone from the list."
 
 Saving the zone already in force confirms it. Once it is confirmed, saving it
 again is refused with "The records time zone is already America/Chicago."
@@ -47,24 +48,33 @@ renumbered:
 
 Until a version is stored, the server uses the deployment's
 `RECORDS_TIME_ZONE` variable, or US Eastern (`America/New_York`) when it is
-unset or not a time zone.
+unset or not a time zone Intl knows.
 
-**Adoption** stores that zone as the first version, unconfirmed, saved by
-"the system", so the install's calendar is on record before anyone chooses
-one. It runs only while no version exists, and its change-log row gives the
-reason:
+**Adoption** stores the zone the server is already using as the first
+version, unconfirmed, saved by "the system", so the install's calendar is on
+record before anyone chooses one. It runs only while no version exists, and
+never moves a date. Its change-log row is a `recordsTimeZone.adopted` row
+whose "before" is the variable as set, with source `deployment` (`default`
+when the default applied), and whose "after" is the stored name:
 
-| `RECORDS_TIME_ZONE`                                      | Stored                              | Reason                                                      |
-| -------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
-| A name on the list (`America/Chicago`)                   | That name                           | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
-| An alias or wrong case (`US/Central`, `america/chicago`) | The listed name (`America/Chicago`) | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
-| Unset                                                    | `America/New_York`                  | Adopted the default; RECORDS_TIME_ZONE was not set.         |
-| Anything else (`Nowhere/Special`, `+05:30`)              | `America/New_York`                  | Adopted the default; RECORDS_TIME_ZONE was not a time zone. |
+| `RECORDS_TIME_ZONE`                                             | Stored                                                | Reason                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| A name on the list (`America/Chicago`)                          | That name                                             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| An older id or wrong case (`US/Central`, `america/chicago`)     | The current IANA name (`America/Chicago`)             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| A renamed zone's older id (`Asia/Calcutta`, `Europe/Kiev`)      | The current IANA name (`Asia/Kolkata`, `Europe/Kyiv`) | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| Unset                                                           | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not set.         |
+| Not a zone Intl knows (`Nowhere/Special`)                       | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not a time zone. |
+| An offset or abbreviation (`+05:30`, `Etc/GMT+5`, `EST`, `GMT`) | Nothing                                               | None: no version or change-log row is written.              |
 
-An alias is stored under its listed name for the same zone, so no date moves.
-An offset such as `+05:30` has no listed name, so adoption moves that
-install to US Eastern. An operator can adopt by hand with
-`npx convex run recordsTimeZone:adopt`; it does nothing once a version exists.
+For example, `US/Central` is adopted as `America/Chicago` with "before"
+`{ timeZone: "US/Central", source: "deployment" }`. An offset or
+abbreviation is not adopted: the server logs that the variable cannot be
+stored, without its value, and keeps using it until a system administrator
+saves a zone.
+
+Adoption is not yet automatic. An operator runs it with
+`npx convex run recordsTimeZone:adopt`, an internal function that does
+nothing once a version exists.
 
 ## A damaged version
 

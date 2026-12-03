@@ -30,14 +30,27 @@ are counted on must be on record ([ADR-0005](0005-audit-log-protection-by-access
   again is refused.
 - **Only listed names are stored.** The setting accepts `UTC` and IANA
   Area/Location names in their exact case that the runtime knows
-  (`isTimeZone`). Offsets, abbreviations and aliases are refused, so "already
+  (`isTimeZone`), including the older ids the runtime still lists
+  (`Asia/Calcutta`). Offsets, abbreviations, wrong case and aliases outside
+  IANA's areas (`US/…`, `Etc/…`) are refused, so "already
   America/Chicago" and the zone labels compare and read correctly.
-- **The system adopts the deployment's zone once.** While no version exists,
-  `adoptRecordsZone` stores the zone the server is already using, as
-  "system", unconfirmed, with `recordsTimeZone.adopted` and a reason saying
-  where it came from. An alias is stored under its listed name for the same
-  zone (`US/Central` as `America/Chicago`), so no date moves; a value with no
-  listed name adopts US Eastern.
+- **The system adopts the deployment's zone once, without moving a date.**
+  While no version exists, `adoptRecordsZone` stores the zone the server is
+  already using, as "system", unconfirmed, with `recordsTimeZone.adopted`
+  and a reason saying where it came from:
+  - an Area/Location name, in any case or under an older id, is stored
+    under its current IANA name (`US/Central` as `America/Chicago`,
+    `Asia/Calcutta` as `Asia/Kolkata`), audited with
+    `before: { timeZone: "US/Central", source: "deployment" }`;
+  - an unset or unknown variable adopts US Eastern, the zone the server
+    already falls back to;
+  - an offset or abbreviation (`+05:30`, `Etc/GMT+5`, `EST`) is not
+    adopted: it is logged without its value and stays in force until a
+    system administrator saves a zone.
+
+  Until an hourly job runs it, adoption is manual: an operator calls the
+  internal `recordsTimeZone:adopt`.
+
 - **A change applies from then on.** Nothing recorded is re-dated or
   renumbered; numbering already refuses a used number, so a zone moved across
   New Year never repeats one. The save schedules the urgent alert check at
@@ -48,9 +61,9 @@ are counted on must be on record ([ADR-0005](0005-audit-log-protection-by-access
 
 ## Consequences
 
-- An install's calendar is on record, with its history, before anyone
-  chooses one, and the variable is read only until adoption. A later release
-  can stop reading it.
+- Once adopted, an install's calendar is on record, with its history,
+  before anyone chooses one. The variable is still read before adoption,
+  when it cannot be adopted, and when the stored version is damaged.
 - A westward change can send an overdue alert a second time, once, because
   the item is no longer overdue in the new zone and becomes overdue again a
   day later.
