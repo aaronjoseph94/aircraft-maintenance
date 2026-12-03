@@ -18,18 +18,18 @@ import {
   pageFooterNoteLines,
 } from "../domain/recordsSettings";
 import {
+  EDGE_SLACK_MM,
   expectApart,
+  expectFooterChange,
   pageRuns,
+  PARAGRAPH_MARGIN_MM,
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 
-const MARGIN_MM = 17;
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
-// Rounding when a run ends exactly at the margin.
-const EDGE_MM = 0.1;
 
 beforeEach(serveDejaVuFont);
 afterEach(() => vi.unstubAllGlobals());
@@ -143,11 +143,15 @@ describe("the records time zone", () => {
       const footer = zoneNoteRuns(runs).map((run) => run.text);
       expect(footer).toHaveLength(FOOTER_NOTE_LINES);
       expect(footer[0]).toBe(notes[0]);
-      // Each change is cut to one line, the unbroken reason included.
-      for (const change of footer.slice(1, 4)) expect(change).toMatch(/…$/);
+      // Each change is cut to one line that still shows its reason's start.
+      footer
+        .slice(1, 4)
+        .forEach((change, i) => expectFooterChange(change, notes[i + 1]));
       expect(footer.slice(4)).toEqual(notes.slice(4));
       for (const run of runs)
-        expect(run.right).toBeLessThanOrEqual(width - MARGIN_MM + EDGE_MM);
+        expect(run.right).toBeLessThanOrEqual(
+          width - PARAGRAPH_MARGIN_MM + EDGE_SLACK_MM,
+        );
     }
   });
 

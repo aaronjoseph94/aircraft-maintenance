@@ -23,6 +23,7 @@ import {
 } from "../domain/recordsSettings";
 import {
   expectApart,
+  expectFooterChange,
   pageRuns,
   zoneNoteRuns,
   type PdfRun,
@@ -305,7 +306,9 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
     const texts = zoneNoteRuns(runs).map((run) => run.text);
     expect(texts).toHaveLength(FOOTER_NOTE_LINES);
     expect(texts[0]).toBe(notes[0]);
-    for (const change of texts.slice(1, 4)) expect(change).toMatch(/…$/);
+    texts
+      .slice(1, 4)
+      .forEach((change, i) => expectFooterChange(change, notes[i + 1]));
     expect(texts.slice(4)).toEqual(notes.slice(4));
     for (const run of runs) {
       expect(run.right, run.text).toBeLessThanOrEqual(
