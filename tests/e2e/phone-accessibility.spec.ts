@@ -260,6 +260,9 @@ test("the not-found page has a level-1 heading", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Page not found" }),
   ).toBeVisible();
+  await expect(
+    page.getByText("This address does not match a page in the app."),
+  ).toBeVisible();
 });
 
 test("charts on phone raise no size warnings", async ({ page }) => {

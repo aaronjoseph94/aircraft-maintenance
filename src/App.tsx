@@ -5,11 +5,10 @@
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
  *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
- *   legalTexts, productIdentity, settingsAnchors).
+ *   legalTexts, settingsAnchors).
  */
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
-import { PRODUCT_NAME } from "./domain/productIdentity";
 import { ABOUT_PATH } from "./domain/settingsAnchors";
 import { LEGAL_PATHS } from "./domain/legalTexts";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
@@ -188,7 +187,7 @@ const rootRoute = createRootRoute({
         </Link>
       }
     >
-      This address does not match a page in {PRODUCT_NAME}.
+      This address does not match a page in the app.
     </EmptyState>
   ),
 });
