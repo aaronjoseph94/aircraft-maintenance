@@ -2,11 +2,13 @@
  * Responsibility: What printed inventory labels and removal tags carry: the
  *   app address a label's QR code opens, and a component tag's fields.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./components, ./management, ./model, ./rejection.
+ * Dependencies: ./components, ./management, ./model, ./organization,
+ *   ./rejection.
  */
 import type { Component } from "./components";
 import type { Stock } from "./management";
 import type { Snapshot } from "./model";
+import { organizationOf } from "./organization";
 import { Rejection } from "./rejection";
 
 // Longer addresses make a QR code too dense to scan on a small label.
@@ -98,7 +100,8 @@ export type TagFields = Record<keyof typeof tagFieldLabels, string>;
 
 /**
  * Prefills a component's removal tag from its latest removal that no
- * correction superseded, and the aircraft as recorded at that removal.
+ * correction superseded, and the aircraft as recorded at that removal. The
+ * company is the organization's name, else the active Flight Program's.
  * Condition and tag number are left for the person filling it in.
  *
  * @param s - The program, members, aircraft, movements and work orders.
@@ -115,8 +118,7 @@ export function inventoryTagFields(s: Snapshot, c: Component): TagFields {
   const saved = removal?.aircraftSnapshot;
   const nha = saved ?? aircraft;
   return {
-    company:
-      s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ?? "",
+    company: tagCompany(s),
     description: c.componentType,
     manufacturer: c.manufacturer,
     reference: removal?.workOrderUuid
@@ -138,6 +140,14 @@ export function inventoryTagFields(s: Snapshot, c: Component): TagFields {
     tagNumber: "",
     ...(removal ? {} : filledIncomingTag(c)),
   };
+}
+
+function tagCompany(s: Snapshot): string {
+  return (
+    organizationOf(s)?.name ??
+    s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ??
+    ""
+  );
 }
 
 function parseAppAddress(raw: string) {

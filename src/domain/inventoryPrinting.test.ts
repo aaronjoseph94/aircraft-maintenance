@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins label addresses and their refusals, removal tag fields,
- *   and the printed label and tag documents.
+ * Responsibility: Pins label addresses and their refusals, removal tag fields
+ *   (the company named), and the printed label and tag documents.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/inventoryPrinting.ts, ./components, ./rejection,
  *   src/data/inventoryPrintDocument.ts, tests/fixtures.
@@ -168,4 +168,16 @@ it("tags from the latest removal no correction superseded, and ignores blank inc
     tagNumber: "",
     lastOperator: s.aircraft[0].registration,
   });
+});
+
+it("puts the organization's name in a removal tag's company, else the Flight Program's", () => {
+  const s = partsFixture();
+  const c = workOrderComponent();
+  const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  expect(program?.name).toBeTruthy();
+  expect(inventoryTagFields(s, c).company).toBe(program?.name);
+  s.installProfile = {
+    organization: { name: "Skyline Aviation", website: "" },
+  };
+  expect(inventoryTagFields(s, c).company).toBe("Skyline Aviation");
 });
