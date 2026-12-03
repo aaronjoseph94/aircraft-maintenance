@@ -99,7 +99,7 @@ When nobody can sign in to any account, by the Convex account's administrator or
    - `"not_checked"`: the account has too many group-change rows to read in one check. Review its rows in the change log by hand.
 
 5. Give the administrator the new password over a channel other than their email. They sign in; the change log under **Unassigned records** shows the reset.
-6. You still know their password, and the app has no way for them to change it themselves. Once a second system administrator can sign in, that administrator resets it in Administration → Users to one only the restored administrator knows. If there is no second administrator, the restored one creates a second administrator account for someone else first; until then, note in the incident timeline that you know the password.
+6. You still know their password, so once signed in the restored administrator resets it to one only they know: Administration → Users, **Reset password** on their own row. That reset is in the change log too and ends their sessions, so they sign in again with the new password.
 7. If you made a deploy key for this, delete it in the Convex dashboard. Then [rotate after use](#rotate-after-use).
 
 This is not a defence against a stolen deploy key: whoever holds it can write any table directly with no change-log row. It replaces the one gap that left a single forgotten password with no supported way back.
