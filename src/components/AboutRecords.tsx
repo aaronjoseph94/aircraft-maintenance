@@ -86,7 +86,9 @@ function PrivacyAndTermsSection() {
         const stamp = stamps?.[kind];
         return (
           <p key={kind}>
-            <Link to={LEGAL_PATHS[kind]}>{LEGAL_TITLES[kind]}</Link>
+            <Link to={LEGAL_PATHS[kind]} className="legal-link">
+              {LEGAL_TITLES[kind]}
+            </Link>
             {stamps &&
               ` · ${stamp ? publishedLine(stamp) : "Not published yet"}`}
           </p>

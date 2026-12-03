@@ -21,8 +21,12 @@ import { AboutRecords } from "./AboutRecords";
 
 const workspace = vi.hoisted(() => ({ snapshot: null as unknown }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: (props: { to: string; children: string }) =>
-    createElement("a", { href: props.to }, props.children),
+  Link: (props: { to: string; className?: string; children: string }) =>
+    createElement(
+      "a",
+      { href: props.to, className: props.className },
+      props.children,
+    ),
 }));
 vi.mock("../data/store", () => ({
   useWorkspace: (select: (state: typeof workspace) => unknown) =>
@@ -126,10 +130,10 @@ describe("AboutRecords", () => {
       const html = render(viewOf(role, true, publishPrivacy));
       expect(html).toMatch(/<h2[^>]*>Privacy and terms<\/h2>/);
       expect(html).toMatch(
-        /<a href="\/privacy">Privacy notice<\/a> · Version 1 · published [^<]*2026/,
+        /<a href="\/privacy" class="legal-link">Privacy notice<\/a> · Version 1 · published [^<]*2026/,
       );
       expect(html).toContain(
-        '<a href="/terms">Terms of use</a> · Not published yet',
+        '<a href="/terms" class="legal-link">Terms of use</a> · Not published yet',
       );
       expect(html).not.toContain("We keep your name.");
     }
@@ -138,8 +142,12 @@ describe("AboutRecords", () => {
   it("links both texts without a status when the device's copy cannot tell", () => {
     const s = viewOf("pilot", false);
     const html = render({ ...s, installProfile: undefined });
-    expect(html).toContain('<a href="/privacy">Privacy notice</a>');
-    expect(html).toContain('<a href="/terms">Terms of use</a>');
+    expect(html).toContain(
+      '<a href="/privacy" class="legal-link">Privacy notice</a>',
+    );
+    expect(html).toContain(
+      '<a href="/terms" class="legal-link">Terms of use</a>',
+    );
     expect(html).not.toContain("Not published yet");
   });
 });
