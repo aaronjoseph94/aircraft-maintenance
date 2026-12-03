@@ -1,9 +1,10 @@
 /**
  * Responsibility: The organization an install serves: its stored record, the
- *   identity every role reads, the done rule and the change list of a save.
+ *   identity every role reads and its reader, the done rule and the change
+ *   list of a save.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./addresses, ./fleet (websiteSchema), ./installConfig,
- *   ./settingVersions.
+ *   ./installProfile (type), ./settingVersions.
  *
  * The address carries a contact person's name, email and phone. Only system
  * administrators read those; owner and board views read the identity.
@@ -12,6 +13,7 @@ import { z } from "zod";
 import { addressSchema, type Address } from "./addresses";
 import { websiteSchema } from "./fleet";
 import { installNameSchema, isPrintableText } from "./installConfig";
+import type { ProfileHolder } from "./installProfile";
 import { readPayload, type SettingVersion } from "./settingVersions";
 
 /** The longest short name, in characters after trimming. */
@@ -96,6 +98,19 @@ export function organizationIdentity(
   if (!organization) return null;
   const { address, ...identity } = organization;
   return address ? { ...identity, address: postalLines(address) } : identity;
+}
+
+/**
+ * The organization's identity as the device's cached profile holds it, for
+ * screens and exports in every view.
+ *
+ * @param s - A snapshot or anything else that carries the cached profile.
+ * @returns The identity; null when none was saved, the copy lacks the field
+ *   (cached by an older release) or no longer fits the rules.
+ */
+export function organizationOf(s: ProfileHolder): OrganizationIdentity | null {
+  const cached = organizationSchema.safeParse(s.installProfile?.organization);
+  return cached.success ? organizationIdentity(cached.data) : null;
 }
 
 /**

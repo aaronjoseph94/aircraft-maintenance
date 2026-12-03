@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the organization record's rules: its field limits,
- *   the identity every role reads, the done rule, the change list and the
- *   administrators' read of a stored version.
+ *   the identity every role reads and its reader, the done rule, the change
+ *   list and the administrators' read of a stored version.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/organization.ts, ./settingVersions (type).
  */
@@ -10,6 +10,7 @@ import {
   organizationChange,
   organizationDone,
   organizationIdentity,
+  organizationOf,
   organizationRecordOf,
   organizationSchema,
   type Organization,
@@ -183,5 +184,34 @@ describe("organizationRecordOf", () => {
         savedAt: 1_000,
         damaged: true,
       });
+  });
+});
+
+describe("organizationOf", () => {
+  it("reads no organization from a snapshot without a profile", () => {
+    expect(organizationOf({})).toBeNull();
+    expect(organizationOf({ installProfile: {} })).toBeNull();
+    expect(
+      organizationOf({ installProfile: { organization: null } }),
+    ).toBeNull();
+  });
+
+  it("reads the cached identity", () => {
+    const identity = organizationIdentity(ORG);
+    expect(
+      organizationOf({ installProfile: { organization: identity } }),
+    ).toEqual(identity);
+  });
+
+  it("reads a cached copy that no longer fits as none", () => {
+    const misfit = { ...organizationIdentity(ORG)!, name: "x".repeat(61) };
+    expect(
+      organizationOf({ installProfile: { organization: misfit } }),
+    ).toBeNull();
+  });
+
+  it("never hands on a contact person, even from a widened copy", () => {
+    const widened = { installProfile: { organization: ORG } };
+    expect(JSON.stringify(organizationOf(widened))).not.toContain("Pat Doe");
   });
 });
