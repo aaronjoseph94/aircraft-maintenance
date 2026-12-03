@@ -1,12 +1,12 @@
 /**
  * Responsibility: Settings → Organization: the install-wide blocks every
  *   Flight Program shares, in the order of ORGANIZATION_ANCHORS; today the
- *   Details, Flight types and Records time zone blocks.
+ *   Details, Look, Flight types and Records time zone blocks.
  * Layer: UI. React components; system administrators only (Settings checks,
  *   and the server refuses everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data/store, src/domain
  *   (flightTypes, settingsAnchors), ./OrganizationDetails,
- *   ./RecordsTimeZoneSettings, ./SettingsBlock, ./ui.
+ *   ./OrganizationLook, ./RecordsTimeZoneSettings, ./SettingsBlock, ./ui.
  */
 import {
   useEffect,
@@ -30,6 +30,7 @@ import {
   type OrganizationAnchor,
 } from "../domain/settingsAnchors";
 import { OrganizationDetails } from "./OrganizationDetails";
+import { OrganizationLook } from "./OrganizationLook";
 import { RecordsTimeZoneBlock } from "./RecordsTimeZoneSettings";
 import { Block } from "./SettingsBlock";
 import {
@@ -45,6 +46,7 @@ import {
 // new block takes its place by adding one line here.
 const BLOCKS: Partial<Record<OrganizationAnchor, ComponentType>> = {
   "organization-details": OrganizationDetails,
+  "organization-look": OrganizationLook,
   "organization-flight-types": FlightTypesBlock,
   "records-time-zone": RecordsTimeZoneBlock,
 };
