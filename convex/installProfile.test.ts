@@ -2,12 +2,12 @@
  * Responsibility: Pins what installProfile.get serves: the same profile to
  *   every role, owner and board views and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
- *   why; defaults in place of a damaged stored setting; nothing without an
- *   active session.
+ *   why, or of the organization's contact person; defaults in place of a
+ *   damaged stored setting; nothing without an active session.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/installProfile.ts, convex/settingVersions.ts,
- *   convex/alerts.ts (a checkContext query), src/domain/flightTypes.ts,
- *   src/domain/settingVersions.ts, tests/fixtures/sampleRoles.ts.
+ *   convex/alerts.ts (a checkContext query), src/domain (flightTypes,
+ *   organization, settingVersions), tests/fixtures/sampleRoles.ts.
  */
 import { expect, it } from "vitest";
 import { api } from "./_generated/api";
@@ -17,6 +17,10 @@ import {
   DEFAULT_FLIGHT_TYPES,
   flightTypeListSchema,
 } from "../src/domain/flightTypes";
+import {
+  organizationIdentity,
+  organizationSchema,
+} from "../src/domain/organization";
 import { SETTING_KEYS, settingTable } from "../src/domain/settingVersions";
 import {
   addMember,
@@ -25,6 +29,16 @@ import {
 } from "../tests/fixtures/sampleRoles";
 
 const REASON = "REASON-SENTINEL";
+const CONTACT = {
+  contactName: "CONTACT-NAME-SENTINEL",
+  email: "contact-sentinel@example.test",
+  phone: "316 555 0199",
+};
+const ORGANIZATION = organizationSchema.parse({
+  name: "Skyline Aviation",
+  certificateNumber: "SKY123",
+  address: { street: "1 Hangar Way", city: "Wichita", ...CONTACT },
+});
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
 const ROLES = [
   "root",
@@ -58,6 +72,17 @@ it("gives every role the same profile with exactly these fields", async () => {
       after: retired.after,
     }),
   );
+  await roles.t.run((ctx) =>
+    appendVersion(ctx, "organization", {
+      expectedVersion: 0,
+      savedBy: rootId,
+      reason: REASON,
+      payload: ORGANIZATION,
+      schema: organizationSchema,
+      action: "organization.updated",
+      after: ORGANIZATION,
+    }),
+  );
   // The fixture's owner and board are real reduced views: a program query
   // still refuses them.
   await expect(
@@ -74,14 +99,22 @@ it("gives every role the same profile with exactly these fields", async () => {
   const rootProfile = await roles.root.query(api.installProfile.get, {});
   expect(rootProfile).toEqual({
     flightTypes: retired.list,
-    versions: { ...NEVER_SAVED, flightType: 1 },
+    organization: organizationIdentity(ORGANIZATION),
+    versions: { ...NEVER_SAVED, flightType: 1, organization: 1 },
   });
+  // What each field may show: flightTypes and versions, values only;
+  // organization, its identity and postal lines, never its contact person.
   for (const caller of callers) {
     const profile = await caller.query(api.installProfile.get, {});
     expect(profile).toEqual(rootProfile);
-    expect(Object.keys(profile!).sort()).toEqual(["flightTypes", "versions"]);
-    expect(JSON.stringify(profile)).not.toContain(rootId);
-    expect(JSON.stringify(profile)).not.toContain(REASON);
+    expect(Object.keys(profile!).sort()).toEqual([
+      "flightTypes",
+      "organization",
+      "versions",
+    ]);
+    const text = JSON.stringify(profile);
+    for (const hidden of [rootId, REASON, ...Object.values(CONTACT)])
+      expect(text).not.toContain(hidden);
   }
 });
 
@@ -110,6 +143,7 @@ it("gives every role the default flight types when the stored list is damaged", 
   for (const name of ROLES)
     expect(await roles[name].query(api.installProfile.get, {})).toEqual({
       flightTypes: DEFAULT_FLIGHT_TYPES,
+      organization: null,
       versions: { ...NEVER_SAVED, flightType: 1 },
     });
 });

@@ -2,11 +2,13 @@
  * Responsibility: The install profile, the install-wide settings every
  *   signed-in member reads, and its build from the settings' versions.
  * Layer: Domain. Pure types and functions shared by the server and the demo.
- * Dependencies: zod (type), ./flightTypes, ./settingVersions.
+ * Dependencies: zod (type), ./flightTypes, ./organization,
+ *   ./settingVersions.
  *
  * Owner and board views read it too. Today it holds settings' values and
- * version numbers only; a field that shows who changed a setting, or why, is
- * a further widening of what they read (ADR-0017).
+ * version numbers only, and the organization without its contact person; a
+ * field that shows who changed a setting, or why, is a further widening of
+ * what they read (ADR-0017).
  */
 import type { z } from "zod";
 import {
@@ -14,6 +16,11 @@ import {
   flightTypeListSchema,
   type FlightTypeList,
 } from "./flightTypes";
+import {
+  organizationIdentity,
+  organizationSchema,
+  type OrganizationIdentity,
+} from "./organization";
 import {
   newestVersion,
   readPayload,
@@ -28,6 +35,8 @@ import {
  */
 export interface InstallProfile {
   flightTypes: FlightTypeList;
+  /** The organization's identity and postal lines; null when never saved. */
+  organization: OrganizationIdentity | null;
   /** Each setting's current version, 0 when never saved; a form's save
    * names the version it was made against. */
   versions: Record<SettingKey, number>;
@@ -36,6 +45,7 @@ export interface InstallProfile {
 /** Every field of {@link InstallProfile}, one per name. */
 export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
   "flightTypes",
+  "organization",
   "versions",
 ];
 
@@ -68,6 +78,9 @@ export function installProfileOf(
   return {
     flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
       structuredClone(DEFAULT_FLIGHT_TYPES),
+    ),
+    organization: organizationIdentity(
+      newestValue(history, "organization", organizationSchema, () => null),
     ),
     versions: versionsOf(history),
   };
