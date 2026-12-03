@@ -10,9 +10,9 @@
  *
  * The key is typed into an uncontrolled password field and read from the
  * submitted form once: it never enters React state, is never filled in or
- * shown, and goes when the dialog closes.
+ * shown, and is cleared on a refusal and gone when the dialog closes.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import { errorText, isStaleSave } from "../data/errors";
 import { useWorkspace } from "../data/store";
@@ -93,8 +93,9 @@ export function EmailSendingSettings({
 }) {
   const { online, connected, demo } = useWorkspace();
   const live = online && connected && !demo;
-  const [updating, setUpdating] = useState(false);
+  const [updating, setUpdating] = useOpenWhileLive(live);
   const actions = useEmailActions(email);
+  const updateButton = useFocusWhenSettled(actions.settled);
   const { status } = email;
   return (
     <Block
@@ -108,9 +109,9 @@ export function EmailSendingSettings({
         <EmailButtons
           status={status}
           disabled={!live || actions.busy}
-          onTest={actions.sendTest}
+          actions={actions}
           onUpdate={() => setUpdating(true)}
-          onTurnOff={actions.turnOff}
+          updateRef={updateButton}
         />
       </div>
       <EmailMessages demo={demo} live={live} actions={actions} />
@@ -143,9 +144,15 @@ function EmailSummary({
   online: boolean;
 }) {
   const { status, error } = email;
-  if (!status) return <p className="set-hint">{waitText(error, online)}</p>;
+  const failure = error && (
+    <p role="alert" className="error">
+      {error}
+    </p>
+  );
+  if (!status) return failure || <p className="set-hint">{waitText(online)}</p>;
   return (
     <>
+      {failure}
       <p role={emailKeyUnreadable(status) ? "alert" : undefined}>
         {summaryText(status)}
       </p>
@@ -157,21 +164,25 @@ function EmailSummary({
   );
 }
 
-// A test needs a readable saved key, and turning off needs email on.
+type EmailButtonsProps = {
+  status: EmailSettingsStatus | undefined;
+  disabled: boolean;
+  actions: Pick<EmailActions, "sendTest" | "turnOff">;
+  onUpdate: () => void;
+  updateRef: RefObject<HTMLButtonElement | null>;
+};
+
+// A test needs a saved key the server can read now. A recorded unreadable
+// result alone does not hide it, so a fresh test can clear that result once
+// the encryption key is restored. Turning off needs email on.
 function EmailButtons({
   status,
   disabled,
-  onTest,
+  actions,
   onUpdate,
-  onTurnOff,
-}: {
-  status: EmailSettingsStatus | undefined;
-  disabled: boolean;
-  onTest: () => void;
-  onUpdate: () => void;
-  onTurnOff: () => void;
-}) {
-  const canTest = status?.source === "app" && !emailKeyUnreadable(status);
+  updateRef,
+}: EmailButtonsProps) {
+  const canTest = status?.source === "app" && !status.keyUnreadable;
   const button = (label: string, onClick: () => void) => (
     <button
       type="button"
@@ -184,8 +195,9 @@ function EmailButtons({
   );
   return (
     <>
-      {canTest && button("Send test email", onTest)}
+      {canTest && button("Send test email", actions.sendTest)}
       <button
+        ref={updateRef}
         type="button"
         className="button small"
         aria-label="Update email sending"
@@ -196,7 +208,7 @@ function EmailButtons({
       </button>
       {status &&
         status.source !== "none" &&
-        button("Turn off email", onTurnOff)}
+        button("Turn off email", actions.turnOff)}
     </>
   );
 }
@@ -210,7 +222,7 @@ function EmailMessages({
 }: {
   demo: boolean;
   live: boolean;
-  actions: ReturnType<typeof useEmailActions>;
+  actions: EmailActions;
 }) {
   return (
     <>
@@ -243,6 +255,12 @@ function UpdateDialog({
   onDone: (outcome: { notice?: string; problem?: string }) => void;
 }) {
   const backend = useWorkspace((s) => s.backend);
+  const keyField = useRef<HTMLInputElement>(null);
+  // A refused key is cleared so it never lingers in an open form; the sender
+  // address stays for the retry.
+  const clearKey = () => {
+    if (keyField.current) keyField.current.value = "";
+  };
   async function submit(data: FormData) {
     try {
       await backend!.saveEmailSettings({
@@ -251,21 +269,30 @@ function UpdateDialog({
         version: status.version,
       });
     } catch (e) {
-      if (!isStaleSave(e)) throw e;
-      return onDone({ problem: STALE });
+      if (isStaleSave(e)) return onDone({ problem: STALE });
+      clearKey();
+      throw e;
     }
     onDone({ notice: "Test email accepted by Resend. The key is saved." });
   }
   return (
     <Modal title="Update email sending" onClose={onClose}>
       <AsyncForm submitLabel="Save and send a test to me" onSubmit={submit}>
-        <UpdateFields fromAddress={status.fromAddress} />
+        <UpdateFields fromAddress={status.fromAddress} keyRef={keyField} />
       </AsyncForm>
     </Modal>
   );
 }
 
-function UpdateFields({ fromAddress }: { fromAddress: string | null }) {
+// "new-password" and the password managers' ignore attributes keep a saved
+// sign-in password from being filled in here and sent to Resend as a key.
+function UpdateFields({
+  fromAddress,
+  keyRef,
+}: {
+  fromAddress: string | null;
+  keyRef: RefObject<HTMLInputElement | null>;
+}) {
   return (
     <>
       <p>
@@ -274,10 +301,14 @@ function UpdateFields({ fromAddress }: { fromAddress: string | null }) {
       </p>
       <Field label="Resend API key" hint="Starts with re_.">
         <input
+          ref={keyRef}
           name="apiKey"
           type="password"
           required
-          autoComplete="off"
+          autoComplete="new-password"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
           spellCheck={false}
         />
       </Field>
@@ -297,11 +328,14 @@ function UpdateFields({ fromAddress }: { fromAddress: string | null }) {
   );
 }
 
+type EmailActions = ReturnType<typeof useEmailActions>;
+
 // Each action reloads the settings afterwards, refused or not, so the
-// block shows what the server now holds.
+// block shows what the server now holds. `settled` counts finished actions.
 function useEmailActions(email: EmailSettingsHandle) {
   const backend = useWorkspace((s) => s.backend);
   const [busy, setBusy] = useState(false);
+  const [settled, setSettled] = useState(0);
   const [outcome, setOutcome] = useState<{ notice?: string; problem?: string }>(
     {},
   );
@@ -316,6 +350,7 @@ function useEmailActions(email: EmailSettingsHandle) {
       setOutcome({ problem: errorText(e, "Unable to reach the server.") });
     } finally {
       setBusy(false);
+      setSettled((n) => n + 1);
       email.reload();
     }
   }
@@ -332,7 +367,27 @@ function useEmailActions(email: EmailSettingsHandle) {
     setOutcome(next);
     email.reload();
   };
-  return { busy, ...outcome, sendTest, turnOff, report };
+  return { busy, settled, ...outcome, sendTest, turnOff, report };
+}
+
+// Losing the connection closes the dialog, so no key waits in a form that
+// cannot be sent. State is adjusted during render, as React advises for
+// state that follows a changing value.
+function useOpenWhileLive(live: boolean) {
+  const [open, setOpen] = useState(false);
+  if (open && !live) setOpen(false);
+  return [open, setOpen] as const;
+}
+
+// Disabling the pressed button, and removing it after a turn-off, drops focus
+// to the page (WCAG 2.4.3), so each finished action hands focus to Update….
+// The effect runs after the render that enables the button again.
+function useFocusWhenSettled(settled: number) {
+  const target = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (settled) target.current?.focus();
+  }, [settled]);
+  return target;
 }
 
 async function removeOutcome(remove: () => Promise<unknown>) {
@@ -358,13 +413,16 @@ function summaryText(status: EmailSettingsStatus) {
   if (emailKeyUnreadable(status)) return EMAIL_KEY_UNREADABLE;
   if (status.source === "environment")
     return "Email is using the deployment's settings, which stop working after the next release. Enter the key here to keep email working.";
+  // A settings row without a key means email was turned off here, which
+  // also stops the deployment's own settings from being used.
+  if (status.source === "none" && status.version > 0)
+    return "Alert email is off. Nobody gets alert email until a key is entered here. The deployment's email settings are not used while email is turned off here.";
   if (status.source === "none")
     return "Alert email is off. Nobody gets alert email until a key is entered here.";
   return "Alert email goes out with the key saved here.";
 }
 
-function waitText(error: string, online: boolean) {
-  if (error) return error;
+function waitText(online: boolean) {
   return online
     ? "Checking email sending…"
     : "Reconnect to see the email settings.";

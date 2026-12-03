@@ -36,6 +36,8 @@ type ButtonProps = {
   disabled?: boolean;
   children?: ReactNode;
   "aria-label"?: string;
+  name?: string;
+  ref?: { current: unknown };
 };
 
 const hooks = vi.hoisted(() => ({
@@ -44,6 +46,7 @@ const hooks = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
   form: undefined as undefined | FormProps,
   buttons: new Map<string, ButtonProps>(),
+  inputs: new Map<string, ButtonProps>(),
   workspace: {} as Record<string, unknown>,
 }));
 vi.mock("react", async (importOriginal) => {
@@ -66,12 +69,14 @@ vi.mock("react", async (importOriginal) => {
     },
   };
 });
-// Tests compile JSX for development, so buttons are seen in jsxDEV.
+// Tests compile JSX for development, so buttons and inputs are seen in
+// jsxDEV, with their refs.
 vi.mock("react/jsx-dev-runtime", async (original) => {
   const runtime = await original<typeof import("react/jsx-dev-runtime")>();
   const jsxDEV = (type: unknown, props: ButtonProps, ...rest: unknown[]) => {
     if (type === "button")
       hooks.buttons.set(props["aria-label"] ?? String(props.children), props);
+    if (type === "input") hooks.inputs.set(String(props.name), props);
     return (runtime.jsxDEV as (...args: unknown[]) => unknown)(
       type,
       props,
@@ -99,6 +104,8 @@ vi.mock("../data/store", () => ({
 const KEY = "re_test_fake_sentinel_" + "0".repeat(12);
 const STALE =
   "Another administrator changed the email settings. Check them below and enter the key again.";
+const IGNORED =
+  "The deployment&#x27;s email settings are not used while email is turned off here.";
 const APP: EmailSettingsStatus = {
   source: "app",
   fromAddress: "alerts@example.com",
@@ -151,6 +158,7 @@ function render() {
   hooks.next = 0;
   hooks.effects = [];
   hooks.buttons.clear();
+  hooks.inputs.clear();
   return renderToStaticMarkup(h(Panel));
 }
 
@@ -173,6 +181,13 @@ async function click(name: string) {
   await button.onClick();
   await flush();
   return renderLoaded();
+}
+
+// Renders, points the Update button's ref at a fake, and runs the effects.
+function focusTarget(focus: () => void) {
+  render();
+  hooks.buttons.get("Update email sending")!.ref!.current = { focus };
+  for (const effect of hooks.effects) effect();
 }
 
 function keyForm() {
@@ -219,28 +234,37 @@ describe("EmailSendingSettings", () => {
     backend.emailSettings.mockResolvedValue(NONE);
     const html = await renderLoaded();
     expect(html).toContain("Not set up");
+    expect(html).not.toContain(IGNORED);
     expect([...hooks.buttons.keys()]).toEqual(["Update email sending"]);
   });
 
+  it("says the deployment's settings are ignored once email is turned off here", async () => {
+    backend.emailSettings.mockResolvedValue({ ...NONE, version: 2 });
+    expect(await renderLoaded()).toContain(IGNORED);
+  });
+
   it.each([
-    ["status flags it", { ...APP, keyUnreadable: true as const }],
+    ["status flags it", { ...APP, keyUnreadable: true as const }, false],
     [
       "the last test could not open it",
       {
         ...APP,
         lastTest: { at: 1, accepted: false, problem: EMAIL_KEY_UNREADABLE },
       },
+      true,
     ],
   ])(
     "tells administrators to enter an unreadable key again when %s",
-    async (_, status) => {
+    async (_, status, canTest) => {
       backend.emailSettings.mockResolvedValue(status);
       const html = await renderLoaded();
       expect(html).toContain(
         `<p role="alert">The saved email key cannot be read. Enter it again.</p>`,
       );
       expect(html).toContain("Key cannot be read");
-      expect(hooks.buttons.has("Send test email")).toBe(false);
+      // Only the server's current status hides the test, so a fresh test can
+      // clear a recorded result once the key is readable again.
+      expect(hooks.buttons.has("Send test email")).toBe(canTest);
     },
   );
 
@@ -249,7 +273,9 @@ describe("EmailSendingSettings", () => {
     const html = await click("Update email sending");
     const key = /<input[^>]*name="apiKey"[^>]*>/.exec(html)?.[0] ?? "";
     expect(key).toContain('type="password"');
-    expect(key).toContain('autoComplete="off"');
+    expect(key).toContain('autoComplete="new-password"');
+    for (const ignore of ["data-1p-ignore", "data-lpignore", "data-bwignore"])
+      expect(key).toContain(`${ignore}="true"`);
     expect(key).not.toContain("value=");
     expect(html).toMatch(/name="fromAddress"[^>]*value="alerts@example.com"/);
     expect(hooks.form?.submitLabel).toBe("Save and send a test to me");
@@ -292,7 +318,11 @@ describe("EmailSendingSettings", () => {
     backend.saveEmailSettings.mockRejectedValue(new Error(refusal));
     await renderLoaded();
     await click("Update email sending");
+    const field = { value: KEY };
+    hooks.inputs.get("apiKey")!.ref!.current = field;
     await expect(hooks.form!.onSubmit(keyForm())).rejects.toThrow(refusal);
+    expect(field.value).toBe("");
+    expect(hooks.inputs.get("fromAddress")?.ref).toBeUndefined();
     expect(render()).toContain('name="apiKey"');
   });
 
@@ -323,6 +353,47 @@ describe("EmailSendingSettings", () => {
     html = await click("Send test email");
     expect(html).toContain(
       `<p role="alert" class="error">${EMAIL_REFUSALS.unverifiedDomain}</p>`,
+    );
+  });
+
+  it.each(["Send test email", "Turn off email"])(
+    "hands focus to Update… once %s finishes",
+    async (name) => {
+      vi.stubGlobal("window", { confirm: () => true });
+      await renderLoaded();
+      const focus = vi.fn();
+      focusTarget(focus);
+      expect(focus).not.toHaveBeenCalled();
+      await click(name);
+      focusTarget(focus);
+      expect(focus).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("closes the Update dialog when the connection drops", async () => {
+    await renderLoaded();
+    await click("Update email sending");
+    hooks.workspace.online = false;
+    render();
+    expect(render()).not.toContain('name="apiKey"');
+    hooks.workspace.online = true;
+    expect(await renderLoaded()).not.toContain('name="apiKey"');
+  });
+
+  it("shows a failed reload as an alert beside the settings already shown", async () => {
+    await renderLoaded();
+    backend.emailSettings.mockRejectedValue(new Error("Server unavailable."));
+    const html = await click("Send test email");
+    expect(html).toContain(
+      '<p role="alert" class="error">Server unavailable.</p>',
+    );
+    expect(html).toContain("Sending as");
+  });
+
+  it("shows a failed first load as an alert", async () => {
+    backend.emailSettings.mockRejectedValue(new Error("Server unavailable."));
+    expect(await renderLoaded()).toContain(
+      '<p role="alert" class="error">Server unavailable.</p>',
     );
   });
 
