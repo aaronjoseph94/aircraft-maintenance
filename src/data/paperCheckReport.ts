@@ -2,9 +2,9 @@
  * Responsibility: Prints one aircraft's monthly paper check as a landscape
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
  *   src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
+ *   src/data/pdfLayout.ts (drawBoldText, lineFit),
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/organization.ts (ExportIdentity),
@@ -20,7 +20,7 @@
  * bold in Helvetica prints stroked instead.
  */
 import { jsPDF } from "jspdf";
-import { drawText } from "./pdfDraw";
+import { cutToWidth, drawText } from "./pdfDraw";
 import type { Snapshot } from "../domain/model";
 import { appendNoteRows, toCsv } from "../domain/csv";
 import { formatUtcMinute } from "../domain/flights";
@@ -39,7 +39,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth, drawBoldText, lineFit } from "./pdfLayout";
+import { drawBoldText, lineFit } from "./pdfLayout";
 import {
   embedFont,
   MISSING_GLYPH_NOTE,

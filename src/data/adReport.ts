@@ -2,9 +2,9 @@
  * Responsibility: Lays out an aircraft's AD compliance worksheet as a
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
  *   src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
+ *   src/data/pdfLayout.ts (drawBoldText, lineFit),
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts,
@@ -18,7 +18,7 @@
  * each record stands out.
  */
 import { jsPDF } from "jspdf";
-import { drawText } from "./pdfDraw";
+import { cutToWidth, drawText } from "./pdfDraw";
 import {
   adAircraftUuid,
   adStatus,
@@ -49,7 +49,7 @@ import {
 import { fileNamePart } from "../domain/hiddenCharacters";
 import type { ExportIdentity } from "../domain/organization";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth, drawBoldText, lineFit } from "./pdfLayout";
+import { drawBoldText, lineFit } from "./pdfLayout";
 import {
   embedFont,
   MISSING_GLYPH_NOTE,
