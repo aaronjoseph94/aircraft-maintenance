@@ -141,14 +141,14 @@ type Job = {
 export async function adReport(
   s: Snapshot,
   aircraftUuid: string,
-  identity?: ExportIdentity,
+  identity: ExportIdentity,
 ): Promise<{ pdf: jsPDF; filename: string }> {
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
   if (!aircraft) throw Error("Aircraft not found.");
   const job: Job = {
     s,
     aircraft,
-    identity: identity ?? { name: "" },
+    identity,
     font: await loadDejaVuFont(),
     today: recordsTodayOf(s, Date.now()),
   };
@@ -192,7 +192,7 @@ export function adReportWorkOrders(s: Snapshot, aircraftUuid: string) {
 export async function saveADReport(
   s: Snapshot,
   id: string,
-  identity?: ExportIdentity,
+  identity: ExportIdentity,
 ): Promise<void> {
   const { pdf, filename } = await adReport(s, id, identity);
   pdf.save(filename);
@@ -213,7 +213,7 @@ export async function saveADReport(
 export async function printADReport(
   s: Snapshot,
   id: string,
-  identity?: ExportIdentity,
+  identity: ExportIdentity,
   opened: Window | null = window.open("", "_blank"),
 ): Promise<void> {
   if (!opened) throw Error("Allow pop-ups to print the report.");

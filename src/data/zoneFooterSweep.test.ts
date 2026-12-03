@@ -3,7 +3,8 @@
  *   of a zone change's reason, whatever the zones and the saver's name.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data (pdfLayout, adReport, paperCheckReport, demo),
- *   src/domain/recordsSettings.ts, tests/fixtures (pdfRuns, pdfText,
+ *   src/domain/recordsSettings.ts, src/domain/organization.ts,
+ *   tests/fixtures (pdfRuns, pdfText,
  *   recordsSettings, organizationMaximums).
  *
  * The date and the widest accepted zone words take most of the narrowest
@@ -23,6 +24,7 @@ import {
   pageFooterNoteLines,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import type { ExportIdentity } from "../domain/organization";
 import {
   expectFooterChange,
   footerChangeTexts,
@@ -34,6 +36,10 @@ import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
 
 const NOW = new Date("2026-04-02T09:30:00Z");
+const SKYLINE: ExportIdentity = {
+  name: "Skyline Air Charter",
+  certificateNumber: "SKY123",
+};
 // The zone line, up to 3 change lines, where the full list is, and the
 // change log: R80's footer budget.
 const FOOTER_NOTE_LINES = 6;
@@ -57,7 +63,7 @@ const FOOTERS: Record<string, (records: RecordsSettings) => Promise<jsPDF>> = {
     }),
   "AD report": async (records) => {
     const s = withRecords(demoSnapshot(), records);
-    return (await adReport(s, s.aircraft[0].uuid)).pdf;
+    return (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf;
   },
   "paper check": async (records) => {
     const s = withRecords(demoSnapshot(), records);
