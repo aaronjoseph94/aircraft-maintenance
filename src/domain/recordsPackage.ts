@@ -51,8 +51,7 @@ import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
 import { appendNoteRows, toCsv } from "./csv";
 import {
-  MAX_LISTED_SETTING_CHANGES,
-  timeZoneNoteLines,
+  timeZoneCsvNoteLines,
   type RecordsSettings,
   type SettingChange,
 } from "./recordsSettings";
@@ -1054,7 +1053,7 @@ function zoneLines(
 ): string[] {
   const view = records?.timeZone;
   return [
-    timeZoneNoteLines(records, 0)[0],
+    timeZoneCsvNoteLines(records)[0],
     ...(view?.damaged
       ? [
           `The saved records time zone cannot be read; using ${zoneLabel(view.zone)}. The change that saved it is not listed.`,
@@ -1074,10 +1073,7 @@ function zoneLines(
 // them or the generic pointer after them, which zoneLines words exactly.
 function listedChangeLines(records: RecordsSettings | undefined): string[] {
   const count = records?.timeZone.changes.length ?? 0;
-  return timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES).slice(
-    1,
-    1 + count,
-  );
+  return timeZoneCsvNoteLines(records).slice(1, 1 + count);
 }
 
 function zoneChangeRow(change: SettingChange): string[] {

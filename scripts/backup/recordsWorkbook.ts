@@ -69,8 +69,7 @@ import {
 import { flightStatusLabels } from "../../src/domain/flights";
 import { organizationOf } from "../../src/domain/organization";
 import {
-  MAX_LISTED_SETTING_CHANGES,
-  timeZoneNoteLines,
+  timeZoneCsvNoteLines,
   type RecordsSettings,
   type ZoneSource,
 } from "../../src/domain/recordsSettings";
@@ -2216,7 +2215,7 @@ function zoneFacts(
   const { source, confirmed } = records.timeZone;
   const unconfirmed = confirmed ? "" : " (unconfirmed)";
   // The first note line names the zone, as the Time zone fact does.
-  const [, ...changes] = timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES);
+  const [, ...changes] = timeZoneCsvNoteLines(records);
   return [
     [
       "Time zone",
