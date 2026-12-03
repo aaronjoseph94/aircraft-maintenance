@@ -3,7 +3,8 @@
  *   PDF.
  * Layer: Data. Browser-side PDF document; no React.
  * Dependencies: src/data/pdfLayout.ts, src/data/pdfFont.ts,
- *   src/domain/partsRequests.ts, src/domain/model.ts.
+ *   src/domain/partsRequests.ts, src/domain/recordsSettings.ts,
+ *   src/domain/model.ts.
  */
 import { paragraphPdf, type Paragraph } from "./pdfLayout";
 import { loadDejaVuFont } from "./pdfFont";
@@ -13,6 +14,11 @@ import {
   type RequestLine,
   type RequestPurchase,
 } from "../domain/partsRequests";
+import {
+  PAGE_FOOTER_CHANGES,
+  recordsOf,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
 import type { Snapshot } from "../domain/model";
 
 const SECONDS_PER_HOUR = 3600;
@@ -21,10 +27,12 @@ const CENTS_PER_UNIT = 100;
 /**
  * Lays out a parts request for the vendor: its details, each line with the
  * purchases made against it, notes and a sign-off line. Repair requests also
- * print a tag, the component's times and the work for each line.
+ * print a tag, the component's times and the work for each line. Every page's
+ * footer names the records time zone and its newest changes.
  *
  * @param r - The request.
- * @param s - Snapshot holding its purchases and the members who made them.
+ * @param s - Snapshot holding its purchases, the members who made them and
+ *   the cached install profile.
  * @param kind - "request" for the order; "packing" for a packing slip, which
  *   adds the ship-from and bill-to addresses.
  * @returns The document, ready for `save()`, in DejaVu Sans so any
@@ -52,7 +60,8 @@ export async function requestPdf(
   out.push({
     text: "Prepared / checked by: ____________________    Date: ______________",
   });
-  return paragraphPdf(out, await loadDejaVuFont());
+  const footer = timeZoneNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES);
+  return paragraphPdf(out, await loadDejaVuFont(), { footer });
 }
 
 function documentTitle(r: PartsRequest, kind: "request" | "packing"): string {

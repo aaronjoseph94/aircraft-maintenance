@@ -1,16 +1,24 @@
 /**
  * Responsibility: Pins what the parts request PDF prints for orders, repair
- *   orders and packing slips, with text outside Latin-1 as entered.
+ *   orders and packing slips, with text outside Latin-1 as entered, and the
+ *   records time zone notes at the foot of every page.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/partsRequestPdf.ts, src/data/demo.ts,
- *   tests/fixtures/pdfText.
+ *   src/domain/recordsSettings.ts, tests/fixtures (pdfText, pdfRuns,
+ *   recordsSettings).
  */
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestPdf } from "./partsRequestPdf";
 import { demoSnapshot } from "./demo";
 import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import type { PartsRequest, RequestPurchase } from "../domain/partsRequests";
+import {
+  PAGE_FOOTER_CHANGES,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
+import { expectApart, pageRuns } from "../../tests/fixtures/pdfRuns";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 
 beforeEach(serveDejaVuFont);
 afterEach(() => vi.unstubAllGlobals());
@@ -103,4 +111,35 @@ it("prints a vendor and description outside Latin-1 as entered", async () => {
   const output = await printed(await requestPdf(r, demoSnapshot(), "request"));
   expect(output).toContain("Łódź Aero");
   expect(output).toContain("Bolt ⅜ in ≥ 10 kΩ");
+});
+
+describe("the records time zone", () => {
+  // Enough lines to run the request onto a second page.
+  function longRequest(): PartsRequest {
+    const r = request();
+    return { ...r, lines: Array.from({ length: 30 }, () => r.lines[0]) };
+  }
+
+  it("ends every page with the zone and its newest changes, at the maximum", async () => {
+    const s = withRecords(demoSnapshot(), MAX_RECORDS);
+    const pdf = await requestPdf(longRequest(), s, "request");
+    const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+      const runs = await pageRuns(pdf, page);
+      expectApart(runs);
+      const bottom = runs.sort((a, b) => a.top - b.top).map((run) => run.text);
+      expect(bottom.at(-1)).toBe(notes.at(-1));
+      expect(bottom).toContain(notes[0]);
+    }
+  });
+
+  it("says the zone is not yet known without a profile", async () => {
+    const output = await printed(
+      await requestPdf(request(), demoSnapshot(), "request"),
+    );
+    expect(output).toContain(
+      "\nRecords time zone: not yet known on this device\n",
+    );
+  });
 });
