@@ -175,7 +175,7 @@ jobs:
           opened=$(node scripts/setup-code.mjs --open-fingerprint)
           printf '%s\n' "$opened" >> "$GITHUB_OUTPUT"
 
-      # Never given the fingerprint: anyone who can read the run reads this.
+      # Never given the fingerprint: operators copy and forward the Summary.
       - name: Summary
         if: ${{ always() }}
         env:

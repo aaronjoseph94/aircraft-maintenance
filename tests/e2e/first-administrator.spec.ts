@@ -9,7 +9,8 @@
  * CI's browser suite has no backend, so this runs only on a fresh
  * `npm run dev:local`. It saves the administrator where `npm run test:local`
  * and live.spec.ts look for one; live.spec.ts reads that file when the run
- * starts, so it skips in the run that claims and passes in the next.
+ * starts, so it skips in the run that claims and passes in a later run,
+ * after `npm run test:local` seeds its TEST-* data.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

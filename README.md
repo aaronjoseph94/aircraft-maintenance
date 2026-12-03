@@ -251,7 +251,7 @@ In the app, **Settings → System** shows which of these features are on (Deploy
 
 ### Local test administrator
 
-The local smoke test creates a development-only administrator if needed and saves its credentials to ignored `.env.local-admin.json`. If that file exists in this workspace, use that account for the existing local database instead of rerunning the empty-database bootstrap. Test aircraft are clearly named `TEST-*`. Create a separate Convex project for operational use.
+The local smoke test creates a development-only administrator if needed and saves its credentials to ignored `.env.local-admin.json`. If that file exists in this workspace, use that account for the existing local database instead of claiming setup again; setup closes after the first claim. Test aircraft are clearly named `TEST-*`. Create a separate Convex project for operational use.
 
 ## Offline and installation
 
