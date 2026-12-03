@@ -32,13 +32,22 @@ export interface Paragraph {
   bold?: boolean;
 }
 
+/**
+ * Builds footer lines given `fitLine`, which cuts a line to one printed line
+ * ending in "…" in the footer's font, for lines that must not wrap.
+ */
+export type FooterBuilder = (
+  fitLine: (line: string) => string,
+) => readonly string[];
+
 /** What every page carries besides the paragraphs. */
 export interface ParagraphPdfOptions {
   /**
    * Lines printed at the foot of every page, 8 pt, each wrapped whole to the
-   * text width; the text stops above them.
+   * text width; the text stops above them. A builder can cut some of them
+   * to one line first.
    */
-  footer?: readonly string[];
+  footer?: readonly string[] | FooterBuilder;
 }
 
 /** Layout state while paragraphs are written. */
@@ -136,9 +145,13 @@ function writeParagraph(page: Page, { text, bold }: Paragraph): void {
 function wrapFooter(
   doc: jsPDF,
   printable: (value: string) => string,
-  lines: readonly string[],
+  footer: readonly string[] | FooterBuilder,
 ): string[] {
   doc.setFontSize(FOOTER_FONT_PT);
+  const lines =
+    typeof footer === "function"
+      ? footer((line) => cutToWidth(doc, printable(line), TEXT_WIDTH_MM))
+      : footer;
   return lines.flatMap(
     (line) => doc.splitTextToSize(printable(line), TEXT_WIDTH_MM) as string[],
   );

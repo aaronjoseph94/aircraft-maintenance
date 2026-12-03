@@ -115,6 +115,23 @@ describe("paragraphPdf footer", () => {
     expectApart(runs);
   });
 
+  it("cuts the lines a footer builder fits to one line each, ending in …", async () => {
+    const long = "W".repeat(400);
+    const doc = paragraphPdf(body(3), font, {
+      footer: (fitLine) => [FOOTER[0], fitLine(long), long.slice(0, 5)],
+    });
+    const runs = await pageRuns(doc);
+    const footer = runs.filter((run) => run.size === FOOTER_FONT_PT);
+    expect(footer.map((run) => run.text)).toEqual([
+      FOOTER[0],
+      expect.stringMatching(/^W+…$/),
+      "WWWWW",
+    ]);
+    for (const run of footer)
+      expect(run.right).toBeLessThanOrEqual(A4_MM.width - 17 + 0.1);
+    expect(footer[1].right).toBeGreaterThan(A4_MM.width - 17 - 5);
+  });
+
   it("keeps the page's text where it was with a one-line footer", () => {
     const pages = (footer?: string[]) =>
       paragraphPdf(body(33), font, { footer }).getNumberOfPages();
