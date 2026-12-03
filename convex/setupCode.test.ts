@@ -7,7 +7,7 @@
  *   shipped in the build.
  * Dependencies: convex-test, jose, @convex-dev/auth, convex (setupCode,
  *   schema, rateLimits, _generated), src/domain (setupCode, passwordRules,
- *   accountRules).
+ *   accountRules), tests/fixtures/setupClaim.ts.
  */
 import { convexTest, type TestConvex } from "convex-test";
 import {
@@ -46,6 +46,14 @@ import {
   EMAIL_UNAVAILABLE,
   PASSWORD_MAX_LENGTH,
 } from "../src/domain/accountRules";
+import {
+  claimArgs,
+  FIRST_ADMIN,
+  openSetup,
+  type SetupAccount,
+  wrongSelector,
+  wrongVerifier,
+} from "../tests/fixtures/setupClaim";
 
 vi.setConfig({ testTimeout: 30_000 });
 const modules = import.meta.glob([
@@ -56,7 +64,6 @@ const modules = import.meta.glob([
 ]);
 
 type Convex = TestConvex<typeof schema>;
-type Account = Partial<typeof FIRST_ADMIN>;
 interface ExportedArgs {
   type: string;
   value: Record<string, { fieldType: { type: string }; optional: boolean }>;
@@ -67,11 +74,6 @@ const CODE = "0123456789ABCDEFGHJKMNPQR";
 const OTHER_CODE = "ZYXWVTSRQPNMKJHGFEDCBA987";
 // On the hour, so the attempt limit's clock-hour window starts here.
 const OPENED_AT = Date.parse("2026-12-02T10:00:00Z");
-const FIRST_ADMIN = {
-  name: "First Administrator",
-  email: "first@example.test",
-  password: "Tarmac-sunrise gauge 4417",
-};
 const CLOSED = { ok: false, reason: "closed" };
 const WAITING = { ok: false, reason: "waiting" };
 const INVALID = { ok: false, reason: "invalid" };
@@ -241,7 +243,7 @@ it("refuses a weak password before writing anything", async () => {
 it("checks the account before anything else, so a refused account counts no attempt", async () => {
   const t = await opened();
   const before = await dump(t);
-  const refused: [Account, string][] = [
+  const refused: [SetupAccount, string][] = [
     [{ password: "fourteen-chars" }, PASSWORD_LENGTH_MESSAGE],
     [{ email: "not-an-email" }, ACCOUNT_INVALID],
   ];
@@ -464,33 +466,21 @@ it("refuses an email an orphaned login holds, whatever its password, without tou
   expect(await dump(t)).toEqual(before);
 });
 
+it("claims a new code made as the generator makes it, in groups", async () => {
+  const t = convexTest(schema, modules);
+  const { code } = await openSetup(t);
+  expect(code).toMatch(/^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/);
+  expect(await claim(t, code)).toEqual({ ok: true });
+});
+
 async function opened(): Promise<Convex> {
   const t = convexTest(schema, modules);
   await openSetup(t, CODE);
   return t;
 }
 
-// As the deploy step does, from the customer's fingerprint.
-async function openSetup(t: Convex, code: string) {
-  const fingerprint = fingerprintOf(await setupCodeHashes(code));
-  return t.mutation(internal.setupCode.open, { fingerprint });
-}
-
-function claimArgs(code: string, account: Account = {}) {
-  return { code, ...FIRST_ADMIN, ...account };
-}
-
-function claim(t: Convex, code: string, account?: Account) {
+function claim(t: Convex, code: string, account?: SetupAccount) {
   return t.mutation(api.setupCode.claim, claimArgs(code, account));
-}
-
-// The last character is the verifier's alone; the first, the selector's.
-function wrongVerifier(code: string): string {
-  return code.slice(0, -1) + (code.endsWith("0") ? "1" : "0");
-}
-
-function wrongSelector(code: string): string {
-  return (code.startsWith("0") ? "1" : "0") + code.slice(1);
 }
 
 function addAccount(t: Convex) {
