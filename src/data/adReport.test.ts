@@ -2,8 +2,9 @@
  * Responsibility: Pins the AD compliance worksheet: the organization's name
  *   on every page, its fields, grouping and order, page breaks and
  *   continuation lines, corrections, file name, records time zone footer and
- *   its missing-glyph line, text in any script in the embedded font, and
- *   print hand-off.
+ *   its missing-glyph line, text in any script in the embedded font,
+ *   right-to-left text drawn without reordering numbers, and print
+ *   hand-off.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
@@ -35,7 +36,9 @@ import {
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   pdfBoldRuns,
+  pdfDrawnRuns,
   pdfLines,
+  RTL_SAMPLES,
   serveDejaVuFont,
 } from "../../tests/fixtures/pdfText";
 import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
@@ -450,6 +453,27 @@ test("prints a customer's name in any script, and a character no font has as the
   expect(output).toContain(`Name: ${GREEK}`);
   expect(output).toContain(`Required action: ${CYRILLIC} ${BOX}`);
 });
+
+test.each(RTL_SAMPLES)(
+  "keeps the registration, date and AD number in order on a line led by %s, and number groups after it",
+  async (_, letters) => {
+    const record = "N206DF 2027-01-02 AD 2020-01-02";
+    const s = demoSnapshot();
+    const task = {
+      ...blankADTask(),
+      description: `${letters} 1/2/2027 3/4/2028`,
+    };
+    s.airworthiness = [recordedAD(s, "2026-01-01", { tasks: [task] })];
+    const identity = { name: `${letters} ${record}` };
+    const runs = await pdfDrawnRuns(
+      (await adReport(s, s.aircraft[0].uuid, identity)).pdf,
+    );
+    expect(runs[0].endsWith(` ${record}`)).toBe(true);
+    const dated = runs.filter((run) => run.includes("1/2/2027"));
+    expect(dated).toHaveLength(1);
+    expect(dated[0]).toContain(" 1/2/2027 3/4/2028");
+  },
+);
 
 test("prints the zone notes' names and reasons in any script", async () => {
   const records: RecordsSettings = {

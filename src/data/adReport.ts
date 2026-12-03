@@ -2,7 +2,8 @@
  * Responsibility: Lays out an aircraft's AD compliance worksheet as a
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ *   src/data/pdfFont.ts (loadDejaVuFont),
  *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
@@ -16,6 +17,7 @@
  * each record stands out.
  */
 import { jsPDF } from "jspdf";
+import { drawText } from "./pdfDraw";
 import {
   adAircraftUuid,
   adStatus,
@@ -505,11 +507,11 @@ function writeHeader(sheet: Sheet): void {
   info.forEach((c, i) => {
     pdf.rect(x, y, WIDTH_MM * c.share, h);
     pdf.setFontSize(BODY_FONT_PT);
-    pdf.text(chunks[i], x + 1, y + 3.7, {
+    drawText(pdf, chunks[i], x + 1, y + 3.7, {
       lineHeightFactor: LINE_HEIGHT_FACTOR,
     });
     pdf.rect(x, y + h, WIDTH_MM * c.share, SIGN_OFF_ROW_MM);
-    pdf.text(SIGN_OFF_LABELS[i], x + 1, y + h + 4);
+    drawText(pdf, SIGN_OFF_LABELS[i], x + 1, y + h + 4);
     x += WIDTH_MM * c.share;
   });
   sheet.y += h + 10;
@@ -639,7 +641,7 @@ function drawRow(
     const at = [x + PADDING_MM, sheet.y + PADDING_MM + 2.7] as const;
     const options = { lineHeightFactor: LINE_HEIGHT_FACTOR };
     if (c.bold) drawBoldText(pdf, chunks[i], ...at, options);
-    else pdf.text(chunks[i], ...at, options);
+    else drawText(pdf, chunks[i], ...at, options);
     x += w;
   });
   sheet.y += h;
@@ -678,13 +680,14 @@ function writeFooters(pdf: jsPDF, footer: Footer): void {
     pdf.setFontSize(FOOTER_FONT_PT);
     pdf.setTextColor(70);
     footer.notes.forEach((line, i) =>
-      pdf.text(line, LEFT_MM, top + i * LEADING_MM),
+      drawText(pdf, line, LEFT_MM, top + i * LEADING_MM),
     );
-    pdf.text(footer.label, LEFT_MM, FOOTER_MM);
-    pdf.text(`Page ${p} of ${pages}`, LEFT_MM + WIDTH_MM, FOOTER_MM, {
+    drawText(pdf, footer.label, LEFT_MM, FOOTER_MM);
+    drawText(pdf, `Page ${p} of ${pages}`, LEFT_MM + WIDTH_MM, FOOTER_MM, {
       align: "right",
     });
-    pdf.text(
+    drawText(
+      pdf,
       "Recorded information only. Blank fields are not certification of compliance. Signatures are not generated.",
       LEFT_MM,
       DISCLAIMER_MM,
