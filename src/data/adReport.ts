@@ -250,7 +250,9 @@ function writeWorksheet(
   const sheet: Sheet = {
     pdf,
     printable,
-    heading: cutToWidth(pdf, printable(job.identity.name), WIDTH_MM),
+    heading: printable.fitted(job.identity.name, (text) =>
+      cutToWidth(pdf, text, WIDTH_MM),
+    ),
     snapshot: s,
     aircraft,
     y: TOP_MM,

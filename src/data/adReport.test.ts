@@ -270,6 +270,26 @@ test("adds the box line to every page's footer only when a box printed", async (
   expect(await pdfLines(plain.pdf)).not.toContain(MISSING_GLYPH_NOTE);
 });
 
+test("adds no box line when the box is cut from the name or a change's reason", async () => {
+  const records: RecordsSettings = {
+    timeZone: {
+      ...MAX_RECORDS.timeZone,
+      changes: [
+        {
+          ...MAX_RECORDS.timeZone.changes[0],
+          reason: `${"W".repeat(400)} ${NO_GLYPH}`,
+        },
+      ],
+      moreChanges: false,
+    },
+  };
+  const s = withRecords(demoSnapshot(), records);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, {
+    name: `${WIDE_NAME} ${NO_GLYPH}`,
+  });
+  expect(await pdfLines(pdf)).not.toContain(MISSING_GLYPH_NOTE);
+});
+
 test("starts the row after a wrapped continuation line as far below it as after a short one", async () => {
   const s = demoSnapshot();
   const gapAfterContinuation = async (number: string) => {
