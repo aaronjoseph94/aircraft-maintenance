@@ -2209,6 +2209,10 @@ it("changes the accent in the demo by the same rules", async () => {
       version: 0,
     }),
   ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  // A form opened before a change is stale even when it would change nothing.
+  await expect(backend.branding({ command: PLUM, version: 0 })).rejects.toThrow(
+    STALE_RECORD_MESSAGE,
+  );
   expect(await backend.branding({ command: PLUM, version: 1 })).toEqual({
     version: 1,
   });
@@ -2271,7 +2275,11 @@ it("repairs a damaged demo branding row by a reset, as the server does", async (
     backend.branding({ command: { kind: "reset" }, version: 0 }),
   ).rejects.toThrow(STALE_RECORD_MESSAGE);
   expect(
-    await backend.branding({ command: { kind: "reset" }, version: 1 }),
+    await backend.branding({
+      command: { kind: "reset" },
+      version: 1,
+      reason: " Unreadable ",
+    }),
   ).toEqual({ version: 2 });
   const s = await stored();
   expect(s.settingVersions?.branding?.map((row) => row.payload)).toEqual([
@@ -2281,8 +2289,10 @@ it("repairs a damaged demo branding row by a reset, as the server does", async (
   expect(s.audit[0]).toMatchObject({
     action: "branding.reset",
     entityUuid: "branding",
-    before: JSON.stringify({ damaged: true }),
-    after: JSON.stringify(DEFAULT_BRANDING),
+    actorId: s.user.id,
+    reason: "Unreadable",
   });
+  expect(JSON.parse(s.audit[0].before!)).toEqual({ damaged: true });
+  expect(JSON.parse(s.audit[0].after!)).toEqual({ accent: "cobalt" });
   expect(JSON.stringify(s.audit)).not.toContain("RAW-SENTINEL");
 });
