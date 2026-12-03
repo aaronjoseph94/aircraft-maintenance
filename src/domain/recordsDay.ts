@@ -1,13 +1,10 @@
 /**
- * Responsibility: Decides which daily jobs an hourly tick runs, by the
- *   records zone's clock: each once per records date, at its local hour.
+ * Responsibility: Decides which daily jobs an hourly tick runs: each once per
+ *   records date, at its local hour in the records zone.
  * Layer: Domain. Pure functions shared with Convex; no I/O, no React.
- * Dependencies: src/domain/forecast.ts (addDays),
- *   src/domain/recordsTimeZone.ts (zone dates, hours and midnights).
+ * Dependencies: src/domain/forecast.ts, src/domain/recordsTimeZone.ts.
  *
- * The jobs used to run from fixed UTC crons, which land on a different local
- * date across the Americas and the Pacific; "overdue" in an email must match
- * the records date it is judged on.
+ * Fixed UTC crons fell on other local dates than the ones emails judge.
  */
 import { addDays } from "./forecast";
 import { dateInZone, hourInZone, midnightInZone } from "./recordsTimeZone";
@@ -50,6 +47,11 @@ const LOCAL_HOURS: Readonly<Record<RecordsDayJob, number>> = {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
+interface Verdict {
+  due: boolean;
+  lastDate: string;
+}
+
 /** What one tick does: the records date and hour it judged, and its jobs. */
 export interface RecordsDayPlan {
   /** The records date at the tick, YYYY-MM-DD. */
@@ -69,9 +71,10 @@ export interface RecordsDayPlan {
  * for the new zone's next date).
  *
  * A job with no date yet (first sight, on the deploy that retires its cron)
- * counts as run today only when that cron's last run fell on today's records
- * date and at least an hour before now, so before the deploy; otherwise as
- * run yesterday.
+ * counts as run today when that cron's last run fell on today's records
+ * date, otherwise as run yesterday. A deploy in the hour before that run
+ * therefore skips the job for the day: a gap is preferred to a second send,
+ * since the tick cannot tell whether the deploy came before the run.
  *
  * @param last - The records date each job last ran for; absent on first
  *   sight.
@@ -87,15 +90,24 @@ export function dueJobs(
 ): RecordsDayPlan {
   const date = dateInZone(zone, now);
   const hour = hourInZone(zone, now);
-  const run: RecordsDayJob[] = [];
-  const lastDates = {} as Record<RecordsDayJob, string>;
-  for (const job of RECORDS_DAY_JOBS) {
+  const judge = (job: RecordsDayJob): Verdict => {
     const previous = last[job] ?? firstSightDate(job, zone, date, now);
     const due = hour >= LOCAL_HOURS[job] && previous < date;
-    if (due) run.push(job);
-    lastDates[job] = due ? date : previous;
-  }
-  return { date, hour, run, lastDates };
+    return { due, lastDate: due ? date : previous };
+  };
+  const verdicts: Record<RecordsDayJob, Verdict> = {
+    faaCheck: judge("faaCheck"),
+    digest: judge("digest"),
+  };
+  return {
+    date,
+    hour,
+    run: RECORDS_DAY_JOBS.filter((job) => verdicts[job].due),
+    lastDates: {
+      faaCheck: verdicts.faaCheck.lastDate,
+      digest: verdicts.digest.lastDate,
+    },
+  };
 }
 
 function firstSightDate(
@@ -105,12 +117,9 @@ function firstSightDate(
   now: number,
 ): string {
   const retiredRun = latestUtcHour(RETIRED_CRON_UTC_HOURS[job], now);
-  const ranToday =
-    retiredRun >= midnightInZone(zone, date) && now - retiredRun >= HOUR_MS;
-  return ranToday ? date : addDays(date, -1);
+  return retiredRun >= midnightInZone(zone, date) ? date : addDays(date, -1);
 }
 
-// The latest HH:00Z at or before a moment.
 function latestUtcHour(hourUtc: number, now: number): number {
   const sameDay = Math.floor(now / DAY_MS) * DAY_MS + hourUtc * HOUR_MS;
   return sameDay <= now ? sameDay : sameDay - DAY_MS;

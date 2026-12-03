@@ -125,16 +125,42 @@ describe("dueJobs", () => {
     ).toEqual([[], [], ["faaCheck"], ["digest"]]);
   });
 
-  it("first sight: sends today's digest when the retired cron had not run", () => {
+  // A deploy between the retired cron's run and the next tick: that run
+  // happened, so the first tick must not run the job again for the date.
+  it("first sight: never repeats a digest the retired cron sent minutes before", () => {
+    expect(
+      ticks({}, [
+        [CHICAGO, "2026-12-01T13:02Z"],
+        [CHICAGO, "2026-12-01T14:02Z"],
+        [CHICAGO, "2026-12-02T14:02Z"],
+      ]),
+    ).toEqual([[], [], ["faaCheck", "digest"]]);
     expect(
       ticks({}, [
         [LOS_ANGELES, "2026-12-01T13:02Z"],
         [LOS_ANGELES, "2026-12-01T16:02Z"],
       ]),
-    ).toEqual([[], ["digest"]]);
-    expect(dueJobs({}, CHICAGO, Date.parse("2026-07-01T13:02Z")).run).toEqual([
-      "digest",
-    ]);
+    ).toEqual([[], []]);
+  });
+
+  it("first sight: never repeats an FAA check the retired cron ran minutes before", () => {
+    expect(
+      ticks({}, [
+        [CHICAGO, "2026-12-01T10:02Z"],
+        [CHICAGO, "2026-12-01T11:02Z"],
+        [CHICAGO, "2026-12-02T11:02Z"],
+      ]),
+    ).toEqual([[], [], ["faaCheck"]]);
+  });
+
+  it("first sight: runs today's jobs when the retired crons last ran the day before", () => {
+    expect(
+      ticks({}, [
+        [CHICAGO, "2026-07-01T05:02Z"],
+        [CHICAGO, "2026-07-01T10:02Z"],
+        [CHICAGO, "2026-07-01T13:02Z"],
+      ]),
+    ).toEqual([[], ["faaCheck"], ["digest"]]);
   });
 
   it("first sight: leaves no 33-hour gap east of UTC", () => {
