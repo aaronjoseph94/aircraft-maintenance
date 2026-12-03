@@ -30,6 +30,8 @@ const FOOTER_GREY = 75;
 const LOGO_TOP_MM = 8;
 const LOGO_HEIGHT_MM = 12;
 const LOGO_MAX_WIDTH_MM = 60;
+// Thinner than this, a logo prints as a stray hairline, not a mark.
+const LOGO_MIN_SIDE_MM = 2;
 // One line below the logo's foot, so a 12 pt line's ascenders clear it.
 const BELOW_LOGO_MM = LOGO_TOP_MM + LOGO_HEIGHT_MM + LINE_MM;
 
@@ -57,7 +59,9 @@ export interface ParagraphPdfOptions {
   footer?: readonly string[] | FooterBuilder;
   /**
    * The organization's logo, top left on page 1: 12 mm tall, or narrower
-   * than 60 mm and shorter; page 1's text starts below it.
+   * than 60 mm and shorter; page 1's text starts below it. It is left out
+   * when it would be thinner than 2 mm, or the footer leaves no room for
+   * text below it.
    */
   logo?: PdfImage;
 }
@@ -103,8 +107,9 @@ export function paragraphPdf(
     throw new Error(
       "The page footer is too long to leave room for the document's text.",
     );
-  const y =
-    options.logo && drawLogo(doc, options.logo) ? BELOW_LOGO_MM : TOP_MM;
+  const roomBelowLogo = lastLine >= BELOW_LOGO_MM;
+  const drawn = options.logo && roomBelowLogo && drawLogo(doc, options.logo);
+  const y = drawn ? BELOW_LOGO_MM : TOP_MM;
   const page: Page = { doc, y, printable, lastLine };
   for (const paragraph of paragraphs) writeParagraph(page, paragraph);
   writeFooters(doc, footer, footerTop);
@@ -162,15 +167,10 @@ function drawLogo(doc: jsPDF, logo: PdfImage): boolean {
     LOGO_HEIGHT_MM / logo.height,
     LOGO_MAX_WIDTH_MM / logo.width,
   );
+  const [width, height] = [logo.width * scale, logo.height * scale];
+  if (Math.min(width, height) < LOGO_MIN_SIDE_MM) return false;
   try {
-    doc.addImage(
-      logo.data,
-      "PNG",
-      MARGIN_MM,
-      LOGO_TOP_MM,
-      logo.width * scale,
-      logo.height * scale,
-    );
+    doc.addImage(logo.data, "PNG", MARGIN_MM, LOGO_TOP_MM, width, height);
   } catch {
     // A stored PNG is checked by its structure only, so its pixel data may
     // not inflate; the document prints without the logo rather than fail.

@@ -200,9 +200,32 @@ describe("paragraphPdf logo", () => {
     const wide = box(1024, 100);
     expect(wide.width).toBeCloseTo(LOGO_MAX_WIDTH_MM, 5);
     expect(wide.height).toBeCloseTo((LOGO_MAX_WIDTH_MM * 100) / 1024, 5);
-    const tall = box(100, 1024);
+    const tall = box(300, 1024);
     expect(tall.height).toBeCloseTo(LOGO_HEIGHT_MM, 5);
-    expect(tall.width).toBeCloseTo((LOGO_HEIGHT_MM * 100) / 1024, 5);
+    expect(tall.width).toBeCloseTo((LOGO_HEIGHT_MM * 300) / 1024, 5);
+  });
+
+  it("leaves out a logo that would print as a hairline", async () => {
+    for (const [width, height] of [
+      [1024, 1],
+      [1, 1024],
+      [1024, 30],
+    ]) {
+      const doc = paragraphPdf(body(1), font, { logo: logoOf(width, height) });
+      expect(imageBoxes(doc)).toEqual([]);
+      expect((await pageRuns(doc, 1))[0].top).toBeCloseTo(TOP_MM, 1);
+    }
+  });
+
+  it("leaves out the logo when the footer leaves page 1 no room for text below it", async () => {
+    const footer = Array.from({ length: 74 }, (_, i) => `Note ${i}`);
+    const doc = paragraphPdf(body(1), font, {
+      logo: logoOf(512, 512),
+      footer,
+    });
+    expect(imageBoxes(doc)).toEqual([]);
+    expect(doc.getNumberOfPages()).toBe(1);
+    expect((await pageRuns(doc, 1))[0].text).toBe("Line 0");
   });
 
   it("prints the document without the logo when the logo cannot be embedded", async () => {
