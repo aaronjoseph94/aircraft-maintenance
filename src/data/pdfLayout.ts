@@ -46,11 +46,12 @@ export interface Paragraph {
 }
 
 /**
- * Builds footer lines given `fitLine`, which cuts a line to one printed line
- * ending in "…" in the footer's font, for lines that must not wrap.
+ * Builds footer lines given `fitLine`, which cuts text to one printed line,
+ * or to `share` of its width, ending in "…" in the footer's font, for lines
+ * that must not wrap.
  */
 export type FooterBuilder = (
-  fitLine: (line: string) => string,
+  fitLine: (text: string, share?: number) => string,
 ) => readonly string[];
 
 /** What every page carries besides the paragraphs. */
@@ -224,7 +225,9 @@ function wrapFooter(
   doc.setFontSize(FOOTER_FONT_PT);
   const lines =
     typeof footer === "function"
-      ? footer((line) => cutToWidth(doc, printable(line), TEXT_WIDTH_MM))
+      ? footer((text, share = 1) =>
+          cutToWidth(doc, printable(text), TEXT_WIDTH_MM * share),
+        )
       : footer;
   return lines.flatMap(
     (line) => doc.splitTextToSize(printable(line), TEXT_WIDTH_MM) as string[],

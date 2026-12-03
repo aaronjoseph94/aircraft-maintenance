@@ -27,6 +27,7 @@ import {
   expectApart,
   linesOf,
   MM_PER_PT,
+  EDGE_SLACK_MM,
   pageRuns,
   PARAGRAPH_MARGIN_MM,
 } from "../../tests/fixtures/pdfRuns";
@@ -148,9 +149,23 @@ describe("paragraphPdf footer", () => {
       expect.stringMatching(/^W+…$/),
       "WWWWW",
     ]);
+    const edge = A4_MM.width - PARAGRAPH_MARGIN_MM;
     for (const run of footer)
-      expect(run.right).toBeLessThanOrEqual(A4_MM.width - 17 + 0.1);
-    expect(footer[1].right).toBeGreaterThan(A4_MM.width - 17 - 5);
+      expect(run.right).toBeLessThanOrEqual(edge + EDGE_SLACK_MM);
+    expect(footer[1].right).toBeGreaterThan(edge - 5);
+  });
+
+  it("cuts text a footer builder fits to its share of the line's width", async () => {
+    const quarter = TEXT_WIDTH_MM / 4;
+    const doc = paragraphPdf(body(3), font, {
+      footer: (fitLine) => [fitLine("W".repeat(400), 1 / 4)],
+    });
+    const [run] = (await pageRuns(doc)).filter(
+      (r) => r.size === FOOTER_FONT_PT,
+    );
+    expect(run.text).toMatch(/^W+…$/);
+    expect(run.right - run.x).toBeLessThanOrEqual(quarter + EDGE_SLACK_MM);
+    expect(run.right - run.x).toBeGreaterThan(quarter - 5);
   });
 
   it("keeps the page's text where it was with a one-line footer", () => {
