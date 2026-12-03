@@ -115,7 +115,7 @@ error-report paragraph. The staging and demo installs may run with the draft.
 **First-time setup** and **Deploy an install** enforce this: for a customer
 install, their step "Require approved error-report wording" stops the run
 before anything is deployed while the paragraph is not approved or any of its
-facts is unsettled, and names each one. It reads the facts of the commit being deployed, so approving
-the wording is a reviewed change to `docs/error-reports.md` and
-`src/domain/legalTemplates.ts`, merged to `main`
+facts is unsettled, and names each one. It reads the facts of the commit the
+run checked out, so approving the wording is a reviewed change to
+`docs/error-reports.md` and `src/domain/legalTemplates.ts`, merged to `main`
 ([facts to settle](error-reports.md#facts-to-settle-before-either-draft-is-used)).
