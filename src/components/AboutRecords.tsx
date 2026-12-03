@@ -2,7 +2,8 @@
  * Responsibility: The About these records page: how this install keeps its
  *   maintenance records, in plain words, for every signed-in view.
  * Layer: UI. React screen; reads only the install profile from the workspace.
- * Dependencies: src/data/store, src/domain/organization, ./design.
+ * Dependencies: src/data/store, src/domain/organization, ./design,
+ *   ./RecordsTimeZoneSettings.
  *
  * Owners and board members reach it too, so a section added here may show
  * only what the install profile gives every role, never a program's records.
@@ -15,6 +16,7 @@ import {
   organizationOf,
 } from "../domain/organization";
 import { PageHeader } from "./design";
+import { RecordsTimeZoneSection } from "./RecordsTimeZoneSettings";
 
 /**
  * The About these records page, open to every view, owner and board
@@ -31,6 +33,7 @@ export function AboutRecords() {
         description="How this install keeps its maintenance records, for everyone who reads them."
       />
       <OrganizationSection />
+      <RecordsTimeZoneSection />
     </div>
   );
 }
