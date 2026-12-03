@@ -6,6 +6,9 @@ The app's **Glossary** page and its term tips explain these words, and the aviat
 
 ## Access
 
+**Accent color**:
+One of six preset colors a system administrator chooses for buttons, links and charts in the app; never used for status, in PDFs or in email.
+
 **Administration**:
 The screen that decides who can do what: users, permission groups and aircraft access.
 

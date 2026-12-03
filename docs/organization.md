@@ -1,8 +1,8 @@
 # Organization
 
 Each install serves one organization. Its Flight Programs are divisions of
-it. System administrators record who that organization is under
-**Settings → Organization**.
+it. System administrators record who that organization is, and how the app
+looks for it, under **Settings → Organization**.
 
 ## Details
 
@@ -45,3 +45,31 @@ beside yours, with **Keep mine**, **Use theirs** and **Cancel**.
 
 If the stored details cannot be read, the block says so; saving the form
 again replaces them.
+
+## Look
+
+The **Look** block (`/settings#organization-look`) sets the install's
+**accent color**: Cobalt (the standard), Navy, Indigo, Violet, Plum or
+Slate. A preview shows a button, a link and a tab in the chosen color before
+you save.
+
+**Where it shows.** Buttons, links, focus rings, tabs and charts, in every
+view and on the sign-in screen, in the light and dark themes. Status keeps
+its own colors (green, amber and red), and PDFs, email and the home-screen
+icon's theme color keep the standard look.
+
+**Contrast.** Every preset keeps text at 4.5:1 or more and the accent at
+4.5:1 against the page in both themes, so it meets WCAG AA for normal and
+large text; a test checks each preset.
+
+**When it applies.** At once for everyone signed in, once their device has
+the change. A device paints the accent it last showed (`localStorage` key
+`mr-accent`) before the app loads, so a reload never flashes another
+color; the sign-in screen follows within about a minute. In the demo the accent applies in the app only.
+
+**Saving.** As with Details: system administrators only, checked on the
+server; a connection is needed, and offline the choices read "Reconnect to
+change."; each save keeps a new version with one change-history row; and if
+another administrator saved first, the stale-save review opens. An accent
+saved by a newer release that this one does not know shows as Cobalt, and
+the next accent you save replaces it.
