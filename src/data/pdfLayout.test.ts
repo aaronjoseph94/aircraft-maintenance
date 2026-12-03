@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
  *   wrapping, the gap after each paragraph, when a new page starts, the
- *   footer every page carries below the text, cutting a line to a width, and
- *   the logo on page 1.
+ *   footer every page carries below the text, cutting a line to a width,
+ *   the logo on page 1, and bold text drawn in the one face.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns,
  *   pdfImages, brandImages).
@@ -10,8 +10,19 @@
 // @vitest-environment node
 import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
-import { cutToWidth, paragraphPdf, type Paragraph } from "./pdfLayout";
-import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
+import {
+  cutToWidth,
+  drawBoldText,
+  paragraphPdf,
+  type Paragraph,
+} from "./pdfLayout";
+import { embedFont } from "./tablePdf";
+import {
+  dejaVuFont,
+  pdfBoldRuns,
+  pdfColoredRuns,
+  pdfLines,
+} from "../../tests/fixtures/pdfText";
 import {
   expectApart,
   linesOf,
@@ -274,5 +285,27 @@ describe("cutToWidth", () => {
       expect(text.startsWith(cut.slice(0, -1))).toBe(true);
     }
     expect(cutToWidth(doc, "W".repeat(500), 50, "...")).toMatch(/W\.\.\.$/);
+  });
+});
+
+describe("drawBoldText", () => {
+  it("strokes the text in its own color, and leaves what follows as it was", async () => {
+    const doc = new jsPDF({ unit: "mm" });
+    embedFont(doc, font);
+    doc.setTextColor(255, 0, 0);
+    doc.setLineDashPattern([1, 1], 0);
+    doc.setLineWidth(1);
+    drawBoldText(doc, "AD 2026-01-01", 10, 10);
+    doc.text("Amdt: 3", 10, 20);
+    expect(doc.getLineWidth()).toBe(1);
+    expect(doc.getDrawColor()).toBe("#000000");
+    expect(await pdfBoldRuns(doc)).toEqual(["AD 2026-01-01"]);
+    expect(await pdfLines(doc)).toEqual(["AD 2026-01-01", "Amdt: 3"]);
+    expect(await pdfColoredRuns(doc)).toEqual([
+      { text: "AD 2026-01-01", color: "#ff0000" },
+      { text: "Amdt: 3", color: "#ff0000" },
+    ]);
+    // The outline strokes solid, in the text's red, inside a saved state.
+    expect(doc.output()).toMatch(/q\n1\. 0\. 0\. RG\n[\d.]+ w\n\[\] 0\. d\n/);
   });
 });

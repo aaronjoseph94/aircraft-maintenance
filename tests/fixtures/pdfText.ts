@@ -1,6 +1,7 @@
 /**
  * Responsibility: Serves the bundled PDF font to code under test and reads a
- *   generated PDF back as the text lines a reader sees, or as colored runs.
+ *   generated PDF back as the text lines a reader sees, as colored runs, or
+ *   as the runs drawn bold.
  * Layer: Test. Fixture for node-environment vitest suites.
  * Dependencies: vitest, pdfjs-dist, jspdf (types),
  *   public/fonts/DejaVuSans.ttf, src/data/tablePdf.ts (EmbeddedFont type).
@@ -14,6 +15,8 @@ import type { jsPDF } from "jspdf";
 import { vi } from "vitest";
 import type { EmbeddedFont } from "../../src/data/tablePdf";
 
+// PDF text rendering mode 2: fill the glyphs, then stroke their outlines.
+const FILL_THEN_STROKE = 2;
 const FONT_URL = new URL("../../public/fonts/DejaVuSans.ttf", import.meta.url);
 
 /**
@@ -90,7 +93,8 @@ export async function pdfColoredRuns(pdf: jsPDF): Promise<ColoredRun[]> {
 
 /**
  * Pairs each text run with the fill color last set before it, ignoring q/Q
- * graphics-state saves, which the app's PDF code never makes.
+ * graphics-state saves: the app's PDF code saves state only around bold
+ * text, and never changes the fill color inside.
  */
 function coloredRunsOf(
   fnArray: number[],
@@ -103,6 +107,42 @@ function coloredRunsOf(
     if (fn === OPS.setFillRGBColor) color = String(argsArray[i][0]);
     if (fn === OPS.showText)
       runs.push({ text: glyphText(argsArray[i][0]), color });
+  });
+  return runs;
+}
+
+/**
+ * Reads every page's text runs drawn bold: filled and stroked (text rendering
+ * mode 2), as the embedded font has no bold face.
+ *
+ * @param pdf - The generated document.
+ * @returns The bold runs' text, pages in order.
+ */
+export async function pdfBoldRuns(pdf: jsPDF): Promise<string[]> {
+  const task = getDocument({ data: new Uint8Array(pdf.output("arraybuffer")) });
+  const doc = await task.promise;
+  const runs: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const { fnArray, argsArray } = await (
+      await doc.getPage(n)
+    ).getOperatorList();
+    runs.push(...boldRunsOf(fnArray, argsArray));
+  }
+  await task.destroy();
+  return runs;
+}
+
+// The rendering mode is graphics state, so q/Q save and restore it.
+function boldRunsOf(fnArray: number[], argsArray: unknown[][]): string[] {
+  const runs: string[] = [];
+  const saved: number[] = [];
+  let mode = 0;
+  fnArray.forEach((fn, i) => {
+    if (fn === OPS.save) saved.push(mode);
+    if (fn === OPS.restore) mode = saved.pop() ?? 0;
+    if (fn === OPS.setTextRenderingMode) mode = Number(argsArray[i][0]);
+    if (fn === OPS.showText && mode === FILL_THEN_STROKE)
+      runs.push(glyphText(argsArray[i][0]));
   });
   return runs;
 }

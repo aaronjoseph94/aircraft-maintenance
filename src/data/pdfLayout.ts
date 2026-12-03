@@ -8,7 +8,7 @@
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
  */
-import { jsPDF } from "jspdf";
+import { jsPDF, type TextOptionsLight } from "jspdf";
 import { embedFont, type EmbeddedFont } from "./tablePdf";
 import type { PdfImage } from "./brandingImages";
 
@@ -34,6 +34,10 @@ const LOGO_MAX_WIDTH_MM = 60;
 const LOGO_MIN_SIDE_MM = 2;
 // One line below the logo's foot, so a 12 pt line's ascenders clear it.
 const BELOW_LOGO_MM = LOGO_TOP_MM + LOGO_HEIGHT_MM + LINE_MM;
+// Stroking glyph outlines this wide reads as bold from 8 to 15 pt, at no
+// cost in file size: the font has one face, and a bold face would add about
+// 700 KB to fetch and 300 KB to every PDF.
+const BOLD_STROKE_MM = 0.18;
 
 /** One paragraph of a text document; bold paragraphs print larger. */
 export interface Paragraph {
@@ -145,6 +149,39 @@ export function cutToWidth(
     else high = mid - 1;
   }
   return chars.slice(0, low).join("") + ellipsis;
+}
+
+/**
+ * Draws text bold in the embedded font, which has one face, by stroking the
+ * glyphs' outlines in the text color as well as filling them. The text still
+ * reads back as text, and the line width, dash and draw color in force
+ * before are restored after.
+ *
+ * @param doc - A document measured in millimetres, set to the font, size and
+ *   text color the text prints in.
+ * @param text - The text, or its lines, already printable in the font.
+ * @param x - Where it starts, in millimetres.
+ * @param y - Its first baseline, in millimetres.
+ * @param options - jsPDF's text options, such as `align`.
+ */
+export function drawBoldText(
+  doc: jsPDF,
+  text: string | string[],
+  x: number,
+  y: number,
+  options: TextOptionsLight = {},
+): void {
+  const width = doc.getLineWidth();
+  const draw = doc.getDrawColor();
+  doc.saveGraphicsState();
+  doc.setDrawColor(doc.getTextColor());
+  doc.setLineWidth(BOLD_STROKE_MM);
+  doc.setLineDashPattern([], 0);
+  doc.text(text, x, y, { ...options, renderingMode: "fillThenStroke" });
+  doc.restoreGraphicsState();
+  // The PDF restores its state at Q, but jsPDF's record of it does not.
+  doc.setLineWidth(width);
+  doc.setDrawColor(draw);
 }
 
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {
