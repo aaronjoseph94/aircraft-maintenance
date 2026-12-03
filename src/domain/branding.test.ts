@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the branding rules: the accent presets and how an
- *   unknown id reads, the stored state's field rules, the accent command and
- *   its change-log action, the reset that repairs a damaged row, the reader
- *   of the cached profile, and what the page before sign-in may be told.
+ *   unknown id reads (and is replaced by the next real change), the stored
+ *   state's field rules, the accent command and its change-log action, the
+ *   reset that repairs a damaged row, the reader of the cached profile, and
+ *   what the page before sign-in may be told.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/branding.ts, ./settingVersions.
  */
@@ -144,6 +145,18 @@ it("applies a command to the stored row, or to the defaults when none", () => {
   expect(brandingChangeFor(undefined, plum)).toEqual(
     applyBrandingCommand(DEFAULT_BRANDING, plum),
   );
+});
+
+// A newer release's id shows as cobalt, so choosing cobalt changes nothing
+// the administrator can see and writes nothing; any other preset replaces
+// the stored id.
+it("replaces a stored accent id this release lacks on the next real change", () => {
+  const row = stored('{"accent":"teal"}');
+  const plum = brandingChangeFor(row, { kind: "accent", accent: "plum" });
+  expect(plum.next).toEqual({ accent: "plum" });
+  expect(changesBranding(plum)).toBe(true);
+  const cobalt = brandingChangeFor(row, { kind: "accent", accent: "cobalt" });
+  expect(changesBranding(cobalt)).toBe(false);
 });
 
 // Only a reset may replace a row that cannot be read: an accent change keeps
