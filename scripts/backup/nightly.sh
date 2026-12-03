@@ -31,7 +31,9 @@
 #   R2_BUCKET              required: the bucket's name; there is no default
 #   DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN
 #                          optional; step g runs only when the token is set
-#   RECORDS_TIME_ZONE      optional, default America/New_York
+#   RECORDS_TIME_ZONE      optional; the records workbook's zone only for an
+#                          export without the app's records time zone, and
+#                          then America/New_York when unset
 #
 # The plaintext export is kept in this script's temp dir (mode 700) until it
 # exits, then removed with it; without a key, R2 holds it unencrypted too.
@@ -469,10 +471,18 @@ fi
 
 if [[ -n "$dropbox_refresh_token" ]]; then
   echo "Making the readable records workbook for Dropbox..."
-  records_tz=${RECORDS_TIME_ZONE:-America/New_York}
   records_xlsx="$work/records.xlsx"
-  node scripts/backup/records-workbook.mjs --zip "$EXPORT_ZIP" --out "$records_xlsx" --tz "$records_tz" ||
+  records_zone_file="$work/records-zone.txt"
+  # The workbook is built in the app's records time zone when the export has
+  # one; RECORDS_TIME_ZONE is only the fallback for an export without it.
+  workbook_tz=()
+  [[ -n "${RECORDS_TIME_ZONE:-}" ]] && workbook_tz=(--tz "$RECORDS_TIME_ZONE")
+  node scripts/backup/records-workbook.mjs --zip "$EXPORT_ZIP" --out "$records_xlsx" "${workbook_tz[@]}" --zone-out "$records_zone_file" ||
     fail "The R2 backup succeeded and is recorded, but the readable workbook could not be made (scripts/backup/records-workbook.mjs). See docs/runbooks/dropbox-records-copy.md."
+  # The upload's file name dates the copy in the zone the workbook used.
+  records_tz=$(head -n 1 "$records_zone_file" 2>/dev/null || true)
+  [[ -n "$records_tz" ]] ||
+    fail "The R2 backup succeeded and is recorded, but the readable workbook did not say which time zone it used (scripts/backup/records-workbook.mjs). See docs/runbooks/dropbox-records-copy.md."
   DROPBOX_APP_KEY="$dropbox_app_key" DROPBOX_APP_SECRET="$dropbox_app_secret" \
     DROPBOX_REFRESH_TOKEN="$dropbox_refresh_token" \
     node scripts/backup/dropbox-upload.mjs --file "$records_xlsx" --tz "$records_tz" ||
