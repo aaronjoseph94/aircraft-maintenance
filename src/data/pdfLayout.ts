@@ -79,9 +79,9 @@ type Page = {
  * Flows paragraphs down A4 portrait pages in the embedded font, 12 pt for
  * bold paragraphs and 10 pt for others (the font has one style), wrapped to
  * the text width with a small gap after each paragraph. Lines continue on a
- * new page once a page is full, above the footer when there is one. Tabs
- * print as spaces; other control characters except newlines are dropped. A
- * character the font lacks prints as an empty box.
+ * new page once a page is full, above the footer when there is one. CRLF
+ * ends a line; every other control character except a newline prints as a
+ * space. A character the font lacks prints as an empty box.
  *
  * @param paragraphs - The document's text, in order.
  * @param font - The Unicode font to embed, from `loadDejaVuFont()`.
