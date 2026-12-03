@@ -25,6 +25,7 @@ import type * as auditMerge from "../auditMerge.js";
 import type * as auth from "../auth.js";
 import type * as authCleanup from "../authCleanup.js";
 import type * as backups from "../backups.js";
+import type * as branding from "../branding.js";
 import type * as breakGlass from "../breakGlass.js";
 import type * as certifications from "../certifications.js";
 import type * as checklists from "../checklists.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authCleanup: typeof authCleanup;
   backups: typeof backups;
+  branding: typeof branding;
   breakGlass: typeof breakGlass;
   certifications: typeof certifications;
   checklists: typeof checklists;

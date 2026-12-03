@@ -192,6 +192,7 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Install-wide email settings, system administrators only; never the key.",
   "emailSettings:remove":
     "Install-wide email settings, system administrators only; never the key.",
+  "branding:command": "Install-wide setting; system administrators only.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -836,6 +837,10 @@ const CASES: Case[] = [
     ADMIN,
   ),
   callMutation(api.emailSettings.remove, "the email key", () => ({
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(api.branding.command, "the install's branding", () => ({
+    command: JSON.stringify({ kind: "accent", accent: "plum" }),
     version: 0,
   })).refuses(ADMIN),
 ];
