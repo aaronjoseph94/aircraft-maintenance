@@ -15,6 +15,7 @@ import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { EMAIL_KEY_UNREADABLE } from "../src/domain/emailSettings";
+import { settingTable } from "../src/domain/settingVersions";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
   dateInZone,
@@ -201,6 +202,33 @@ it("tells signed-in members alert email is off while the saved key cannot be rea
   expect(await enabled()).toBe(true);
   useOnlyOtherEncryptionKey();
   expect(await enabled()).toBe(false);
+});
+
+it("tells signed-in members alert email is off, without the details, when the encryption keys are misconfigured", async () => {
+  const { t, reader } = await setup();
+  await saveEmailSettings(t, APP_SETTINGS);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", "not-a-key-list");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await reader.query(api.alerts.emailEnabled, {})).toBe(false);
+  expect(logged.mock.calls).toEqual([
+    ["Email settings cannot be checked.", { setting: "emailSettings" }],
+  ]);
+});
+
+it("answers whether alert email is set up without reading the organization", async () => {
+  const { t, ids, reader } = await setup();
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.run((ctx) =>
+    ctx.db.insert(settingTable("organization"), {
+      version: 2,
+      savedAt: Date.now(),
+      savedBy: ids.a.userId,
+      payload: "not json",
+    }),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await reader.query(api.alerts.emailEnabled, {})).toBe(true);
+  expect(logged).not.toHaveBeenCalled();
 });
 
 it("refuses an invalid set of alert keys as a ConvexError", async () => {
