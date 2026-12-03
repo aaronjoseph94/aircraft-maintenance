@@ -81,7 +81,7 @@ export function BrandingRepair() {
       >
         {null}
       </AsyncForm>
-      <p role="status" className="set-hint set-live">
+      <p role="status" className="set-hint set-live set-look-status">
         {status}
       </p>
     </div>
@@ -116,7 +116,7 @@ export function LookImages() {
           The demo keeps the standard icons and sign-in screen.
         </p>
       )}
-      <p role="status" className="set-hint set-live">
+      <p role="status" className="set-hint set-live set-look-status">
         {actions.status}
       </p>
     </>

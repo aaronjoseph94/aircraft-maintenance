@@ -6,8 +6,10 @@
  *   board previews the identity without the contact, and the block is
  *   read-only offline; the saved name titles the page; a saved accent
  *   recolors the app at once, and on reload before first paint and with no
- *   other accent in between; its stale save opens the review; and focus
- *   returns to the saved choice.
+ *   other accent in between; its stale save opens the review; focus returns
+ *   to the saved choice; an uploaded logo shows in the sidebar at once and
+ *   on reload, Remove returns to the name, and a logo that fails to load
+ *   shows the name, never a broken image.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -15,9 +17,16 @@
  * administrator.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 
 const SETTINGS = "/settings#organization-details";
 const LOOK = "/settings#organization-look";
+// An existing PNG in the repository stands in for a customer's logo.
+const LOGO_FILE = fileURLToPath(
+  new URL("../../public/default-icons/icon-512.png", import.meta.url),
+);
+// The demo's install name: no organization is saved in these tests.
+const DEMO_NAME = "Maintenance Records";
 // #a21caf, the plum preset's light fill (src/domain/accentPalettes.ts).
 const PLUM_FILL = "rgb(162, 28, 175)";
 const LINE = "Skyline Aviation, certificate number SKY123";
@@ -238,9 +247,65 @@ function detailsBlock(page: Page): Locator {
   return page.locator("#organization-details");
 }
 
-// The block's own live region; the address fields have one of their own.
+// The block's own live region; the address fields have one of their own,
+// and the Look block's image rows another.
 function saveStatus(block: Locator): Locator {
-  return block.locator(".set-live");
+  return block.locator(".set-live:not(.set-look-status)");
+}
+
+function imageStatus(block: Locator): Locator {
+  return block.locator(".set-look-status");
+}
+
+async function uploadLogo(page: Page) {
+  const block = lookBlock(page);
+  await block.getByLabel("Logo image").setInputFiles(LOGO_FILE);
+  await block.getByRole("button", { name: "Upload logo" }).click();
+  await expect(imageStatus(block)).toHaveText("Logo saved.");
+}
+
+// The sidebar's logo, checked to have loaded: a broken image has no width.
+async function expectSidebarLogo(page: Page) {
+  const logo = page.locator(".sidebar .brand img");
+  await expect(logo).toHaveAttribute("alt", DEMO_NAME);
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+}
+
+async function expectSidebarName(page: Page) {
+  const brand = page.locator(".sidebar .brand .ds-wordmark");
+  await expect(brand).toHaveText(DEMO_NAME);
+  await expect(brand.locator("img")).toHaveCount(0);
+}
+
+// Replaces the demo's stored logo with bytes no browser can draw, in both
+// the full snapshot and the view the next load starts from.
+async function breakStoredLogo(page: Page) {
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("mr-v1");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    for (const key of ["demo", "demo:all"]) {
+      const store = db
+        .transaction("snapshots", "readwrite")
+        .objectStore("snapshots");
+      const snapshot = await new Promise<{
+        brandingFiles?: { url: string }[];
+      }>((resolve) => {
+        const read = store.get(key);
+        read.onsuccess = () => resolve(read.result);
+      });
+      for (const file of snapshot.brandingFiles ?? [])
+        file.url = "data:image/png;base64,iVBORw0KGgo=";
+      await new Promise((resolve) => {
+        store.put(snapshot, key).onsuccess = resolve;
+      });
+    }
+    db.close();
+  });
 }
 
 async function saveSkyline(page: Page): Promise<Locator> {
@@ -266,3 +331,54 @@ async function expectAboutOrganization(page: Page) {
   for (const text of CONTACT)
     await expect(page.getByRole("main")).not.toContainText(text);
 }
+
+test("uploading a logo shows it in the sidebar at once and on reload; Remove returns to the wordmark", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  await expectSidebarName(page);
+  await uploadLogo(page);
+  await expectSidebarLogo(page);
+  const block = lookBlock(page);
+  await expect(block.getByRole("img", { name: DEMO_NAME })).toBeVisible();
+
+  await page.reload();
+  await expectSidebarLogo(page);
+
+  await block.getByRole("button", { name: "Remove logo" }).click();
+  await expect(imageStatus(block)).toHaveText("Logo removed.");
+  await expectSidebarName(page);
+});
+
+test("a logo that fails to load shows the install's name, never a broken image", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  await uploadLogo(page);
+  await expectSidebarLogo(page);
+  await breakStoredLogo(page);
+  await page.reload();
+  await expect(
+    lookBlock(page).getByRole("button", { name: "Remove logo" }),
+  ).toBeVisible();
+  await expectSidebarName(page);
+});
+
+test("icons upload on the chosen background, and the demo says it keeps the standard ones", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  const block = lookBlock(page);
+  await expect(
+    block.getByText("The demo keeps the standard icons and sign-in screen."),
+  ).toBeVisible();
+  await block.getByLabel("Icon image").setInputFiles(LOGO_FILE);
+  await block.getByRole("radio", { name: "Accent color" }).check();
+  await block.getByRole("button", { name: "Upload icons" }).click();
+  await expect(imageStatus(block)).toHaveText("Icons saved.");
+  const icon = block.getByRole("img", { name: "The current icon" });
+  await expect(icon).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await block.getByRole("button", { name: "Use the standard icons" }).click();
+  await expect(imageStatus(block)).toHaveText("Standard icons restored.");
+  await expect(icon).toHaveAttribute("src", "/icons/192.png");
+});
