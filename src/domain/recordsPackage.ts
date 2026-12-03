@@ -7,13 +7,15 @@
  * Layer: Domain. Pure functions; no I/O and no layout.
  * Dependencies: src/domain (statusSheet, model, auditHistory, logbook,
  *   adCompliance, adOwnership, components, aircraftFiles, flights, rejection,
- *   retention, fileLinks, workOrders, productIdentity and airworthiness
- *   types).
+ *   retention, fileLinks, workOrders, productIdentity, and the organization
+ *   and airworthiness types).
  *
  * The package serves FAA inspection access (14 CFR 91.417(c)) and transfer
  * with the aircraft at sale (91.419), as ADR-0004 decided. It copies what is
  * recorded; the signed entries in the aircraft's logbooks stay the
- * maintenance record.
+ * maintenance record. The product is named once, in the records-copy line;
+ * everywhere else the package names the organization or "this records
+ * system".
  */
 import type {
   Aircraft,
@@ -43,6 +45,7 @@ import {
 import { isCurrentAircraftFile, type AircraftFile } from "./aircraftFiles";
 import { flightStatusLabels, formatUtcMinute } from "./flights";
 import type { WorkOrder } from "./workOrders";
+import { organizationLine, type ExportIdentity } from "./organization";
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
@@ -53,6 +56,7 @@ const MEGABYTE = 1024 * 1024;
 const NOT_TRACKED = "Not tracked";
 const LOGBOOK_PHOTOS = "logbook-photos";
 const REVIEW = "Review";
+const THIS_SYSTEM = "this records system";
 
 /**
  * The most file bytes a package copies in. Browsers build the ZIP in memory,
@@ -286,29 +290,43 @@ export function recordsPackageName(registration: string, today: string) {
 }
 
 /**
+ * Says where a records copy came from and that the signed logbook entries
+ * stay the maintenance record (14 CFR 43.9, 43.11): the README's line after
+ * the legal paragraph and the footer of every page of records.pdf.
+ */
+export const RECORDS_COPY_LINE = `Records copy from ${PRODUCT_NAME}. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).`;
+
+/**
  * The README that explains the package to an inspector, buyer or insurer.
  *
  * @param pkg - The package content.
  * @param generated - When it was generated, as text, and the user's name.
  * @param skipped - Files left out, with why; "None." when empty.
- * @returns Plain text: identity, purpose and the legal note, a WARNINGS
- *   block when a table is incomplete (such as a partial change log), one
- *   line per file and folder, then the skipped files.
+ * @param identity - The organization the package is from.
+ * @returns Plain text: `<NAME>: RECORDS PACKAGE`, the "Organization:" line
+ *   (with the certificate number when set), the aircraft, purpose and legal
+ *   paragraph, {@link RECORDS_COPY_LINE}, a WARNINGS block when a table is
+ *   incomplete (such as a partial change log), one line per file and
+ *   folder, then the skipped files.
  */
 export function recordsReadme(
   pkg: RecordsPackage,
   generated: { at: string; by: string },
   skipped: SkippedFile[],
+  identity: ExportIdentity,
 ): string {
   const { aircraft } = pkg;
   const warnings = pkg.sections.flatMap((x) => (x.warning ? [x.warning] : []));
   return [
-    `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    `${identity.name.toUpperCase()}: RECORDS PACKAGE`,
+    `Organization: ${organizationLine(identity)}`,
     `Aircraft: ${aircraft.registration} - ${aircraft.makeModel}, S/N ${aircraft.serial}`,
     `Flight Program: ${aircraft.program}`,
     `Generated: ${generated.at} by ${generated.by}`,
     "",
-    `The records ${PRODUCT_NAME} holds for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. ${PRODUCT_NAME} is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${PRODUCT_NAME} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
+    `The records held in ${THIS_SYSTEM} for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. This records system is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${THIS_SYSTEM} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
+    "",
+    RECORDS_COPY_LINE,
     "",
     ...(warnings.length ? ["WARNINGS", ...warnings, ""] : []),
     "FILES",
@@ -946,7 +964,7 @@ function changeLogSection(s: Snapshot, log: ChangeLogRows): RecordsSection {
 function completeness(pkg: RecordsPackage, warnings: string[]): string {
   if (!warnings.length) return "the change log lists every change.";
   return pkg.sections.some((x) => x.id === "changeLog" && x.warning)
-    ? `${PRODUCT_NAME}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`
+    ? `${THIS_SYSTEM}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`
     : "the change log lists every change; this package's copy of the records is partial (see WARNINGS).";
 }
 
@@ -968,7 +986,7 @@ function withHistoryWarnings(
   return sections.map((x) => {
     const partial = `Partial ${x.title.toLowerCase()}:`;
     const warning = history.fromDevice
-      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`
+      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. This records system holds the complete history; export again while connected to include it.`
       : `${partial} the history is longer than one package reads, so the oldest records may be missing.`;
     return { ...x, warning, notes: [warning, ...x.notes] };
   });
@@ -979,7 +997,7 @@ function changeLogWarning(log: ChangeLogRows, count: number) {
   if (log.complete) return undefined;
   const entries = `${count} ${count === 1 ? "entry" : "entries"}`;
   if (log.fromDevice)
-    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete change log; export again while connected to include it.`;
+    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. This records system holds the complete change log; export again while connected to include it.`;
   return `Partial change log: the newest ${entries}. The change log is longer than one package reads, so older entries are not included.`;
 }
 

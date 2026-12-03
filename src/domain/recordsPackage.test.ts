@@ -1,11 +1,12 @@
 /**
  * Responsibility: Pins the records package content: section order and files,
  *   row order and wording per table, placeholders, component fallbacks, the
- *   file plan and its size limit, file paths, the README and the ZIP name.
+ *   file plan and its size limit, file paths, the README with its
+ *   organization and records-copy line, and the ZIP name.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/recordsPackage.ts, statusSheet.ts,
  *   airworthiness.ts, components.ts, workOrders.ts, model.ts, rejection.ts,
- *   productIdentity.ts,
+ *   productIdentity.ts, organization.ts (type),
  *   src/data/demo.ts and tests/fixtures (dueFleet, workOrders).
  */
 import { describe, expect, it } from "vitest";
@@ -23,12 +24,14 @@ import {
   MAX_PACKAGE_FILE_BYTES,
   planPackageFiles,
   recordsPackageName,
+  RECORDS_COPY_LINE,
   recordsReadme,
   type ChangeLogRows,
   type HistoryCoverage,
   type PackageFile,
   type RecordsSectionId,
 } from "./recordsPackage";
+import type { ExportIdentity } from "./organization";
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { statusSheet, type StatusSection } from "./statusSheet";
@@ -44,6 +47,10 @@ const DAY_MS = 86_400_000;
 const MB = 1024 * 1024;
 const AT = Date.parse("2026-06-01T12:00:00Z");
 const EMPTY_LOG: ChangeLogRows = { entries: [], complete: true };
+const SKYLINE: ExportIdentity = {
+  name: "Skyline",
+  certificateNumber: "SKY123",
+};
 
 function build(
   s: Snapshot,
@@ -582,7 +589,7 @@ describe("buildRecordsPackage", () => {
         `Logbook page photo of work order ${order.number}`,
       ],
     ]);
-    const text = recordsReadme(pkg, { at: "x", by: "y" }, []);
+    const text = recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE);
     expect(text).toContain(
       `\nlogbook-photos/ - The current photos of signed logbook pages (a flight's line or a work order's signed page), named <upload date (UTC)>-<file name>:\n  logbook-photos/2026-06-01-image.jpg - Logbook page photo of the flight starting 2026-05-01 15:00 UTC.\n  logbook-photos/2026-06-01-image (2).jpg - Logbook page photo of work order ${order.number}.\n`,
     );
@@ -697,7 +704,7 @@ describe("buildRecordsPackage", () => {
       fromDevice: true,
     }).sections.at(-1)!;
     expect(offline.warning).toBe(
-      `Partial change log: 2 entries, only the recent changes kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete change log; export again while connected to include it.`,
+      `Partial change log: 2 entries, only the recent changes kept on the exporting device, which was offline. This records system holds the complete change log; export again while connected to include it.`,
     );
     expect(offline.notes).toEqual([offline.warning]);
     const capped = buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, {
@@ -721,9 +728,9 @@ describe("buildRecordsPackage", () => {
     for (const x of history(sections())) expect(x.warning).toBeUndefined();
     const offline = history(sections({ complete: false, fromDevice: true }));
     expect(offline.map((x) => x.warning)).toEqual([
-      `Partial flights: only the last 6 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
-      `Partial discrepancies: only the open ones and the last 3 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
-      `Partial work orders: only the open ones, the latest five completed and the last 3 months kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`,
+      `Partial flights: only the last 6 months kept on the exporting device, which was offline. This records system holds the complete history; export again while connected to include it.`,
+      `Partial discrepancies: only the open ones and the last 3 months kept on the exporting device, which was offline. This records system holds the complete history; export again while connected to include it.`,
+      `Partial work orders: only the open ones, the latest five completed and the last 3 months kept on the exporting device, which was offline. This records system holds the complete history; export again while connected to include it.`,
     ]);
     expect(offline[0].notes[0]).toBe(offline[0].warning);
     const readme = recordsReadme(
@@ -733,6 +740,7 @@ describe("buildRecordsPackage", () => {
       }),
       { at: "x", by: "y" },
       [],
+      SKYLINE,
     );
     expect(readme).toContain(
       "the change log lists every change; this package's copy of the records is partial (see WARNINGS).",
@@ -743,40 +751,66 @@ describe("buildRecordsPackage", () => {
     );
   });
 
-  it("names the product in the README heading and legal paragraph", () => {
+  it("opens with SKYLINE: RECORDS PACKAGE and 'Organization: Skyline, certificate number SKY123', before Aircraft", () => {
+    const pkg = build(demoSnapshot());
+    const head = (identity: ExportIdentity) =>
+      recordsReadme(pkg, { at: "x", by: "y" }, [], identity)
+        .split("\n")
+        .slice(0, 3);
+    expect(head(SKYLINE)).toEqual([
+      "SKYLINE: RECORDS PACKAGE",
+      "Organization: Skyline, certificate number SKY123",
+      "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206",
+    ]);
+    expect(head({ name: "Société Aéro" }).slice(0, 2)).toEqual([
+      "SOCIÉTÉ AÉRO: RECORDS PACKAGE",
+      "Organization: Société Aéro",
+    ]);
+  });
+
+  it("names no product outside RECORDS_COPY_LINE, which follows the legal paragraph", () => {
+    expect(RECORDS_COPY_LINE).toBe(
+      `Records copy from ${PRODUCT_NAME}. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).`,
+    );
     const s = demoSnapshot();
-    const readme = (history?: HistoryCoverage) =>
+    const uuid = s.aircraft[0].uuid;
+    const offline = { complete: false, fromDevice: true } as const;
+    const readmes = [
+      buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG),
+      buildRecordsPackage(s, uuid, TODAY, { entries: [], ...offline }),
+      buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG, offline),
+    ].map((pkg) => recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE));
+    for (const readme of readmes) {
+      const paragraphs = readme.split("\n\n");
+      const legal = paragraphs.findIndex((x) => x.includes("91.417(c)"));
+      expect(paragraphs[legal + 1]).toBe(RECORDS_COPY_LINE);
+      expect(readme.replace(RECORDS_COPY_LINE, "")).not.toContain(PRODUCT_NAME);
+    }
+  });
+
+  it("says 'this records system' where the prose names the system", () => {
+    const s = demoSnapshot();
+    const readme = (log: ChangeLogRows) =>
       recordsReadme(
-        buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, EMPTY_LOG, history),
+        buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, log),
         { at: "x", by: "y" },
         [],
+        SKYLINE,
       );
-    const complete = readme();
-    expect(complete.split("\n")[0]).toBe(
-      `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    const complete = readme(EMPTY_LOG);
+    expect(complete).toContain(
+      "The records held in this records system for this aircraft, for inspection under 14 CFR 91.417(c)",
     );
     expect(complete).toContain(
-      `The records ${PRODUCT_NAME} holds for this aircraft, for inspection under 14 CFR 91.417(c)`,
+      "This records system is the system of record for the six status records of 91.417(a)(2)",
     );
     expect(complete).toContain(
-      `${PRODUCT_NAME} is the system of record for the six status records of 91.417(a)(2)`,
+      "Corrections are appended in this records system with a reason",
     );
-    expect(complete).toContain(
-      `Corrections are appended in ${PRODUCT_NAME} with a reason`,
-    );
-    const partialLog = recordsReadme(
-      buildRecordsPackage(
-        s,
-        s.aircraft[0].uuid,
-        TODAY,
-        { entries: [], complete: false, fromDevice: true },
-        undefined,
-      ),
-      { at: "x", by: "y" },
-      [],
-    );
-    expect(partialLog).toContain(
-      `${PRODUCT_NAME}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`,
+    expect(
+      readme({ entries: [], complete: false, fromDevice: true }),
+    ).toContain(
+      "this records system's change log lists every change; this package's copy of it is partial (see WARNINGS).",
     );
   });
 
@@ -840,6 +874,7 @@ describe("recordsReadme and recordsPackageName", () => {
       pkg,
       { at: "2026-06-15 09:30 UTC", by: "Alex Morgan" },
       [],
+      SKYLINE,
     );
     expect(text).toContain(
       "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
@@ -852,17 +887,22 @@ describe("recordsReadme and recordsPackageName", () => {
     expect(text).toContain("\nform-337/ - Copies of FAA Form 337");
     expect(text).toContain("\nfiles/ - Attachments");
     expect(text).toMatch(/SKIPPED FILES\nNone\.\n$/);
-    const skipped = recordsReadme(pkg, { at: "x", by: "y" }, [
-      {
-        file: {
-          path: "files/a.pdf",
-          file: { kind: "workOrderFile", id: "a" },
-          size: 1,
-          description: "Work order WO-1 attachment",
+    const skipped = recordsReadme(
+      pkg,
+      { at: "x", by: "y" },
+      [
+        {
+          file: {
+            path: "files/a.pdf",
+            file: { kind: "workOrderFile", id: "a" },
+            size: 1,
+            description: "Work order WO-1 attachment",
+          },
+          reason: "Could not be downloaded",
         },
-        reason: "Could not be downloaded",
-      },
-    ]);
+      ],
+      SKYLINE,
+    );
     expect(skipped).toMatch(
       /SKIPPED FILES\nfiles\/a\.pdf - Work order WO-1 attachment: Could not be downloaded\.\n$/,
     );
@@ -877,9 +917,9 @@ describe("recordsReadme and recordsPackageName", () => {
       complete: false,
       fromDevice: true,
     });
-    const text = recordsReadme(pkg, { at: "x", by: "y" }, []);
+    const text = recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE);
     expect(text).toContain(
-      "this package's copy of it is partial (see WARNINGS).\n\nWARNINGS\nPartial change log: 0 entries, only the recent changes kept on the exporting device",
+      `this package's copy of it is partial (see WARNINGS).\n\n${RECORDS_COPY_LINE}\n\nWARNINGS\nPartial change log: 0 entries, only the recent changes kept on the exporting device`,
     );
     expect(text).toContain(
       "\nchange-log.csv - Change log (0 rows), partial: see WARNINGS.\n",
