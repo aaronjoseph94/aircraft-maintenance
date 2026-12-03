@@ -7,8 +7,8 @@
  *   email.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/alerts.ts, convex/backups.ts, convex/memberships.ts,
- *   convex/schema.ts, src/domain/recordsTimeZone.ts,
- *   src/domain/productIdentity.ts, src/data/demo.ts (fixture).
+ *   convex/schema.ts, src/domain/recordsTimeZone.ts, src/data/demo.ts
+ *   (fixture).
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,7 +16,6 @@ import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { EMAIL_KEY_UNREADABLE } from "../src/domain/emailSettings";
-import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import { settingTable } from "../src/domain/settingVersions";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
@@ -588,7 +587,7 @@ async function digestAt(zone: string, at: string, copyAt?: string) {
   return emails(request);
 }
 
-it("opens every digest and backup warning with the organization's name, keeping subjects and never naming the product", async () => {
+it("opens every digest and backup warning with the organization's name, keeping subjects, from the organization's sender", async () => {
   const { t } = await setup();
   await systemAdmins(t);
   const request = stubResend();
@@ -600,7 +599,6 @@ it("opens every digest and backup warning with the organization's name, keeping 
     expect(email.text.startsWith("Skyline\n\n")).toBe(true);
     expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
     expect(email.from).toBe('"Skyline" <alerts@example.com>');
-    expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
   }
   expect(sent.get("admin@example.test").subject).toBe(
     "Demo Flight Operations: 2 maintenance alerts",

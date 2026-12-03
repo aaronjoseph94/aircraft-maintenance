@@ -13,8 +13,7 @@
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/urgentAlerts.ts, convex/alerts.ts,
  *   convex/expiringItems.ts, convex/rateLimits.ts, convex/schema.ts,
- *   src/domain (alerts, productIdentity, recordsTimeZone, reportBacklog),
- *   tests/fixtures
+ *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
  *   (alertProgram, recordsSettings).
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -23,7 +22,6 @@ import type { Id } from "./_generated/dataModel";
 import { DAY } from "./rateLimits";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
 import { computeAlerts } from "../src/domain/alerts";
-import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
   dateInZone,
@@ -268,7 +266,7 @@ it("sends urgent emails with the key saved in the app, from the organization's s
   expect(sentEmails(request)[0].from).toBe('"Skyline" <alerts@example.com>');
 });
 
-it("opens urgent emails and the share warning with the organization's name, keeping subjects and never naming the product", async () => {
+it("opens urgent emails and the share warning with the organization's name, keeping subjects, from the organization's sender", async () => {
   const { t, ids } = await seedAlertProgram();
   const request = stubResend();
   await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
@@ -288,8 +286,7 @@ it("opens urgent emails and the share warning with the organization's name, keep
   for (const email of [urgent, warning]) {
     expect(email.text.startsWith("Skyline\n\n")).toBe(true);
     expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
-    expect(email.from).not.toContain(PRODUCT_NAME);
-    expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
+    expect(email.from).toBe('"Skyline" <alerts@example.com>');
   }
 });
 
