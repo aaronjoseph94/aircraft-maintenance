@@ -106,22 +106,39 @@ export const zone = internalQuery({
  * - unset, or a name Intl does not know, adopts US Eastern, the zone reads
  *   already fall back to;
  * - a zone Intl knows with no such name (an offset such as "+05:30", an
- *   abbreviation such as "EST") is not adopted: it is logged, without the
- *   value, and reads keep using it until an administrator saves a zone.
+ *   abbreviation such as "EST") is not adopted: it is logged
+ *   ({@link logZoneNotAdopted}), and reads keep using it until an
+ *   administrator saves a zone.
  *
  * @param ctx - Mutation context; writes the version and its audit row.
  * @returns Whether it stored a version.
  */
 export async function adoptRecordsZone(ctx: MutationCtx): Promise<boolean> {
-  if (await latestVersion(ctx, "recordsTimeZone")) return false;
+  const outcome = await tryAdoptRecordsZone(ctx);
+  if (outcome === "unadoptable") logZoneNotAdopted();
+  return outcome === "adopted";
+}
+
+/**
+ * What one adoption attempt did: stored a version, found one already
+ * stored, or met a deployment zone the setting cannot store.
+ */
+export type AdoptionOutcome = "adopted" | "stored" | "unadoptable";
+
+/**
+ * {@link adoptRecordsZone} without its log line, for a caller that runs
+ * every hour and logs an unadoptable zone less often.
+ *
+ * @param ctx - Mutation context; writes the version and its audit row.
+ * @returns What the attempt did.
+ */
+export async function tryAdoptRecordsZone(
+  ctx: MutationCtx,
+): Promise<AdoptionOutcome> {
+  if (await latestVersion(ctx, "recordsTimeZone")) return "stored";
   const environment = environmentZone();
   const adoption = adoptionOf(environment);
-  if (!adoption) {
-    console.error(
-      "RECORDS_TIME_ZONE has no time zone name the setting can store; not adopted. A system administrator must choose the records time zone.",
-    );
-    return false;
-  }
+  if (!adoption) return "unadoptable";
   await appendVersion(ctx, "recordsTimeZone", {
     expectedVersion: 0,
     savedBy: "system",
@@ -135,7 +152,17 @@ export async function adoptRecordsZone(ctx: MutationCtx): Promise<boolean> {
     },
     after: { timeZone: adoption.timeZone },
   });
-  return true;
+  return "adopted";
+}
+
+/**
+ * Logs that RECORDS_TIME_ZONE could not be adopted, without its value, for
+ * the operator to have a system administrator choose the zone.
+ */
+export function logZoneNotAdopted(): void {
+  console.error(
+    "RECORDS_TIME_ZONE has no time zone name the setting can store; not adopted. A system administrator must choose the records time zone.",
+  );
 }
 
 function adoptionOf(environment: EnvironmentZone) {

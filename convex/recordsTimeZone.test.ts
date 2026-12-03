@@ -11,6 +11,7 @@
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { logZoneNotAdopted, tryAdoptRecordsZone } from "./recordsTimeZone";
 import { recordsZoneState } from "./recordsZone";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import { settingTable } from "../src/domain/settingVersions";
@@ -341,6 +342,23 @@ describe("adopt", () => {
       expect(JSON.stringify(error.mock.calls)).not.toContain(configured);
     },
   );
+
+  it("tells the caller what an attempt did and leaves the log line to it", async () => {
+    vi.stubEnv("RECORDS_TIME_ZONE", "+05:30");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const roles = await seedSampleRoles();
+    const attempt = () => roles.t.run((ctx) => tryAdoptRecordsZone(ctx));
+    expect(await attempt()).toBe("unadoptable");
+    expect(error).not.toHaveBeenCalled();
+    logZoneNotAdopted();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(error.mock.calls)).not.toContain("+05:30");
+
+    vi.stubEnv("RECORDS_TIME_ZONE", CHICAGO);
+    expect(await attempt()).toBe("adopted");
+    expect(await attempt()).toBe("stored");
+    expect((await stored(roles)).versions).toHaveLength(1);
+  });
 
   it("never adopts over an administrator's version or a damaged one", async () => {
     vi.stubEnv("RECORDS_TIME_ZONE", "Pacific/Auckland");
