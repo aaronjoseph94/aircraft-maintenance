@@ -19,7 +19,11 @@ import {
   type InstallConfig,
 } from "../src/domain/installConfig";
 import { answerUnmatched, type AssetsEnv } from "./assets";
-import { brandingFor } from "./brandingSource";
+import {
+  brandingFor,
+  defaultBrandingDeps,
+  type BrandingDeps,
+} from "./brandingSource";
 import {
   InstallVarsError,
   configFromVars,
@@ -41,6 +45,8 @@ import {
 } from "./responses";
 
 type WorkerEnv = AssetsEnv & WorkerVars;
+// Cloudflare always passes it; the routing tests call the handler without.
+type WorkerContext = Pick<BrandingDeps, "waitUntil">;
 
 // What an icon keeps from the static assets' answer; its caching and
 // security headers are the Worker's own.
@@ -57,20 +63,28 @@ export default { fetch: answer };
 // The config and the manifest are matched by name, so a path added to
 // worker/paths.ts without its own answer gets the unknown icon's 404, never
 // the config.
-async function answer(request: Request, env: WorkerEnv): Promise<Response> {
+async function answer(
+  request: Request,
+  env: WorkerEnv,
+  ctx?: WorkerContext,
+): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (!isWorkerPath(pathname)) return answerUnmatched(request, env);
   if (!isReadMethod(request.method)) return methodNotAllowed(env);
-  if (pathname === CONFIG_PATH) return answerConfig(env);
-  if (pathname === MANIFEST_PATH) return answerManifest(env);
+  const deps = defaultBrandingDeps(ctx);
+  if (pathname === CONFIG_PATH) return answerConfig(env, deps);
+  if (pathname === MANIFEST_PATH) return answerManifest(env, deps);
   return answerIcon(request, pathname, env);
 }
 
 // Never a partial config: variables that do not validate get the one answer
 // browsers read as settings an administrator must fix. Any other error
 // reaches Cloudflare's own 500, which browsers treat as the network's.
-async function answerConfig(env: WorkerEnv): Promise<Response> {
-  const branding = await brandingFor(env);
+async function answerConfig(
+  env: WorkerEnv,
+  deps: BrandingDeps,
+): Promise<Response> {
+  const branding = await brandingFor(env, deps);
   let config: InstallConfig;
   try {
     config = configFromVars(env, branding);
@@ -90,8 +104,11 @@ async function answerConfig(env: WorkerEnv): Promise<Response> {
 
 // From the branding alone, so an install whose variables do not validate
 // still installs, under the product's name.
-async function answerManifest(env: WorkerEnv): Promise<Response> {
-  const manifest = manifestFor(await brandingFor(env));
+async function answerManifest(
+  env: WorkerEnv,
+  deps: BrandingDeps,
+): Promise<Response> {
+  const manifest = manifestFor(await brandingFor(env, deps));
   const type = { "Content-Type": "application/manifest+json" };
   return revalidatedAnswer(JSON.stringify(manifest), 200, type, env);
 }

@@ -99,6 +99,7 @@ describe("brandingFor", () => {
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
 
     expect(await brandingFor(ENV, deps)).toStrictEqual(BRANDED);
+    await Promise.all(deps.pending);
 
     expect(deps.fetch).toHaveBeenCalledWith(
       SITE + PUBLIC_BRANDING_PATH,
@@ -108,6 +109,17 @@ describe("brandingFor", () => {
       }),
     );
     expect(deps.stored.size).toBe(2);
+  });
+
+  it("answers before the edge cache is written, through waitUntil", async () => {
+    const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
+    deps.cache = {
+      match: () => Promise.resolve(undefined),
+      put: () => new Promise<void>(() => {}),
+    };
+
+    expect(await brandingFor(ENV, deps)).toStrictEqual(BRANDED);
+    expect(deps.pending).toHaveLength(1);
   });
 
   it("keeps the variables' name when the organization has none yet", async () => {
@@ -120,14 +132,14 @@ describe("brandingFor", () => {
 
   it("reads the fresh copy without fetching within 60 s", async () => {
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
-    await brandingFor(ENV, deps);
+    await prime(deps);
 
     deps.clock = START + FRESH_MS - 1;
     expect(await brandingFor(ENV, deps)).toStrictEqual(BRANDED);
     expect(deps.fetch).toHaveBeenCalledTimes(1);
 
     deps.clock = START + FRESH_MS;
-    await brandingFor(ENV, deps);
+    await prime(deps);
     expect(deps.fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -136,7 +148,7 @@ describe("brandingFor", () => {
     async (failure) => {
       const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
-      await brandingFor(ENV, deps);
+      await prime(deps);
       deps.answer = FAILURES[failure];
 
       deps.clock = START + LAST_GOOD_MS - 1;
@@ -152,7 +164,7 @@ describe("brandingFor", () => {
   it("never brands one Convex site with another site's copy", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
-    await brandingFor(ENV, deps);
+    await prime(deps);
     deps.answer = FAILURES.status500;
 
     const other = {
@@ -165,7 +177,7 @@ describe("brandingFor", () => {
   it("falls back to the variables after 7 days", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
-    await brandingFor(ENV, deps);
+    await prime(deps);
     deps.answer = FAILURES.status500;
 
     deps.clock = START + LAST_GOOD_MS;
@@ -225,7 +237,7 @@ describe("brandingFor", () => {
 
   it("ignores a cached copy that no longer fits the public schema", async () => {
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
-    await brandingFor(ENV, deps);
+    await prime(deps);
     for (const [key] of deps.stored)
       deps.stored.set(
         key,
@@ -279,6 +291,7 @@ interface FakeDeps extends BrandingDeps {
   answer: (init: RequestInit) => Promise<Response>;
   clock: number;
   stored: Map<string, string>;
+  pending: Promise<unknown>[];
 }
 
 function fakeDeps(answer: FakeDeps["answer"]): FakeDeps {
@@ -298,8 +311,16 @@ function fakeDeps(answer: FakeDeps["answer"]): FakeDeps {
       },
     },
     now: () => deps.clock,
+    pending: [],
+    waitUntil: (work) => deps.pending.push(work),
   };
   return deps;
+}
+
+// A read whose cache writes have finished, as waitUntil guarantees.
+async function prime(deps: FakeDeps): Promise<void> {
+  await brandingFor(ENV, deps);
+  await Promise.all(deps.pending);
 }
 
 function json(body: unknown, status = 200): Response {

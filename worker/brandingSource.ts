@@ -48,6 +48,8 @@ export interface BrandingDeps {
   cache: Pick<Cache, "match" | "put"> | null;
   /** The time now, in milliseconds since the epoch. */
   now(): number;
+  /** Lets work, which never rejects, finish after the response is sent. */
+  waitUntil(work: Promise<unknown>): void;
 }
 
 /** A copy of the public branding as the edge cache holds it. */
@@ -63,14 +65,19 @@ class BrandingReadError extends Error {}
  * The runtime's own fetch, its edge cache (`caches.default` in Cloudflare's
  * runtime, absent in Node) and clock.
  *
+ * @param ctx - The request's context; its `waitUntil` keeps cache writes
+ *   alive after the response. Without one, writes run unawaited.
  * @returns Dependencies for {@link brandingFor}.
  */
-export function defaultBrandingDeps(): BrandingDeps {
+export function defaultBrandingDeps(
+  ctx?: Pick<BrandingDeps, "waitUntil">,
+): BrandingDeps {
   const storage = (globalThis as { caches?: { default?: Cache } }).caches;
   return {
     fetch: (url, init) => fetch(url, init),
     cache: storage?.default ?? null,
     now: () => Date.now(),
+    waitUntil: (work) => ctx?.waitUntil(work),
   };
 }
 
@@ -78,7 +85,8 @@ export function defaultBrandingDeps(): BrandingDeps {
  * The install's branding, for `/config.json` and the manifest.
  *
  * @param env - The Worker's variables; `CONVEX_SITE_URL` names the site.
- * @param deps - Fetch, cache and clock; the runtime's by default.
+ * @param deps - Fetch, cache and clock; the runtime's by default. A new
+ *   read is stored through `deps.waitUntil`, so the answer does not wait.
  * @returns Convex's branding while a fresh copy (60 s) or a new read
  *   stands, else the last good copy (up to 7 days old), else the variables:
  *   `APP_NAME` (or the product name), the default accent and icons. Without
@@ -142,8 +150,12 @@ async function currentPublicBranding(
   const read = await readPublicBranding(site, deps);
   if (read === null)
     return readCopy(deps, lastGood, BRANDING_LAST_GOOD_SECONDS);
-  await storeCopy(deps, fresh, read, BRANDING_FRESH_SECONDS);
-  await storeCopy(deps, lastGood, read, BRANDING_LAST_GOOD_SECONDS);
+  deps.waitUntil(
+    Promise.all([
+      storeCopy(deps, fresh, read, BRANDING_FRESH_SECONDS),
+      storeCopy(deps, lastGood, read, BRANDING_LAST_GOOD_SECONDS),
+    ]),
+  );
   return read;
 }
 
@@ -228,7 +240,8 @@ async function readCopy(
   }
 }
 
-// The cache's own expiry is a backstop: savedAt, against deps.now(), decides.
+// Never rejects, so it can run after the response. The cache's own expiry is
+// a backstop: savedAt, against deps.now(), decides.
 async function storeCopy(
   deps: BrandingDeps,
   key: string,
