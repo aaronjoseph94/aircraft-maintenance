@@ -14,12 +14,13 @@ import { organizationLine } from "../domain/organization";
 import { useExportIdentity } from "./useExportIdentity";
 
 const workspace = vi.hoisted(() => ({ snapshot: null as unknown }));
+const branding = vi.hoisted(() => ({ name: "Fleet Records" }));
 vi.mock("../data/store", () => ({
   useWorkspace: (select: (state: typeof workspace) => unknown) =>
     select(workspace),
 }));
 vi.mock("./installBranding", () => ({
-  useInstallAppName: () => "Fleet Records",
+  useInstallAppName: () => branding.name,
 }));
 
 function NamedLine() {
@@ -39,11 +40,28 @@ describe("useExportIdentity", () => {
   });
 
   it("names the install before sign-in or before the profile arrives", () => {
+    branding.name = "Fleet Records";
     workspace.snapshot = null;
     expect(renderToStaticMarkup(createElement(NamedLine))).toBe(
       "Fleet Records",
     );
     workspace.snapshot = { installProfile: {} };
+    expect(renderToStaticMarkup(createElement(NamedLine))).toBe(
+      "Fleet Records",
+    );
+  });
+
+  it("keeps the certificate number while the screens still name the organization", () => {
+    const skyline = { name: "Skyline", certificateNumber: "SKY123" };
+    workspace.snapshot = { installProfile: { organization: skyline } };
+    branding.name = "Skyline";
+    renderToStaticMarkup(createElement(NamedLine));
+    // The snapshot has lost the profile; the branding has not caught up.
+    workspace.snapshot = { installProfile: {} };
+    expect(renderToStaticMarkup(createElement(NamedLine))).toBe(
+      "Skyline, certificate number SKY123",
+    );
+    branding.name = "Fleet Records";
     expect(renderToStaticMarkup(createElement(NamedLine))).toBe(
       "Fleet Records",
     );
