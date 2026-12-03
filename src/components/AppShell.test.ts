@@ -53,6 +53,14 @@ const workspace = {
   demo: false,
   queue: [] as unknown[],
 };
+const shell = vi.hoisted(() => ({ appName: undefined as string | undefined }));
+vi.mock("./installBranding", async (original) => {
+  const real = await original<typeof import("./installBranding")>();
+  return {
+    ...real,
+    useInstallAppName: () => shell.appName ?? real.useInstallAppName(),
+  };
+});
 vi.mock("../data/store", () => ({
   useWorkspace: Object.assign(
     (select?: (w: typeof workspace) => unknown) =>
@@ -109,7 +117,15 @@ describe("AppShell", () => {
       breakpoint: "desktop",
       unread: 0,
     });
+    shell.appName = undefined;
     vi.unstubAllGlobals();
+  });
+
+  // charAt(0) would split an emoji into half a surrogate pair.
+  it("starts the rail with the install name's first character, whole", () => {
+    view.breakpoint = "tablet";
+    shell.appName = "\u{1F6E9} Skyline";
+    expect(render()).toMatch(/class="rail-brand"[^>]*>\u{1F6E9}<\/a>/u);
   });
 
   it("gives administrators every link, ending with Administration, Costs, Board view, Glossary and Settings", () => {

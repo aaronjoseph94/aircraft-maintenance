@@ -677,7 +677,7 @@ function Rail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
   return (
     <aside className="rail">
       <Link to="/" className="rail-brand" aria-label={`${appName} overview`}>
-        {appName.charAt(0)}
+        {Array.from(appName)[0]}
       </Link>
       <nav aria-label="Main">
         {railItems.map((item) => (
