@@ -4,9 +4,9 @@
  *   monitoring) and the dashboard's AD alerts.
  * Layer: UI. React components; AD rules live in src/domain.
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
- *   demand), src/domain (airworthiness, faa, listSearch and the AD helpers),
- *   ./design, ./ui, ./TermTip, ./WorkOrderNumber and the AD, FAA, parts and
- *   ops components.
+ *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
+ *   recordsSettings and the AD helpers), ./design, ./ui, ./TermTip,
+ *   ./WorkOrderNumber and the AD, FAA, parts and ops components.
  */
 import { ADTrackingFields } from "./ADTrackingFields";
 import { localDate, type Snapshot } from "../domain/model";
@@ -24,9 +24,10 @@ import { adMatches } from "../domain/listSearch";
 import { FaaSearchImport } from "./FaaSearchImport";
 import { FaaKeyStatus } from "./FaaKeySettings";
 import { FAA_DRS_KEY_URL } from "../domain/faaCredential";
+import { jobTimeText } from "../domain/recordsDay";
+import { recordsZoneOf } from "../domain/recordsSettings";
 import {
   emptyMonitor,
-  FAA_CHECK_HOUR_UTC,
   faaCheckWaitMs,
   faaSearchTerms,
   type FaaCandidate,
@@ -2080,6 +2081,8 @@ function MonitorSettings({ monitor: m }: { monitor: FaaMonitor }) {
 }
 
 function KeySetupHelp() {
+  const s = useWorkspace((x) => x.snapshot);
+  const zone = s ? recordsZoneOf(s) : undefined;
   return (
     <p>
       Checks use the shared FAA API key (status above; a system administrator
@@ -2088,8 +2091,7 @@ function KeySetupHelp() {
         the FAA DRS API page
       </a>{" "}
       and saves it in Settings → System). Daily checks run at{" "}
-      {String(FAA_CHECK_HOUR_UTC).padStart(2, "0")}:00 UTC while the backend is
-      running.
+      {jobTimeText("faaCheck", zone)} while the backend is running.
     </p>
   );
 }
