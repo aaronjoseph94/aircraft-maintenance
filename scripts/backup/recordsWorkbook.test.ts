@@ -891,20 +891,35 @@ describe("records workbook", () => {
     const readMeTitle = (book: ExcelJS.Workbook) =>
       text(sheet("Read me", book).getCell("A1").value);
 
+    const OMITTED =
+      "Contact details omitted; kept in the app's change history.";
+    const address = (street: string) => ({
+      street,
+      contactName: CONTACT[0],
+      email: CONTACT[1],
+      phone: CONTACT[2],
+    });
+
     it("titles Read me, sets the creator and signs every footer with it, and never shows the contact", async () => {
-      const { read, out } = await buildFrom(
-        withOrganization(
-          JSON.stringify({
-            name: "Skyline",
-            address: {
-              street: "1 Hangar Way",
-              contactName: CONTACT[0],
-              email: CONTACT[1],
-              phone: CONTACT[2],
-            },
-          }),
-        ),
-        "organization",
+      const files = withOrganization(
+        JSON.stringify({ name: "Skyline", address: address("1 Hangar Way") }),
+      );
+      editFirst(files, "audit", (d) => {
+        d.action = "organization.updated";
+        d.entityUuid = "organization";
+        d.reason = "reason-sentinel";
+        d.before = JSON.stringify({ address: address("9 Old Road") });
+        d.after = JSON.stringify({ address: address("1 Hangar Way") });
+      });
+      const { read, out } = await buildFrom(files, "organization");
+      const change = rows("Change history", read).find(
+        (r) => text(r.cells.Reason.value) === OMITTED,
+      )!;
+      expect(text(change.cells["Full before and after"].value)).toContain(
+        "1 Hangar Way",
+      );
+      expect(text(change.cells["Full before and after"].value)).toContain(
+        OMITTED,
       );
       expect(readMeTitle(read)).toBe("Skyline: readable copy");
       expect(read.creator).toBe("Skyline");
@@ -914,7 +929,8 @@ describe("records workbook", () => {
       const xml = Object.values(unzipSync(await readFile(out)))
         .map((bytes) => strFromU8(bytes))
         .join("\n");
-      for (const contact of CONTACT) expect(xml).not.toContain(contact);
+      for (const secret of [...CONTACT, "reason-sentinel"])
+        expect(xml).not.toContain(secret);
     });
 
     it("falls back to the product name with no organization saved", () => {

@@ -2,7 +2,7 @@
  * Responsibility: Reads a Convex export into the records copy's snapshot: a
  *   system administrator's view of every program, aircraft and record.
  * Layer: Script. Node only; reads the export ZIP and writes nothing.
- * Dependencies: ./convexExport, convex/collections (decoding),
+ * Dependencies: ./convexExport, convex/collections (decoding), zod (type),
  *   src/domain/model (types), src/domain/organization,
  *   src/domain/settingVersions.
  */
@@ -22,12 +22,16 @@ import type {
   Member,
   Snapshot,
 } from "../../src/domain/model";
+import type { z } from "zod";
 import {
   organizationIdentity,
   organizationSchema,
-  type OrganizationIdentity,
 } from "../../src/domain/organization";
-import { readPayload, type SettingKey } from "../../src/domain/settingVersions";
+import {
+  readPayload,
+  settingEntity,
+  type SettingKey,
+} from "../../src/domain/settingVersions";
 
 /** The payload collections the records copy decodes, in the order it lists
  * their damaged records. */
@@ -94,7 +98,8 @@ export interface ExportSnapshot {
  *   records the snapshot holds always match the app's types. Its profile
  *   holds the organization's public identity only, never the contact
  *   person; a damaged organization reads as none and is listed in
- *   `damagedSettings`.
+ *   `damagedSettings`. The organization's change-history rows carry neither
+ *   its contact person nor the save's reason (R67).
  * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
  */
 export async function readExportSnapshot(
@@ -106,6 +111,10 @@ export async function readExportSnapshot(
 }
 
 type Doc = Record<string, unknown>;
+type AuditRow = AuditEntry & { _id?: string };
+const CONTACT_OMITTED =
+  "Contact details omitted; kept in the app's change history.";
+const CONTACT_FIELDS = new Set(["contactName", "email", "phone"]);
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 // A label row's payload, or {} when it is damaged: it only names a record.
 const labelPayload = (d: Doc) => {
@@ -191,12 +200,10 @@ function decode(tables: Map<string, Doc[]>, now: number) {
   const programs = new Map(
     t("programs").map((p) => [String(p.uuid), String(p.name ?? "")]),
   );
-  const { organization, damagedSettings } = readOrganization(
-    t("organizationVersions"),
-  );
+  const { installProfile, damagedSettings } = readSettings(t);
   const snapshot: Snapshot = {
     ...recordsCopyView(programs, now),
-    installProfile: { organization },
+    installProfile,
     groups: t("groups").map(decodeGroup),
     members: t("users").map(decodeMember),
     aircraft: t("aircraft").map((a) => decodeAircraft(a, programs)),
@@ -206,7 +213,9 @@ function decode(tables: Map<string, Doc[]>, now: number) {
     audit: [],
     ...decodeRecords(t, damaged),
   };
-  const audit = t("audit") as unknown as (AuditEntry & { _id?: string })[];
+  const audit = (t("audit") as unknown as AuditRow[]).map(
+    withoutOrganizationContact,
+  );
   const transferred = transfersOf(t("transferredAudit"));
   const labels = ["manuals", "checklists", "inspectionTemplates", "flightPlans"]
     .flatMap((name) => t(name))
@@ -234,18 +243,34 @@ function transfersOf(rows: Doc[]) {
   return transferred;
 }
 
-// The newest row by version: the export lists rows in id order. Stored
-// payloads hold the contact person, so only the public identity is kept.
-function readOrganization(rows: Doc[]): {
-  organization: OrganizationIdentity | null;
-  damagedSettings: DamagedSetting[];
-} {
-  const newest = rows.reduce<Doc | undefined>(
-    (best, row) =>
-      best && Number(best.version) >= Number(row.version) ? best : row,
-    undefined,
+// The install-wide settings the copy reads, and those it could not.
+function readSettings(t: (name: string) => Doc[]) {
+  const organization = readNewestSetting(
+    "organization",
+    t("organizationVersions"),
+    organizationSchema,
   );
-  if (!newest) return { organization: null, damagedSettings: [] };
+  return {
+    installProfile: { organization: organizationIdentity(organization.value) },
+    damagedSettings: organization.damaged,
+  };
+}
+
+// The newest row by version: the export lists rows in id order. A row whose
+// version is not a number cannot be ordered, so it is skipped.
+function readNewestSetting<T>(
+  key: SettingKey,
+  rows: Doc[],
+  schema: z.ZodType<T>,
+): { value: T | null; damaged: DamagedSetting[] } {
+  const newest = rows
+    .filter((row) => Number.isFinite(Number(row.version)))
+    .reduce<Doc | undefined>(
+      (best, row) =>
+        best && Number(best.version) >= Number(row.version) ? best : row,
+      undefined,
+    );
+  if (!newest) return { value: null, damaged: [] };
   const version = Number(newest.version);
   // The allow-list drops savedBy, which readPayload's row type requires and
   // never reads.
@@ -255,16 +280,41 @@ function readOrganization(rows: Doc[]): {
     savedBy: "",
     payload: str(newest.payload) ?? "",
   };
-  const read = readPayload("organization", row, organizationSchema);
-  if (read.state !== "read")
-    return {
-      organization: null,
-      damagedSettings: [{ key: "organization", version }],
-    };
+  const read = readPayload(key, row, schema);
+  if (read.state === "read") return { value: read.value, damaged: [] };
+  return { value: null, damaged: [{ key, version }] };
+}
+
+// R67: the copy is shared with board members and inspectors, while the
+// organization's contact person is for system administrators only (R52). The
+// app's own change history keeps the full row.
+function withoutOrganizationContact(entry: AuditRow): AuditRow {
+  if (entry.entityUuid !== settingEntity("organization")) return entry;
   return {
-    organization: organizationIdentity(read.value),
-    damagedSettings: [],
+    ...entry,
+    reason: CONTACT_OMITTED,
+    before: omitContact(entry.before),
+    after: omitContact(entry.after),
   };
+}
+
+function omitContact(change: string | undefined) {
+  if (change === undefined) return undefined;
+  const parsed = storedPayload({ payload: change });
+  if (parsed.kind !== "json" || !isObject(parsed.value)) return CONTACT_OMITTED;
+  const { address, ...rest } = parsed.value;
+  if (!isObject(address)) return JSON.stringify(rest);
+  const postal = Object.fromEntries(
+    Object.entries(address).filter(([field]) => !CONTACT_FIELDS.has(field)),
+  );
+  return JSON.stringify({
+    ...rest,
+    address: { ...postal, contact: CONTACT_OMITTED },
+  });
+}
+
+function isObject(x: unknown): x is Doc {
+  return !!x && typeof x === "object" && !Array.isArray(x);
 }
 
 function recordsCopyView(programs: Map<string, string>, now: number) {

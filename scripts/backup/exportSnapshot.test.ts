@@ -142,3 +142,14 @@ it("lists a damaged newest organization row by key and version, without throwing
   expect(snapshot.installProfile?.organization).toBeNull();
   expect(damagedSettings).toEqual([{ key: "organization", version: 2 }]);
 });
+
+it("skips an organization row whose version is not a number", async () => {
+  const { snapshot, damagedSettings } = await read({
+    organizationVersions: [
+      organizationRow(1, "Skyline"),
+      { ...organizationRow(2, "Garbled"), version: "two" },
+    ],
+  });
+  expect(snapshot.installProfile?.organization?.name).toBe("Skyline");
+  expect(damagedSettings).toEqual([]);
+});
