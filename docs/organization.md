@@ -166,7 +166,10 @@ by whom it was uploaded. "Removing deletes the file here. Copies already on
 devices or in saved PDFs stay where they are." Enter a reason and choose
 **Remove image**.
 
-- **What it does.** The file goes for good, all four for an icon set. The
+- **What it does.** The file is deleted from file storage, all four for an
+  icon set. Off-site exports made before the removal still hold it: each
+  daily export for 90 days, and a monthly archive forever
+  ([backup and restore](runbooks/backup-restore.md)). The
   branding keeps a new version that copies the look as it was and names
   the removed image and each file's SHA-256, with one change-history row
   (`branding.image_removed`) recording who, when and why. The list then
