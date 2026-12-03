@@ -156,6 +156,37 @@ change-history row naming each file's SHA-256, type, size and dimensions; an
 image already in place changes nothing. An administrator may upload 20
 times an hour.
 
+### Removing a replaced image
+
+A replaced logo, icon set or default aircraft photo stays on file, and
+stays public at its own address, so old PDFs and devices can still show it.
+When it must go, for example a photo of a person, **Replaced images** in
+the Look block lists each image the install no longer shows, with when and
+by whom it was uploaded. "Removing deletes the file here. Copies already on
+devices or in saved PDFs stay where they are." Enter a reason and choose
+**Remove image**.
+
+- **What it does.** The file goes for good, all four for an icon set. The
+  branding keeps a new version that copies the look as it was and names
+  the removed image and each file's SHA-256, with one change-history row
+  (`branding.image_removed`) recording who, when and why. The list then
+  shows the image under **Removed**, with the reason.
+- **What it refuses.** An image in use ("This image is in use. Replace it
+  or return to the standard one first."), a removal with no reason ("Enter
+  a reason."), an image already removed ("This image was already
+  removed."), and a removal sent against an older branding version, which
+  is refused as changed by someone else. Each writes nothing. It is for
+  system administrators only and needs a connection.
+- **When it is gone.** Convex answers 404 for the image at once. Cloudflare's
+  edge may keep its bytes for up to five minutes (`max-age=300`), and the
+  app's own address serves only the image in use, so the removed one is
+  never served there. A device drops its copy the next time the app asks for
+  that image and gets a 404.
+- **The list** covers the newest 100 branding versions; older removals stay
+  in the change history. A version that cannot be read is listed as such.
+- **In the demo** a replaced image keeps only its record, not its bytes, so
+  removal works the same and nothing more is stored.
+
 ### Repairing the branding
 
 If the stored branding cannot be read, everyone sees the standard look and
