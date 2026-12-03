@@ -22,6 +22,10 @@ _Avoid_: tenant, organization, customer (the install's one organization contains
 **Flight Program administrator**:
 A member whose group grants management of an entire Flight Program, its people included: they create its accounts, change members' access to it and edit its permission groups. The inventory and purchasing screens and their messages call the same role an "inventory administrator"; there is no separate inventory permission.
 
+**Getting started**:
+The list on a system administrator's overview, and in Settings → Organization, of the steps a new install still needs: organization details, the records time zone, email sending, the privacy notice and terms of use, the first Flight Program, people in permission groups, the first aircraft and off-site backups. Each step is checked from live facts every time the list is shown, never ticked off and stored, and offline there is no list. Hiding it hides it for every administrator of the install; Settings → Organization shows it again.
+_Avoid_: onboarding, checklist, first-run checklist (a **Checklist** is an aircraft's)
+
 **Membership**:
 A user's belonging to a Flight Program through at least one permission group.
 _Avoid_: account (for the belonging), seat
