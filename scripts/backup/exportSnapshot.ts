@@ -99,7 +99,7 @@ export interface ExportSnapshot {
  *   holds the organization's public identity only, never the contact
  *   person; a damaged organization reads as none and is listed in
  *   `damagedSettings`. The organization's change-history rows carry neither
- *   its contact person nor the save's reason (R67).
+ *   its contact person nor the save's reason.
  * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
  */
 export async function readExportSnapshot(
@@ -285,9 +285,9 @@ function readNewestSetting<T>(
   return { value: null, damaged: [{ key, version }] };
 }
 
-// R67: the copy is shared with board members and inspectors, while the
-// organization's contact person is for system administrators only (R52). The
-// app's own change history keeps the full row.
+// The copy is shared with board members and inspectors, while only system
+// administrators may read the organization's contact person. The app's own
+// change history keeps the full row.
 function withoutOrganizationContact(entry: AuditRow): AuditRow {
   if (entry.entityUuid !== settingEntity("organization")) return entry;
   return {
