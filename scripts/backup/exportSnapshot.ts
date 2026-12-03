@@ -3,10 +3,14 @@
  *   system administrator's view of every program, aircraft and record.
  * Layer: Script. Node only; reads the export ZIP and writes nothing.
  * Dependencies: ./convexExport, convex/collections (decoding), zod (type),
- *   src/domain/model (types), src/domain/organization,
- *   src/domain/settingVersions.
+ *   src/domain (model (types), organization, recordsSettings,
+ *   recordsTimeZone, settingVersions).
  */
-import { exportContents, readDocuments } from "./convexExport";
+import {
+  exportContents,
+  readDocuments,
+  type ExportContents,
+} from "./convexExport";
 import {
   decodeLenient,
   type DecodeIssue,
@@ -28,9 +32,15 @@ import {
   organizationSchema,
 } from "../../src/domain/organization";
 import {
+  recordsSettingsOf,
+  type RecordsSettings,
+} from "../../src/domain/recordsSettings";
+import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
+import {
   readPayload,
   settingEntity,
   type SettingKey,
+  type SettingVersion,
 } from "../../src/domain/settingVersions";
 
 /** The payload collections the records copy decodes, in the order it lists
@@ -97,9 +107,10 @@ export interface ExportSnapshot {
  *   longer matches its schema is left out and listed in `damaged`, so the
  *   records the snapshot holds always match the app's types. Its profile
  *   holds the organization's public identity only, never the contact
- *   person; a damaged organization reads as none and is listed in
- *   `damagedSettings`. The organization's change-history rows carry neither
- *   its contact person nor the save's reason.
+ *   person; a damaged organization reads as none. It and a damaged records
+ *   time zone are listed in `damagedSettings`. The organization's
+ *   change-history rows carry neither its contact person nor the save's
+ *   reason.
  * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
  */
 export async function readExportSnapshot(
@@ -108,6 +119,32 @@ export async function readExportSnapshot(
 ): Promise<ExportSnapshot> {
   const { tables, storageIds, storageFiles } = await loadExport(zipPath);
   return { ...decode(tables, now), storageIds, storageFiles };
+}
+
+/**
+ * Reads the app's records time zone setting from an export, as the install
+ * profile reports it before the deployment's zone is overlaid.
+ *
+ * @param zipPath - The Convex snapshot export.
+ * @returns The zone and its changes, each saver named; a damaged newest
+ *   version reads as the default with `damaged: true`. Undefined when the
+ *   export holds no version, as one made before the setting existed.
+ * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
+ */
+export async function readExportRecordsSettings(
+  zipPath: string,
+): Promise<RecordsSettings | undefined> {
+  const contents = await exportContents(zipPath);
+  const tables = await readTables(zipPath, contents, ZONE_TABLES);
+  const rows = newestFirst(tables.get("recordsTimeZoneVersions") ?? []);
+  if (!rows.length) return undefined;
+  const names = Object.fromEntries(
+    (tables.get("users") ?? []).map((u) => [String(u._id), userName(u)]),
+  );
+  return recordsSettingsOf(
+    { recordsTimeZone: rows.map(settingVersion) },
+    names,
+  );
 }
 
 type Doc = Record<string, unknown>;
@@ -150,6 +187,15 @@ const TABLES: Record<string, (d: Doc) => Doc> = {
   partsRequests: (d) => ({ payload: d.payload }),
   // Without savedBy or a reason: the copy shows the value, not who set it.
   organizationVersions: (d) => ({ version: d.version, payload: d.payload }),
+  // With who saved each version and why: the app shows every member the
+  // zone's changes, and so does the copy.
+  recordsTimeZoneVersions: (d) => ({
+    version: d.version,
+    savedAt: d.savedAt,
+    savedBy: d.savedBy,
+    reason: d.reason,
+    payload: d.payload,
+  }),
   audit: (d) => d,
   transferredAudit: (d) => ({ programUuid: d.programUuid, auditId: d.auditId }),
   // Names only, for the Record column of Change history.
@@ -176,15 +222,12 @@ const TABLES: Record<string, (d: Doc) => Doc> = {
   },
 };
 
+// The records time zone reader reads only these, before the full copy.
+const ZONE_TABLES = ["recordsTimeZoneVersions", "users"];
+
 async function loadExport(zipPath: string) {
   const contents = await exportContents(zipPath);
-  const tables = new Map<string, Doc[]>();
-  for (const [table, pick] of Object.entries(TABLES)) {
-    const rows: Doc[] = [];
-    const entry = contents.tables.get(table);
-    if (entry) await readDocuments(zipPath, entry, (d) => rows.push(pick(d)));
-    tables.set(table, rows);
-  }
+  const tables = await readTables(zipPath, contents, Object.keys(TABLES));
   // Storage IDs only, to scrub any that appear in change-log values.
   const storageIds = new Set<string>();
   if (contents.storageIndex)
@@ -192,6 +235,22 @@ async function loadExport(zipPath: string) {
       if (typeof d._id === "string") storageIds.add(d._id);
     });
   return { tables, storageIds, storageFiles: contents.storageFiles };
+}
+
+async function readTables(
+  zipPath: string,
+  contents: ExportContents,
+  names: string[],
+) {
+  const tables = new Map<string, Doc[]>();
+  for (const table of names) {
+    const rows: Doc[] = [];
+    const entry = contents.tables.get(table);
+    const pick = TABLES[table];
+    if (entry) await readDocuments(zipPath, entry, (d) => rows.push(pick(d)));
+    tables.set(table, rows);
+  }
+  return tables;
 }
 
 function decode(tables: Map<string, Doc[]>, now: number) {
@@ -250,39 +309,49 @@ function readSettings(t: (name: string) => Doc[]) {
     t("organizationVersions"),
     organizationSchema,
   );
+  // Only damage is read here: the zone itself comes from
+  // readExportRecordsSettings, before the copy is built in it.
+  const zone = readNewestSetting(
+    "recordsTimeZone",
+    t("recordsTimeZoneVersions"),
+    recordsTimeZonePayloadSchema,
+  );
   return {
     installProfile: { organization: organizationIdentity(organization.value) },
-    damagedSettings: organization.damaged,
+    damagedSettings: [...organization.damaged, ...zone.damaged],
   };
 }
 
-// The newest row by version: the export lists rows in id order. A row whose
-// version is not a number cannot be ordered, so it is skipped.
 function readNewestSetting<T>(
   key: SettingKey,
   rows: Doc[],
   schema: z.ZodType<T>,
 ): { value: T | null; damaged: DamagedSetting[] } {
-  const newest = rows
-    .filter((row) => Number.isFinite(Number(row.version)))
-    .reduce<Doc | undefined>(
-      (best, row) =>
-        best && Number(best.version) >= Number(row.version) ? best : row,
-      undefined,
-    );
+  const [newest] = newestFirst(rows);
   if (!newest) return { value: null, damaged: [] };
-  const version = Number(newest.version);
-  // The allow-list drops savedBy, which readPayload's row type requires and
-  // never reads.
-  const row = {
-    version,
-    savedAt: 0,
-    savedBy: "",
-    payload: str(newest.payload) ?? "",
-  };
-  const read = readPayload(key, row, schema);
+  const read = readPayload(key, settingVersion(newest), schema);
   if (read.state === "read") return { value: read.value, damaged: [] };
-  return { value: null, damaged: [{ key, version }] };
+  return { value: null, damaged: [{ key, version: Number(newest.version) }] };
+}
+
+// The export lists rows in id order, so they are sorted by version. A row
+// whose version is not a number cannot be ordered, so it is skipped.
+function newestFirst(rows: Doc[]) {
+  return rows
+    .filter((row) => Number.isFinite(Number(row.version)))
+    .sort((a, b) => Number(b.version) - Number(a.version));
+}
+
+// An allow-list may drop savedBy, which readPayload's row type requires and
+// never reads.
+function settingVersion(row: Doc): SettingVersion {
+  return {
+    version: Number(row.version),
+    savedAt: Number(row.savedAt ?? 0),
+    savedBy: str(row.savedBy) ?? "",
+    reason: str(row.reason),
+    payload: str(row.payload) ?? "",
+  };
 }
 
 // The copy is shared with board members and inspectors, while only system
@@ -341,10 +410,14 @@ function recordsCopyView(programs: Map<string, string>, now: number) {
   };
 }
 
+function userName(u: Doc) {
+  return str(u.name)?.trim() || "Unnamed user";
+}
+
 function decodeMember(u: Doc): Member {
   return {
     id: String(u._id),
-    name: str(u.name)?.trim() || "Unnamed user",
+    name: userName(u),
     email: str(u.email) ?? "",
     active: u.active === true,
     isAdmin: u.isAdmin === true,

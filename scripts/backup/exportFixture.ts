@@ -7,11 +7,11 @@
  *
  * Demo Flight Operations with N206DF, N208DF and N182DF (later transferred to a
  * second program): its people, flights, discrepancies, work orders, ADs,
- * components, stock and change history. Every document is shaped like its
- * convex/schema.ts table; payloads are checked against the app's own schemas
- * and their rows encoded as the app stores them. It also holds the data the
- * workbook must never show (sign-in tables, credentials, stored files), listed
- * in `forbidden`. All people and records are fictional.
+ * components, stock, records time zone and change history. Every document is
+ * shaped like its convex/schema.ts table; payloads are checked against the
+ * app's own schemas and their rows encoded as the app stores them. It also
+ * holds the data the workbook must never show (sign-in tables, credentials,
+ * stored files), listed in `forbidden`. All people and records are fictional.
  */
 import { createHash } from "node:crypto";
 import { zipSync, strToU8, type Zippable } from "fflate";
@@ -182,6 +182,12 @@ export function fixtureExport(now = Date.now()) {
       G.coastalPilots,
     ]),
   };
+  // The demo seed's records time zone versions, saved by these users.
+  for (const row of demo.settingVersions?.recordsTimeZone ?? [])
+    add("recordsTimeZoneVersions", {
+      ...row,
+      savedBy: row.savedBy === demo.user.id ? U.alex : row.savedBy,
+    });
   const groupDoc = (id: string, doc: Record<string, unknown>) =>
     (tables.groups ??= []).push({
       _id: id,
