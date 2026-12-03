@@ -31,9 +31,10 @@ export interface AccentPalette {
 /**
  * Every preset's palettes. Cobalt is today's `:root` and `.dark` values.
  * Each meets 4.5:1 for text (white on the fill, ink and accent on the page,
- * the card and the field) and 3:1 for the strong chart series, in both
- * themes, and keeps a hue of 200–330° so green, amber and red mean status
- * only.
+ * the card and the field) and 3:1 for the fill and the strong chart series
+ * on those surfaces, in both themes, and keeps a hue of 200–330° so green,
+ * amber and red mean status only. Each dark fill has its own lighter shade,
+ * because the light one is too dark to mark a control on the dark page.
  */
 export const ACCENT_PALETTES: Readonly<
   Record<AccentId, { light: AccentPalette; dark: AccentPalette }>
@@ -75,7 +76,7 @@ export const ACCENT_PALETTES: Readonly<
       blue: "#8fa8e8",
       blueInk: "#b0c2f0",
       blueSoft: "#1a2647",
-      blueFill: "#1e40af",
+      blueFill: "#4267df",
       blueOnSoft: "#b8c8f2",
       chart1: "#7590dc",
       chart2: "#2a3c70",
@@ -97,7 +98,7 @@ export const ACCENT_PALETTES: Readonly<
       blue: "#8b93ff",
       blueInk: "#a5b4fc",
       blueSoft: "#25235a",
-      blueFill: "#4f46e5",
+      blueFill: "#645ce8",
       blueOnSoft: "#c7d2fe",
       chart1: "#818cf8",
       chart2: "#3730a3",
@@ -119,7 +120,7 @@ export const ACCENT_PALETTES: Readonly<
       blue: "#a78bfa",
       blueInk: "#c4b5fd",
       blueSoft: "#2e1f5c",
-      blueFill: "#7c3aed",
+      blueFill: "#8649ee",
       blueOnSoft: "#ddd6fe",
       chart1: "#9f7aea",
       chart2: "#4c2a99",
@@ -141,7 +142,7 @@ export const ACCENT_PALETTES: Readonly<
       blue: "#e48bf0",
       blueInk: "#f0abfc",
       blueSoft: "#3d1645",
-      blueFill: "#a21caf",
+      blueFill: "#bc20cb",
       blueOnSoft: "#f5c6fb",
       chart1: "#d670e3",
       chart2: "#6b2475",
@@ -163,7 +164,7 @@ export const ACCENT_PALETTES: Readonly<
       blue: "#a3b1c6",
       blueInk: "#cbd5e1",
       blueSoft: "#263247",
-      blueFill: "#475569",
+      blueFill: "#5e718b",
       blueOnSoft: "#d5dde8",
       chart1: "#94a3b8",
       chart2: "#3b4a63",

@@ -71,7 +71,7 @@
   --chart-danger: #e5484d;
   --chart-grid: var(--border);
   --chart-axis: var(--muted);
-  --chart-cursor: rgba(37, 99, 235, 0.06);
+  --chart-cursor: color-mix(in srgb, var(--blue) 6%, transparent);
 
   /* Legacy: dark panels on screens not yet moved to the white language.
    * Shared code no longer uses them; remove once no screen does. */
@@ -175,7 +175,7 @@
   --chart-good: #2ebd85;
   --chart-warn: #f5a524;
   --chart-danger: #ff6369;
-  --chart-cursor: rgba(122, 162, 255, 0.08);
+  --chart-cursor: color-mix(in srgb, var(--blue) 8%, transparent);
   color-scheme: dark;
 }
 
@@ -222,7 +222,7 @@
   --blue: #8fa8e8;
   --blue-ink: #b0c2f0;
   --blue-soft: #1a2647;
-  --blue-fill: #1e40af;
+  --blue-fill: #4267df;
   --blue-on-soft: #b8c8f2;
   --chart-1: #7590dc;
   --chart-2: #2a3c70;
@@ -243,7 +243,7 @@
   --blue: #8b93ff;
   --blue-ink: #a5b4fc;
   --blue-soft: #25235a;
-  --blue-fill: #4f46e5;
+  --blue-fill: #645ce8;
   --blue-on-soft: #c7d2fe;
   --chart-1: #818cf8;
   --chart-2: #3730a3;
@@ -264,7 +264,7 @@
   --blue: #a78bfa;
   --blue-ink: #c4b5fd;
   --blue-soft: #2e1f5c;
-  --blue-fill: #7c3aed;
+  --blue-fill: #8649ee;
   --blue-on-soft: #ddd6fe;
   --chart-1: #9f7aea;
   --chart-2: #4c2a99;
@@ -285,7 +285,7 @@
   --blue: #e48bf0;
   --blue-ink: #f0abfc;
   --blue-soft: #3d1645;
-  --blue-fill: #a21caf;
+  --blue-fill: #bc20cb;
   --blue-on-soft: #f5c6fb;
   --chart-1: #d670e3;
   --chart-2: #6b2475;
@@ -306,7 +306,7 @@
   --blue: #a3b1c6;
   --blue-ink: #cbd5e1;
   --blue-soft: #263247;
-  --blue-fill: #475569;
+  --blue-fill: #5e718b;
   --blue-on-soft: #d5dde8;
   --chart-1: #94a3b8;
   --chart-2: #3b4a63;

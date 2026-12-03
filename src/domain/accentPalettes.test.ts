@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the accent presets: each meets WCAG contrast in both
  *   themes, reads as no status colour, and matches src/styles/tokens.css,
- *   cobalt included as today's :root and .dark values.
+ *   cobalt included as today's :root and .dark values; the fill is a
+ *   control's state at 3:1 on every surface.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/accentPalettes.ts, src/domain/branding.ts
  *   (ACCENT_PRESETS), src/styles/tokens.css (read as text).
@@ -55,7 +56,7 @@ describe("hueSaturation", () => {
 
 describe.each(ACCENT_PRESETS)("the %s preset", (id) => {
   it.each(THEMES)(
-    "keeps text at 4.5:1 and charts at 3:1 in the %s theme",
+    "keeps text at 4.5:1, and the fill and charts at 3:1, in the %s theme",
     (theme) => {
       const p = ACCENT_PALETTES[id][theme];
       for (const surface of SURFACES[theme]) {
@@ -63,6 +64,9 @@ describe.each(ACCENT_PRESETS)("the %s preset", (id) => {
         expect(contrastRatio(p.blue, surface)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(p.chart1, surface)).toBeGreaterThanOrEqual(3);
         expect(contrastRatio(p.chart3, surface)).toBeGreaterThanOrEqual(3);
+        // The fill alone marks a chosen chip, a switch that is on and a
+        // checked radio (WCAG 1.4.11).
+        expect(contrastRatio(p.blueFill, surface)).toBeGreaterThanOrEqual(3);
       }
       expect(contrastRatio("#ffffff", p.blueFill)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(p.blueOnSoft, p.blueSoft)).toBeGreaterThanOrEqual(
