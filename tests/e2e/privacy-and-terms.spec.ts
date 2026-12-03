@@ -108,7 +108,7 @@ test("Settings → Organization → Privacy and terms opens the editor from the 
   );
   await block.getByRole("button", { name: "Edit privacy notice" }).click();
   const editor = page.getByRole("dialog", { name: "Edit privacy notice" });
-  const text = editor.getByLabel("Text");
+  const text = editor.getByLabel("Privacy notice text");
   expect(await text.inputValue()).toMatch(/^\[\[DRAFT: have this text/);
   await expect(
     editor.getByText(/^Fill in or delete these before publishing: /),
@@ -128,6 +128,7 @@ test("Settings → Organization → Privacy and terms opens the editor from the 
   ).toBeVisible();
   // The draft stays on the device: reopening starts from it.
   await editor.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(block).toContainText("Unpublished draft on this device");
   await block.getByRole("button", { name: "Edit privacy notice" }).click();
   await expect(text).toHaveValue(
     "Our notice. Write to mailto:dpo@skyline.example",
