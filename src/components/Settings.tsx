@@ -5,9 +5,10 @@
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, memberRole, model, programs, taskCards, settingsAnchors), the
- *   panels it embeds (./AddressVerificationSettings, ./AircraftSpruce,
- *   ./DemoBackup, ./DeviceAlerts, ./ExpiringDates, ./FaaKeySettings, ./Fleet,
+ *   costs, emailSettings, memberRole, model, programs, taskCards,
+ *   settingsAnchors), the panels it embeds (./AddressVerificationSettings,
+ *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
+ *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
  *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
  *   ./SettingsSystem, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
@@ -78,6 +79,7 @@ import {
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
+import { emailKeyUnreadable } from "../domain/emailSettings";
 import {
   ABOUT_PATH,
   ORGANIZATION_ANCHORS,
@@ -106,6 +108,7 @@ import { LargeTextBlock } from "./LargeText";
 import { ExpiringDates } from "./ExpiringDates";
 import { ProgramExtract, SystemExtract } from "./SettingsExtracts";
 import { DeploymentStatus, OffsiteBackups } from "./SettingsSystem";
+import { EmailSendingSettings, useEmailSettings } from "./EmailSendingSettings";
 import { OrganizationBlocks } from "./SettingsOrganization";
 import { Block, settingsDateTime } from "./SettingsBlock";
 import {
@@ -795,9 +798,15 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
 
 function SystemSection({ features }: { features: DeploymentFeatures }) {
   const s = useWorkspace((x) => x.snapshot)!;
+  const email = useEmailSettings();
   return (
     <Section id="system" index={5}>
-      <DeploymentStatus features={features} />
+      <DeploymentStatus
+        features={features}
+        emailSource={email.status?.source}
+        keyUnreadable={!!email.status && emailKeyUnreadable(email.status)}
+      />
+      <EmailSendingSettings email={email} />
       <div className="set-block set-embed">
         <FaaKeySettings level={3} />
       </div>

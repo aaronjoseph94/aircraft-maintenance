@@ -218,6 +218,14 @@ beforeEach(() => {
       costs: async (command: unknown) => void calls.push(["costs", command]),
       latestOffsiteCopy: () => latestCopy(),
       alertEmailEnabled: () => features.email(),
+      // Deployment status reads the alert email row from the email settings.
+      emailSettings: async () => ({
+        source: (await features.email()) ? "app" : "none",
+        fromAddress: null,
+        sender: null,
+        version: 0,
+        lastTest: null,
+      }),
       pushPublicKey: async () => "",
     },
   };

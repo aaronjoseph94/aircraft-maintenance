@@ -1,10 +1,11 @@
 /**
  * Responsibility: The read-only blocks of Settings → System: which optional
- *   features the deployment has turned on, and the off-site backup status.
+ *   features are on, where alert email comes from, and the off-site backup
+ *   status.
  * Layer: UI. React components; system administrators only (Settings checks).
  * Dependencies: react, src/data (store, deviceManuals), src/domain (alerts,
- *   emailSettings, model, offsiteBackups, productIdentity), ./design,
- *   ./SettingsBlock, ./useDeploymentFeatures.
+ *   emailSettings, model, offsiteBackups), ./design, ./SettingsBlock,
+ *   ./useDeploymentFeatures.
  */
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../data/store";
@@ -12,7 +13,6 @@ import { formatBytes } from "../data/deviceManuals";
 import type { Snapshot } from "../domain/model";
 import { wantsAlertEmails } from "../domain/alerts";
 import type { EmailSource } from "../domain/emailSettings";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   offsiteFreshness,
   OFFSITE_STALE_AFTER_MS,
@@ -26,35 +26,45 @@ const MS_PER_HOUR = 3_600_000;
 const STALE_HOURS = OFFSITE_STALE_AFTER_MS / MS_PER_HOUR;
 
 /**
- * Each optional feature of the deployment, on or not set up, and who turns
- * them on. The demo has no alerts and says so, and whether it reports errors.
+ * Each optional feature of the deployment, on or not set up, and where each
+ * is set. The demo has no alerts and says so, and whether it reports errors.
  *
  * @param props.features - What the deployment offers, as far as known.
+ * @param props.emailSource - Where alert email comes from; undefined until
+ *   the email settings load.
+ * @param props.keyUnreadable - The saved email key cannot be opened.
  */
 export function DeploymentStatus({
   features,
+  emailSource,
+  keyUnreadable = false,
 }: {
   features: DeploymentFeatures;
+  emailSource?: EmailSource;
+  keyUnreadable?: boolean;
 }) {
   const demo = useWorkspace((s) => s.demo);
-  const rows: [string, boolean | undefined][] = [
-    ["Alert email (Resend)", features.email],
-    ["Alerts on devices (Web Push)", features.devicePush],
-    ["Browser error reporting (Sentry)", features.errorReporting],
+  const rows: [string, { text: string; tone: Tone }][] = [
+    ["Alert email (Resend)", alertEmailStatus(emailSource, keyUnreadable)],
+    ["Alerts on devices (Web Push)", featureStatus(features.devicePush)],
+    [
+      "Browser error reporting (Sentry)",
+      featureStatus(features.errorReporting),
+    ],
   ];
   return (
     <Block
       title="Deployment status"
-      description={`Whoever deploys ${PRODUCT_NAME} turns these on, together with the site address used in email links and the key that encrypts saved credentials. Ask them to follow “Settings that live on the deployment” in the README.`}
+      description="Alert email is set under Email sending below. Alerts on devices and error reporting are set when your install is deployed; ask your vendor."
     >
       {demo ? (
         <p className="set-empty">{demoStatus(features.errorReporting)}</p>
       ) : (
         <ul className="set-status-list">
-          {rows.map(([label, on]) => (
+          {rows.map(([label, { text, tone }]) => (
             <li key={label}>
               <span>{label}</span>
-              <StatusPill tone={statusTone(on)}>{statusText(on)}</StatusPill>
+              <StatusPill tone={tone}>{text}</StatusPill>
             </li>
           ))}
         </ul>
@@ -204,14 +214,11 @@ function demoStatus(errorReporting: boolean) {
     : "The demo sends no email or device alerts and reports no errors.";
 }
 
-function statusText(on: boolean | undefined) {
-  if (on === undefined) return "Unknown";
-  return on ? "On" : "Not set up";
-}
-
-function statusTone(on: boolean | undefined): Tone {
-  if (on === undefined) return "neutral";
-  return on ? "good" : "warn";
+function featureStatus(on: boolean | undefined): { text: string; tone: Tone } {
+  if (on === undefined) return { text: "Unknown", tone: "neutral" };
+  return on
+    ? { text: "On", tone: "good" }
+    : { text: "Not set up", tone: "warn" };
 }
 
 function backupWaitText(failed: boolean, connected: boolean) {
