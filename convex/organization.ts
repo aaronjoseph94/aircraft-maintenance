@@ -26,6 +26,7 @@ import {
 } from "../src/domain/organization";
 import {
   nextVersion,
+  settingReason,
   type SettingVersion,
 } from "../src/domain/settingVersions";
 
@@ -37,14 +38,16 @@ import {
  *
  * @param organization - An `Organization` as JSON.
  * @param version - The `organization` version the form was opened on.
- * @param reason - Why, kept on the version and its change-log row.
+ * @param reason - Why, trimmed and kept on the version and its change-log
+ *   row.
  * @returns The current version: the new one, or the stored one when nothing
  *   changed.
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."; a field rule's
- *   message; STALE_RECORD_MESSAGE for a stale `version`, even for a save
- *   that would change nothing. JSON that does not parse is a fault shown as
- *   "Server Error", as the app never sends it.
+ *   message; "Keep the reason to 500 characters."; STALE_RECORD_MESSAGE for
+ *   a stale `version`, even for a save that would change nothing. JSON that
+ *   does not parse is a fault shown as "Server Error", as the app never
+ *   sends it.
  */
 export const save = mutation({
   args: {
@@ -57,6 +60,7 @@ export const save = mutation({
     const after = exposeRejections(() =>
       organizationSchema.parse(JSON.parse(args.organization)),
     );
+    const reason = exposeRejections(() => settingReason(args.reason));
     const row = await latestVersion(ctx, "organization");
     const change = organizationChange(readStored(row), after);
     if (!change) {
@@ -68,7 +72,7 @@ export const save = mutation({
     const version = await appendVersion(ctx, "organization", {
       expectedVersion: args.version,
       savedBy: user._id,
-      reason: args.reason?.trim() || undefined,
+      reason,
       schema: organizationSchema,
       payload: after,
       action: "organization.updated",
@@ -103,11 +107,23 @@ export const get = query({
  *
  * @returns The full organization; null when never saved or when the stored
  *   value cannot be read, so one damaged row never stops those features.
+ *   A damaged row is logged with its key and version, never its payload.
  */
 export async function readOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Organization | null> {
-  return readStored(await latestVersion(ctx, "organization"));
+  const record = organizationRecordOf(
+    await latestVersion(ctx, "organization"),
+    {},
+  );
+  // Features fall back to their defaults, so the log is where an operator
+  // learns which row to repair. The payload may hold a contact person.
+  if (record.damaged)
+    console.error("Stored setting cannot be read.", {
+      key: "organization",
+      version: record.version,
+    });
+  return record.organization;
 }
 
 function readStored(row: SettingVersion | null): Organization | null {

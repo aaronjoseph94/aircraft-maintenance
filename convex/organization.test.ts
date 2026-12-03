@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins how system administrators save and read the
  *   organization: who may, one version and one change-log row per real
- *   change, stale and field refusals that write nothing, and the full
- *   record, contact included, for administrators only; the name mail reads.
+ *   change, stale, field and reason refusals that write nothing, a damaged
+ *   row logged by key and version, and the full record, contact included,
+ *   for administrators only; the name mail reads.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/organization.ts,
  *   convex/installProfile.ts, convex/settingVersions.ts, convex/_generated,
@@ -10,7 +11,7 @@
  *   tests/fixtures/sampleRoles.ts.
  */
 import { ConvexError } from "convex/values";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { readOrganization } from "./organization";
 import { latestVersion } from "./settingVersions";
@@ -136,6 +137,19 @@ it("refuses a stale version with the stale-save message", async () => {
   expect(await stored(roles)).toEqual(before);
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it("refuses a reason over 500 characters and writes nothing", async () => {
+  const roles = await seedSampleRoles();
+  await expectRefusal(
+    save(roles.root, ORG, 0, "x".repeat(501)),
+    "Keep the reason to 500 characters.",
+  );
+  expect(await stored(roles)).toEqual({ versions: [], audit: [] });
+});
+
 it("shows a field rule's refusal and writes nothing", async () => {
   const roles = await seedSampleRoles();
   await expectRefusal(
@@ -225,7 +239,15 @@ it("reports a damaged newest row, and a save against its version replaces it", a
     version: 1,
     damaged: true,
   });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await roles.t.run(readOrganization)).toBeNull();
+  // The key and version say which row to repair; the payload may hold a
+  // contact person, so it never reaches the log.
+  expect(logged).toHaveBeenCalledWith("Stored setting cannot be read.", {
+    key: "organization",
+    version: 1,
+  });
+  expect(JSON.stringify(logged.mock.calls)).not.toContain("not json");
   expect(await save(roles.root, ORG, 1)).toEqual({ version: 2 });
   expect(await roles.t.run(readOrganization)).toEqual(ORG);
 });
