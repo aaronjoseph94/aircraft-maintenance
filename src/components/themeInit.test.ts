@@ -7,8 +7,7 @@
  * Dependencies: src/components/design.tsx, LargeText.tsx,
  *   installBranding.ts and src/data/installConfig.ts (read as text),
  *   src/domain/installConfig.ts (APP_NAME_MAX, ACCENT_ID_PATTERN),
- *   public/theme-init.js (run
- *   in a node:vm context).
+ *   public/theme-init.js (run in a node:vm context).
  *
  * A key renamed on one side only would flash the wrong theme or text size on
  * every reload, and no other test would notice.

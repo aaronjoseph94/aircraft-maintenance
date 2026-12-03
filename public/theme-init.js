@@ -13,60 +13,77 @@
  * the device as it changes. Text size mirrors readStored() in
  * src/components/LargeText.tsx.
  */
-(function () {
-  var theme = null;
+// Strict, so the block's functions and bindings stay out of the page's
+// globals without wrapping the script in one long function.
+"use strict";
+{
+  const root = document.documentElement;
+  if (storedTheme() === "dark") root.classList.add("dark");
   try {
-    var saved = localStorage.getItem("mr-theme");
-    if (saved === "dark" || saved === "light") theme = saved;
+    if (localStorage.getItem("mr-large-text") === "on")
+      root.classList.add("large-text");
   } catch {
-    // Storage blocked: fall through to the device's setting.
+    // Storage blocked: normal text size.
   }
-  if (!theme)
+  const config = storedConfig();
+  applyTitle(config);
+  let accent = rememberedAccent();
+  if (!isAccent(accent)) accent = config && config.accent;
+  if (isAccent(accent)) root.setAttribute("data-accent", accent);
+
+  function storedTheme() {
     try {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+      const saved = localStorage.getItem("mr-theme");
+      if (saved === "dark" || saved === "light") return saved;
+    } catch {
+      // Storage blocked: fall through to the device's setting.
+    }
+    try {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches
         ? "dark"
         : "light";
     } catch {
       // No usable matchMedia: assume the light theme.
-      theme = "light";
+      return "light";
     }
-  if (theme === "dark") document.documentElement.classList.add("dark");
-  try {
-    if (localStorage.getItem("mr-large-text") === "on")
-      document.documentElement.classList.add("large-text");
-  } catch {
-    // Storage blocked: normal text size.
   }
-  // Titles the page from the install config src/data/installConfig.ts stores.
-  // A classic script cannot import the schema, so this checks only the name,
-  // as the schema does: trimmed, then 1 to APP_NAME_MAX code points. A wrong
-  // title is harmless, and the app validates the copy at boot.
-  var APP_NAME_MAX = 60;
-  try {
-    var config = JSON.parse(localStorage.getItem("mr-install-config"));
-    var name =
+
+  // The install config src/data/installConfig.ts stores. A classic script
+  // cannot import the schema, so each use checks only the field it reads; a
+  // wrong title or accent is harmless, and the app validates the copy at boot.
+  function storedConfig() {
+    try {
+      return JSON.parse(localStorage.getItem("mr-install-config"));
+    } catch {
+      // Storage blocked or a corrupt copy: nothing stored.
+      return null;
+    }
+  }
+
+  // As the schema does: trimmed, then 1 to APP_NAME_MAX code points.
+  function applyTitle(config) {
+    const APP_NAME_MAX = 60;
+    const name =
       config && typeof config.appName === "string" ? config.appName.trim() : "";
-    var length = Array.from(name).length;
+    const length = Array.from(name).length;
     if (length >= 1 && length <= APP_NAME_MAX) document.title = name;
-  } catch {
-    // Storage blocked or a corrupt copy: the page keeps its built-in title.
   }
+
   // The accent src/components/installBranding.ts last painted, which is the
-  // profile's once signed in, else the stored config's. Only the id's pattern
-  // is checked: an id with no block in tokens.css shows the default.
-  var ACCENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
+  // profile's once signed in, else the stored config's.
+  function rememberedAccent() {
+    try {
+      return localStorage.getItem("mr-accent");
+    } catch {
+      // Storage blocked: the stored config's accent, if any, else the default.
+      return null;
+    }
+  }
+
+  // Only the id's pattern is checked: an id with no block in tokens.css shows
+  // the default.
   function isAccent(id) {
+    const ACCENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
     return typeof id === "string" && ACCENT_ID.test(id);
   }
-  try {
-    var accent = localStorage.getItem("mr-accent");
-    if (!isAccent(accent)) {
-      var stored = JSON.parse(localStorage.getItem("mr-install-config"));
-      accent = stored && stored.accent;
-    }
-    if (isAccent(accent))
-      document.documentElement.setAttribute("data-accent", accent);
-  } catch {
-    // Storage blocked or a corrupt copy: the page keeps the default accent.
-  }
-})();
+}
