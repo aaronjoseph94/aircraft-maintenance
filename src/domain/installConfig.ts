@@ -105,17 +105,25 @@ const httpsOrigin = z
   .transform(originOf);
 const dnsLabel = z.string().regex(new RegExp(`^${DNS_LABEL}$`), DNS_LABEL_RULE);
 
+/**
+ * The install's name, as the app and its records show it: trimmed, 1 to
+ * APP_NAME_MAX characters, on one line.
+ *
+ * @throws {z.ZodError} From `parse()`: "Use no control characters or line
+ *   breaks.", or zod's length messages.
+ */
+export const installNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(APP_NAME_MAX)
+  .refine(isPrintableText, "Use no control characters or line breaks.");
+
 const sharedFields = {
   schemaVersion: z.literal(INSTALL_CONFIG_SCHEMA_VERSION),
   demo: z.enum(DEMO_MODES).default("off"),
   environment: z.enum(INSTALL_ENVIRONMENTS).default("production"),
-  appName: z
-    .string()
-    .trim()
-    .min(1)
-    .max(APP_NAME_MAX)
-    .refine(isPrintableText, "Use no control characters or line breaks.")
-    .default(PRODUCT_NAME),
+  appName: installNameSchema.default(PRODUCT_NAME),
 };
 
 /**

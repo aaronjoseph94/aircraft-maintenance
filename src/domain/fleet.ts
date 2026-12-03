@@ -46,6 +46,22 @@ export function normalizeWebsite(value: string) {
 }
 
 /**
+ * A website as typed into a form: normalized by {@link normalizeWebsite},
+ * then blank or an http(s) URL of at most 2,000 characters.
+ *
+ * @throws {z.ZodError} From `parse()`: "Enter a valid website address.", or
+ *   zod's length message.
+ */
+export const websiteSchema = z
+  .string()
+  .transform(normalizeWebsite)
+  .pipe(z.string().max(2000))
+  .refine(
+    (s) => !s || (/^https?:\/\//i.test(s) && z.url().safeParse(s).success),
+    "Enter a valid website address.",
+  );
+
+/**
  * A Flight Program's stored details. The website is normalized on parse and
  * must then be blank or an http(s) URL.
  *
@@ -69,14 +85,7 @@ export const programSchema = z.object({
   address: z.string().trim().max(4000),
   email: z.union([z.literal(""), z.email()]),
   contactName: z.string().trim().max(FLEET_NAME_MAX_LENGTH),
-  website: z
-    .string()
-    .transform(normalizeWebsite)
-    .pipe(z.string().max(2000))
-    .refine(
-      (s) => !s || (/^https?:\/\//i.test(s) && z.url().safeParse(s).success),
-      "Enter a valid website address.",
-    ),
+  website: websiteSchema,
 });
 
 /** A parsed {@link programSchema} program. */
