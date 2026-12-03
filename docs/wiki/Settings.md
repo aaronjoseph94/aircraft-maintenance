@@ -86,8 +86,10 @@ Install-wide settings every Flight Program shares.
 | Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years, board quarters and exports: **Change time zone**, or **Keep this time zone** while unconfirmed |
 | Privacy and terms | Each text's current version, date and publisher; **Edit privacy notice** and **Edit terms of use** open the editor, which publishes the next version (**Publish version N**)               |
 
-Getting started is checked from live facts, so it needs a connection; offline
-the block reads "Connect to check setup progress." The steps are in
+Getting started is checked from the server when the block opens and after
+each hide or show, so it needs a connection; a change saved in another block
+shows the next time Settings opens. Offline the block reads "Connect to check
+setup progress." A failed check shows its error with **Try again**. The steps are in
 [Install setup](../install-setup.md#getting-started).
 
 Every view sees the name, certificate number and postal address on **About

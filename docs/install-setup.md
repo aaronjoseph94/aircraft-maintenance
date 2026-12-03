@@ -78,7 +78,7 @@ Once the install is claimed, its first system administrator sees **Getting start
 7. First aircraft: an aircraft in the active Flight Program with no setup gaps (Aircraft setup).
 8. Off-site backups: a fresh copy. Until then the step is waiting, not a task, because the vendor runs backups.
 
-Each step is checked from the install's live facts every time the list is shown; nothing is ticked off and stored, so a step never shows as done that is not. Only system administrators read the facts, and they never include a key or the organization's contact person. Offline there is no list, and Settings says "Connect to check setup progress."
+Each step is checked from the install's facts when the list opens: when the overview or Settings is opened, when the device reconnects, and after each hide or show. Nothing is ticked off and stored, so a step shows as done only if the server reported it done when the list was read. A change saved elsewhere, for example in another Settings block on the same page, shows the next time the list opens. If the facts cannot be read, the overview shows no card, and Settings shows the error with **Try again**. Only system administrators read the facts, and they never include a key or the organization's contact person. Offline there is no list, and Settings says "Connect to check setup progress."
 
 **Hide** takes the list off the overview for every administrator of the install, and asks first while steps are open. Settings → Organization → Getting started always lists the steps, with **Show on the overview** or **Hide from the overview**. Each choice is a new version with its own change-log row (`gettingStarted.hidden` or `gettingStarted.shown`).
 

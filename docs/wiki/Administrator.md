@@ -168,8 +168,8 @@ contact. The fields are in [Organization](../organization.md).
 A system administrator sees **Getting started** at the top of the overview:
 the steps a new install still needs, from organization details to off-site
 backups, each marked **Done**, **To do**, **Waiting** or **Not available**,
-with a link to where it is done. Each step is checked again every time the
-list is shown. **Hide** takes the list off the overview for every
+with a link to where it is done. Each step is checked when the list opens;
+a change you save elsewhere shows the next time it opens. **Hide** takes the list off the overview for every
 administrator; **Settings → Organization → Getting started** shows it again.
 In the demo, email, privacy and terms, and backups are not available. The
 steps are in [Install setup](../install-setup.md#getting-started).
