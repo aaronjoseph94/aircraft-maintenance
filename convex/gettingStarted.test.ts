@@ -34,6 +34,11 @@ const ENCRYPTION_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 // Built at run time so no literal looks like a credential to a secret
 // scanner; "sentinel" marks it wherever it might leak.
 const KEY = "re_test_fake_sentinel_" + "0".repeat(12);
+// The bytes 0x20 to 0x3f: a second encryption key, built so no literal looks
+// like a key to a secret scanner.
+const OTHER_ENCRYPTION_KEY = btoa(
+  String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 32)),
+);
 const ENV_KEY = "re_test_fake_envsentinel_" + "0".repeat(12);
 const SESSION_MS = 86_400_000;
 const ADMIN_ONLY = "Administrator permission required.";
@@ -165,6 +170,21 @@ it("does not count email from the deployment's variables, and never returns a ke
     expect(text).not.toContain(ENV_KEY);
     expect(text).not.toContain("sentinel");
   }
+});
+
+it("does not count a saved key that cannot be read", async () => {
+  const { system } = await firstAdministratorOnly();
+  await system.action(api.emailSettings.save, {
+    apiKey: KEY,
+    fromAddress: "alerts@example.com",
+    version: 0,
+  });
+  // Restored without the key it was sealed under: only k2 is configured.
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${OTHER_ENCRYPTION_KEY}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+  const facts = await system.query(api.gettingStarted.facts, {});
+  expect(facts.email).toEqual({ source: "app", lastTestAccepted: false });
 });
 
 it("reports email as not known, never done, while the encryption keys are misconfigured", async () => {
