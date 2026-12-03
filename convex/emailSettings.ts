@@ -35,12 +35,18 @@ import {
 } from "./mailer";
 import { readOrganization } from "./organization";
 import { consumeAll, DAY, HOUR } from "./rateLimits";
-import { SEALED_V2, sealSecret, type SecretContext } from "./secrets";
+import {
+  SEALED_V2,
+  sealSecret,
+  sealedKeyConfigured,
+  type SecretContext,
+} from "./secrets";
 import { openStoredSecret } from "./secretsMigration";
 import { exposeRejections } from "./userErrors";
 import {
   chooseMailer,
   describeEmailRefusal,
+  EMAIL_KEY_UNREADABLE,
   EMAIL_TESTS_PER_DAY,
   EMAIL_TESTS_PER_HOUR,
   emailSettingsInput,
@@ -149,13 +155,15 @@ export const save = action({
 /**
  * Sends a test email with the saved key to the calling administrator.
  *
- * @returns The outcome, also when Resend refuses, so it is recorded; it is
- *   kept on the settings and audited as `emailSettings.test_sent`.
+ * @returns The outcome, also when Resend refuses or the saved key cannot be
+ *   opened (problem {@link EMAIL_KEY_UNREADABLE}, nothing sent), so it is
+ *   recorded; it is kept on the settings and audited as
+ *   `emailSettings.test_sent`.
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."; "Add an email
  *   address to your account first; the test email goes to you."; "Enter a
  *   key under Email sending first." while no key is saved; a test
- *   allowance's refusal; `openStoredSecret`'s refusals.
+ *   allowance's refusal.
  */
 export const sendTest = action({
   args: {},
@@ -165,20 +173,14 @@ export const sendTest = action({
     const choice = chooseMailer(row, {}, caller.organizationName);
     if (choice.source !== "app")
       throw new ConvexError("Enter a key under Email sending first.");
+    // Spent first, so pressing the button on an unreadable key still has a
+    // bounded number of audit rows.
     await ctx.runMutation(internal.emailSettings.spendTest, {});
-    const apiKey = await openStoredSecret(ctx, choice.sealedKey, EMAIL_SECRET);
-    const outcome = await sendOne(
-      { apiKey, from: choice.from },
-      caller.email,
-      TEST_EMAIL,
-    );
-    const test: EmailTest = outcome.accepted
-      ? { at: Date.now(), accepted: true }
-      : {
-          at: Date.now(),
-          accepted: false,
-          problem: describeEmailRefusal(outcome.refusal),
-        };
+    const apiKey = await openSavedKey(ctx, choice.sealedKey);
+    const test: EmailTest =
+      apiKey === undefined
+        ? { at: Date.now(), accepted: false, problem: EMAIL_KEY_UNREADABLE }
+        : await sendTestEmail(apiKey, choice.from, caller.email);
     await ctx.runMutation(internal.emailSettings.recordTest, {
       version: row?.version ?? 0,
       test,
@@ -376,7 +378,10 @@ export const mailerRow = internalQuery({
  *
  * @returns The source; the saved address, or RESEND_FROM's on the
  *   variables; the From line while email is on, else null; the version (0
- *   before any save); and the latest test, or null.
+ *   before any save); the latest test, or null; and `keyUnreadable` when the
+ *   saved key names an encryption key this deployment lacks (read from the
+ *   sealed value's key id; nothing is decrypted).
+ * @throws {ConvexError} A CREDENTIALS_ENCRYPTION_KEYS format error.
  */
 export async function emailSettingsStatusOf(
   ctx: QueryCtx,
@@ -389,12 +394,15 @@ export async function emailSettingsStatusOf(
     choice.source === "environment" && environment
       ? senderAddressOf(environment.from)
       : null;
+  const unreadable =
+    choice.source === "app" && !sealedKeyConfigured(choice.sealedKey);
   return {
     source: choice.source,
     fromAddress: row?.fromAddress ?? envAddress,
     sender: choice.source === "none" ? null : choice.from,
     version: row?.version ?? 0,
     lastTest: row?.lastTest ?? null,
+    ...(unreadable ? { keyUnreadable: true as const } : {}),
   };
 }
 
@@ -461,6 +469,17 @@ async function openSavedKey(
     });
     return undefined;
   }
+}
+
+async function sendTestEmail(
+  apiKey: string,
+  from: string,
+  to: string,
+): Promise<EmailTest> {
+  const outcome = await sendOne({ apiKey, from }, to, TEST_EMAIL);
+  if (outcome.accepted) return { at: Date.now(), accepted: true };
+  const problem = describeEmailRefusal(outcome.refusal);
+  return { at: Date.now(), accepted: false, problem };
 }
 
 function currentRow(

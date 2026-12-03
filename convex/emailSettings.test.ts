@@ -18,6 +18,7 @@ import {
 import { openSecret, sealSecret } from "./secrets";
 import {
   describeEmailRefusal,
+  EMAIL_KEY_UNREADABLE,
   EMAIL_REFUSALS,
   SAVE_REFUSAL_SUFFIX,
 } from "../src/domain/emailSettings";
@@ -411,9 +412,7 @@ it("refuses a commit on a stale version, and a key that is not sealed", async ()
 it("reports a saved key it cannot open as unreadable, without the variables and without the key in the log", async () => {
   const roles = await world();
   await save(roles.root);
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${OTHER_ENCRYPTION_KEY}`);
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+  useOnlyOtherEncryptionKey();
   vi.stubEnv("RESEND_API_KEY", ENV_KEY);
   vi.stubEnv("RESEND_FROM", "a@example.test");
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -428,6 +427,51 @@ it("reports a saved key it cannot open as unreadable, without the variables and 
   ]);
   const [row] = await rows(roles);
   expect(JSON.stringify(logged.mock.calls)).not.toContain(row.key!.slice(10));
+});
+
+it("flags a saved key whose encryption key is not configured, and records a test that cannot open it, never holding the key", async () => {
+  const roles = await world();
+  await save(roles.root);
+  const status = () => roles.root.query(api.emailSettings.status, {});
+  expect(await status()).not.toHaveProperty("keyUnreadable");
+  useOnlyOtherEncryptionKey();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await status()).toMatchObject({ source: "app", keyUnreadable: true });
+  const test = await sendTest(roles.root);
+  expect(test).toEqual({
+    at: Date.now(),
+    accepted: false,
+    problem: EMAIL_KEY_UNREADABLE,
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect((await status()).lastTest).toEqual(test);
+  const audits = await auditFor(roles);
+  expect(JSON.parse(audits.at(-1)!.after!)).toEqual({
+    accepted: false,
+    problem: EMAIL_KEY_UNREADABLE,
+  });
+  const seen = JSON.stringify([
+    await status(),
+    test,
+    await roles.t.run((ctx) => ctx.db.query("audit").collect()),
+    logged.mock.calls,
+  ]);
+  expect(seen).not.toContain("sentinel");
+  expect(seen).not.toContain((await rows(roles))[0].key!.slice(10));
+});
+
+it("records a test that cannot open a key sealed with other material under the same key id, which status alone cannot see", async () => {
+  const roles = await world();
+  await save(roles.root);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", OTHER_ENCRYPTION_KEY);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const status = () => roles.root.query(api.emailSettings.status, {});
+  expect(await status()).not.toHaveProperty("keyUnreadable");
+  expect(await sendTest(roles.root)).toMatchObject({
+    accepted: false,
+    problem: EMAIL_KEY_UNREADABLE,
+  });
+  expect((await status()).lastTest?.problem).toBe(EMAIL_KEY_UNREADABLE);
 });
 
 async function world(): Promise<SampleRoles> {
@@ -497,6 +541,14 @@ async function secondAdmin(roles: SampleRoles): Promise<Caller> {
     return member;
   });
   return roles.t.withIdentity({ subject });
+}
+
+// A deployment restored without the key the saved key was sealed under: k1
+// is gone and only k2 is configured.
+function useOnlyOtherEncryptionKey() {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${OTHER_ENCRYPTION_KEY}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
 }
 
 // loadMailerSettings needs only runQuery, which convex-test serves directly.
