@@ -5,7 +5,8 @@
  *   password flow but sign-in is closed; that sign-out ends the session on
  *   the server; that a forged refresh token signs no one out; and that the
  *   library's store, which the deploy key reaches, neither makes an
- *   administrator nor sets a password without a signed-in administrator.
+ *   administrator nor sets a password without a signed-in administrator, and
+ *   refuses a request it does not know before the library sees it.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: @convex-dev/auth, jose, convex (auth, admin, operations,
  *   schema).
@@ -14,7 +15,8 @@ import { convexTest } from "convex-test";
 import { afterAll, beforeAll, it, vi, expect } from "vitest";
 import { exportPKCS8, generateKeyPair } from "jose";
 import { ConvexError } from "convex/values";
-import { createAccount } from "@convex-dev/auth/server";
+import { convexAuth, createAccount } from "@convex-dev/auth/server";
+import { Password } from "@convex-dev/auth/providers/Password";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -250,9 +252,11 @@ it("never stores an administrator through the library's store, whoever calls it"
         groupIds: [],
       },
     };
-    expect(await refusal(t.mutation(store, { args: request }))).toBeInstanceOf(
-      Error,
-    );
+    expect(await refusal(t.mutation(store, { args: request }))).toMatchObject({
+      message: expect.stringContaining(
+        "An administrator is never created here: the setup-code claim or Administration grants it.",
+      ),
+    });
   }
   expect(await t.run((ctx) => ctx.db.query("users").collect())).toEqual([]);
   expect(await t.run((ctx) => ctx.db.query("authAccounts").collect())).toEqual(
@@ -282,7 +286,11 @@ it("sets no password through the library's store without a signed-in system admi
             },
           }),
         ),
-      ).toBeInstanceOf(Error);
+      ).toMatchObject({
+        message: expect.stringContaining(
+          "A password is set only by a system administrator in Administration.",
+        ),
+      });
   expect(await hashes()).toEqual(before);
   expect(
     (await passwordSignIn(t, "root@example.test", PASSWORD)).tokens,
@@ -290,6 +298,43 @@ it("sets no password through the library's store without a signed-in system admi
   expect(await t.run((ctx) => ctx.db.get(target))).toMatchObject({
     isAdmin: true,
   });
+});
+
+// Convex Auth registers its store without a way to check requests first, so
+// libraryStore runs the handler Convex keeps on the registered function; a
+// release that moves it fails here, by name, before every sign-in fails.
+it("finds the handler Convex keeps on the library's registered store", () => {
+  const { store } = convexAuth({ providers: [Password()] });
+
+  expect(typeof (store as unknown as { _handler?: unknown })._handler).toBe(
+    "function",
+  );
+});
+
+it("refuses an unknown request and a password that is not text before the library sees them", async () => {
+  const t = convexTest(schema, modules);
+  await createPilot(t, "pilot@example.test", true);
+  const requests = [
+    [{ type: "dropEverything" }, "The auth store does not take this request."],
+    [{}, "The auth store does not take this request."],
+    [
+      {
+        type: "retrieveAccountWithCredentials",
+        provider: "password",
+        account: { id: "pilot@example.test", secret: { length: 20 } },
+      },
+      "A password must be text.",
+    ],
+  ] as const;
+
+  for (const store of STORES)
+    for (const [args, message] of requests)
+      expect(await refusal(t.mutation(store, { args }))).toMatchObject({
+        message: expect.stringContaining(message),
+      });
+  expect(
+    await t.run((ctx) => ctx.db.query("authRateLimits").collect()),
+  ).toEqual([]);
 });
 
 it("still lets a system administrator reset another administrator's password in Administration", async () => {

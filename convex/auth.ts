@@ -9,7 +9,8 @@
  * The deploy key runs the internal store from the command line, where the
  * library writes no change-log row, so the store makes no administrator and
  * sets no password unless a system administrator is signed in: a grant or a
- * reset goes through an audited mutation instead.
+ * reset goes through an audited mutation instead (breakGlass.ts for the
+ * deploy key's own reset).
  *
  * Refusals stay plain Errors, as the library's own wrong-password refusal is,
  * so production shows each as "Server Error" and a disabled account cannot be
@@ -97,17 +98,44 @@ export const { auth, signIn, signOut, isAuthenticated } = library;
  *
  * @param args - The library's request.
  * @returns What the library's store returns.
- * @throws {Error} ADMINISTRATOR_NOT_STORED for an account created with
- *   `isAdmin: true`; PASSWORD_NOT_SET for a password change without a signed-in
- *   system administrator; the library's own refusals.
+ * @throws {Error} REQUEST_UNKNOWN for a request type the library does not
+ *   define; SECRET_NOT_TEXT for a password that is not a string;
+ *   ADMINISTRATOR_NOT_STORED for an account created with `isAdmin: true`;
+ *   PASSWORD_NOT_SET for a password change without a signed-in system
+ *   administrator; the library's own refusals.
  */
 export const libraryStore = internalMutation({
   args: { args: v.any() },
   handler: async (ctx, { args }): Promise<unknown> => {
-    if (args?.type === "modifyAccount") await assertAdministratorCaller(ctx);
+    assertKnownRequest(args);
+    if (args.type === "modifyAccount") await assertAdministratorCaller(ctx);
     return await runLibraryStore(ctx, { args });
   },
 });
+
+/**
+ * Sets a password login's password in the caller's transaction, past
+ * libraryStore's signed-in-administrator check. A plain function, so the
+ * command line cannot run it; only the audited break-glass reset calls it.
+ *
+ * @param ctx - The calling mutation's context, whose transaction it joins.
+ * @param email - The login's email, as stored.
+ * @param password - The new password, already checked against the rules.
+ * @throws {Error} The library's refusal when no password login has the email.
+ */
+export async function setPasswordInStore(
+  ctx: MutationCtx,
+  email: string,
+  password: string,
+): Promise<void> {
+  await runLibraryStore(ctx, {
+    args: {
+      type: "modifyAccount",
+      provider: "password",
+      account: { id: email, secret: password },
+    },
+  });
+}
 
 /**
  * The library's internal read and write function ("auth:store"), with a
@@ -160,6 +188,25 @@ const ADMINISTRATOR_NOT_STORED =
   "An administrator is never created here: the setup-code claim or Administration grants it.";
 const PASSWORD_NOT_SET =
   "A password is set only by a system administrator in Administration.";
+const REQUEST_UNKNOWN = "The auth store does not take this request.";
+const SECRET_NOT_TEXT = "A password must be text.";
+
+// The request types of the library's own store validator, which running its
+// handler directly skips (runLibraryStore).
+const STORE_REQUEST_TYPES: ReadonlySet<unknown> = new Set([
+  "signIn",
+  "signOut",
+  "refreshSession",
+  "verifyCodeAndSignIn",
+  "verifier",
+  "verifierSignature",
+  "userOAuth",
+  "createVerificationCode",
+  "createAccountFromCredentials",
+  "retrieveAccountWithCredentials",
+  "modifyAccount",
+  "invalidateSessions",
+]);
 
 // The library registers its store with no way to run checks first, and only
 // a registered function can be the nested transaction the library expects;
@@ -172,6 +219,16 @@ function runLibraryStore(ctx: MutationCtx, args: { args: unknown }) {
   if (typeof handler !== "function")
     throw new Error("The auth library's store handler was not found.");
   return handler(ctx, args);
+}
+
+// Restores the two rules of the skipped validator a caller could break: a
+// known type, and a password that is a string, which the library would
+// otherwise meet as a TypeError in its logging.
+function assertKnownRequest(args: StoreRequest): void {
+  if (!STORE_REQUEST_TYPES.has(args?.type)) throw new Error(REQUEST_UNKNOWN);
+  const secret = args.account?.secret;
+  if (secret !== undefined && typeof secret !== "string")
+    throw new Error(SECRET_NOT_TEXT);
 }
 
 async function assertAdministratorCaller(ctx: MutationCtx) {
