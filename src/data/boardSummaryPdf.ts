@@ -1,10 +1,11 @@
 /**
  * Responsibility: Writes the board summary as a one-document PDF: the
  *   organization's name, fleet status, each aircraft's line, the next 30
- *   days' due items, spend against budget and the backup line.
+ *   days' due items, spend against budget and the backup line, with the
+ *   records time zone notes at the foot of every page.
  * Layer: Data. Browser-side jsPDF rendering through pdfLayout; no React.
  * Dependencies: ./pdfLayout, ./pdfFont, src/domain (boardSummary,
- *   aircraftStatus, costs, organization).
+ *   aircraftStatus, costs, organization, recordsSettings).
  */
 import type { jsPDF } from "jspdf";
 import { paragraphPdf, type Paragraph } from "./pdfLayout";
@@ -13,9 +14,14 @@ import type { BoardSummary, BoardAircraftLine } from "../domain/boardSummary";
 import { aircraftStatusLabels } from "../domain/aircraftStatus";
 import { formatCents } from "../domain/costs";
 import type { ExportIdentity } from "../domain/organization";
+import {
+  PAGE_FOOTER_CHANGES,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
 
 /**
- * Lays the board summary out as paragraphs, then as a PDF.
+ * Lays the board summary out as paragraphs, then as a PDF whose every page
+ * ends with the records time zone and its newest 3 changes.
  *
  * @param summary - The summary to print.
  * @param identity - Who the summary is for; see {@link boardSummaryParagraphs}.
@@ -31,13 +37,15 @@ export async function boardSummaryPdf(
   return paragraphPdf(
     boardSummaryParagraphs(summary, identity),
     await loadDejaVuFont(),
+    { footer: timeZoneNoteLines(summary.records, PAGE_FOOTER_CHANGES) },
   );
 }
 
 /**
  * The board summary as paragraphs, in reading order: the organization's
- * name, title, fleet status, one line per aircraft, the due list, then the
- * backup line and a note that the document reports recorded status only.
+ * name, title, the Prepared line (the records date, its zone, and that the
+ * document reports recorded status only), fleet status, one line per
+ * aircraft, the due list, then the backup line.
  *
  * @param summary - The summary to print.
  * @param identity - Who the summary is for. Only the name prints: the
@@ -57,7 +65,7 @@ export function boardSummaryParagraphs(
       bold: true,
     },
     {
-      text: `Prepared ${summary.today}. Recorded status only; not a maintenance release.`,
+      text: `${summary.prepared}. Recorded status only; not a maintenance release.`,
     },
     { text: "Fleet status", bold: true },
     {

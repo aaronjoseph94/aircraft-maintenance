@@ -1,16 +1,20 @@
 /**
  * Responsibility: Pins the board summary PDF: the organization's name that
- *   heads it, whole at the field maximum, and each aircraft's line.
+ *   heads it, whole at the field maximum, the Prepared line, each aircraft's
+ *   line, and the records time zone notes at the foot of every page.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/boardSummaryPdf.ts, src/domain/boardSummary.ts,
- *   src/data/demo.ts (seed), tests/fixtures (pdfText, pdfRuns: PDF readers).
+ *   src/data/demo.ts (seed), src/domain/recordsSettings.ts (types),
+ *   tests/fixtures (pdfText, pdfRuns: PDF readers; recordsSettings).
  */
 // @vitest-environment node
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "./demo";
 import { boardSummary } from "../domain/boardSummary";
 import { boardSummaryParagraphs, boardSummaryPdf } from "./boardSummaryPdf";
+import type { RecordsSettings, SettingChange } from "../domain/recordsSettings";
 import { serveDejaVuFont } from "../../tests/fixtures/pdfText";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   expectApart,
   MAX_CERTIFICATE,
@@ -84,4 +88,76 @@ it("counts open discrepancies in the singular and the plural", () => {
   expect(text(1)).not.toContain("discrepancies");
   expect(text(0)).toContain(" 0 open discrepancies");
   expect(text(2)).toContain(" 2 open discrepancies");
+});
+
+describe("the records time zone", () => {
+  // 2026-12-01 in Chicago, already 2026-12-02 in UTC.
+  const CHICAGO_EVENING = Date.parse("2026-12-02T04:00:00Z");
+  const changes: SettingChange[] = Array.from({ length: 5 }, (_, i) => ({
+    kind: "confirmed",
+    to: "America/Chicago",
+    at: Date.UTC(2026, 10, 5 - i, 14, 5),
+    by: "Jordan Lee",
+    reason: `Check ${5 - i}`,
+  }));
+  const chicago: RecordsSettings = {
+    timeZone: {
+      zone: "America/Chicago",
+      source: "stored",
+      confirmed: true,
+      damaged: false,
+      changes,
+      moreChanges: false,
+    },
+  };
+  const FOOTER = [
+    "Records time zone: Central Time (America/Chicago)",
+    "2026-11-05 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 5",
+    "2026-11-04 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 4",
+    "2026-11-03 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 3",
+    "…and 2 earlier, listed in About these records.",
+  ];
+
+  // The demo board with its aircraft line repeated until it fills 2 pages.
+  function longSummary(records?: RecordsSettings) {
+    const s = demoSnapshot();
+    const summary = boardSummary(
+      records ? withRecords(s, records) : s,
+      CHICAGO_EVENING,
+    );
+    const line = summary.aircraft[0];
+    return { ...summary, aircraft: Array.from({ length: 40 }, () => line) };
+  }
+
+  async function footers(records?: RecordsSettings) {
+    serveDejaVuFont();
+    const pdf = await boardSummaryPdf(longSummary(records), IDENTITY);
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    const pages = [];
+    for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+      const runs = await pageRuns(pdf, page);
+      expectApart(runs);
+      pages.push(runs.sort((a, b) => a.top - b.top).map((run) => run.text));
+    }
+    return pages;
+  }
+
+  it("follows the title with the Prepared line on the records date", () => {
+    const paragraphs = boardSummaryParagraphs(longSummary(chicago), IDENTITY);
+    expect(paragraphs[2].text).toBe(
+      "Prepared 1 Dec 2026, Central Time (America/Chicago). Recorded status only; not a maintenance release.",
+    );
+  });
+
+  it("ends every page with the zone and its newest 3 changes", async () => {
+    for (const texts of await footers(chicago))
+      expect(texts.slice(-FOOTER.length)).toEqual(FOOTER);
+  });
+
+  it("says the zone is not yet known on every page without a profile", async () => {
+    for (const texts of await footers())
+      expect(texts.at(-1)).toBe(
+        "Records time zone: not yet known on this device",
+      );
+  });
 });
