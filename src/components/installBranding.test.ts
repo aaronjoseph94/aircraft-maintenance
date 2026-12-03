@@ -243,6 +243,33 @@ describe("the accent", () => {
     expect(localStorage.getItem("mr-accent")).toBe("plum");
   });
 
+  it("keeps the remembered accent over the config's until the profile is known", async () => {
+    localStorage.setItem("mr-accent", "plum");
+    const { applyInstallBranding, applyProfileBranding } =
+      await import("./installBranding");
+    const page = pageWith([]);
+
+    applyInstallBranding(BRANDING, page);
+    expect([accentOf(page), localStorage.getItem("mr-accent")]).toEqual([
+      "plum",
+      "plum",
+    ]);
+    applyProfileBranding(undefined, page);
+    expect([accentOf(page), localStorage.getItem("mr-accent")]).toEqual([
+      "cobalt",
+      "cobalt",
+    ]);
+  });
+
+  it("paints the config's accent over a remembered id this release lacks", async () => {
+    localStorage.setItem("mr-accent", "teal");
+    const { applyInstallBranding } = await import("./installBranding");
+    const page = pageWith([]);
+
+    applyInstallBranding({ ...BRANDING, accent: "navy" }, page);
+    expect(accentOf(page)).toBe("navy");
+  });
+
   it("still paints when storage is blocked", async () => {
     const { applyInstallBranding } = await import("./installBranding");
     localStorage.setItem = () => {

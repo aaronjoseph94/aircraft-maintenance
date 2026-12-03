@@ -18,6 +18,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useWorkspace } from "../data/store";
 import {
+  ACCENT_PRESETS,
   accentOf,
   brandingOf,
   DEFAULT_ACCENT,
@@ -46,6 +47,11 @@ interface ProfileOverride {
 let configName = PRODUCT_NAME;
 let configAccent: AccentId = DEFAULT_ACCENT;
 let override: ProfileOverride = {};
+// The accent theme-init.js painted, which was the profile's last time: it
+// stands over the config's until the first profile call, because the stored
+// config can lag a saved accent and painting it would flash between the two.
+let remembered = readRememberedAccent();
+let painted = remembered;
 let appName = PRODUCT_NAME;
 let environment: InstallEnvironment | undefined;
 const listeners = new Set<() => void>();
@@ -54,8 +60,9 @@ const listeners = new Set<() => void>();
  * Applies the install config's branding at once: every
  * {@link useInstallAppName} and {@link useInstallEnvironment} caller gets the
  * new name and environment, unless the profile names the install; the page
- * gets the accent, unless the profile has one; and each icon link's `href`
- * gets `?v=<iconsVersion>` in place of any earlier version.
+ * gets the accent, unless the profile has one or, until the profile is
+ * known, the last load painted a preset; and each icon link's `href` gets
+ * `?v=<iconsVersion>` in place of any earlier version.
  *
  * @param branding - The install's name, environment, icons version and
  *   accent; an accent id this release lacks paints as the default.
@@ -81,7 +88,8 @@ export function applyInstallBranding(
 
 /**
  * Applies the install profile's name and accent over the config's, or
- * restores the config's.
+ * restores the config's. The first call, with or without a profile, ends
+ * the hold of the last load's accent.
  *
  * @param profile - The workspace's cached profile; undefined once it is
  *   gone. A copy without an organization or branding (never saved, or cached
@@ -93,6 +101,7 @@ export function applyProfileBranding(
   doc: Document = document,
 ): void {
   override = profile ? overrideOf(profile) : {};
+  remembered = undefined;
   paint(doc);
 }
 
@@ -156,9 +165,10 @@ function overrideOf(profile: CachedProfile): ProfileOverride {
 
 function paint(doc: Document): void {
   appName = override.name ?? configName;
-  const accent = override.accent ?? configAccent;
+  const accent = override.accent ?? remembered ?? configAccent;
   doc.documentElement.setAttribute("data-accent", accent);
-  rememberAccent(accent);
+  if (accent !== painted) rememberAccent(accent);
+  painted = accent;
   for (const listener of listeners) listener();
 }
 
@@ -168,6 +178,16 @@ function rememberAccent(accent: AccentId): void {
   } catch {
     // Storage blocked or full: the next load paints the config's accent
     // first, then this one once the app runs.
+  }
+}
+
+function readRememberedAccent(): AccentId | undefined {
+  try {
+    const id = localStorage.getItem(ACCENT_KEY);
+    return ACCENT_PRESETS.find((preset) => preset === id);
+  } catch {
+    // Storage blocked: the config's accent paints, as theme-init.js's did.
+    return undefined;
   }
 }
 
