@@ -1,8 +1,9 @@
 /**
- * Responsibility: Pins the paper check PDF and CSV: the organization's name,
- *   header and footer with its missing-glyph line, the two tables with the
- *   tracking meter's name, the empty-table row, the totals line, the CSV
- *   columns and the file name, the records time zone notes in the PDF's
+ * Responsibility: Pins the paper check PDF and CSV: the organization's name
+ *   and title wrapped whole in a band grown to hold them, header and footer
+ *   with its missing-glyph line, the two tables with the tracking meter's
+ *   name, the empty-table row, the totals line, the CSV columns and the
+ *   file name, the records time zone notes in the PDF's
  *   footers and after the CSV's records, rows split across pages, text in
  *   any script in the embedded font, and right-to-left text drawn without
  *   reordering numbers.
@@ -27,9 +28,11 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import {
+  bandHeight,
   EDGE_SLACK_MM,
   expectApart,
   expectFooterChange,
+  expectInBand,
   pageRuns,
   runOf,
   zoneNoteRuns,
@@ -50,6 +53,7 @@ import {
 import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
 import { exportIdentity, type ExportIdentity } from "../domain/organization";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import { FLEET_NAME_MAX_LENGTH } from "../domain/fleet";
 import { MISSING_GLYPH_NOTE } from "./tablePdf";
 
 const NOW = new Date("2026-04-02T09:30:00Z");
@@ -72,6 +76,10 @@ const SKYLINE: ExportIdentity = {
 };
 const TITLE = "N206DF | PAPER CHECK | March 2026";
 const GENERATED = "Generated 2026-04-02 09:30 UTC";
+const NAME_FONT_PT = 10;
+const TITLE_FONT_PT = 15;
+// A table title's ascent, so its glyphs start below the band's fill.
+const TABLE_CLEARANCE_MM = 3;
 
 beforeEach(serveDejaVuFont);
 afterEach(() => {
@@ -215,9 +223,15 @@ it("prints the name without hidden characters, and a control as a space", async 
   expect((await pdfLines(pdf))[0]).toBe("Sky line ria Air");
 });
 
-it("prints the longest name whole and cuts the widest beside a long registration", async () => {
-  const s = demoSnapshot();
-  const headingOf = async (name: string) => {
+it.each([
+  ["the longest", MAX_NAME, " "],
+  ["the widest", WIDE_NAME, ""],
+])(
+  "prints %s name whole beside the longest registration, both wrapped in the band, on every page",
+  async (_, name, joint) => {
+    const s = withFortyFlights(demoSnapshot());
+    const registration = "N" + "W".repeat(FLEET_NAME_MAX_LENGTH - 1);
+    s.aircraft[0].registration = registration;
     const pdf = await paperCheckPdf(
       s,
       s.aircraft[0].uuid,
@@ -225,19 +239,36 @@ it("prints the longest name whole and cuts the widest beside a long registration
       { name },
       NOW,
     );
-    const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
-    expectApart(runs);
-    const right = pdf.internal.pageSize.getWidth() - MARGIN_MM;
-    for (const run of runs)
-      expect(run.right, run.text).toBeLessThanOrEqual(right + EDGE_SLACK_MM);
-    return runs[0].text;
-  };
-  expect(await headingOf(MAX_NAME)).toBe(MAX_NAME);
-  const wide = await headingOf(WIDE_NAME);
-  expect(wide).toMatch(/^W+…$/);
-  s.aircraft[0].registration = "N" + "W".repeat(19);
-  expect((await headingOf(WIDE_NAME)).length).toBeLessThan(wide.length);
-});
+    const band = bandHeight(pdf);
+    const title = `${registration} | PAPER CHECK | March 2026`;
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+      const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+      expectApart(runs);
+      const sized = (pt: number) =>
+        runs.filter((run) => run.size === pt && run.top < band);
+      expect(
+        sized(NAME_FONT_PT)
+          .map((run) => run.text)
+          .join(joint),
+      ).toBe(name);
+      const titled = sized(TITLE_FONT_PT)
+        .map((run) => run.text)
+        .join("");
+      expect(titled.replaceAll(" ", "")).toBe(title.replaceAll(" ", ""));
+      expect(runOf(runs, GENERATED).top).toBeLessThan(band);
+      const [inBand, below] = [
+        runs.filter((run) => run.top < band),
+        runs.filter((run) => run.top >= band),
+      ];
+      for (const run of inBand) expectInBand(run, pdf, band);
+      // The tables start a gap below the band, clear of its fill.
+      expect(Math.min(...below.map((run) => run.top))).toBeGreaterThan(
+        band + TABLE_CLEARANCE_MM,
+      );
+    }
+  },
+);
 
 it("cuts the aircraft line to keep it clear of the generated time", async () => {
   const s = demoSnapshot();
@@ -254,6 +285,31 @@ it("cuts the aircraft line to keep it clear of the generated time", async () => 
   expect(runs.find((run) => run.text.includes("Grand Caravan"))?.text).toMatch(
     /…$/,
   );
+});
+
+it("adds no box line when the box is cut from the aircraft line or a change's reason", async () => {
+  const records: RecordsSettings = {
+    timeZone: {
+      ...MAX_RECORDS.timeZone,
+      changes: [
+        {
+          ...MAX_RECORDS.timeZone.changes[0],
+          reason: `${"W".repeat(400)} ${NO_GLYPH}`,
+        },
+      ],
+      moreChanges: false,
+    },
+  };
+  const s = withRecords(demoSnapshot(), records);
+  s.aircraft[0].model = `${"Grand Caravan EX ".repeat(12)}${NO_GLYPH}`;
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
+  expect(await pdfLines(pdf)).not.toContain(MISSING_GLYPH_NOTE);
 });
 
 it("adds the box line to every page's footer only when a box printed, at the maximum", async () => {

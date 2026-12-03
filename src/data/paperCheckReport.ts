@@ -55,7 +55,6 @@ const PAGE_WIDTH_MM = 279.4;
 const LEFT_MM = 10;
 const WIDTH_MM = 259;
 const RIGHT_MM = 269;
-const TOP_MM = 26;
 const BOTTOM_MM = 194;
 const FOOTER_MM = 204;
 // Keeps the last row clear of the first zone note line above the footer.
@@ -70,9 +69,20 @@ const CONTINUED = "(continued)";
 const BODY_FONT_PT = 8;
 const TITLE_FONT_PT = 15;
 const NAME_FONT_PT = 10;
-// The band's two baselines: the title's row, then the aircraft's.
+// The band's first baseline, and how far below the title's and name's last
+// line the aircraft's line sits. The band is at least BAND_MM tall, keeps
+// BAND_BOTTOM_MM below the aircraft's line, and the tables start
+// TABLE_GAP_MM below it.
 const BAND_TITLE_MM = 10;
-const BAND_SUBTITLE_MM = 16;
+const BAND_SUBTITLE_LEAD_MM = 6;
+const BAND_MM = 20;
+const BAND_BOTTOM_MM = 4;
+const TABLE_GAP_MM = 6;
+// jsPDF's default line height, as a multiple of the font size.
+const LINE_SPACING = 1.15;
+const MM_PER_PT = 25.4 / 72;
+// The least share of the band's width a name gets beside a long title.
+const NAME_SHARE = 0.5;
 // The least space kept between a band row's left and right texts.
 const BAND_GAP_MM = 4;
 const CELL_FONT_PT = 8.5;
@@ -95,8 +105,8 @@ const FOOTER_TEXT =
 type Sheet = {
   pdf: jsPDF;
   printable: Printable;
-  /** The organization's name, printable. */
-  name: string;
+  /** The band every page prints, laid out once. */
+  band: Band;
   check: PaperCheck;
   now: Date;
   y: number;
@@ -104,6 +114,17 @@ type Sheet = {
   bottom: number;
   /** The zone notes, wrapped, that every page's footer prints. */
   notes: string[];
+};
+/**
+ * The band's text, wrapped to fit: the title at the left and the name at the
+ * right, side by side, then the aircraft's line below both.
+ */
+type Band = {
+  title: string[];
+  name: string[];
+  /** The aircraft's line's baseline. */
+  subtitle: number;
+  height: number;
 };
 type Table = { title: string; labels: string[]; widths: number[] };
 /** Everything one rendering of the check reads. */
@@ -121,8 +142,10 @@ type TableRow = { cells: string[]; lead: string };
  * Builds the paper check PDF for one aircraft and month: the flights table,
  * the month's totals, then the completed work orders; a row taller than a
  * page continues on the next. Every page's band names the organization, in
- * bold beside the title and cut to the room there, and every page's footer
- * names the records time zone and its newest changes, one line each. Text
+ * bold beside the title; both print whole, wrapping side by side in a band
+ * grown to hold them when they do not fit one row. Every page's footer
+ * names the records time zone and its newest changes, one line each, and
+ * the registration, cut to the room beside the page number there. Text
  * prints as written in the embedded DejaVu Sans; a character it lacks
  * prints as a box, and then every footer ends with a line saying so. An
  * empty table prints one "None recorded" row.
@@ -244,53 +267,76 @@ function writeTablesAndTotals(sheet: Sheet): void {
   );
 }
 
-// The name goes first, so a reader meets it before the title; it keeps
-// BAND_GAP_MM from the title, as the aircraft line does from the time.
-function drawPageHeader({ pdf, printable, name, check, now }: Sheet): void {
+// The name goes first, so a reader meets it before the title. Both print
+// whole, wrapping side by side when they do not fit on one row, and the
+// band grows to hold them.
+function drawPageHeader({ pdf, printable, band, check, now }: Sheet): void {
   const { header } = check;
   pdf.setFillColor(...BRAND);
-  pdf.rect(0, 0, PAGE_WIDTH_MM, 20, "F");
+  pdf.rect(0, 0, PAGE_WIDTH_MM, band.height, "F");
   pdf.setTextColor(255);
-  const title = printable(
-    `${header.registration} | PAPER CHECK | ${header.month}`,
-  );
-  pdf.setFontSize(TITLE_FONT_PT);
-  const nameRoom = roomBeside(pdf, title);
   pdf.setFontSize(NAME_FONT_PT);
-  if (nameRoom > 0)
-    drawBoldText(
-      pdf,
-      cutToWidth(pdf, name, nameRoom),
-      RIGHT_MM,
-      BAND_TITLE_MM,
-      {
-        align: "right",
-      },
-    );
+  drawBoldText(pdf, band.name, RIGHT_MM, BAND_TITLE_MM, { align: "right" });
   pdf.setFontSize(TITLE_FONT_PT);
-  drawBoldText(pdf, title, LEFT_MM, BAND_TITLE_MM);
+  drawBoldText(pdf, band.title, LEFT_MM, BAND_TITLE_MM);
   pdf.setFontSize(BODY_FONT_PT);
   const generated = `Generated ${formatUtcMinute(now.toISOString())} UTC`;
-  const aircraft = printable(`${header.makeModel} | S/N ${header.serial}`);
-  const aircraftRoom = roomBeside(pdf, generated);
-  drawText(
-    pdf,
-    cutToWidth(pdf, aircraft, aircraftRoom),
-    LEFT_MM,
-    BAND_SUBTITLE_MM,
+  const room = WIDTH_MM - pdf.getTextWidth(generated) - BAND_GAP_MM;
+  const aircraft = printable.fitted(
+    `${header.makeModel} | S/N ${header.serial}`,
+    (text) => cutToWidth(pdf, text, room),
   );
-  drawText(pdf, generated, RIGHT_MM, BAND_SUBTITLE_MM, { align: "right" });
+  drawText(pdf, aircraft, LEFT_MM, band.subtitle);
+  drawText(pdf, generated, RIGHT_MM, band.subtitle, { align: "right" });
 }
 
-// The room a band row leaves beside `text`, in the current font size.
-function roomBeside(pdf: jsPDF, text: string): number {
-  return WIDTH_MM - pdf.getTextWidth(text) - BAND_GAP_MM;
+// The name keeps its width when the title leaves room for it, and else
+// takes at least NAME_SHARE of the row; the title wraps in what is left.
+function layoutBand(
+  pdf: jsPDF,
+  printable: Printable,
+  { check, identity }: Job,
+): Band {
+  const { registration, month } = check.header;
+  const title = printable(`${registration} | PAPER CHECK | ${month}`);
+  const name = printable(identity.name);
+  pdf.setFontSize(TITLE_FONT_PT);
+  const beside = WIDTH_MM - pdf.getTextWidth(title) - BAND_GAP_MM;
+  pdf.setFontSize(NAME_FONT_PT);
+  const nameWidth = pdf.getTextWidth(name);
+  const nameRoom = Math.min(nameWidth, Math.max(beside, WIDTH_MM * NAME_SHARE));
+  const names = wrapToWidth(pdf, name, nameRoom);
+  pdf.setFontSize(TITLE_FONT_PT);
+  const titles = wrapToWidth(pdf, title, WIDTH_MM - nameRoom - BAND_GAP_MM);
+  const depth = Math.max(
+    (titles.length - 1) * leadOf(TITLE_FONT_PT),
+    (names.length - 1) * leadOf(NAME_FONT_PT),
+  );
+  const subtitle = BAND_TITLE_MM + depth + BAND_SUBTITLE_LEAD_MM;
+  const height = Math.max(BAND_MM, subtitle + BAND_BOTTOM_MM);
+  return { title: titles, name: names, subtitle, height };
+}
+
+// A text that fits stays one line: splitTextToSize may wrap one that only
+// just fits, by rounding.
+function wrapToWidth(pdf: jsPDF, text: string, width: number): string[] {
+  if (pdf.getTextWidth(text) <= width) return [text];
+  return pdf.splitTextToSize(text, width);
+}
+
+function leadOf(sizePt: number): number {
+  return sizePt * MM_PER_PT * LINE_SPACING;
+}
+
+// Where every page's tables start: below the band.
+function tableTop(sheet: Sheet): number {
+  return sheet.band.height + TABLE_GAP_MM;
 }
 
 function startPage(sheet: Sheet): void {
   sheet.pdf.addPage();
   drawPageHeader(sheet);
-  sheet.y = TOP_MM;
+  sheet.y = tableTop(sheet);
 }
 
 function writeNote(sheet: Sheet, value: string): void {
@@ -383,7 +429,7 @@ function writeTableRow(
   const height = rowHeight(rest);
   const page =
     sheet.bottom -
-    TOP_MM -
+    tableTop(sheet) -
     TABLE_TITLE_MM -
     rowHeight(wrapLabels(sheet, table));
   if (height <= page && sheet.y + height > sheet.bottom)
@@ -472,13 +518,15 @@ function drawCell(
 function startSheet(
   pdf: jsPDF,
   printable: Printable,
-  { check, identity, now, records }: Job,
+  job: Job,
   boxNote: boolean,
 ): Sheet {
+  const { check, now, records } = job;
   const notes = footerNotes(pdf, printable, records, boxNote);
   const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
-  const name = printable(identity.name);
-  return { pdf, printable, name, check, now, y: TOP_MM, bottom, notes };
+  const band = layoutBand(pdf, printable, job);
+  const y = band.height + TABLE_GAP_MM;
+  return { pdf, printable, band, check, now, y, bottom, notes };
 }
 
 // Each listed change takes one line; any other note line wraps.
@@ -505,21 +553,29 @@ function notesTop(notes: string[]): number {
   return FOOTER_MM - notes.length * LINE_MM;
 }
 
+// The registration is cut to the room the footer's text and the widest page
+// label leave, so the label never runs into the text.
 function writeFooters({ pdf, printable, check, notes }: Sheet): void {
   const pages = pdf.getNumberOfPages();
   const top = notesTop(notes);
+  pdf.setFontSize(BODY_FONT_PT);
+  const label = (page: number) => ` | Page ${page} of ${pages}`;
+  const room =
+    WIDTH_MM -
+    pdf.getTextWidth(FOOTER_TEXT) -
+    pdf.getTextWidth(label(pages)) -
+    BAND_GAP_MM;
+  const registration = printable.fitted(check.header.registration, (text) =>
+    cutToWidth(pdf, text, room),
+  );
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
     notes.forEach((line, i) => drawText(pdf, line, LEFT_MM, top + i * LINE_MM));
     drawText(pdf, FOOTER_TEXT, LEFT_MM, FOOTER_MM);
-    drawText(
-      pdf,
-      printable(`${check.header.registration} | Page ${page} of ${pages}`),
-      RIGHT_MM,
-      FOOTER_MM,
-      { align: "right" },
-    );
+    drawText(pdf, registration + label(page), RIGHT_MM, FOOTER_MM, {
+      align: "right",
+    });
   }
 }
