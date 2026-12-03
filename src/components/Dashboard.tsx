@@ -1,15 +1,15 @@
 /**
- * Responsibility: The Overview: KPIs, aircraft cards with their next
- *   inspection, the flight-hour and readiness charts, the maintenance outlook
- *   and the aircraft detail dialog.
+ * Responsibility: The Overview: Getting started, KPIs, aircraft cards with
+ *   their next inspection, the flight-hour and readiness charts, the
+ *   maintenance outlook and the aircraft detail dialog.
  * Layer: UI. Screen over the workspace snapshot; status rules live in
  *   src/domain.
  * Dependencies: src/data/store.ts, src/domain (model, dueItems, maintenance,
  *   aircraftStatus, management, partsPlanning, requiredParts, pilotView,
  *   overview, readings, rejection, remainingMeters, flightHours, deferrals),
- *   ./design, ./FileLink, ./OverviewCharts, ./TermTip and the aircraft,
- *   flight, flight readiness, logbook photo, paper check, parts, remaining
- *   meter and FAA components.
+ *   ./design, ./FileLink, ./GettingStarted, ./OverviewCharts, ./TermTip and
+ *   the aircraft, flight, flight readiness, logbook photo, paper check,
+ *   parts, remaining meter and FAA components.
  */
 import {
   lazy,
@@ -36,6 +36,7 @@ import {
   ArrowRight,
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
+import { GettingStartedCard } from "./GettingStarted";
 import { isPilotView } from "../domain/pilotView";
 import { overviewSections, type OverviewSection } from "../domain/overview";
 import {
@@ -250,6 +251,8 @@ function DashboardSection({
 }) {
   const { s, fleet, pilotView } = d;
   switch (section) {
+    case "gettingStarted":
+      return <GettingStartedCard />;
     case "inventory":
       return <InventoryNotice s={s} fleet={fleet} />;
     case "kpis":
