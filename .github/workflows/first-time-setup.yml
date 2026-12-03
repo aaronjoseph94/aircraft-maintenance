@@ -1,17 +1,19 @@
 # Responsibility: Sets up one install's new, empty Convex deployment: auth
-#   keys, site address, functions and schema, and the first administrator.
+#   keys, site address, functions and schema, then opens first-administrator
+#   setup with the customer's setup-code fingerprint.
 # Layer: Tooling (setup workflow). Manual, once per install, from main only;
 #   never publishes the website (Deploy an install does).
 # Dependencies: actions/checkout and setup-node; the Convex CLI;
 #   scripts/install-overlay.mjs, assert-convex-url.mjs, configure-auth.mjs
-#   and bootstrap-admin.mjs.
+#   and setup-code.mjs.
 #
 # Runs on the install's GitHub environment, with the settings Deploy an
 # install reads; each secret goes only to steps that use it:
-#   INSTALL_SETTINGS      variable: the install's settings (JSON)
-#   CONVEX_DEPLOY_KEY     secret: the install's Convex production deploy key
-#   FIRST_ADMIN_PASSWORD  secret: first administrator's password; delete after
-# and the repository variable VENDOR_SECURITY_CONTACT.
+#   INSTALL_SETTINGS   variable: the install's settings (JSON)
+#   CONVEX_DEPLOY_KEY  secret: the install's Convex production deploy key
+# and the repository variable VENDOR_SECURITY_CONTACT. The customer creates
+# the first administrator at <site>/setup with a code only they have seen;
+# the fingerprint opens setup but cannot claim it (ADR-0018).
 name: First-time setup
 
 on:
@@ -21,12 +23,8 @@ on:
         description: "The install to set up"
         type: environment
         required: true
-      admin_name:
-        description: "First administrator's full name"
-        type: string
-        required: true
-      admin_email:
-        description: "First administrator's email address (used to sign in)"
+      setup_code_fingerprint:
+        description: "The fingerprint from the customer's setup-code page (sc1.…), never the code"
         type: string
         required: true
       empty_deployment:
@@ -117,15 +115,14 @@ jobs:
           EXPECTED_CONVEX_URL: ${{ steps.settings.outputs.convex-url }}
         run: node scripts/assert-convex-url.mjs --from-deploy-key
 
-      # Stops before the deployment changes if the password breaks the rule.
-      - name: Check the administrator details
+      # Stops before the deployment changes on a fingerprint that is damaged
+      # or holds the code itself, without printing it.
+      - name: Check the setup-code fingerprint
         env:
-          BOOTSTRAP_ADMIN_NAME: ${{ inputs.admin_name }}
-          BOOTSTRAP_ADMIN_EMAIL: ${{ inputs.admin_email }}
-          FIRST_ADMIN_PASSWORD: ${{ secrets.FIRST_ADMIN_PASSWORD }}
-        run: node scripts/bootstrap-admin.mjs --check
+          SETUP_CODE_FINGERPRINT: ${{ inputs.setup_code_fingerprint }}
+        run: node scripts/setup-code.mjs --check
 
-      # admin:bootstrap also refuses a deployment with users, but only after the
+      # setupCode:open also refuses a deployment with users, but only after the
       # steps below have changed it, so this read-only check runs first.
       # `convex data` needs no deployed functions, so it works on a brand-new
       # deployment. A rerun after a failed attempt passes: the users table
@@ -167,33 +164,24 @@ jobs:
           npx --no-install convex deploy --cmd "node scripts/assert-convex-url.mjs" \
             --cmd-url-env-var-name CONVEX_URL
 
-      # The password reaches the deployment over stdin in the temporary
-      # BOOTSTRAP_ADMIN_PASSWORD variable, which the script removes, also on
-      # failure.
-      - name: Create the first system administrator
-        id: admin
+      # Replaces any code still pending, so a rerun with a new fingerprint
+      # retires a lost one. Only `expires-at=` reaches the step's outputs.
+      - name: Open first-administrator setup
+        id: open
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          BOOTSTRAP_ADMIN_NAME: ${{ inputs.admin_name }}
-          BOOTSTRAP_ADMIN_EMAIL: ${{ inputs.admin_email }}
-          FIRST_ADMIN_PASSWORD: ${{ secrets.FIRST_ADMIN_PASSWORD }}
-        run: node scripts/bootstrap-admin.mjs
+          SETUP_CODE_FINGERPRINT: ${{ inputs.setup_code_fingerprint }}
+        run: |
+          opened=$(node scripts/setup-code.mjs --open-fingerprint)
+          printf '%s\n' "$opened" >> "$GITHUB_OUTPUT"
 
-      # A cancelled run can stop the script before its own clean-up. Removing an
-      # unset variable does nothing, so this is safe after every attempt.
-      - name: Remove the temporary password from the deployment
-        id: cleanup
-        if: ${{ always() && steps.admin.outcome != 'skipped' }}
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npx --no-install convex env remove BOOTSTRAP_ADMIN_PASSWORD
-
+      # Never given the fingerprint: anyone who can read the run reads this.
       - name: Summary
         if: ${{ always() }}
         env:
           JOB_STATUS: ${{ job.status }}
-          ADMIN_OUTCOME: ${{ steps.admin.outcome }}
-          CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
+          OPEN_OUTCOME: ${{ steps.open.outcome }}
+          EXPIRES_AT: ${{ steps.open.outputs.expires-at }}
           DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
           SITE_URL: ${{ steps.settings.outputs.site-url }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
@@ -201,17 +189,11 @@ jobs:
           {
             echo "### First-time setup of ${DEPLOY_ENVIRONMENT}: ${JOB_STATUS}"
             echo ""
-            if [ "$CLEANUP_OUTCOME" = failure ]; then
-              echo "**First remove the temporary password:** Convex dashboard > the install's production deployment > Settings > Environment Variables > delete BOOTSTRAP_ADMIN_PASSWORD."
+            if [ "$OPEN_OUTCOME" = success ]; then
+              echo "Setup is open until ${EXPIRES_AT}. Next: [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) for ${DEPLOY_ENVIRONMENT}, then tell the customer to claim at ${SITE_URL}/setup. You never receive their code. If it is lost or expires, ask for a new fingerprint and run First-time setup again."
               echo ""
-            fi
-            if [ "$ADMIN_OUTCOME" = success ]; then
-              echo "The first system administrator exists. Next:"
-              echo ""
-              echo "1. Delete the FIRST_ADMIN_PASSWORD secret now: [Settings > Environments > ${DEPLOY_ENVIRONMENT}](${REPOSITORY_URL}/settings/environments)."
-              echo "2. Run [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) for ${DEPLOY_ENVIRONMENT} from main to publish the website. For a customer install it asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
-              echo "3. Sign in at ${SITE_URL:-the install site} with the administrator's email and that password."
+              echo "Run Deploy an install from main. For a customer install it asks for a backup first: Convex dashboard > Backups > Backup now, and save the environment variables (docs/runbooks/backup-restore.md)."
             else
-              echo "The administrator was not created. Read the failed step, fix the cause, and run First-time setup again: every step is safe to repeat while the deployment has no users."
+              echo "Setup was not opened. Read the failed step, fix the cause, and run First-time setup again: every step is safe to repeat while the deployment has no users."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
