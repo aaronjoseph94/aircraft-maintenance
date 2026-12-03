@@ -2,15 +2,15 @@
  * Responsibility: Pins the paper check PDF and CSV: header and footer, the
  *   two tables with the tracking meter's name, the empty-table row, the
  *   totals line, the CSV columns and the file name, and the records time zone
- *   notes in the PDF's footers and after the CSV's records, and rows split
- *   across pages.
+ *   notes in the PDF's footers and after the CSV's records, rows split
+ *   across pages, and text in any script in the embedded font.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
  *   src/domain/model.ts (types), src/domain/recordsSettings.ts,
  *   tests/fixtures (pdfRuns, pdfText, recordsSettings).
  */
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { demoSnapshot } from "./demo";
 import type { Flight, Snapshot } from "../domain/model";
 import {
@@ -21,6 +21,7 @@ import {
   PAGE_FOOTER_CHANGES,
   pageFooterNoteLines,
   timeZoneCsvNoteLines,
+  type RecordsSettings,
 } from "../domain/recordsSettings";
 import {
   expectApart,
@@ -28,7 +29,7 @@ import {
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
-import { pdfLines } from "../../tests/fixtures/pdfText";
+import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import {
   paperCheckCsv,
   paperCheckFileName,
@@ -41,9 +42,19 @@ const HOUR = 3600;
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
 const MARGIN_MM = 10;
-// PDF.js measures the built-in Helvetica up to about 0.3% wider than jsPDF
-// lays it out, so a line cut to the full width reads back about 0.7 mm over.
-const BUILT_IN_FONT_SLACK_MM = 1;
+// Rounding slack when a line is cut to end exactly at the margin.
+const EDGE_SLACK_MM = 0.1;
+// Names and reasons outside Windows-1252, the built-in fonts' encoding.
+const GREEK = "Ἀθῆναι";
+const CYRILLIC = "Перенос базы";
+// No font has U+1F6E9, so it prints as U+25A1.
+const NO_GLYPH = "\u{1F6E9}";
+const BOX = "\u25A1";
+
+beforeEach(serveDejaVuFont);
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function marchFlight(s: Snapshot): Flight {
   return {
@@ -71,14 +82,14 @@ function marchFlight(s: Snapshot): Flight {
 it("prints the generated time to the minute in UTC, dropping seconds", async () => {
   const s = demoSnapshot();
   const late = new Date("2026-04-02T23:59:59.999Z");
-  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", late);
+  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", late);
   expect(await pdfLines(pdf)).toContain("Generated 2026-04-02 23:59 UTC");
 });
 
 it("heads and footers every page and names the tracking meter in the flight table", async () => {
   const s = demoSnapshot();
   s.flights = [marchFlight(s)];
-  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
   const lines = await pdfLines(pdf);
   const pages = pdf.getNumberOfPages();
   for (const line of [
@@ -91,9 +102,10 @@ it("heads and footers every page and names the tracking meter in the flight tabl
     "Jordan Lee",
     "1.5",
     "Month totals (accepted flights): 1 flights, 1.5 hours, 2 landings.",
-    "None recorded",
   ])
     expect(lines).toContain(line);
+  // The empty work table's Date cell wraps it, so read the cells' words.
+  expect(lines.join(" ")).toContain("None recorded");
   expect(
     lines.some((line) => line.endsWith("the signed paper record governs.")),
   ).toBe(true);
@@ -105,9 +117,9 @@ it("heads and footers every page and names the tracking meter in the flight tabl
   );
 });
 
-it("refuses what the domain refuses", () => {
+it("refuses what the domain refuses", async () => {
   const s = demoSnapshot();
-  expect(() => paperCheckPdf(s, "x", "2026-03", NOW)).toThrow(
+  await expect(paperCheckPdf(s, "x", "2026-03", NOW)).rejects.toThrow(
     "Aircraft not found.",
   );
   expect(() => paperCheckCsv(s, s.aircraft[0].uuid, "2026-3")).toThrow(
@@ -154,11 +166,8 @@ it("ends every PDF page with compact zone notes, apart from the rows, at the max
     ...marchFlight(s),
     uuid: `march-${i}`,
   }));
-  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
-  // The built-in font has no "…", so it prints as three dots.
-  const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES).map(
-    (line) => line.replace("…", "..."),
-  );
+  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
@@ -168,11 +177,11 @@ it("ends every PDF page with compact zone notes, apart from the rows, at the max
     const texts = zoneNoteRuns(runs).map((run) => run.text);
     expect(texts).toHaveLength(FOOTER_NOTE_LINES);
     expect(texts[0]).toBe(notes[0]);
-    for (const change of texts.slice(1, 4)) expect(change).toMatch(/\.\.\.$/);
+    for (const change of texts.slice(1, 4)) expect(change).toMatch(/…$/);
     expect(texts.slice(4)).toEqual(notes.slice(4));
     for (const run of runs) {
       expect(run.right, run.text).toBeLessThanOrEqual(
-        width - MARGIN_MM + BUILT_IN_FONT_SLACK_MM,
+        width - MARGIN_MM + EDGE_SLACK_MM,
       );
       expect(run.top).toBeLessThan(height);
     }
@@ -216,7 +225,7 @@ it("splits a work order taller than a page, naming it on every part", async () =
   s.workOrders = Object.entries(orders).map(([number, words]) =>
     completedOrder(s, number, words),
   );
-  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
   const printed: Record<string, string[]> = { "WO-LONG": [], "WO-NEXT": [] };
   const firstPage: Record<string, number> = {};
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
@@ -247,7 +256,7 @@ it("splits a work order taller than a page, naming it on every part", async () =
 it("prints the Checked box only on a split row's first part", async () => {
   const s = demoSnapshot();
   s.workOrders = [completedOrder(s, "WO-LONG", numberedScope("s"))];
-  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
   expect(pdf.getNumberOfPages()).toBeGreaterThan(2);
   const pointers: string[] = [];
   for (let page = 1; page <= pdf.getNumberOfPages(); page++)
@@ -256,6 +265,50 @@ it("prints the Checked box only on a split row's first part", async () => {
   const firstPage = pdf.getNumberOfPages() - pointers.length;
   expect(pointers).toEqual(pointers.map(() => `See page ${firstPage}`));
   expect(pointers.length).toBeGreaterThan(0);
+});
+
+it("prints a customer's name in any script, and a character no font has as the box", async () => {
+  const s = demoSnapshot();
+  const a = s.aircraft[0];
+  a.make = "Société Aérienne";
+  a.model = `Ōtaki ${NO_GLYPH}`;
+  s.workOrders = [
+    { ...completedOrder(s, "WO-1", [CYRILLIC, NO_GLYPH]), supervisor: GREEK },
+  ];
+  const lines = await pdfLines(await paperCheckPdf(s, a.uuid, "2026-03", NOW));
+  expect(lines).toContain(`Société Aérienne Ōtaki ${BOX} | S/N ${a.serial}`);
+  expect(lines).toContain(`WO-1: ${CYRILLIC} ${BOX}`);
+  expect(lines).toContain(GREEK);
+});
+
+it("prints the zone notes' names and reasons in any script", async () => {
+  const records: RecordsSettings = {
+    timeZone: {
+      ...MAX_RECORDS.timeZone,
+      changes: [
+        {
+          ...MAX_RECORDS.timeZone.changes[0],
+          by: GREEK,
+          reason: `${CYRILLIC} — ${GREEK}`,
+        },
+      ],
+      moreChanges: false,
+    },
+  };
+  const s = withRecords(demoSnapshot(), records);
+  const lines = await pdfLines(
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+  );
+  for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
+    expect(lines).toContain(note);
+});
+
+it("fails when the font cannot be loaded", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  const s = demoSnapshot();
+  await expect(
+    paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+  ).rejects.toThrow("Unable to load the PDF font. Reconnect and try again.");
 });
 
 it("names the file after the aircraft and month", () => {

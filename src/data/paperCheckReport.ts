@@ -2,7 +2,8 @@
  * Responsibility: Prints one aircraft's monthly paper check as a landscape
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfLayout.ts (cutToWidth),
+ * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
+ *   src/data/pdfLayout.ts (cutToWidth), src/data/tablePdf.ts (embedFont),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
  *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
@@ -11,6 +12,8 @@
  * maintenance record: the footer of every page says so. The private table
  * writer below copies the status sheet's (aircraftStatusReport.ts); it
  * should move to the shared table helper once that lands beside pdfLayout.ts.
+ * Every page is in the embedded DejaVu Sans, which has one face, so nothing
+ * is bold.
  */
 import { jsPDF } from "jspdf";
 import type { Snapshot } from "../domain/model";
@@ -30,7 +33,9 @@ import {
   timeZoneCsvNoteLines,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import { loadDejaVuFont } from "./pdfFont";
 import { cutToWidth } from "./pdfLayout";
+import { embedFont } from "./tablePdf";
 
 type Rgb = [number, number, number];
 
@@ -70,6 +75,8 @@ const FOOTER_TEXT =
 /** Layout state while one check is written. */
 type Sheet = {
   pdf: jsPDF;
+  /** Makes text printable in the embedded font, as `embedFont` returns. */
+  printable: (value: string) => string;
   check: PaperCheck;
   now: Date;
   y: number;
@@ -86,10 +93,9 @@ type TableRow = { cells: string[]; lead: string };
  * Builds the paper check PDF for one aircraft and month: the flights table,
  * the month's totals, then the completed work orders; a row taller than a
  * page continues on the next. Every page's footer names the records time
- * zone and its newest changes, one line each. The built-in font
- * draws printable ASCII only: dashes print as "-", an ellipsis as "...",
- * and other characters as spaces. An empty table prints one "None recorded"
- * row.
+ * zone and its newest changes, one line each. Text prints as written in the
+ * embedded DejaVu Sans; a character it lacks prints as a box. An empty table
+ * prints one "None recorded" row.
  *
  * @param state - Snapshot holding the aircraft, its records and the cached
  *   install profile.
@@ -99,20 +105,25 @@ type TableRow = { cells: string[]; lead: string };
  * @returns The document, ready for `save()`.
  * @throws {Rejection} As {@link paperCheck}: "Aircraft not found."; "Choose
  *   a month as YYYY-MM."
+ * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
+ *   when the font request fails; offline, before the font was ever fetched,
+ *   fetch's own error.
  */
-export function paperCheckPdf(
+export async function paperCheckPdf(
   state: Snapshot,
   aircraftUuid: string,
   yearMonth: string,
   now = new Date(),
-): jsPDF {
+): Promise<jsPDF> {
   const check = paperCheck(state, aircraftUuid, yearMonth);
+  const font = await loadDejaVuFont();
   const pdf = new jsPDF({
     unit: "mm",
     format: "letter",
     orientation: "landscape",
   });
-  const sheet = startSheet(pdf, check, now, recordsOf(state));
+  const printable = embedFont(pdf, font);
+  const sheet = startSheet(pdf, printable, check, now, recordsOf(state));
   drawPageHeader(sheet);
   const meter = check.header.meter;
   const flightLabels = PAPER_CHECK_FLIGHT_COLUMNS.map((c) =>
@@ -182,29 +193,20 @@ export function paperCheckFileName(
   return `${safe}-paper-check-${yearMonth}.${extension}`;
 }
 
-function toPrintable(value: string): string {
-  return value
-    .replace(/[–—]/g, "-")
-    .replace(/…/g, "...")
-    .replace(/[^\x20-\x7e\n]/g, " ");
-}
-
-function drawPageHeader({ pdf, check, now }: Sheet): void {
+function drawPageHeader({ pdf, printable, check, now }: Sheet): void {
   const { header } = check;
   pdf.setFillColor(...BRAND);
   pdf.rect(0, 0, PAGE_WIDTH_MM, 20, "F");
   pdf.setTextColor(255);
-  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(15);
   pdf.text(
-    toPrintable(`${header.registration} | PAPER CHECK | ${header.month}`),
+    printable(`${header.registration} | PAPER CHECK | ${header.month}`),
     LEFT_MM,
     10,
   );
-  pdf.setFont("helvetica", "normal");
   pdf.setFontSize(BODY_FONT_PT);
   pdf.text(
-    toPrintable(`${header.makeModel} | S/N ${header.serial}`),
+    printable(`${header.makeModel} | S/N ${header.serial}`),
     LEFT_MM,
     16,
   );
@@ -224,11 +226,10 @@ function startPage(sheet: Sheet): void {
 
 function writeNote(sheet: Sheet, value: string): void {
   const { pdf } = sheet;
-  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(BODY_FONT_PT);
   pdf.setTextColor(...INK);
   if (sheet.y + 5 > sheet.bottom) startPage(sheet);
-  pdf.text(toPrintable(value), LEFT_MM, sheet.y + 3);
+  pdf.text(sheet.printable(value), LEFT_MM, sheet.y + 3);
   sheet.y += 8;
 }
 
@@ -255,7 +256,7 @@ function writeTable(
 
 // An empty cell prints `blank`; with "" it takes no line at all.
 function wrapCells(
-  pdf: jsPDF,
+  { pdf, printable }: Sheet,
   table: Table,
   cells: string[],
   blank = "-",
@@ -263,7 +264,7 @@ function wrapCells(
   return cells.map((text, index) =>
     text || blank
       ? (pdf.splitTextToSize(
-          toPrintable(text || blank),
+          printable(text || blank),
           table.widths[index] - 2 * CELL_PADDING_MM,
         ) as string[])
       : [],
@@ -272,12 +273,11 @@ function wrapCells(
 
 function writeTableHeading(sheet: Sheet, table: Table): void {
   const { pdf } = sheet;
-  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(10);
   pdf.setTextColor(...BRAND);
   pdf.text(table.title.toUpperCase(), LEFT_MM, sheet.y + 4);
   sheet.y += TABLE_TITLE_MM;
-  const cells = wrapLabels(pdf, table);
+  const cells = wrapLabels(sheet, table);
   const height = rowHeight(cells);
   let x = LEFT_MM;
   pdf.setFillColor(...HEADING_FILL);
@@ -290,10 +290,9 @@ function writeTableHeading(sheet: Sheet, table: Table): void {
   sheet.y += height;
 }
 
-function wrapLabels(pdf: jsPDF, table: Table): string[][] {
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(BODY_FONT_PT);
-  return wrapCells(pdf, table, table.labels);
+function wrapLabels(sheet: Sheet, table: Table): string[][] {
+  sheet.pdf.setFontSize(BODY_FONT_PT);
+  return wrapCells(sheet, table, table.labels);
 }
 
 function rowHeight(cells: string[][]): number {
@@ -310,13 +309,14 @@ function writeTableRow(
   row: TableRow,
   index: number,
 ): void {
-  const { pdf } = sheet;
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(CELL_FONT_PT);
-  let rest = wrapCells(pdf, table, row.cells);
+  sheet.pdf.setFontSize(CELL_FONT_PT);
+  let rest = wrapCells(sheet, table, row.cells);
   const height = rowHeight(rest);
   const page =
-    sheet.bottom - TOP_MM - TABLE_TITLE_MM - rowHeight(wrapLabels(pdf, table));
+    sheet.bottom -
+    TOP_MM -
+    TABLE_TITLE_MM -
+    rowHeight(wrapLabels(sheet, table));
   if (height <= page && sheet.y + height > sheet.bottom)
     continueTable(sheet, table);
   let head: string[][] = rest.map(() => []);
@@ -325,7 +325,7 @@ function writeTableRow(
     const count = Math.max(1, countFreeLines(sheet) - depthOf(head));
     const part = head.map((lines, i) => [...lines, ...rest[i].slice(0, count)]);
     const continued = depthOf(head) > 0;
-    if (!continued) head = continuationHead(pdf, table, row);
+    if (!continued) head = continuationHead(sheet, table, row);
     drawTableRow(sheet, table, part, { index, continued });
     rest = rest.map((lines) => lines.slice(count));
   }
@@ -334,15 +334,19 @@ function writeTableRow(
 // The lines a continued part starts with: the row's first cell, its lead,
 // and in the Checked column the page of the box to tick, since the
 // continuation's own cell must never read as a second box.
-function continuationHead(pdf: jsPDF, table: Table, row: TableRow): string[][] {
+function continuationHead(
+  sheet: Sheet,
+  table: Table,
+  row: TableRow,
+): string[][] {
+  const pages = sheet.pdf.getNumberOfPages();
   const cells = table.labels.map((label, i) => {
     if (i === 0) return row.cells[0];
     if (i === 1) return row.lead;
-    return label === "Checked" ? `See page ${pdf.getNumberOfPages()}` : "";
+    return label === "Checked" ? `See page ${pages}` : "";
   });
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(CELL_FONT_PT);
-  return wrapCells(pdf, table, cells, "");
+  sheet.pdf.setFontSize(CELL_FONT_PT);
+  return wrapCells(sheet, table, cells, "");
 }
 
 function depthOf(cells: string[][]): number {
@@ -372,7 +376,6 @@ function drawTableRow(
   pdf.rect(LEFT_MM, y, WIDTH_MM, height, "F");
   cells.forEach((lines, i) => {
     pdf.setTextColor(...INK);
-    pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
     pdf.setFontSize(CELL_FONT_PT);
     const box = table.labels[i] === "Checked" && !continued;
     if (!box && lines.length) pdf.text(lines, x + CELL_PADDING_MM, y + 5);
@@ -387,27 +390,28 @@ function drawTableRow(
 // Rows stop above the zone notes, which every page's footer prints.
 function startSheet(
   pdf: jsPDF,
+  printable: (value: string) => string,
   check: PaperCheck,
   now: Date,
   records: RecordsSettings | undefined,
 ): Sheet {
-  const notes = footerNotes(pdf, records);
+  const notes = footerNotes(pdf, printable, records);
   const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
-  return { pdf, check, now, y: TOP_MM, bottom, notes };
+  return { pdf, printable, check, now, y: TOP_MM, bottom, notes };
 }
 
 // Each listed change takes one line; any other note line wraps.
 function footerNotes(
   pdf: jsPDF,
+  printable: (value: string) => string,
   records: RecordsSettings | undefined,
 ): string[] {
-  pdf.setFont("helvetica", "normal");
   pdf.setFontSize(BODY_FONT_PT);
   const lines = pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, (line) =>
-    cutToWidth(pdf, toPrintable(line), WIDTH_MM, "..."),
+    cutToWidth(pdf, printable(line), WIDTH_MM),
   );
   return lines.flatMap(
-    (line) => pdf.splitTextToSize(toPrintable(line), WIDTH_MM) as string[],
+    (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
   );
 }
 
@@ -416,18 +420,17 @@ function notesTop(notes: string[]): number {
   return FOOTER_MM - notes.length * LINE_MM;
 }
 
-function writeFooters({ pdf, check, notes }: Sheet): void {
+function writeFooters({ pdf, printable, check, notes }: Sheet): void {
   const pages = pdf.getNumberOfPages();
   const top = notesTop(notes);
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
-    pdf.setFont("helvetica", "normal");
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
     notes.forEach((line, i) => pdf.text(line, LEFT_MM, top + i * LINE_MM));
     pdf.text(FOOTER_TEXT, LEFT_MM, FOOTER_MM);
     pdf.text(
-      `${check.header.registration} | Page ${page} of ${pages}`,
+      printable(`${check.header.registration} | Page ${page} of ${pages}`),
       RIGHT_MM,
       FOOTER_MM,
       { align: "right" },

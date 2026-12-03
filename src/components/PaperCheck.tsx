@@ -218,7 +218,7 @@ async function savePaperCheck(
   const name = report.paperCheckFileName(registration, month, format);
   if (format === "csv")
     download(name, report.paperCheckCsv(state, aircraftUuid, month), CSV_TYPE);
-  else report.paperCheckPdf(state, aircraftUuid, month).save(name);
+  else (await report.paperCheckPdf(state, aircraftUuid, month)).save(name);
 }
 
 // The month may be older than the workspace keeps (ADR-0013). Connected, its
