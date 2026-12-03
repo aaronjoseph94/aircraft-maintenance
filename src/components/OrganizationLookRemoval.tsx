@@ -5,7 +5,8 @@
  * Layer: UI. React component; system administrators only (the server
  *   refuses everyone else).
  * Dependencies: react, src/data/store.ts, src/domain (brandingImages,
- *   brandingRemoval, model, settingVersions types), ./ui.
+ *   brandingRemoval, model, settingVersions types), ./ui,
+ *   src/styles/screens/settings.css.
  *
  * A replaced image stays public at its own address until it is removed, so
  * an administrator can take down one that should not be seen, such as a
@@ -65,7 +66,7 @@ export function ReplacedImages() {
       <h3 id="look-replaced">Replaced images</h3>
       <p className="set-hint">{REMOVAL_WARNING}</p>
       <ReplacedList images={images.replaced} live={live} remove={remove} />
-      <p role="status" className="set-hint set-live">
+      <p role="status" className="set-hint set-look-removal-status">
         {status}
       </p>
       <HistoryList removed={images.removed} damaged={images.damaged} />
