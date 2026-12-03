@@ -2,7 +2,8 @@
  * Responsibility: Lays out titled tables and their notes as letter-size PDF
  *   pages with a brand header and numbered footers.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText,
+ *   lineHeightMm),
  *   src/domain/hiddenCharacters.ts.
  *
  * Shared by the status sheet and the records package so both print alike.
@@ -10,7 +11,7 @@
  * Unicode passes an embedded font.
  */
 import { jsPDF } from "jspdf";
-import { cutToWidth, drawText } from "./pdfDraw";
+import { cutToWidth, drawText, lineHeightMm } from "./pdfDraw";
 import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 
 type Rgb = [number, number, number];
@@ -103,8 +104,6 @@ const BAND_MIN_FONT_PT = 6;
 const BAND_FONT_STEP_PT = 0.5;
 // The least space kept between left- and right-hand band text.
 const BAND_GAP_MM = 4;
-const BAND_LINE_SPACING = 1.15;
-const MM_PER_PT = 25.4 / 72;
 // The space character; everything below it is a C0 control character.
 const FIRST_PRINTABLE_CODE = 0x20;
 // DEL, then the C1 control characters up to U+009F.
@@ -425,7 +424,7 @@ function layoutBand(layout: Layout): { lines: BandLine[]; bottom: number } {
     lines.push(...placed);
     y = Math.max(...placed.map((line) => line.y)) + BAND_ROW_LEAD_MM;
   }
-  const datedY = y - BAND_ROW_LEAD_MM + lineStep(BODY_FONT_PT);
+  const datedY = y - BAND_ROW_LEAD_MM + lineHeightMm(BODY_FONT_PT);
   if (dated !== undefined)
     lines.push(...wrapBand(layout, dated, BODY_FONT_PT, false, datedY));
   return {
@@ -448,7 +447,7 @@ function layoutRow(layout: Layout, row: BandRow, y: number): BandLine[] {
   const size = left.length === 1 ? besideSize(layout, text, room) : undefined;
   if (size !== undefined)
     return [...left, { text, y, size, bold: false, right: true }];
-  const below = left[left.length - 1].y + lineStep(row.size);
+  const below = left[left.length - 1].y + lineHeightMm(row.size);
   const lines = wrapBand(layout, row.right, BODY_FONT_PT, false, below);
   return [...left, ...lines.map((line) => ({ ...line, right: true }))];
 }
@@ -469,7 +468,7 @@ function wrapBand(
   );
   return lines.map((line, i) => ({
     text: line,
-    y: y + i * lineStep(size),
+    y: y + i * lineHeightMm(size),
     size,
     bold,
     right: false,
@@ -492,10 +491,6 @@ function textWidth(layout: Layout, text: string, size: number, bold: boolean) {
   setFont(layout, bold);
   layout.pdf.setFontSize(size);
   return layout.pdf.getTextWidth(text);
-}
-
-function lineStep(size: number): number {
-  return size * MM_PER_PT * BAND_LINE_SPACING;
 }
 
 function startPage(layout: Layout, orientation = layout.orientation): void {

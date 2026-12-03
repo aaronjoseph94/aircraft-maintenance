@@ -1,6 +1,6 @@
 /**
  * Responsibility: Draws text on a PDF page in the order the record stores
- *   it, and cuts a line to the room it has.
+ *   it, cuts a line to the room it has, and spaces lines as jsPDF does.
  * Layer: Data. Browser-side jsPDF drawing; every PDF text draw goes through
  *   here, which a source test enforces.
  * Dependencies: jspdf.
@@ -24,6 +24,9 @@ export const PDF_TEXT_DIRECTION = {
 } as const satisfies TextOptionsLight;
 
 const LEFT_TO_RIGHT_MARK = "\u200E";
+// jsPDF's default line height, as a multiple of the font size.
+const LINE_SPACING = 1.15;
+const MM_PER_PT = 25.4 / 72;
 
 /**
  * Draws text with `PDF_TEXT_DIRECTION`. Number groups after Hebrew or
@@ -48,6 +51,17 @@ export function drawText(
     ? text.map(keepNumberOrder)
     : keepNumberOrder(text);
   doc.text(drawn, x, y, { ...options, ...PDF_TEXT_DIRECTION });
+}
+
+/**
+ * The distance between two lines' baselines, as jsPDF spaces the lines of a
+ * block drawn at one size.
+ *
+ * @param sizePt - The font size in points.
+ * @returns The line height in millimetres.
+ */
+export function lineHeightMm(sizePt: number): number {
+  return sizePt * MM_PER_PT * LINE_SPACING;
 }
 
 /**

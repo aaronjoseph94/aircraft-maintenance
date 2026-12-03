@@ -2,7 +2,8 @@
  * Responsibility: Prints one aircraft's monthly paper check as a landscape
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText,
+ *   lineHeightMm),
  *   src/data/pdfFont.ts (loadDejaVuFont),
  *   src/data/pdfLayout.ts (drawBoldText, lineFit),
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
@@ -20,7 +21,7 @@
  * bold in Helvetica prints stroked instead.
  */
 import { jsPDF } from "jspdf";
-import { cutToWidth, drawText } from "./pdfDraw";
+import { cutToWidth, drawText, lineHeightMm } from "./pdfDraw";
 import type { Snapshot } from "../domain/model";
 import { appendNoteRows, toCsv } from "../domain/csv";
 import { formatUtcMinute } from "../domain/flights";
@@ -78,9 +79,6 @@ const BAND_SUBTITLE_LEAD_MM = 6;
 const BAND_MM = 20;
 const BAND_BOTTOM_MM = 4;
 const TABLE_GAP_MM = 6;
-// jsPDF's default line height, as a multiple of the font size.
-const LINE_SPACING = 1.15;
-const MM_PER_PT = 25.4 / 72;
 // The least share of the band's width a name gets beside a long title.
 const NAME_SHARE = 0.5;
 // The least space kept between a band row's left and right texts.
@@ -309,8 +307,8 @@ function layoutBand(
   pdf.setFontSize(TITLE_FONT_PT);
   const titles = wrapToWidth(pdf, title, WIDTH_MM - nameRoom - BAND_GAP_MM);
   const depth = Math.max(
-    (titles.length - 1) * leadOf(TITLE_FONT_PT),
-    (names.length - 1) * leadOf(NAME_FONT_PT),
+    (titles.length - 1) * lineHeightMm(TITLE_FONT_PT),
+    (names.length - 1) * lineHeightMm(NAME_FONT_PT),
   );
   const subtitle = BAND_TITLE_MM + depth + BAND_SUBTITLE_LEAD_MM;
   const height = Math.max(BAND_MM, subtitle + BAND_BOTTOM_MM);
@@ -322,10 +320,6 @@ function layoutBand(
 function wrapToWidth(pdf: jsPDF, text: string, width: number): string[] {
   if (pdf.getTextWidth(text) <= width) return [text];
   return pdf.splitTextToSize(text, width);
-}
-
-function leadOf(sizePt: number): number {
-  return sizePt * MM_PER_PT * LINE_SPACING;
 }
 
 // Where every page's tables start: below the band.
