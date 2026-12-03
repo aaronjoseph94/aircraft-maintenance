@@ -25,7 +25,6 @@ import {
   statusesAsOfLine,
   pageFooterNoteLines,
   timeZoneCsvNoteLines,
-  timeZoneNoteLines,
   type LineFit,
   type SettingRow,
 } from "./recordsSettings";
@@ -326,83 +325,6 @@ describe("profile readers", () => {
   });
 });
 
-describe("timeZoneNoteLines", () => {
-  const changes = (count: number) =>
-    Array.from({ length: count }, (_, i) =>
-      zoneRow(count - i, {
-        timeZone: i % 2 ? NEW_YORK : CHICAGO,
-        confirmed: true,
-        previousTimeZone: i % 2 ? CHICAGO : NEW_YORK,
-      }),
-    );
-  const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
-
-  it("says the zone is not yet known without a profile", () => {
-    expect(timeZoneNoteLines(undefined, 3)).toEqual([
-      "Records time zone: not yet known on this device",
-    ]);
-  });
-
-  it("writes the zone, then each change from one zone to the other, in words", () => {
-    const records = recordsSettingsOf(
-      { recordsTimeZone: [CHANGED, ADOPTED] },
-      { u1: "Jordan Lee" },
-    );
-    const lines = timeZoneNoteLines(records, 3);
-    expect(lines).toEqual([
-      header,
-      "2026-11-02 09:02 UTC from America/New_York to America/Chicago by Jordan Lee; reason: reason 2",
-      "2026-11-01 09:02 UTC adopted America/New_York by the system; reason: Adopted the default; RECORDS_TIME_ZONE was not set.",
-    ]);
-    for (const line of lines) expect(line).not.toContain("→");
-  });
-
-  it("writes a confirmation and marks an unconfirmed zone", () => {
-    const confirmed = zoneRow(2, {
-      timeZone: NEW_YORK,
-      confirmed: true,
-      previousTimeZone: NEW_YORK,
-    });
-    const lines = timeZoneNoteLines(
-      recordsSettingsOf({ recordsTimeZone: [confirmed] }, { u1: "Alex" }),
-      1,
-    );
-    expect(lines[1]).toBe(
-      "2026-11-02 09:02 UTC confirmed America/New_York by Alex; reason: reason 2",
-    );
-    expect(timeZoneNoteLines(recordsSettingsOf({}, {}), 1)).toEqual([
-      `Records time zone: ${zoneLabel(NEW_YORK)} (unconfirmed)`,
-    ]);
-  });
-
-  it("writes the newest changes first, capped, and counts the rest", () => {
-    const records = recordsSettingsOf({ recordsTimeZone: changes(5) }, {});
-    const lines = timeZoneNoteLines(records, 3);
-    expect(lines).toHaveLength(5);
-    expect(lines[1]).toMatch(/^2026-11-05 09:02 UTC from America\/New_York/);
-    expect(lines[3]).toMatch(/^2026-11-03 /);
-    expect(lines[4]).toBe("…and 2 earlier, listed in About these records.");
-    expect(timeZoneNoteLines(records, 0)).toEqual([
-      header,
-      "5 changes are listed in About these records.",
-    ]);
-    const one = recordsSettingsOf({ recordsTimeZone: changes(1) }, {});
-    expect(timeZoneNoteLines(one, 0)[1]).toBe(
-      "1 change is listed in About these records.",
-    );
-  });
-
-  it("points to the change log past the listed changes", () => {
-    const records = recordsSettingsOf({ recordsTimeZone: changes(101) }, {});
-    const lines = timeZoneNoteLines(records, 0);
-    expect(lines).toEqual([
-      expect.stringContaining("Records time zone:"),
-      "100 changes are listed in About these records.",
-      "Earlier changes are in the change log.",
-    ]);
-  });
-});
-
 describe("pageFooterNoteLines", () => {
   const rows = (count: number) =>
     Array.from({ length: count }, (_, i) =>
@@ -542,29 +464,76 @@ describe("pageFooterNoteLines", () => {
 });
 
 describe("timeZoneCsvNoteLines", () => {
-  // R79: a CSV lists every change the profile holds, as records-time-zone.csv
-  // does, never a page footer's few.
-  it("lists every change the profile holds, then points to the change log", () => {
-    const rows = Array.from({ length: 101 }, (_, i) =>
-      zoneRow(101 - i, {
+  const changes = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      zoneRow(count - i, {
         timeZone: i % 2 ? NEW_YORK : CHICAGO,
         confirmed: true,
         previousTimeZone: i % 2 ? CHICAGO : NEW_YORK,
       }),
     );
-    const records = recordsSettingsOf({ recordsTimeZone: rows }, {});
-    const lines = timeZoneCsvNoteLines(records);
-    expect(lines).toHaveLength(102);
-    expect(lines.slice(0, 101)).toEqual(
-      timeZoneNoteLines(records, 101).slice(0, 101),
-    );
-    expect(lines[101]).toBe("Earlier changes are in the change log.");
-  });
+  const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
 
   it("says the zone is not yet known without a profile", () => {
     expect(timeZoneCsvNoteLines(undefined)).toEqual([
       "Records time zone: not yet known on this device",
     ]);
+  });
+
+  it("writes the zone, then each change from one zone to the other, in words", () => {
+    const records = recordsSettingsOf(
+      { recordsTimeZone: [CHANGED, ADOPTED] },
+      { u1: "Jordan Lee" },
+    );
+    const lines = timeZoneCsvNoteLines(records);
+    expect(lines).toEqual([
+      header,
+      "2026-11-02 09:02 UTC from America/New_York to America/Chicago by Jordan Lee; reason: reason 2",
+      "2026-11-01 09:02 UTC adopted America/New_York by the system; reason: Adopted the default; RECORDS_TIME_ZONE was not set.",
+    ]);
+    for (const line of lines) expect(line).not.toContain("→");
+  });
+
+  it("writes a confirmation and marks an unconfirmed zone", () => {
+    const confirmed = zoneRow(2, {
+      timeZone: NEW_YORK,
+      confirmed: true,
+      previousTimeZone: NEW_YORK,
+    });
+    const lines = timeZoneCsvNoteLines(
+      recordsSettingsOf({ recordsTimeZone: [confirmed] }, { u1: "Alex" }),
+    );
+    expect(lines[1]).toBe(
+      "2026-11-02 09:02 UTC confirmed America/New_York by Alex; reason: reason 2",
+    );
+    expect(timeZoneCsvNoteLines(recordsSettingsOf({}, {}))).toEqual([
+      `Records time zone: ${zoneLabel(NEW_YORK)} (unconfirmed)`,
+    ]);
+  });
+
+  // R79: a CSV lists every change the profile holds, as records-time-zone.csv
+  // does, never a page footer's few.
+  it("lists every change the profile holds, newest first, then points to the change log", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: changes(101) }, {});
+    const lines = timeZoneCsvNoteLines(records);
+    expect(lines).toHaveLength(1 + MAX_LISTED_SETTING_CHANGES + 1);
+    const dates = lines.slice(1, -1).map((line) => line.slice(0, 16));
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(lines.at(-1)).toBe("Earlier changes are in the change log.");
+  });
+
+  it("counts the changes past the listed limit in a profile that holds more", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: changes(2) }, {});
+    const [first] = records.timeZone.changes;
+    const many = Array.from(
+      { length: MAX_LISTED_SETTING_CHANGES + 2 },
+      () => first,
+    );
+    const lines = timeZoneCsvNoteLines({
+      timeZone: { ...records.timeZone, changes: many },
+    });
+    expect(lines).toHaveLength(1 + MAX_LISTED_SETTING_CHANGES + 1);
+    expect(lines.at(-1)).toBe("…and 2 earlier, listed in About these records.");
   });
 });
 

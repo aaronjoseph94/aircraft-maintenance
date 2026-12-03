@@ -321,33 +321,6 @@ export function recordsTodayOf(s: ProfileHolder, now: number): string {
 }
 
 /**
- * The lines an export prints about the records time zone: the zone, then
- * its newest changes, written "from <zone> to <zone>" in words so every PDF
- * font prints them.
- *
- * @param records - The profile's records settings, if known.
- * @param maxChanges - The most changes to write out.
- * @returns The zone line (" (unconfirmed)" while unconfirmed); up to
- *   `maxChanges` change lines, newest first; then a count of the changes
- *   not written, listed in About these records; then, when the profile
- *   lists only the newest, a pointer to the change log. Without `records`,
- *   one line saying the zone is not yet known on this device.
- */
-export function timeZoneNoteLines(
-  records: RecordsSettings | undefined,
-  maxChanges: number,
-): string[] {
-  if (!records) return [UNKNOWN_ZONE_LINE];
-  const view = records.timeZone;
-  const shown = view.changes.slice(0, Math.max(0, maxChanges));
-  const lines = [zoneLine(view), ...shown.map(changeLine)];
-  const rest = view.changes.length - shown.length;
-  if (rest > 0) lines.push(restLine(rest, shown.length > 0));
-  if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
-  return lines;
-}
-
-/**
  * The zone notes a PDF page footer prints, kept compact because they repeat
  * on every page: each listed change on one line, its saver's name cut so
  * the reason's start always shows, then where the full list is
@@ -360,39 +333,43 @@ export function timeZoneNoteLines(
  *   reason wraps takes two.
  * @param fit - Measures and cuts in the footer's font; the default keeps
  *   every line whole, for a footer that lists no changes.
- * @returns As {@link timeZoneNoteLines}, except that each change is cut by
- *   `fit` to one line, its name sized from the room the reason's reserve
- *   leaves, or to two when its reason wraps; the changes take at most
- *   `maxChanges` lines, and the line after them names records-time-zone.csv
- *   with the count of changes not written.
+ * @returns The zone line (" (unconfirmed)" while unconfirmed); the newest
+ *   changes, each cut by `fit` to one line, its name sized from the room the
+ *   reason's reserve leaves, or to two when its reason wraps, taking at most
+ *   `maxChanges` lines; when there are changes, a line naming
+ *   records-time-zone.csv with the count not written; then, when the
+ *   profile lists only the newest, a pointer to the change log. Without
+ *   `records`, one line saying the zone is not yet known on this device.
  */
 export function pageFooterNoteLines(
   records: RecordsSettings | undefined,
   maxChanges: number,
   fit: LineFit = WHOLE_LINES,
 ): string[] {
-  if (!records) return [UNKNOWN_ZONE_LINE];
-  const view = records.timeZone;
-  const { changeLines, shown } = footerChanges(view.changes, maxChanges, fit);
-  const lines = [zoneLine(view), ...changeLines];
-  const rest = view.changes.length - shown;
-  if (view.changes.length) lines.push(fullListLine(rest, shown > 0));
-  if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
-  return lines;
+  return noteLines(
+    records,
+    (changes) => footerChanges(changes, maxChanges, fit),
+    fullListLine,
+  );
 }
 
 /**
- * The records time zone notes a CSV export writes after its data (R79).
+ * The records time zone notes a CSV export, the records package README and
+ * the workbook write: every change the profile holds, whole, since unlike a
+ * page footer they have room for them all (R79). Changes read "from <zone>
+ * to <zone>" in words, never with an arrow.
  *
  * @param records - The profile's records settings, if known.
- * @returns {@link timeZoneNoteLines} listing every change the profile holds
- *   (at most {@link MAX_LISTED_SETTING_CHANGES}), since a CSV, unlike a page
- *   footer, has room for them all.
+ * @returns The zone line (" (unconfirmed)" while unconfirmed); up to
+ *   {@link MAX_LISTED_SETTING_CHANGES} change lines, newest first; a count of
+ *   any beyond that, listed in About these records; then, when the profile
+ *   lists only the newest, a pointer to the change log. Without `records`,
+ *   one line saying the zone is not yet known on this device.
  */
 export function timeZoneCsvNoteLines(
   records: RecordsSettings | undefined,
 ): string[] {
-  return timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES);
+  return noteLines(records, wholeChanges, restLine);
 }
 
 /**
@@ -417,6 +394,34 @@ const UNKNOWN_SAVER = "Unknown user";
 const UNKNOWN_ZONE_LINE = "Records time zone: not yet known on this device";
 const CHANGE_LOG_LINE = "Earlier changes are in the change log.";
 const FULL_LIST = "records-time-zone.csv in the records package";
+
+/** Changes written as lines, and how many of the changes they cover. */
+type ChangeLines = { changeLines: string[]; shown: number };
+
+// The one shape every zone note takes: the zone, the changes listed, what
+// the list leaves out (when there are changes), and the change log pointer.
+function noteLines(
+  records: RecordsSettings | undefined,
+  list: (changes: readonly SettingChange[]) => ChangeLines,
+  leftOut: (rest: number, afterShown: boolean) => string | undefined,
+): string[] {
+  if (!records) return [UNKNOWN_ZONE_LINE];
+  const view = records.timeZone;
+  const { changeLines, shown } = list(view.changes);
+  const lines = [zoneLine(view), ...changeLines];
+  const rest = view.changes.length - shown;
+  const note = view.changes.length ? leftOut(rest, shown > 0) : undefined;
+  if (note) lines.push(note);
+  if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
+  return lines;
+}
+
+function wholeChanges(changes: readonly SettingChange[]): ChangeLines {
+  const changeLines = changes
+    .slice(0, MAX_LISTED_SETTING_CHANGES)
+    .map(changeLine);
+  return { changeLines, shown: changeLines.length };
+}
 
 function zoneLine(view: RecordsTimeZoneView): string {
   const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
@@ -451,7 +456,7 @@ function footerChanges(
   changes: readonly SettingChange[],
   maxLines: number,
   fit: LineFit,
-): { changeLines: string[]; shown: number } {
+): ChangeLines {
   const changeLines: string[] = [];
   let shown = 0;
   for (const change of changes) {
@@ -504,9 +509,9 @@ function fullListLine(rest: number, afterShown: boolean): string {
     : `${rest} changes are listed in ${FULL_LIST}.`;
 }
 
-function restLine(rest: number, afterShown: boolean): string {
-  if (afterShown) return `…and ${rest} earlier, listed in About these records.`;
-  return rest === 1
-    ? "1 change is listed in About these records."
-    : `${rest} changes are listed in About these records.`;
+// A CSV always lists some changes before any it leaves out.
+function restLine(rest: number): string | undefined {
+  return rest
+    ? `…and ${rest} earlier, listed in About these records.`
+    : undefined;
 }
