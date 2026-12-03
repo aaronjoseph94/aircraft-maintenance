@@ -18,6 +18,7 @@
 .board-aircraft .ds-list-meta {
   font-variant-numeric: tabular-nums;
 }
+.board-dated,
 .board-foot,
 .owner > .muted {
   max-width: 70ch;
