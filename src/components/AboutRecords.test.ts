@@ -59,8 +59,10 @@ function viewOf(role: DemoRole | "pilot", saved = true): Snapshot {
       action: "organization.updated",
     });
   if (role !== "pilot") return demoWorkspaceView(withDemoRole(full, role));
-  const view = demoWorkspaceView(withDemoRole(full, "admin"));
-  return { ...view, user: view.members.find((m) => m.id === USER_IDS.pilot)! };
+  // The demo has no pilot sign-in, so the pilot is signed in the way
+  // withDemoRole signs in the administrator: the seed's member as the user.
+  const pilot = full.members.find((m) => m.id === USER_IDS.pilot)!;
+  return demoWorkspaceView({ ...full, user: pilot });
 }
 
 function render(s: Snapshot | null) {
