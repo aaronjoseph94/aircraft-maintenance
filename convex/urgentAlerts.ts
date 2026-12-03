@@ -567,7 +567,6 @@ function trimAlert({ key, title, detail, severity, link }: Alert): UrgentAlert {
   return { key, title, detail, severity, link };
 }
 
-// Claim, send, and release the claim when the provider refuses.
 type Settled<T> = { value: T } | { error: unknown };
 
 // Holds a rejection until it is awaited, so a loader that fails while push
@@ -628,6 +627,7 @@ async function emailRecipients(
   return counts;
 }
 
+// Claim, send, and release the claim when the provider refuses.
 async function emailRecipient(
   ctx: Pick<ActionCtx, "runMutation">,
   mail: ReturnType<typeof createMailer>,
