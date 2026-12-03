@@ -325,6 +325,21 @@ describe("AircraftSpruceAccount", () => {
     expect(ui.fields.get("Aircraft Spruce user ID")!.value).toBe("");
   });
 
+  it("keeps password managers from filling a saved password into the API key", async () => {
+    await mount(h(AircraftSpruceAccount));
+    await click("Update…");
+    expect(ui.fields.get("Aircraft Spruce API key")).toMatchObject({
+      type: "password",
+      autoComplete: "new-password",
+      "data-1p-ignore": true,
+      "data-lpignore": "true",
+      "data-bwignore": true,
+    });
+    expect(ui.fields.get("Aircraft Spruce password")).not.toHaveProperty(
+      "data-1p-ignore",
+    );
+  });
+
   it("clears typed credentials when the form closes", async () => {
     await mount(h(AircraftSpruceAccount));
     await click("Update…");

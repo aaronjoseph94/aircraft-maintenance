@@ -33,6 +33,10 @@ import {
   type IntegrationStatus,
 } from "./SettingsBlock";
 
+// Chrome ignores autoComplete="off" on a password field, so the API key asks
+// for a new password and sets the password managers' ignore attributes: a
+// saved sign-in password must not be sent to Aircraft Spruce as the key. The
+// account password stays open to password managers.
 const CREDENTIAL_FIELDS = [
   {
     key: "userid",
@@ -51,7 +55,10 @@ const CREDENTIAL_FIELDS = [
     key: "apikey",
     label: "Aircraft Spruce API key",
     type: "password",
-    autoComplete: "off",
+    autoComplete: "new-password",
+    "data-1p-ignore": true,
+    "data-lpignore": "true",
+    "data-bwignore": true,
     maxLength: SECRET_MAX_LENGTH,
   },
 ] as const;
@@ -364,9 +371,7 @@ function CredentialFields({
         <Field key={key} label={label}>
           <input
             required
-            type={"type" in input ? input.type : undefined}
-            autoComplete={input.autoComplete}
-            maxLength={input.maxLength}
+            {...input}
             value={credentials[key]}
             onChange={(e) => onChange(key, e.target.value)}
           />
