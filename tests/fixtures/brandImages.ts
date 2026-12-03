@@ -1,36 +1,94 @@
 /**
- * Responsibility: Builds the headers of PNG and WebP images, and hostile
- *   look-alikes, for the branding image tests.
+ * Responsibility: Builds PNG, WebP and JPEG files, and hostile look-alikes,
+ *   for the branding image tests.
  * Layer: Test. Fixture for Vitest and convex-test suites; never shipped.
  * Dependencies: none.
  *
- * Only the headers are real: the image rules read sizes from them and never
- * decode pixels, so the bytes after them are zeros.
+ * Only the structure is real: the image rules read sizes from the headers
+ * and check that image data is present, but never decode pixels, so the data
+ * is zeros and the chunk CRCs are not computed.
  */
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR_LENGTH = 13;
 // The signature, the IHDR chunk's length, type and data, and its CRC.
 const PNG_HEADER_BYTES = 33;
+// A chunk's length, type and CRC around its data.
+const CHUNK_OVERHEAD = 12;
 const WEBP_HEADER_BYTES = 30;
 
 /**
- * A PNG whose IHDR names `width` × `height`.
+ * A PNG whose IHDR names `width` × `height`, followed by one IDAT chunk
+ * filling the file and the IEND chunk.
  *
  * @param width - Pixels across, as the header claims them.
  * @param height - Pixels down, as the header claims them.
- * @param size - The file's length in bytes; at least the header's.
+ * @param size - The file's length in bytes; at least 58, so the IDAT chunk
+ *   holds a byte.
  * @returns The file's bytes.
  */
 export function pngOf(width: number, height: number, size = 64): ArrayBuffer {
-  const bytes = new Uint8Array(Math.max(size, PNG_HEADER_BYTES));
-  const view = new DataView(bytes.buffer);
-  bytes.set(PNG_SIGNATURE);
-  view.setUint32(8, IHDR_LENGTH);
-  bytes.set(ascii("IHDR"), 12);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return bytes.buffer;
+  const data = size - PNG_HEADER_BYTES - 2 * CHUNK_OVERHEAD;
+  if (data < 1)
+    throw new RangeError(`A PNG fixture needs 58 bytes, not ${size}.`);
+  return pngWith(width, height, [chunk("IDAT", new Uint8Array(data))]);
+}
+
+/**
+ * The signature and IHDR of a PNG and nothing after them: a header that
+ * promises an image and carries none.
+ *
+ * @param width - Pixels across, as the header claims them.
+ * @param height - Pixels down, as the header claims them.
+ * @returns The file's 33 bytes.
+ */
+export function pngHeaderOnly(width: number, height: number): ArrayBuffer {
+  return pngWith(width, height, []);
+}
+
+/**
+ * A minimal baseline JPEG's markers: SOI, a JFIF APP0 segment, a DHT
+ * segment (which is not a frame header), then the SOF0 frame header naming
+ * `width` × `height`.
+ *
+ * @param width - Pixels across, 1 to 65535.
+ * @param height - Pixels down, 1 to 65535.
+ * @returns The file's bytes.
+ */
+export function jpegOf(width: number, height: number): ArrayBuffer {
+  const app0 = [
+    0xff,
+    0xe0,
+    0x00,
+    0x10,
+    ...ascii("JFIF\0"),
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+  ];
+  const dht = [0xff, 0xc4, 0x00, 0x04, 0x00, 0x00];
+  const sof0 = [
+    0xff,
+    0xc0,
+    0x00,
+    0x0b,
+    0x08,
+    height >> 8,
+    height & 0xff,
+    width >> 8,
+    width & 0xff,
+    0x01,
+    0x01,
+    0x11,
+    0x00,
+  ];
+  return new Uint8Array([0xff, 0xd8, ...app0, ...dht, ...sof0]).buffer;
 }
 
 /**
@@ -76,7 +134,8 @@ export function textFile(text: string): ArrayBuffer {
 }
 
 /**
- * A PNG header followed by a web page, so the file is both.
+ * A well-formed PNG that is also a web page: the page sits in a text chunk
+ * between the header and the image data.
  *
  * @param width - Pixels across, as the header claims them.
  * @param height - Pixels down, as the header claims them.
@@ -84,10 +143,39 @@ export function textFile(text: string): ArrayBuffer {
  */
 export function pngHtmlPolyglot(width: number, height: number): ArrayBuffer {
   const page = ascii("<html><script>alert(document.cookie)</script></html>");
-  const bytes = new Uint8Array(PNG_HEADER_BYTES + page.length);
-  bytes.set(new Uint8Array(pngOf(width, height, PNG_HEADER_BYTES)));
-  bytes.set(page, PNG_HEADER_BYTES);
+  return pngWith(width, height, [
+    chunk("tEXt", page),
+    chunk("IDAT", new Uint8Array(1)),
+  ]);
+}
+
+// The signature, IHDR, the given chunks and IEND.
+function pngWith(width: number, height: number, chunks: Uint8Array[]) {
+  const ihdr = new Uint8Array(IHDR_LENGTH);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  const parts = [
+    new Uint8Array(PNG_SIGNATURE),
+    chunk("IHDR", ihdr),
+    ...chunks,
+    ...(chunks.length > 0 ? [chunk("IEND", new Uint8Array(0))] : []),
+  ];
+  const bytes = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
   return bytes.buffer;
+}
+
+function chunk(type: string, data: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(CHUNK_OVERHEAD + data.length);
+  new DataView(bytes.buffer).setUint32(0, data.length);
+  bytes.set(ascii(type), 4);
+  bytes.set(data, 8);
+  return bytes;
 }
 
 function ascii(text: string): Uint8Array {
