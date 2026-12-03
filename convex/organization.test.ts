@@ -2,15 +2,16 @@
  * Responsibility: Pins how system administrators save and read the
  *   organization: who may, one version and one change-log row per real
  *   change, stale and field refusals that write nothing, and the full
- *   record, contact included, for administrators only.
+ *   record, contact included, for administrators only; the name mail reads.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/organization.ts,
- *   convex/settingVersions.ts, convex/_generated, src/domain (organization,
- *   rejection, settingVersions), tests/fixtures/sampleRoles.ts.
+ *   convex/installProfile.ts, convex/settingVersions.ts, convex/_generated,
+ *   src/domain (organization, rejection, settingVersions),
+ *   tests/fixtures/sampleRoles.ts.
  */
 import { ConvexError } from "convex/values";
 import { expect, it } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { readOrganization } from "./organization";
 import { latestVersion } from "./settingVersions";
 import {
@@ -237,4 +238,13 @@ it("reads the saved organization on the server, or null before any save", async 
   expect(
     (await roles.t.run((ctx) => latestVersion(ctx, "organization")))?.version,
   ).toBe(1);
+});
+
+it("gives mail the saved organization's name, or null before any save", async () => {
+  const roles = await seedSampleRoles();
+  const name = () =>
+    roles.t.query(internal.installProfile.organizationName, {});
+  expect(await name()).toBeNull();
+  await save(roles.root, ORG, 0);
+  expect(await name()).toBe("Skyline Aviation");
 });
