@@ -2,8 +2,8 @@
  * Responsibility: Pins how system administrators change the branding: who
  *   may, one version and one change-log row per real change in the same
  *   transaction, stale, command and reason refusals that write nothing, the
- *   reset that repairs a damaged row, and the server's read, which never
- *   fails on a damaged row.
+ *   reset that repairs a damaged row, the server's read, which never fails
+ *   on a damaged row, and the public branding built from it.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/branding.ts, convex/_generated,
  *   src/domain (branding, rejection, settingVersions),
@@ -11,7 +11,7 @@
  */
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { readBranding } from "./branding";
 import { DEFAULT_BRANDING } from "../src/domain/branding";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
@@ -242,4 +242,39 @@ it("resets readable branding to the defaults, or writes nothing when already the
   expect(JSON.parse(audit[0].before!)).toEqual({ accent: "plum" });
   expect(JSON.parse(audit[0].after!)).toEqual({ accent: "cobalt" });
   expect(await roles.t.run(readBranding)).toEqual(DEFAULT_BRANDING);
+});
+
+it("gives the public route the organization's names and the branding's versions only", async () => {
+  const roles = await seedSampleRoles();
+  const publicBranding = () =>
+    roles.t.query(internal.branding.publicBranding, {});
+  expect(await publicBranding()).toEqual({
+    schemaVersion: 1,
+    accent: "cobalt",
+  });
+  await roles.root.mutation(api.organization.save, {
+    organization: JSON.stringify({
+      name: "Skyline Aviation",
+      shortName: "Skyline",
+      website: "https://skyline.example",
+      certificateNumber: "SKY123",
+    }),
+    version: 0,
+  });
+  await change(roles.root, PLUM, 0);
+  expect(await publicBranding()).toEqual({
+    schemaVersion: 1,
+    name: "Skyline Aviation",
+    shortName: "Skyline",
+    accent: "plum",
+  });
+});
+
+it("gives the public route the defaults for a damaged branding row", async () => {
+  const roles = await seedSampleRoles();
+  await insertDamaged(roles);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const shown = await roles.t.query(internal.branding.publicBranding, {});
+  expect(shown).toEqual({ schemaVersion: 1, accent: "cobalt" });
+  expect(JSON.stringify(shown)).not.toContain("RAW-SENTINEL");
 });

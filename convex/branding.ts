@@ -1,17 +1,19 @@
 /**
  * Responsibility: System administrators change the install's branding; the
  *   server reads it for the public route and other features.
- * Layer: Server. One mutation and a read helper; the rules are src/domain's.
+ * Layer: Server. One mutation, one internal query and a read helper; the
+ *   rules are src/domain's.
  * Dependencies: convex/values, ./_generated/server, ./access (admin),
- *   ./settingVersions, ./userErrors, src/domain (branding,
- *   settingVersions).
+ *   ./organization (readOrganization), ./settingVersions, ./userErrors,
+ *   src/domain (branding, settingVersions).
  *
  * One look per install, so nothing here takes a Flight Program.
  */
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { internalQuery, mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { admin } from "./access";
+import { readOrganization } from "./organization";
 import { appendVersion, latestVersion } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import {
@@ -20,7 +22,10 @@ import {
   brandingStateSchema,
   changesBranding,
   DEFAULT_BRANDING,
+  publicBrandingOf,
+  publicBrandingSchema,
   type BrandingState,
+  type PublicBranding,
 } from "../src/domain/branding";
 import {
   nextVersion,
@@ -108,3 +113,22 @@ export async function readBranding(
     });
   return { ...DEFAULT_BRANDING };
 }
+
+/**
+ * The branding anyone may read before sign-in, for the public route. Checks
+ * no permission: it holds only the allow-list.
+ *
+ * @returns The organization's names, the accent id and image versions; the
+ *   defaults for a setting never saved or whose stored value cannot be read.
+ * @throws {z.ZodError} Only if the built branding broke the allow-list's
+ *   rules, which the stored schemas rule out; the route then fails rather
+ *   than show it.
+ */
+export const publicBranding = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<PublicBranding> => {
+    const organization = await readOrganization(ctx);
+    const branding = await readBranding(ctx);
+    return publicBrandingSchema.parse(publicBrandingOf(organization, branding));
+  },
+});
