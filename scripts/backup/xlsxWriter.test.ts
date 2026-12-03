@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the records workbook's writer: cell values, row
- *   colours and heights, the table layout and Read me's index.
+ *   colours and heights, the table layout, Read me's index, and the
+ *   organization as creator and footer.
  * Layer: Test. Vitest suite (Node); never shipped in the build.
  * Dependencies: scripts/backup/xlsxWriter.ts, exceljs.
  */
@@ -47,6 +48,7 @@ beforeAll(async () => {
     out,
     now: Date.UTC(2026, 10, 4),
     made: "Nov 4, 2026 10:30",
+    organization: "Skyline & Co",
     subtitle: "Times in UTC",
     readMe: {
       title: "Read this",
@@ -127,4 +129,12 @@ it("lays out Read me: title, facts, legend, then an index of the sheets", () => 
   ]);
   expect(fill(readMe.getRow(5).getCell(1))).toBe(RED);
   expect(readMe.autoFilter).toBe("A7:C8");
+});
+
+it("names the organization as the file's creator and in every page footer", () => {
+  expect(wb.creator).toBe("Skyline & Co");
+  for (const ws of wb.worksheets)
+    expect(ws.headerFooter.oddFooter).toContain(
+      `&L&8Skyline && Co, Nov 4, 2026 10:30&C&8${ws.name}&R&8`,
+    );
 });

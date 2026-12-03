@@ -3,7 +3,7 @@
  *   Excel workbook, from the backup job's Convex export.
  * Layer: Script. Node only: reads the export ZIP, writes one .xlsx file.
  * Dependencies: ./exportSnapshot, ./xlsxWriter, src/domain (statuses,
- *   labels, rules and productIdentity).
+ *   labels, rules, organization and productIdentity).
  *
  * A copy for reading; the logbooks and the off-site R2 backup (ADR-0008) are
  * the records. Every status and label comes from src/domain, so the workbook
@@ -63,6 +63,7 @@ import {
   type Deferral,
 } from "../../src/domain/deferrals";
 import { flightStatusLabels } from "../../src/domain/flights";
+import { organizationOf } from "../../src/domain/organization";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { listsAllAircraft } from "../../src/domain/groupAircraft";
 import {
@@ -1990,7 +1991,8 @@ export async function buildRecordsWorkbook(
   const today = clock.today(now);
   const decoded = await readExportSnapshot(zipPath, now);
   const { damaged } = decoded;
-  const warnings = damageWarnings(damaged);
+  const organization = organizationName(decoded);
+  const warnings = [...damageWarnings(damaged), ...organization.warnings];
   const { ctx, writer } = recordsContext(decoded, clock, today);
   const history = historySheets(ctx, writer, options.maxRowsPerSheet);
   const sheets: SheetSpec[] = [
@@ -2008,15 +2010,29 @@ export async function buildRecordsWorkbook(
     out: options.out,
     now,
     made,
+    organization: organization.name,
     subtitle: `Times in ${clock.name} · status as of ${clock.dateText(today)} · copy for reading; the logbooks and off-site backup are the records`,
     readMe: {
-      title: `${PRODUCT_NAME}: readable copy`,
+      title: `${organization.name}: readable copy`,
       facts,
       legend: COLOUR_LEGEND,
     },
     sheets,
   });
   return { sheets: written, warnings };
+}
+
+// The install's name for the title, creator and footers; the product's name
+// when none is saved or the saved one cannot be read.
+function organizationName(decoded: ExportSnapshot) {
+  const name = organizationOf(decoded.snapshot)?.name ?? PRODUCT_NAME;
+  const warnings = decoded.damagedSettings
+    .filter((d) => d.key === "organization")
+    .map(
+      (d) =>
+        `The organization's settings (version ${d.version}) could not be read; the product name is used.`,
+    );
+  return { name, warnings };
 }
 
 // What every sheet reads: the snapshot with names, the due list, and the
