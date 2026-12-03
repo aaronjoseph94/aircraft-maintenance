@@ -41,6 +41,19 @@ const REFERENCES: Partial<
     }),
   aircraftPhotos: (ctx, storageId) =>
     ctx.db.insert("aircraftPhotos", { aircraftUuid: "aircraft", storageId }),
+  brandingAssets: async (ctx, storageId) =>
+    ctx.db.insert("brandingAssets", {
+      kind: "logo",
+      assetVersion: "0123456789abcdef",
+      storageId,
+      sha256: "0".repeat(64),
+      contentType: "image/png",
+      bytes: 1,
+      width: 1,
+      height: 1,
+      uploadedAt: 1,
+      uploadedBy: await ctx.db.insert("users", {}),
+    }),
   certificationFiles: async (ctx, storageId) =>
     ctx.db.insert("certificationFiles", {
       ...FILE,

@@ -3,7 +3,7 @@
  *   indexes.
  * Layer: Server. Declarations Convex checks every write against; no logic.
  * Dependencies: convex/server, convex/values, @convex-dev/auth/server,
- *   ./validators, src/domain/ata, src/domain/workOrders.
+ *   ./validators, src/domain (ata, brandingImages, workOrders).
  *
  * Most records are one JSON `payload` per row, checked by the domain's zod
  * schemas (convex/collections.ts), so a new record field changes this file
@@ -11,6 +11,7 @@
  * index for the blob clean-up (convex/storageReferences.ts).
  */
 import { ATA_CHAPTERS } from "../src/domain/ata";
+import { BRAND_IMAGE_KINDS } from "../src/domain/brandingImages";
 import { workOrderStatuses } from "../src/domain/workOrders";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -906,6 +907,25 @@ export default defineSchema({
     lastDate: v.string(),
     lastRunAt: v.optional(v.number()),
   }).index("job", ["job"]),
+  // The install's public images (convex/branding.ts), one row per stored
+  // file; an icon set is four rows sharing its version. The branding setting
+  // names the current ones by version. A row is deleted only with its file,
+  // when a system administrator removes a replaced image.
+  brandingAssets: defineTable({
+    kind: v.union(...BRAND_IMAGE_KINDS.map((kind) => v.literal(kind))),
+    assetVersion: v.string(),
+    file: v.optional(v.string()),
+    storageId: v.id("_storage"),
+    sha256: v.string(),
+    contentType: v.union(v.literal("image/png"), v.literal("image/webp")),
+    bytes: v.number(),
+    width: v.number(),
+    height: v.number(),
+    uploadedAt: v.number(),
+    uploadedBy: v.id("users"),
+  })
+    .index("storage", ["storageId"])
+    .index("asset", ["kind", "assetVersion"]),
   // One table per install-wide setting (src/domain/settingVersions.ts). Rows
   // are only inserted, never patched or deleted: the newest version is the
   // setting, and the older ones record who changed it, when and why.

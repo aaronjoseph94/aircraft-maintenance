@@ -22,6 +22,7 @@ import type { Id, TableNames } from "./_generated/dataModel";
 export const STORAGE_REFERENCES: { table: TableNames; field: string }[] = [
   { table: "aircraftFiles", field: "storageId" },
   { table: "aircraftPhotos", field: "storageId" },
+  { table: "brandingAssets", field: "storageId" },
   { table: "certificationFiles", field: "storageId" },
   { table: "inventoryFiles", field: "storageId" },
   { table: "manualUploads", field: "storageId" },

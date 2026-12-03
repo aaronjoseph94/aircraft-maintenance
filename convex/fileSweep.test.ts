@@ -286,6 +286,7 @@ async function referEveryWay(
   const ids = {
     aircraftFiles: await file("Form 337"),
     aircraftPhotos: await file("photo"),
+    brandingAssets: await file("logo"),
     certificationFiles: await file("license"),
     inventoryFiles: await file("inventory"),
     manualUploads: await file("queued manual"),
@@ -305,6 +306,18 @@ async function referEveryWay(
   await ctx.db.insert("aircraftPhotos", {
     aircraftUuid: "a",
     storageId: ids.aircraftPhotos,
+  });
+  await ctx.db.insert("brandingAssets", {
+    kind: "logo",
+    assetVersion: "0123456789abcdef",
+    storageId: ids.brandingAssets,
+    sha256: "0".repeat(64),
+    contentType: "image/png",
+    bytes: 1,
+    width: 1,
+    height: 1,
+    uploadedAt: 1,
+    uploadedBy: userId,
   });
   await ctx.db.insert("certificationFiles", {
     ...row,
