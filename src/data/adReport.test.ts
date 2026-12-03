@@ -6,9 +6,10 @@
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/recordsSettings.ts, tests/fixtures (pdfRuns,
- *   recordsSettings).
+ *   recordsSettings, pdfText).
  */
 // @vitest-environment node
+import type { jsPDF } from "jspdf";
 import { test, expect, vi, afterEach } from "vitest";
 import { adReport, adReportWorkOrders, printADReport } from "./adReport";
 import { demoSnapshot } from "./demo";
@@ -27,6 +28,7 @@ import {
   type PdfRun,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { pdfLines } from "../../tests/fixtures/pdfText";
 
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
@@ -97,7 +99,7 @@ function printTab() {
   return { close: vi.fn(), location: { href: "" } };
 }
 
-test("prints the worksheet fields, applicability and PCW without inventing signatures", () => {
+test("prints the worksheet fields, applicability and PCW without inventing signatures", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];
   const r = blankAD(a.uuid);
@@ -112,7 +114,7 @@ test("prints the worksheet fields, applicability and PCW without inventing signa
   };
   s.airworthiness = [r];
   const { pdf } = adReport(s, a.uuid);
-  const output = pdf.output();
+  const output = await textOf(pdf);
   for (const label of [
     "2026-01-01",
     "Inspect fittings",
@@ -126,19 +128,20 @@ test("prints the worksheet fields, applicability and PCW without inventing signa
   expect(pdf.getNumberOfPages()).toBe(1);
 });
 
-test("paginates long entries without dropping the final text", () => {
+test("paginates long entries without dropping the final text", async () => {
   const s = demoSnapshot();
   const r = blankAD(s.aircraft[0].uuid);
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
   const { pdf } = adReport(s, s.aircraft[0].uuid);
+  const lines = await pdfLines(pdf);
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
-  expect(pdf.output()).toContain("FINAL-TEXT");
-  expect(pdf.output()).toContain("(AD 2026-02-02 \\(continued\\)) Tj");
+  expect(lines.join("\n")).toContain("FINAL-TEXT");
+  expect(lines).toContain("AD 2026-02-02 (continued)");
 });
 
-test("prints a corrected compliance entry once, with the original it replaced", () => {
+test("prints a corrected compliance entry once, with the original it replaced", async () => {
   const s = demoSnapshot();
   const r = blankAD(s.aircraft[0].uuid);
   r.source.number = "2026-03-03";
@@ -160,14 +163,14 @@ test("prints a corrected compliance entry once, with the original it replaced", 
     },
   ];
   s.airworthiness = [r];
-  const output = adReport(s, s.aircraft[0].uuid).pdf.output();
+  const output = await textOf(adReport(s, s.aircraft[0].uuid).pdf);
   expect(output).toContain("Method: CORRECTED-METHOD");
   expect(output).toContain("WRONG-PAGE");
   expect(output).toContain("Method: ORIGINAL-METHOD | Name: Mechanic");
   expect(output.match(/Compliance record: 1\/2\/2026/g)).toHaveLength(1);
 });
 
-test("groups by section, then component, then AD number in numeric order, a page each", () => {
+test("groups by section, then component, then AD number in numeric order, a page each", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];
   s.management = [installedEngine(s, totalSeconds(a))];
@@ -180,42 +183,44 @@ test("groups by section, then component, then AD number in numeric order, a page
     recordedAD(s, "2026-OTHER", { aircraftUuid: s.aircraft[1].uuid }),
   ];
   const { pdf } = adReport(s, a.uuid);
-  const output = pdf.output();
-  const order = ["(2026-9-01)", "(2026-10-01)", "(Engine)", "(2020-ENGINE)"];
-  const at = order.map((text) => output.indexOf(text));
+  const lines = await pdfLines(pdf);
+  const output = lines.join("\n");
+  const order = ["2026-9-01", "2026-10-01", "Engine", "2020-ENGINE"];
+  const at = order.map((text) => lines.indexOf(text));
   expect(at.every((i) => i > 0)).toBe(true);
   expect(at).toEqual([...at].sort((x, z) => x - z));
   expect(output).not.toContain("2026-OTHER");
   expect(output).toContain("Number of ADs: 2 recorded for this airframe.");
-  expect(output).toContain("(Hours \\(TSN\\): 100.0) Tj");
+  expect(lines).toContain("Hours (TSN): 100.0");
   expect(pdf.getNumberOfPages()).toBe(2);
 });
 
-test("marks component hours Unavailable when its usage cannot be computed", () => {
+test("marks component hours Unavailable when its usage cannot be computed", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];
   s.management = [installedEngine(s, totalSeconds(a) + 3600)];
   s.airworthiness = [recordedAD(s, "2020-ENGINE", { componentUuid: "engine" })];
-  const output = adReport(s, a.uuid).pdf.output();
-  expect(output).toContain("(Hours \\(TSN\\): Unavailable) Tj");
+  const lines = await pdfLines(adReport(s, a.uuid).pdf);
+  expect(lines).toContain("Hours (TSN): Unavailable");
 });
 
-test("says when no ADs are recorded instead of printing an empty worksheet", () => {
+test("says when no ADs are recorded instead of printing an empty worksheet", async () => {
   const s = demoSnapshot();
-  const output = adReport(s, s.aircraft[0].uuid).pdf.output();
+  const output = await textOf(adReport(s, s.aircraft[0].uuid).pdf);
   expect(output).toContain("No AD records have been entered for this");
 });
 
-test("names the file and dates each page footer by today's local date", () => {
+test("names the file and dates each page footer by today's local date", async () => {
   vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
   const s = demoSnapshot();
   const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
+  const lines = await pdfLines(pdf);
   expect(filename).toBe("AD-Compliance-N206DF-2026-06-15.pdf");
-  expect(pdf.output()).toContain("N206DF | AD Compliance Report | 2026-06-15");
-  expect(pdf.output()).toContain("(Page 1 of 1) Tj");
+  expect(lines).toContain("N206DF | AD Compliance Report | 2026-06-15");
+  expect(lines).toContain("Page 1 of 1");
 });
 
-test("names the file and dates each page footer by the records date", () => {
+test("names the file and dates each page footer by the records date", async () => {
   // 2026-12-01 in Chicago, already 2026-12-02 in UTC.
   vi.useFakeTimers({
     now: Date.parse("2026-12-02T04:00:00Z"),
@@ -227,7 +232,9 @@ test("names the file and dates each page footer by the records date", () => {
   const s = withRecords(demoSnapshot(), chicago);
   const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
   expect(filename).toBe("AD-Compliance-N206DF-2026-12-01.pdf");
-  expect(pdf.output()).toContain("N206DF | AD Compliance Report | 2026-12-01");
+  expect(await pdfLines(pdf)).toContain(
+    "N206DF | AD Compliance Report | 2026-12-01",
+  );
 });
 
 test("ends every page with compact zone notes, apart from the rows, at the maximum", async () => {
@@ -241,7 +248,7 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
-  expect(pdf.output()).toContain("FINAL-TEXT");
+  expect(await textOf(pdf)).toContain("FINAL-TEXT");
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
     expectApart(runs);
@@ -259,10 +266,10 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
   }
 });
 
-test("says the zone is not yet known in the footer without a profile", () => {
+test("says the zone is not yet known in the footer without a profile", async () => {
   const s = demoSnapshot();
-  expect(adReport(s, s.aircraft[0].uuid).pdf.output()).toContain(
-    "(Records time zone: not yet known on this device) Tj",
+  expect(await pdfLines(adReport(s, s.aircraft[0].uuid).pdf)).toContain(
+    "Records time zone: not yet known on this device",
   );
 });
 
@@ -321,6 +328,11 @@ test("names each work order the aircraft's compliance history cites, once", () =
     "wo-new",
   ]);
 });
+
+// Every page's text, as a reader extracts it, one run per line.
+async function textOf(pdf: jsPDF): Promise<string> {
+  return (await pdfLines(pdf)).join("\n");
+}
 
 function bottomOf(run: PdfRun): number {
   return run.top + (run.size * 25.4) / 72 / 4;
