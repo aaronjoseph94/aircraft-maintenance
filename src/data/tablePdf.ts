@@ -42,12 +42,22 @@ export interface EmbeddedFont {
   base64: string;
 }
 
+/** The brand band: a bold title and a subtitle at the left, text at the right. */
+export interface TablePdfHeader {
+  title: string;
+  subtitle: string;
+  /** At the right of the first line, or of the second under an organization. */
+  right: string;
+  /** Who the document is from, at the right of the band's first line. */
+  organization?: string;
+}
+
 /** What every page shows besides the tables. */
 export interface TablePdfOptions {
   /** The orientation of pages whose table does not ask for another. */
   orientation: PageOrientation;
-  /** The brand band: a bold title, a subtitle, and text at the right. */
-  header: { title: string; subtitle: string; right: string };
+  /** The brand band at the top of every page. */
+  header: TablePdfHeader;
   /** The note at the left of each footer, and the label before "Page n of N". */
   footer: { note: string; label: string };
   /** Replaces Helvetica, so any character prints. Headings are not bold. */
@@ -62,12 +72,15 @@ const TOP_MM = 26;
 const BOTTOM_MARGIN_MM = 21.9;
 const FOOTER_MARGIN_MM = 11.9;
 const HEADER_BAND_MM = 20;
+const BAND_FIRST_LINE_MM = 10;
+const BAND_SECOND_LINE_MM = 16;
 // The space character; everything below it is a control character.
 const FIRST_PRINTABLE_CODE = 0x20;
 // DejaVu Sans has it, and it reads as "a character is missing here".
 const MISSING_GLYPH = "\u25A1";
 const LINE_MM = 3.8;
 const CELL_PADDING_MM = 2;
+const TITLE_FONT_PT = 15;
 const BODY_FONT_PT = 8;
 const CELL_FONT_PT = 8.5;
 // Start a table on a fresh page unless its heading and a few rows fit.
@@ -253,12 +266,22 @@ function drawPageHeader(layout: Layout): void {
   pdf.rect(0, 0, page.pageWidth, HEADER_BAND_MM, "F");
   pdf.setTextColor(255);
   setFont(layout, true);
-  pdf.setFontSize(15);
-  pdf.text(face.printable(header.title), LEFT_MM, 10);
+  pdf.setFontSize(TITLE_FONT_PT);
+  pdf.text(face.printable(header.title), LEFT_MM, BAND_FIRST_LINE_MM);
   setFont(layout, false);
   pdf.setFontSize(BODY_FONT_PT);
-  pdf.text(face.printable(header.subtitle), LEFT_MM, 16);
-  pdf.text(face.printable(header.right), page.right, 10, { align: "right" });
+  pdf.text(face.printable(header.subtitle), LEFT_MM, BAND_SECOND_LINE_MM);
+  const { organization } = header;
+  const toRight = { align: "right" } as const;
+  if (organization)
+    pdf.text(
+      face.printable(organization),
+      page.right,
+      BAND_FIRST_LINE_MM,
+      toRight,
+    );
+  const rightY = organization ? BAND_SECOND_LINE_MM : BAND_FIRST_LINE_MM;
+  pdf.text(face.printable(header.right), page.right, rightY, toRight);
 }
 
 function startPage(layout: Layout, orientation = layout.orientation): void {
