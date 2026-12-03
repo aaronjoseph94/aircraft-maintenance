@@ -4,7 +4,8 @@
  * Layer: Server. One Convex query and one internal query; the profile's
  *   build is src/domain's.
  * Dependencies: ./_generated/server, ./access (activeIdentity),
- *   ./organization, ./settingVersions, src/domain/installProfile.
+ *   ./organization, ./recordsZone, ./settingVersions, src/domain
+ *   (installProfile, settingVersions).
  *
  * Owner and board views read it too (CONTEXT.md invariant 2), so it takes no
  * Flight Program, calls no checkContext, and gives every role one answer.
@@ -12,27 +13,35 @@
 import { internalQuery, query } from "./_generated/server";
 import { activeIdentity } from "./access";
 import { readOrganization } from "./organization";
+import { recordsZoneState } from "./recordsZone";
 import { loadSettingHistory } from "./settingVersions";
 import {
   installProfileOf,
+  withDeploymentZone,
   type InstallProfile,
 } from "../src/domain/installProfile";
-
-// No field yet lists who changed a setting, so the profile is built without
-// loading anyone's name.
-const NO_NAMES: Readonly<Record<string, string>> = {};
+import {
+  SETTING_HISTORY_DEPTH,
+  SETTING_KEYS,
+  type SettingHistory,
+} from "../src/domain/settingVersions";
+import type { QueryCtx } from "./_generated/server";
 
 /**
  * The install profile.
  *
- * @returns The profile, a damaged stored setting read as its default; null
- *   without an active account and session.
+ * @returns The profile, a damaged stored setting read as its default; the
+ *   records time zone as the server's dates use it (recordsZoneState),
+ *   with its changes by saver's name. Null without an active account and
+ *   session.
  */
 export const get = query({
   args: {},
   handler: async (ctx): Promise<InstallProfile | null> => {
     if (!(await activeIdentity(ctx))) return null;
-    return installProfileOf(await loadSettingHistory(ctx), NO_NAMES);
+    const history = await loadSettingHistory(ctx);
+    const profile = installProfileOf(history, await saverNames(ctx, history));
+    return withDeploymentZone(profile, await recordsZoneState(ctx));
   },
 });
 
@@ -47,3 +56,26 @@ export const organizationName = internalQuery({
   handler: async (ctx): Promise<string | null> =>
     (await readOrganization(ctx))?.name ?? null,
 });
+
+// Only a setting whose changes the profile lists reads more than its newest
+// version, so only those savers are named.
+async function saverNames(
+  ctx: QueryCtx,
+  history: SettingHistory,
+): Promise<Record<string, string>> {
+  const listed = SETTING_KEYS.filter((key) => SETTING_HISTORY_DEPTH[key] > 1);
+  const ids = new Set(
+    listed.flatMap((key) => (history[key] ?? []).map((row) => row.savedBy)),
+  );
+  const users = await Promise.all(
+    [...ids].map((id) => {
+      const userId = ctx.db.normalizeId("users", id);
+      return userId ? ctx.db.get(userId) : null;
+    }),
+  );
+  return Object.fromEntries(
+    users
+      .filter((user) => user !== null)
+      .map((user) => [user._id, user.name ?? "Unnamed user"]),
+  );
+}

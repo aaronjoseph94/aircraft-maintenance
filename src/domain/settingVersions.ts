@@ -54,7 +54,8 @@ export const SETTING_HISTORY_DEPTH: Readonly<Record<SettingKey, number>> = {
   branding: 1,
   terminology: 1,
   flightType: 1,
-  recordsTimeZone: 1,
+  // The profile lists 100 changes; one more read says earlier ones exist.
+  recordsTimeZone: 101,
   defaultCurrency: 1,
   privacyNotice: 1,
   termsOfUse: 1,
