@@ -1,14 +1,16 @@
 /**
- * Responsibility: Pins the aircraft status sheet PDF and the Form 337 copies
- *   it lists: upload, owner view, archiving with a reason, and the audit.
+ * Responsibility: Pins the aircraft status sheet PDF, the organization it
+ *   names, and the Form 337 copies it lists: upload, owner view, archiving
+ *   with a reason, and the audit.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
- *   node:path.
+ *   node:path, tests/fixtures/demoOrganization.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { saveDemoOrganization } from "../fixtures/demoOrganization";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -52,6 +54,20 @@ test("aircraft details exports a readable PDF status sheet", async ({
   const first = await doc.getPage(1);
   const viewport = first.getViewport({ scale: 1 });
   expect(viewport.width).toBeGreaterThan(viewport.height);
+});
+
+test("the status sheet names the organization with its certificate number", async ({
+  page,
+}) => {
+  await saveDemoOrganization(page, "Skyline Aviation", "SKY123");
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /View aircraft/i })
+    .first()
+    .click();
+  expect(await statusSheetText(page)).toContain(
+    "Skyline Aviation, certificate number SKY123",
+  );
 });
 
 /** Exports the open aircraft's status sheet and returns the PDF's text. */
