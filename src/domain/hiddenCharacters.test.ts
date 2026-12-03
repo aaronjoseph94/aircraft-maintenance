@@ -1,8 +1,10 @@
 /**
  * Responsibility: Pins which characters count as hidden: the reading-
  *   direction controls and marks, zero-width and byte-order characters, the
- *   line and paragraph separators, C0 and C1 controls, a lone CR and lone
- *   surrogates; and that ZWJ, ZWNJ, emoji, tab and line breaks are not.
+ *   line and paragraph separators, C0 and C1 controls, a lone CR, lone
+ *   surrogates, the soft hyphen, Hangul fillers, invisible operators and tag
+ *   characters; and that ZWJ, ZWNJ, CGJ, the Mongolian vowel separator, the
+ *   blank Braille pattern, emoji, tab and line breaks are not.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/hiddenCharacters.ts.
  */
@@ -33,6 +35,16 @@ const HIDDEN = [
   "\uD800",
   "\uDC00",
   "a\rb",
+  "\u00AD",
+  "\u115F",
+  "\u1160",
+  "\u3164",
+  "\uFFA0",
+  "\u2061",
+  "\u2064",
+  "\u{E0000}",
+  "\u{E0041}",
+  "\u{E007F}",
 ];
 const KEPT = [
   "Acme Air",
@@ -40,6 +52,12 @@ const KEPT = [
   "\u{1F469}\u200D\u2708\uFE0F",
   "tab\there",
   "line\r\nbreak\n",
+  // Mongolian and other scripts need CGJ and the vowel separator, and the
+  // blank Braille pattern is Braille text; a name of them alone still shows
+  // the product's name (installBranding.test.ts).
+  "a\u034Fb",
+  "\u1820\u180E\u1821",
+  "\u2800\u2801",
 ];
 
 describe("hidden characters", () => {

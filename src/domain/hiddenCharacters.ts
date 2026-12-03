@@ -12,9 +12,13 @@
 // The embedding, override and isolate controls, the direction marks (LRM,
 // RLM, ALM), the zero-width space, word joiner and byte-order mark, the line
 // and paragraph separators, C0 and C1 controls and DEL, a CR that is not part
-// of a CRLF line break, and lone surrogates (the "u" flag keeps a valid
-// pair, such as an emoji, whole). ZWNJ and ZWJ stay: Persian, Indic and
-// other scripts and emoji sequences need them, and they reorder nothing.
+// of a CRLF line break, lone surrogates (the "u" flag keeps a valid pair,
+// such as an emoji, whole), and characters that show blank or not at all: the
+// soft hyphen, the Hangul fillers, the invisible math operators and the tag
+// characters, which can carry unseen text. ZWNJ and ZWJ stay: Persian, Indic
+// and other scripts and emoji sequences need them, and they reorder nothing;
+// so do CGJ (U+034F) and the Mongolian vowel separator (U+180E). Dropping the
+// tags turns a subdivision flag, such as Scotland's, into a plain black flag.
 // Tab and LF stay for multi-line texts; one-line rules refuse them apart.
 /**
  * The hidden characters as a RegExp source of one character per match, for
@@ -22,7 +26,7 @@
  * "u" flag, or a lone surrogate splits an emoji.
  */
 export const HIDDEN_CHARACTER_SOURCE =
-  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
+  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF\\u00AD\\u115F\\u1160\\u3164\\uFFA0\\u2061-\\u2064\\u{E0000}-\\u{E007F}]|\\r(?!\\n)";
 const HIDDEN_CHARACTER = new RegExp(HIDDEN_CHARACTER_SOURCE, "u");
 
 /**
