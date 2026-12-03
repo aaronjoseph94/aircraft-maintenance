@@ -307,23 +307,45 @@ export const updateUser = mutation({
 });
 
 /**
- * Active system administrators whose grant no change-log row records, as a
- * direct edit or a deploy-key import leaves them. A grant is the claim's or
- * the removed bootstrap's "user.created", a "user.permissions_changed" that
- * turned the flag on, or a hand-written "audit.manual_entry" that did.
+ * How many rows of one action that leave the administrator flag alone (group
+ * edits, mostly) the unaudited-administrator check reads per account before
+ * it reports the account as not checked.
+ */
+export const MAX_FLAG_ROWS_PER_ACTION = 100;
+
+/**
+ * An active system administrator the change log does not show being granted:
+ * no row (`none`), a hand-written manual entry (`manual_entry`), or too many
+ * rows to tell (`not_checked`).
+ */
+export type UnauditedAdministrator = {
+  id: Id<"users">;
+  email: string | null;
+  grantedBy: "none" | "manual_entry" | "not_checked";
+};
+
+/**
+ * Active system administrators whose newest change-log row that set the flag
+ * is not an audited grant, as a direct edit or a deploy-key import leaves
+ * them. Audited grants are the claim's or the removed bootstrap's
+ * "user.created" and a "user.permissions_changed" that turned the flag on; a
+ * later demotion cancels them. Reads only those actions and
+ * "audit.manual_entry", at most MAX_FLAG_ROWS_PER_ACTION of each per account.
  *
- * @returns Each such account's id and email (null when unset), oldest first.
+ * @returns The accounts, oldest first; an empty list when every grant is
+ *   audited.
  */
 export const unauditedAdministrators = internalQuery({
   args: {},
-  handler: async (ctx) => {
-    const unaudited: { id: Id<"users">; email: string | null }[] = [];
+  handler: async (ctx): Promise<UnauditedAdministrator[]> => {
+    const found: UnauditedAdministrator[] = [];
     for (const user of await ctx.db.query("users").collect()) {
       if (user.isAdmin !== true || user.active !== true) continue;
-      if (!(await hasAuditedGrant(ctx, user._id)))
-        unaudited.push({ id: user._id, email: user.email ?? null });
+      const grantedBy = await administratorGrant(ctx, user._id);
+      if (grantedBy !== "audited")
+        found.push({ id: user._id, email: user.email ?? null, grantedBy });
     }
-    return unaudited;
+    return found;
   },
 });
 
@@ -588,32 +610,66 @@ async function assertGroupScope(
   }
 }
 
-const GRANTING_ACTIONS: ReadonlySet<string> = new Set([
+// The actions whose rows set the administrator flag.
+const FLAG_ACTIONS = [
   "user.created",
   "user.permissions_changed",
   "audit.manual_entry",
-]);
+] as const;
 
-// Reads the account's rows oldest first and stops at the grant, usually among
-// the first; only an unaudited account has all of its rows read.
-async function hasAuditedGrant(ctx: QueryCtx, userId: Id<"users">) {
-  const rows = ctx.db
-    .query("audit")
-    .withIndex("entity", (q) => q.eq("entityUuid", userId));
-  for await (const row of rows) if (grantsAdministration(row)) return true;
-  return false;
+type FlagChange = { action: string; at: number; granted: boolean };
+
+// Decides on the newest row that set the flag, so a grant that a later
+// demotion undid no longer covers a flag written straight into the table.
+async function administratorGrant(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+): Promise<UnauditedAdministrator["grantedBy"] | "audited"> {
+  let newest: FlagChange | null = null;
+  for (const action of FLAG_ACTIONS) {
+    const change = await newestFlagChange(ctx, userId, action);
+    if (change === "not_checked") return "not_checked";
+    if (change && (!newest || change.at > newest.at)) newest = change;
+  }
+  if (newest?.granted !== true) return "none";
+  return newest.action === "audit.manual_entry" ? "manual_entry" : "audited";
 }
 
-// The removed bootstrap audited its administrator creating itself, with no
-// fields; every other grant stores the flag turning on.
-function grantsAdministration(row: Doc<"audit">): boolean {
-  const bootstrapped =
-    row.action === "user.created" &&
-    row.actorId === row.entityUuid &&
-    row.after === undefined;
-  if (bootstrapped) return true;
-  if (!GRANTING_ACTIONS.has(row.action)) return false;
-  return adminFlag(row.after) === true && adminFlag(row.before) !== true;
+async function newestFlagChange(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  action: string,
+): Promise<FlagChange | null | "not_checked"> {
+  const rows = await ctx.db
+    .query("audit")
+    .withIndex("entityAction", (q) =>
+      q.eq("entityUuid", userId).eq("action", action),
+    )
+    .order("desc")
+    .take(MAX_FLAG_ROWS_PER_ACTION);
+  for (const row of rows) {
+    const granted = flagSetBy(row);
+    if (granted !== undefined)
+      return { action, at: row._creationTime, granted };
+  }
+  return rows.length === MAX_FLAG_ROWS_PER_ACTION ? "not_checked" : null;
+}
+
+// The flag a row set, or undefined when it left the flag alone. Every
+// "user.created" sets it: true for the claim and for the removed bootstrap,
+// which audited its administrator creating itself with no fields.
+function flagSetBy(row: Doc<"audit">): boolean | undefined {
+  const after = adminFlag(row.after);
+  if (row.action === "user.created")
+    return (
+      after === true ||
+      (row.after === undefined && row.actorId === row.entityUuid)
+    );
+  if (typeof after !== "boolean") return undefined;
+  const unchanged =
+    row.action === "user.permissions_changed" &&
+    after === (adminFlag(row.before) === true);
+  return unchanged ? undefined : after;
 }
 
 type AuditFlags = { isAdmin?: unknown; values?: unknown };

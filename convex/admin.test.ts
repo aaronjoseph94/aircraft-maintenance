@@ -14,6 +14,7 @@ import { convexTest } from "convex-test";
 import { expect, it } from "vitest";
 import schema from "./schema";
 import * as adminModule from "./admin";
+import { MAX_FLAG_ROWS_PER_ACTION } from "./admin";
 import { api, internal } from "./_generated/api";
 import { audit } from "./access";
 import { demoSnapshot } from "../src/data/demo";
@@ -450,11 +451,14 @@ it("refuses a group name already used in its Flight Program, in any case", async
   expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("Crew");
 });
 
-// Every file that writes the administrator flag as an object key or
-// shorthand (a validator, a patch, an audit row, a view), with how many times
-// and why it may. A new file or a new key fails until someone checks the
-// grant is audited. A spread of validated args needs an `isAdmin` validator,
-// so it is caught too; only a `v.any()` argument copied into a user is not.
+// Every file that writes the administrator flag as an object key, shorthand
+// or computed key (a validator, a patch, an audit row, a view), with how many
+// times and why it may; only these files may name it in a string. A new file
+// or a new key fails until someone checks the grant is audited, and a spread
+// of validated args needs an `isAdmin` validator. A tripwire, not the control:
+// it misses a key computed from a variable built without the literal, a
+// `v.any()` argument copied into a user, and a changed value on a counted line
+// of an allowed file. The refusal and audit tests are the control.
 const ADMIN_FLAG_KEYS: Record<string, { keys: number; reason: string }> = {
   "./setupCode.ts": {
     keys: 3,
@@ -474,7 +478,9 @@ const ADMIN_FLAG_KEYS: Record<string, { keys: number; reason: string }> = {
   "./access.ts": { keys: 1, reason: "The member view of the stored flag." },
   "./schema.ts": { keys: 1, reason: "The column's type." },
 };
-const ADMIN_FLAG_KEY = /(?<![.\w])["']?isAdmin["']?\s*(?=[:,}])/;
+const ADMIN_FLAG_KEY =
+  /(?<![.\w])["']?isAdmin["']?\s*(?=[:,}])|\[\s*["'`]isAdmin["'`]\s*\]/;
+const ADMIN_FLAG_STRING = /["'`]isAdmin["'`]/;
 const ADMIN_FLAG_TRUE = /(?<![.\w])["']?isAdmin["']?\s*[:=]\s*true\b/;
 
 const codeLines = (source: string) =>
@@ -497,6 +503,16 @@ it("writes the administrator flag only in the files that audit or never grant it
   );
 });
 
+it("names the administrator flag in a string only in the allowed files", () => {
+  const naming = Object.entries(SERVER_SOURCES)
+    .filter(([, source]) =>
+      codeLines(source).some((line) => ADMIN_FLAG_STRING.test(line)),
+    )
+    .map(([file]) => file);
+
+  expect(naming.filter((file) => !(file in ADMIN_FLAG_KEYS))).toEqual([]);
+});
+
 it("writes a literal administrator grant only in the setup-code claim", () => {
   const granting = Object.entries(SERVER_SOURCES)
     .filter(([, source]) =>
@@ -508,7 +524,7 @@ it("writes a literal administrator grant only in the setup-code claim", () => {
   expect(Object.keys(adminModule)).not.toContain("bootstrap");
 });
 
-it("lists active administrators whose grant has no change-log row", async () => {
+it("lists active administrators whose newest flag change is not an audited grant", async () => {
   const t = convexTest(schema, modules);
   const { code } = await openSetup(t);
   await t.mutation(api.setupCode.claim, claimArgs(code));
@@ -529,31 +545,50 @@ it("lists active administrators whose grant has no change-log row", async () => 
         isAdmin,
         groupIds: [],
       });
+    const flags = (isAdmin: boolean) => ({
+      active: true,
+      isAdmin,
+      groupIds: [],
+    });
     const legacy = await user("legacy", true);
     // The removed bootstrap audited its administrator as creating itself,
     // with no fields.
     await audit(ctx, legacy, "user.created", legacy);
+    const legacyDemoted = await user("legacy-demoted", true);
+    await audit(ctx, legacyDemoted, "user.created", legacyDemoted);
+    await audit(ctx, claimed!._id, "user.permissions_changed", legacyDemoted, {
+      before: flags(true),
+      after: flags(false),
+    });
     const edited = await user("edited", true);
     await audit(ctx, claimed!._id, "user.permissions_changed", edited, {
-      before: { active: true, isAdmin: true, groupIds: [] },
-      after: { active: true, isAdmin: true, groupIds: [] },
+      before: flags(true),
+      after: flags(true),
     });
     return {
+      legacyDemoted,
       recorded: await user("recorded", true),
       claimer: { subject: `${claimed!._id}|${session}` },
       granted: await user("granted", false),
+      demoted: await user("demoted", false),
       hand: await user("hand", true),
       edited,
       inactive: await user("inactive", true, false),
     };
   });
-  await t.withIdentity(ids.claimer).mutation(api.admin.updateUser, {
-    id: ids.granted,
-    active: true,
-    isAdmin: true,
-    groupIds: [],
-  });
-
+  const claimer = t.withIdentity(ids.claimer);
+  const setAdministrator = (id: Id<"users">, isAdmin: boolean) =>
+    claimer.mutation(api.admin.updateUser, {
+      id,
+      active: true,
+      isAdmin,
+      groupIds: [],
+    });
+  await setAdministrator(ids.granted, true);
+  await setAdministrator(ids.demoted, true);
+  await setAdministrator(ids.demoted, false);
+  // Granted, demoted in Administration, then promoted by a direct table write.
+  await t.run((ctx) => ctx.db.patch(ids.demoted, { isAdmin: true }));
   // As the break-glass runbook records a dashboard repair.
   await t.mutation(internal.audit.recordManualEntry, {
     actorEmail: FIRST_ADMIN.email,
@@ -565,8 +600,48 @@ it("lists active administrators whose grant has no change-log row", async () => 
   });
 
   expect(await t.query(internal.admin.unauditedAdministrators, {})).toEqual([
-    { id: ids.edited, email: "edited@example.test" },
-    { id: ids.hand, email: "hand@example.test" },
+    {
+      id: ids.legacyDemoted,
+      email: "legacy-demoted@example.test",
+      grantedBy: "none",
+    },
+    { id: ids.edited, email: "edited@example.test", grantedBy: "none" },
+    {
+      id: ids.recorded,
+      email: "recorded@example.test",
+      grantedBy: "manual_entry",
+    },
+    { id: ids.demoted, email: "demoted@example.test", grantedBy: "none" },
+    { id: ids.hand, email: "hand@example.test", grantedBy: "none" },
+  ]);
+});
+
+it("reports an administrator it cannot check within its read bound", async () => {
+  const t = convexTest(schema, modules);
+  const busy = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", {
+      name: "Busy",
+      email: "busy@example.test",
+      active: true,
+      isAdmin: true,
+      groupIds: [],
+    });
+    const flags = { active: true, isAdmin: true, groupIds: [] };
+    for (let row = 0; row <= MAX_FLAG_ROWS_PER_ACTION; row++)
+      await audit(ctx, "someone", "user.permissions_changed", id, {
+        before: flags,
+        after: flags,
+      });
+    // Sign-ins are never read, however many there are.
+    for (let row = 0; row < 3 * MAX_FLAG_ROWS_PER_ACTION; row++)
+      await audit(ctx, id, "user.signed_in", id, {
+        after: { method: "password" },
+      });
+    return id;
+  });
+
+  expect(await t.query(internal.admin.unauditedAdministrators, {})).toEqual([
+    { id: busy, email: "busy@example.test", grantedBy: "not_checked" },
   ]);
 });
 

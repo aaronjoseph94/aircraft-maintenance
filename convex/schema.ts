@@ -870,6 +870,9 @@ export default defineSchema({
     .index("aircraft", ["aircraftUuid"])
     .index("program", ["programUuid"])
     .index("entity", ["entityUuid"])
+    // One kind of row about one record, so a check of an account's
+    // administrator grants never reads its sign-ins (unauditedAdministrators).
+    .index("entityAction", ["entityUuid", "action"])
     // Whether an aircraft holds rows another program wrote, or none did: the
     // only rows of it the program's own index misses (the Weekly summary).
     .index("aircraftProgram", ["aircraftUuid", "programUuid"]),
