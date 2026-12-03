@@ -4,8 +4,8 @@
  *   breakpoint and theme.
  * Layer: UI. Presentational React components and hooks; no workspace data
  *   beyond the install's aircraft photo address.
- * Dependencies: react, @phosphor-icons/react, src/domain/productIdentity.ts,
- *   src/styles/design.css, ./brandingImages.
+ * Dependencies: react, @phosphor-icons/react, src/styles/design.css,
+ *   ./brandingImages.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -28,7 +28,6 @@ import {
   type SyntheticEvent,
 } from "react";
 import { MagnifyingGlass, X, type IconWeight } from "@phosphor-icons/react";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 import { useBrandingImageSrc } from "./brandingImages";
 import "../styles/design.css";
 
@@ -899,14 +898,14 @@ function DialogPanel({
  *
  * @param props.size - Phone top bar (sm), sidebar (md, the default) or the
  *   signed-out card (lg).
- * @param props.name - The install's name; the product name by default. The
- *   logo's accessible name too.
+ * @param props.name - The install's name, as shown; the logo's accessible
+ *   name too.
  * @param props.logo - The logo's address, if the install has one.
  */
 export function Wordmark({
   size = "md",
   className,
-  name = PRODUCT_NAME,
+  name,
   logo,
 }: WordmarkProps) {
   // Keyed by address, so a new version is tried again after a failure.
@@ -977,7 +976,7 @@ export function AircraftArt({
 type WordmarkProps = {
   size?: "sm" | "md" | "lg";
   className?: string;
-  name?: string;
+  name: string;
   logo?: string;
 };
 type RowContent = {

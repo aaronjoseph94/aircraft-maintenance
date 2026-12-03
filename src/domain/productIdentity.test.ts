@@ -28,14 +28,10 @@ const MAY_NAME_THE_PRODUCT: Record<string, string> = {
     "the config's appName when an install sets none",
   "worker/brandingSource.ts":
     "the Worker's name when its APP_NAME variable is missing or unreadable",
-  // A known gap, not a choice: the signed-out Welcome card in main.tsx takes
-  // this default, so sign-in shows the product's name rather than the
-  // install's. Remove this entry when the card passes the install's name.
-  "src/components/design.tsx": "the Wordmark's default name",
   "scripts/devInstallConfig.ts":
     "the local development manifest, which belongs to no customer",
   "src/components/installBranding.ts":
-    "the name shown before any branding loads, or when a name is all hidden characters",
+    "the shell's and sign-in card's name before the install config loads or when it cannot be read, or when a name is all hidden characters",
   "src/domain/recordsPackage.ts":
     "the records-copy line names the system that made the copy",
   "scripts/backup/recordsWorkbook.ts":
