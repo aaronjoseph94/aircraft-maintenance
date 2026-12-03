@@ -4,7 +4,7 @@
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont),
  *   src/data/brandingImages.ts (PdfImage type), src/domain/recordsSettings.ts
- *   (FitLine type).
+ *   (LineFit type).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
@@ -12,7 +12,7 @@
 import { jsPDF, type TextOptionsLight } from "jspdf";
 import { embedFont, type EmbeddedFont } from "./tablePdf";
 import type { PdfImage } from "./brandingImages";
-import type { FitLine } from "../domain/recordsSettings";
+import type { LineFit } from "../domain/recordsSettings";
 
 const MARGIN_MM = 17;
 const TOP_MM = 18;
@@ -52,7 +52,7 @@ export interface Paragraph {
  * or to `share` of its width, ending in "…" in the footer's font, for lines
  * that must not wrap.
  */
-export type FooterBuilder = (fitLine: FitLine) => readonly string[];
+export type FooterBuilder = (fit: LineFit) => readonly string[];
 
 /** What every page carries besides the paragraphs. */
 export interface ParagraphPdfOptions {
@@ -185,6 +185,27 @@ export function drawBoldText(
   doc.setDrawColor(draw);
 }
 
+/**
+ * Measures and cuts footer text in the document's current font and size,
+ * for footer builders that must keep a line to one printed line.
+ *
+ * @param doc - The document, set to the footer's font and size.
+ * @param printable - The document's character mapping, applied first.
+ * @param width - One footer line's width, in the document's units.
+ * @returns A fit whose `cut` uses {@link cutToWidth}.
+ */
+export function lineFit(
+  doc: jsPDF,
+  printable: (value: string) => string,
+  width: number,
+): LineFit {
+  return {
+    width,
+    measure: (text) => doc.getTextWidth(printable(text)),
+    cut: (text, room = width) => cutToWidth(doc, printable(text), room),
+  };
+}
+
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {
   const { doc } = page;
   doc.setFontSize(bold ? BOLD_FONT_PT : BODY_FONT_PT);
@@ -225,9 +246,7 @@ function wrapFooter(
   doc.setFontSize(FOOTER_FONT_PT);
   const lines =
     typeof footer === "function"
-      ? footer((text, share = 1) =>
-          cutToWidth(doc, printable(text), TEXT_WIDTH_MM * share),
-        )
+      ? footer(lineFit(doc, printable, TEXT_WIDTH_MM))
       : footer;
   return lines.flatMap(
     (line) => doc.splitTextToSize(printable(line), TEXT_WIDTH_MM) as string[],

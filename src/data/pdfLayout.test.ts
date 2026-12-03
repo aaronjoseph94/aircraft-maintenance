@@ -140,7 +140,7 @@ describe("paragraphPdf footer", () => {
   it("cuts the lines a footer builder fits to one line each, ending in …", async () => {
     const long = "W".repeat(400);
     const doc = paragraphPdf(body(3), font, {
-      footer: (fitLine) => [FOOTER[0], fitLine(long), long.slice(0, 5)],
+      footer: (fit) => [FOOTER[0], fit.cut(long), long.slice(0, 5)],
     });
     const runs = await pageRuns(doc);
     const footer = runs.filter((run) => run.size === FOOTER_FONT_PT);
@@ -155,17 +155,30 @@ describe("paragraphPdf footer", () => {
     expect(footer[1].right).toBeGreaterThan(edge - 5);
   });
 
-  it("cuts text a footer builder fits to its share of the line's width", async () => {
+  it("measures and cuts a footer builder's text to a room in the footer's font", async () => {
     const quarter = TEXT_WIDTH_MM / 4;
+    let measured = { width: 0, w: 0, indent: 0 };
     const doc = paragraphPdf(body(3), font, {
-      footer: (fitLine) => [fitLine("W".repeat(400), 1 / 4)],
+      footer: (fit) => {
+        measured = {
+          width: fit.width,
+          w: fit.measure("WW"),
+          indent: fit.measure("    "),
+        };
+        return [fit.cut("W".repeat(400), quarter), "    indented"];
+      },
     });
-    const [run] = (await pageRuns(doc)).filter(
+    expect(measured.width).toBe(TEXT_WIDTH_MM);
+    // Two W's at 8 pt DejaVu: 2 x 0.989 em.
+    expect(measured.w).toBeCloseTo((2 * 0.989 * 8) / POINTS_PER_MM, 1);
+    const [run, indented] = (await pageRuns(doc)).filter(
       (r) => r.size === FOOTER_FONT_PT,
     );
     expect(run.text).toMatch(/^W+…$/);
     expect(run.right - run.x).toBeLessThanOrEqual(quarter + EDGE_SLACK_MM);
     expect(run.right - run.x).toBeGreaterThan(quarter - 5);
+    // A continuation line keeps its indent.
+    expect(indented.x - run.x).toBeCloseTo(measured.indent, 1);
   });
 
   it("keeps the page's text where it was with a one-line footer", () => {
