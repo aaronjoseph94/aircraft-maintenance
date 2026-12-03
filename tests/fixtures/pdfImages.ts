@@ -17,10 +17,23 @@ const IHDR_LENGTH = 13;
 const BIT_DEPTH = 8;
 const TRUECOLOR = 2;
 const TRUECOLOR_ALPHA = 6;
+const GREY = 0;
+const PALETTE = 3;
+const ADAM7 = 1;
+// Each Adam7 pass's first column and row, then its column and row steps.
+const ADAM7_PASSES = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+];
 // The largest stored logo file, as the upload check allows it.
 const BOMB_FILE_BYTES = 1_048_576;
 const RGB_BYTES = 3;
-const GREY = 0x80;
+const GREY_LEVEL = 0x80;
 // A chunk's length, type and CRC around its data.
 const CHUNK_OVERHEAD = 12;
 const MM_PER_PT = 25.4 / 72;
@@ -51,7 +64,7 @@ export function drawablePngOf(
   ihdr[8] = BIT_DEPTH;
   ihdr[9] = TRUECOLOR;
   const row = width * RGB_BYTES + 1;
-  const pixels = Buffer.alloc(row * height, GREY);
+  const pixels = Buffer.alloc(row * height, GREY_LEVEL);
   // Each row starts with its filter type; 0 is none.
   for (let y = 0; y < height; y++) pixels[y * row] = 0;
   return new Uint8Array(
@@ -59,6 +72,48 @@ export function drawablePngOf(
       Buffer.from(PNG_SIGNATURE),
       chunk("IHDR", ihdr),
       chunk("IDAT", deflateSync(pixels)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+/**
+ * A small Adam7-interlaced grey or palette PNG at 1, 2 or 4 bits per pixel,
+ * all of whose pixels are 0; a palette one carries a palette of that many
+ * colours.
+ *
+ * @param width - Pixels across.
+ * @param height - Pixels down.
+ * @param bitDepth - 1, 2 or 4.
+ * @param kind - Grey or palette.
+ * @returns The file's bytes.
+ */
+export function interlacedPngOf(
+  width: number,
+  height: number,
+  bitDepth: 1 | 2 | 4,
+  kind: "grey" | "palette",
+): Uint8Array<ArrayBuffer> {
+  const ihdr = Buffer.alloc(IHDR_LENGTH);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = bitDepth;
+  ihdr[9] = kind === "grey" ? GREY : PALETTE;
+  ihdr[12] = ADAM7;
+  // Each pass's rows hold a filter byte and the pass's packed pixels.
+  const data = ADAM7_PASSES.reduce((n, [x0, y0, dx, dy]) => {
+    const columns = Math.max(0, Math.ceil((width - x0) / dx));
+    const rows = Math.max(0, Math.ceil((height - y0) / dy));
+    if (!columns) return n;
+    return n + rows * (1 + Math.ceil((columns * bitDepth) / BIT_DEPTH));
+  }, 0);
+  const palette = Buffer.alloc(RGB_BYTES * 2 ** bitDepth, GREY_LEVEL);
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from(PNG_SIGNATURE),
+      chunk("IHDR", ihdr),
+      ...(kind === "palette" ? [chunk("PLTE", palette)] : []),
+      chunk("IDAT", deflateSync(Buffer.alloc(data))),
       chunk("IEND", Buffer.alloc(0)),
     ]),
   );
