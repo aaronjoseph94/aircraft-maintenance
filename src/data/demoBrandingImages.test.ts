@@ -298,3 +298,137 @@ it("reads the demo's branding record, damaged or not, as the server does", async
   });
   expect(JSON.stringify(record)).not.toContain("SENTINEL");
 });
+
+const REASON = "Shows a person who asked to be taken out";
+
+// Two logos, the first replaced by the second: versions 1 and 2.
+async function replacedLogo(
+  backend: Awaited<ReturnType<typeof demo>>["backend"],
+) {
+  const first = pngOf(300, 100);
+  await backend.uploadBrandingImages({
+    kind: "logo",
+    files: [png(first)],
+    version: 0,
+  });
+  await backend.uploadBrandingImages({
+    kind: "logo",
+    files: [png(pngOf(400, 100))],
+    version: 1,
+  });
+  const listed = await backend.brandingImages();
+  return { old: assetVersionOf(await sha256Hex(first)), listed };
+}
+
+it("lists a replaced logo and removes it as the server does, keeping a marker", async () => {
+  const { backend, stored, view } = await demo("demo-remove");
+  const { old, listed } = await replacedLogo(backend);
+  const s0 = await stored();
+  const name = s0.members.find((m) => m.id === s0.user.id)!.name;
+  expect(listed.replaced).toEqual([
+    {
+      assetId: expect.any(String),
+      kind: "logo",
+      assetVersion: old,
+      uploadedAt: expect.any(Number),
+      uploadedBy: name,
+    },
+  ]);
+  const { assetId } = listed.replaced[0];
+
+  expect(
+    await backend.removeBrandingImage({
+      assetId,
+      reason: ` ${REASON} `,
+      version: 2,
+    }),
+  ).toEqual({ version: 3 });
+
+  const s = await stored();
+  const marker = {
+    assetId,
+    kind: "logo",
+    assetVersion: old,
+    sha256: [expect.any(String)],
+  };
+  const [removal, replacing] = s.settingVersions!.branding!;
+  expect(removal).toMatchObject({ version: 3, reason: REASON });
+  expect(JSON.parse(removal.payload)).toEqual({
+    ...JSON.parse(replacing.payload),
+    removed: marker,
+  });
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.image_removed",
+    entityUuid: "branding",
+    actorId: s.user.id,
+    reason: REASON,
+  });
+  expect(JSON.parse(s.audit[0].after!)).toEqual({ removed: marker });
+  expect(view().installProfile?.branding).not.toHaveProperty("removed");
+  // Uploaders are named only to system administrators, never in a view.
+  expect(view()).not.toHaveProperty("brandingAssets");
+  const after = await backend.brandingImages();
+  expect(after.replaced).toEqual([]);
+  expect(after.removed).toEqual([
+    {
+      kind: "logo",
+      assetVersion: old,
+      at: expect.any(Number),
+      by: name,
+      reason: REASON,
+    },
+  ]);
+});
+
+it("refuses what the server refuses when removing, writing nothing", async () => {
+  const { backend, stored } = await demo("demo-remove-refused");
+  const { listed } = await replacedLogo(backend);
+  const { assetId } = listed.replaced[0];
+  const before = await stored();
+  await expect(
+    backend.removeBrandingImage({ assetId, reason: "  ", version: 2 }),
+  ).rejects.toThrow("Enter a reason.");
+  await expect(
+    backend.removeBrandingImage({ assetId, reason: REASON, version: 1 }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await expect(
+    backend.removeBrandingImage({
+      assetId: "nothing",
+      reason: REASON,
+      version: 2,
+    }),
+  ).rejects.toThrow("This image was already removed.");
+  expect(await stored()).toEqual(before);
+});
+
+it("refuses the current logo, and a second removal of the same image", async () => {
+  const { backend, stored } = await demo("demo-remove-in-use");
+  const { listed } = await replacedLogo(backend);
+  const current = (await stored()).brandingAssets!.find(
+    (a) => a.id !== listed.replaced[0].assetId,
+  )!;
+  await expect(
+    backend.removeBrandingImage({
+      assetId: current.id,
+      reason: REASON,
+      version: 2,
+    }),
+  ).rejects.toThrow(
+    "This image is in use. Replace it or return to the standard one first.",
+  );
+  const { assetId } = listed.replaced[0];
+  await backend.removeBrandingImage({ assetId, reason: REASON, version: 2 });
+  await expect(
+    backend.removeBrandingImage({ assetId, reason: REASON, version: 3 }),
+  ).rejects.toThrow("This image was already removed.");
+});
+
+it("lets only system administrators list or remove images", async () => {
+  const { backend } = await demo("demo-remove-admin", (s) =>
+    Object.assign(s, withDemoRole(s, "owner")),
+  );
+  await expect(backend.brandingImages()).rejects.toThrow(ADMIN_ONLY);
+  await expect(
+    backend.removeBrandingImage({ assetId: "a", reason: REASON, version: 0 }),
+  ).rejects.toThrow(ADMIN_ONLY);
+});

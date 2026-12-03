@@ -292,6 +292,21 @@ const CASES: Case[] = [
     },
   },
   {
+    method: "brandingImages",
+    call: (b) => b.brandingImages(),
+    kind: "query",
+    name: "branding:images",
+    args: {},
+  },
+  {
+    method: "removeBrandingImage",
+    call: (b) =>
+      b.removeBrandingImage({ assetId: "asset-1", reason: "Why", version: 3 }),
+    kind: "mutation",
+    name: "branding:removeImage",
+    args: { assetId: "asset-1", reason: "Why", version: 3 },
+  },
+  {
     method: "organizationRecord",
     call: (b) => b.organizationRecord(),
     kind: "query",
