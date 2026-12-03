@@ -1,16 +1,25 @@
 /**
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
  *   wrapping, the gap after each paragraph, when a new page starts, the
- *   footer every page carries below the text, and cutting a line to a width.
+ *   footer every page carries below the text, cutting a line to a width, and
+ *   the logo on page 1.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns).
+ * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns,
+ *   pdfImages, brandImages).
  */
 // @vitest-environment node
 import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import { cutToWidth, paragraphPdf, type Paragraph } from "./pdfLayout";
 import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
-import { expectApart, linesOf, pageRuns } from "../../tests/fixtures/pdfRuns";
+import {
+  expectApart,
+  linesOf,
+  MM_PER_PT,
+  pageRuns,
+} from "../../tests/fixtures/pdfRuns";
+import { drawablePngOf, imageBoxes } from "../../tests/fixtures/pdfImages";
+import { pngOf } from "../../tests/fixtures/brandImages";
 
 const A4_MM = { width: 210, height: 297 };
 const POINTS_PER_MM = 72 / 25.4;
@@ -146,6 +155,76 @@ describe("paragraphPdf footer", () => {
   });
 });
 
+describe("paragraphPdf logo", () => {
+  const logoOf = (width: number, height: number) => ({
+    data: drawablePngOf(width, height),
+    width,
+    height,
+  });
+  const body = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ text: `Line ${i}` }));
+  const FOOTER = ["Records time zone: Central Time (America/Chicago)"];
+
+  it("draws the logo top left on page 1 only, 12 mm tall, with the text below it and no line lost", async () => {
+    const paragraphs = [
+      { text: "PURCHASE ORDER PO-1", bold: true },
+      ...body(70),
+    ];
+    const doc = paragraphPdf(paragraphs, font, {
+      logo: logoOf(512, 512),
+      footer: FOOTER,
+    });
+    expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+    const [logo, ...others] = imageBoxes(doc);
+    expect(others).toEqual([]);
+    expect(logo.x).toBeCloseTo(MARGIN_MM, 5);
+    expect(logo.height).toBeCloseTo(LOGO_HEIGHT_MM, 5);
+    expect(logo.width).toBeCloseTo(LOGO_HEIGHT_MM, 5);
+    const [first] = await pageRuns(doc, 1);
+    expect(first.text).toBe("PURCHASE ORDER PO-1");
+    expect(first.top - first.size * ASCENT * MM_PER_PT).toBeGreaterThan(
+      logo.top + logo.height,
+    );
+    expect((await pageRuns(doc, 2))[0].top).toBeCloseTo(TOP_MM, 1);
+    const printed = await pdfLines(doc);
+    expect(printed.filter((line) => line.startsWith("Line "))).toEqual(
+      body(70).map((p) => p.text),
+    );
+  });
+
+  it("fits a wide logo to 60 mm across and a tall one to 12 mm high", () => {
+    const box = (width: number, height: number) =>
+      imageBoxes(
+        paragraphPdf(body(1), font, { logo: logoOf(width, height) }),
+      )[0];
+    const wide = box(1024, 100);
+    expect(wide.width).toBeCloseTo(LOGO_MAX_WIDTH_MM, 5);
+    expect(wide.height).toBeCloseTo((LOGO_MAX_WIDTH_MM * 100) / 1024, 5);
+    const tall = box(100, 1024);
+    expect(tall.height).toBeCloseTo(LOGO_HEIGHT_MM, 5);
+    expect(tall.width).toBeCloseTo((LOGO_HEIGHT_MM * 100) / 1024, 5);
+  });
+
+  it("prints the document without the logo when the logo cannot be embedded", async () => {
+    const broken = {
+      data: new Uint8Array(pngOf(300, 100)),
+      width: 300,
+      height: 100,
+    };
+    const doc = paragraphPdf(body(2), font, { logo: broken });
+    expect(imageBoxes(doc)).toEqual([]);
+    expect(await pdfLines(doc)).toEqual(["Line 0", "Line 1"]);
+    expect((await pageRuns(doc, 1))[0].top).toBeCloseTo(TOP_MM, 1);
+  });
+});
+
+const MARGIN_MM = 17;
+// The first baseline on a page without a logo.
+const TOP_MM = 18;
+const LOGO_HEIGHT_MM = 12;
+const LOGO_MAX_WIDTH_MM = 60;
+// A glyph's reach above its baseline, as a share of its size.
+const ASCENT = 0.76;
 const FOOTER_FONT_PT = 8;
 // 10 mm above the foot of an A4 page.
 const FOOTER_BASELINE_MM = 287;

@@ -2,13 +2,15 @@
  * Responsibility: Lays out document content as PDF pages, so writers decide
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont).
+ * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont),
+ *   src/data/brandingImages.ts (PdfImage type).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
  */
 import { jsPDF } from "jspdf";
 import { embedFont, type EmbeddedFont } from "./tablePdf";
+import type { PdfImage } from "./brandingImages";
 
 const MARGIN_MM = 17;
 const TOP_MM = 18;
@@ -25,6 +27,11 @@ const FOOTER_LINE_MM = 3.5;
 // Keeps a 10 pt line's descenders clear of the footer's first line.
 const FOOTER_GAP_MM = 8;
 const FOOTER_GREY = 75;
+const LOGO_TOP_MM = 8;
+const LOGO_HEIGHT_MM = 12;
+const LOGO_MAX_WIDTH_MM = 60;
+// One line below the logo's foot, so a 12 pt line's ascenders clear it.
+const BELOW_LOGO_MM = LOGO_TOP_MM + LOGO_HEIGHT_MM + LINE_MM;
 
 /** One paragraph of a text document; bold paragraphs print larger. */
 export interface Paragraph {
@@ -48,6 +55,11 @@ export interface ParagraphPdfOptions {
    * to one line first.
    */
   footer?: readonly string[] | FooterBuilder;
+  /**
+   * The organization's logo, top left on page 1: 12 mm tall, or narrower
+   * than 60 mm and shorter; page 1's text starts below it.
+   */
+  logo?: PdfImage;
 }
 
 /** Layout state while paragraphs are written. */
@@ -64,13 +76,13 @@ type Page = {
  * bold paragraphs and 10 pt for others (the font has one style), wrapped to
  * the text width with a small gap after each paragraph. Lines continue on a
  * new page once a page is full, above the footer when there is one. Tabs
- * print as spaces; other control
- * characters except newlines are dropped. A character the font lacks prints
- * as an empty box.
+ * print as spaces; other control characters except newlines are dropped. A
+ * character the font lacks prints as an empty box.
  *
  * @param paragraphs - The document's text, in order.
  * @param font - The Unicode font to embed, from `loadDejaVuFont()`.
- * @param options - The footer every page carries, if any.
+ * @param options - The footer every page carries and the logo, if any. A
+ *   logo that cannot be embedded is left out and the document still prints.
  * @returns The document, ready for `save()`.
  * @throws {Error} "The page footer is too long to leave room for the
  *   document's text." when the wrapped footer reaches the top of the page.
@@ -91,7 +103,9 @@ export function paragraphPdf(
     throw new Error(
       "The page footer is too long to leave room for the document's text.",
     );
-  const page: Page = { doc, y: TOP_MM, printable, lastLine };
+  const y =
+    options.logo && drawLogo(doc, options.logo) ? BELOW_LOGO_MM : TOP_MM;
+  const page: Page = { doc, y, printable, lastLine };
   for (const paragraph of paragraphs) writeParagraph(page, paragraph);
   writeFooters(doc, footer, footerTop);
   return doc;
@@ -140,6 +154,29 @@ function writeParagraph(page: Page, { text, bold }: Paragraph): void {
     page.y += LINE_MM;
   }
   page.y += PARAGRAPH_GAP_MM;
+}
+
+// Runs before any text is written, so it draws on page 1.
+function drawLogo(doc: jsPDF, logo: PdfImage): boolean {
+  const scale = Math.min(
+    LOGO_HEIGHT_MM / logo.height,
+    LOGO_MAX_WIDTH_MM / logo.width,
+  );
+  try {
+    doc.addImage(
+      logo.data,
+      "PNG",
+      MARGIN_MM,
+      LOGO_TOP_MM,
+      logo.width * scale,
+      logo.height * scale,
+    );
+  } catch {
+    // A stored PNG is checked by its structure only, so its pixel data may
+    // not inflate; the document prints without the logo rather than fail.
+    return false;
+  }
+  return true;
 }
 
 function wrapFooter(
