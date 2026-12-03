@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins Settings → Organization's Details block: it loads the
  *   administrators' full read, shows each field's purpose, stays read-only
- *   offline and until the record loads, saves against the loaded version
- *   with the contact kept, and says when a save changed nothing.
+ *   offline, until the record loads and after a failed load, saves against
+ *   the loaded version (a damaged record's too) with the contact kept, keeps
+ *   a save whose read-back fails, and says when a save changed nothing.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/OrganizationDetails.tsx, react-dom/server,
  *   src/domain (organization, rejection).
@@ -200,7 +201,53 @@ describe("OrganizationDetails", () => {
       version: 3,
     });
     expect(backend.organizationRecord).toHaveBeenCalledTimes(2);
+    expect(render()).toMatch(
+      /<p role="status"[^>]*>Organization details saved\.<\/p>/,
+    );
+  });
+
+  it("keeps a save and its new version when reading it back fails", async () => {
+    await renderLoaded();
+    backend.organizationRecord.mockRejectedValue(new Error("Offline"));
+    await hooks.form!.onSubmit(formData("Skyline Air"));
     expect(render()).toContain("Organization details saved.");
+    backend.saveOrganization.mockResolvedValue({ version: 5 });
+    await hooks.form!.onSubmit(formData("Skyline Air Charter"));
+    expect(backend.saveOrganization).toHaveBeenLastCalledWith(
+      expect.objectContaining({ version: 4 }),
+    );
+  });
+
+  it("opens a damaged record as an empty form that saves against its version", async () => {
+    backend.organizationRecord.mockResolvedValue({
+      organization: null,
+      version: 5,
+      savedAt: RECORD.savedAt,
+      damaged: true,
+    });
+    const html = await renderLoaded();
+    expect(html).toContain("The saved details cannot be read.");
+    expect(hooks.form?.disabled).toBe(false);
+    await hooks.form!.onSubmit(formData());
+    expect(backend.saveOrganization).toHaveBeenCalledWith({
+      organization: SKYLINE,
+      version: 5,
+    });
+  });
+
+  it("shows a failed load as an alert and stays read-only", async () => {
+    backend.organizationRecord.mockRejectedValue(new Error("Server down"));
+    const html = await renderLoaded();
+    expect(html).toMatch(/<p role="alert" class="error">Server down<\/p>/);
+    expect(hooks.form?.disabled).toBe(true);
+  });
+
+  it("clears a failed load's alert once a later load succeeds", async () => {
+    backend.organizationRecord.mockRejectedValueOnce(new Error("Server down"));
+    await renderLoaded();
+    const html = await renderLoaded();
+    expect(html).not.toContain('role="alert"');
+    expect(hooks.form?.disabled).toBe(false);
   });
 
   it("tells the administrator 'No changes to save.' when the version did not move", async () => {

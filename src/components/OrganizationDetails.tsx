@@ -40,6 +40,7 @@ import { AsyncForm, Field, value } from "./ui";
 const LOAD_ERROR = "Unable to load the organization's details.";
 const SAVED = "Organization details saved.";
 const NO_CHANGES = "No changes to save.";
+const RECONNECT = "Reconnect to change.";
 
 type OrganizationDraft = Organization & { version: number };
 type Loaded = ReturnType<typeof useOrganizationRecord>;
@@ -204,7 +205,7 @@ function DetailsMessages({
     <>
       {!live && (
         <p className="set-hint set-offline">
-          <WifiSlash size={16} aria-hidden="true" /> Reconnect to change.
+          <WifiSlash size={16} aria-hidden="true" /> {RECONNECT}
         </p>
       )}
       <p role="status" className="set-hint set-live">
@@ -230,7 +231,9 @@ function useOrganizationRecord(backend: Backend | null, live: boolean) {
     async function load(source: Backend) {
       try {
         const next = await source.organizationRecord();
-        if (!cancelled) setRecord(next);
+        if (cancelled) return;
+        setError("");
+        setRecord(next);
       } catch (e) {
         // The block says it could not load and stays read-only.
         if (!cancelled) setError(errorText(e, LOAD_ERROR));
@@ -250,31 +253,52 @@ function useDetailsSave(backend: Backend | null, loaded: Loaded) {
   const stale = useStaleSave(STALE_SAVE);
   const [status, setStatus] = useState("");
   const newest = useRef<OrganizationRecord>(undefined);
-  async function persist(organization: Organization, version: number) {
+  async function persist(
+    source: Backend,
+    organization: Organization,
+    version: number,
+  ) {
+    let saved: { version: number };
     try {
-      const saved = await backend!.saveOrganization({ organization, version });
-      if (saved.version === version) return setStatus(NO_CHANGES);
-      loaded.setRecord(await backend!.organizationRecord());
-      setStatus(SAVED);
+      saved = await source.saveOrganization({ organization, version });
     } catch (e) {
-      if (isStaleSave(e)) newest.current = await backend!.organizationRecord();
+      if (isStaleSave(e)) newest.current = await source.organizationRecord();
       throw e;
     }
+    if (saved.version === version) return setStatus(NO_CHANGES);
+    setStatus(SAVED);
+    loaded.setRecord({ organization, version: saved.version, damaged: false });
+    await refreshRecord(source, loaded.setRecord);
   }
   async function submit(data: FormData) {
     setStatus("");
-    const base = loaded.record!;
+    const base = loaded.record;
+    if (!backend || !base) throw new Error(RECONNECT);
     const draft = { ...organizationFromForm(data), version: base.version };
     await stale.run({
       draft,
       loaded: draftOf(base),
       find: () => draftOf(newest.current),
       save: (version, merged) =>
-        persist(withoutVersion(merged ?? draft), version),
+        persist(backend, withoutVersion(merged ?? draft), version),
       useTheirs: () => newest.current && loaded.setRecord(newest.current),
     });
   }
   return { submit, status, dialog: stale.dialog, formKey: stale.formKey };
+}
+
+// Reads back who saved and when. The save already stands with its new
+// version, so a failed read leaves that in place and only the "Last saved"
+// line waits for the next load.
+async function refreshRecord(
+  source: Backend,
+  setRecord: (record: OrganizationRecord) => void,
+) {
+  try {
+    setRecord(await source.organizationRecord());
+  } catch {
+    // Expected only offline or on a dropped connection; nothing to undo.
+  }
 }
 
 function organizationFromForm(data: FormData): Organization {
