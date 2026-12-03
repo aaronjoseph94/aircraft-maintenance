@@ -1,11 +1,13 @@
 /**
- * Responsibility: The install's Worker: answers /config.json, the manifest
- *   and the icons, and each other request no static asset matched.
+ * Responsibility: The install's Worker: answers /config.json, the manifest,
+ *   the icons and the install's images under /brand/, and each other
+ *   request no static asset matched.
  * Layer: Config. wrangler's main module; Cloudflare runs it only for a
  *   request no file in dist/ matches that is not a page navigation.
  * Dependencies: src/cspSafeZod.ts, src/domain/installConfig.ts,
- *   worker/assets.ts, worker/brandingSource.ts, worker/installConfig.ts,
- *   worker/manifest.ts, worker/paths.ts, worker/responses.ts.
+ *   worker/assets.ts, worker/brandAssets.ts, worker/brandingSource.ts,
+ *   worker/installConfig.ts, worker/manifest.ts, worker/paths.ts,
+ *   worker/responses.ts.
  *
  * Its only export is the default handler: Cloudflare reads the main module's
  * named exports as entrypoints.
@@ -19,6 +21,7 @@ import {
   type InstallConfig,
 } from "../src/domain/installConfig";
 import { answerUnmatched, type AssetsEnv } from "./assets";
+import { answerBrandImage, readUploadedIcon } from "./brandAssets";
 import {
   brandingFor,
   defaultBrandingDeps,
@@ -31,6 +34,8 @@ import {
 } from "./installConfig";
 import { manifestFor } from "./manifest";
 import {
+  BRAND_AIRCRAFT_PATH,
+  BRAND_LOGO_PATH,
   CONFIG_PATH,
   DEFAULT_ICONS_DIR,
   ICON_FILES,
@@ -54,15 +59,14 @@ const ICON_HEADERS_KEPT = ["Content-Type", "ETag"];
 
 /**
  * The Worker module Cloudflare loads. Its own paths (worker/paths.ts), the
- * config, the manifest and the icons, answer GET and HEAD, and other methods
- * with a 405, all with the Worker's security headers; every other request
- * goes to worker/assets.ts.
+ * config, the manifest, the icons, the logo and the default aircraft photo,
+ * answer GET and HEAD, and other methods with a 405, all with the Worker's
+ * security headers; every other request goes to worker/assets.ts.
  */
 export default { fetch: answer };
 
-// The config and the manifest are matched by name, so a path added to
-// worker/paths.ts without its own answer gets the unknown icon's 404, never
-// the config.
+// Each path is matched by name, so a path added to worker/paths.ts without
+// its own answer gets the unknown icon's 404, never the config.
 async function answer(
   request: Request,
   env: WorkerEnv,
@@ -74,7 +78,11 @@ async function answer(
   const deps = defaultBrandingDeps(ctx);
   if (pathname === CONFIG_PATH) return answerConfig(env, deps);
   if (pathname === MANIFEST_PATH) return answerManifest(env, deps);
-  return answerIcon(request, pathname, env);
+  if (pathname === BRAND_LOGO_PATH)
+    return answerBrandImage("logo", request, env, deps);
+  if (pathname === BRAND_AIRCRAFT_PATH)
+    return answerBrandImage("aircraftPhoto", request, env, deps);
+  return answerIcon(request, pathname, env, deps);
 }
 
 // Never a partial config: variables that do not validate get the one answer
@@ -113,17 +121,29 @@ async function answerManifest(
   return revalidatedAnswer(JSON.stringify(manifest), 200, type, env);
 }
 
-// The bundled default icons. A later version may serve the install's own
-// icon here, falling back to these.
+// The install's uploaded icon when it has a set and Convex gives it, else the
+// bundled default, so an install always has an icon.
 async function answerIcon(
   request: Request,
   pathname: string,
   env: WorkerEnv,
+  deps: BrandingDeps,
 ): Promise<Response> {
   const file = ICON_FILES.get(pathname);
-  const icon = file === undefined ? null : await readIcon(request, file, env);
-  if (icon === null) return uncachedAnswer("Not found", 404, "text/plain", env);
+  if (file === undefined) return iconNotFound(env);
+  const { iconsVersion } = await brandingFor(env, deps);
+  // The uploaded set's file names are the Worker's icon paths' own
+  // (ICON_SET in src/domain/brandingImages.ts).
+  const name = pathname.slice(pathname.lastIndexOf("/") + 1);
+  const uploaded = await readUploadedIcon(name, iconsVersion, env, deps);
+  if (uploaded !== null) return uploaded;
+  const icon = await readIcon(request, file, env);
+  if (icon === null) return iconNotFound(env);
   return revalidatedAnswer(icon.body, icon.status, keptHeadersOf(icon), env);
+}
+
+function iconNotFound(env: WorkerEnv): Response {
+  return uncachedAnswer("Not found", 404, "text/plain", env);
 }
 
 // The request goes on as it came (method, If-None-Match), minus its ?v=,
