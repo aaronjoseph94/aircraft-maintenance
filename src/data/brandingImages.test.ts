@@ -1,0 +1,166 @@
+/**
+ * Responsibility: Pins how the browser prepares branding images: the logo
+ *   fitted to 1024 px as a PNG, the four icons at their sizes with the
+ *   maskable one inside its safe zone, SVG refused, and the logo bytes a PDF
+ *   gets, or none.
+ * Layer: Test. Vitest suite under Node; @napi-rs/canvas stands in for the
+ *   browser's canvas and image decoder.
+ * Dependencies: @napi-rs/canvas, src/data/brandingImages.ts,
+ *   src/domain/brandingImages.ts, tests/fixtures/brandImages.ts.
+ *
+ * @vitest-environment node
+ */
+import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { brandImageForPdf, prepareIcons, prepareLogo } from "./brandingImages";
+import { ICON_SET, imageDimensions } from "../domain/brandingImages";
+import { pngOf } from "../../tests/fixtures/brandImages";
+
+const RED = "#ff0000";
+const ACCENT = "#7c3aed";
+const MASKABLE = 2;
+
+beforeEach(() => {
+  vi.stubGlobal("createImageBitmap", async (blob: Blob) => {
+    const image = await loadImage(Buffer.from(await blob.arrayBuffer()));
+    return Object.assign(image, { close: () => undefined });
+  });
+  vi.stubGlobal("document", {
+    createElement: () => createCanvas(1, 1),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function solidPng(width: number, height: number): Promise<File> {
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext("2d");
+  context.fillStyle = RED;
+  context.fillRect(0, 0, width, height);
+  return new File(
+    [new Uint8Array(canvas.toBuffer("image/png"))],
+    "source.png",
+    {
+      type: "image/png",
+    },
+  );
+}
+
+async function decoded(file: File): Promise<Image> {
+  return loadImage(Buffer.from(await file.arrayBuffer()));
+}
+
+// The pixel at (x, y) as "#rrggbb".
+async function pixel(file: File, x: number, y: number): Promise<string> {
+  const image = await decoded(file);
+  const canvas = createCanvas(image.width, image.height);
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0);
+  const [r, g, b] = context.getImageData(x, y, 1, 1).data;
+  return "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+it("fits a 3000×1000 logo into 1024×341, as a PNG", async () => {
+  const logo = await prepareLogo(await solidPng(3000, 1000));
+  expect(logo.type).toBe("image/png");
+  expect(imageDimensions("image/png", await logo.arrayBuffer())).toEqual({
+    width: 1024,
+    height: 341,
+  });
+});
+
+it("keeps a small logo at its size, re-encoded as a PNG", async () => {
+  const jpeg = new File(
+    [new Uint8Array(createCanvas(200, 80).toBuffer("image/jpeg"))],
+    "logo.jpg",
+    { type: "image/jpeg" },
+  );
+  const logo = await prepareLogo(jpeg);
+  expect(logo.type).toBe("image/png");
+  expect(imageDimensions("image/png", await logo.arrayBuffer())).toEqual({
+    width: 200,
+    height: 80,
+  });
+});
+
+it("makes four icons of 192, 512, 512 and 180 px, in the set's order", async () => {
+  const icons = await prepareIcons(await solidPng(300, 200), "white", ACCENT);
+  expect(icons.map((icon) => icon.name)).toEqual(
+    ICON_SET.map(({ file }) => file),
+  );
+  const sizes = await Promise.all(
+    icons.map(async (icon) =>
+      imageDimensions(icon.type, await icon.arrayBuffer()),
+    ),
+  );
+  expect(sizes).toEqual(
+    ICON_SET.map(({ size }) => ({ width: size, height: size })),
+  );
+});
+
+it("keeps the maskable source inside the central 80%", async () => {
+  for (const mode of ["white", "accent", "square"] as const) {
+    const maskable = (
+      await prepareIcons(await solidPng(400, 400), mode, ACCENT)
+    )[MASKABLE];
+    // 10% of 512 is 51.2 px: the margin stays background, the box is source.
+    expect(await pixel(maskable, 45, 256)).not.toBe(RED);
+    expect(await pixel(maskable, 256, 45)).not.toBe(RED);
+    expect(await pixel(maskable, 58, 256)).toBe(RED);
+    expect(await pixel(maskable, 256, 256)).toBe(RED);
+  }
+});
+
+it("paints the background white, in the accent, or fills the square with the source", async () => {
+  const source = await solidPng(400, 200);
+  const [white] = await prepareIcons(source, "white", ACCENT);
+  const [accent] = await prepareIcons(source, "accent", ACCENT);
+  const [square] = await prepareIcons(source, "square", ACCENT);
+  expect(await pixel(white, 2, 2)).toBe("#ffffff");
+  expect(await pixel(accent, 2, 2)).toBe(ACCENT);
+  expect(await pixel(square, 2, 2)).toBe(RED);
+});
+
+it("refuses an SVG file, for the logo and the icons", async () => {
+  const svg = new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "x.svg", {
+    type: "image/svg+xml",
+  });
+  const refusal = "Choose a PNG, JPEG or WebP image.";
+  await expect(prepareLogo(svg)).rejects.toThrow(refusal);
+  await expect(prepareIcons(svg, "white", ACCENT)).rejects.toThrow(refusal);
+});
+
+it("says so when the browser cannot read the image", async () => {
+  const broken = new File([new Uint8Array([1, 2, 3])], "x.png", {
+    type: "image/png",
+  });
+  await expect(prepareLogo(broken)).rejects.toThrow(
+    "Unable to read this image. Choose a PNG, JPEG or WebP image.",
+  );
+});
+
+it("gives a PDF the logo's bytes and size from a PNG answer", async () => {
+  const bytes = pngOf(300, 100);
+  vi.stubGlobal("fetch", async () => new Response(bytes));
+  expect(await brandImageForPdf("/brand/logo?v=0123456789abcdef")).toEqual({
+    data: new Uint8Array(bytes),
+    width: 300,
+    height: 100,
+  });
+});
+
+it("brandImageForPdf gives null for a 404, a non-PNG answer or no network", async () => {
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response(pngOf(10, 10), { status: 404 }),
+  );
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+  vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+});
