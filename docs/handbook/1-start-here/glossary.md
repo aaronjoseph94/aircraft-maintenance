@@ -175,6 +175,10 @@ _Avoid_: counter, sequence
 The on-demand ZIP of everything the app holds for one aircraft: the status sheet, flights, discrepancies, work orders with their frozen logbook entries, AD compliance history, components, Form 337 copies and the change log, as a printable PDF, one CSV per table and the stored files. For an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an insurer; the signed logbooks remain the maintenance record.
 _Avoid_: export bundle, dump, records dump
 
+**Records time zone**:
+The calendar the server keeps the install's dates on: when a calendar limit is overdue in alert emails, the year in new work order and job card numbers, the board view's quarters and the FAA key's renewal date. An audited setting that system administrators change with a reason; a change applies from then on and never re-dates or renumbers a record. Until one is saved, the deployment's `RECORDS_TIME_ZONE` (else US Eastern) applies, and the system adopts it as the first, unconfirmed version. Screens keep the device's own date.
+_Avoid_: server time, time zone (bare)
+
 **Release statement**:
 The return-to-service wording attached to completed work.
 
