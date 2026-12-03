@@ -102,6 +102,30 @@ describe("the install's name", () => {
   });
 });
 
+describe("the install's name, as shown", () => {
+  // A name stored before hidden characters were refused still reads; the
+  // shell shows it without them, so it never reads differently from its
+  // letters, and an emptied name shows the product's.
+  it("drops hidden characters from the config's and the profile's name", async () => {
+    const { applyInstallBranding, applyProfileBranding, useInstallAppName } =
+      await import("./installBranding");
+    const page = pageWith([]);
+    applyInstallBranding(
+      { ...BRANDING, appName: "Acme \u202Eriaper\u202C Air" },
+      page,
+    );
+    expect(useInstallAppName()).toBe("Acme riaper Air");
+    applyProfileBranding(
+      { organization: { name: "\u2067Skyline\u2069", website: "" } },
+      page,
+    );
+    expect(useInstallAppName()).toBe("Skyline");
+    applyProfileBranding(undefined, page);
+    applyInstallBranding({ ...BRANDING, appName: "\u202E" }, page);
+    expect(useInstallAppName()).toBe(PRODUCT_NAME);
+  });
+});
+
 describe("the install's environment", () => {
   it("is not known until the install's branding is applied, then tells subscribers", async () => {
     const { applyInstallBranding, useInstallEnvironment } =

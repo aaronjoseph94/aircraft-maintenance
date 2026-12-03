@@ -8,6 +8,7 @@
  * Layer: UI. Module state read through React hooks, and the page's <html>
  *   and <link>s.
  * Dependencies: react, src/data/store.ts, src/domain/branding.ts,
+ *   src/domain/hiddenCharacters.ts,
  *   src/domain/installConfig.ts (types), src/domain/installProfile.ts
  *   (type), src/domain/organization.ts, src/domain/productIdentity.ts.
  *
@@ -25,6 +26,7 @@ import {
   DEFAULT_ACCENT,
   type AccentId,
 } from "../domain/branding";
+import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 import type {
   InstallConfig,
   InstallEnvironment,
@@ -144,8 +146,9 @@ export function useInstallTitle(screen?: string): void {
  * Reads the install's name, and renders again when it changes.
  *
  * @returns The organization's name once the profile has one, else the
- *   config's `appName`; {@link PRODUCT_NAME} before any branding is
- *   applied, and in server rendering.
+ *   config's `appName`, without hidden characters; {@link PRODUCT_NAME}
+ *   before any branding is applied, in server rendering, and for a name of
+ *   hidden characters only.
  */
 export function useInstallAppName(): string {
   return useSyncExternalStore(subscribe, readAppName, readAppName);
@@ -185,13 +188,19 @@ function overrideOf(profile: CachedProfile): ProfileOverride {
 }
 
 function paint(doc: Document): void {
-  appName = override.name ?? configName;
+  appName = shownName(override.name ?? configName);
   logoVersion = override.logo ? override.logo.version : configLogo;
   const accent = override.accent ?? remembered ?? configAccent;
   doc.documentElement.setAttribute("data-accent", accent);
   if (accent !== painted) rememberAccent(accent);
   painted = accent;
   for (const listener of listeners) listener();
+}
+
+// A name stored before hidden characters were refused still reads; shown
+// without them, it never reads differently from its letters.
+function shownName(name: string): string {
+  return withoutHiddenCharacters(name).trim() || PRODUCT_NAME;
 }
 
 function rememberAccent(accent: AccentId): void {
