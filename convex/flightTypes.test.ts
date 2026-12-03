@@ -3,7 +3,7 @@
  *   types: who may, one version and one change-log row per real change,
  *   none for a command that changes nothing, stale and list-rule refusals
  *   that write nothing; and the internal repair that saves a whole corrected
- *   list over one that cannot be read.
+ *   list over one that cannot be read, and only then.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/flightTypes.ts, convex/settingVersions.ts,
  *   convex/_generated, src/domain (flightTypes, rejection, settingVersions),
@@ -34,6 +34,8 @@ const ENTITY = "flight-type";
 const BANNER_TOW = { id: "banner-tow", label: "Banner tow", retired: false };
 const REASON = "Banner towing ended with the 2026 season";
 const REPAIR_REASON = "Restored from the change log";
+const REPAIR_NOT_NEEDED =
+  "The stored flight-type list can be read. Change it under Flight types, which retires a type and never deletes one.";
 const CORRECTED: FlightTypeList = {
   types: [...DEFAULT_FLIGHT_TYPES.types, BANNER_TOW],
   defaultId: "private-91",
@@ -244,15 +246,15 @@ it("repairs a damaged list with a whole corrected list, as the system, with a re
   expect((await stored(roles)).latest?.version).toBe(3);
 });
 
-it("takes the old list as before when it can still be read", async () => {
+it("refuses a repair while the stored list can be read, writing nothing", async () => {
   const roles = await seedSampleRoles();
+  await expectRefusal(repair(roles, CORRECTED, 0), REPAIR_NOT_NEEDED);
   await send(roles.root, { action: "retire", id: "maintenance-ferry" }, 0);
-  const old = flightTypeListFrom((await stored(roles)).latest);
-  await repair(roles, CORRECTED, 1);
-  const [row] = (await stored(roles)).audit;
-  expect(row.action).toBe("flightType.repaired");
-  expect(JSON.parse(row.before!)).toEqual(old);
-  expect(JSON.parse(row.after!)).toEqual(CORRECTED);
+  const before = await stored(roles);
+  // A readable list is changed through change, which retires and never
+  // deletes: a repair there could drop a type queued flights still name.
+  await expectRefusal(repair(roles, CORRECTED, 1), REPAIR_NOT_NEEDED);
+  expect(await stored(roles)).toEqual(before);
 });
 
 it("refuses a repair without a reason, against a stale version, or with a list that breaks the list rules, writing nothing", async () => {

@@ -241,8 +241,9 @@ function damageList({ t, admin }: Fixture) {
   });
 }
 
-// Saves a whole list over the current version through the operator's repair.
-async function replaceList({ t }: Fixture, list: FlightTypeList) {
+// Saves a whole list over a damaged newest version through the operator's
+// repair, the only save that can leave a list without a standard type.
+async function repairList({ t }: Fixture, list: FlightTypeList) {
   const current = await t.run((ctx) => latestVersion(ctx, "flightType"));
   await t.mutation(internal.flightTypes.repair, {
     list: JSON.stringify(list),
@@ -395,7 +396,8 @@ it("refuses a standard type the stored list lacks as a ConvexError, storing noth
   const types = DEFAULT_FLIGHT_TYPES.types.filter(
     (type) => type.label !== COMMERCIAL,
   );
-  await replaceList(f, { ...DEFAULT_FLIGHT_TYPES, types });
+  await damageList(f);
+  await repairList(f, { ...DEFAULT_FLIGHT_TYPES, types });
   const before = await records(f);
   const queued = await nextEntry(f, COMMERCIAL);
   const error = await errorOf(submit(f, f.pilot, queued));
@@ -449,7 +451,7 @@ it("fails a new flight as a fault, storing nothing, until the stored list is rep
   // never told to choose another type.
   expect(error).not.toBeInstanceOf(ConvexError);
   expect(await records(f)).toEqual(before);
-  await replaceList(f, DEFAULT_FLIGHT_TYPES);
+  await repairList(f, DEFAULT_FLIGHT_TYPES);
   expect(await submit(f, f.pilot, queued)).toEqual({ status: "accepted" });
 });
 
@@ -464,7 +466,7 @@ it("fails a review as a fault, changing nothing, until the stored list is repair
   expect(error).toBeInstanceOf(SettingPayloadError);
   expect(error).not.toBeInstanceOf(ConvexError);
   expect(await records(f)).toEqual(before);
-  await replaceList(f, DEFAULT_FLIGHT_TYPES);
+  await repairList(f, DEFAULT_FLIGHT_TYPES);
   await review(f, f.admin, late);
   const { flights } = await records(f);
   expect(flights[1]).toMatchObject({ status: "accepted" });
@@ -501,7 +503,8 @@ it("refuses a resent flight whose type differs, storing nothing", async () => {
   const types = DEFAULT_FLIGHT_TYPES.types.filter(
     (type) => type.label !== COMMERCIAL,
   );
-  await replaceList(f, { ...DEFAULT_FLIGHT_TYPES, types });
+  await damageList(f);
+  await repairList(f, { ...DEFAULT_FLIGHT_TYPES, types });
   const sent = await nextEntry(f, PRIVATE);
   await submit(f, f.pilot, sent);
   const before = await records(f);

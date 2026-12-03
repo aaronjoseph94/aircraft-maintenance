@@ -24,6 +24,9 @@ import {
 } from "../src/domain/flightTypes";
 import { nextVersion, readPayload } from "../src/domain/settingVersions";
 
+const REPAIR_NOT_NEEDED =
+  "The stored flight-type list can be read. Change it under Flight types, which retires a type and never deletes one.";
+
 /**
  * Applies one administrator's command to the install's flight types. Writes
  * one version and its change-log row in one transaction, or nothing for a
@@ -71,14 +74,15 @@ export const change = mutation({
  * submission and review refuse to guess at while it cannot be read. Run by
  * an operator (`npx convex run flightTypes:repair`), never by the app; the
  * incident runbook says how to rebuild the list from the change log.
- * Appends the version as `"system"` with a `flightType.repaired` row whose
- * `before` is the old list, left out when it cannot be read.
+ * Appends the version as `"system"` with a `flightType.repaired` row and no
+ * `before`, since the old list cannot be read.
  *
  * @param list - The corrected `FlightTypeList` as JSON.
- * @param version - The stored version it replaces, usually the damaged one.
+ * @param version - The damaged version it replaces.
  * @param reason - Why, kept on the version and its change-log row.
  * @throws {ConvexError} "Give the reason for the repair."; the list rules'
- *   refusal; STALE_RECORD_MESSAGE for a stale `version`.
+ *   refusal; REPAIR_NOT_NEEDED while the newest stored list can be read, or
+ *   none is stored; STALE_RECORD_MESSAGE for a stale `version`.
  */
 export const repair = internalMutation({
   args: { list: v.string(), version: v.number(), reason: v.string() },
@@ -89,7 +93,12 @@ export const repair = internalMutation({
       flightTypeListSchema.parse(JSON.parse(args.list)),
     );
     const row = await latestVersion(ctx, "flightType");
-    const old = readPayload("flightType", row, flightTypeListSchema);
+    // A readable list changes through `change`, which retires and never
+    // deletes; a whole-list save there could drop a type flights still name.
+    if (
+      readPayload("flightType", row, flightTypeListSchema).state !== "damaged"
+    )
+      throw new ConvexError(REPAIR_NOT_NEEDED);
     await appendVersion(ctx, "flightType", {
       expectedVersion: args.version,
       savedBy: "system",
@@ -97,7 +106,6 @@ export const repair = internalMutation({
       schema: flightTypeListSchema,
       payload: list,
       action: "flightType.repaired",
-      before: old.state === "read" ? old.value : undefined,
       after: list,
     });
   },
