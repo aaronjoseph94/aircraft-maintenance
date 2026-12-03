@@ -163,7 +163,7 @@ export function GettingStartedCard() {
 
 /**
  * Settings → Organization's Getting started block: the whole list at any
- * time, with the switch that hides it from the overview or shows it again.
+ * time, with the button that hides it from the overview or shows it again.
  *
  * @returns The block at the `getting-started` anchor; offline, it says
  *   "Connect to check setup progress." and lists nothing.
