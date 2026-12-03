@@ -85,7 +85,11 @@ import {
   flightTypeListSchema,
   type FlightTypeCommand,
 } from "../domain/flightTypes";
-import { newestVersion, nextVersion } from "../domain/settingVersions";
+import {
+  newestVersion,
+  nextVersion,
+  settingReason,
+} from "../domain/settingVersions";
 import { appendDemoSetting } from "./demoSettings";
 import {
   organizationChange,
@@ -1484,6 +1488,7 @@ function saveDemoOrganization(
   input: { organization: Organization; version: number; reason?: string },
 ) {
   const after = organizationSchema.parse(input.organization);
+  const reason = settingReason(input.reason);
   const row = newestVersion(s.settingVersions ?? {}, "organization");
   const change = organizationChange(
     organizationRecordOf(row, {}).organization,
@@ -1496,7 +1501,7 @@ function saveDemoOrganization(
   const version = appendDemoSetting(s, "organization", {
     expectedVersion: input.version,
     savedBy: s.user.id,
-    reason: input.reason?.trim() || undefined,
+    reason,
     schema: organizationSchema,
     payload: after,
     action: "organization.updated",

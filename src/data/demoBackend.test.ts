@@ -2120,6 +2120,27 @@ it("saves the organization in the demo by the same rules", async () => {
   expect((await stored()).settingVersions).toEqual(s.settingVersions);
 });
 
+it("refuses a demo organization that breaks a field rule, or an over-long reason, and stores nothing", async () => {
+  const { backend, stored } = await demo("demo-organization-rules");
+  const before = await stored();
+  await expect(
+    backend.saveOrganization({
+      organization: { ...SKYLINE, website: "javascript:alert(1)" },
+      version: 0,
+    }),
+  ).rejects.toThrow("Enter a valid website address.");
+  await expect(
+    backend.saveOrganization({
+      organization: SKYLINE,
+      version: 0,
+      reason: "x".repeat(501),
+    }),
+  ).rejects.toThrow("Keep the reason to 500 characters.");
+  const after = await stored();
+  expect(after.settingVersions).toBeUndefined();
+  expect(after.audit).toEqual(before.audit);
+});
+
 const NOT_ADMINS: [string, (seed: Snapshot) => void][] = [
   [
     "a member who is not an administrator",
