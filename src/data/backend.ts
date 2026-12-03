@@ -55,6 +55,7 @@ import type { FileLink, FileRef } from "../domain/fileLinks";
 import type { FleetCommand } from "../domain/fleet";
 import type { PlanCommand } from "../domain/flightPlans";
 import type { FlightTypeCommand } from "../domain/flightTypes";
+import type { Organization, OrganizationRecord } from "../domain/organization";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import type {
   FlightRange,
@@ -830,6 +831,30 @@ export interface Backend {
     command: FlightTypeCommand;
     version: number;
   }): Promise<unknown>;
+  /**
+   * Saves the whole organization; system administrators only. Appends a
+   * version and one `organization.updated` change-log row, or nothing when
+   * it equals the stored value. Needs a connection; nothing is queued.
+   *
+   * @param input - The organization, the `organization` version the form
+   *   was opened on, and an optional reason.
+   * @returns The current version: the new one, or the stored one when
+   *   nothing changed.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for
+   *   a stale version; a field rule's message.
+   */
+  saveOrganization(input: {
+    organization: Organization;
+    version: number;
+    reason?: string;
+  }): Promise<{ version: number }>;
+  /**
+   * The full organization, contact person included, for the administrators'
+   * form, with the version its save must name and who saved it last.
+   *
+   * @throws "Administrator permission required."
+   */
+  organizationRecord(): Promise<OrganizationRecord>;
 }
 
 /**
@@ -856,6 +881,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindCredentialCalls(client),
     ...bindGroupCalls(client),
     ...bindHistoryCalls(client),
+    ...bindSettingCalls(client),
   };
 }
 
@@ -1191,6 +1217,18 @@ function bindCredentialCalls(client: ConvexReactClient) {
       client.mutation(api.certifications.remove, {
         id: id as Id<"certificationFiles">,
       }),
+  } satisfies Partial<Backend>;
+}
+
+function bindSettingCalls(client: ConvexReactClient) {
+  return {
+    saveOrganization: ({ organization, version, reason }) =>
+      client.mutation(api.organization.save, {
+        organization: JSON.stringify(organization),
+        version,
+        reason,
+      }),
+    organizationRecord: () => client.query(api.organization.get, {}),
   } satisfies Partial<Backend>;
 }
 

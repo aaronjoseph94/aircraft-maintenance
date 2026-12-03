@@ -87,6 +87,12 @@ import {
 } from "../domain/flightTypes";
 import { newestVersion, nextVersion } from "../domain/settingVersions";
 import { appendDemoSetting } from "./demoSettings";
+import {
+  organizationChange,
+  organizationRecordOf,
+  organizationSchema,
+  type Organization,
+} from "../domain/organization";
 import { saveChecklist } from "../domain/checklists";
 import {
   FILE_SIGNATURE_LENGTH,
@@ -1167,6 +1173,24 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           version,
         );
       }),
+    saveOrganization: async (input) => {
+      let saved = { version: input.version };
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        saved = saveDemoOrganization(s, input);
+      });
+      return saved;
+    },
+    organizationRecord: async () => {
+      const current = workspace.getState();
+      const s =
+        (await local.readSnapshot(current.namespace + ":all")) ??
+        current.snapshot!;
+      if (!s.user.isAdmin) throw Error("Administrator permission required.");
+      const row = newestVersion(s.settingVersions ?? {}, "organization");
+      const names = Object.fromEntries(s.members.map((m) => [m.id, m.name]));
+      return organizationRecordOf(row, names);
+    },
     updateUser: (input) =>
       modify((s) => {
         if (!s.user.isAdmin) throw Error("Administrator permission required.");
@@ -1451,4 +1475,32 @@ function changeDemoFlightTypes(
     before: change.before,
     after: change.after,
   });
+}
+
+// The server's organization.save on the demo's versions: a save equal to the
+// stored value is still checked for a stale version and writes nothing.
+function saveDemoOrganization(
+  s: Snapshot,
+  input: { organization: Organization; version: number; reason?: string },
+) {
+  const after = organizationSchema.parse(input.organization);
+  const row = newestVersion(s.settingVersions ?? {}, "organization");
+  const change = organizationChange(
+    organizationRecordOf(row, {}).organization,
+    after,
+  );
+  if (!change) {
+    nextVersion("organization", row?.version ?? 0, input.version);
+    return { version: input.version };
+  }
+  const version = appendDemoSetting(s, "organization", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason: input.reason?.trim() || undefined,
+    schema: organizationSchema,
+    payload: after,
+    action: "organization.updated",
+    ...change,
+  });
+  return { version };
 }

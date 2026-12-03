@@ -4,13 +4,15 @@
  *   request ids included.
  * Layer: Test. Vitest suite over a recording fake client; never shipped.
  * Dependencies: src/data/backend.ts, src/data/store.ts, src/data/demo.ts,
- *   src/domain/checklists.ts (types), convex/react, convex/server.
+ *   src/domain (checklists, organization: types), convex/react,
+ *   convex/server.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { convexBackend, type Backend } from "./backend";
 import type { ChecklistCommand } from "../domain/checklists";
+import type { Organization } from "../domain/organization";
 import { useWorkspace } from "./store";
 import { demoSnapshot } from "./demo";
 
@@ -111,6 +113,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   useWorkspace.setState({ snapshot: null });
 });
+
+const SKYLINE: Organization = { name: "Skyline", website: "" };
 
 const CASES: Case[] = [
   {
@@ -214,6 +218,21 @@ const CASES: Case[] = [
     kind: "mutation",
     name: "flightTypes:change",
     args: { command: '{"action":"add","label":"Banner tow"}', version: 3 },
+  },
+  {
+    method: "saveOrganization",
+    call: (b) =>
+      b.saveOrganization({ organization: SKYLINE, version: 2, reason: "Why" }),
+    kind: "mutation",
+    name: "organization:save",
+    args: { organization: JSON.stringify(SKYLINE), version: 2, reason: "Why" },
+  },
+  {
+    method: "organizationRecord",
+    call: (b) => b.organizationRecord(),
+    kind: "query",
+    name: "organization:get",
+    args: {},
   },
   {
     method: "partsRequest",
