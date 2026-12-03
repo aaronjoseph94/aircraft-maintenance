@@ -307,20 +307,23 @@ describe("branding images", () => {
     expect(await storedFiles(roles)).toEqual(files);
   });
 
+  it("deletes a failed upload's file a millisecond after it turns a day old", async () => {
+    const roles = await brandedInstall();
+    const { storageId, createdAt } = await storeAtWholeTime(roles);
+    vi.setSystemTime(createdAt + DAY + 1);
+    await roles.t.mutation(SWEEP_FILES, {});
+    expect(await stored(roles, storageId)).toBe(false);
+  });
+
   it("keeps an image whose upload stored it before a run and filed it after", async () => {
     const roles = await brandedInstall();
     const bytes = OLD_LOGO;
     const sha256 = await sha256Hex(bytes);
-    const storageId = await roles.t.run((ctx) =>
-      ctx.storage.store(new Blob([bytes], { type: PNG })),
-    );
+    const { storageId, createdAt } = await storeAtWholeTime(roles);
     // An upload files its image within one action, at most ten minutes;
     // the sweep leaves every file alone until it is more than a day old,
-    // so a run with the file still unfiled at exactly a day keeps it.
-    const createdAt = await roles.t.run(
-      async (ctx) => (await ctx.db.system.get(storageId))!._creationTime,
-    );
-    vi.setSystemTime(Math.floor(createdAt + DAY));
+    // so a run with the file still unfiled exactly a day later keeps it.
+    vi.setSystemTime(createdAt + DAY);
     await roles.t.mutation(SWEEP_FILES, {});
     expect(await stored(roles, storageId)).toBe(true);
     await keepSignedIn(roles);
@@ -672,4 +675,21 @@ function brandingVersion({ t }: SampleRoles) {
     const rows = await ctx.db.query(settingTable("branding")).collect();
     return Math.max(0, ...rows.map((row) => row.version));
   });
+}
+
+// Stores a logo's bytes, as an upload does before its commit, a second
+// after the last step. convex-test gives each write no earlier than the last
+// one a thousandth of a millisecond more, and seeding writes enough to run
+// ahead of the clock, so only past those is the file's creation time whole
+// and a run can be set exactly a day after it.
+async function storeAtWholeTime({ t }: SampleRoles) {
+  vi.setSystemTime(Date.now() + 1000);
+  const storageId = await t.run((ctx) =>
+    ctx.storage.store(new Blob([OLD_LOGO], { type: PNG })),
+  );
+  const createdAt = await t.run(
+    async (ctx) => (await ctx.db.system.get(storageId))!._creationTime,
+  );
+  expect(Number.isInteger(createdAt)).toBe(true);
+  return { storageId, createdAt };
 }
