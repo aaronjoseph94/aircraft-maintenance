@@ -5,13 +5,15 @@
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
- *   and changes, the organization's save and full read, and the branding's
- *   changes against the server's rules: the same refusals, stored records
- *   and change-log rows.
+ *   and changes, the organization's save and full read, the branding's
+ *   changes, and the numbering year the records time zone gives, against
+ *   the server's rules: the same refusals, stored records and change-log
+ *   rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
- *   flightTypes, organization, branding, settingVersions, airworthiness,
+ *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
+ *   airworthiness,
  *   rejection,
  *   attachments, checklists, taskCards, flightPlans,
  *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
@@ -70,6 +72,7 @@ import {
   type FlightTypeCommand,
 } from "../domain/flightTypes";
 import { newestVersion, SettingPayloadError } from "../domain/settingVersions";
+import { recordsTimeZonePayloadSchema } from "../domain/recordsTimeZone";
 import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
 import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
@@ -2320,3 +2323,49 @@ it("repairs a damaged demo branding row by a reset, as the server does", async (
   expect(JSON.parse(s.audit[0].after!)).toEqual({ accent: "cobalt" });
   expect(JSON.stringify(s.audit)).not.toContain("RAW-SENTINEL");
 });
+
+// Seeds the demo's records time zone as one administrator's save, in place
+// of whatever the seed holds.
+function withDemoZone(timeZone: string) {
+  return (seed: Snapshot) => {
+    delete seed.settingVersions;
+    appendDemoSetting(seed, "recordsTimeZone", {
+      expectedVersion: 0,
+      savedBy: seed.user.id,
+      reason: "Seeded",
+      schema: recordsTimeZonePayloadSchema,
+      payload: { timeZone, confirmed: true, previousTimeZone: timeZone },
+      action: "recordsTimeZone.confirmed",
+    });
+  };
+}
+
+it.each([
+  // 00:30 on 1 January 2027 in Kiritimati; still 2026 on almost any device.
+  ["Pacific/Kiritimati", "2026-12-31T10:30:00Z", "2027"],
+  // 23:30 on 31 December 2026 in New York; already 2027 in UTC.
+  ["America/New_York", "2027-01-01T04:30:00Z", "2026"],
+])(
+  "numbers demo work orders and job cards in the year of %s",
+  async (zone, at, year) => {
+    const { backend, stored } = await demo(
+      `demo-zone-year-${zone}`,
+      withDemoZone(zone),
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(at));
+    try {
+      const order = workOrderCommand();
+      await backend.workOrder(order);
+      const card = taskCardCommand();
+      await backend.taskCard(card);
+      const s = await stored();
+      const saved = s.workOrders!.find((w) => w.uuid === order.uuid)!;
+      expect(saved.number).toBe(`WO-${year}-0001`);
+      const savedCard = s.taskCards!.find((t) => t.uuid === card.uuid)!;
+      expect(savedCard.cardNumber).toMatch(new RegExp(`^TC-${year}-`));
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

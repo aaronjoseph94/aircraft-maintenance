@@ -98,7 +98,7 @@ import {
   changesBranding,
   type BrandingCommand,
 } from "../domain/branding";
-import { appendDemoSetting } from "./demoSettings";
+import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
 import {
   organizationChange,
   organizationRecordOf,
@@ -120,6 +120,7 @@ import { releaseStatementsSchema } from "../domain/releaseStatements";
 import { logbookPhrasesSchema } from "../domain/logbookWording";
 import { saveDiscrepancyParts } from "../domain/requiredParts";
 import { importTaskCsv } from "../domain/taskCsv";
+import { recordsTodayOf } from "../domain/recordsSettings";
 import { activateTemplate } from "../domain/activateTemplate";
 import { saveInspectionTemplates } from "../domain/inspectionTemplates";
 import {
@@ -337,7 +338,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
   return {
     importTaskCsv: (input) =>
       modify((s) => {
-        importTaskCsv(s, input);
+        importTaskCsv(s, input, demoToday(s));
       }),
     deleteInspectionTemplates: (input) =>
       modify((s) => {
@@ -345,7 +346,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       }),
     activateTemplate: (input) =>
       modify((s) => {
-        activateTemplate(s, input);
+        activateTemplate(s, input, demoToday(s));
       }),
     saveInspectionTemplates: (records) =>
       modify((s) => {
@@ -423,7 +424,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     },
     taskCard: (command) =>
       modify((s) => {
-        applyTaskCardCommand(s, command);
+        const now = Date.now();
+        applyTaskCardCommand(s, command, now, { today: demoToday(s, now) });
       }),
     attachTaskEvidence: async (taskCardUuid, category, file) => {
       validateWorkOrderFile(file.name, file.type, file.size);
@@ -550,7 +552,10 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     workOrder: (command) =>
       modify((s) => {
         const before = s.workOrders?.find((w) => w.uuid === command.uuid);
-        const after = saveWorkOrder(s, command);
+        const now = Date.now();
+        const after = saveWorkOrder(s, command, now, {
+          today: demoToday(s, now),
+        });
         generateRecurringRequests(s, after);
         s.audit.unshift(
           auditEntry(s, {
@@ -1570,4 +1575,9 @@ function changeDemoBranding(
     after: applied.after,
   });
   return { version };
+}
+
+// New numbers take the records date's year, as the server's saves do.
+function demoToday(s: Snapshot, now = Date.now()): string {
+  return recordsTodayOf({ installProfile: demoInstallProfile(s) }, now);
 }

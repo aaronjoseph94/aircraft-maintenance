@@ -31,12 +31,14 @@ import type { AuditEntry, Snapshot } from "../domain/model";
  *
  * @param full - The full, unscoped demo snapshot.
  * @returns Each field from its setting's newest version in
- *   `full.settingVersions`, or its default when the demo never saved it.
+ *   `full.settingVersions`, or its default when the demo never saved it;
+ *   the records time zone's changes name their savers from `full.members`.
+ *   The demo has no deployment zone, so a zone never saved, or damaged,
+ *   reads as the default.
  */
 export function demoInstallProfile(full: Snapshot): InstallProfile {
-  // No field yet lists who changed a setting, so the profile is built without
-  // anyone's name, as the server builds it.
-  return installProfileOf(demoSettingHistory(full), {});
+  const names = Object.fromEntries(full.members.map((m) => [m.id, m.name]));
+  return installProfileOf(demoSettingHistory(full), names);
 }
 
 /**
