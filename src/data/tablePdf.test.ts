@@ -40,15 +40,21 @@ describe("stripControls", () => {
     expect(stripControls("Torque\t25 in-lb\t\tok")).toBe("Torque 25 in-lb  ok");
   });
 
-  it("drops carriage returns and keeps newlines", () => {
-    expect(stripControls("A\r\nB\rC\n\nD")).toBe("A\nBC\n\nD");
+  it("ends a line at CRLF as at a newline, and prints a lone CR as a space", () => {
+    expect(stripControls("A\r\nB\rC\n\nD")).toBe("A\nB C\n\nD");
   });
 
-  it("drops every other C0 control character", () => {
+  it("prints every other C0 control character as a space, so words stay apart", () => {
+    expect(stripControls("alpha\rbeta\tgamma\u0007delta")).toBe(
+      "alpha beta gamma delta",
+    );
     const controls = Array.from({ length: SPACE_CODE }, (_, code) =>
       String.fromCharCode(code),
     ).join("");
-    expect(stripControls(`[${controls}]`)).toBe("[ \n]");
+    const newline = controls.indexOf("\n");
+    expect(stripControls(`[${controls}]`)).toBe(
+      `[${" ".repeat(newline)}\n${" ".repeat(SPACE_CODE - newline - 1)}]`,
+    );
   });
 
   it("keeps DEL, C1 controls, non-Latin text and astral characters", () => {

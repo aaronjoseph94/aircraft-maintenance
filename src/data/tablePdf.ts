@@ -230,16 +230,18 @@ function toPrintable(value: string): string {
 /**
  * Makes text safe to print in an embedded font: jsPDF leaves out the rest of
  * a line after a tab, and draws nothing useful for other control characters.
+ * Each becomes a space rather than vanishing, so the words either side of it
+ * never print as one.
  *
  * @param value - Text to print.
- * @returns The text with each tab as one space and every other C0 control
- *   character, CR included, removed; newlines and everything from U+0020 up
- *   (DEL and non-ASCII included) are kept.
+ * @returns The text with CRLF as a newline and every other C0 control
+ *   character (tab and lone CR included) as one space; newlines and
+ *   everything from U+0020 up (DEL and non-ASCII included) are kept.
  */
 export function stripControls(value: string): string {
-  return Array.from(value.replace(/\t/g, " "))
-    .filter((ch) => ch === "\n" || ch.charCodeAt(0) >= FIRST_PRINTABLE_CODE)
-    .join("");
+  return Array.from(value.replace(/\r\n/g, "\n"), (ch) =>
+    ch === "\n" || ch.charCodeAt(0) >= FIRST_PRINTABLE_CODE ? ch : " ",
+  ).join("");
 }
 
 /**
