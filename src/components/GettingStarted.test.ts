@@ -9,9 +9,10 @@
  *   rejection).
  *
  * Server rendering keeps no state and runs no effects, so a react mock keeps
- * useState values in call order and collects effects, and the JSX runtime
- * mock collects each button by its text: a test renders, runs the effects,
- * acts, and renders again.
+ * useState values in call order and collects an effect only when its
+ * dependencies changed, as React runs it, and the JSX runtime mock collects
+ * each button by its text: a test renders, runs the effects, acts, and
+ * renders again. Counting loads therefore counts real reloads.
  */
 // @vitest-environment node
 import { createElement as h, type ReactNode } from "react";
@@ -33,6 +34,8 @@ const hooks = vi.hoisted(() => ({
   states: [] as unknown[],
   next: 0,
   effects: [] as (() => unknown)[],
+  deps: [] as (unknown[] | undefined)[],
+  nextEffect: 0,
   buttons: new Map<string, ButtonProps>(),
   workspace: {} as Record<string, unknown>,
   aircraft: undefined as unknown,
@@ -52,7 +55,13 @@ vi.mock("react", async (importOriginal) => {
       };
       return [hooks.states[slot], set];
     },
-    useEffect: (effect: () => unknown) => {
+    useEffect: (effect: () => unknown, deps?: unknown[]) => {
+      const slot = hooks.nextEffect++;
+      const before = hooks.deps[slot];
+      const same =
+        before && deps && deps.every((d, n) => Object.is(d, before[n]));
+      if (same) return;
+      hooks.deps[slot] = deps;
       hooks.effects.push(effect);
     },
   };
@@ -121,7 +130,7 @@ let backend: {
 };
 
 beforeEach(() => {
-  hooks.states = [];
+  remount();
   hooks.aircraft = undefined;
   backend = {
     gettingStartedFacts: vi.fn(async () => FACTS),
@@ -135,9 +144,16 @@ beforeEach(() => {
   };
 });
 
+// A fresh mount: no state, and every effect runs again.
+function remount() {
+  hooks.states = [];
+  hooks.deps = [];
+  hooks.effects = [];
+}
+
 function render(component: () => ReactNode) {
   hooks.next = 0;
-  hooks.effects = [];
+  hooks.nextEffect = 0;
   hooks.buttons.clear();
   return renderToStaticMarkup(h(component));
 }
@@ -146,7 +162,9 @@ function render(component: () => ReactNode) {
 // renders again.
 async function renderLoaded(component: () => ReactNode) {
   render(component);
-  for (const effect of hooks.effects) effect();
+  // Effects wait from the render that queued them until they run, as in
+  // React.
+  for (const effect of hooks.effects.splice(0)) effect();
   await flush();
   return render(component);
 }
@@ -173,7 +191,7 @@ describe("GettingStartedCard", () => {
     expect(await renderLoaded(GettingStartedCard)).toContain("Getting started");
     hooks.workspace.connected = false;
     expect(render(GettingStartedCard)).toBe("");
-    hooks.states = [];
+    remount();
     expect(await renderLoaded(GettingStartedCard)).toBe("");
     expect(backend.gettingStartedFacts).toHaveBeenCalledTimes(1);
   });
@@ -198,7 +216,7 @@ describe("GettingStartedCard", () => {
     expect(text(await renderLoaded(GettingStartedCard))).toContain(
       "5 of 8 done",
     );
-    hooks.states = [];
+    remount();
     backend.gettingStartedFacts.mockResolvedValue({
       ...FACTS,
       email: "unavailable",
@@ -208,7 +226,7 @@ describe("GettingStartedCard", () => {
     );
   });
 
-  it("says a saved email key that cannot be read must be entered again, never the key", async () => {
+  it("says a saved email key that cannot be read must be entered again", async () => {
     backend.gettingStartedFacts.mockResolvedValue({
       ...FACTS,
       email: { source: "app", lastTestAccepted: false, keyUnreadable: true },
@@ -217,9 +235,7 @@ describe("GettingStartedCard", () => {
     expect(text(html)).toContain(
       "Email sending The saved email key cannot be read. Enter it again. To do",
     );
-    expect(EMAIL_KEY_UNREADABLE).toBe(
-      "The saved email key cannot be read. Enter it again.",
-    );
+    expect(text(html)).toContain(EMAIL_KEY_UNREADABLE);
   });
 
   it("asks for a Flight Program first when there is none", async () => {
@@ -236,6 +252,7 @@ describe("GettingStartedCard", () => {
   it("asks before hiding while items are open, naming how many", async () => {
     await renderLoaded(GettingStartedCard);
     const asked = await click("Hide", GettingStartedCard);
+    expect(text(asked)).not.toContain("Everything is set up.");
     expect(text(asked)).toContain(
       "3 items are not done. You can show this list again in Settings → Organization.",
     );
@@ -268,16 +285,45 @@ describe("GettingStartedCard", () => {
     });
   });
 
-  it("says why a hide refused as stale did nothing", async () => {
+  it("names a single open item in the singular when asking", async () => {
+    hooks.aircraft = {
+      programName: "Flight School",
+      registration: "N123AB",
+      complete: true,
+    };
+    backend.gettingStartedFacts.mockResolvedValue({
+      ...FACTS,
+      legal: { privacyNotice: true, termsOfUse: true },
+    });
+    await renderLoaded(GettingStartedCard);
+    expect(text(await click("Hide", GettingStartedCard))).toContain(
+      "1 item is not done.",
+    );
+  });
+
+  it("says why a hide refused as stale did nothing, and reloads the list for the next try", async () => {
     await renderLoaded(GettingStartedCard);
     backend.setGettingStartedHidden.mockRejectedValue(
       new StaleRecordRejection("gettingStarted", 5),
     );
+    backend.gettingStartedFacts.mockResolvedValue({ ...FACTS, version: 5 });
     await click("Hide", GettingStartedCard);
     const html = text(await click("Hide the list", GettingStartedCard));
     expect(html).toContain(
       "Someone else changed this list just now. Check it and try again.",
     );
+    expect(backend.gettingStartedFacts).toHaveBeenCalledTimes(2);
+    await click("Hide", GettingStartedCard);
+    await click("Hide the list", GettingStartedCard);
+    expect(backend.setGettingStartedHidden).toHaveBeenLastCalledWith({
+      hidden: true,
+      version: 5,
+    });
+  });
+
+  it("stays hidden when the facts cannot be loaded", async () => {
+    backend.gettingStartedFacts.mockRejectedValue(new Error("Server down."));
+    expect(await renderLoaded(GettingStartedCard)).toBe("");
   });
 });
 
@@ -304,7 +350,7 @@ describe("GettingStartedSettings", () => {
       hidden: true,
       version: 5,
     });
-    hooks.states = [];
+    remount();
     const hidden = text(await renderLoaded(GettingStartedSettings));
     expect(hidden).toContain("Organization details Skyline Aviation Done");
     await click("Show on the overview", GettingStartedSettings);
@@ -312,6 +358,19 @@ describe("GettingStartedSettings", () => {
       hidden: false,
       version: 5,
     });
+  });
+
+  it("drops a failed load's error once offline, where it says to connect instead", async () => {
+    backend.gettingStartedFacts.mockRejectedValueOnce(
+      new Error("Server down."),
+    );
+    expect(text(await renderLoaded(GettingStartedSettings))).toContain(
+      "Server down.",
+    );
+    hooks.workspace.online = false;
+    const offline = text(render(GettingStartedSettings));
+    expect(offline).toContain("Connect to check setup progress.");
+    expect(offline).not.toContain("Server down.");
   });
 
   it("offers Try again after a failed load", async () => {
