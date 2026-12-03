@@ -3,23 +3,34 @@
  *   records time zone footers, tabs and dropped control characters, and the
  *   font-load error.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/logbookPdf.ts, src/domain/recordsSettings.ts,
- *   pdfjs-dist, public/fonts/DejaVuSans.ttf (fixture), tests/fixtures
- *   (pdfRuns, recordsSettings).
+ * Dependencies: src/data/logbookPdf.ts, src/data/tablePdf.ts (embedFont),
+ *   src/domain/recordsSettings.ts, jspdf, pdfjs-dist,
+ *   public/fonts/DejaVuSans.ttf (fixture), tests/fixtures (pdfRuns,
+ *   pdfText, recordsSettings).
  */
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { logbookPdf } from "./logbookPdf";
+import { jsPDF } from "jspdf";
+import { embedFont } from "./tablePdf";
+import { pageFooterNoteLines } from "../domain/recordsSettings";
+import { dejaVuFont } from "../../tests/fixtures/pdfText";
 import {
-  timeZoneNoteLines,
-  type RecordsSettings,
-} from "../domain/recordsSettings";
-import { expectApart, linesOf, pageRuns } from "../../tests/fixtures/pdfRuns";
+  expectApart,
+  linesOf,
+  pageRuns,
+  zoneNoteRuns,
+} from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS } from "../../tests/fixtures/recordsSettings";
 
 const LINES_PER_PAGE = 52;
+// The most note lines that clear the text's last line (logbookPdf.ts).
+const MAX_NOTE_LINES = 3;
+const FOOTER_FONT_PT = 8;
+// Wider than the room beside "Page 1 of 1", narrower than the 174 mm text.
+const NEAR_TEXT_WIDTH_MM = 170;
 const NOTE =
   "Records time zone: Eastern Time (America/New_York) 2 changes are listed in About these records.";
 let font: Uint8Array<ArrayBuffer>;
@@ -102,30 +113,32 @@ it("asks the user to reconnect when the font cannot be loaded", async () => {
   );
 });
 
-// The second note is just short of the text width, so it would run into the
-// page number on one line.
-const ONE_CHANGE: RecordsSettings = {
-  timeZone: {
-    ...MAX_RECORDS.timeZone,
-    confirmed: true,
-    changes: MAX_RECORDS.timeZone.changes.slice(0, 1),
-    moreChanges: false,
-  },
-};
+// Between the room beside the page number and the full text width, so on
+// one line it would run into the page number.
+function noteAsWideAsTheText(): string {
+  const doc = new jsPDF({ unit: "mm" });
+  const printable = embedFont(doc, dejaVuFont());
+  doc.setFontSize(FOOTER_FONT_PT);
+  let note = "Records time zone:";
+  while (doc.getTextWidth(printable(`${note} wide`)) < NEAR_TEXT_WIDTH_MM)
+    note += " wide";
+  return note;
+}
 
 it.each([
-  ["the longest note", MAX_RECORDS],
-  ["a note as wide as the text", ONE_CHANGE],
+  ["the longest note", () => pageFooterNoteLines(MAX_RECORDS, 0).join(" ")],
+  ["a note as wide as the text", noteAsWideAsTheText],
 ])(
   "prints %s whole beside the page number, clear of the text",
-  async (_, records) => {
-    const note = timeZoneNoteLines(records, 0).join(" ");
+  async (_, makeNote) => {
+    const note = makeNote();
     const lines = numberedLines(LINES_PER_PAGE);
     const pdf = await logbookPdf(lines.join("\n"), note);
     expect(pdf.getNumberOfPages()).toBe(1);
     const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
     expectApart(runs);
     expect(linesOf(runs, note)).toBe(note);
+    expect(zoneNoteRuns(runs).length).toBeLessThanOrEqual(MAX_NOTE_LINES);
     const width = pdf.internal.pageSize.getWidth();
     for (const run of runs) expect(run.right).toBeLessThanOrEqual(width - 18);
   },

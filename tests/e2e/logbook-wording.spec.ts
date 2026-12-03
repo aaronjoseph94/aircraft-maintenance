@@ -13,9 +13,9 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { localDate } from "../../src/domain/model";
 import { expandTask } from "../fixtures/workOrderTasks";
 
-// The demo's zone has two changes, which About these records lists.
+// The demo's zone has two changes, which records-time-zone.csv lists.
 const ZONE_NOTE =
-  "Records time zone: Eastern Time (America/New_York) 2 changes are listed in About these records.";
+  "Records time zone: Eastern Time (America/New_York) 2 changes are listed in records-time-zone.csv in the records package.";
 const OPERATIONALLY_CHECKED_LINE =
   /Task #1 Cabin fittings: Operationally checked IAW Standard Practice found in AC43.13/;
 
