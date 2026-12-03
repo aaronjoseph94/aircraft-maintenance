@@ -70,6 +70,23 @@ it("claims each job once per records date", async () => {
   ]);
 });
 
+it("stamps a job's row with the time only when the job ran", async () => {
+  const t = convexTest(schema, modules);
+  const runs = async () =>
+    Object.fromEntries(
+      (await t.run((ctx) => ctx.db.query("recordsDayJobs").collect())).map(
+        (row) => [row.job, row.lastRunAt],
+      ),
+    );
+  await tickAt(t, "2026-12-01T12:02Z");
+  expect(await runs()).toEqual({ faaCheck: undefined, digest: undefined });
+  await tickAt(t, "2026-12-01T14:02Z");
+  expect(await runs()).toEqual({
+    faaCheck: undefined,
+    digest: Date.parse("2026-12-01T14:02Z"),
+  });
+});
+
 it("schedules the FAA check, the digest, then the urgent check 10 minutes later", async () => {
   const t = convexTest(schema, modules);
   // Kolkata's first tick on deploy day runs both jobs at once.

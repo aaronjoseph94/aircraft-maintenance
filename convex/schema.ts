@@ -900,10 +900,11 @@ export default defineSchema({
   }).index("aircraft", ["aircraftUuid"]),
   // The records date each daily job last ran for (convex/recordsDay.ts):
   // job bookkeeping, one row per job, patched freely and never audited.
+  // `lastRunAt` is absent until the tick itself has run the job.
   recordsDayJobs: defineTable({
     job: v.union(v.literal("faaCheck"), v.literal("digest")),
     lastDate: v.string(),
-    lastRunAt: v.number(),
+    lastRunAt: v.optional(v.number()),
   }).index("job", ["job"]),
   // One table per install-wide setting (src/domain/settingVersions.ts). Rows
   // are only inserted, never patched or deleted: the newest version is the

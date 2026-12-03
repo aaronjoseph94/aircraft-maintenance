@@ -46,7 +46,7 @@ export const tick = internalMutation({
     const last: Partial<Record<RecordsDayJob, string>> = {};
     for (const job of RECORDS_DAY_JOBS) last[job] = rows[job]?.lastDate;
     const plan = dueJobs(last, zone, now);
-    await saveLastDates(ctx, rows, plan.lastDates, now);
+    await saveLastDates(ctx, rows, plan, now);
     await scheduleJobs(ctx, plan.run);
     if (adoption === "unadoptable" && plan.run.includes("digest"))
       logZoneNotAdopted();
@@ -72,20 +72,22 @@ async function jobRows(ctx: MutationCtx): Promise<JobRows> {
 }
 
 // Inserts a row on a job's first sight and patches only a changed date, so
-// most ticks write nothing.
+// most ticks write nothing. A date changes only when the job runs; a first
+// sight that runs nothing leaves `lastRunAt` unset.
 async function saveLastDates(
   ctx: MutationCtx,
   rows: JobRows,
-  lastDates: Record<RecordsDayJob, string>,
+  plan: RecordsDayPlan,
   now: number,
 ): Promise<void> {
   for (const job of RECORDS_DAY_JOBS) {
     const row = rows[job];
-    const lastDate = lastDates[job];
+    const lastDate = plan.lastDates[job];
+    const lastRunAt = plan.run.includes(job) ? now : undefined;
     if (!row)
-      await ctx.db.insert("recordsDayJobs", { job, lastDate, lastRunAt: now });
+      await ctx.db.insert("recordsDayJobs", { job, lastDate, lastRunAt });
     else if (row.lastDate !== lastDate)
-      await ctx.db.patch(row._id, { lastDate, lastRunAt: now });
+      await ctx.db.patch(row._id, { lastDate, lastRunAt });
   }
 }
 
