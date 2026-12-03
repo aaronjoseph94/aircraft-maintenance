@@ -5,11 +5,13 @@
  *   no stored zone keeps the dates the environment-only reader gives.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/recordsZone.ts, convex/recordsDate.ts, convex/schema,
- *   src/domain/recordsTimeZone.ts, tests/fixtures/recordsSettings.ts.
+ *   convex/_generated, src/domain/recordsTimeZone.ts,
+ *   tests/fixtures/recordsSettings.ts.
  */
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
 import schema from "./schema";
+import { internal } from "./_generated/api";
 import * as environmentOnly from "./recordsDate";
 import {
   environmentZone,
@@ -120,6 +122,14 @@ it("gives a records day's midnight in the stored zone", async () => {
   await insertZoneRow(t, "America/Chicago");
   expect(await t.run((ctx) => recordsMidnight(ctx, "2026-11-10"))).toBe(
     Date.parse("2026-11-10T06:00:00Z"),
+  );
+});
+
+it("serves the zone to actions", async () => {
+  const t = convexTest(schema, modules);
+  await insertZoneRow(t, "America/Chicago");
+  expect(await t.query(internal.recordsTimeZone.zone, {})).toBe(
+    "America/Chicago",
   );
 });
 
