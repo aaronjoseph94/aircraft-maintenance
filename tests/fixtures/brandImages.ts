@@ -2,12 +2,14 @@
  * Responsibility: Builds PNG, WebP and JPEG files, and hostile look-alikes,
  *   for the branding image tests.
  * Layer: Test. Fixture for Vitest and convex-test suites; never shipped.
- * Dependencies: none.
+ * Dependencies: fflate (zlibSync).
  *
- * Only the structure is real: the image rules read sizes from the headers
- * and check that image data is present, but never decode pixels, so the data
- * is zeros and the chunk CRCs are not computed.
+ * Only the structure is real: the image rules read sizes from the headers,
+ * check that image data is present and bound what a PNG's inflates to, but
+ * never decode pixels. So a PNG's image data is an empty zlib stream padded
+ * with zeros, and the chunk CRCs are not computed.
  */
+import { zlibSync } from "fflate";
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR_LENGTH = 13;
@@ -15,6 +17,12 @@ const IHDR_LENGTH = 13;
 const PNG_HEADER_BYTES = 33;
 // A chunk's length, type and CRC around its data.
 const CHUNK_OVERHEAD = 12;
+// A complete zlib stream of nothing; an inflater ignores what follows it.
+const EMPTY_ZLIB = [0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01];
+// The header, an IDAT chunk holding EMPTY_ZLIB, and the IEND chunk.
+const PNG_MIN_BYTES = 65;
+const RGBA = 6;
+const BIT_DEPTH = 8;
 const WEBP_HEADER_BYTES = 30;
 // "RIFF" and its size, then "WEBP": what a chunk's offsets count from.
 const RIFF_HEADER_BYTES = 12;
@@ -27,19 +35,39 @@ const EXTENDED_WEBP_MIN_BYTES = 44;
 
 /**
  * A PNG whose IHDR names `width` × `height`, followed by one IDAT chunk
- * filling the file and the IEND chunk.
+ * filling the file and the IEND chunk. Its image data inflates to nothing.
  *
  * @param width - Pixels across, as the header claims them.
  * @param height - Pixels down, as the header claims them.
- * @param size - The file's length in bytes; at least 58, so the IDAT chunk
- *   holds a byte.
+ * @param size - The file's length in bytes; at least 65, so the IDAT chunk
+ *   holds an empty zlib stream.
  * @returns The file's bytes.
  */
-export function pngOf(width: number, height: number, size = 64): ArrayBuffer {
-  const data = size - PNG_HEADER_BYTES - 2 * CHUNK_OVERHEAD;
-  if (data < 1)
-    throw new RangeError(`A PNG fixture needs 58 bytes, not ${size}.`);
-  return pngWith(width, height, [chunk("IDAT", new Uint8Array(data))]);
+export function pngOf(width: number, height: number, size = 72): ArrayBuffer {
+  const data = new Uint8Array(size - PNG_HEADER_BYTES - 2 * CHUNK_OVERHEAD);
+  if (size < PNG_MIN_BYTES)
+    throw new RangeError(`A PNG fixture needs 65 bytes, not ${size}.`);
+  data.set(EMPTY_ZLIB);
+  return pngWith(width, height, [chunk("IDAT", data)]);
+}
+
+/**
+ * An 8-bit RGBA PNG of `width` × `height` whose image data inflates to
+ * `inflated` bytes of zeros; an image of that size needs exactly
+ * `height × (1 + 4 × width)`, so any more is a decompression bomb.
+ *
+ * @param width - Pixels across, as the header claims them.
+ * @param height - Pixels down, as the header claims them.
+ * @param inflated - What the image data inflates to, in bytes.
+ * @returns The file's bytes.
+ */
+export function pngInflatingTo(
+  width: number,
+  height: number,
+  inflated: number,
+): ArrayBuffer {
+  const data = zlibSync(new Uint8Array(inflated), { level: 9 });
+  return pngWith(width, height, [chunk("IDAT", data)], RGBA);
 }
 
 /**
@@ -268,16 +296,24 @@ export function pngHtmlPolyglot(width: number, height: number): ArrayBuffer {
   const page = ascii("<html><script>alert(document.cookie)</script></html>");
   return pngWith(width, height, [
     chunk("tEXt", page),
-    chunk("IDAT", new Uint8Array(1)),
+    chunk("IDAT", new Uint8Array(EMPTY_ZLIB)),
   ]);
 }
 
-// The signature, IHDR, the given chunks and IEND.
-function pngWith(width: number, height: number, chunks: Uint8Array[]) {
+// The signature, IHDR, the given chunks and IEND. Colour type 0 with a bit
+// depth of 0 is no real PNG's, and makes the image data's bound one filter
+// byte a row.
+function pngWith(
+  width: number,
+  height: number,
+  chunks: Uint8Array[],
+  colourType = 0,
+) {
   const ihdr = new Uint8Array(IHDR_LENGTH);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
+  if (colourType) ihdr.set([BIT_DEPTH, colourType], 8);
   const parts = [
     new Uint8Array(PNG_SIGNATURE),
     chunk("IHDR", ihdr),

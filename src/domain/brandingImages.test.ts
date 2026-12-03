@@ -27,6 +27,7 @@ import {
   jpegOf,
   pngHeaderOnly,
   pngHtmlPolyglot,
+  pngInflatingTo,
   pngOf,
   textFile,
   vp8Data,
@@ -181,7 +182,8 @@ describe("assertBrandImages", () => {
     for (const [width, height] of [
       [LOGO_MAX_EDGE + 1, 10],
       [10, LOGO_MAX_EDGE + 1],
-      [30_000, 30_000],
+      // Exactly LOGO_MAX_PIXELS: the pixel limit lets it through.
+      [2 * LOGO_MAX_EDGE, 2 * LOGO_MAX_EDGE],
     ])
       expect(
         refusal(() => assertBrandImages("logo", [png(width, height)])),
@@ -226,13 +228,13 @@ describe("assertBrandImages", () => {
     const trailing = new Uint8Array(pngOf(64, 64).byteLength + 1);
     trailing.set(new Uint8Array(pngOf(64, 64)));
     const truncated = pngOf(64, 64).slice(0, -1);
-    // The smallest PNG fixture, its one-byte IDAT emptied: the header, an
+    // The smallest PNG fixture, its 8-byte IDAT emptied: the header, an
     // IDAT chunk of length 0 with its CRC, then the IEND chunk.
-    const smallest = new Uint8Array(pngOf(64, 64, 58));
+    const smallest = new Uint8Array(pngOf(64, 64, 65));
     const emptyIdat = new Uint8Array(57);
     emptyIdat.set(smallest.subarray(0, 41));
     new DataView(emptyIdat.buffer).setUint32(33, 0);
-    emptyIdat.set(smallest.subarray(46), 45);
+    emptyIdat.set(smallest.subarray(53), 45);
     expect(imageDimensions(PNG, emptyIdat.buffer)).not.toBeNull();
     for (const bytes of [
       header.buffer,
@@ -253,7 +255,7 @@ describe("assertBrandImages", () => {
     expect(
       refusal(() =>
         assertBrandImages("logo", [
-          { type: PNG, bytes: pngHtmlPolyglot(30_000, 30_000) },
+          { type: PNG, bytes: pngHtmlPolyglot(LOGO_MAX_EDGE + 1, 10) },
         ]),
       ),
     ).toBe(LOGO_TOO_WIDE);
@@ -441,6 +443,84 @@ describe("assertBrandImages for the default aircraft photo", () => {
     expect(() =>
       assertBrandImages("aircraftPhoto", [{ type: WEBP, bytes: bytes.buffer }]),
     ).not.toThrow();
+  });
+});
+
+// What decodes a stored image in full first reads how many pixels it
+// declares, and a PNG's image data inflates to any size its header names:
+// the rules bound both, so a small file cannot stand for gigabytes.
+describe("assertBrandImages against decompression bombs", () => {
+  const TOO_LARGE = "This image is too large to open safely.";
+  const WEBP = "image/webp";
+  const NOT_PHOTO =
+    "This file's contents do not match its type. Choose a WebP or PNG file.";
+  const { width, height } = AIRCRAFT_PHOTO_SIZE;
+  // An 8-bit RGBA image needs a filter byte and 4 bytes a pixel, per row.
+  const rgbaBytes = (w: number, h: number) => h * (1 + 4 * w);
+
+  it("refuses a 1 MiB file declaring more pixels than its kind may have", () => {
+    const huge = (size: number) => ({
+      type: PNG,
+      bytes: pngOf(30_000, 30_000, size),
+    });
+    expect(
+      refusal(() => assertBrandImages("logo", [huge(LOGO_MAX_BYTES)])),
+    ).toBe(
+      `${TOO_LARGE} Choose a logo of at most 1024 pixels on its longest side.`,
+    );
+    const icons = ICON_SET.map(({ size }) => png(size, size));
+    icons[1] = huge(ICON_MAX_BYTES);
+    expect(refusal(() => assertBrandImages("icons", icons))).toBe(
+      `${TOO_LARGE} Choose icons of 192, 512, 512 and 180 pixels square.`,
+    );
+    for (const file of [
+      huge(AIRCRAFT_PHOTO_MAX_BYTES),
+      {
+        type: WEBP,
+        bytes: webpFileOf("VP8L", 16_384, 16_384, AIRCRAFT_PHOTO_MAX_BYTES),
+      },
+    ])
+      expect(refusal(() => assertBrandImages("aircraftPhoto", [file]))).toBe(
+        `${TOO_LARGE} Choose a photo of 1280 × 500 pixels.`,
+      );
+  });
+
+  it("refuses a PNG whose image data inflates past what its declared size needs", () => {
+    const bomb = (w: number, h: number, inflated = rgbaBytes(w, h) + 1) => ({
+      type: PNG,
+      bytes: pngInflatingTo(w, h, inflated),
+    });
+    expect(refusal(() => assertBrandImages("logo", [bomb(300, 100)]))).toBe(
+      NOT_PNG,
+    );
+    expect(
+      refusal(() =>
+        assertBrandImages("logo", [bomb(1024, 1024, 16 * 1_048_576)]),
+      ),
+    ).toBe(NOT_PNG);
+    const icons = ICON_SET.map(({ size }) => png(size, size));
+    icons[0] = bomb(192, 192);
+    expect(refusal(() => assertBrandImages("icons", icons))).toBe(NOT_PNG);
+    expect(
+      refusal(() => assertBrandImages("aircraftPhoto", [bomb(width, height)])),
+    ).toBe(NOT_PHOTO);
+  });
+
+  it("accepts image data that inflates to exactly what its size needs", () => {
+    const exact = (w: number, h: number) => ({
+      type: PNG,
+      bytes: pngInflatingTo(w, h, rgbaBytes(w, h)),
+    });
+    expect(assertBrandImages("logo", [exact(300, 100)])).toHaveLength(1);
+    expect(
+      assertBrandImages(
+        "icons",
+        ICON_SET.map(({ size }) => exact(size, size)),
+      ),
+    ).toHaveLength(ICON_SET.length);
+    expect(assertBrandImages("aircraftPhoto", [exact(width, height)])).toEqual([
+      { contentType: PNG, width, height },
+    ]);
   });
 });
 

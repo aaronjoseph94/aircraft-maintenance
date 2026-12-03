@@ -4,19 +4,25 @@
  * Layer: Domain. Pure functions (Web Crypto for hashing); no other I/O, no
  *   React.
  * Dependencies: ./brandingImageSizes, ./inventoryAttachments (file
- *   signatures), ./rejection.
+ *   signatures), ./pngImageData (the bounded inflate), ./rejection.
  *
  * These images are public: anyone who opens the app's address loads them.
  * So the rules trust nothing the browser claims; they read the bytes. Sizes
  * come from the header alone, never by decoding, so a file whose header lies
- * is refused before anything decodes it.
+ * is refused before anything decodes it. A header may also tell the truth and
+ * still be a decompression bomb, so the pixels it declares are capped per
+ * kind, and a PNG's image data may inflate to no more than they need.
  */
 import {
   AIRCRAFT_PHOTO_MAX_BYTES,
+  AIRCRAFT_PHOTO_MAX_PIXELS,
   ICON_MAX_BYTES,
+  ICON_MAX_PIXELS,
   LOGO_MAX_BYTES,
+  LOGO_MAX_PIXELS,
 } from "./brandingImageSizes";
 import { matchesFileType } from "./inventoryAttachments";
+import { inflatesWithin } from "./pngImageData";
 import { Rejection } from "./rejection";
 
 export {
@@ -73,6 +79,20 @@ const NOT_PHOTO =
   "This file's contents do not match its type. Choose a WebP or PNG file.";
 const ICONS_REFUSAL =
   "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each 256 KiB or less.";
+const MAX_PIXELS: Readonly<Record<BrandImageKind, number>> = {
+  logo: LOGO_MAX_PIXELS,
+  icons: ICON_MAX_PIXELS,
+  aircraftPhoto: AIRCRAFT_PHOTO_MAX_PIXELS,
+};
+// The browser only ever prepares far smaller images, so a file this large
+// was not made by the app: the refusal asks for what it would have made.
+const TOO_MANY_PIXELS: Readonly<Record<BrandImageKind, string>> = {
+  logo: "This image is too large to open safely. Choose a logo of at most 1024 pixels on its longest side.",
+  icons:
+    "This image is too large to open safely. Choose icons of 192, 512, 512 and 180 pixels square.",
+  aircraftPhoto:
+    "This image is too large to open safely. Choose a photo of 1280 × 500 pixels.",
+};
 const IHDR_DATA_LENGTH = 13;
 const PNG_SIGNATURE_BYTES = 8;
 // A PNG chunk's length, type and CRC around its data.
@@ -161,7 +181,10 @@ export function imageDimensions(
  *   icons, "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each
  *   256 KiB or less." for the wrong count, order, sizes or bytes; for the
  *   photo, "Choose one photo file.", "Choose a photo of 1 MiB or less." and
- *   "The photo must be 1280 × 500 pixels."
+ *   "The photo must be 1280 × 500 pixels." Before the size rules, a file
+ *   declaring more than the kind's `*_MAX_PIXELS` gets "This image is too
+ *   large to open safely." and what to choose instead, and a PNG whose image
+ *   data inflates past what its declared size needs gets the type refusal.
  */
 export function assertBrandImages(
   kind: BrandImageKind,
@@ -214,6 +237,7 @@ function assertLogo(files: BrandImageFile[]): CheckedBrandImage[] {
   const size = assertPng(files[0]);
   if (files[0].bytes.byteLength > LOGO_MAX_BYTES)
     throw new Rejection("Choose a logo of 1 MiB or less.");
+  assertSafeToDecode("logo", files[0], size, NOT_PNG);
   if (Math.max(size.width, size.height) > LOGO_MAX_EDGE)
     throw new Rejection(
       "The logo must be at most 1024 pixels on its longest side.",
@@ -224,6 +248,9 @@ function assertLogo(files: BrandImageFile[]): CheckedBrandImage[] {
 function assertIcons(files: BrandImageFile[]): CheckedBrandImage[] {
   const sizes = files.map(assertPng);
   if (files.length !== ICON_SET.length) throw new Rejection(ICONS_REFUSAL);
+  files.forEach((file, i) =>
+    assertSafeToDecode("icons", file, sizes[i], NOT_PNG),
+  );
   const fits = ICON_SET.every(
     ({ size }, i) =>
       sizes[i].width === size &&
@@ -239,10 +266,26 @@ function assertAircraftPhoto(files: BrandImageFile[]): CheckedBrandImage[] {
   const photo = assertPhotoType(files[0]);
   if (files[0].bytes.byteLength > AIRCRAFT_PHOTO_MAX_BYTES)
     throw new Rejection("Choose a photo of 1 MiB or less.");
+  assertSafeToDecode("aircraftPhoto", files[0], photo, NOT_PHOTO);
   const { width, height } = AIRCRAFT_PHOTO_SIZE;
   if (photo.width !== width || photo.height !== height)
     throw new Rejection("The photo must be 1280 × 500 pixels.");
   return [photo];
+}
+
+// A PNG whose image data inflates past its declared size says one thing in
+// its header and holds another, so it is refused as not that type.
+function assertSafeToDecode(
+  kind: BrandImageKind,
+  file: BrandImageFile,
+  image: CheckedBrandImage,
+  notThisType: string,
+): void {
+  if (image.width * image.height > MAX_PIXELS[kind])
+    throw new Rejection(TOO_MANY_PIXELS[kind]);
+  const bytes = new Uint8Array(file.bytes);
+  if (image.contentType === PNG && !inflatesWithin(bytes, image))
+    throw new Rejection(notThisType);
 }
 
 // Every upload words a first-bytes mismatch this way (assertFileContents).
