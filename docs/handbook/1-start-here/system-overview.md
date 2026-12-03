@@ -84,16 +84,18 @@ Rules that hold everywhere:
 
 ### Scheduled jobs
 
-| Job                            | When (UTC)                                            | Defined in                                                              |
-| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------- |
-| FAA AD monitoring              | Daily 10:00                                           | [`convex/crons.ts`](../../../convex/crons.ts)                           |
-| Alert email digest             | Daily 13:00                                           | same                                                                    |
-| Urgent alert check             | Daily 13:10, and after each change that can cause one | same, [`convex/urgentAlerts.ts`](../../../convex/urgentAlerts.ts)       |
-| Cost ledger reconcile          | Daily 09:37                                           | same                                                                    |
-| Expired manual upload clean-up | Hourly at :15                                         | same                                                                    |
-| Unreferenced file sweep        | Hourly at :45                                         | same, [file sweep runbook](../../runbooks/file-sweep.md)                |
-| Sign-in records clean-up       | Sundays 07:20                                         | same                                                                    |
-| Nightly backup                 | By hand, until the multi-install pipeline exists      | [`.github/workflows/backup.yml`](../../../.github/workflows/backup.yml) |
+Daily jobs run on the records time zone's clock: an hourly tick at :02 UTC runs each one once per records date, from its hour on that clock ([records time zone](../../records-time-zone.md)).
+
+| Job                            | When                                                                  | Defined in                                                              |
+| ------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| FAA AD monitoring              | Daily, about 05:00 in the records time zone                           | [`convex/recordsDay.ts`](../../../convex/recordsDay.ts)                 |
+| Alert email digest             | Daily, about 08:00 in the records time zone                           | same                                                                    |
+| Urgent alert check             | 10 minutes after the digest, and after each change that can cause one | same, [`convex/urgentAlerts.ts`](../../../convex/urgentAlerts.ts)       |
+| Cost ledger reconcile          | Daily 09:37 UTC                                                       | [`convex/crons.ts`](../../../convex/crons.ts)                           |
+| Expired manual upload clean-up | Hourly at :15                                                         | same                                                                    |
+| Unreferenced file sweep        | Hourly at :45                                                         | same, [file sweep runbook](../../runbooks/file-sweep.md)                |
+| Sign-in records clean-up       | Sundays 07:20 UTC                                                     | same                                                                    |
+| Nightly backup                 | By hand, until the multi-install pipeline exists                      | [`.github/workflows/backup.yml`](../../../.github/workflows/backup.yml) |
 
 ## Flight Programs: one deployment, many programs
 

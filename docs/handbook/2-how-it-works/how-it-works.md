@@ -246,7 +246,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 - **Expiring dates** (insurance, registration, keys) are records with their own alerts, from 60 days before. `security.txt` is not one: each deploy renews it.
 - The server judges "today" in the records time zone, which system administrators set in **Settings → Organization → Records time zone**. Until one is saved, the server uses `RECORDS_TIME_ZONE` (`America/New_York` when unset). New work order and job card numbers take their year from it too, and About these records lists its changes.
 - Every daily job runs on the records time zone's clock: the FAA AD check from about 05:00, the digest from about 08:00.
-- System administrators also get "Off-site backups" in the digest when a daily backup run is missed, at the first digest at least 2 hours after it was due.
+- System administrators also get "Off-site backups" in the digest when the newest backup is more than 26 hours old.
 
 Detail: [alerts](../../alerts.md), [ADR-0012](../../adr/0012-urgent-alerts-by-web-push-and-immediate-email.md), [monitoring runbook](../../runbooks/monitoring.md#alerts-by-email-and-on-devices).
 
