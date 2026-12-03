@@ -4,7 +4,7 @@
  *   browser, reuse of a current subscription, switching off, a browser
  *   without push, and which devices must be added to the Home Screen first.
  * Layer: Test. Vitest suite with stubbed browser push APIs; never shipped.
- * Dependencies: src/data/pushDevice.ts, src/domain/productIdentity.ts.
+ * Dependencies: src/data/pushDevice.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,7 +14,6 @@ import {
   needsHomeScreenInstall,
   releasePushDevice,
 } from "./pushDevice";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 
 // A 65-byte P-256 public key in base64url.
 const KEY = "B" + "A".repeat(86);
@@ -40,7 +39,7 @@ describe("switching alerts on", () => {
       permission: "denied",
     });
     await expect(enablePushAlerts(backend(subscribePush), KEY)).rejects.toThrow(
-      `This device blocks alerts from ${PRODUCT_NAME}. Allow them in the browser's site settings, then try again.`,
+      "This device blocks alerts from the app. Allow them in the browser's site settings, then try again.",
     );
     expect(pushManager.subscribe).not.toHaveBeenCalled();
   });
