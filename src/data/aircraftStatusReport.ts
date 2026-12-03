@@ -1,9 +1,9 @@
 /**
  * Responsibility: Prints one aircraft's status sheet as a landscape PDF.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: src/data/tablePdf.ts (layout), src/domain/statusSheet.ts
- *   (content), src/domain/flights.ts (formatUtcMinute), src/domain/model.ts
- *   (localDate).
+ * Dependencies: src/data/tablePdf.ts (layout), src/data/pdfFont.ts (the
+ *   embedded font), src/domain/statusSheet.ts (content), src/domain/flights.ts
+ *   (formatUtcMinute), src/domain/model.ts (localDate).
  *
  * A summary of recorded status for the 14 CFR 91.417(a)(2) records, not a
  * maintenance release: the footer of every page says so.
@@ -12,6 +12,7 @@ import type { jsPDF } from "jspdf";
 import { formatUtcMinute } from "../domain/flights";
 import { localDate, type Snapshot } from "../domain/model";
 import { statusSheet, type StatusSectionId } from "../domain/statusSheet";
+import { loadDejaVuFont } from "./pdfFont";
 import { tablePdf } from "./tablePdf";
 
 /** Relative column widths of each status sheet table. */
@@ -31,8 +32,8 @@ const STATUS_SHEET_FOOTER =
 
 /**
  * Builds the status sheet for one aircraft, as recorded in the snapshot, in
- * Helvetica: the built-in font draws printable ASCII only, so dashes print
- * as "-" and other characters as spaces (see {@link tablePdf}).
+ * the embedded DejaVu Sans, so a customer's names print as written; a
+ * character the font lacks prints as a box (see {@link tablePdf}).
  *
  * @param state - Snapshot holding the aircraft and its records.
  * @param aircraftUuid - The aircraft to report on.
@@ -40,17 +41,21 @@ const STATUS_SHEET_FOOTER =
  * @returns The document, ready for `save()`.
  * @throws {Rejection} "Aircraft not found." when the snapshot lacks the
  *   aircraft.
+ * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
+ *   when the font request fails; offline, before the font was ever fetched,
+ *   fetch's own error.
  */
-export function aircraftStatusReport(
+export async function aircraftStatusReport(
   state: Snapshot,
   aircraftUuid: string,
   now = new Date(),
-): jsPDF {
+): Promise<jsPDF> {
   const { header, sections } = statusSheet(
     state,
     aircraftUuid,
     localDate(now.getTime()),
   );
+  const font = await loadDejaVuFont();
   return tablePdf(
     sections.map((section) => ({
       ...section,
@@ -64,6 +69,7 @@ export function aircraftStatusReport(
         right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
       },
       footer: { note: STATUS_SHEET_FOOTER, label: header.registration },
+      font,
     },
   );
 }

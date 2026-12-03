@@ -54,7 +54,7 @@ async function saveStatusSheet(state: Snapshot, aircraftUuid: string) {
   const registration =
     state.aircraft.find((a) => a.uuid === aircraftUuid)?.registration ||
     "aircraft";
-  aircraftStatusReport(state, aircraftUuid).save(
+  (await aircraftStatusReport(state, aircraftUuid)).save(
     `${registration.replace(/[^a-z0-9-]/gi, "_")}-status-${localDate()}.pdf`,
   );
 }

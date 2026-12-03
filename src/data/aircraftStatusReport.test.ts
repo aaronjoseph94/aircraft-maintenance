@@ -7,25 +7,34 @@
  *   tests/fixtures/pdfText.ts (PDF readers).
  */
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { aircraftStatusReport } from "./aircraftStatusReport";
 import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
 import { totalSeconds, type Snapshot } from "../domain/model";
-import { pdfColoredRuns, pdfLines } from "../../tests/fixtures/pdfText";
+import {
+  pdfColoredRuns,
+  pdfLines,
+  serveDejaVuFont,
+} from "../../tests/fixtures/pdfText";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const RED = "#a52323";
 const AMBER = "#865300";
 const INK = "#1c2430";
 
+beforeEach(serveDejaVuFont);
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 function report(s: Snapshot) {
   return aircraftStatusReport(s, s.aircraft[0].uuid, NOW);
 }
 
 async function colorsOf(s: Snapshot) {
-  const runs = await pdfColoredRuns(report(s));
+  const runs = await pdfColoredRuns(await report(s));
   return (text: string) => runs.find((run) => run.text === text)?.color;
 }
 
@@ -61,13 +70,13 @@ it("prints the generated time to the minute in UTC, dropping seconds", async () 
   const s = demoSnapshot();
   const late = new Date("2026-06-15T23:59:59.999Z");
   const lines = await pdfLines(
-    aircraftStatusReport(s, s.aircraft[0].uuid, late),
+    await aircraftStatusReport(s, s.aircraft[0].uuid, late),
   );
   expect(lines).toContain("Generated 2026-06-15 23:59 UTC");
 });
 
 it("heads and footers every page and refuses an unknown aircraft", async () => {
-  const pdf = report(demoSnapshot());
+  const pdf = await report(demoSnapshot());
   const lines = await pdfLines(pdf);
   const pages = pdf.getNumberOfPages();
   expect(lines).toContain("Generated 2026-06-15 09:30 UTC");
@@ -75,7 +84,7 @@ it("heads and footers every page and refuses an unknown aircraft", async () => {
   expect(
     lines.some((line) => line.endsWith("not a maintenance release.")),
   ).toBe(true);
-  expect(() => aircraftStatusReport(demoSnapshot(), "x")).toThrow(
+  await expect(aircraftStatusReport(demoSnapshot(), "x")).rejects.toThrow(
     "Aircraft not found.",
   );
 });
@@ -128,16 +137,35 @@ it("colors a status by its value and leaves words in other cells in ink", async 
   expect(colorOf("Oil change overdue")).toBe(INK);
 });
 
-it("prints text as ASCII and flags component times it cannot compute", async () => {
+it("prints dashes and accents as written and flags component times it cannot compute", async () => {
   const s = demoSnapshot();
   const after = totalSeconds(s.aircraft[0]) + 3600;
   s.management = [component(s, { installedSeconds: after })];
-  const lines = await pdfLines(report(s));
-  expect(lines).toContain("Prop-Hartzell");
+  const lines = await pdfLines(await report(s));
+  expect(lines).toContain("Prop—Hartzell ü");
   expect(lines.filter((line) => line === "Review")).toHaveLength(4);
   s.management = [component(s, { trackTime: false, trackCycles: false })];
-  const untracked = await pdfLines(report(s));
+  const untracked = await pdfLines(await report(s));
   expect(untracked.filter((line) => line === "Not tracked")).toHaveLength(4);
+});
+
+it("prints a customer's name in any script, and a character no font has as the box", async () => {
+  const s = demoSnapshot();
+  const a = s.aircraft[0];
+  a.program = "Société Aérienne Ōtaki";
+  a.make = "Ōtaki";
+  a.model = "Glider \u{1F6E9}";
+  const lines = await pdfLines(await report(s));
+  expect(lines).toContain("Société Aérienne Ōtaki");
+  expect(lines).toContain(`Ōtaki Glider \u25A1 | S/N ${a.serial}`);
+});
+
+it("fails when the font cannot be loaded", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  const s = demoSnapshot();
+  await expect(report(s)).rejects.toThrow(
+    "Unable to load the PDF font. Reconnect and try again.",
+  );
 });
 
 it("lists current Form 337 copies and counts archived ones", async () => {
@@ -154,13 +182,13 @@ it("lists current Form 337 copies and counts archived ones", async () => {
     archivedAt,
   });
   s.aircraftFiles = [file("current.pdf"), file("old.pdf", 1)];
-  const lines = await pdfLines(report(s));
+  const lines = await pdfLines(await report(s));
   expect(lines).toContain("current.pdf");
   expect(lines).toContain("3 KB");
   expect(lines).not.toContain("old.pdf");
   expect(lines.join(" ")).toContain("1 archived Form 337 copy is not listed.");
   s.aircraftFiles.push(file("older.pdf", 2));
-  expect((await pdfLines(report(s))).join(" ")).toContain(
+  expect((await pdfLines(await report(s))).join(" ")).toContain(
     "2 archived Form 337 copies are",
   );
 });
