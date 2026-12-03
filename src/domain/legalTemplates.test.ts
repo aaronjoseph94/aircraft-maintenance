@@ -231,3 +231,20 @@ it("names every unsettled fact, in the doc's order, even once approved", () => {
 it("holds back a customer release of the shipped facts", () => {
   expect(legalLaunchProblems(VENDOR_LEGAL_FACTS)).toContain(NOT_APPROVED);
 });
+
+it.each([
+  ["an empty fact", ""],
+  ["a whitespace-only fact", " \t "],
+  ["the paragraph's own placeholder", "<vendor name>"],
+  ["a placeholder padded with spaces", "  <vendor name> "],
+  ["a lawyer placeholder from the drafts", "[[vendor name]]"],
+  ["a fact still holding a placeholder", "Vendor <legal form>"],
+])("counts %s as missing, even once approved", (_case, vendorName) => {
+  const facts = { ...SETTLED, vendorName };
+  expect(legalLaunchProblems(facts)).toEqual([
+    "VENDOR_LEGAL_FACTS has no vendor name.",
+  ]);
+  expect(() => errorReportsSection(NAMES, facts)).toThrow(
+    "The error-report wording is marked approved but is missing: vendor name.",
+  );
+});

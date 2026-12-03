@@ -175,13 +175,14 @@ export function fillOrganizationDetails(
  * The error-report section that follows every privacy notice.
  *
  * @param names - The install's name and the customer organization's name.
- * @param facts - The vendor's facts; a fact not yet settled stays as its
- *   `<…>` placeholder.
+ * @param facts - The vendor's facts; a null fact stays as its `<…>`
+ *   placeholder.
  * @returns An "Error reports" heading and the paragraph; `draft` while the
  *   wording is not approved, so readers see it labelled as such.
  * @throws {Error} "The error-report wording is marked approved but is
- *   missing: <facts>." when `approved` is set while any fact is null, so
- *   approved wording never shows a `<…>` placeholder unlabelled.
+ *   missing: <facts>." when `approved` is set while any fact is unsettled
+ *   (null, blank or holding a placeholder), so approved wording never shows a
+ *   placeholder or a gap unlabelled.
  */
 export function errorReportsSection(
   names: { appName: string; customerName: string },
@@ -209,7 +210,8 @@ export function errorReportsSection(
  * @param facts - The vendor's facts, as `VENDOR_LEGAL_FACTS` holds them.
  * @returns One sentence per problem, the missing approval first, then each
  *   unsettled fact in the paragraph's order; empty only when `approved` is
- *   true and all three facts are set.
+ *   true and all three facts are set. A blank fact, or one holding a `<…>` or
+ *   `[[…]]` placeholder, is unsettled.
  */
 export function legalLaunchProblems(facts: VendorLegalFacts): string[] {
   const unapproved = facts.approved
@@ -241,8 +243,16 @@ function assertSettledIfApproved(facts: VendorLegalFacts) {
 // The unsettled facts' names, in the paragraph's order.
 function missingFacts(facts: VendorLegalFacts): string[] {
   return (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[])
-    .filter((fact) => facts[fact] === null)
+    .filter((fact) => !isSettled(facts[fact]))
     .map((fact) => FACT_NAMES[fact]);
+}
+
+// Blank text, or a placeholder left from the doc (`<…>`) or the drafts
+// (`[[…]]`), would print in every customer's privacy notice as if it were
+// the fact, so it counts as unsettled.
+function isSettled(fact: string | null): boolean {
+  const text = fact?.trim() ?? "";
+  return text !== "" && !/<[^<>]*>|\[\[[^[\]]*\]\]/.test(text);
 }
 
 // A replacement function, so a "$&" or "$'" in a name is kept as typed; an
