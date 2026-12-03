@@ -71,6 +71,7 @@ export function OffsiteBackups() {
   const freshness = loaded && offsiteFreshness(loaded.copy, loaded.at);
   return (
     <Block
+      id="offsite-backups"
       title="Off-site backups"
       description={`Each backup run uploads a copy of all records and files to Cloudflare R2 (not encrypted unless a backup key is set). For now, whoever runs the deployment starts each run by hand. If the newest copy is more than ${STALE_HOURS} hours old, this panel shows a warning; system administrators who get the daily alert email are also emailed, when email is set up.`}
     >
