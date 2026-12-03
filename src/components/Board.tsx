@@ -7,7 +7,7 @@
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
  *   src/data/boardSummaryPdf.ts (on demand), src/domain (model, boardView,
  *   boardSummary, aircraftStatus, costs, programs), ./design, ./ui,
- *   ./AircraftStatus.
+ *   ./AircraftStatus, ./useExportIdentity.
  */
 import { useState } from "react";
 import {
@@ -46,6 +46,7 @@ import {
 } from "./design";
 import { errorText } from "./ui";
 import { STATUS_ICON, STATUS_TONE } from "./AircraftStatus";
+import { useExportIdentity } from "./useExportIdentity";
 import "../styles/screens/board.css";
 
 const DUE_TONES: Record<BoardDueLine["status"], Tone> = {
@@ -285,13 +286,16 @@ function DownloadButton({
   onError: (error: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const identity = useExportIdentity();
   const save = async () => {
     setBusy(true);
     onError("");
     try {
       // Loaded on demand, so jsPDF stays out of the view until it is used.
       const { boardSummaryPdf } = await import("../data/boardSummaryPdf");
-      (await boardSummaryPdf(summary)).save(`board-summary-${localDate()}.pdf`);
+      (await boardSummaryPdf(summary, identity)).save(
+        `board-summary-${localDate()}.pdf`,
+      );
     } catch (e) {
       onError(errorText(e, "Unable to download the board summary."));
     } finally {

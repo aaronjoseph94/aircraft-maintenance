@@ -1,10 +1,10 @@
 /**
- * Responsibility: Writes the board summary as a one-document PDF: fleet
- *   status, each aircraft's line, the next 30 days' due items, spend against
- *   budget and the backup line.
+ * Responsibility: Writes the board summary as a one-document PDF: the
+ *   organization's name, fleet status, each aircraft's line, the next 30
+ *   days' due items, spend against budget and the backup line.
  * Layer: Data. Browser-side jsPDF rendering through pdfLayout; no React.
  * Dependencies: ./pdfLayout, ./pdfFont, src/domain (boardSummary,
- *   aircraftStatus, costs).
+ *   aircraftStatus, costs, organization).
  */
 import type { jsPDF } from "jspdf";
 import { paragraphPdf, type Paragraph } from "./pdfLayout";
@@ -12,31 +12,46 @@ import { loadDejaVuFont } from "./pdfFont";
 import type { BoardSummary, BoardAircraftLine } from "../domain/boardSummary";
 import { aircraftStatusLabels } from "../domain/aircraftStatus";
 import { formatCents } from "../domain/costs";
+import type { ExportIdentity } from "../domain/organization";
 
 /**
  * Lays the board summary out as paragraphs, then as a PDF.
  *
  * @param summary - The summary to print.
+ * @param identity - Who the summary is for; see {@link boardSummaryParagraphs}.
  * @returns The document, ready for `save()`, in DejaVu Sans.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
  *   the font request fails with an HTTP error; a network failure rejects with
  *   fetch's own error.
  */
-export async function boardSummaryPdf(summary: BoardSummary): Promise<jsPDF> {
-  return paragraphPdf(boardSummaryParagraphs(summary), await loadDejaVuFont());
+export async function boardSummaryPdf(
+  summary: BoardSummary,
+  identity: ExportIdentity,
+): Promise<jsPDF> {
+  return paragraphPdf(
+    boardSummaryParagraphs(summary, identity),
+    await loadDejaVuFont(),
+  );
 }
 
 /**
- * The board summary as paragraphs, in reading order: title, fleet status,
- * one line per aircraft, the due list, then the backup line and a note that
- * the document reports recorded status only.
+ * The board summary as paragraphs, in reading order: the organization's
+ * name, title, fleet status, one line per aircraft, the due list, then the
+ * backup line and a note that the document reports recorded status only.
  *
  * @param summary - The summary to print.
- * @returns Bold headings and plain lines, in plain punctuation.
+ * @param identity - Who the summary is for. Only the name prints: the
+ *   certificate number belongs on the records package and status sheet.
+ * @returns Bold headings and plain lines, in plain punctuation; the first is
+ *   the name, in bold.
  */
-export function boardSummaryParagraphs(summary: BoardSummary): Paragraph[] {
+export function boardSummaryParagraphs(
+  summary: BoardSummary,
+  identity: ExportIdentity,
+): Paragraph[] {
   const { fleet } = summary;
   return [
+    { text: identity.name, bold: true },
     {
       text: `Board summary - ${summary.programName || "Flight Program"}`,
       bold: true,
