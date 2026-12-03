@@ -1,7 +1,7 @@
 /**
  * Responsibility: The About these records page: how this install keeps its
  *   maintenance records, in plain words, for every signed-in view.
- * Layer: UI. React screen; reads only what every active session already has.
+ * Layer: UI. React screen; reads no workspace data.
  * Dependencies: ./design.
  *
  * Owners and board members reach it too, so a section added here may show
@@ -11,7 +11,7 @@ import { PageHeader } from "./design";
 
 /**
  * The About these records page, open to every view, owner and board
- * included, and offline from the cached workspace.
+ * included.
  *
  * @returns The page's heading and lead line, then its sections.
  */
