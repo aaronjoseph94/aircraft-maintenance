@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the public branding route: only the allow-list, for
- *   anyone, whatever is stored, with deliberate headers, and nothing else
- *   served under the public prefix.
+ *   anyone, whatever is stored, with deliberate headers, and no other path
+ *   served under the public prefix (the image routes have their own suite).
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/publicHttp.ts, convex/_generated, src/domain
  *   (settingVersions), tests/fixtures/sampleRoles.ts.
@@ -174,7 +174,7 @@ it("gives a signed-in caller the same answer as anyone", async () => {
   expect(await signedIn.text()).toBe(anyone.text);
 });
 
-it("serves nothing else under the public prefix, and only GET", async () => {
+it("serves no other path under the public prefix, and the branding to GET only", async () => {
   const roles = await seedSampleRoles();
   for (const path of [
     `${PUBLIC_BRANDING_PATH}/`,
