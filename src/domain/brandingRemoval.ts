@@ -224,7 +224,9 @@ function replacedImagesOf(
     const key = `${asset.kind}:${asset.assetVersion}`;
     if (seen.has(key) || isImageInUse(current, asset)) continue;
     seen.add(key);
-    replaced.push({ ...asset, uploadedBy: nameOf(asset.uploadedBy) });
+    const { assetId, kind, assetVersion, uploadedAt, uploadedBy } = asset;
+    const by = nameOf(uploadedBy);
+    replaced.push({ assetId, kind, assetVersion, uploadedAt, uploadedBy: by });
   }
   return replaced;
 }

@@ -186,6 +186,22 @@ it("lists each replaced image once, newest first, never one in use", () => {
   ]);
 });
 
+it("lists only an image's facts, never anything else its row holds", () => {
+  const row = { ...asset("l1", "logo", OLD_LOGO, 20), storageId: "s1" };
+  const images = brandingImagesOf({
+    versions: [],
+    assets: [row],
+    nameOf: names,
+  });
+  expect(Object.keys(images.replaced[0]).sort()).toEqual([
+    "assetId",
+    "assetVersion",
+    "kind",
+    "uploadedAt",
+    "uploadedBy",
+  ]);
+});
+
 it("lists removals newest first with who, when and why, and a damaged row as damaged", () => {
   const images = brandingImagesOf({
     versions: [
