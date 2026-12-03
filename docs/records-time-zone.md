@@ -100,7 +100,7 @@ Save a time zone to repair it."
 ## Who sees it
 
 Every signed-in view, owners and board members included, reads the zone, where
-it comes from and its changes (newest first, with who saved each and why) on
-About these records. A device whose clock is on another offset is told, for
-example "Emails judge dates in Central Time (America/Chicago); this device is
-on Pacific Time."
+it comes from and its changes on About these records: newest first, each with
+its time in UTC, who saved it and why. A device whose clock is on another
+offset is told, for example "Emails judge dates in Central Time
+(America/Chicago); this device is on Pacific Time."
