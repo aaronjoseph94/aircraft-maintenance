@@ -65,14 +65,15 @@ never moves a date. Its change-log row is a `recordsTimeZone.adopted` row
 whose "before" is the variable as set, with source `deployment` (`default`
 when the default applied), and whose "after" is the stored name:
 
-| `RECORDS_TIME_ZONE`                                             | Stored                                                | Reason                                                      |
-| --------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
-| A name on the list (`America/Chicago`)                          | That name                                             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
-| An older id or wrong case (`US/Central`, `america/chicago`)     | The current IANA name (`America/Chicago`)             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
-| A renamed zone's older id (`Asia/Calcutta`, `Europe/Kiev`)      | The current IANA name (`Asia/Kolkata`, `Europe/Kyiv`) | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
-| Unset                                                           | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not set.         |
-| Not a zone Intl knows (`Nowhere/Special`)                       | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not a time zone. |
-| An offset or abbreviation (`+05:30`, `Etc/GMT+5`, `EST`, `GMT`) | Nothing                                               | None: no version or change-log row is written.              |
+| `RECORDS_TIME_ZONE`                                         | Stored                                                | Reason                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| A name on the list (`America/Chicago`)                      | That name                                             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| An older id or wrong case (`US/Central`, `america/chicago`) | The current IANA name (`America/Chicago`)             | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| A renamed zone's older id (`Asia/Calcutta`, `Europe/Kiev`)  | The current IANA name (`Asia/Kolkata`, `Europe/Kyiv`) | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| Unset                                                       | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not set.         |
+| Not a zone Intl knows (`Nowhere/Special`)                   | `America/New_York`                                    | Adopted the default; RECORDS_TIME_ZONE was not a time zone. |
+| An alias of UTC (`Etc/UTC`, `Etc/GMT`, `GMT`)               | `UTC`                                                 | Adopted from the deployment's RECORDS_TIME_ZONE setting.    |
+| An offset or abbreviation (`+05:30`, `Etc/GMT+5`, `EST`)    | Nothing                                               | None: no version or change-log row is written.              |
 
 For example, `US/Central` is adopted as `America/Chicago` with "before"
 `{ timeZone: "US/Central", source: "deployment" }`. An offset or

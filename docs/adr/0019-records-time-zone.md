@@ -40,7 +40,8 @@ are counted on must be on record ([ADR-0005](0005-audit-log-protection-by-access
   and a reason saying where it came from:
   - an Area/Location name, in any case or under an older id, is stored
     under its current IANA name (`US/Central` as `America/Chicago`,
-    `Asia/Calcutta` as `Asia/Kolkata`), audited with
+    `Asia/Calcutta` as `Asia/Kolkata`; `GMT`, `Etc/UTC` and `Etc/GMT` as
+    `UTC`), audited with
     `before: { timeZone: "US/Central", source: "deployment" }`;
   - an unset or unknown variable adopts US Eastern, the zone the server
     already falls back to;
