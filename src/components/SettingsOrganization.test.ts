@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins Settings → Organization's Flight types block: the
  *   rows it lists, the commands it sends, offline read-only, refusals, the
- *   result it announces and where focus goes.
+ *   result it announces and where focus goes; and where the Privacy and
+ *   terms block mounts.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/SettingsOrganization.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (flightTypes, model, rejection).
@@ -192,6 +193,14 @@ async function submit(label: string, fields: Record<string, string>) {
 function runEffects() {
   for (const effect of ui.effects) effect();
 }
+
+it("mounts the Privacy and terms block after the Flight types block", () => {
+  const html = render();
+  expect(html.indexOf('id="privacy-and-terms"')).toBeGreaterThan(
+    html.indexOf('id="organization-flight-types"'),
+  );
+  expect(html).toContain('id="organization-flight-types"');
+});
 
 describe("the Flight types block", () => {
   it("lists active types, the default, and retired types with Restore", () => {
