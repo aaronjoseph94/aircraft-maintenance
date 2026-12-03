@@ -245,7 +245,7 @@ function ADReportButton({ state, aircraft }: AircraftProps) {
     try {
       // Loaded on demand, so jsPDF stays out of the portal until it is used.
       const { saveADReport } = await import("../data/adReport");
-      saveADReport(state, aircraft.uuid);
+      await saveADReport(state, aircraft.uuid);
     } catch (e) {
       setError(errorText(e, "Unable to export AD report."));
     } finally {
