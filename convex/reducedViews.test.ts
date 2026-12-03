@@ -8,7 +8,7 @@
  *   convex/costs.ts, src/domain/recordsTimeZone.ts,
  *   tests/fixtures/sampleRoles.ts.
  */
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Snapshot } from "../src/domain/model";
 import {
@@ -21,6 +21,11 @@ import {
   PROGRAM,
   seedSampleRoles,
 } from "../tests/fixtures/sampleRoles";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
 
 /** The record lists both reduced views carry, each record with a uuid. */
 const RECORD_LISTS = [

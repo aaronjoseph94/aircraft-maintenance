@@ -10,7 +10,7 @@
  *   (airworthiness, boardView, recordsTimeZone), tests/fixtures.
  */
 import { convexTest } from "convex-test";
-import { it, expect, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
@@ -23,6 +23,12 @@ import {
   dateInZone,
 } from "../src/domain/recordsTimeZone";
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
+
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",

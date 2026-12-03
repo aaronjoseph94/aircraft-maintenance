@@ -14,7 +14,7 @@
  * sign-in, which nothing writes since ADR-0015, is written as older entries
  * hold it.
  */
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import { audit } from "./access";
 import type { Id } from "./_generated/dataModel";
@@ -28,6 +28,11 @@ import {
   seedAlertProgram,
   type AlertWorld,
 } from "../tests/fixtures/alertProgram";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
 
 const DAY_MS = 86_400_000;
 const ACCESS_ACTIONS = [
