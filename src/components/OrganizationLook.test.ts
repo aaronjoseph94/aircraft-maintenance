@@ -60,10 +60,11 @@ vi.mock("./ui", async (importOriginal) => {
     },
   };
 });
-// The image rows and the repair have their own suite.
+// The image rows, the repair and the replaced images have their own suites.
 vi.mock("./OrganizationLookImages", () => ({
   BrandingRepair: () => null,
   LookImages: () => null,
+  useBrandingLoad: () => undefined,
   useBrandingRecord: () => ({
     value: { accent: "cobalt" },
     version: 4,

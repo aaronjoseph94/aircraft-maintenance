@@ -87,24 +87,40 @@ const BACKGROUNDS: Readonly<Record<IconMode, string>> = {
  *   and offline before the first load. An earlier record stays offline.
  */
 export function useBrandingRecord(): BrandingRecord | undefined {
+  return useBrandingLoad(readBrandingRecord);
+}
+
+/**
+ * Loads an administrators' view of the branding while connected, again on
+ * each reconnect, each new branding version and each change of `reloads`.
+ *
+ * @param load - Reads the view; keep it the same function between renders.
+ * @param reloads - A count raised to load again, such as after a removal.
+ * @returns The latest view; undefined until the first load, and offline
+ *   before it. A load that fails keeps the earlier view.
+ */
+export function useBrandingLoad<T>(
+  load: (backend: Backend) => Promise<T>,
+  reloads = 0,
+): T | undefined {
   const { backend, online, connected } = useWorkspace();
   const version = useWorkspace((x) => profileVersion(x.snapshot));
   const live = online && connected;
-  const [record, setRecord] = useState<BrandingRecord>();
+  const [view, setView] = useState<T>();
   useEffect(() => {
     if (!live || !backend) return;
     let cancelled = false;
-    backend.brandingRecord().then(
-      (next) => !cancelled && setRecord(next),
-      // Not an administrator, or the connection dropped: the note waits for
-      // the next load, and the accent form shows any refusal itself.
+    load(backend).then(
+      (next) => !cancelled && setView(next),
+      // Not an administrator, or the connection dropped: the view waits for
+      // the next load, and the forms show any refusal themselves.
       () => undefined,
     );
     return () => {
       cancelled = true;
     };
-  }, [backend, live, version]);
-  return record;
+  }, [backend, live, version, load, reloads]);
+  return view;
 }
 
 /**
@@ -439,6 +455,10 @@ function profileVersion(
   s: Pick<Snapshot, "installProfile"> | null | undefined,
 ) {
   return s?.installProfile?.versions?.branding ?? 0;
+}
+
+function readBrandingRecord(backend: Backend): Promise<BrandingRecord> {
+  return backend.brandingRecord();
 }
 
 // The Worker serves the uploaded set at the bundled icons' paths; the demo
