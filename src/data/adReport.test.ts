@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the AD compliance worksheet: its fields, grouping and
- *   order, page breaks, corrections, file name, records time zone footer and
- *   print hand-off.
+ *   order, page breaks, corrections, file name, records time zone footer,
+ *   text in any script in the embedded font, and print hand-off.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
