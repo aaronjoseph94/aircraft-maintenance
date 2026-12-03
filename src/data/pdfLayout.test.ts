@@ -1,11 +1,12 @@
 /**
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
  *   wrapping, the gap after each paragraph, when a new page starts, the
- *   footer every page carries below the text, cutting a line to a width,
- *   the logo on page 1, and bold text drawn in the one face.
+ *   footer every page carries below the text and its line explaining a
+ *   box, cutting a line to a width, the logo on page 1, and bold text drawn
+ *   in the one face.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns,
- *   pdfImages, brandImages).
+ * Dependencies: src/data/pdfLayout.ts, src/data/tablePdf.ts,
+ *   tests/fixtures (pdfText, pdfRuns, pdfImages, brandImages).
  */
 // @vitest-environment node
 import { jsPDF } from "jspdf";
@@ -16,7 +17,7 @@ import {
   paragraphPdf,
   type Paragraph,
 } from "./pdfLayout";
-import { embedFont } from "./tablePdf";
+import { embedFont, MISSING_GLYPH_NOTE } from "./tablePdf";
 import {
   dejaVuFont,
   pdfBoldRuns,
@@ -73,7 +74,10 @@ it("prints text outside Latin-1 as entered and control characters as spaces", as
 
 it("prints a character the font lacks as a box, one per character", async () => {
   const doc = pdf([{ text: "AB-漢字-12 Fuel 🔥 pump ЖЩ" }]);
-  expect(await pdfLines(doc)).toEqual(["AB-□□-12 Fuel □ pump ЖЩ"]);
+  expect(await pdfLines(doc)).toEqual([
+    "AB-□□-12 Fuel □ pump ЖЩ",
+    MISSING_GLYPH_NOTE,
+  ]);
 });
 
 it("wraps a long paragraph at the text width and keeps its words in order", async () => {
@@ -185,6 +189,43 @@ describe("paragraphPdf footer", () => {
     const pages = (footer?: string[]) =>
       paragraphPdf(body(33), font, { footer }).getNumberOfPages();
     expect(pages([FOOTER[0]])).toBe(pages());
+  });
+
+  it("adds the box line under the footer on every page only when a box printed", async () => {
+    const boxed = paragraphPdf([{ text: "東" }, ...body(70)], font, {
+      footer: FOOTER,
+    });
+    for (let page = 1; page <= boxed.getNumberOfPages(); page++) {
+      const runs = await pageRuns(boxed, page);
+      const footer = runs.filter((run) => run.size === FOOTER_FONT_PT);
+      expect(footer.map((run) => run.text)).toEqual([
+        ...FOOTER,
+        MISSING_GLYPH_NOTE,
+      ]);
+      expect(footer.at(-1)?.top).toBeCloseTo(FOOTER_BASELINE_MM, 1);
+      expectApart(runs);
+      for (const run of runs.filter((r) => !footer.includes(r)))
+        expect(run.top).toBeLessThanOrEqual(footer[0].top - FOOTER_GAP_MM);
+    }
+    const typed = await pdfLines(
+      paragraphPdf([{ text: "Tick \u25A1" }], font, { footer: FOOTER }),
+    );
+    expect(typed).not.toContain(MISSING_GLYPH_NOTE);
+  });
+
+  it("prints the box line alone when the document has no footer", async () => {
+    expect(await pdfLines(pdf([{ text: "東" }]))).toEqual([
+      "□",
+      MISSING_GLYPH_NOTE,
+    ]);
+    expect(await pdfLines(pdf([{ text: "x" }]))).toEqual(["x"]);
+  });
+
+  it("adds the box line for a box in the footer itself", async () => {
+    const lines = await pdfLines(
+      paragraphPdf([{ text: "x" }], font, { footer: ["Zone by 東"] }),
+    );
+    expect(lines).toEqual(["x", "Zone by □", MISSING_GLYPH_NOTE]);
   });
 
   it("refuses a footer that leaves no room for the text", () => {

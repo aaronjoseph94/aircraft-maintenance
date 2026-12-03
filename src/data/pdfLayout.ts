@@ -2,15 +2,20 @@
  * Responsibility: Lays out document content as PDF pages, so writers decide
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont),
- *   src/data/brandingImages.ts (PdfImage type), src/domain/recordsSettings.ts
- *   (LineFit type).
+ * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont,
+ *   MISSING_GLYPH_NOTE), src/data/brandingImages.ts (PdfImage type),
+ *   src/domain/recordsSettings.ts (LineFit type).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
  */
 import { jsPDF, type TextOptionsLight } from "jspdf";
-import { embedFont, type EmbeddedFont } from "./tablePdf";
+import {
+  embedFont,
+  MISSING_GLYPH_NOTE,
+  type EmbeddedFont,
+  type Printable,
+} from "./tablePdf";
 import type { PdfImage } from "./brandingImages";
 import type { LineFit } from "../domain/recordsSettings";
 
@@ -75,7 +80,6 @@ export interface ParagraphPdfOptions {
 type Page = {
   doc: jsPDF;
   y: number;
-  printable: (value: string) => string;
   /** The lowest baseline a paragraph line may take. */
   lastLine: number;
 };
@@ -86,7 +90,8 @@ type Page = {
  * the text width with a small gap after each paragraph. Lines continue on a
  * new page once a page is full, above the footer when there is one. CRLF
  * ends a line; every other control character except a newline prints as a
- * space. A character the font lacks prints as an empty box.
+ * space, and a hidden character as nothing. A character the font lacks
+ * prints as an empty box, and then the footer ends with a line saying so.
  *
  * @param paragraphs - The document's text, in order.
  * @param font - The Unicode font to embed, from `loadDejaVuFont()`.
@@ -103,6 +108,7 @@ export function paragraphPdf(
 ): jsPDF {
   const doc = new jsPDF();
   const printable = embedFont(doc, font);
+  const printed = paragraphs.map((p) => ({ ...p, text: printable(p.text) }));
   const footer = wrapFooter(doc, printable, options.footer ?? []);
   const footerTop = FOOTER_BASELINE_MM - (footer.length - 1) * FOOTER_LINE_MM;
   const lastLine = footer.length
@@ -115,8 +121,8 @@ export function paragraphPdf(
   const roomBelowLogo = lastLine >= BELOW_LOGO_MM;
   const drawn = options.logo && roomBelowLogo && drawLogo(doc, options.logo);
   const y = drawn ? BELOW_LOGO_MM : TOP_MM;
-  const page: Page = { doc, y, printable, lastLine };
-  for (const paragraph of paragraphs) writeParagraph(page, paragraph);
+  const page: Page = { doc, y, lastLine };
+  for (const paragraph of printed) writeParagraph(page, paragraph);
   writeFooters(doc, footer, footerTop);
   return doc;
 }
@@ -209,7 +215,7 @@ export function lineFit(
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {
   const { doc } = page;
   doc.setFontSize(bold ? BOLD_FONT_PT : BODY_FONT_PT);
-  for (const row of doc.splitTextToSize(page.printable(text), TEXT_WIDTH_MM)) {
+  for (const row of doc.splitTextToSize(text, TEXT_WIDTH_MM)) {
     if (page.y > page.lastLine) {
       doc.addPage();
       page.y = TOP_MM;
@@ -238,9 +244,11 @@ function drawLogo(doc: jsPDF, logo: PdfImage): boolean {
   return true;
 }
 
+// Runs once every paragraph is made printable, so the box line is added
+// whenever any text, the footer's included, printed a box.
 function wrapFooter(
   doc: jsPDF,
-  printable: (value: string) => string,
+  printable: Printable,
   footer: readonly string[] | FooterBuilder,
 ): string[] {
   doc.setFontSize(FOOTER_FONT_PT);
@@ -248,8 +256,10 @@ function wrapFooter(
     typeof footer === "function"
       ? footer(lineFit(doc, printable, TEXT_WIDTH_MM))
       : footer;
-  return lines.flatMap(
-    (line) => doc.splitTextToSize(printable(line), TEXT_WIDTH_MM) as string[],
+  const printed = lines.map(printable);
+  if (printable.hadMissingGlyph()) printed.push(MISSING_GLYPH_NOTE);
+  return printed.flatMap(
+    (line) => doc.splitTextToSize(line, TEXT_WIDTH_MM) as string[],
   );
 }
 
