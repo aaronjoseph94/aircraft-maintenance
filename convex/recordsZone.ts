@@ -4,8 +4,8 @@
  *   Eastern.
  * Layer: Server. Convex helpers reading one versions row and the
  *   environment; no network.
- * Dependencies: ./_generated/server, ./settingVersions,
- *   src/domain/recordsTimeZone, src/domain/settingVersions.
+ * Dependencies: ./_generated/server, ./settingVersions, src/domain
+ *   (recordsSettings, recordsTimeZone, settingVersions).
  *
  * Work-order numbering and alerts read this zone, so a damaged stored row
  * never throws: it is logged and the deployment's zone used until the next
@@ -19,6 +19,7 @@ import {
   recordsTimeZonePayloadSchema,
   resolvedZone,
 } from "../src/domain/recordsTimeZone";
+import type { ZoneSource } from "../src/domain/recordsSettings";
 import { readPayload } from "../src/domain/settingVersions";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
@@ -67,7 +68,7 @@ export function environmentZone(): EnvironmentZone {
 export interface RecordsZoneState {
   /** An IANA zone name Intl accepts. */
   zone: string;
-  source: "stored" | "deployment" | "default";
+  source: ZoneSource;
   /** Whether a stored version confirmed the zone; false for any fallback. */
   confirmed: boolean;
   /** The newest stored version cannot be read; saving a zone repairs it. */
