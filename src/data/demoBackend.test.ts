@@ -6,9 +6,9 @@
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
  *   and changes, the organization's save and full read, the branding's
- *   changes, and the numbering year the records time zone gives, against
- *   the server's rules: the same refusals, stored records and change-log
- *   rows.
+ *   changes, and the records time zone's changes and the numbering year it
+ *   gives, against the server's rules: the same refusals, stored records
+ *   and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
@@ -764,13 +764,14 @@ it("refuses a demo list change from anyone but a system administrator", async ()
   const { backend, stored } = await demo("demo-types-refused", (seed) => {
     seed.user = { ...seed.user, isAdmin: false };
   });
+  const before = (await stored()).settingVersions;
   await expect(
     backend.flightTypes({
       command: { action: "add", label: BANNER_TOW },
       version: 0,
     }),
   ).rejects.toThrow("Administrator permission required.");
-  expect((await stored()).settingVersions).toBeUndefined();
+  expect((await stored()).settingVersions).toEqual(before);
 });
 
 it("keeps email sending off in the demo and refuses every change, storing nothing", async () => {
@@ -2167,7 +2168,7 @@ it("refuses a demo organization that breaks a field rule, or an over-long reason
     }),
   ).rejects.toThrow("Keep the reason to 500 characters.");
   const after = await stored();
-  expect(after.settingVersions).toBeUndefined();
+  expect(after.settingVersions).toEqual(before.settingVersions);
   expect(after.audit).toEqual(before.audit);
 });
 
@@ -2192,13 +2193,14 @@ it.each(NOT_ADMINS)(
   "refuses the demo organization's save and full read to %s",
   async (label, edit) => {
     const { backend, stored } = await demo(`demo-org-${label}`, edit);
+    const before = (await stored()).settingVersions;
     await expect(
       backend.saveOrganization({ organization: SKYLINE, version: 0 }),
     ).rejects.toThrow("Administrator permission required.");
     await expect(backend.organizationRecord()).rejects.toThrow(
       "Administrator permission required.",
     );
-    expect((await stored()).settingVersions).toBeUndefined();
+    expect((await stored()).settingVersions).toEqual(before);
   },
 );
 
@@ -2259,7 +2261,7 @@ it("refuses a demo accent outside the presets, or an over-long reason, and store
     backend.branding({ command: PLUM, version: 0, reason: "x".repeat(501) }),
   ).rejects.toThrow("Keep the reason to 500 characters.");
   const after = await stored();
-  expect(after.settingVersions).toBeUndefined();
+  expect(after.settingVersions).toEqual(before.settingVersions);
   expect(after.audit).toEqual(before.audit);
 });
 
@@ -2267,13 +2269,14 @@ it.each(NOT_ADMINS)(
   "refuses the demo branding change and reset to %s",
   async (label, edit) => {
     const { backend, stored } = await demo(`demo-branding-${label}`, edit);
+    const before = (await stored()).settingVersions;
     await expect(
       backend.branding({ command: PLUM, version: 0 }),
     ).rejects.toThrow("Administrator permission required.");
     await expect(
       backend.branding({ command: { kind: "reset" }, version: 0 }),
     ).rejects.toThrow("Administrator permission required.");
-    expect((await stored()).settingVersions).toBeUndefined();
+    expect((await stored()).settingVersions).toEqual(before);
   },
 );
 
@@ -2339,6 +2342,96 @@ function withDemoZone(timeZone: string) {
     });
   };
 }
+
+it("changes the demo zone by the same rules, and the profile follows", async () => {
+  const { backend, stored } = await demo("demo-zone", (seed) => {
+    delete seed.settingVersions;
+  });
+  const { useWorkspace } = await import("./store");
+  const zone = () =>
+    useWorkspace.getState().snapshot?.installProfile?.records?.timeZone;
+  expect(zone()).toMatchObject({
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+  });
+  const keep = { timeZone: "America/New_York", reason: " Keep ", version: 0 };
+  expect(await backend.setRecordsTimeZone(keep)).toBeNull();
+  let s = await stored();
+  expect(s.audit[0]).toMatchObject({
+    action: "recordsTimeZone.confirmed",
+    entityUuid: "records-time-zone",
+    actorId: s.user.id,
+    reason: "Keep",
+    before: JSON.stringify({ timeZone: "America/New_York", source: "default" }),
+    after: JSON.stringify({ timeZone: "America/New_York" }),
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  await expect(
+    backend.setRecordsTimeZone({ ...keep, version: 1 }),
+  ).rejects.toThrow("The records time zone is already America/New_York.");
+  const chicago = { timeZone: "America/Chicago", reason: "Moved", version: 0 };
+  await expect(backend.setRecordsTimeZone(chicago)).rejects.toThrow(
+    STALE_RECORD_MESSAGE,
+  );
+  await expect(
+    backend.setRecordsTimeZone({ ...chicago, version: 1, reason: " " }),
+  ).rejects.toThrow("Enter the reason for the change.");
+  await expect(
+    backend.setRecordsTimeZone({ ...chicago, version: 1, timeZone: "+05:30" }),
+  ).rejects.toThrow("Choose a time zone from the list.");
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+  await backend.setRecordsTimeZone({ ...chicago, version: 1 });
+  s = await stored();
+  expect(useWorkspace.getState().snapshot?.installProfile).toEqual(
+    demoInstallProfile(s),
+  );
+  expect(zone()).toMatchObject({
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: true,
+    changes: [
+      { kind: "changed", from: "America/New_York", by: "Alex Morgan" },
+      { kind: "confirmed", to: "America/New_York", by: "Alex Morgan" },
+    ],
+  });
+});
+
+it.each(NOT_ADMINS)("refuses a demo zone change to %s", async (label, edit) => {
+  const { backend, stored } = await demo(`demo-zone-${label}`, edit);
+  const before = (await stored()).settingVersions;
+  await expect(
+    backend.setRecordsTimeZone({
+      timeZone: "America/Chicago",
+      reason: "Moved",
+      version: before?.recordsTimeZone?.[0].version ?? 0,
+    }),
+  ).rejects.toThrow("Administrator permission required.");
+  expect((await stored()).settingVersions).toEqual(before);
+});
+
+it("replaces a damaged demo zone, logging no before", async () => {
+  const { backend, stored } = await demo("demo-zone-damaged", (seed) => {
+    seed.settingVersions = {
+      recordsTimeZone: [
+        { version: 1, savedAt: 1, savedBy: "system", payload: "{SECRET" },
+      ],
+    };
+  });
+  const { useWorkspace } = await import("./store");
+  expect(
+    useWorkspace.getState().snapshot?.installProfile?.records?.timeZone,
+  ).toMatchObject({ zone: "America/New_York", damaged: true });
+  await backend.setRecordsTimeZone({
+    timeZone: "America/New_York",
+    reason: "Repair",
+    version: 1,
+  });
+  const [entry] = (await stored()).audit;
+  expect(entry).toMatchObject({ action: "recordsTimeZone.confirmed" });
+  expect(entry.before).toBeUndefined();
+  expect(JSON.stringify(entry)).not.toContain("SECRET");
+});
 
 it.each([
   // 00:30 on 1 January 2027 in Kiritimati; still 2026 on almost any device.

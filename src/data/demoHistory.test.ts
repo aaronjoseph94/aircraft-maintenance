@@ -304,8 +304,10 @@ describe("demoWorkspaceView", () => {
       flights: [flight("old-flight", N206, OLD), flight("new", N206, NOW)],
     };
     const view = demoWorkspaceView(full, NOW);
+    // The view never carries the version rows the seed holds.
     expect(view).toEqual({
       ...scopedSnapshot(retainedSnapshot(full, NOW)),
+      settingVersions: undefined,
       installProfile: demoInstallProfile(full),
     });
     expect(view.flights.map((f) => f.uuid)).toEqual(["new"]);
