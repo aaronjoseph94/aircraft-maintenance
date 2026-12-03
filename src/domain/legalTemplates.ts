@@ -1,6 +1,7 @@
 /**
  * Responsibility: The shipped drafts of the privacy notice and terms of use,
- *   their organization fill-in, and the fixed error-report section.
+ *   their organization fill-in, the fixed error-report section, and what a
+ *   customer release waits for in it.
  * Layer: Domain. Pure text and functions shared by the browser and Convex.
  * Dependencies: ./addresses (formatAddress), ./legalTexts, ./organization.
  *
@@ -200,6 +201,28 @@ export function errorReportsSection(
   };
 }
 
+/**
+ * What a customer release of the app still waits for in the error-report
+ * paragraph: every customer's privacy notice shows it, so none ships until a
+ * lawyer has approved it and the facts it names are settled.
+ *
+ * @param facts - The vendor's facts, as `VENDOR_LEGAL_FACTS` holds them.
+ * @returns One sentence per problem, the missing approval first, then each
+ *   unsettled fact in the paragraph's order; empty only when `approved` is
+ *   true and all three facts are set.
+ */
+export function legalLaunchProblems(facts: VendorLegalFacts): string[] {
+  const unapproved = facts.approved
+    ? []
+    : [
+        "A lawyer has not approved the error-report wording in the privacy notice (docs/error-reports.md).",
+      ];
+  return [
+    ...unapproved,
+    ...missingFacts(facts).map((fact) => `VENDOR_LEGAL_FACTS has no ${fact}.`),
+  ];
+}
+
 const FACT_NAMES = {
   vendorName: "vendor name",
   sentryDataRegion: "Sentry data region",
@@ -208,13 +231,18 @@ const FACT_NAMES = {
 
 function assertSettledIfApproved(facts: VendorLegalFacts) {
   if (!facts.approved) return;
-  const missing = (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[])
-    .filter((fact) => facts[fact] === null)
-    .map((fact) => FACT_NAMES[fact]);
+  const missing = missingFacts(facts);
   if (missing.length)
     throw new Error(
       `The error-report wording is marked approved but is missing: ${missing.join(", ")}.`,
     );
+}
+
+// The unsettled facts' names, in the paragraph's order.
+function missingFacts(facts: VendorLegalFacts): string[] {
+  return (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[])
+    .filter((fact) => facts[fact] === null)
+    .map((fact) => FACT_NAMES[fact]);
 }
 
 // A replacement function, so a "$&" or "$'" in a name is kept as typed; an

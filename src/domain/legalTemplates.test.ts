@@ -3,7 +3,7 @@
  *   placeholder and hold only placeholders under their headings, the
  *   organization fill-in, and the error-report section kept word for word,
  *   and marked draft, as docs/error-reports.md has it, never approved with a
- *   vendor fact missing.
+ *   vendor fact missing, and what a customer release still waits for.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: node:fs, src/domain/legalTemplates.ts, ./legalTexts,
  *   ./organization, docs/error-reports.md.
@@ -14,6 +14,7 @@ import {
   ERROR_REPORTS_TEMPLATE,
   errorReportsSection,
   fillOrganizationDetails,
+  legalLaunchProblems,
   ORGANIZATION_PLACEHOLDERS,
   PRIVACY_TEMPLATE,
   TERMS_TEMPLATE,
@@ -194,4 +195,39 @@ it("leaves a vendor fact not yet settled as its placeholder", () => {
   ])
     expect(shipped).toContain(placeholder);
   expect(shipped).not.toContain("<app name>");
+});
+
+const SETTLED = {
+  vendorName: "Vendor Co",
+  sentryDataRegion: "the US",
+  retentionPeriod: "90 days",
+  approved: true,
+};
+const NOT_APPROVED =
+  "A lawyer has not approved the error-report wording in the privacy notice (docs/error-reports.md).";
+
+it("names each fact still missing and the missing approval, and nothing once all are settled", () => {
+  expect(
+    legalLaunchProblems({ ...SETTLED, vendorName: null, approved: false }),
+  ).toEqual([NOT_APPROVED, "VENDOR_LEGAL_FACTS has no vendor name."]);
+  expect(legalLaunchProblems(SETTLED)).toEqual([]);
+});
+
+it("names every unsettled fact, in the doc's order, even once approved", () => {
+  expect(
+    legalLaunchProblems({
+      vendorName: null,
+      sentryDataRegion: null,
+      retentionPeriod: null,
+      approved: true,
+    }),
+  ).toEqual([
+    "VENDOR_LEGAL_FACTS has no vendor name.",
+    "VENDOR_LEGAL_FACTS has no Sentry data region.",
+    "VENDOR_LEGAL_FACTS has no retention period.",
+  ]);
+});
+
+it("holds back a customer release of the shipped facts", () => {
+  expect(legalLaunchProblems(VENDOR_LEGAL_FACTS)).toContain(NOT_APPROVED);
 });
