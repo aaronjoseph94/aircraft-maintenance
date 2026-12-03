@@ -2,20 +2,29 @@
  * Responsibility: The About these records page: how this install keeps its
  *   maintenance records, in plain words, for every signed-in view.
  * Layer: UI. React screen; reads only the install profile from the workspace.
- * Dependencies: src/data/store, src/domain/organization, ./design,
+ * Dependencies: @tanstack/react-router, src/data/store, src/domain
+ *   (legalTexts, organization), ./design, ./LegalTextView,
  *   ./RecordsTimeZoneSettings.
  *
  * Owners and board members reach it too, so a section added here may show
  * only what the install profile gives every role, never a program's records.
  */
 import { Fragment } from "react";
+import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
+import {
+  LEGAL_KINDS,
+  LEGAL_PATHS,
+  LEGAL_TITLES,
+  legalOf,
+} from "../domain/legalTexts";
 import {
   organizationAddressLines,
   organizationLine,
   organizationOf,
 } from "../domain/organization";
 import { PageHeader } from "./design";
+import { publishedLine } from "./LegalTextView";
 import { RecordsTimeZoneSection } from "./RecordsTimeZoneSettings";
 
 /**
@@ -34,6 +43,7 @@ export function AboutRecords() {
       />
       <OrganizationSection />
       <RecordsTimeZoneSection />
+      <PrivacyAndTermsSection />
     </div>
   );
 }
@@ -59,6 +69,29 @@ function OrganizationSection() {
           ))}
         </p>
       )}
+    </section>
+  );
+}
+
+// The profile carries only each text's version and date; the text itself is
+// read on its own page. A copy cached by an older release cannot tell, so
+// the links stand alone rather than claim "not published".
+function PrivacyAndTermsSection() {
+  const s = useWorkspace((x) => x.snapshot);
+  const stamps = s ? legalOf(s) : undefined;
+  return (
+    <section aria-labelledby="about-privacy-and-terms">
+      <h2 id="about-privacy-and-terms">Privacy and terms</h2>
+      {LEGAL_KINDS.map((kind) => {
+        const stamp = stamps?.[kind];
+        return (
+          <p key={kind}>
+            <Link to={LEGAL_PATHS[kind]}>{LEGAL_TITLES[kind]}</Link>
+            {stamps &&
+              ` · ${stamp ? publishedLine(stamp) : "Not published yet"}`}
+          </p>
+        );
+      })}
     </section>
   );
 }
