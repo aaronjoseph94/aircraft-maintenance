@@ -11,6 +11,7 @@ import {
   groupDeletionPlan,
   deletePermissionGroup,
 } from "../domain/groupDeletion";
+import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
@@ -1228,6 +1229,11 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       const names = Object.fromEntries(s.members.map((m) => [m.id, m.name]));
       return organizationRecordOf(row, names);
     },
+    legalText: async (kind) => ({
+      version: 0,
+      text: kind === "privacyNotice" ? PRIVACY_TEMPLATE : TERMS_TEMPLATE,
+      savedAt: 0,
+    }),
     emailSettings: async () => DEMO_EMAIL_SETTINGS,
     saveEmailSettings: refuseEmailSettings,
     sendTestEmail: refuseEmailSettings,

@@ -64,6 +64,7 @@ import type {
   EmailTest,
 } from "../domain/emailSettings";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
+import type { LegalKind, PublishedLegalText } from "../domain/legalTexts";
 import type {
   FlightRange,
   FlightRangeRequest,
@@ -911,6 +912,17 @@ export interface Backend {
    */
   setRecordsTimeZone(input: TimeZoneChangeInput): Promise<null>;
   /**
+   * The current privacy notice or terms of use, as anyone may read it; never
+   * who published it. Needs a connection: a copy is never kept, so nobody
+   * reads an outdated version. The demo answers the shipped draft as
+   * version 0.
+   *
+   * @param kind - Which text.
+   * @returns The text, its version and date; null when none is published or
+   *   the current one cannot be read.
+   */
+  legalText(kind: LegalKind): Promise<PublishedLegalText | null>;
+  /**
    * Where alert email comes from, its sender and the latest test, for system
    * administrators; never the key. The demo always answers "none".
    *
@@ -1325,6 +1337,7 @@ function bindSettingCalls(client: ConvexReactClient) {
       }),
     setRecordsTimeZone: ({ timeZone, reason, version }) =>
       client.mutation(api.recordsTimeZone.set, { timeZone, reason, version }),
+    legalText: (kind) => client.query(api.legalTexts.published, { kind }),
     emailSettings: () => client.query(api.emailSettings.status, {}),
     saveEmailSettings: (input) => client.action(api.emailSettings.save, input),
     sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),
