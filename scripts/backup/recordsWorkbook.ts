@@ -3,7 +3,7 @@
  *   Excel workbook, from the backup job's Convex export.
  * Layer: Script. Node only: reads the export ZIP, writes one .xlsx file.
  * Dependencies: ./exportSnapshot, ./xlsxWriter, src/domain (statuses,
- *   labels, rules, organization and productIdentity).
+ *   labels, rules, organization, productIdentity and settingVersions).
  *
  * A copy for reading; the logbooks and the off-site R2 backup (ADR-0008) are
  * the records. Every status and label comes from src/domain, so the workbook
@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import {
   readExportSnapshot,
   type DamagedRecord,
+  type DamagedSetting,
   type ExportSnapshot,
   type RecordCollection,
   type StoredPayload,
@@ -64,6 +65,7 @@ import {
 } from "../../src/domain/deferrals";
 import { flightStatusLabels } from "../../src/domain/flights";
 import { organizationOf } from "../../src/domain/organization";
+import type { SettingKey } from "../../src/domain/settingVersions";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { listsAllAircraft } from "../../src/domain/groupAircraft";
 import {
@@ -1967,6 +1969,19 @@ const INTRO_FACTS: [string, string][] = [
     "This copy is for reading only. The official records are the aircraft logbooks and the off-site backup kept in Cloudflare R2. If this file disagrees with them, they are right. Changes made here are not saved anywhere else.",
   ],
 ];
+// How a damaged setting's note names it, and what the copy used instead.
+const SETTING_NOTES: Partial<
+  Record<SettingKey, { name: string; fallback: string }>
+> = {
+  organization: {
+    name: "organization's settings",
+    fallback: "the product name is used",
+  },
+};
+const DEFAULT_SETTING_NOTE = {
+  name: "install's settings",
+  fallback: "they are left out",
+};
 const TABLES_FACT: [string, string] = [
   "Using the tables",
   "Every sheet has filter buttons on its header row. Hours are shown to one decimal place; negative numbers in the 'left' columns are overdue.",
@@ -1991,8 +2006,8 @@ export async function buildRecordsWorkbook(
   const today = clock.today(now);
   const decoded = await readExportSnapshot(zipPath, now);
   const { damaged } = decoded;
-  const organization = organizationName(decoded);
-  const warnings = [...damageWarnings(damaged), ...organization.warnings];
+  const organization = organizationOf(decoded.snapshot)?.name ?? PRODUCT_NAME;
+  const warnings = copyWarnings(decoded);
   const { ctx, writer } = recordsContext(decoded, clock, today);
   const history = historySheets(ctx, writer, options.maxRowsPerSheet);
   const sheets: SheetSpec[] = [
@@ -2010,10 +2025,10 @@ export async function buildRecordsWorkbook(
     out: options.out,
     now,
     made,
-    organization: organization.name,
+    organization,
     subtitle: `Times in ${clock.name} · status as of ${clock.dateText(today)} · copy for reading; the logbooks and off-site backup are the records`,
     readMe: {
-      title: `${organization.name}: readable copy`,
+      title: `${organization}: readable copy`,
       facts,
       legend: COLOUR_LEGEND,
     },
@@ -2022,17 +2037,15 @@ export async function buildRecordsWorkbook(
   return { sheets: written, warnings };
 }
 
-// The install's name for the title, creator and footers; the product's name
-// when none is saved or the saved one cannot be read.
-function organizationName(decoded: ExportSnapshot) {
-  const name = organizationOf(decoded.snapshot)?.name ?? PRODUCT_NAME;
-  const warnings = decoded.damagedSettings
-    .filter((d) => d.key === "organization")
-    .map(
-      (d) =>
-        `The organization's settings (version ${d.version}) could not be read; the product name is used.`,
-    );
-  return { name, warnings };
+// Damaged records first, then one note per damaged setting naming only its
+// key and version, never its payload.
+function copyWarnings({ damaged, damagedSettings }: ExportSnapshot) {
+  return [...damageWarnings(damaged), ...damagedSettings.map(settingWarning)];
+}
+
+function settingWarning({ key, version }: DamagedSetting) {
+  const { name, fallback } = SETTING_NOTES[key] ?? DEFAULT_SETTING_NOTE;
+  return `The ${name} (version ${version}) could not be read; ${fallback}.`;
 }
 
 // What every sheet reads: the snapshot with names, the due list, and the
