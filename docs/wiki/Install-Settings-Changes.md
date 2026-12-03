@@ -13,6 +13,10 @@ any tab; the app's other open windows then ask you to reload them.
 When the app picks up a new name or icon, it shows it in every open window at
 once, with no notice, and you keep working.
 
+The name comes from the organization's details in Settings, once a system
+administrator saves them. The sign-in screen shows it too. If the server is
+briefly unreachable, the app keeps the name it last had.
+
 ## Example
 
 Jordan Lee logged a flight in N206DF at a strip with no signal. Back at KFDK,
