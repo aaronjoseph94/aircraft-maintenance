@@ -423,6 +423,26 @@ it("refuses the current logo, and a second removal of the same image", async () 
   ).rejects.toThrow("This image was already removed.");
 });
 
+// The server checks the version before the image, so a stale form names
+// itself rather than the image it no longer describes.
+it("refuses a stale removal as stale before checking the image is in use", async () => {
+  const { backend, stored } = await demo("demo-remove-stale-first");
+  const { listed } = await replacedLogo(backend);
+  expect(listed.version).toBe(2);
+  const current = (await stored()).brandingAssets!.find(
+    (a) => a.id !== listed.replaced[0].assetId,
+  )!;
+  const before = await stored();
+  await expect(
+    backend.removeBrandingImage({
+      assetId: current.id,
+      reason: REASON,
+      version: 1,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(await stored()).toEqual(before);
+});
+
 it("lets only system administrators list or remove images", async () => {
   const { backend } = await demo("demo-remove-admin", (s) =>
     Object.assign(s, withDemoRole(s, "owner")),
