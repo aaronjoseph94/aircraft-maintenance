@@ -71,17 +71,17 @@
   "1": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   },
   "2": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   },
   "3": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   }
  },
  "taskCard.save": {

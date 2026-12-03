@@ -8,9 +8,9 @@
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/workOrders.ts, convex/admin.ts, convex/taskCards.ts,
  *   convex/schema.ts, convex/collections.ts, convex/recordNumbers.ts,
- *   convex/recordsDate.ts, src/domain/workOrders.ts,
+ *   src/domain/recordsTimeZone.ts, src/domain/workOrders.ts,
  *   src/domain/recordMerge.ts, src/domain/keepMineRules.ts, src/data/demo.ts,
- *   tests/fixtures (workOrders, taskCards, derivedColumns).
+ *   tests/fixtures (workOrders, taskCards, derivedColumns, recordsSettings).
  */
 import { convexTest } from "convex-test";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -25,7 +25,8 @@ import {
 } from "../src/domain/workOrders";
 import { decode, encode } from "./collections";
 import { syncRecordNumber } from "./recordNumbers";
-import { recordsMidnight } from "./recordsDate";
+import { midnightInZone } from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { LATER_WORK_REVIEW } from "../src/domain/workOrderComponentCorrections";
 import { logbookRecordText } from "../src/domain/logbook";
 import { mergeKeepMine } from "../src/domain/recordMerge";
@@ -1287,10 +1288,10 @@ it("numbers a blank order as the program scan did: the year's first free number,
 // Chicago's New Year's Eve evening is already 1 January in UTC. The times
 // come from the zone's own midnight, whatever its offset in the tz data.
 it("numbers a blank order with the year of the records time zone, and never renumbers one", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
-  const newYear = recordsMidnight("2027-01-01");
+  const newYear = midnightInZone("America/Chicago", "2027-01-01");
   vi.useFakeTimers({ now: newYear - 12 * HOUR_MS, toFake: ["Date"] });
   const { t, tech } = await fixture();
+  await insertZoneRow(t, "America/Chicago");
   const save = async (uuid?: string) => {
     const command = workOrderCommand();
     const saved = {
