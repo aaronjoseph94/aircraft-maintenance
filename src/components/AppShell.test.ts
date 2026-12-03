@@ -184,6 +184,20 @@ describe("AppShell", () => {
     }
   });
 
+  it("titles the privacy notice and terms of use pages the same for every view", () => {
+    view.breakpoint = "tablet";
+    const pages = [
+      ["/privacy", "Privacy notice"],
+      ["/terms", "Terms of use"],
+    ];
+    for (const [path, title] of pages)
+      for (const role of ["admin", "pilot", "owner", "board"] as const) {
+        view.path = path;
+        view.routeId = path;
+        expect(render(asUser(role))).toContain(`<span>${title}</span>`);
+      }
+  });
+
   it("labels the sidebar profile with the role Settings shows", () => {
     expect(render(asUser("admin"))).toContain(
       "<small>System administrator</small>",

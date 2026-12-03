@@ -5,7 +5,7 @@
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (pilotView, ownerView,
- *   boardView, memberRole, programs, model, productIdentity,
+ *   boardView, legalTexts, memberRole, programs, model, productIdentity,
  *   settingsAnchors), ./Alerts,
  *   ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
  *   ./KeyboardShortcuts, ./ui, ./design.
@@ -62,6 +62,7 @@ import { isBoardView } from "../domain/boardView";
 import { programPermission } from "../domain/programs";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 import { ABOUT_PATH } from "../domain/settingsAnchors";
+import { LEGAL_KINDS, LEGAL_PATHS, LEGAL_TITLES } from "../domain/legalTexts";
 import { can, type Snapshot } from "../domain/model";
 import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
@@ -951,11 +952,14 @@ function isReducedView(s: Snapshot) {
   return isOwnerView(s) || isBoardView(s);
 }
 
-// The Glossary and About these records open for every view, so their title
-// names the page, never the owner's or board member's one view.
+// The Glossary, About these records and the privacy and terms pages open
+// for every view, so their title names the page, never the owner's or board
+// member's one view.
 function shellTitle(s: Snapshot, items: NavItem[], pathname: string) {
   if (pathname === GLOSSARY_LINK.path) return GLOSSARY_LINK.label;
   if (pathname === ABOUT_PATH) return ABOUT_TITLE;
+  const legal = LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname);
+  if (legal) return LEGAL_TITLES[legal];
   return reducedViewTitle(s) ?? topBarTitle(items, pathname);
 }
 
