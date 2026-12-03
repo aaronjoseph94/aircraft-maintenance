@@ -10,7 +10,7 @@
  *   (fixture).
  */
 import { convexTest } from "convex-test";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
@@ -26,6 +26,9 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

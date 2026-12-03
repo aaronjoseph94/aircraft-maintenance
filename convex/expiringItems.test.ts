@@ -7,7 +7,7 @@
  *   convex/auditHistory.ts, convex/schema.ts, src/domain/auditHistory.ts,
  *   src/domain/recordsTimeZone.ts, tests/fixtures/alertProgram.ts.
  */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
@@ -25,6 +25,9 @@ const ITEM_UUID = "11111111-1111-4111-8111-111111111111";
 const SYSTEM_UUID = "33333333-3333-4333-8333-333333333333";
 const inProgram = { programUuid: DEMO_PROGRAM };
 
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

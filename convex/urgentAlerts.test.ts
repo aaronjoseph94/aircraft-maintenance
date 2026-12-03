@@ -16,7 +16,7 @@
  *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
  *   (alertProgram, recordsSettings).
  */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { DAY } from "./rateLimits";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
@@ -39,6 +39,9 @@ import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 const inProgram = { programUuid: DEMO_PROGRAM };
 const SUBJECT = "Demo Flight Operations: 2 urgent alerts";
 
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
