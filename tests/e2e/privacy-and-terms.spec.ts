@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins reading the privacy notice and terms of use in the
  *   browser: the demo's drafts under its notice at /privacy and /terms, the
- *   links from About these records and their underline, and the owner and
- *   board views reaching them.
+ *   links from About these records and their underline, the owner and
+ *   board views reaching them, and the Settings editor in the demo.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -15,6 +15,8 @@ const DEMO_NOTICE = "Demo: an install's administrator publishes its own.";
 const DRAFT_LINE =
   "[[DRAFT: have this text reviewed by your lawyer, then delete this line]]";
 const DRAFT_LABEL = "Draft wording, pending legal review";
+const DEMO_REASON =
+  "Publishing needs the connected app. In the demo, an install's administrator publishes its own.";
 const PAGES = [
   ["/privacy", "Privacy notice"],
   ["/terms", "Terms of use"],
@@ -94,6 +96,42 @@ test("the board view reaches the terms of use from About these records", async (
     .click();
   await expectLegalPage(page, "Terms of use");
   await expect(page.locator(".topbar-title")).toHaveText("Terms of use");
+});
+
+test("Settings → Organization → Privacy and terms opens the editor from the template, and Publish is disabled in the demo", async ({
+  page,
+}) => {
+  await page.goto("/settings#privacy-and-terms");
+  const block = page.locator("#privacy-and-terms");
+  await expect(block).toContainText(
+    "Not published (the shipped text is a draft)",
+  );
+  await block.getByRole("button", { name: "Edit privacy notice" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit privacy notice" });
+  const text = editor.getByLabel("Text");
+  expect(await text.inputValue()).toMatch(/^\[\[DRAFT: have this text/);
+  await expect(
+    editor.getByText(/^Fill in or delete these before publishing: /),
+  ).toBeVisible();
+  await editor.getByLabel("What changed").fill("First version");
+  await text.fill("Our notice. Write to mailto:dpo@skyline.example");
+  await expect(editor.getByText(DEMO_REASON)).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "Publish version 1" }),
+  ).toBeDisabled();
+  const preview = editor.getByRole("region", { name: "Preview" });
+  await expect(
+    preview.getByRole("link", { name: "mailto:dpo@skyline.example" }),
+  ).toBeVisible();
+  await expect(
+    preview.getByRole("heading", { name: "Error reports" }),
+  ).toBeVisible();
+  // The draft stays on the device: reopening starts from it.
+  await editor.getByRole("button", { name: "Close", exact: true }).click();
+  await block.getByRole("button", { name: "Edit privacy notice" }).click();
+  await expect(text).toHaveValue(
+    "Our notice. Write to mailto:dpo@skyline.example",
+  );
 });
 
 async function expectLegalPage(page: Page, title: string) {
