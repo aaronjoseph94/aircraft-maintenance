@@ -10,7 +10,7 @@
  */
 // @vitest-environment node
 import type { jsPDF } from "jspdf";
-import { test, expect, vi, afterEach } from "vitest";
+import { test, expect, vi, afterEach, beforeEach } from "vitest";
 import { adReport, adReportWorkOrders, printADReport } from "./adReport";
 import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask, type AD } from "../domain/airworthiness";
@@ -28,19 +28,27 @@ import {
   type PdfRun,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
-import { pdfLines } from "../../tests/fixtures/pdfText";
+import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
 const MARGIN_MM = 12.7;
-// PDF.js measures the built-in Helvetica up to about 0.3% wider than jsPDF
-// lays it out, so a line cut to the full width reads back about 0.5 mm over.
-const BUILT_IN_FONT_SLACK_MM = 1;
+// Rounding slack when a line is cut to end exactly at the margin.
+const EDGE_SLACK_MM = 0.1;
 
+// Names and reasons outside Windows-1252, the built-in fonts' encoding.
+const GREEK = "Ἀθῆναι";
+const CYRILLIC = "Перенос базы";
+// No font has U+1F6E9, so it prints as U+25A1.
+const NO_GLYPH = "\u{1F6E9}";
+const BOX = "\u25A1";
+
+beforeEach(serveDejaVuFont);
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function recordedAD(s: Snapshot, number: string, over: Partial<AD> = {}) {
@@ -113,7 +121,7 @@ test("prints the worksheet fields, applicability and PCW without inventing signa
     componentHours: null,
   };
   s.airworthiness = [r];
-  const { pdf } = adReport(s, a.uuid);
+  const { pdf } = await adReport(s, a.uuid);
   const output = await textOf(pdf);
   for (const label of [
     "2026-01-01",
@@ -134,7 +142,7 @@ test("paginates long entries without dropping the final text", async () => {
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
-  const { pdf } = adReport(s, s.aircraft[0].uuid);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid);
   const lines = await pdfLines(pdf);
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   expect(lines.join("\n")).toContain("FINAL-TEXT");
@@ -163,7 +171,7 @@ test("prints a corrected compliance entry once, with the original it replaced", 
     },
   ];
   s.airworthiness = [r];
-  const output = await textOf(adReport(s, s.aircraft[0].uuid).pdf);
+  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
   expect(output).toContain("Method: CORRECTED-METHOD");
   expect(output).toContain("WRONG-PAGE");
   expect(output).toContain("Method: ORIGINAL-METHOD | Name: Mechanic");
@@ -182,7 +190,7 @@ test("groups by section, then component, then AD number in numeric order, a page
     recordedAD(s, "2026-9-01"),
     recordedAD(s, "2026-OTHER", { aircraftUuid: s.aircraft[1].uuid }),
   ];
-  const { pdf } = adReport(s, a.uuid);
+  const { pdf } = await adReport(s, a.uuid);
   const lines = await pdfLines(pdf);
   const output = lines.join("\n");
   const order = ["2026-9-01", "2026-10-01", "Engine", "2020-ENGINE"];
@@ -200,20 +208,20 @@ test("marks component hours Unavailable when its usage cannot be computed", asyn
   const a = s.aircraft[0];
   s.management = [installedEngine(s, totalSeconds(a) + 3600)];
   s.airworthiness = [recordedAD(s, "2020-ENGINE", { componentUuid: "engine" })];
-  const lines = await pdfLines(adReport(s, a.uuid).pdf);
+  const lines = await pdfLines((await adReport(s, a.uuid)).pdf);
   expect(lines).toContain("Hours (TSN): Unavailable");
 });
 
 test("says when no ADs are recorded instead of printing an empty worksheet", async () => {
   const s = demoSnapshot();
-  const output = await textOf(adReport(s, s.aircraft[0].uuid).pdf);
+  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
   expect(output).toContain("No AD records have been entered for this");
 });
 
 test("names the file and dates each page footer by today's local date", async () => {
   vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
   const s = demoSnapshot();
-  const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
+  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid);
   const lines = await pdfLines(pdf);
   expect(filename).toBe("AD-Compliance-N206DF-2026-06-15.pdf");
   expect(lines).toContain("N206DF | AD Compliance Report | 2026-06-15");
@@ -230,7 +238,7 @@ test("names the file and dates each page footer by the records date", async () =
     timeZone: { ...MAX_RECORDS.timeZone, zone: "America/Chicago" },
   };
   const s = withRecords(demoSnapshot(), chicago);
-  const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
+  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid);
   expect(filename).toBe("AD-Compliance-N206DF-2026-12-01.pdf");
   expect(await pdfLines(pdf)).toContain(
     "N206DF | AD Compliance Report | 2026-12-01",
@@ -243,7 +251,7 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
-  const { pdf } = adReport(s, s.aircraft[0].uuid);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid);
   const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
@@ -259,33 +267,78 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
     expect(texts.slice(4)).toEqual(notes.slice(4));
     for (const run of runs) {
       expect(run.right, run.text).toBeLessThanOrEqual(
-        width - MARGIN_MM + BUILT_IN_FONT_SLACK_MM,
+        width - MARGIN_MM + EDGE_SLACK_MM,
       );
       expect(bottomOf(run)).toBeLessThan(height);
     }
   }
 });
 
+test("prints a customer's name in any script, and a character no font has as the box", async () => {
+  const s = demoSnapshot();
+  const task = { ...blankADTask(), description: `${CYRILLIC} ${NO_GLYPH}` };
+  s.airworthiness = [
+    recordedAD(s, "2026-01-01", {
+      tasks: [task],
+      history: [{ ...complianceEntry(task.uuid), mechanic: GREEK }],
+    }),
+  ];
+  s.airworthiness[0].source.subject = "Société Aérienne Ōtaki";
+  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
+  expect(output).toContain("Subject: Société Aérienne Ōtaki");
+  expect(output).toContain(`Name: ${GREEK}`);
+  expect(output).toContain(`Required action: ${CYRILLIC} ${BOX}`);
+});
+
+test("prints the zone notes' names and reasons in any script", async () => {
+  const records: RecordsSettings = {
+    timeZone: {
+      ...MAX_RECORDS.timeZone,
+      changes: [
+        {
+          ...MAX_RECORDS.timeZone.changes[0],
+          by: GREEK,
+          reason: `${CYRILLIC} — ${GREEK}`,
+        },
+      ],
+      moreChanges: false,
+    },
+  };
+  const s = withRecords(demoSnapshot(), records);
+  const lines = await pdfLines((await adReport(s, s.aircraft[0].uuid)).pdf);
+  for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
+    expect(lines).toContain(note);
+  expect(lines.join("\n")).toContain(`${CYRILLIC} — ${GREEK}`);
+});
+
 test("says the zone is not yet known in the footer without a profile", async () => {
   const s = demoSnapshot();
-  expect(await pdfLines(adReport(s, s.aircraft[0].uuid).pdf)).toContain(
+  expect(await pdfLines((await adReport(s, s.aircraft[0].uuid)).pdf)).toContain(
     "Records time zone: not yet known on this device",
   );
 });
 
-test("refuses an unknown aircraft", () => {
-  expect(() => adReport(demoSnapshot(), "missing")).toThrow(
+test("refuses an unknown aircraft", async () => {
+  await expect(adReport(demoSnapshot(), "missing")).rejects.toThrow(
     "Aircraft not found.",
   );
 });
 
-test("prints in the given tab and releases its URL after two minutes", () => {
+test("fails when the font cannot be loaded", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  const s = demoSnapshot();
+  await expect(adReport(s, s.aircraft[0].uuid)).rejects.toThrow(
+    "Unable to load the PDF font. Reconnect and try again.",
+  );
+});
+
+test("prints in the given tab and releases its URL after two minutes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
   const tab = printTab();
   const s = demoSnapshot();
-  printADReport(s, s.aircraft[0].uuid, tab as unknown as Window);
+  await printADReport(s, s.aircraft[0].uuid, tab as unknown as Window);
   expect(tab.location.href).toBe("blob:report");
   vi.advanceTimersByTime(119999);
   expect(revoke).not.toHaveBeenCalled();
@@ -293,15 +346,15 @@ test("prints in the given tab and releases its URL after two minutes", () => {
   expect(revoke).toHaveBeenCalledWith("blob:report");
 });
 
-test("asks for pop-ups without a tab, and closes the tab when the report fails", () => {
+test("asks for pop-ups without a tab, and closes the tab when the report fails", async () => {
   const s = demoSnapshot();
-  expect(() => printADReport(s, s.aircraft[0].uuid, null)).toThrow(
+  await expect(printADReport(s, s.aircraft[0].uuid, null)).rejects.toThrow(
     "Allow pop-ups to print the report.",
   );
   const tab = printTab();
-  expect(() => printADReport(s, "missing", tab as unknown as Window)).toThrow(
-    "Aircraft not found.",
-  );
+  await expect(
+    printADReport(s, "missing", tab as unknown as Window),
+  ).rejects.toThrow("Aircraft not found.");
   expect(tab.close).toHaveBeenCalled();
 });
 
@@ -329,9 +382,10 @@ test("names each work order the aircraft's compliance history cites, once", () =
   ]);
 });
 
-// Every page's text, as a reader extracts it, one run per line.
+// Every page's text as a reader extracts it, its wrapped lines joined by
+// spaces, so a check does not depend on where a line wraps.
 async function textOf(pdf: jsPDF): Promise<string> {
-  return (await pdfLines(pdf)).join("\n");
+  return (await pdfLines(pdf)).join(" ");
 }
 
 function bottomOf(run: PdfRun): number {

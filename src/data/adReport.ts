@@ -2,12 +2,14 @@
  * Responsibility: Lays out an aircraft's AD compliance worksheet as a
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfLayout.ts (cutToWidth),
+ * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
+ *   src/data/pdfLayout.ts (cutToWidth), src/data/tablePdf.ts (embedFont),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts.
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
- * blank fields and signatures are left for a person to complete.
+ * blank fields and signatures are left for a person to complete. Every page
+ * is in the embedded DejaVu Sans, which has one face, so nothing is bold.
  */
 import { jsPDF } from "jspdf";
 import {
@@ -37,7 +39,9 @@ import {
   recordsTodayOf,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import { loadDejaVuFont } from "./pdfFont";
 import { cutToWidth } from "./pdfLayout";
+import { embedFont } from "./tablePdf";
 
 const LEFT_MM = 12.7;
 const WIDTH_MM = 190.5;
@@ -69,11 +73,13 @@ const SECTION_ORDER = ["Airframe", "Engine", "Propeller", "Appliance"];
 // Long enough for the new tab to load the PDF before its URL is released.
 const BLOB_URL_LIFETIME_MS = 120000;
 
-type Cell = { text: string; share: number; bold?: boolean };
+type Cell = { text: string; share: number };
 
 /** Layout state while one worksheet is written. */
 type Sheet = {
   pdf: jsPDF;
+  /** Makes text printable in the embedded font, as `embedFont` returns. */
+  printable: (value: string) => string;
   snapshot: Snapshot;
   aircraft: Aircraft;
   y: number;
@@ -92,7 +98,9 @@ type Footer = { label: string; notes: string[] };
  * number, each group starting a page under its own header. Corrected
  * compliance entries replace the originals, which are printed with them.
  * Every page's footer names the records time zone and its newest changes,
- * one line each, and is dated, like the file, by the records date.
+ * one line each, and is dated, like the file, by the records date. Text
+ * prints as written in the embedded DejaVu Sans; a character it lacks
+ * prints as a box.
  *
  * @param s - Snapshot holding the aircraft, ADs, components, work orders
  *   and the cached install profile.
@@ -100,18 +108,29 @@ type Footer = { label: string; notes: string[] };
  * @returns The document and its file name, `AD-Compliance-<registration>-
  *   <records date>.pdf`.
  * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
+ * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
+ *   when the font request fails; offline, before the font was ever fetched,
+ *   fetch's own error.
  */
-export function adReport(s: Snapshot, aircraftUuid: string) {
+export async function adReport(
+  s: Snapshot,
+  aircraftUuid: string,
+): Promise<{ pdf: jsPDF; filename: string }> {
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
   if (!aircraft) throw Error("Aircraft not found.");
+  const font = await loadDejaVuFont();
   const pdf = new jsPDF({ unit: "mm", format: "letter" });
+  const printable = embedFont(pdf, font);
   const today = recordsTodayOf(s, Date.now());
   const footer: Footer = {
-    label: `${aircraft.registration} | AD Compliance Report | ${today}`,
-    notes: footerNotes(pdf, recordsOf(s)),
+    label: printable(
+      `${aircraft.registration} | AD Compliance Report | ${today}`,
+    ),
+    notes: footerNotes(pdf, printable, recordsOf(s)),
   };
   const sheet: Sheet = {
     pdf,
+    printable,
     snapshot: s,
     aircraft,
     y: TOP_MM,
@@ -150,10 +169,10 @@ export function adReportWorkOrders(s: Snapshot, aircraftUuid: string) {
  *
  * @param s - Snapshot holding the aircraft and its ADs.
  * @param id - The aircraft's uuid.
- * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
+ * @throws {Error} As {@link adReport}.
  */
-export function saveADReport(s: Snapshot, id: string) {
-  const { pdf, filename } = adReport(s, id);
+export async function saveADReport(s: Snapshot, id: string): Promise<void> {
+  const { pdf, filename } = await adReport(s, id);
   pdf.save(filename);
 }
 
@@ -168,14 +187,14 @@ export function saveADReport(s: Snapshot, id: string) {
  * @throws {Error} "Allow pop-ups to print the report." when there is no tab;
  *   any {@link adReport} error, after closing the tab.
  */
-export function printADReport(
+export async function printADReport(
   s: Snapshot,
   id: string,
   opened: Window | null = window.open("", "_blank"),
-) {
+): Promise<void> {
   if (!opened) throw Error("Allow pop-ups to print the report.");
   try {
-    const { pdf } = adReport(s, id);
+    const { pdf } = await adReport(s, id);
     pdf.autoPrint();
     const url = URL.createObjectURL(pdf.output("blob"));
     opened.location.href = url;
@@ -186,8 +205,8 @@ export function printADReport(
   }
 }
 
-function cell(text: string, share = 1, bold = false): Cell {
-  return { text, share, bold };
+function cell(text: string, share = 1): Cell {
+  return { text, share };
 }
 
 function formatDate(value: string): string {
@@ -281,7 +300,7 @@ function writeSourceRows(sheet: Sheet, r: AD, latest?: ADCompliance): void {
     ? "N/A"
     : "Not set";
   writeRow(sheet, [
-    cell(r.source.number, 0.2, true),
+    cell(r.source.number, 0.2),
     cell(`Amdt: ${r.source.amendment}`, 0.16),
     cell(`Iss: ${formatDate(r.source.issued)}`, 0.16),
     cell(`Eff: ${formatDate(r.source.effective)}`, 0.16),
@@ -412,14 +431,14 @@ function writeHeader(sheet: Sheet): void {
     sheet,
     findComponent(sheet.snapshot, r?.componentUuid),
   );
-  const chunks = info.map((c) => wrapCell(pdf, c));
+  const chunks = info.map((c) => wrapCell(sheet, c));
   const h = Math.max(10, ...chunks.map((l) => l.length * LEADING_MM + 2));
-  drawSectionBand(pdf, r?.source.section ?? "Airframe", y, h);
+  const section = sheet.printable(r?.source.section ?? "Airframe");
+  drawSectionBand(pdf, section, y, h);
   let x = LEFT_MM + SECTION_BAND_MM;
   info.forEach((c, i) => {
     pdf.rect(x, y, WIDTH_MM * c.share, h);
     pdf.setFontSize(BODY_FONT_PT);
-    pdf.setFont("helvetica", "normal");
     pdf.text(chunks[i], x + 1, y + 3.7, {
       lineHeightFactor: LINE_HEIGHT_FACTOR,
     });
@@ -468,7 +487,6 @@ function componentHours(component: Component, a: Aircraft): string {
 function drawSectionBand(pdf: jsPDF, section: string, y: number, h: number) {
   pdf.setFillColor(0, 0, 0);
   pdf.rect(LEFT_MM, y, SECTION_BAND_MM, h + SIGN_OFF_ROW_MM, "F");
-  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(10);
   pdf.setTextColor(255);
   pdf.text(section, LEFT_MM + WIDTH_MM / 15, y + (h + SIGN_OFF_ROW_MM) / 2, {
@@ -484,24 +502,26 @@ function startPage(sheet: Sheet): void {
   sheet.y = TOP_MM;
   writeHeader(sheet);
   if (!sheet.continuedAD) return;
-  sheet.pdf.setFont("helvetica", "bold");
   sheet.pdf.setFontSize(BODY_FONT_PT);
-  sheet.pdf.text(`AD ${sheet.continuedAD} (continued)`, LEFT_MM, sheet.y + 3);
+  sheet.pdf.text(
+    sheet.printable(`AD ${sheet.continuedAD} (continued)`),
+    LEFT_MM,
+    sheet.y + 3,
+  );
   sheet.y += 6;
 }
 
-function wrapCell(pdf: jsPDF, c: Cell): string[] {
-  pdf.setFont("helvetica", c.bold ? "bold" : "normal");
-  pdf.setFontSize(BODY_FONT_PT);
-  return pdf.splitTextToSize(
-    c.text || " ",
+function wrapCell(sheet: Sheet, c: Cell): string[] {
+  sheet.pdf.setFontSize(BODY_FONT_PT);
+  return sheet.pdf.splitTextToSize(
+    sheet.printable(c.text) || " ",
     WIDTH_MM * c.share - PADDING_MM * 2,
   ) as string[];
 }
 
 // Splits a row across pages when it is taller than the space left.
 function writeRow(sheet: Sheet, cells: Cell[]): void {
-  const wrapped = cells.map((c) => wrapCell(sheet.pdf, c));
+  const wrapped = cells.map((c) => wrapCell(sheet, c));
   const n = Math.max(...wrapped.map((l) => l.length));
   const height = Math.max(MIN_ROW_MM, n * LEADING_MM + 2);
   if (
@@ -543,7 +563,6 @@ function drawRow(
   cells.forEach((c, i) => {
     const w = WIDTH_MM * c.share;
     pdf.rect(x, sheet.y, w, h);
-    pdf.setFont("helvetica", c.bold ? "bold" : "normal");
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(0);
     pdf.text(chunks[i], x + PADDING_MM, sheet.y + PADDING_MM + 2.7, {
@@ -558,15 +577,15 @@ function drawRow(
 // Each listed change takes one line; any other note line wraps.
 function footerNotes(
   pdf: jsPDF,
+  printable: (value: string) => string,
   records: RecordsSettings | undefined,
 ): string[] {
-  pdf.setFont("helvetica", "normal");
   pdf.setFontSize(FOOTER_FONT_PT);
   const lines = pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, (line) =>
-    cutToWidth(pdf, line, WIDTH_MM),
+    cutToWidth(pdf, printable(line), WIDTH_MM),
   );
   return lines.flatMap(
-    (line) => pdf.splitTextToSize(line, WIDTH_MM) as string[],
+    (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
   );
 }
 
@@ -580,7 +599,6 @@ function writeFooters(pdf: jsPDF, footer: Footer): void {
   const top = notesTop(footer);
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p);
-    pdf.setFont("helvetica", "normal");
     pdf.setFontSize(FOOTER_FONT_PT);
     pdf.setTextColor(70);
     footer.notes.forEach((line, i) =>

@@ -550,7 +550,7 @@ async function saveReport(ad: ADScreen) {
   try {
     // Loaded on demand so the PDF library stays out of startup.
     const report = await import("../data/adReport");
-    report.saveADReport(await reportRecords(ad, report), ad.aircraft);
+    await report.saveADReport(await reportRecords(ad, report), ad.aircraft);
   } catch (e) {
     ad.setError(errorText(e));
   }
@@ -562,7 +562,11 @@ async function printReport(ad: ADScreen) {
   try {
     if (!tab) throw Error("Allow pop-ups to print the report.");
     const report = await import("../data/adReport");
-    report.printADReport(await reportRecords(ad, report), ad.aircraft, tab);
+    await report.printADReport(
+      await reportRecords(ad, report),
+      ad.aircraft,
+      tab,
+    );
   } catch (e) {
     tab?.close();
     ad.setError(errorText(e));
