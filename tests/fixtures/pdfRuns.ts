@@ -2,11 +2,17 @@
  * Responsibility: Reads where a generated PDF draws its text, so tests can
  *   pin that long names print whole, apart and inside the page and band.
  * Layer: Test. Fixture for node-environment vitest suites.
- * Dependencies: vitest, pdfjs-dist, jspdf (types).
+ * Dependencies: vitest, pdfjs-dist, jspdf (types), ./organizationMaximums.
  */
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { jsPDF } from "jspdf";
 import { expect } from "vitest";
+
+export {
+  MAX_CERTIFICATE,
+  MAX_NAME,
+  MAX_ORGANIZATION_LINE,
+} from "./organizationMaximums";
 
 /** Millimetres per PDF point. */
 export const MM_PER_PT = 25.4 / 72;
@@ -20,14 +26,6 @@ const ASCENT = 0.76;
 const DESCENT = 0.24;
 // Rounding slack when a run ends exactly at a margin.
 const EDGE_SLACK_MM = 0.1;
-
-/** A 60-character organization name, the longest the field takes. */
-export const MAX_NAME =
-  "Mission Aviation Fellowship of North America Flight Ops Wing";
-/** A 40-character certificate number, the longest the field takes. */
-export const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
-/** The longest organization line: the name and the certificate number. */
-export const MAX_ORGANIZATION_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
 
 /** One text run on a page, in millimetres from the page's top left. */
 export interface PdfRun {
@@ -70,6 +68,9 @@ export async function pageRuns(pdf: jsPDF, pageNumber = 1): Promise<PdfRun[]> {
 /**
  * Finds the run that is exactly this text.
  *
+ * @param runs - A page's runs, from {@link pageRuns}.
+ * @param text - The whole text of one run.
+ * @returns The first run with that text.
  * @throws {Error} When no run is.
  */
 export function runOf(runs: PdfRun[], text: string): PdfRun {
@@ -81,6 +82,10 @@ export function runOf(runs: PdfRun[], text: string): PdfRun {
 /**
  * Joins the runs that are pieces of one text, top to bottom, at the spaces a
  * wrap takes, so a text printed whole reads back equal to itself.
+ *
+ * @param runs - A page's runs, from {@link pageRuns}.
+ * @param text - The text that may have wrapped.
+ * @returns The pieces found, joined with single spaces.
  */
 export function linesOf(runs: PdfRun[], text: string): string {
   return runs
@@ -94,6 +99,8 @@ export function linesOf(runs: PdfRun[], text: string): string {
  * A table PDF's band height in millimetres, from page 1's first filled
  * rectangle, which is the band.
  *
+ * @param pdf - A document made by `tablePdf`.
+ * @returns The band's height in millimetres.
  * @throws {Error} When page 1 draws no rectangle.
  */
 export function bandHeight(pdf: jsPDF): number {
@@ -105,6 +112,10 @@ export function bandHeight(pdf: jsPDF): number {
 /**
  * Expects a table PDF band's run inside the page margins and the band, at
  * no less than the band's 6 pt floor.
+ *
+ * @param run - A run drawn in the band.
+ * @param pdf - The document, for its page width.
+ * @param band - The band's height, from {@link bandHeight}.
  */
 export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
   const width = pdf.internal.pageSize.getWidth();
@@ -118,7 +129,11 @@ export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
   expect(run.size).toBeGreaterThanOrEqual(BAND_MIN_FONT_PT);
 }
 
-/** Expects no two runs' boxes, from ascent to descent, to share any space. */
+/**
+ * Expects no two runs' boxes, from ascent to descent, to share any space.
+ *
+ * @param runs - The runs to compare, each with every other.
+ */
 export function expectApart(runs: PdfRun[]): void {
   for (const [i, a] of runs.entries())
     for (const b of runs.slice(i + 1)) {
