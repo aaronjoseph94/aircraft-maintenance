@@ -77,6 +77,8 @@ import { deleteInspectionTemplates } from "../domain/deleteInspectionTemplates";
 import { submitOperation } from "../domain/flightSubmission";
 import { auditEntry } from "../domain/changeLog";
 import { reviewFlight } from "../domain/flightReview";
+import { flightTypeListFrom } from "../domain/flightTypes";
+import { newestVersion } from "../domain/settingVersions";
 import { saveChecklist } from "../domain/checklists";
 import {
   FILE_SIGNATURE_LENGTH,
@@ -868,7 +870,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
             )
           )
             throw new Error("Flight Program access denied.");
-          const result = submitOperation(s, op, {
+          const result = submitOperation(withDemoFlightTypes(s), op, {
             now: Date.now(),
             today: localDate(),
           });
@@ -900,7 +902,12 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       modify((s) => replaceReport(s, resolveDiscrepancy(s, uuid, resolution))),
     review: (uuid, decision, reason, input) =>
       modify((s) => {
-        const changes = reviewFlight(s, { uuid, decision, reason, input });
+        const changes = reviewFlight(withDemoFlightTypes(s), {
+          uuid,
+          decision,
+          reason,
+          input,
+        });
         s.aircraft = s.aircraft.map((a) =>
           a.uuid === changes.aircraft.uuid ? changes.aircraft : a,
         );
@@ -1394,4 +1401,12 @@ function replaceReport(s: Snapshot, next: Discrepancy) {
   s.discrepancies = s.discrepancies.map((d) =>
     d.uuid === next.uuid ? next : d,
   );
+}
+
+// Submission and review read the list from the profile, as the server's
+// loaders set it. The full demo snapshot holds the versions instead, and its
+// list is read like the server's: a damaged one throws, never the defaults.
+function withDemoFlightTypes(s: Snapshot): Snapshot {
+  const row = newestVersion(s.settingVersions ?? {}, "flightType");
+  return { ...s, installProfile: { flightTypes: flightTypeListFrom(row) } };
 }

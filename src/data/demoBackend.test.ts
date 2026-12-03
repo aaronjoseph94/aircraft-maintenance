@@ -4,11 +4,13 @@
  *   component templates, flight review, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
- *   and approval, and purchase-order receipts against the server's rules:
- *   the same refusals, stored records and change-log rows.
+ *   and approval, purchase-order receipts, and the flight-type list checks
+ *   against the server's rules: the same refusals, stored records and
+ *   change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
- *   (seed), ./errors, src/domain (model, flights, airworthiness, rejection,
+ *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
+ *   flightTypes, settingVersions, airworthiness, rejection,
  *   attachments, checklists, taskCards, flightPlans,
  *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
  *   addresses, faa, reportBacklog, accountRules), convex/values
@@ -59,6 +61,14 @@ import {
   type AD,
 } from "../domain/airworthiness";
 import { ConvexError } from "convex/values";
+import {
+  applyFlightTypeCommand,
+  flightTypeListFrom,
+  flightTypeListSchema,
+  type FlightTypeCommand,
+} from "../domain/flightTypes";
+import { newestVersion } from "../domain/settingVersions";
+import { appendDemoSetting } from "./demoSettings";
 import { Rejection } from "../domain/rejection";
 import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
 import { MAX_ATTACHMENTS } from "../domain/attachments";
@@ -429,6 +439,10 @@ it.each([
 );
 
 const REASON = "Checked against the paper log";
+const BANNER_TOW = "Banner tow";
+const FERRY = "Maintenance/ferry";
+const HOUR_MS = 3_600_000;
+const HOUR_SECONDS = 3600;
 
 // Over a year old, so a hand-logged copy would be held for review.
 function importedFlight(s: Snapshot): Operation {
@@ -450,6 +464,55 @@ function importedFlight(s: Snapshot): Operation {
       origin: "AAA",
       destination: "BBB",
       operation: "Private (Part 91)",
+      flightRules: "VFR",
+      remarks: "",
+      discrepancy: "",
+    },
+  };
+}
+
+// Saves one demo version of the list per command, as the demo's saves do.
+function changeDemoList(s: Snapshot, commands: FlightTypeCommand[]) {
+  for (const command of commands) {
+    const row = newestVersion(s.settingVersions ?? {}, "flightType");
+    const change = applyFlightTypeCommand(flightTypeListFrom(row), command);
+    appendDemoSetting(s, "flightType", {
+      expectedVersion: row?.version ?? 0,
+      savedBy: s.user.id,
+      reason: change.reason,
+      schema: flightTypeListSchema,
+      payload: change.list,
+      action: change.action,
+      before: change.before,
+      after: change.after,
+    });
+  }
+}
+
+// A flight `hoursAgo` hours back, an hour past the stored Hobbs reading.
+async function nextDemoFlight(
+  stored: () => Promise<Snapshot>,
+  operation: string,
+  hoursAgo: number,
+): Promise<Operation> {
+  const { user, aircraft } = await stored();
+  const a = aircraft[0];
+  return {
+    programUuid: "demo-program",
+    uuid: crypto.randomUUID(),
+    authorId: user.id,
+    kind: "flight",
+    baseVersion: a.version,
+    input: {
+      aircraftUuid: a.uuid,
+      pilotId: user.id,
+      startTime: new Date(Date.now() - hoursAgo * HOUR_MS).toISOString(),
+      hobbsOn: a.currentHobbs + HOUR_SECONDS,
+      landings: 1,
+      cycles: 0,
+      origin: "AAA",
+      destination: "BBB",
+      operation,
       flightRules: "VFR",
       remarks: "",
       discrepancy: "",
@@ -583,6 +646,51 @@ it("logs a submitted flight and problem report under the aircraft's program, as 
   const logged = { programUuid: "demo-program", aircraftUuid: a.uuid };
   expect(flight).toMatchObject({ ...logged, action: "flight.created" });
   expect(report).toMatchObject({ ...logged, action: "discrepancy.created" });
+});
+
+it("checks a demo flight's type against the demo's own list, as the server does", async () => {
+  const { backend, stored } = await demo("demo-flight-types", (seed) =>
+    changeDemoList(seed, [
+      { action: "add", label: BANNER_TOW },
+      { action: "retire", id: "maintenance-ferry" },
+    ]),
+  );
+  await backend.submit(await nextDemoFlight(stored, BANNER_TOW, 3));
+  // Retired after the entry was queued: it syncs as logged.
+  await backend.submit(await nextDemoFlight(stored, FERRY, 2));
+  const refused = await backend
+    .submit(await nextDemoFlight(stored, "Glider tow", 1))
+    .catch((e) => e);
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({
+    data: "“Glider tow” is not a type of operation on this install. Edit the entry and choose one from the list.",
+  });
+  const operations = (await stored()).flights.map((f) => f.operation);
+  expect(operations.slice(-2)).toEqual([BANNER_TOW, FERRY]);
+});
+
+it("refuses a demo review that changes a flight to a retired type, and keeps a held flight's own", async () => {
+  let input!: FlightInput;
+  const { backend, stored } = await demo("demo-review-types", (seed) => {
+    input = { ...heldFlight(seed), operation: FERRY };
+    seed.flights[1].operation = FERRY;
+    changeDemoList(seed, [
+      { action: "add", label: BANNER_TOW },
+      { action: "retire", id: "banner-tow" },
+      { action: "retire", id: "maintenance-ferry" },
+    ]);
+  });
+  const before = await stored();
+  const retyped = { ...input, operation: BANNER_TOW };
+  await expect(
+    backend.review("demo-held", "accept", REASON, retyped),
+  ).rejects.toThrow(
+    "“Banner tow” is retired. Choose a current type of operation.",
+  );
+  expect((await stored()).flights).toEqual(before.flights);
+  await backend.review("demo-held", "accept", REASON, input);
+  const held = (await stored()).flights.find((f) => f.uuid === "demo-held");
+  expect(held).toMatchObject({ status: "accepted", operation: FERRY });
 });
 
 // The Import logbook button needs flight permission on the aircraft, so an
