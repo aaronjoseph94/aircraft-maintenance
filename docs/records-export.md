@@ -17,7 +17,7 @@ The file is named `<registration>-records-<YYYY-MM-DD>.zip` and contains:
 - `files/`: the attachments of the aircraft's work orders, named the same way.
 - `logbook-photos/`: the current [logbook page photos](logbook-photos.md) on the aircraft record (a flight's line or a work order's signed page), named the same way; `README.txt` lists each one with the flight or work order it shows. Archived photos are left out.
 
-**Which name the package carries.** The organization saved under **Settings → Organization → Details**, as it reached the exporting device. Until one is saved, or before the device has it, the install's own name stands in. The product's name appears only in the records-copy line ("Records copy from …"); elsewhere the README says "this records system".
+**Which name the package carries.** The organization saved under **Settings → Organization → Details**, as it reached the exporting device. Until one is saved, or before the device has it, the install's name stands in; an install that never set its own name is called by the product's name. The records-copy line ("Records copy from …") always names the product. Elsewhere the README names the organization, or the install's name until one is saved, and calls the system "this records system".
 
 Every time in the package is UTC and its column heading says so ("Reported (UTC)", "When (UTC)"), and the dates in file names are UTC too, so a row's file name and its upload time agree on the day. A date without a time, such as a work order's dates or a deferral, is the calendar date as recorded. The README says the same.
 

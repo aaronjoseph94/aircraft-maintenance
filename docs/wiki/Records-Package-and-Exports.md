@@ -47,7 +47,7 @@ for example `N206DF-records-<date>.zip`. Open `README.txt` first. It names
 your organization (with its certificate number, if saved), the aircraft, who
 made the package and when, any warnings, and any files left out. The name
 comes from **Settings → Organization → Details**; until it is saved, the
-app's own name stands in.
+install's name stands in.
 
 | File              | Contents                                                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
