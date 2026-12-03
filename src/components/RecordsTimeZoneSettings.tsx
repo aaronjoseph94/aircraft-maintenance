@@ -5,8 +5,9 @@
  * Layer: UI. React components; the server refuses a save by anyone but a
  *   system administrator.
  * Dependencies: react, @phosphor-icons/react, src/data (backend type,
- *   errors, store), src/domain (model, recordsSettings, recordsTimeZone,
- *   settingVersions), ./design, ./SettingsBlock, ./StaleSave, ./ui.
+ *   errors, store), src/domain (model, recordsDay, recordsSettings,
+ *   recordsTimeZone, settingVersions), ./design, ./SettingsBlock,
+ *   ./StaleSave, ./ui.
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
@@ -14,6 +15,7 @@ import type { Backend } from "../data/backend";
 import { errorText } from "../data/errors";
 import { useWorkspace } from "../data/store";
 import type { Snapshot } from "../domain/model";
+import { jobTimeText } from "../domain/recordsDay";
 import {
   planTimeZoneChange,
   recordsOf,
@@ -436,8 +438,9 @@ interface ConfirmChangeProps {
   onClose: () => void;
 }
 
-// Asks before a change: what moves, and whether today's date and the year
-// of new numbers move with it. Offline it cannot be confirmed.
+// Asks before a change: what moves, the digest's new hour, and whether
+// today's date and the year of new numbers move with it. Offline it cannot
+// be confirmed.
 function ConfirmChange({ change, live, onClose }: ConfirmChangeProps) {
   const [now] = useState(Date.now);
   const confirm = useConfirm(change.send, onClose);
@@ -457,6 +460,9 @@ function ConfirmChange({ change, live, onClose }: ConfirmChangeProps) {
     >
       <p>
         From {zoneLabel(change.from)} to {zoneLabel(change.to)}.
+      </p>
+      <p>
+        The daily alert digest then comes at {jobTimeText("digest", change.to)}.
       </p>
       {shiftLines(change.from, change.to, now).map((line) => (
         <p key={line}>

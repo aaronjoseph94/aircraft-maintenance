@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins the records time zone in the browser: a change needs
- *   a reason and warns when it moves today's date and the number year, a
- *   member who is not an administrator reads it on About these records, a
- *   device on another offset is told, and Keep this time zone shows only
- *   while the zone is unconfirmed; a save refused because another tab saved
- *   first opens the review, and focus stays on the block after a save.
+ *   a reason, warns when it moves today's date and the number year and says
+ *   the digest's new hour, a member who is not an administrator reads it on
+ *   About these records, a device on another offset is told, and Keep this
+ *   time zone shows only while the zone is unconfirmed; a save refused
+ *   because another tab saved first opens the review, and focus stays on the
+ *   block after a save.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures (browserClock, demoRoles).
  *
@@ -51,6 +52,11 @@ test("warns at 23:30 on 31 December that the date and number year change", async
   await expect(
     dialog.getByText(
       "New work order and job card numbers will start using 2027.",
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      /^The daily alert digest then comes at about 08:00 .*\(UTC\)\.$/,
     ),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
