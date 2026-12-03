@@ -69,6 +69,16 @@ describe("/manifest.webmanifest", () => {
       manifestFor({ appName: "Skyline Air Ops", iconsVersion: "2026-12-a" }),
     ).toStrictEqual(manifestNamed("Skyline Air Ops", "2026-12-a"));
   });
+
+  it("short_name is the short name, else the name", () => {
+    const branding = { appName: "Skyline Air Ops", iconsVersion: "default" };
+
+    expect(manifestFor({ ...branding, shortName: "Skyline" })).toMatchObject({
+      name: "Skyline Air Ops",
+      short_name: "Skyline",
+    });
+    expect(manifestFor(branding).short_name).toBe("Skyline Air Ops");
+  });
 });
 
 describe("/icons/*", () => {

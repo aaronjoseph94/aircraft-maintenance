@@ -4,8 +4,8 @@
  * Layer: Config. wrangler's main module; Cloudflare runs it only for a
  *   request no file in dist/ matches that is not a page navigation.
  * Dependencies: src/cspSafeZod.ts, src/domain/installConfig.ts,
- *   worker/assets.ts, worker/installConfig.ts, worker/manifest.ts,
- *   worker/paths.ts, worker/responses.ts.
+ *   worker/assets.ts, worker/brandingSource.ts, worker/installConfig.ts,
+ *   worker/manifest.ts, worker/paths.ts, worker/responses.ts.
  *
  * Its only export is the default handler: Cloudflare reads the main module's
  * named exports as entrypoints.
@@ -19,9 +19,9 @@ import {
   type InstallConfig,
 } from "../src/domain/installConfig";
 import { answerUnmatched, type AssetsEnv } from "./assets";
+import { brandingFor } from "./brandingSource";
 import {
   InstallVarsError,
-  brandingFor,
   configFromVars,
   type WorkerVars,
 } from "./installConfig";

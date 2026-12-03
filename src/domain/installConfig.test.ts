@@ -255,6 +255,7 @@ describe("installConfigSchema", () => {
     expect(Object.keys(SHIPPED_SHAPES)).toEqual(
       expect.arrayContaining(
         [
+          "v1-branded",
           "v1-demo-only",
           "v1-live",
           "v1-offered-no-backend",
