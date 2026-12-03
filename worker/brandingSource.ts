@@ -166,6 +166,18 @@ export function convexSiteOf(env: WorkerVars): string | null {
   return null;
 }
 
+/**
+ * The edge cache key of something the Worker keeps for one Convex site.
+ *
+ * @param name - What is kept, such as `fresh` or `image/logo/<version>`.
+ * @param site - The Convex site origin it came from.
+ * @returns A URL on a host that does not exist, carrying the site, so a copy
+ *   from one Convex deployment never answers for another.
+ */
+export function edgeCacheKey(name: string, site: string): string {
+  return `${CACHE_ORIGIN}/${name}?site=${encodeURIComponent(site)}`;
+}
+
 async function currentPublicBranding(
   site: string,
   deps: BrandingDeps,
@@ -256,7 +268,7 @@ function variablesBranding(env: WorkerVars): Branding {
 }
 
 function cacheKey(copy: "fresh" | "last-good", site: string): string {
-  return `${CACHE_ORIGIN}/${copy}?site=${encodeURIComponent(site)}`;
+  return edgeCacheKey(copy, site);
 }
 
 // JSON.parse throws only SyntaxError, whose text can quote the body.

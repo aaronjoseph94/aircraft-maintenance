@@ -9,8 +9,10 @@
  *
  * Only the current version is ever served: the version comes from the
  * branding, never from the request, so a removed or replaced image cannot be
- * asked for by name. Convex lets caches keep an image for five minutes, so a
- * removal can take that long to reach every edge.
+ * asked for by name. Each version's checked bytes are kept at the edge, by
+ * site and version, so public requests do not each read Convex. Convex lets
+ * caches keep an image for five minutes, so a removal can take that long to
+ * reach every edge.
  */
 import { PUBLIC_BRANDING_PATH } from "../src/domain/branding";
 import {
@@ -23,6 +25,7 @@ import {
   brandingFor,
   convexSiteOf,
   defaultBrandingDeps,
+  edgeCacheKey,
   type BrandingDeps,
 } from "./brandingSource";
 import type { WorkerVars } from "./installConfig";
@@ -43,6 +46,10 @@ const WEBP = "image/webp";
 // An image never holds up the first paint (the page shows the name until it
 // loads), so it may take longer than the branding's 1.5 s, but never hang.
 const IMAGE_FETCH_TIMEOUT_MS = 5_000;
+// A version's bytes never change, so its copy could last for ever; a day
+// bounds how long a removed image sits at an edge. It is served only while
+// the branding names its version.
+const IMAGE_KEPT_SECONDS = 86_400;
 const NOT_FOUND = 404;
 const BAD_GATEWAY = 502;
 const LOG_PREFIX = "Branding image";
@@ -72,7 +79,9 @@ const IMAGE_ROUTES = {
  *   `If-None-Match` names that version; 404 when none is set or Convex no
  *   longer has it; 502 when Convex's answer is refused (a redirect, an error,
  *   another type, over the upload's size cap, or nothing within 5 s). Every
- *   header is the Worker's own: none of Convex's passes through.
+ *   header is the Worker's own: none of Convex's passes through. Checked
+ *   bytes are kept at the edge for a day, through `deps.waitUntil`; no
+ *   error, 404 or 502 is kept. A Convex 404 logs the kind and version.
  */
 export async function answerBrandImage(
   kind: BrandImagePath,
@@ -93,8 +102,10 @@ export async function answerBrandImage(
     const image = await readImage(site, kind, version, deps);
     return imageAnswer(image.type, image.bytes, etag, env);
   } catch (error) {
-    if (error instanceof UpstreamError && error.status === NOT_FOUND)
+    if (error instanceof UpstreamError && error.status === NOT_FOUND) {
+      console.warn(`${LOG_PREFIX}: ${kind} ${version} not found in Convex.`);
       return notFound(env);
+    }
     console.warn(`${LOG_PREFIX}: ${kind} unavailable (${reasonOf(error)}).`);
     return uncachedAnswer("Bad gateway", BAD_GATEWAY, "text/plain", env);
   }
@@ -143,8 +154,50 @@ async function readImage(
     maxBytes,
     timeoutMs: IMAGE_FETCH_TIMEOUT_MS,
   };
+  const key = edgeCacheKey(`image/${segment}/${path}`, site);
+  const kept = await readKeptImage(deps, key, limits);
+  if (kept !== null) return kept;
   const url = `${site}${PUBLIC_BRANDING_PATH}/${segment}/${path}`;
-  return readUpstream(url, limits, deps.fetch);
+  const image = await readUpstream(url, limits, deps.fetch);
+  deps.waitUntil(keepImage(deps, key, image));
+  return image;
+}
+
+// Only bytes that passed readUpstream are kept, and a copy is checked again
+// as a fresh answer is. Any cache failure reads as no copy.
+async function readKeptImage(
+  deps: BrandingDeps,
+  key: string,
+  limits: UpstreamLimits,
+): Promise<UpstreamBody | null> {
+  try {
+    const copy = await deps.cache?.match(key);
+    if (copy === undefined) return null;
+    const type = copy.headers.get("Content-Type") ?? "";
+    const bytes = new Uint8Array(await copy.arrayBuffer());
+    const fits = bytes.byteLength <= limits.maxBytes;
+    return limits.types.includes(type) && fits ? { type, bytes } : null;
+  } catch (error) {
+    console.warn(`${LOG_PREFIX}: cache unreadable (${reasonOf(error)}).`);
+    return null;
+  }
+}
+
+// Never rejects, so it can run after the response.
+async function keepImage(
+  deps: BrandingDeps,
+  key: string,
+  image: UpstreamBody,
+): Promise<void> {
+  const headers = {
+    "Content-Type": image.type,
+    "Cache-Control": `max-age=${IMAGE_KEPT_SECONDS}`,
+  };
+  try {
+    await deps.cache?.put(key, new Response(image.bytes, { headers }));
+  } catch (error) {
+    console.warn(`${LOG_PREFIX}: cache not written (${reasonOf(error)}).`);
+  }
 }
 
 function imageAnswer(

@@ -53,7 +53,8 @@ type Answer = (url: string, init: RequestInit) => Promise<Response>;
 let branding: PublicBranding;
 let images: Map<string, Answer>;
 const site = vi.fn<Answer>(async (url, init) => {
-  if (url === SITE + PUBLIC_BRANDING_PATH) return json(branding);
+  // Any site answers the branding; only SITE holds the images.
+  if (url.endsWith(PUBLIC_BRANDING_PATH)) return json(branding);
   const image = images.get(url);
   return image ? image(url, init) : json({ error: "Not found." }, 404);
 });
@@ -153,14 +154,19 @@ describe("/brand/logo", () => {
     },
   );
 
-  it("answers 404 when Convex no longer has the image", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("answers 404 when Convex no longer has the image, logging its kind and version only", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     images.delete(imageUrl(`logo/${LOGO}`));
 
     const response = await get(BRAND_LOGO_PATH);
 
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(log).toHaveBeenCalledOnce();
+    const line = String(log.mock.calls[0][0]);
+    expect(line).toContain("logo");
+    expect(line).toContain(LOGO);
+    expect(line).not.toContain(SITE);
   });
 
   const REFUSED: Record<string, Answer> = {
@@ -326,6 +332,125 @@ describe("/icons/* with an uploaded set", () => {
   });
 });
 
+describe("the edge copy of an image", () => {
+  let edge: FakeEdgeCache;
+
+  beforeEach(() => {
+    edge = new FakeEdgeCache();
+    vi.stubGlobal("caches", { default: edge });
+  });
+
+  it("keeps the checked bytes by site and version, so a second request reads no image from Convex", async () => {
+    const first = await getAtEdge(BRAND_LOGO_PATH);
+    const second = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(imageRequests()).toEqual([imageUrl(`logo/${LOGO}`)]);
+    expect(new Uint8Array(await second.arrayBuffer())).toEqual(LOGO_BYTES);
+    expect(second.headers.get("content-type")).toBe(PNG);
+    expect(second.headers.get("etag")).toBe(`"${LOGO}"`);
+    expect(first.status).toBe(200);
+    expect(edge.imageKeys()).toEqual([
+      `https://branding.worker.invalid/image/logo/${LOGO}?site=${encodeURIComponent(SITE)}`,
+    ]);
+  });
+
+  it("keeps an uploaded icon the same way", async () => {
+    await getAtEdge("/icons/192.png");
+    const again = await getAtEdge("/icons/192.png");
+
+    expect(new Uint8Array(await again.arrayBuffer())).toEqual(ICON_BYTES);
+    expect(imageRequests()).toEqual([imageUrl(`icons/${ICONS}/192.png`)]);
+  });
+
+  it("reads a new version from Convex, never the old version's copy", async () => {
+    await getAtEdge(BRAND_LOGO_PATH);
+    const next = "1111111111111111";
+    branding.logo = { version: next };
+    images.set(imageUrl(`logo/${next}`), async () => image(ICON_BYTES));
+    edge.dropBranding();
+
+    const response = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(response.headers.get("etag")).toBe(`"${next}"`);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(ICON_BYTES);
+  });
+
+  it("never answers one site's request with another site's copy", async () => {
+    await getAtEdge(BRAND_LOGO_PATH);
+    const other = "https://calm-heron-456.convex.site";
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await getAtEdge(BRAND_LOGO_PATH, other);
+
+    expect(response.status).toBe(404);
+    expect(imageRequests()).toContain(
+      `${other}${PUBLIC_BRANDING_PATH}/logo/${LOGO}`,
+    );
+  });
+
+  it.each([
+    ["a 404", async () => json({ error: "Not found." }, 404)],
+    ["a refused type", async () => image(LOGO_BYTES, "text/html")],
+    ["a server error", async () => new Response("down", { status: 500 })],
+  ])("never keeps %s", async (_, answer: Answer) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    images.set(imageUrl(`logo/${LOGO}`), answer);
+
+    await getAtEdge(BRAND_LOGO_PATH);
+    await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(edge.imageKeys()).toEqual([]);
+    expect(imageRequests()).toHaveLength(2);
+  });
+
+  it("reads Convex when the edge cache fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    edge.broken = true;
+
+    const response = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(LOGO_BYTES);
+  });
+});
+
+/** Cloudflare's cache as the Worker uses it: match and put by URL. */
+class FakeEdgeCache {
+  stored = new Map<string, { body: ArrayBuffer; headers: Headers }>();
+  broken = false;
+  async match(key: RequestInfo | URL): Promise<Response | undefined> {
+    if (this.broken) throw new Error("cache down");
+    const copy = this.stored.get(String(key));
+    return copy && new Response(copy.body, { headers: copy.headers });
+  }
+  async put(key: RequestInfo | URL, response: Response): Promise<void> {
+    if (this.broken) throw new Error("cache down");
+    const body = await response.arrayBuffer();
+    this.stored.set(String(key), { body, headers: response.headers });
+  }
+  imageKeys(): string[] {
+    return [...this.stored.keys()].filter((key) => key.includes("/image/"));
+  }
+  // Stands in for the branding's 60 s fresh copy running out.
+  dropBranding(): void {
+    for (const key of [...this.stored.keys()])
+      if (!key.includes("/image/")) this.stored.delete(key);
+  }
+}
+
+// A request as Cloudflare runs it, its cache writes finished as waitUntil
+// guarantees.
+async function getAtEdge(path: string, siteUrl = SITE): Promise<Response> {
+  const pending: Promise<unknown>[] = [];
+  const response = await worker.fetch(
+    new Request(ORIGIN + path),
+    { ASSETS: bundledAssets(), CONVEX_SITE_URL: siteUrl },
+    { waitUntil: (work) => void pending.push(work) },
+  );
+  await Promise.all(pending);
+  return response;
+}
+
 function imageUrl(path: string): string {
   return `${SITE}${PUBLIC_BRANDING_PATH}/${path}`;
 }
@@ -334,7 +459,7 @@ function imageUrl(path: string): string {
 function imageRequests(): string[] {
   return site.mock.calls
     .map(([url]) => url)
-    .filter((url) => url !== SITE + PUBLIC_BRANDING_PATH);
+    .filter((url) => !url.endsWith(PUBLIC_BRANDING_PATH));
 }
 
 async function get(
