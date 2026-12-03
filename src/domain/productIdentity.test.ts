@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the product name, the words exports use in its place,
- *   and which modules may name the product, so each is a deliberate change.
+ *   which modules may name the product, and what counts as naming it, so
+ *   each is a deliberate change.
  * Layer: Test. Reads src, convex, worker, scripts and vite.config.ts from
  *   disk; never writes.
  * Dependencies: vitest, node:fs, node:path, src/domain/productIdentity.ts.
@@ -55,6 +56,23 @@ describe("PRODUCT_NAME", () => {
   });
 });
 
+describe("the product-name guard", () => {
+  it.each([
+    'export * from "./productIdentity";',
+    'export * as identity from "../domain/productIdentity";',
+    "export  *  as  identity  from './productIdentity'",
+    "const name = identity.PRODUCT_NAME;",
+  ])("counts %s as naming the product", (source) => {
+    expect(namesTheProduct(source)).toBe(true);
+  });
+
+  it("does not count a module that imports other names from it", () => {
+    expect(
+      namesTheProduct('import { THIS_SYSTEM } from "./productIdentity";'),
+    ).toBe(false);
+  });
+});
+
 describe("THIS_SYSTEM", () => {
   it("names the records system without the product's name", () => {
     expect(THIS_SYSTEM).toBe("this records system");
@@ -62,8 +80,9 @@ describe("THIS_SYSTEM", () => {
 });
 
 // Matching the identifier, not just the import line, also catches a namespace
-// import (`identity.PRODUCT_NAME`) and a named re-export; a star re-export
-// hands the name on without spelling it, so it counts too.
+// import (`identity.PRODUCT_NAME`) and a named re-export; a star re-export,
+// plain or as a namespace, hands the name on without spelling it, so it
+// counts too.
 function modulesNamingTheProduct(): string[] {
   return SCANNED_ROOTS.flatMap((root) =>
     readdirSync(path.join(REPO_ROOT, root), {
@@ -74,14 +93,17 @@ function modulesNamingTheProduct(): string[] {
     .concat(SCANNED_ROOT_FILES)
     .filter((file) => SOURCE_FILE.test(file) && !TEST_FILE.test(file))
     .filter((file) => !file.startsWith(GENERATED_DIR))
-    .filter((file) => namesTheProduct(path.join(REPO_ROOT, file)))
+    .filter((file) =>
+      namesTheProduct(readFileSync(path.join(REPO_ROOT, file), "utf8")),
+    )
     .sort();
 }
 
-function namesTheProduct(file: string): boolean {
-  const source = readFileSync(file, "utf8");
+function namesTheProduct(source: string): boolean {
   return (
     /\bPRODUCT_NAME\b/.test(source) ||
-    /export\s*\*\s*from\s*["'][^"']*productIdentity["']/.test(source)
+    /export\s*\*\s*(?:as\s+\w+\s+)?from\s*["'][^"']*productIdentity["']/.test(
+      source,
+    )
   );
 }
