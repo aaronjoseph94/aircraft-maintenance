@@ -4,7 +4,7 @@ While an organisation keeps paper logbooks beside the app, someone compares the 
 
 ## Where
 
-**Paper check (month)** is on **View aircraft** (beside **Export status sheet**) for that aircraft, and at the top of the **Flight log** with a choice of aircraft. Pick the month, then **Save PDF** (landscape letter, the same style as the status sheet) or **Save CSV** (opens in a spreadsheet). The file is named `<registration>-paper-check-<YYYY-MM>.pdf` or `.csv`. Reading the aircraft is enough; anyone who sees it can run the check.
+**Paper check (month)** is on **View aircraft** (beside **Export status sheet**) for that aircraft, and at the top of the **Flight log** with a choice of aircraft. Pick the month, then **Save PDF** (landscape letter, the same style as the status sheet) or **Save CSV** (opens in a spreadsheet). Each PDF page names the organization in bold beside the title (the install's name until an organization is saved), never its certificate number, cut with "…" to the room the title leaves; a character the font lacks prints as □, and every footer then adds a line saying so. The file is named `<registration>-paper-check-<YYYY-MM>.pdf` or `.csv`. Reading the aircraft is enough; anyone who sees it can run the check.
 
 ## What it lists
 

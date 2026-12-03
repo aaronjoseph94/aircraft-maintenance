@@ -26,7 +26,7 @@ Component AD records follow the component's installed aircraft for visibility. R
 
 ## Aircraft reports
 
-**Save compliance PDF** downloads a dated report. **Print compliance report** opens its printable PDF (allow the print tab). Reports group airframe, engine, propeller, and appliance records, identify components, include compliance histories and due limits, and show unresolved review states and the last FAA check. These are records of entered information, not automatically generated mechanic signatures. Save the PDF to retain a dated snapshot; generated PDFs are not automatically archived on the server.
+**Save compliance PDF** downloads a dated report. **Print compliance report** opens its printable PDF (allow the print tab). Reports group airframe, engine, propeller, and appliance records, identify components, include compliance histories and due limits, and show unresolved review states and the last FAA check. Every page opens with the organization's name in bold (the install's name until an organization is saved), never its certificate number; a name too long for the line ends in "…". A character the font lacks prints as □, and every footer then adds a line saying so. These are records of entered information, not automatically generated mechanic signatures. Save the PDF to retain a dated snapshot; generated PDFs are not automatically archived on the server.
 
 ## FAA monitoring setup
 
