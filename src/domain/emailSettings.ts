@@ -142,6 +142,14 @@ export function describeEmailRefusal(refusal: EmailRefusal): string {
  */
 export type EmailSource = "app" | "environment" | "none";
 
+/**
+ * What administrators are told when the saved key cannot be opened, as after
+ * a backup restored without the old encryption key; it is also the problem a
+ * test records then.
+ */
+export const EMAIL_KEY_UNREADABLE =
+  "The saved email key cannot be read. Enter it again.";
+
 /** The outcome of the latest test email; `problem` is a refusal's words. */
 export interface EmailTest {
   at: number;
@@ -159,6 +167,24 @@ export interface EmailSettingsStatus {
   /** The settings version a save or removal must name; 0 before any. */
   version: number;
   lastTest: EmailTest | null;
+  /** Present when the saved key's encryption key is not configured. */
+  keyUnreadable?: true;
+}
+
+/**
+ * Whether the saved key cannot be opened, so alert email is skipped although
+ * a key is saved.
+ *
+ * @returns True on the saved key when status flags it, or when the last test
+ *   failed with {@link EMAIL_KEY_UNREADABLE}, which also catches a key sealed
+ *   under the same key id with other key material.
+ */
+export function emailKeyUnreadable(status: EmailSettingsStatus): boolean {
+  if (status.source !== "app") return false;
+  return (
+    status.keyUnreadable === true ||
+    status.lastTest?.problem === EMAIL_KEY_UNREADABLE
+  );
 }
 
 /** The mailer alert email uses, with the saved key still sealed. */

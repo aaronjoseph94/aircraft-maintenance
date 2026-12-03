@@ -9,11 +9,14 @@ import { describe, expect, it } from "vitest";
 import {
   chooseMailer,
   describeEmailRefusal,
+  EMAIL_KEY_UNREADABLE,
   EMAIL_REFUSALS,
+  emailKeyUnreadable,
   emailSettingsInput,
   formatSender,
   senderAddressOf,
   type EmailRefusal,
+  type EmailSettingsStatus,
 } from "./emailSettings";
 
 // Built at run time so no literal looks like a credential to a secret scanner.
@@ -204,5 +207,32 @@ describe("chooseMailer", () => {
     expect(chooseMailer(null, ENVIRONMENT, "Skyline")).toMatchObject({
       from: '"Skyline" <a@example.test>',
     });
+  });
+});
+
+describe("emailKeyUnreadable", () => {
+  const ON: EmailSettingsStatus = {
+    source: "app",
+    fromAddress: "alerts@example.com",
+    sender: "alerts@example.com",
+    version: 1,
+    lastTest: { at: 1, accepted: true },
+  };
+
+  it("is true when status flags the key, or the last test could not open it", () => {
+    expect(EMAIL_KEY_UNREADABLE).toBe(
+      "The saved email key cannot be read. Enter it again.",
+    );
+    expect(emailKeyUnreadable(ON)).toBe(false);
+    expect(emailKeyUnreadable({ ...ON, keyUnreadable: true })).toBe(true);
+    const lastTest = { at: 2, accepted: false, problem: EMAIL_KEY_UNREADABLE };
+    expect(emailKeyUnreadable({ ...ON, lastTest })).toBe(true);
+    const refused = { ...lastTest, problem: EMAIL_REFUSALS.invalidKey };
+    expect(emailKeyUnreadable({ ...ON, lastTest: refused })).toBe(false);
+  });
+
+  it("is false while email is not on the saved key", () => {
+    const lastTest = { at: 2, accepted: false, problem: EMAIL_KEY_UNREADABLE };
+    expect(emailKeyUnreadable({ ...ON, source: "none", lastTest })).toBe(false);
   });
 });
