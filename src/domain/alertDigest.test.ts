@@ -2,7 +2,7 @@
  * Responsibility: Pins how the alert digest groups, flattens and limits its
  *   alerts, and the urgent email and push message. Escaping and links are
  *   pinned in alerts.test.ts, the backup warning in offsiteBackups.test.ts;
- *   the organization's heading line on every alert email.
+ *   and pins the organization's heading line on every alert email.
  * Layer: Test. Vitest over pure domain functions.
  * Dependencies: src/domain/alertDigest.ts, alerts.ts (types),
  *   productIdentity.ts.
@@ -235,5 +235,17 @@ it("names no alert email after the product", () => {
     expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
     expect(email.html).not.toContain(PRODUCT_NAME);
     expect(email.subject).not.toContain(PRODUCT_NAME);
+  }
+});
+
+it("drops bidi controls from the name, so the heading cannot reorder itself", () => {
+  const bidi =
+    "Sky\u202Aline\u202B\u202C\u202D\u202Eevil\u2066\u2067\u2068\u2069";
+  for (const email of everyAlertEmail(bidi)) {
+    expect(email.text.split("\n")[0]).toBe("Sky line evil");
+    expect(email.html).toContain("<p><strong>Sky line evil</strong></p>");
+    expect(email.text + email.html).not.toMatch(
+      /[\u202A-\u202E\u2066-\u2069]/u,
+    );
   }
 });

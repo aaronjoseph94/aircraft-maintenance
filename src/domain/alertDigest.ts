@@ -254,10 +254,13 @@ const siteBase = (siteUrl?: string) =>
     : "";
 
 // The name was checked when it was saved, but it still reaches a mail header
-// context here, so every control character and line or paragraph separator
-// becomes a space.
+// context here, so every control character, line or paragraph separator and
+// bidi embedding, override or isolate (U+202A-202E, U+2066-2069) becomes a
+// space: the heading stays one line and cannot display reordered.
 function headingLines(organizationName?: string): EmailLines {
-  const name = organizationName?.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  const name = organizationName
+    ?.replace(/[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩]+/gu, " ")
+    .trim();
   if (!name) return { text: [], html: [] };
   return {
     text: [name, ""],
