@@ -1,15 +1,24 @@
 /**
  * Responsibility: Pins the paper check PDF and CSV: header and footer, the
  *   two tables with the tracking meter's name, the empty-table row, the
- *   totals line, the CSV columns and the file name.
+ *   totals line, the CSV columns and the file name, and the records time zone
+ *   notes in the PDF's footers and after the CSV's records.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
- *   src/domain/model.ts (types).
+ *   src/domain/model.ts (types), src/domain/recordsSettings.ts,
+ *   tests/fixtures (pdfRuns, recordsSettings).
  */
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { demoSnapshot } from "./demo";
 import type { Flight, Snapshot } from "../domain/model";
+import {
+  PAGE_FOOTER_CHANGES,
+  timeZoneCsvNoteLines,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
+import { expectApart, pageRuns } from "../../tests/fixtures/pdfRuns";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   paperCheckCsv,
   paperCheckFileName,
@@ -97,7 +106,51 @@ it("writes the CSV with a Section column, the meter's columns and a totals recor
     '"Flight","2026-03-04","Jordan Lee","100.0","101.5","1.5","2","","Accepted","","","No","",""',
   );
   expect(lines[2]).toBe('"Totals","","","","","1.5","2","","","","","","","1"');
-  expect(lines).toHaveLength(3);
+});
+
+it("writes the zone notes after a blank row below the totals record", () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  const lines = paperCheckCsv(s, s.aircraft[0].uuid, "2026-03").split("\r\n");
+  const totals = lines.findIndex((line) => line.startsWith('"Totals"'));
+  const notes = timeZoneNoteLines(
+    MAX_RECORDS,
+    MAX_RECORDS.timeZone.changes.length,
+  );
+  expect(lines[0]).toMatch(/^\uFEFF"Section","Date",.*"Flights"$/);
+  expect(lines[totals + 1]).toBe(Array(14).fill('""').join(","));
+  expect(lines.slice(totals + 2)).toEqual(
+    notes.map((note) => `"${note}"${',""'.repeat(13)}`),
+  );
+});
+
+it("says the zone is not yet known after the CSV's records without a profile", () => {
+  const s = demoSnapshot();
+  const lines = paperCheckCsv(s, s.aircraft[0].uuid, "2026-03").split("\r\n");
+  expect(lines.at(-1)).toMatch(
+    /^"Records time zone: not yet known on this device",""/,
+  );
+});
+
+it("ends every PDF page with the zone notes, apart from the rows, at the maximum", async () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  s.flights = Array.from({ length: 40 }, (_, i) => ({
+    ...marchFlight(s),
+    uuid: `march-${i}`,
+  }));
+  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  const height = pdf.internal.pageSize.getHeight();
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    const text = runs.map((run) => run.text).join(" ");
+    expect(text).toContain(notes[0]);
+    // The built-in font has no "…", so it prints as three dots.
+    expect(text).toContain("...and 97 earlier, listed in About these records.");
+    expect(text).toContain(notes.at(-1));
+    expect(Math.max(...runs.map((run) => run.top))).toBeLessThan(height);
+  }
 });
 
 it("names the file after the aircraft and month", () => {

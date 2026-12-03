@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the monthly paper check: the button on the aircraft
  *   detail and in the flight log, the month picker, and the saved CSV and
- *   PDF with the flight and sign-off tables.
+ *   PDF with the flight and sign-off tables and the records time zone notes.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs.
  */
@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const MONTH = "2026-03";
+const ZONE_LINE = "Records time zone: Eastern Time (America/New_York)";
 
 test("saves an aircraft's paper check for a month as CSV and PDF", async ({
   page,
@@ -31,7 +32,9 @@ test("saves an aircraft's paper check for a month as CSV and PDF", async ({
   expect(csv.name).toMatch(/^N\d+[A-Z]*-paper-check-2026-03\.csv$/);
   const lines = csv.text.split("\r\n");
   expect(lines[0]).toContain('"Section","Date","Pilot","Hobbs start"');
-  expect(lines.at(-1)).toContain('"Totals"');
+  const totals = lines.findIndex((line) => line.startsWith('"Totals"'));
+  expect(lines[totals + 1]).toMatch(/^"",""/);
+  expect(lines[totals + 2]).toContain(`"${ZONE_LINE}",""`);
   const pdf = await saved(page, () =>
     dialog.getByRole("button", { name: "Save PDF", exact: true }).click(),
   );
@@ -46,6 +49,7 @@ test("saves an aircraft's paper check for a month as CSV and PDF", async ({
     "MAINTENANCE SIGN-OFFS",
     "None recorded",
     "the signed paper record governs.",
+    ZONE_LINE,
   ])
     expect(text).toContain(phrase);
 });

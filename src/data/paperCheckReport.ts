@@ -4,7 +4,7 @@
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/domain/reconciliation.ts (content),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
- *   src/domain/model.ts (types).
+ *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
  *
  * A checklist for the person comparing the app with the paper logbook, not a
  * maintenance record: the footer of every page says so. The private table
@@ -13,7 +13,7 @@
  */
 import { jsPDF } from "jspdf";
 import type { Snapshot } from "../domain/model";
-import { toCsv } from "../domain/csv";
+import { appendNoteRows, toCsv } from "../domain/csv";
 import { formatUtcMinute } from "../domain/flights";
 import {
   paperCheck,
@@ -22,6 +22,12 @@ import {
   PAPER_CHECK_WORK_COLUMNS,
   type PaperCheck,
 } from "../domain/reconciliation";
+import {
+  PAGE_FOOTER_CHANGES,
+  recordsOf,
+  timeZoneCsvNoteLines,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
 
 type Rgb = [number, number, number];
 
@@ -32,6 +38,8 @@ const RIGHT_MM = 269;
 const TOP_MM = 26;
 const BOTTOM_MM = 194;
 const FOOTER_MM = 204;
+// Keeps the last row clear of the first zone note line above the footer.
+const NOTES_GAP_MM = 4;
 const LINE_MM = 3.8;
 const CELL_PADDING_MM = 2;
 const BODY_FONT_PT = 8;
@@ -52,16 +60,28 @@ const FOOTER_TEXT =
   "Tick Checked against the paper logbook. Rows are as recorded in the app; the signed paper record governs.";
 
 /** Layout state while one check is written. */
-type Sheet = { pdf: jsPDF; check: PaperCheck; now: Date; y: number };
+type Sheet = {
+  pdf: jsPDF;
+  check: PaperCheck;
+  now: Date;
+  y: number;
+  /** The lowest a row may reach: above the zone notes. */
+  bottom: number;
+  /** The zone notes, wrapped, that every page's footer prints. */
+  notes: string[];
+};
 type Table = { title: string; labels: string[]; widths: number[] };
 
 /**
  * Builds the paper check PDF for one aircraft and month: the flights table,
- * the month's totals, then the completed work orders. The built-in font
- * draws printable ASCII only: dashes print as "-" and other characters as
- * spaces. An empty table prints one "None recorded" row.
+ * the month's totals, then the completed work orders. Every page's footer
+ * names the records time zone and its newest changes. The built-in font
+ * draws printable ASCII only: dashes print as "-", an ellipsis as "...",
+ * and other characters as spaces. An empty table prints one "None recorded"
+ * row.
  *
- * @param state - Snapshot holding the aircraft and its records.
+ * @param state - Snapshot holding the aircraft, its records and the cached
+ *   install profile.
  * @param aircraftUuid - The aircraft.
  * @param yearMonth - The month as `YYYY-MM`.
  * @param now - When the check is generated, printed in the header.
@@ -81,7 +101,12 @@ export function paperCheckPdf(
     format: "letter",
     orientation: "landscape",
   });
-  const sheet: Sheet = { pdf, check, now, y: TOP_MM };
+  const notes = wrapNotes(
+    pdf,
+    timeZoneNoteLines(recordsOf(state), PAGE_FOOTER_CHANGES),
+  );
+  const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
+  const sheet: Sheet = { pdf, check, now, y: TOP_MM, bottom, notes };
   drawPageHeader(sheet);
   const meter = check.header.meter;
   const flightLabels = PAPER_CHECK_FLIGHT_COLUMNS.map((c) =>
@@ -116,7 +141,8 @@ export function paperCheckPdf(
  * @param aircraftUuid - The aircraft.
  * @param yearMonth - The month as `YYYY-MM`.
  * @returns {@link toCsv} of {@link paperCheckRecords}: a Section column, the
- *   flight and work columns, and a closing Totals record.
+ *   flight and work columns, and a Totals record; then a blank row and the
+ *   records time zone notes in the Section column.
  * @throws {Rejection} As {@link paperCheck}.
  */
 export function paperCheckCsv(
@@ -124,7 +150,9 @@ export function paperCheckCsv(
   aircraftUuid: string,
   yearMonth: string,
 ): string {
-  return toCsv(paperCheckRecords(paperCheck(state, aircraftUuid, yearMonth)));
+  const records = paperCheckRecords(paperCheck(state, aircraftUuid, yearMonth));
+  const notes = timeZoneCsvNoteLines(recordsOf(state));
+  return toCsv(appendNoteRows(records, "Section", notes));
 }
 
 /**
@@ -146,7 +174,10 @@ export function paperCheckFileName(
 }
 
 function toPrintable(value: string): string {
-  return value.replace(/[–—]/g, "-").replace(/[^\x20-\x7e\n]/g, " ");
+  return value
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...")
+    .replace(/[^\x20-\x7e\n]/g, " ");
 }
 
 function drawPageHeader({ pdf, check, now }: Sheet): void {
@@ -187,7 +218,7 @@ function writeNote(sheet: Sheet, value: string): void {
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(BODY_FONT_PT);
   pdf.setTextColor(...INK);
-  if (sheet.y + 5 > BOTTOM_MM) startPage(sheet);
+  if (sheet.y + 5 > sheet.bottom) startPage(sheet);
   pdf.text(toPrintable(value), LEFT_MM, sheet.y + 3);
   sheet.y += 8;
 }
@@ -205,7 +236,7 @@ function writeTable(
     labels,
     widths: shares.map((x) => (x / sum) * WIDTH_MM),
   };
-  if (sheet.y + TABLE_START_SPACE_MM > BOTTOM_MM) startPage(sheet);
+  if (sheet.y + TABLE_START_SPACE_MM > sheet.bottom) startPage(sheet);
   writeTableHeading(sheet, table);
   const shown = rows.length
     ? rows
@@ -258,7 +289,7 @@ function writeTableRow(
   pdf.setFontSize(CELL_FONT_PT);
   const cells = wrapCells(pdf, table, row);
   const height = Math.max(...cells.map((c) => c.length)) * LINE_MM + 4;
-  if (sheet.y + height > BOTTOM_MM) {
+  if (sheet.y + height > sheet.bottom) {
     startPage(sheet);
     writeTableHeading(sheet, table);
   }
@@ -280,13 +311,28 @@ function writeTableRow(
   sheet.y += height;
 }
 
-function writeFooters({ pdf, check }: Sheet): void {
+function wrapNotes(pdf: jsPDF, lines: string[]): string[] {
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(BODY_FONT_PT);
+  return lines.flatMap(
+    (line) => pdf.splitTextToSize(toPrintable(line), WIDTH_MM) as string[],
+  );
+}
+
+// The notes stack upwards from the line above the footer.
+function notesTop(notes: string[]): number {
+  return FOOTER_MM - notes.length * LINE_MM;
+}
+
+function writeFooters({ pdf, check, notes }: Sheet): void {
   const pages = pdf.getNumberOfPages();
+  const top = notesTop(notes);
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
+    notes.forEach((line, i) => pdf.text(line, LEFT_MM, top + i * LINE_MM));
     pdf.text(FOOTER_TEXT, LEFT_MM, FOOTER_MM);
     pdf.text(
       `${check.header.registration} | Page ${page} of ${pages}`,
