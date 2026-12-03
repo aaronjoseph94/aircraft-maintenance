@@ -259,6 +259,69 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Accent color: the presets wrap as a row, each choice a 44px target; a
+   swatch and the preview take their preset from their own data-accent
+   (tokens.css). The preview is a picture, so it takes no pointer, and its
+   button drops the shadow, which follows the page's accent. */
+.set-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.set-accents > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-medium);
+}
+.set-accent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-inline: var(--space-1);
+  cursor: pointer;
+}
+.set-accent > input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--blue-fill);
+}
+.set-accent-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--blue-fill);
+}
+.set-accent-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  pointer-events: none;
+}
+.set-accent-preview .button.primary {
+  box-shadow: none;
+}
+.set-accent-link {
+  color: var(--blue-ink);
+  text-decoration: underline;
+}
+.set-accent-tab {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-weight: var(--fw-medium);
+}
 /* The live region stays in the page while empty, so its first message is
    announced (display: none would drop it from the accessibility tree); a
    negative margin of one row gap keeps it from adding a gap of its own. */
