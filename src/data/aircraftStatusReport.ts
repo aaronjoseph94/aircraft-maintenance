@@ -3,19 +3,28 @@
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: src/data/tablePdf.ts (layout), src/data/pdfFont.ts (the
  *   embedded font), src/domain/statusSheet.ts (content), src/domain/flights.ts
- *   (formatUtcMinute), src/domain/model.ts (localDate),
- *   src/domain/organization.ts (the organization line).
+ *   (formatUtcMinute), src/domain/model.ts (Snapshot),
+ *   src/domain/organization.ts (the organization line),
+ *   src/domain/recordsSettings.ts (the records date and zone notes).
  *
  * A summary of recorded status for the 14 CFR 91.417(a)(2) records, not a
  * maintenance release: the footer of every page says so.
  */
 import type { jsPDF } from "jspdf";
 import { formatUtcMinute } from "../domain/flights";
-import { localDate, type Snapshot } from "../domain/model";
+import type { Snapshot } from "../domain/model";
 import { organizationLine, type ExportIdentity } from "../domain/organization";
+import {
+  recordsOf,
+  recordsTodayOf,
+  STATUS_SHEET_CHANGES,
+  statusesAsOfLine,
+  timeZoneNoteLines,
+  type RecordsSettings,
+} from "../domain/recordsSettings";
 import { statusSheet, type StatusSectionId } from "../domain/statusSheet";
 import { loadDejaVuFont } from "./pdfFont";
-import { tablePdf } from "./tablePdf";
+import { tablePdf, type PdfTable } from "./tablePdf";
 
 /** Relative column widths of each status sheet table. */
 export const STATUS_COLUMN_SHARES: Record<StatusSectionId, number[]> = {
@@ -35,13 +44,16 @@ const STATUS_SHEET_FOOTER =
 /**
  * Builds the status sheet for one aircraft, as recorded in the snapshot, in
  * the embedded DejaVu Sans, so a customer's names print as written; a
- * character the font lacks prints as a box (see {@link tablePdf}).
+ * character the font lacks prints as a box (see {@link tablePdf}). Statuses
+ * are judged on the records date, which the band's dated line names, and a
+ * last table lists the records time zone and its newest changes.
  *
  * @param state - Snapshot holding the aircraft and its records.
  * @param aircraftUuid - The aircraft to report on.
  * @param identity - Who the sheet names at the band's right, with the
  *   certificate number when the organization holds one.
- * @param now - When the sheet is generated; it sets "today" for due dates.
+ * @param now - When the sheet is generated; its date in the profile's
+ *   records zone (this device's without one) is "today" for due dates.
  * @returns The document, ready for `save()`.
  * @throws {Rejection} "Aircraft not found." when the snapshot lacks the
  *   aircraft.
@@ -55,27 +67,35 @@ export async function aircraftStatusReport(
   identity: ExportIdentity,
   now = new Date(),
 ): Promise<jsPDF> {
-  const { header, sections } = statusSheet(
-    state,
-    aircraftUuid,
-    localDate(now.getTime()),
-  );
+  const records = recordsOf(state);
+  const today = recordsTodayOf(state, now.getTime());
+  const { header, sections } = statusSheet(state, aircraftUuid, today);
   const font = await loadDejaVuFont();
-  return tablePdf(
-    sections.map((section) => ({
-      ...section,
-      shares: STATUS_COLUMN_SHARES[section.id],
-    })),
-    {
-      orientation: "landscape",
-      header: {
-        title: `${header.registration} | AIRCRAFT STATUS SHEET`,
-        subtitle: `${header.makeModel} | S/N ${header.serial}`,
-        right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
-        organization: organizationLine(identity),
-      },
-      footer: { note: STATUS_SHEET_FOOTER, label: header.registration },
-      font,
+  const tables: PdfTable[] = sections.map((section) => ({
+    ...section,
+    shares: STATUS_COLUMN_SHARES[section.id],
+  }));
+  return tablePdf([...tables, zoneTable(records)], {
+    orientation: "landscape",
+    header: {
+      title: `${header.registration} | AIRCRAFT STATUS SHEET`,
+      subtitle: `${header.makeModel} | S/N ${header.serial}`,
+      right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
+      organization: organizationLine(identity),
+      dated: statusesAsOfLine(today, records),
     },
-  );
+    footer: { note: STATUS_SHEET_FOOTER, label: header.registration },
+    font,
+  });
+}
+
+// The zone, then its newest changes and a count of the rest; install-wide,
+// so it says which calendar every date on the sheet was counted on.
+function zoneTable(records: RecordsSettings | undefined): PdfTable {
+  return {
+    title: "Records time zone",
+    columns: ["Zone and changes, newest first"],
+    rows: timeZoneNoteLines(records, STATUS_SHEET_CHANGES).map((l) => [l]),
+    notes: [],
+  };
 }

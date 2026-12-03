@@ -1,11 +1,13 @@
 /**
  * Responsibility: Pins the aircraft status sheet: header (the organization
- *   whole at the field maximums) and footer, warning colors, printable text,
- *   component fallbacks and the Form 337 notes.
+ *   and the records date whole at the field maximums) and footer, the records
+ *   date statuses are judged on, the zone table, warning colors, printable
+ *   text, component fallbacks and the Form 337 notes.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/aircraftStatusReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
- *   tests/fixtures (pdfText, pdfRuns: PDF readers).
+ *   src/domain/recordsSettings.ts (types), tests/fixtures (pdfText, pdfRuns:
+ *   PDF readers; recordsSettings: a cached profile).
  */
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -13,7 +15,9 @@ import { aircraftStatusReport } from "./aircraftStatusReport";
 import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
-import { totalSeconds, type Snapshot } from "../domain/model";
+import { localDate, totalSeconds, type Snapshot } from "../domain/model";
+import type { RecordsSettings, SettingChange } from "../domain/recordsSettings";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   pdfColoredRuns,
   pdfLines,
@@ -41,6 +45,61 @@ beforeEach(serveDejaVuFont);
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+const CHICAGO = "America/Chicago";
+const EUCLA = "Australia/Eucla";
+// 2026-12-01 in Chicago, already 2026-12-02 in UTC.
+const CHICAGO_EVENING = new Date("2026-12-02T04:00:00Z");
+
+function zoneRecords(zone: string, changes: SettingChange[]): RecordsSettings {
+  return {
+    timeZone: {
+      zone,
+      source: "stored",
+      confirmed: true,
+      damaged: false,
+      changes,
+      moreChanges: false,
+    },
+  };
+}
+
+// The nth change, a day apart, alternating between two zones.
+function change(n: number): SettingChange {
+  const [from, to] =
+    n % 2 ? ["America/New_York", CHICAGO] : [CHICAGO, "America/New_York"];
+  return {
+    kind: "changed",
+    from,
+    to,
+    at: Date.UTC(2026, 10, n, 14, 5),
+    by: "Jordan Lee",
+    reason: `Move ${n}`,
+  };
+}
+
+function changeText(c: SettingChange): string {
+  const day = String(new Date(c.at).getUTCDate()).padStart(2, "0");
+  return `2026-11-${day} 14:05 UTC from ${c.from} to ${c.to} by Jordan Lee: ${c.reason}`;
+}
+
+// The demo with one applicable AD whose only task falls due on `date`.
+function dueOn(date: string): Snapshot {
+  const s = demoSnapshot();
+  const a = s.aircraft[0];
+  s.inspections = [];
+  s.management = [];
+  s.discrepancies = [];
+  s.airworthiness = [
+    {
+      ...blankAD(a.uuid),
+      applicability: "Applicable",
+      reviewRequired: false,
+      tasks: [{ ...blankADTask(), dueDate: date }],
+    },
+  ];
+  return s;
+}
 
 function report(s: Snapshot) {
   return aircraftStatusReport(s, s.aircraft[0].uuid, IDENTITY, NOW);
@@ -120,7 +179,7 @@ it("keeps every band line whole, apart and inside the band at the field maximums
   a.model = "DHC-6-300 Twin Otter Series 400 Guardian";
   a.serial = "1234567890-ABCDEFG";
   const pdf = await aircraftStatusReport(
-    s,
+    withRecords(s, zoneRecords(EUCLA, [])),
     a.uuid,
     { name: MAX_NAME, certificateNumber: MAX_CERTIFICATE },
     NOW,
@@ -133,10 +192,53 @@ it("keeps every band line whole, apart and inside the band at the field maximums
     `${a.make} ${a.model} | S/N ${a.serial}`,
     "Generated 2026-06-15 09:30 UTC",
     MAX_ORGANIZATION_LINE,
+    "Statuses as of 2026-06-15, Australian Central Western Standard Time (Australia/Eucla)",
   ])
     expect(linesOf(inBand, text)).toBe(text);
   for (const run of inBand) expectInBand(run, pdf, band);
   expectApart(inBand);
+});
+
+it("judges statuses on the records date and says so under the subtitle", async () => {
+  const s = withRecords(dueOn("2026-12-01"), zoneRecords(CHICAGO, []));
+  const pdf = await aircraftStatusReport(
+    s,
+    s.aircraft[0].uuid,
+    IDENTITY,
+    CHICAGO_EVENING,
+  );
+  const runs = await pageRuns(pdf);
+  const dated = runOf(
+    runs,
+    "Statuses as of 2026-12-01, Central Time (America/Chicago)",
+  );
+  const subtitle = runs.find((run) => run.text.includes("| S/N "));
+  expect(dated.x).toBeCloseTo(subtitle?.x ?? 0, 2);
+  expect(dated.top).toBeGreaterThan(subtitle?.top ?? Infinity);
+  expect(runOf(runs, "Generated 2026-12-02 04:00 UTC").top).toBe(subtitle?.top);
+  const lines = await pdfLines(pdf);
+  expect(lines).toContain("Due soon");
+  expect(lines).not.toContain("Overdue");
+});
+
+it("lists the newest 10 zone changes in a last table and counts the rest", async () => {
+  const changes = Array.from({ length: 12 }, (_, i) => change(12 - i));
+  const s = withRecords(demoSnapshot(), zoneRecords(CHICAGO, changes));
+  const lines = await pdfLines(await report(s));
+  const table = lines.slice(lines.indexOf("RECORDS TIME ZONE"));
+  expect(table).toContain("Records time zone: Central Time (America/Chicago)");
+  expect(table.filter((line) => line.includes(" UTC from "))).toEqual(
+    changes.slice(0, 10).map(changeText),
+  );
+  expect(table).toContain("…and 2 earlier, listed in About these records.");
+});
+
+it("says the zone is not yet known, and dates by the device, without a profile", async () => {
+  const lines = await pdfLines(await report(demoSnapshot()));
+  expect(lines).toContain(
+    `Statuses as of ${localDate(NOW.getTime())} on this device's calendar`,
+  );
+  expect(lines).toContain("Records time zone: not yet known on this device");
 });
 
 it("prints negative remaining values red and reviews amber", async () => {
