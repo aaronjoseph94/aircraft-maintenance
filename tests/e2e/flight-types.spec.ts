@@ -32,7 +32,7 @@ test("an administrator adds, retires and restores a flight type, and the flight 
   await addType(page, BANNER);
   await expect(page.getByRole("status")).toHaveText("“Banner tow” added.");
   await expect(page.getByLabel("New flight type")).toBeFocused();
-  await page.getByRole("button", { name: "Move Banner tow up" }).click();
+  await page.getByRole("button", { name: "Move up: Banner tow" }).click();
   await expect(page.locator("#flight-type-banner-tow")).toBeFocused();
   expect(await offeredTypes(page)).toEqual([
     "Private (Part 91)",
@@ -50,9 +50,9 @@ test("an administrator adds, retires and restores a flight type, and the flight 
   expect(await offeredTypes(page)).not.toContain(BANNER);
 
   await page.goto(SETTINGS);
-  await page.getByRole("button", { name: "Restore Banner tow" }).click();
+  await page.getByRole("button", { name: "Restore: Banner tow" }).click();
   await expect(
-    page.getByRole("button", { name: "Retire Banner tow" }),
+    page.getByRole("button", { name: "Retire: Banner tow" }),
   ).toBeVisible();
   expect(await offeredTypes(page)).toContain(BANNER);
 });
@@ -151,18 +151,18 @@ async function addType(page: Page, label: string) {
     .getByRole("button", { name: "Add a flight type", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: `Retire ${label}` }),
+    page.getByRole("button", { name: `Retire: ${label}` }),
   ).toBeVisible();
 }
 
 async function retireType(page: Page, label: string, reason: string) {
-  await page.getByRole("button", { name: `Retire ${label}` }).click();
+  await page.getByRole("button", { name: `Retire: ${label}` }).click();
   const dialog = page.getByRole("dialog", { name: `Retire ${label}` });
   await dialog.getByLabel("Reason (optional)").fill(reason);
   await dialog.getByRole("button", { name: "Retire type" }).click();
   await expect(dialog).not.toBeVisible();
   await expect(
-    page.getByRole("button", { name: `Restore ${label}` }),
+    page.getByRole("button", { name: `Restore: ${label}` }),
   ).toBeVisible();
 }
 

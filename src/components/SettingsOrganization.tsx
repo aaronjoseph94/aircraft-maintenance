@@ -133,8 +133,9 @@ function ChangeMessages({
   );
 }
 
-// Each button's accessible name carries its type's label, so a screen
-// reader's button list tells the rows apart.
+// Each button's accessible name is its visible words, then its type's label
+// ("Retire: Banner tow"): a speech user saying the words matches it (WCAG
+// 2.5.3), and a screen reader's button list tells the rows apart.
 function TypeRows({
   list,
   locked,
@@ -173,7 +174,7 @@ function TypeRows({
               <li key={type.id}>
                 <TypeLabel type={type} isDefault={false} />
                 <RowButton
-                  name={`Restore ${type.label}`}
+                  name={`Restore: ${type.label}`}
                   disabled={locked}
                   onClick={(e) =>
                     click(
@@ -220,7 +221,7 @@ function ActiveRow({
       <span className="set-type-actions">
         {!isDefault && (
           <RowButton
-            name={`Make ${type.label} the default`}
+            name={`Make default: ${type.label}`}
             disabled={locked}
             onClick={(e) =>
               click(
@@ -237,7 +238,7 @@ function ActiveRow({
         <MoveButton {...move} to={down} direction="down" />
         {!isDefault && (
           <RowButton
-            name={`Retire ${type.label}`}
+            name={`Retire: ${type.label}`}
             disabled={locked}
             onClick={() => onRetire(type)}
           >
@@ -284,7 +285,7 @@ function MoveButton({
   const Icon = direction === "down" ? ArrowDown : ArrowUp;
   return (
     <RowButton
-      name={`Move ${type.label} ${direction}`}
+      name={`Move ${direction}: ${type.label}`}
       icon
       disabled={locked || to === undefined}
       onClick={(e) =>

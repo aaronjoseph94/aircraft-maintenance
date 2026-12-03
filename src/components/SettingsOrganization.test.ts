@@ -200,14 +200,16 @@ describe("the Flight types block", () => {
     expect(html).toMatch(/Private \(Part 91\)<\/span><span[^>]*>Default</);
     expect(html).toContain("<h4>Retired</h4>");
     const names = [...ui.buttons.keys()];
-    expect(names).not.toContain("Make Private (Part 91) the default");
-    expect(names).not.toContain("Retire Private (Part 91)");
-    expect(names).not.toContain("Retire Banner tow");
-    expect(names).toContain("Restore Banner tow");
-    expect(names).toContain("Retire Maintenance/ferry");
-    expect(ui.buttons.get("Move Private (Part 91) up")!.disabled).toBe(true);
-    expect(ui.buttons.get("Move Private (Part 91) down")!.disabled).toBe(false);
-    expect(ui.buttons.get("Move Maintenance/ferry down")!.disabled).toBe(true);
+    expect(names).not.toContain("Make default: Private (Part 91)");
+    expect(names).not.toContain("Retire: Private (Part 91)");
+    expect(names).not.toContain("Retire: Banner tow");
+    expect(names).toContain("Restore: Banner tow");
+    expect(names).toContain("Retire: Maintenance/ferry");
+    expect(ui.buttons.get("Move up: Private (Part 91)")!.disabled).toBe(true);
+    expect(ui.buttons.get("Move down: Private (Part 91)")!.disabled).toBe(
+      false,
+    );
+    expect(ui.buttons.get("Move down: Maintenance/ferry")!.disabled).toBe(true);
     expect(html).toContain(
       "Flights keep the type they were logged with. To fix a spelling, add the corrected type and retire the old one.",
     );
@@ -215,11 +217,11 @@ describe("the Flight types block", () => {
 
   it("sends each command with the profile's flightType version", async () => {
     render();
-    await click("Make Training (Part 61/141) the default");
-    await click("Move Commercial (Part 135) up");
-    await click("Move Training (Part 61/141) down");
-    await click("Restore Banner tow");
-    await click("Retire Maintenance/ferry");
+    await click("Make default: Training (Part 61/141)");
+    await click("Move up: Commercial (Part 135)");
+    await click("Move down: Training (Part 61/141)");
+    await click("Restore: Banner tow");
+    await click("Retire: Maintenance/ferry");
     await submit("Retire type", { reason: "  Sold the tug " });
     await submit("Add a flight type", { label: "Glider tow" });
     expect(sent.map((x) => x.version)).toEqual(Array(6).fill(VERSION));
@@ -236,7 +238,7 @@ describe("the Flight types block", () => {
 
   it("announces each result and focuses the changed type once its list arrives", async () => {
     render();
-    await click("Restore Banner tow");
+    await click("Restore: Banner tow");
     expect(render()).toContain(
       'role="status" class="set-hint set-live">“Banner tow” restored.<',
     );
@@ -268,14 +270,34 @@ describe("the Flight types block", () => {
     refuse = () => {
       throw new Rejection("Keep at least one flight type in use.");
     };
-    await click("Retire Training (Part 61/141)");
+    await click("Retire: Training (Part 61/141)");
     // AsyncForm shows a form's refusal; the block shows a button's.
     await expect(submit("Retire type", {})).rejects.toThrow(
       "Keep at least one flight type in use.",
     );
-    expect(await click("Move Commercial (Part 135) up")).toContain(
+    expect(await click("Move up: Commercial (Part 135)")).toContain(
       '<p role="alert" class="error">Keep at least one flight type in use.</p>',
     );
+    refuse = () => undefined;
+    expect(await click("Move up: Commercial (Part 135)")).not.toContain(
+      'role="alert"',
+    );
+  });
+
+  it("locks every row button while a change runs", async () => {
+    render();
+    let finish = () => {};
+    ui.workspace.backend = {
+      flightTypes: () => new Promise<void>((resolve) => (finish = resolve)),
+    };
+    void click("Move up: Commercial (Part 135)");
+    render();
+    for (const [name, button] of ui.buttons)
+      expect(button.disabled, name).toBe(true);
+    finish();
+    await settle();
+    render();
+    expect(ui.buttons.get("Restore: Banner tow")!.disabled).toBe(false);
   });
 
   it("refuses a second command sent before the new version arrives, with the stale-save message", async () => {
@@ -285,9 +307,9 @@ describe("the Flight types block", () => {
       if (version !== stored) throw new StaleRecordRejection("flightType", 0);
       stored++;
     };
-    await click("Move Commercial (Part 135) up");
+    await click("Move up: Commercial (Part 135)");
     expect(render()).not.toContain('role="alert"');
-    await click("Move Commercial (Part 135) up");
+    await click("Move up: Commercial (Part 135)");
     expect(render()).toContain(
       `<p role="alert" class="error">${STALE_RECORD_MESSAGE}</p>`,
     );
