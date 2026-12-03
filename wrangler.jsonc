@@ -12,7 +12,7 @@
 // (.github/workflows/deploy-install.yml) publishes that config; rollback:
 // docs/runbooks/incident-response.md.
 {
-  "$schema": "https://unpkg.com/wrangler@4.153.0/config-schema.json",
+  "$schema": "https://unpkg.com/wrangler@4.168.0/config-schema.json",
   // The overlay names each install's Worker after its settings' workerName.
   "name": "maintenance-records",
   "compatibility_date": "2026-10-01",
