@@ -2,7 +2,7 @@
  * Responsibility: Pins purchase orders from an inspection's required parts:
  *   the shortage split across two vendors, then one PO issued, shipped,
  *   received in two parts, given documents and closed, with its history kept;
- *   and the PO PDF's buyer block and logo.
+ *   and the PO PDF's buyer block, logo and records time zone footer.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
  *   node:url, tests/fixtures (requiredParts, savedAddress), src/domain
@@ -146,10 +146,11 @@ const LOGO_FILE = fileURLToPath(
   new URL("../../public/default-icons/icon-512.png", import.meta.url),
 );
 const CONTACT = ["Pat Doe", "pat@skyline.example", "316 555 0100"];
+const ZONE_LINE = "Records time zone: Eastern Time (America/New_York)";
 
 // The demo keeps the logo as a data: URL, which the pinned CSP's connect-src
 // refuses to fetch; the run's CSP check fails if the PDF tries.
-test("the PO PDF names the buyer by its postal details, never its contact, and draws the demo's logo", async ({
+test("the PO PDF names the buyer by its postal details, never its contact, draws the demo's logo and notes the records time zone", async ({
   page,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -185,6 +186,8 @@ test("the PO PDF names the buyer by its postal details, never its contact, and d
   ]);
   for (const hidden of [...CONTACT, "SKY123"])
     expect(lines.join("\n")).not.toContain(hidden);
+  expect(lines).toContain(ZONE_LINE);
+  expect(lines.at(-1)).toMatch(/records-time-zone\.csv in the records package/);
   const { fnArray } = await first.getOperatorList();
   expect(fnArray).toContain(OPS.paintImageXObject);
 });
