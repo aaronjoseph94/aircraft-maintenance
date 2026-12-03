@@ -68,8 +68,10 @@ terms**. The block shows each text's current version, date and publisher, or
   **Keep my draft** comes before publishing over it.
 
 Publishing needs a connection; offline the block says "Reconnect to publish."
-Offline the editor opens only a draft already kept on the device. In the demo
-the editor opens on the outline, and publishing is off.
+Offline the editor opens only a draft already kept on the device, and
+**Review the differences** and **Start from version N** wait for the
+connection. Just after a publish, the Edit buttons wait until the new version
+is listed. In the demo the editor opens on the outline, and publishing is off.
 
 ## Where people read them
 
