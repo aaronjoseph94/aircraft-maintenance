@@ -630,6 +630,7 @@ describe("the Privacy and terms block", () => {
     let html = await click("Start from version 2");
     expect(html).toContain("Network down");
     expect(control("text").value).toBe("Old draft");
+    expect(storage.has(PRIVACY_DRAFT_KEY)).toBe(true);
     fails = false;
     html = await click("Start from version 2");
     expect(html).not.toContain("Network down");
@@ -665,5 +666,21 @@ describe("the Privacy and terms block", () => {
     expect(html).not.toContain("This draft started from version");
     expect(control("Publish version 4").disabled).toBe(true);
     expect(control("text").value).toBe(`${NOTICE}\nMore.`);
+  });
+
+  it("keeps the draft on the device when starting again fails and the editor closes", async () => {
+    const kept = { version: 1, text: "Old draft", reason: "Old" };
+    storage.set(PRIVACY_DRAFT_KEY, JSON.stringify(kept));
+    ui.workspace.backend = {
+      ...(ui.workspace.backend as object),
+      legalText: async () => {
+        throw new Error("Network down");
+      },
+    };
+    await openEditor("privacy notice");
+    await click("Start from version 2");
+    const html = await close();
+    expect(JSON.parse(storage.get(PRIVACY_DRAFT_KEY)!)).toEqual(kept);
+    expect(html).toContain(KEPT);
   });
 });

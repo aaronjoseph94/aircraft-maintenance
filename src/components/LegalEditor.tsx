@@ -527,8 +527,9 @@ function useDraftKey(kind: LegalKind): string | undefined {
 // The kept draft when there is one, else the current version, else the
 // shipped template; every change is kept on the device at once. A current
 // version that cannot be read starts from the template, on top of `latest`,
-// so publishing replaces it. Starting again keeps the draft on screen until
-// the current version arrives; after a failed load, the next click retries.
+// so publishing replaces it. Starting again keeps the draft, on screen and on
+// the device, until the current version arrives; after a failed load, the
+// next click retries.
 function useDraft(kind: LegalKind, latest: number) {
   const { backend, online, connected, demo } = useWorkspace();
   const key = useDraftKey(kind);
@@ -545,18 +546,21 @@ function useDraft(kind: LegalKind, latest: number) {
     backend
       .legalText(kind)
       .then(
-        (text) => active && setDraft(startingDraft(kind, text, latest)),
+        (text) => {
+          if (!active) return;
+          if (restarting && key) forgetLegalDraft(key);
+          setDraft(startingDraft(kind, text, latest));
+        },
         (e: unknown) => active && setError(errorText(e, LOAD_ERROR)),
       )
       .finally(() => active && setRestarting(false));
     return () => {
       active = false;
     };
-  }, [backend, kind, latest, reachable, needed]);
+  }, [backend, key, kind, latest, reachable, needed, restarting]);
   const change = (patch: Partial<LegalDraft>) =>
     setDraft((now) => now && keep(key, { ...now, ...patch }));
   const restart = () => {
-    if (key) forgetLegalDraft(key);
     setError("");
     setRestarting(true);
   };
