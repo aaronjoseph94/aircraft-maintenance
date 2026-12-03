@@ -1,9 +1,9 @@
 /**
- * Responsibility: Pins how text is cleaned before it prints in an embedded
- *   font, shared by the table, paragraph and logbook PDFs, and where the
- *   band's lines sit, whole, at the field maximums: the common layout's
- *   positions, the 6 pt floor, the dated line, and the table's start below
- *   a grown band on every page.
+ * Responsibility: Pins how text is cleaned before it prints, shared by the
+ *   table, paragraph and logbook PDFs, and where the band's lines sit,
+ *   whole, at the field maximums: the common layout's positions, the 6 pt
+ *   floor, the dated line, and the table's start below a grown band on
+ *   every page.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
@@ -34,6 +34,12 @@ import {
 } from "../../tests/fixtures/pdfRuns";
 
 const SPACE_CODE = 0x20;
+const DEL_CODE = 0x7f;
+const C1_END = 0x9f;
+
+// Bidi overrides, a zero-width space and a C1 control, as an old record or an
+// import may hold them.
+const HIDDEN_CELL = "Acme\u0085Air \u202Erep\u202C\u200B air";
 
 describe("stripControls", () => {
   it("prints a tab as one space", () => {
@@ -57,8 +63,17 @@ describe("stripControls", () => {
     );
   });
 
-  it("keeps DEL, C1 controls, non-Latin text and astral characters", () => {
-    const kept = "\u007f\u0085\u009f Łódź ⅜ ≥ 10 kΩ №5 😀";
+  it("prints DEL and every C1 control character as a space too", () => {
+    const controls = Array.from({ length: C1_END - DEL_CODE + 1 }, (_, i) =>
+      String.fromCharCode(DEL_CODE + i),
+    ).join("");
+    expect(stripControls(`next\u0085line[${controls}]`)).toBe(
+      `next line[${" ".repeat(controls.length)}]`,
+    );
+  });
+
+  it("keeps non-Latin text and astral characters", () => {
+    const kept = "\u00a0 Łódź ⅜ ≥ 10 kΩ №5 😀";
     expect(stripControls(kept)).toBe(kept);
   });
 
@@ -88,6 +103,51 @@ describe("tablePdf in an embedded font", () => {
     const lines = await pdfLines(pdf);
     expect(lines).toContain("AB-□□-12 □ ЖЩ");
     expect(lines).toContain("Part □");
+  });
+
+  it("prints a hidden character as nothing, and a control as a space", async () => {
+    const pdf = tablePdf(
+      [{ title: "Parts", columns: ["Part"], rows: [[HIDDEN_CELL]], notes: [] }],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "N", label: "L" },
+        font: dejaVuFont(),
+      },
+    );
+    expect(await pdfLines(pdf)).toContain("Acme Air rep air");
+  });
+});
+
+describe("tablePdf in Helvetica", () => {
+  it("prints a hidden character as nothing, and a control as a space", async () => {
+    const pdf = tablePdf(
+      [{ title: "Parts", columns: ["Part"], rows: [[HIDDEN_CELL]], notes: [] }],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "N", label: "L" },
+      },
+    );
+    expect(await pdfLines(pdf)).toContain("Acme Air rep air");
+  });
+});
+
+describe("embedFont", () => {
+  it("drops hidden characters before it looks for glyphs, keeping joiners", () => {
+    const printable = embedFont(new jsPDF(), dejaVuFont());
+    expect(printable("a\u202Eb\u200Bc\uFEFFd\u2066e\uD800f")).toBe("abcdef");
+    expect(printable("\u0627\u200C\u0628")).toBe("\u0627\u200C\u0628");
+  });
+
+  it("says whether it printed a character the font lacks as a box", () => {
+    const printable = embedFont(new jsPDF(), dejaVuFont());
+    printable("Société \u25A1 typed");
+    expect(printable.hadMissingGlyph()).toBe(false);
+    printable("東");
+    expect(printable.hadMissingGlyph()).toBe(true);
+    printable("plain");
+    expect(printable.hadMissingGlyph()).toBe(true);
   });
 });
 

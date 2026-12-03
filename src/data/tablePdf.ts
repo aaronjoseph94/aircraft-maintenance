@@ -2,13 +2,14 @@
  * Responsibility: Lays out titled tables and their notes as letter-size PDF
  *   pages with a brand header and numbered footers.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf.
+ * Dependencies: jspdf, src/domain/hiddenCharacters.ts.
  *
  * Shared by the status sheet and the records package so both print alike.
  * The built-in Helvetica encodes printable ASCII only; a caller that needs
  * Unicode passes an embedded font.
  */
 import { jsPDF } from "jspdf";
+import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 
 type Rgb = [number, number, number];
 
@@ -99,10 +100,19 @@ const BAND_FONT_STEP_PT = 0.5;
 const BAND_GAP_MM = 4;
 const BAND_LINE_SPACING = 1.15;
 const MM_PER_PT = 25.4 / 72;
-// The space character; everything below it is a control character.
+// The space character; everything below it is a C0 control character.
 const FIRST_PRINTABLE_CODE = 0x20;
+// DEL, then the C1 control characters up to U+009F.
+const DEL_CODE = 0x7f;
+const C1_LAST_CODE = 0x9f;
 // DejaVu Sans has it, and it reads as "a character is missing here".
 const MISSING_GLYPH = "\u25A1";
+
+/**
+ * The footer line a document in an embedded font adds when it printed a
+ * character the font lacks as a box, so the box is not read as typed text.
+ */
+export const MISSING_GLYPH_NOTE = `${MISSING_GLYPH} marks a character this font cannot print.`;
 const LINE_MM = 3.8;
 const CELL_PADDING_MM = 2;
 const TITLE_FONT_PT = 15;
@@ -131,6 +141,18 @@ type Geometry = {
   bottom: number;
   footer: number;
 };
+
+/**
+ * Makes text printable in an embedded font, as {@link embedFont} returns it.
+ */
+export interface Printable {
+  (value: string): string;
+  /**
+   * Whether any text made printable so far held a character the font lacks,
+   * now a box; a box typed as text does not count.
+   */
+  hadMissingGlyph(): boolean;
+}
 
 /** The font in use and how a cell's text is made printable in it. */
 type Face = {
@@ -164,7 +186,8 @@ type Table = {
  * first page takes the first table's orientation. A row continued on a new
  * page repeats the table heading. A status cell prints in its row's tone,
  * whatever its words; any other cell holding a negative number prints red
- * and bold; the first column is bold. With Helvetica, dashes print as "-" and
+ * and bold; the first column is bold. Hidden characters print as nothing
+ * and control characters as spaces. With Helvetica, dashes print as "-" and
  * other non-ASCII characters as spaces; with an embedded font, a character it
  * lacks prints as a box.
  *
@@ -223,51 +246,67 @@ function roundMm(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+// Helvetica prints printable ASCII only.
 function toPrintable(value: string): string {
-  return value.replace(/[–—]/g, "-").replace(/[^\x20-\x7e\n]/g, " ");
+  return withoutHiddenCharacters(stripControls(value))
+    .replace(/[–—]/g, "-")
+    .replace(/[^\x20-\x7e\n]/g, " ");
 }
 
 /**
- * Makes text safe to print in an embedded font: jsPDF leaves out the rest of
- * a line after a tab, and draws nothing useful for other control characters.
- * Each becomes a space rather than vanishing, so the words either side of it
- * never print as one.
+ * Makes text safe to print: jsPDF leaves out the rest of a line after a tab,
+ * and draws nothing useful for other control characters. Each becomes a
+ * space rather than vanishing, so the words either side of it never print
+ * as one.
  *
  * @param value - Text to print.
- * @returns The text with CRLF as a newline and every other C0 control
- *   character (tab and lone CR included) as one space; newlines and
- *   everything from U+0020 up (DEL and non-ASCII included) are kept.
+ * @returns The text with CRLF as a newline and every other control
+ *   character (C0 with tab and lone CR, DEL and C1) as one space; newlines
+ *   and everything else are kept.
  */
 export function stripControls(value: string): string {
   return Array.from(value.replace(/\r\n/g, "\n"), (ch) =>
-    ch === "\n" || ch.charCodeAt(0) >= FIRST_PRINTABLE_CODE ? ch : " ",
+    ch === "\n" || !isControl(ch.charCodeAt(0)) ? ch : " ",
   ).join("");
+}
+
+function isControl(code: number): boolean {
+  return (
+    code < FIRST_PRINTABLE_CODE || (code >= DEL_CODE && code <= C1_LAST_CODE)
+  );
 }
 
 /**
  * Embeds a Unicode font in a document, makes it the current font, and
- * returns how text is made printable in it. jsPDF leaves out any character
- * the font has no glyph for, so a part number or vendor name would print
+ * returns how text is made printable in it. Hidden characters, such as
+ * direction overrides, would make the printed text read differently from
+ * the record, so they print as nothing. jsPDF leaves out any character the
+ * font has no glyph for, so a part number or vendor name would print
  * altered with no sign; a visible box says something is missing.
  *
  * @param pdf - The document to embed the font in.
  * @param font - The font, from `loadDejaVuFont()`.
- * @returns A function that applies `stripControls`, then replaces each
- *   character the font has no glyph for with U+25A1: one box per code point,
- *   astral ones included. Newlines are kept.
+ * @returns A function that applies `stripControls`, drops what
+ *   `withoutHiddenCharacters` drops, then replaces each character the font
+ *   has no glyph for with U+25A1: one box per code point, astral ones
+ *   included. Newlines are kept. It records whether it ever drew a box.
  */
-export function embedFont(
-  pdf: jsPDF,
-  font: EmbeddedFont,
-): (value: string) => string {
+export function embedFont(pdf: jsPDF, font: EmbeddedFont): Printable {
   pdf.addFileToVFS(font.file, font.base64);
   pdf.addFont(font.file, font.name, "normal");
   pdf.setFont(font.name, "normal");
   const glyphs = glyphIds(pdf);
-  return (value) =>
-    Array.from(stripControls(value), (ch) =>
-      ch === "\n" || glyphs[ch.codePointAt(0) ?? 0] ? ch : MISSING_GLYPH,
-    ).join("");
+  let missed = false;
+  const glyphOrBox = (ch: string) => {
+    if (ch === "\n" || glyphs[ch.codePointAt(0) ?? 0]) return ch;
+    missed = true;
+    return MISSING_GLYPH;
+  };
+  const printable = (value: string) =>
+    Array.from(withoutHiddenCharacters(stripControls(value)), glyphOrBox).join(
+      "",
+    );
+  return Object.assign(printable, { hadMissingGlyph: () => missed });
 }
 
 /** Glyph ids by code point, from the cmap jsPDF parsed for the current font. */
