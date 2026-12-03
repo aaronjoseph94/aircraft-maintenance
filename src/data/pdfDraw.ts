@@ -26,8 +26,8 @@ export const PDF_TEXT_DIRECTION = {
 const LEFT_TO_RIGHT_MARK = "\u200E";
 
 /**
- * Draws text with `PDF_TEXT_DIRECTION`. Number groups after a Hebrew or
- * Arabic letter keep their order: the bidi algorithm would otherwise read
+ * Draws text with `PDF_TEXT_DIRECTION`. Number groups after Hebrew or
+ * Arabic text keep their order: the bidi algorithm would otherwise read
  * "N55X <letters> 1/2/2027 3/4/2028" as one right-to-left run and print the
  * dates swapped. Callers pass text already made printable.
  *
@@ -81,12 +81,18 @@ export function cutToWidth(
   return chars.slice(0, low).join("") + ellipsis;
 }
 
-// A zero-width left-to-right mark after the last right-to-left letter before
-// a number ends that letter's run there, so each later number group is
-// placed left to right. Marks after the letter stay attached to it.
+// On a line holding right-to-left text, a zero-width left-to-right mark
+// before each run of digits makes the bidi algorithm place every number
+// group left to right: without it, digits after any strong right-to-left
+// character (a letter, a geresh or maqaf, Arabic punctuation) join that
+// character's run and print in swapped order. Lines without right-to-left
+// text are left as they are, so they copy out of the PDF without marks.
 function keepNumberOrder(line: string): string {
-  return line.replace(
-    /((?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}]\p{M}*)(?=[^\p{L}\p{N}]*\p{N})/gu,
-    `$1${LEFT_TO_RIGHT_MARK}`,
-  );
+  if (
+    !/[\p{scx=Hebrew}\p{scx=Arabic}\p{scx=Syriac}\p{scx=Thaana}\p{scx=Nko}\p{scx=Samaritan}\p{scx=Mandaic}]/u.test(
+      line,
+    )
+  )
+    return line;
+  return line.replace(/\p{N}+/gu, `${LEFT_TO_RIGHT_MARK}$&`);
 }

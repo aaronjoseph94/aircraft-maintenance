@@ -55,6 +55,32 @@ describe("drawText", () => {
     expect(line.endsWith(" 1/2/2027 3/4/2028 12 34")).toBe(true);
   });
 
+  it.each([
+    ["a geresh", "\u05F3"],
+    ["a maqaf", "\u05BE"],
+    ["an Arabic question mark", "\u061F"],
+    ["an Arabic semicolon", "\u061B"],
+    ["an Arabic five-pointed star", "\u066D"],
+  ])("keeps number groups in order after %s", async (_, mark) => {
+    const [line] = await drawnLines([`Hobbs ${mark} 1200 1500`]);
+    expect(line.endsWith(" 1200 1500")).toBe(true);
+  });
+
+  it("keeps Arabic-Indic number groups in order after an Arabic letter", async () => {
+    const groups = "\u0661\u0662 \u0663\u0664";
+    const [line] = await drawnLines([`Tail ${ARABIC} ${groups}`]);
+    expect(line.endsWith(` ${groups}`)).toBe(true);
+  });
+
+  it("adds no invisible mark to a line without right-to-left text", async () => {
+    const doc = new jsPDF({ unit: "mm" });
+    embedFont(doc, font);
+    drawText(doc, RECORD, 10, 10);
+    expect((await pdfColoredRuns(doc)).map(({ text }) => text)).toEqual([
+      RECORD,
+    ]);
+  });
+
   it("keeps the order on every line of a block", async () => {
     const drawn = await drawnLines([
       `${HEBREW} 1/2/2027 3/4/2028`,
