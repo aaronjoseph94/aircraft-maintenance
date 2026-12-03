@@ -80,6 +80,7 @@ import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
+  ABOUT_PATH,
   ORGANIZATION_ANCHORS,
   SYSTEM_ANCHORS,
 } from "../domain/settingsAnchors";
@@ -284,6 +285,16 @@ function AccountSection() {
         description="You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it."
       />
       <CertificationsBlock s={s} />
+      <Block>
+        <nav aria-label="Help pages" className="set-links">
+          <SettingsLink
+            to={ABOUT_PATH}
+            icon={Info}
+            title="About these records"
+            sub="How this install keeps its maintenance records."
+          />
+        </nav>
+      </Block>
     </Section>
   );
 }
@@ -722,7 +733,7 @@ function SettingsLink({
   title,
   sub,
 }: {
-  to: "/saved-addresses" | "/admin" | "/manuals";
+  to: "/saved-addresses" | "/admin" | "/manuals" | typeof ABOUT_PATH;
   icon: IconType;
   title: string;
   sub: string;
