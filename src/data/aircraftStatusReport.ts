@@ -58,8 +58,7 @@ const STATUS_SHEET_FOOTER =
  * @throws {Rejection} "Aircraft not found." when the snapshot lacks the
  *   aircraft.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
- *   when the font request fails; offline, before the font was ever fetched,
- *   fetch's own error.
+ *   when the font cannot be fetched, offline included.
  */
 export async function aircraftStatusReport(
   state: Snapshot,

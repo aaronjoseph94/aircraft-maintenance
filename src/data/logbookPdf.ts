@@ -34,8 +34,7 @@ const FOOTER_GAP_MM = 4;
  *   number's baseline when it is longer than the room beside it.
  * @returns The document, ready for `save()`.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
- *   the font request fails with an HTTP error; a network failure rejects with
- *   fetch's own error.
+ *   the font cannot be fetched, offline included.
  */
 export async function logbookPdf(
   text: string,

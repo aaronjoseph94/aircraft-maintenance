@@ -27,8 +27,7 @@ import {
  * @param identity - Who the summary is for; see {@link boardSummaryParagraphs}.
  * @returns The document, ready for `save()`, in DejaVu Sans.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
- *   the font request fails with an HTTP error; a network failure rejects with
- *   fetch's own error.
+ *   the font cannot be fetched, offline included.
  */
 export async function boardSummaryPdf(
   summary: BoardSummary,
