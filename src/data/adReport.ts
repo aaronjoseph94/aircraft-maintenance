@@ -3,7 +3,8 @@
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/domain/airworthiness.ts,
- *   src/domain/components.ts, src/domain/model.ts.
+ *   src/domain/components.ts, src/domain/model.ts,
+ *   src/domain/recordsSettings.ts.
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
  * blank fields and signatures are left for a person to complete.
@@ -29,6 +30,12 @@ import {
   type Aircraft,
   type Snapshot,
 } from "../domain/model";
+import {
+  PAGE_FOOTER_CHANGES,
+  recordsOf,
+  recordsTodayOf,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
 
 const LEFT_MM = 12.7;
 const WIDTH_MM = 190.5;
@@ -52,6 +59,10 @@ const AD_START_SPACE_MM = 38;
 const AD_GAP_MM = 3;
 const FOOTER_MM = 269;
 const DISCLAIMER_MM = 273;
+const FOOTER_FONT_PT = 7;
+// Keeps the last row's border clear of the first zone note line above the
+// footer.
+const NOTES_GAP_MM = 4;
 const SECTION_ORDER = ["Airframe", "Engine", "Propeller", "Appliance"];
 // Long enough for the new tab to load the PDF before its URL is released.
 const BLOB_URL_LIFETIME_MS = 120000;
@@ -64,41 +75,55 @@ type Sheet = {
   snapshot: Snapshot;
   aircraft: Aircraft;
   y: number;
+  /** The lowest a row may reach: above the zone notes. */
+  bottom: number;
   group: AD[];
   continuedAD: string;
 };
+
+/** What every page's footer prints besides its page number. */
+type Footer = { label: string; notes: string[] };
 
 /**
  * Builds the AD compliance worksheet for one aircraft: its ADs (including
  * those on installed components) grouped by section, then component, then AD
  * number, each group starting a page under its own header. Corrected
  * compliance entries replace the originals, which are printed with them.
+ * Every page's footer names the records time zone and its newest changes,
+ * and is dated, like the file, by the records date.
  *
- * @param s - Snapshot holding the aircraft, ADs, components and work orders.
+ * @param s - Snapshot holding the aircraft, ADs, components, work orders
+ *   and the cached install profile.
  * @param aircraftUuid - The aircraft to report on.
  * @returns The document and its file name, `AD-Compliance-<registration>-
- *   <today>.pdf`.
+ *   <records date>.pdf`.
  * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
  */
 export function adReport(s: Snapshot, aircraftUuid: string) {
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
   if (!aircraft) throw Error("Aircraft not found.");
   const pdf = new jsPDF({ unit: "mm", format: "letter" });
+  const today = recordsTodayOf(s, Date.now());
+  const footer: Footer = {
+    label: `${aircraft.registration} | AD Compliance Report | ${today}`,
+    notes: wrapNotes(pdf, timeZoneNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES)),
+  };
   const sheet: Sheet = {
     pdf,
     snapshot: s,
     aircraft,
     y: TOP_MM,
+    bottom: Math.min(BOTTOM_MM, notesTop(footer) - NOTES_GAP_MM),
     group: [],
     continuedAD: "",
   };
   const records = listRecords(s, aircraftUuid);
   if (!records.length) writeNoRecordsNotice(sheet);
   for (const group of groupRecords(records)) writeGroup(sheet, group);
-  writeFooters(pdf, aircraft.registration);
+  writeFooters(pdf, footer);
   return {
     pdf,
-    filename: `AD-Compliance-${aircraft.registration}-${localDate()}.pdf`,
+    filename: `AD-Compliance-${aircraft.registration}-${today}.pdf`,
   };
 }
 
@@ -224,7 +249,7 @@ function writeGroup(sheet: Sheet, group: AD[]): void {
 
 function writeEntry(sheet: Sheet, r: AD): void {
   sheet.continuedAD = "";
-  if (sheet.y + AD_START_SPACE_MM > BOTTOM_MM) startPage(sheet);
+  if (sheet.y + AD_START_SPACE_MM > sheet.bottom) startPage(sheet);
   sheet.continuedAD = r.source.number;
   // Corrections replace the entries they correct; originals are listed
   // with them below.
@@ -477,7 +502,10 @@ function writeRow(sheet: Sheet, cells: Cell[]): void {
   const wrapped = cells.map((c) => wrapCell(sheet.pdf, c));
   const n = Math.max(...wrapped.map((l) => l.length));
   const height = Math.max(MIN_ROW_MM, n * LEADING_MM + 2);
-  if (height <= BOTTOM_MM - HEADER_ALLOWANCE_MM && sheet.y + height > BOTTOM_MM)
+  if (
+    height <= sheet.bottom - HEADER_ALLOWANCE_MM &&
+    sheet.y + height > sheet.bottom
+  )
     startPage(sheet);
   let offset = 0;
   while (offset < n) {
@@ -495,7 +523,7 @@ function writeRow(sheet: Sheet, cells: Cell[]): void {
 }
 
 function countFreeLines(sheet: Sheet): number {
-  return Math.floor((BOTTOM_MM - sheet.y - 2) / LEADING_MM);
+  return Math.floor((sheet.bottom - sheet.y - 2) / LEADING_MM);
 }
 
 function drawRow(
@@ -525,18 +553,31 @@ function drawRow(
   pdf.setLineDashPattern([], 0);
 }
 
-function writeFooters(pdf: jsPDF, registration: string): void {
+function wrapNotes(pdf: jsPDF, lines: string[]): string[] {
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(FOOTER_FONT_PT);
+  return lines.flatMap(
+    (line) => pdf.splitTextToSize(line, WIDTH_MM) as string[],
+  );
+}
+
+// The notes stack upwards from the line above the page number.
+function notesTop(footer: Footer): number {
+  return FOOTER_MM - footer.notes.length * LEADING_MM;
+}
+
+function writeFooters(pdf: jsPDF, footer: Footer): void {
   const pages = pdf.getNumberOfPages();
+  const top = notesTop(footer);
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p);
     pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(7);
+    pdf.setFontSize(FOOTER_FONT_PT);
     pdf.setTextColor(70);
-    pdf.text(
-      `${registration} | AD Compliance Report | ${localDate()}`,
-      LEFT_MM,
-      FOOTER_MM,
+    footer.notes.forEach((line, i) =>
+      pdf.text(line, LEFT_MM, top + i * LEADING_MM),
     );
+    pdf.text(footer.label, LEFT_MM, FOOTER_MM);
     pdf.text(`Page ${p} of ${pages}`, LEFT_MM + WIDTH_MM, FOOTER_MM, {
       align: "right",
     });

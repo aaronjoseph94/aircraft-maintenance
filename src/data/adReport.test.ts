@@ -1,9 +1,12 @@
 /**
  * Responsibility: Pins the AD compliance worksheet: its fields, grouping and
- *   order, page breaks, corrections, file name and print hand-off.
+ *   order, page breaks, corrections, file name, records time zone footer and
+ *   print hand-off.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
- *   src/domain/airworthiness.ts, src/domain/components.ts.
+ *   src/domain/airworthiness.ts, src/domain/components.ts,
+ *   src/domain/recordsSettings.ts, tests/fixtures (pdfRuns,
+ *   recordsSettings).
  */
 // @vitest-environment node
 import { test, expect, vi, afterEach } from "vitest";
@@ -12,6 +15,18 @@ import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask, type AD } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
 import { totalSeconds, type Snapshot } from "../domain/model";
+import {
+  PAGE_FOOTER_CHANGES,
+  timeZoneNoteLines,
+  type RecordsSettings,
+} from "../domain/recordsSettings";
+import {
+  expectApart,
+  linesOf,
+  pageRuns,
+  type PdfRun,
+} from "../../tests/fixtures/pdfRuns";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -192,6 +207,49 @@ test("names the file and dates each page footer by today's local date", () => {
   expect(pdf.output()).toContain("(Page 1 of 1) Tj");
 });
 
+test("names the file and dates each page footer by the records date", () => {
+  // 2026-12-01 in Chicago, already 2026-12-02 in UTC.
+  vi.useFakeTimers({
+    now: Date.parse("2026-12-02T04:00:00Z"),
+    toFake: ["Date"],
+  });
+  const chicago: RecordsSettings = {
+    timeZone: { ...MAX_RECORDS.timeZone, zone: "America/Chicago" },
+  };
+  const s = withRecords(demoSnapshot(), chicago);
+  const { pdf, filename } = adReport(s, s.aircraft[0].uuid);
+  expect(filename).toBe("AD-Compliance-N206DF-2026-12-01.pdf");
+  expect(pdf.output()).toContain("N206DF | AD Compliance Report | 2026-12-01");
+});
+
+test("ends every page with the zone notes, apart from the rows, at the maximum", async () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  const r = blankAD(s.aircraft[0].uuid);
+  r.source.number = "2026-02-02";
+  r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
+  s.airworthiness = [r];
+  const { pdf } = adReport(s, s.aircraft[0].uuid);
+  const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  const height = pdf.internal.pageSize.getHeight();
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  expect(pdf.output()).toContain("FINAL-TEXT");
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    expect(normalized(linesOf(runs, notes.join(" ")))).toBe(
+      normalized(notes.join(" ")),
+    );
+    expect(Math.max(...runs.map(bottomOf))).toBeLessThan(height);
+  }
+});
+
+test("says the zone is not yet known in the footer without a profile", () => {
+  const s = demoSnapshot();
+  expect(adReport(s, s.aircraft[0].uuid).pdf.output()).toContain(
+    "(Records time zone: not yet known on this device) Tj",
+  );
+});
+
 test("refuses an unknown aircraft", () => {
   expect(() => adReport(demoSnapshot(), "missing")).toThrow(
     "Aircraft not found.",
@@ -247,3 +305,11 @@ test("names each work order the aircraft's compliance history cites, once", () =
     "wo-new",
   ]);
 });
+
+function normalized(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function bottomOf(run: PdfRun): number {
+  return run.top + (run.size * 25.4) / 72 / 4;
+}
