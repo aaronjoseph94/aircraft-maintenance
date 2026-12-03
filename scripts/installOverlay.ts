@@ -4,7 +4,8 @@
  *   sw.js, and the wrangler config that sets the Worker's variables.
  * Layer: Script. Deploy-time tooling behind scripts/install-overlay.mjs; pure
  *   functions, and `main`, the only one that reads or writes files.
- * Dependencies: src/domain/installConfig.ts, worker/installConfig.ts,
+ * Dependencies: src/domain/hiddenCharacters.ts,
+ *   src/domain/installConfig.ts, worker/installConfig.ts,
  *   wrangler (types only), node:crypto, node:fs, node:path, node:util.
  *
  * Every install is deployed from the same release build, so these files are
@@ -16,6 +17,7 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { Unstable_RawConfig } from "wrangler";
+import { hasHiddenCharacter } from "../src/domain/hiddenCharacters";
 import {
   convexSiteUrlOf,
   cspSourcesFor,
@@ -43,6 +45,10 @@ export interface DeployInputs {
   /** The vendor's Sentry DSN; absent turns error reporting off. */
   sentryDsn?: string;
 }
+
+const HIDDEN_APP_NAME =
+  "The install's app name cannot hold hidden characters, such as " +
+  "reading-direction marks.";
 
 /** Settings, or a release build, the overlay will not deploy. */
 export class InstallOverlayError extends Error {}
@@ -247,13 +253,18 @@ export function readInstallSettings(
  * @returns The settings' browser fields, with `sentryDsn` from the deploy and
  *   `installId` set to `workerName`; no key for an unset optional field.
  * @throws {InstallOverlayError} `The install's browser config is not valid:
- *   <issues>`, as for a Sentry DSN that is not https.
+ *   <issues>`, as for a Sentry DSN that is not https; "The install's app name
+ *   cannot hold hidden characters, such as reading-direction marks."
  */
 export function installConfigFor(
   settings: InstallSettings,
   inputs: DeployInputs,
 ): InstallConfig {
   const { schemaVersion, convexUrl, demo, environment, appName } = settings;
+  // The browser and the Worker read such a name tolerantly, so the deploy is
+  // where it is refused, as a save of the organization's name refuses it.
+  if (hasHiddenCharacter(appName))
+    throw new InstallOverlayError(HIDDEN_APP_NAME);
   const parsed = installConfigSchema.safeParse({
     schemaVersion,
     demo,

@@ -191,6 +191,15 @@ describe("installConfigSchema", () => {
     ]);
   });
 
+  // A device's stored config, or a Worker's, may hold a name from before the
+  // deploy refused hidden characters; the shell drops them when shown.
+  it("reads an app name with hidden reading-direction characters as stored", () => {
+    const appName = "Acme \u202Eriaper Air";
+    expect(installConfigSchema.parse({ ...LIVE_CONFIG, appName }).appName).toBe(
+      appName,
+    );
+  });
+
   it("keeps the icons version to 1-64 letters, digits and dashes", () => {
     const versioned = (iconsVersion: string) => ({
       ...LIVE_CONFIG,

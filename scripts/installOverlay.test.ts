@@ -616,6 +616,21 @@ describe("installConfigFor", () => {
   });
 });
 
+describe("installConfigFor's app name", () => {
+  // The name is the shell's on every page; a reading-direction override
+  // would make it read differently from what is deployed.
+  it("refuses an app name with hidden reading-direction characters", () => {
+    const settings = {
+      ...settingsOf("customer"),
+      appName: "Acme \u202Eriaper Air",
+    };
+    expect(refusalOf(() => installConfigFor(settings, CUSTOMER))).toBe(
+      "The install's app name cannot hold hidden characters, such as " +
+        "reading-direction marks.",
+    );
+  });
+});
+
 describe("wranglerConfigFor", () => {
   it("routes a custom domain and turns workers.dev off", () => {
     const config = wranglerConfigFor(
