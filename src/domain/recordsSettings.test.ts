@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how a records time zone change is planned, how
  *   setting versions read as a list of changes and as the profile's zone
- *   view, the profile readers, and the zone note lines exports print.
+ *   view, the profile readers, and the zone note lines exports print in
+ *   CSVs and page footers.
  * Layer: Test. vitest; never shipped.
  * Dependencies: src/domain (model, recordsSettings, recordsTimeZone,
  *   rejection, settingVersions), src/data/demo.ts (seed),
@@ -21,6 +22,7 @@ import {
   settingChanges,
   settingChangeWords,
   statusesAsOfLine,
+  pageFooterNoteLines,
   timeZoneCsvNoteLines,
   timeZoneNoteLines,
   type SettingRow,
@@ -395,6 +397,59 @@ describe("timeZoneNoteLines", () => {
       expect.stringContaining("Records time zone:"),
       "100 changes are listed in About these records.",
       "Earlier changes are in the change log.",
+    ]);
+  });
+});
+
+describe("pageFooterNoteLines", () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      zoneRow(count - i, {
+        timeZone: i % 2 ? NEW_YORK : CHICAGO,
+        confirmed: true,
+        previousTimeZone: i % 2 ? CHICAGO : NEW_YORK,
+      }),
+    );
+  const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
+  const cut = (line: string) => `${line.slice(0, 20)}…`;
+
+  it("cuts each listed change to one line, then says where the rest are", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: rows(5) }, {});
+    expect(pageFooterNoteLines(records, 3, cut)).toEqual([
+      header,
+      "2026-11-05 09:02 UTC…",
+      "2026-11-04 09:02 UTC…",
+      "2026-11-03 09:02 UTC…",
+      "…and 2 earlier. All, with full reasons, are in records-time-zone.csv in the records package.",
+    ]);
+  });
+
+  it("says where the full reasons are when every change is listed", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: rows(2) }, {});
+    expect(pageFooterNoteLines(records, 3, cut).at(-1)).toBe(
+      "Full reasons are in records-time-zone.csv in the records package.",
+    );
+    expect(pageFooterNoteLines(recordsSettingsOf({}, {}), 3, cut)).toEqual([
+      `Records time zone: ${zoneLabel(NEW_YORK)} (unconfirmed)`,
+    ]);
+  });
+
+  it("counts the changes it lists none of, and points to the change log", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: rows(101) }, {});
+    expect(pageFooterNoteLines(records, 0)).toEqual([
+      header,
+      "100 changes are listed in records-time-zone.csv in the records package.",
+      "Earlier changes are in the change log.",
+    ]);
+    const one = recordsSettingsOf({ recordsTimeZone: rows(1) }, {});
+    expect(pageFooterNoteLines(one, 0)[1]).toBe(
+      "1 change is listed in records-time-zone.csv in the records package.",
+    );
+  });
+
+  it("says the zone is not yet known without a profile", () => {
+    expect(pageFooterNoteLines(undefined, 3, cut)).toEqual([
+      "Records time zone: not yet known on this device",
     ]);
   });
 });

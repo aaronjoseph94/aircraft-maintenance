@@ -304,17 +304,41 @@ export function timeZoneNoteLines(
   records: RecordsSettings | undefined,
   maxChanges: number,
 ): string[] {
-  if (!records) return ["Records time zone: not yet known on this device"];
+  if (!records) return [UNKNOWN_ZONE_LINE];
   const view = records.timeZone;
-  const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
   const shown = view.changes.slice(0, Math.max(0, maxChanges));
-  const lines = [
-    `Records time zone: ${zoneLabel(view.zone)}${unconfirmed}`,
-    ...shown.map(changeLine),
-  ];
+  const lines = [zoneLine(view), ...shown.map(changeLine)];
   const rest = view.changes.length - shown.length;
   if (rest > 0) lines.push(restLine(rest, shown.length > 0));
-  if (view.moreChanges) lines.push("Earlier changes are in the change log.");
+  if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
+  return lines;
+}
+
+/**
+ * The zone notes a PDF page footer prints, kept compact because they repeat
+ * on every page: each listed change on one line, then where the full list
+ * is (records-time-zone.csv in the records package).
+ *
+ * @param records - The profile's records settings, if known.
+ * @param maxChanges - The most changes to write out.
+ * @param fitLine - Cuts a change line to one printed line ending in "…";
+ *   the default keeps it whole, for a footer that lists no changes.
+ * @returns As {@link timeZoneNoteLines}, except that each change line goes
+ *   through `fitLine` and the line after the changes names
+ *   records-time-zone.csv, with the count of changes not written.
+ */
+export function pageFooterNoteLines(
+  records: RecordsSettings | undefined,
+  maxChanges: number,
+  fitLine = (line: string) => line,
+): string[] {
+  if (!records) return [UNKNOWN_ZONE_LINE];
+  const view = records.timeZone;
+  const shown = view.changes.slice(0, Math.max(0, maxChanges));
+  const lines = [zoneLine(view), ...shown.map((c) => fitLine(changeLine(c)))];
+  const rest = view.changes.length - shown.length;
+  if (view.changes.length) lines.push(fullListLine(rest, shown.length > 0));
+  if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
   return lines;
 }
 
@@ -351,6 +375,14 @@ export function statusesAsOfLine(
 }
 
 const UNKNOWN_SAVER = "Unknown user";
+const UNKNOWN_ZONE_LINE = "Records time zone: not yet known on this device";
+const CHANGE_LOG_LINE = "Earlier changes are in the change log.";
+const FULL_LIST = "records-time-zone.csv in the records package";
+
+function zoneLine(view: RecordsTimeZoneView): string {
+  const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
+  return `Records time zone: ${zoneLabel(view.zone)}${unconfirmed}`;
+}
 
 function readZone(row: SettingVersion | undefined) {
   return readPayload("recordsTimeZone", row, recordsTimeZonePayloadSchema);
@@ -386,6 +418,15 @@ export function settingChangeWords(change: SettingChange): string {
       ? `from ${change.from} to ${change.to}`
       : `changed to ${change.to}`;
   return `${change.kind} ${change.to}`;
+}
+
+function fullListLine(rest: number, afterShown: boolean): string {
+  if (!rest) return `Full reasons are in ${FULL_LIST}.`;
+  if (afterShown)
+    return `…and ${rest} earlier. All, with full reasons, are in ${FULL_LIST}.`;
+  return rest === 1
+    ? `1 change is listed in ${FULL_LIST}.`
+    : `${rest} changes are listed in ${FULL_LIST}.`;
 }
 
 function restLine(rest: number, afterShown: boolean): string {
