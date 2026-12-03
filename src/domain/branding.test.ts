@@ -63,7 +63,7 @@ it("stores accents and asset versions only, each by its pattern", () => {
   for (const bad of [
     { accent: "Plum" },
     { accent: "a".repeat(33) },
-    { accent: "x‮" },
+    { accent: "x\u202E" },
     { accent: "cobalt", logo: "javascript:alert(1)" },
     { accent: "cobalt", logo: LOGO.toUpperCase() },
     { accent: "cobalt", logo: `${LOGO}0` },

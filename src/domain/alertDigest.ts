@@ -259,7 +259,7 @@ const siteBase = (siteUrl?: string) =>
 // space: the heading stays one line and cannot display reordered.
 function headingLines(organizationName?: string): EmailLines {
   const name = organizationName
-    ?.replace(/[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩]+/gu, " ")
+    ?.replace(/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]+/gu, " ")
     .trim();
   if (!name) return { text: [], html: [] };
   return {
