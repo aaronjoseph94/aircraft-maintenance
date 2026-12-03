@@ -1,21 +1,16 @@
 /**
- * Responsibility: Pins the off-site backup freshness rules and their wording,
- *   which digest first reports a missed run in each zone, and the backup
- *   warning in the daily alert email.
+ * Responsibility: Pins the off-site backup freshness rule and its wording, a
+ *   missed daily copy, and the backup warning in the daily alert email.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/offsiteBackups.ts, src/domain/alertDigest.ts,
- *   src/domain/recordsDay.ts.
+ * Dependencies: src/domain/offsiteBackups.ts, src/domain/alertDigest.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
-  digestBackupFreshness,
   OFFSITE_BACKUP_GRACE_MS,
-  OFFSITE_BACKUP_UTC_MINUTE,
   offsiteFreshness,
   OFFSITE_STALE_AFTER_MS,
 } from "./offsiteBackups";
 import { backupWarningEmail, digestEmail } from "./alertDigest";
-import { dueJobs } from "./recordsDay";
 
 const now = Date.UTC(2026, 10, 4, 13, 0);
 const minute = 60_000;
@@ -79,59 +74,26 @@ describe("off-site backup freshness", () => {
   });
 });
 
-describe("the digest's off-site backup check", () => {
-  it("expects the planned daily run at 08:41 UTC, finished within 2 hours", () => {
-    expect(OFFSITE_BACKUP_UTC_MINUTE).toBe(8 * 60 + 41);
+describe("a missed daily copy", () => {
+  it("allows a day plus 2 hours of grace for a late copy", () => {
     expect(OFFSITE_BACKUP_GRACE_MS).toBe(2 * hour);
+    expect(OFFSITE_STALE_AFTER_MS).toBe(24 * hour + OFFSITE_BACKUP_GRACE_MS);
   });
 
-  // The 30 Nov run finished at 08:45 UTC and the 1 Dec run never did. A
-  // digest within 2 hours of 08:41 UTC (UTC-1 and UTC-2) is too soon to call
-  // a run missed, so the warning waits a day there (docs/alerts.md).
-  it.each([
-    ["UTC-2", "America/Noronha", "2026-12-02T10:02:00.000Z"],
-    ["UTC", "UTC", "2026-12-02T08:02:00.000Z"],
-    ["UTC-6", "America/Chicago", "2026-12-01T14:02:00.000Z"],
-    ["UTC+5:30", "Asia/Kolkata", "2026-12-02T03:02:00.000Z"],
-  ])(
-    "reports a missed run at the first digest 2 hours after it in %s",
-    (_, zone, first) => {
-      const copy = { completedAt: Date.UTC(2026, 10, 30, 8, 45) };
-      const warned = digestsFrom(zone, Date.UTC(2026, 10, 30, 12, 2)).find(
-        (at) => digestBackupFreshness(copy, at).status === "stale",
-      );
-      expect(new Date(warned!).toISOString()).toBe(first);
-    },
-  );
-
-  it("counts a copy from when it finished, against the latest due run", () => {
-    // Chicago's 1 Dec digest: the 1 Dec run is due by 10:41 UTC.
+  // Copies made by hand each day at 15:00 UTC; Chicago's digest at 14:02.
+  it("never warns of daily copies, and warns once a day is missed", () => {
     const digest = Date.UTC(2026, 11, 1, 14, 2);
-    const late = { completedAt: Date.UTC(2026, 11, 1, 10, 30) };
-    expect(digestBackupFreshness(late, digest).status).toBe("ok");
-    // A 30 Nov copy, made after its own run, is still a day old.
-    const previous = { completedAt: Date.UTC(2026, 10, 30, 12, 30) };
-    expect(digestBackupFreshness(previous, digest)).toEqual({
+    const copy = (day: number) => ({
+      completedAt: Date.UTC(2026, 10, day, 15),
+    });
+    expect(offsiteFreshness(copy(30), digest).status).toBe("ok");
+    expect(offsiteFreshness(copy(29), digest)).toEqual({
       status: "stale",
       message:
-        "No off-site backup for 25 hours. Check the Nightly backup job in GitHub Actions.",
+        "No off-site backup for 47 hours. Check the Nightly backup job in GitHub Actions.",
     });
-    expect(digestBackupFreshness(null, digest).status).toBe("none");
   });
 });
-
-// The moments the records-day tick sends a zone's digest over the next two
-// days from `start`, an hourly tick (:02 UTC).
-function digestsFrom(zone: string, start: number): number[] {
-  let last = dueJobs({}, zone, start).lastDates;
-  const sent: number[] = [];
-  for (let at = start + hour; at < start + 48 * hour; at += hour) {
-    const plan = dueJobs(last, zone, at);
-    if (plan.run.includes("digest")) sent.push(at);
-    last = plan.lastDates;
-  }
-  return sent;
-}
 
 describe("off-site backup warning in the alert email", () => {
   const alert = {
