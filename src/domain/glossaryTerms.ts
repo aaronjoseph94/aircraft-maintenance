@@ -2,14 +2,12 @@
  * Responsibility: The plain-language glossary behind the term tips and the
  *   Glossary page: every aviation and records term a lay reader meets.
  * Layer: Domain. Static data and pure lookups; no I/O, no React.
- * Dependencies: src/domain/productIdentity.ts.
+ * Dependencies: none.
  *
  * Written for board members, owners and office staff, so each definition
  * avoids jargon. It follows GLOSSARY.md's meanings; a definition links another
  * entry as `[shown text](term-id)`.
  */
-
-import { PRODUCT_NAME } from "./productIdentity";
 
 /** One entry as written below, before its id is attached. */
 type EntryText = {
@@ -33,7 +31,8 @@ const ENTRIES = {
   ad: {
     term: "AD",
     longForm: "Airworthiness directive",
-    definition: `A mandatory safety order from the [FAA](faa) telling owners to inspect, fix or replace something on a type of aircraft or part. ${PRODUCT_NAME} tracks which ADs apply to each aircraft and when each was done.`,
+    definition:
+      "A mandatory safety order from the [FAA](faa) telling owners to inspect, fix or replace something on a type of aircraft or part. The app tracks which ADs apply to each aircraft and when each was done.",
   },
   "administrator-program": {
     term: "Flight Program administrator",
@@ -42,7 +41,8 @@ const ENTRIES = {
   },
   "administrator-system": {
     term: "System administrator",
-    definition: `A person who manages every [Flight Program](flight-program), user and access group in ${PRODUCT_NAME}.`,
+    definition:
+      "A person who manages every [Flight Program](flight-program), user and access group in the app.",
   },
   airworthy: {
     term: "Airworthy",
@@ -51,7 +51,8 @@ const ENTRIES = {
   },
   alert: {
     term: "Alert",
-    definition: `A message in ${PRODUCT_NAME} about maintenance coming due, a date about to expire or a document to review. Alerts show under the bell and can also arrive by email.`,
+    definition:
+      "A message in the app about maintenance coming due, a date about to expire or a document to review. Alerts show under the bell and can also arrive by email.",
   },
   annual: {
     term: "Annual inspection",
@@ -71,7 +72,8 @@ const ENTRIES = {
   },
   "audit-entry": {
     term: "Change history",
-    definition: `The permanent record of who changed what in ${PRODUCT_NAME}, when, and why. Entries are never edited or removed.`,
+    definition:
+      "The permanent record of who changed what in the app, when, and why. Entries are never edited or removed.",
   },
   "board-member": {
     term: "Board member",
@@ -107,7 +109,8 @@ const ENTRIES = {
   },
   component: {
     term: "Component",
-    definition: `A tracked part with its own serial number, such as an engine, propeller or magneto. ${PRODUCT_NAME} follows its hours and limits wherever it is installed or stored.`,
+    definition:
+      "A tracked part with its own serial number, such as an engine, propeller or magneto. The app follows its hours and limits wherever it is installed or stored.",
   },
   correction: {
     term: "Correction",
@@ -126,7 +129,8 @@ const ENTRIES = {
   },
   "demo-mode": {
     term: "Demo mode",
-    definition: `A practice copy of ${PRODUCT_NAME} with made-up aircraft, kept only in your browser. Nothing in it touches real records.`,
+    definition:
+      "A practice copy of the app with made-up aircraft, kept only in your browser. Nothing in it touches real records.",
   },
   discrepancy: {
     term: "Discrepancy",
@@ -168,7 +172,8 @@ const ENTRIES = {
   },
   "flight-program": {
     term: "Flight Program",
-    definition: `The organization that owns a group of aircraft and the people who fly and maintain them. Each record in ${PRODUCT_NAME} belongs to one Flight Program.`,
+    definition:
+      "The organization that owns a group of aircraft and the people who fly and maintain them. Each record in the app belongs to one Flight Program.",
   },
   "form-337": {
     term: "Form 337",
@@ -210,7 +215,8 @@ const ENTRIES = {
   },
   "logbook-entry": {
     term: "Logbook entry",
-    definition: `The written record of maintenance work in the aircraft's paper logbook, signed by the mechanic. ${PRODUCT_NAME} prepares the wording; the signed logbook is the official record.`,
+    definition:
+      "The written record of maintenance work in the aircraft's paper logbook, signed by the mechanic. The app prepares the wording; the signed logbook is the official record.",
   },
   mel: {
     term: "MEL",
@@ -260,7 +266,8 @@ const ENTRIES = {
   },
   "records-package": {
     term: "Records package",
-    definition: `A download of everything ${PRODUCT_NAME} holds for one aircraft, for an FAA inspector, a buyer or an insurer.`,
+    definition:
+      "A download of everything the app holds for one aircraft, for an FAA inspector, a buyer or an insurer.",
   },
   "return-to-service": {
     term: "Return to service",
@@ -307,7 +314,8 @@ const ENTRIES = {
   tso: {
     term: "TSO",
     longForm: "Time since overhaul",
-    definition: `The hours a part, usually an engine or propeller, has run since its last [overhaul](overhaul). Elsewhere TSO can also mean an FAA parts standard (Technical Standard Order); in ${PRODUCT_NAME} it always means time since overhaul.`,
+    definition:
+      "The hours a part, usually an engine or propeller, has run since its last [overhaul](overhaul). Elsewhere TSO can also mean an FAA parts standard (Technical Standard Order); in the app it always means time since overhaul.",
   },
   tsr: {
     term: "TSR",

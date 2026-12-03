@@ -2,7 +2,7 @@
  * Responsibility: Pins the plain-language glossary: complete, unique, short
  *   entries whose links resolve, and its search, grouping and link parsing.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/glossaryTerms.ts.
+ * Dependencies: src/domain/glossaryTerms.ts, src/domain/productIdentity.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -15,9 +15,12 @@ import {
   searchGlossary,
   termFromAnchor,
 } from "./glossaryTerms";
+import { PRODUCT_NAME } from "./productIdentity";
 
 // One or two sentences, as the term tips promise a lay reader.
 const MAX_SENTENCES = 2;
+// The definitions that speak of the app itself.
+const APP_DEFINITIONS = 10;
 // The terms the owner named for the term tips.
 const REQUIRED = [
   "MEL",
@@ -66,6 +69,19 @@ describe("glossary entries", () => {
   it("covers the terms named for the term tips", () => {
     const terms = new Set(GLOSSARY.map((e) => e.term));
     expect(REQUIRED.filter((t) => !terms.has(t))).toEqual([]);
+  });
+
+  it("calls the product 'the app', so no customer's install names another", () => {
+    const naming = GLOSSARY.filter((e) => /\bthe app\b/i.test(e.definition));
+    expect(naming.map((e) => e.id)).toHaveLength(APP_DEFINITIONS);
+    expect(glossaryEntry("ad").definition).toContain(
+      "The app tracks which ADs apply",
+    );
+    expect(glossaryEntry("tso").definition).toContain(
+      "in the app it always means time since overhaul",
+    );
+    for (const e of GLOSSARY)
+      expect(e.definition, e.id).not.toContain(PRODUCT_NAME);
   });
 
   it("is in A to Z order with numbers first", () => {
