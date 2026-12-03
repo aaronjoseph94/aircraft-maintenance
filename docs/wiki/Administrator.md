@@ -19,16 +19,16 @@ has one: Demo Flight Operations.
 
 ## Your top tasks
 
-| I want to                                  | Go to                                                                   |
-| ------------------------------------------ | ----------------------------------------------------------------------- |
-| Add a person and give them access          | [Add a person](#add-a-person-and-give-them-access)                      |
-| Limit someone to certain aircraft          | [Limit someone to certain aircraft](#limit-someone-to-certain-aircraft) |
-| Approve certificates                       | [Approve certificates](#approve-certificates)                           |
-| Set up a second Flight Program             | [Set up a second Flight Program](#set-up-a-second-flight-program)       |
-| See who changed what                       | [Read the change history](#read-the-change-history)                     |
-| Export data                                | [Export data](#export-data)                                             |
-| Set the FAA, address or parts supplier key | [Set integration keys](#set-integration-keys)                           |
-| Record the organization's details          | [Record the organization](#record-the-organization)                     |
+| I want to                                         | Go to                                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| Add a person and give them access                 | [Add a person](#add-a-person-and-give-them-access)                      |
+| Limit someone to certain aircraft                 | [Limit someone to certain aircraft](#limit-someone-to-certain-aircraft) |
+| Approve certificates                              | [Approve certificates](#approve-certificates)                           |
+| Set up a second Flight Program                    | [Set up a second Flight Program](#set-up-a-second-flight-program)       |
+| See who changed what                              | [Read the change history](#read-the-change-history)                     |
+| Export data                                       | [Export data](#export-data)                                             |
+| Set the FAA, address, email or parts supplier key | [Set integration keys](#set-integration-keys)                           |
+| Record the organization's details                 | [Record the organization](#record-the-organization)                     |
 
 ## How permission groups work
 
@@ -148,6 +148,7 @@ A system administrator sets these in **Settings → System**:
 
 - **FAA API key**, for aircraft look-ups.
 - **Address verification**, for address look-up.
+- **Email sending**, the Resend key and sender address that alert email goes out with. A test email comes to you before anything is saved.
 
 A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
