@@ -2,7 +2,8 @@
  * Responsibility: Pins the paper check PDF and CSV: header and footer, the
  *   two tables with the tracking meter's name, the empty-table row, the
  *   totals line, the CSV columns and the file name, and the records time zone
- *   notes in the PDF's footers and after the CSV's records.
+ *   notes in the PDF's footers and after the CSV's records, and rows split
+ *   across pages.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
  *   src/domain/model.ts (types), src/domain/recordsSettings.ts,
@@ -18,10 +19,14 @@ import {
 } from "../domain/workOrders";
 import {
   PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
   timeZoneCsvNoteLines,
-  timeZoneNoteLines,
 } from "../domain/recordsSettings";
-import { expectApart, pageRuns } from "../../tests/fixtures/pdfRuns";
+import {
+  expectApart,
+  pageRuns,
+  zoneNoteRuns,
+} from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   paperCheckCsv,
@@ -31,6 +36,13 @@ import {
 
 const NOW = new Date("2026-04-02T09:30:00Z");
 const HOUR = 3600;
+// The zone line, 3 changes of one line each, where the full list is, and the
+// change log: the footer's budget at the maximum.
+const FOOTER_NOTE_LINES = 6;
+const MARGIN_MM = 10;
+// PDF.js measures the built-in Helvetica up to about 0.3% wider than jsPDF
+// lays it out, so a line cut to the full width reads back about 0.7 mm over.
+const BUILT_IN_FONT_SLACK_MM = 1;
 
 function marchFlight(s: Snapshot): Flight {
   return {
@@ -132,25 +144,34 @@ it("says the zone is not yet known after the CSV's records without a profile", (
   );
 });
 
-it("ends every PDF page with the zone notes, apart from the rows, at the maximum", async () => {
+it("ends every PDF page with compact zone notes, apart from the rows, at the maximum", async () => {
   const s = withRecords(demoSnapshot(), MAX_RECORDS);
   s.flights = Array.from({ length: 40 }, (_, i) => ({
     ...marchFlight(s),
     uuid: `march-${i}`,
   }));
   const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
-  const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  // The built-in font has no "…", so it prints as three dots.
+  const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES).map(
+    (line) => line.replace("…", "..."),
+  );
+  const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
     expectApart(runs);
-    const text = runs.map((run) => run.text).join(" ");
-    expect(text).toContain(notes[0]);
-    // The built-in font has no "…", so it prints as three dots.
-    expect(text).toContain("...and 97 earlier, listed in About these records.");
-    expect(text).toContain(notes.at(-1));
-    expect(Math.max(...runs.map((run) => run.top))).toBeLessThan(height);
+    const texts = zoneNoteRuns(runs).map((run) => run.text);
+    expect(texts).toHaveLength(FOOTER_NOTE_LINES);
+    expect(texts[0]).toBe(notes[0]);
+    for (const change of texts.slice(1, 4)) expect(change).toMatch(/\.\.\.$/);
+    expect(texts.slice(4)).toEqual(notes.slice(4));
+    for (const run of runs) {
+      expect(run.right, run.text).toBeLessThanOrEqual(
+        width - MARGIN_MM + BUILT_IN_FONT_SLACK_MM,
+      );
+      expect(run.top).toBeLessThan(height);
+    }
   }
 });
 

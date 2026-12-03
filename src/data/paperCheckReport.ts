@@ -2,7 +2,8 @@
  * Responsibility: Prints one aircraft's monthly paper check as a landscape
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/domain/reconciliation.ts (content),
+ * Dependencies: jspdf, src/data/pdfLayout.ts (cutToWidth),
+ *   src/domain/reconciliation.ts (content),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
  *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
  *
@@ -24,11 +25,12 @@ import {
 } from "../domain/reconciliation";
 import {
   PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
   recordsOf,
   timeZoneCsvNoteLines,
-  timeZoneNoteLines,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import { cutToWidth } from "./pdfLayout";
 
 type Rgb = [number, number, number];
 
@@ -79,8 +81,9 @@ type Table = { title: string; labels: string[]; widths: number[] };
 
 /**
  * Builds the paper check PDF for one aircraft and month: the flights table,
- * the month's totals, then the completed work orders. Every page's footer
- * names the records time zone and its newest changes. The built-in font
+ * the month's totals, then the completed work orders; a row taller than a
+ * page continues on the next. Every page's footer names the records time
+ * zone and its newest changes, one line each. The built-in font
  * draws printable ASCII only: dashes print as "-", an ellipsis as "...",
  * and other characters as spaces. An empty table prints one "None recorded"
  * row.
@@ -355,14 +358,21 @@ function startSheet(
   now: Date,
   records: RecordsSettings | undefined,
 ): Sheet {
-  const notes = wrapNotes(pdf, timeZoneNoteLines(records, PAGE_FOOTER_CHANGES));
+  const notes = footerNotes(pdf, records);
   const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
   return { pdf, check, now, y: TOP_MM, bottom, notes };
 }
 
-function wrapNotes(pdf: jsPDF, lines: string[]): string[] {
+// Each listed change takes one line; any other note line wraps.
+function footerNotes(
+  pdf: jsPDF,
+  records: RecordsSettings | undefined,
+): string[] {
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(BODY_FONT_PT);
+  const lines = pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, (line) =>
+    cutToWidth(pdf, toPrintable(line), WIDTH_MM, "..."),
+  );
   return lines.flatMap(
     (line) => pdf.splitTextToSize(toPrintable(line), WIDTH_MM) as string[],
   );
