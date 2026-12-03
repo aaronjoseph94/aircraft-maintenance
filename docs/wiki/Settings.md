@@ -78,10 +78,11 @@ Users and access are in [Administration](Administration.md).
 
 Install-wide settings every Flight Program shares.
 
-| Item         | Does                                                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Details      | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                |
-| Flight types | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore** |
+| Item              | Does                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Details           | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                                                               |
+| Flight types      | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore**                                                |
+| Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years, board quarters and exports: **Change time zone**, or **Keep this time zone** while unconfirmed |
 
 Every view sees the name, certificate number and postal address on **About
 these records**; only system administrators see the contact name, email and
@@ -93,6 +94,12 @@ with. To fix a spelling, add the corrected type and retire the old one. The
 rules are in [Flight types](../flight-log-options.md#flight-types). Changes
 need a connection; offline the block reads "Reconnect to change." A link to
 `/settings#organization-flight-types` opens the block itself.
+
+A records time zone change needs a reason, which everyone sees on **About
+these records** and on exports. The block asks before a change and says when
+it moves today's date or the year of new work order and job card numbers.
+Nothing recorded is re-dated or renumbered. The rules are in
+[Records time zone](../records-time-zone.md).
 
 ## System
 
