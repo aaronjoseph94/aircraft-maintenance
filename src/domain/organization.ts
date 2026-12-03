@@ -1,0 +1,185 @@
+/**
+ * Responsibility: The organization an install serves: its stored record, the
+ *   identity every role reads, the done rule and the change list of a save.
+ * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
+ * Dependencies: zod, ./addresses, ./fleet (websiteSchema), ./installConfig,
+ *   ./settingVersions.
+ *
+ * The address carries a contact person's name, email and phone. Only system
+ * administrators read those; owner and board views read the identity.
+ */
+import { z } from "zod";
+import { addressSchema, type Address } from "./addresses";
+import { websiteSchema } from "./fleet";
+import { installNameSchema, isPrintableText } from "./installConfig";
+import { readPayload, type SettingVersion } from "./settingVersions";
+
+/** The longest short name, in characters after trimming. */
+export const SHORT_NAME_MAX = 20;
+/** The longest operator certificate number, in characters after trimming. */
+export const CERTIFICATE_NUMBER_MAX = 40;
+
+const ORGANIZATION_FIELDS = [
+  "name",
+  "shortName",
+  "address",
+  "website",
+  "certificateNumber",
+] as const;
+
+/**
+ * The organization as Settings saves and stores it. Blank optional text
+ * reads as absent; the website is normalized as a Flight Program's is.
+ *
+ * @throws {z.ZodError} From `parse()`: "Use no control characters or line
+ *   breaks." for a name, short name or certificate number with one, "Enter a
+ *   valid website address.", the address's own messages, or zod's length
+ *   messages.
+ */
+export const organizationSchema = z.object({
+  name: installNameSchema,
+  shortName: optionalLine(SHORT_NAME_MAX),
+  address: addressSchema.optional(),
+  website: websiteSchema.default(""),
+  certificateNumber: optionalLine(CERTIFICATE_NUMBER_MAX),
+});
+
+/** A parsed {@link organizationSchema} organization, contact included. */
+export type Organization = z.infer<typeof organizationSchema>;
+
+/** An address's postal lines, without its contact person. */
+export type PostalAddress = Pick<
+  Address,
+  | "addressName"
+  | "organization"
+  | "street"
+  | "street2"
+  | "city"
+  | "region"
+  | "postalCode"
+  | "country"
+>;
+
+/** What every role may read of the organization: no contact person. */
+export type OrganizationIdentity = Omit<Organization, "address"> & {
+  address?: PostalAddress;
+};
+
+/**
+ * The administrators' read of the organization: the newest full value, and
+ * what a save must name to replace it.
+ */
+export interface OrganizationRecord {
+  /** The newest value, contact included; null when never saved or damaged. */
+  organization: Organization | null;
+  /** The version a save names; 0 when never saved. */
+  version: number;
+  /** When the newest version was saved; absent when never saved. */
+  savedAt?: number;
+  /** Who saved it, by name; absent when never saved or not a known person. */
+  savedBy?: string;
+  /** The newest version is stored but cannot be read; a save replaces it. */
+  damaged: boolean;
+}
+
+/**
+ * The part of the organization every role reads, owner and board views
+ * included.
+ *
+ * @param organization - The full organization, or null when never saved.
+ * @returns The name, short name, website, certificate number and postal
+ *   lines; never the contact name, email or phone. Null for null.
+ */
+export function organizationIdentity(
+  organization: Organization | null,
+): OrganizationIdentity | null {
+  if (!organization) return null;
+  const { address, ...identity } = organization;
+  return address ? { ...identity, address: postalLines(address) } : identity;
+}
+
+/**
+ * Whether the organization is set up: it has a name and a way to reach it.
+ *
+ * @param organization - The full organization; the identity has no contact.
+ * @returns True with a name and an email or a phone on the address.
+ */
+export function organizationDone(
+  organization: Organization | null | undefined,
+): boolean {
+  const address = organization?.address;
+  return Boolean(organization?.name && (address?.email || address?.phone));
+}
+
+/**
+ * The change-log row's before and after for a save.
+ *
+ * @param before - The stored organization, or null for a first save.
+ * @param after - The organization being saved.
+ * @returns Only the fields whose values differ, each side as it was; both
+ *   empty when nothing changed.
+ */
+export function organizationChange(
+  before: Organization | null,
+  after: Organization,
+): { before: Partial<Organization>; after: Partial<Organization> } {
+  // Both sides come from organizationSchema, so their keys are in the same
+  // order and JSON text compares their values.
+  const changed = ORGANIZATION_FIELDS.filter(
+    (field) => JSON.stringify(before?.[field]) !== JSON.stringify(after[field]),
+  );
+  const side = (o: Organization | null): Partial<Organization> =>
+    Object.fromEntries(
+      changed.filter((f) => o?.[f] !== undefined).map((f) => [f, o?.[f]]),
+    );
+  return { before: side(before), after: side(after) };
+}
+
+/**
+ * Reads a stored organization version for the administrators' form.
+ *
+ * @param row - The newest stored version, or nothing when never saved.
+ * @param names - Display names by user id, for who saved it.
+ * @returns The record; a damaged row reads as no organization, with its
+ *   version, so a save against that version replaces it. Never throws.
+ */
+export function organizationRecordOf(
+  row: SettingVersion | null | undefined,
+  names: Readonly<Record<string, string>>,
+): OrganizationRecord {
+  if (!row) return { organization: null, version: 0, damaged: false };
+  const read = readPayload("organization", row, organizationSchema);
+  const record: OrganizationRecord = {
+    organization: read.state === "read" ? read.value : null,
+    version: row.version,
+    savedAt: row.savedAt,
+    damaged: read.state === "damaged",
+  };
+  const savedBy = names[row.savedBy];
+  return savedBy === undefined ? record : { ...record, savedBy };
+}
+
+// Copies each postal line by name, so an address field added later stays
+// private until it is chosen here on purpose.
+function postalLines(address: Address): PostalAddress {
+  return {
+    addressName: address.addressName,
+    organization: address.organization,
+    street: address.street,
+    street2: address.street2,
+    city: address.city,
+    region: address.region,
+    postalCode: address.postalCode,
+    country: address.country,
+  };
+}
+
+function optionalLine(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max)
+    .refine(isPrintableText, "Use no control characters or line breaks.")
+    .transform((text) => text || undefined)
+    .optional();
+}

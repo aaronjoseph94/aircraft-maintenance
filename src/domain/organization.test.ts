@@ -1,0 +1,187 @@
+/**
+ * Responsibility: Pins the organization record's rules: its field limits,
+ *   the identity every role reads, the done rule, the change list and the
+ *   administrators' read of a stored version.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/domain/organization.ts, ./settingVersions (type).
+ */
+import { describe, expect, it } from "vitest";
+import {
+  organizationChange,
+  organizationDone,
+  organizationIdentity,
+  organizationRecordOf,
+  organizationSchema,
+  type Organization,
+} from "./organization";
+import type { SettingVersion } from "./settingVersions";
+
+const ORG: Organization = organizationSchema.parse({
+  name: "Skyline Aviation",
+  shortName: "Skyline",
+  website: "https://skyline.example",
+  certificateNumber: "SKY123",
+  address: {
+    organization: "Skyline Aviation",
+    street: "1 Hangar Way",
+    city: "Wichita",
+    region: "KS",
+    postalCode: "67209",
+    country: "US",
+    contactName: "Pat Doe",
+    email: "pat@skyline.example",
+    phone: "316 555 0100",
+  },
+});
+
+function row(version: number, payload: string): SettingVersion {
+  return { version, savedAt: 1_000, savedBy: "user-1", payload };
+}
+
+describe("organizationSchema", () => {
+  it("names an organization by the appName rule", () => {
+    expect(organizationSchema.parse({ ...ORG, name: "  Skyline  " }).name).toBe(
+      "Skyline",
+    );
+    for (const name of ["", "x".repeat(61), "Sky\nline"])
+      expect(organizationSchema.safeParse({ ...ORG, name }).success).toBe(
+        false,
+      );
+  });
+
+  it("bounds the short name at 20 and the certificate number at 40, on one line", () => {
+    const parse = (extra: Partial<Organization>) =>
+      organizationSchema.safeParse({ ...ORG, ...extra }).success;
+    expect(parse({ shortName: "x".repeat(20) })).toBe(true);
+    expect(parse({ shortName: "x".repeat(21) })).toBe(false);
+    expect(parse({ certificateNumber: "x".repeat(40) })).toBe(true);
+    expect(parse({ certificateNumber: "x".repeat(41) })).toBe(false);
+    expect(parse({ shortName: "Sky\tline" })).toBe(false);
+    expect(parse({ certificateNumber: "SKY\n123" })).toBe(false);
+  });
+
+  it("drops a blank short name and certificate number", () => {
+    const parsed = organizationSchema.parse({
+      ...ORG,
+      shortName: "  ",
+      certificateNumber: "",
+    });
+    expect(parsed.shortName).toBeUndefined();
+    expect(parsed.certificateNumber).toBeUndefined();
+  });
+
+  it("normalizes the website as a Flight Program's does", () => {
+    expect(
+      organizationSchema.parse({ ...ORG, website: "skyline.example" }).website,
+    ).toBe("https://skyline.example");
+    expect(organizationSchema.parse({ name: "Skyline" }).website).toBe("");
+    expect(
+      organizationSchema.safeParse({ ...ORG, website: "ftp://x.example" })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("organizationIdentity", () => {
+  it("keeps the identity and postal lines, never the contact person", () => {
+    const identity = organizationIdentity(ORG);
+    expect(identity).toEqual({
+      name: "Skyline Aviation",
+      shortName: "Skyline",
+      website: "https://skyline.example",
+      certificateNumber: "SKY123",
+      address: {
+        organization: "Skyline Aviation",
+        street: "1 Hangar Way",
+        street2: "",
+        city: "Wichita",
+        region: "KS",
+        postalCode: "67209",
+        country: "US",
+      },
+    });
+    const text = JSON.stringify(identity);
+    for (const secret of ["Pat Doe", "pat@skyline.example", "316 555 0100"])
+      expect(text).not.toContain(secret);
+  });
+
+  it("is null for no organization", () => {
+    expect(organizationIdentity(null)).toBeNull();
+  });
+});
+
+describe("organizationDone", () => {
+  it("is done with a name and an email or a phone, not a name alone", () => {
+    const contact = ORG.address!;
+    expect(organizationDone(ORG)).toBe(true);
+    expect(
+      organizationDone({ ...ORG, address: { ...contact, email: "" } }),
+    ).toBe(true);
+    expect(
+      organizationDone({ ...ORG, address: { ...contact, phone: "" } }),
+    ).toBe(true);
+    expect(
+      organizationDone({
+        ...ORG,
+        address: { ...contact, email: "", phone: "" },
+      }),
+    ).toBe(false);
+    expect(organizationDone({ name: "Skyline", website: "" })).toBe(false);
+    expect(organizationDone(null)).toBe(false);
+    expect(organizationDone(undefined)).toBe(false);
+  });
+});
+
+describe("organizationChange", () => {
+  it("lists only the fields that changed", () => {
+    expect(organizationChange(ORG, { ...ORG, shortName: "Sky" })).toEqual({
+      before: { shortName: "Skyline" },
+      after: { shortName: "Sky" },
+    });
+    const moved = { ...ORG, address: { ...ORG.address!, city: "Tulsa" } };
+    expect(organizationChange(ORG, moved)).toEqual({
+      before: { address: ORG.address },
+      after: { address: moved.address },
+    });
+  });
+
+  it("lists every set field of a first save, and nothing for no change", () => {
+    const first = organizationSchema.parse({ name: "Skyline" });
+    expect(organizationChange(null, first)).toEqual({
+      before: {},
+      after: { name: "Skyline", website: "" },
+    });
+    expect(organizationChange(ORG, ORG)).toEqual({ before: {}, after: {} });
+  });
+});
+
+describe("organizationRecordOf", () => {
+  it("gives the full stored value with its version, time and saver", () => {
+    const stored = row(3, JSON.stringify(ORG));
+    expect(organizationRecordOf(stored, { "user-1": "Root" })).toEqual({
+      organization: ORG,
+      version: 3,
+      savedAt: 1_000,
+      savedBy: "Root",
+      damaged: false,
+    });
+  });
+
+  it("is empty at version 0 before any save", () => {
+    expect(organizationRecordOf(undefined, {})).toEqual({
+      organization: null,
+      version: 0,
+      damaged: false,
+    });
+  });
+
+  it("reports a damaged row with its version, for a save to repair", () => {
+    for (const payload of ["{", JSON.stringify({ name: "" })])
+      expect(organizationRecordOf(row(2, payload), {})).toEqual({
+        organization: null,
+        version: 2,
+        savedAt: 1_000,
+        damaged: true,
+      });
+  });
+});
