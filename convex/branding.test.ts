@@ -278,3 +278,43 @@ it("gives the public route the defaults for a damaged branding row", async () =>
   expect(shown).toEqual({ schemaVersion: 1, accent: "cobalt" });
   expect(JSON.stringify(shown)).not.toContain("RAW-SENTINEL");
 });
+
+it("lets only system administrators read the branding record", async () => {
+  const roles = await seedSampleRoles();
+  for (const name of NOT_ADMINS)
+    await expectRefusal(roles[name].query(api.branding.get, {}), ADMIN_ONLY);
+  await expect(roles.t.query(api.branding.get, {})).rejects.toThrow(NO_SESSION);
+});
+
+it("reads the branding with its version for the administrators' form", async () => {
+  const roles = await seedSampleRoles();
+  expect(await roles.root.query(api.branding.get, {})).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 0,
+    damaged: false,
+  });
+  await change(roles.root, PLUM, 0);
+  expect(await roles.root.query(api.branding.get, {})).toEqual({
+    value: { accent: "plum" },
+    version: 1,
+    damaged: false,
+  });
+});
+
+it("reports a damaged row by key and version only, with the defaults as its value", async () => {
+  const roles = await seedSampleRoles();
+  await insertDamaged(roles);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const record = await roles.root.query(api.branding.get, {});
+  expect(record).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 1,
+    damaged: true,
+  });
+  expect(JSON.stringify(record)).not.toContain("SENTINEL");
+  expect(logged).toHaveBeenCalledWith("Stored setting cannot be read.", {
+    key: "branding",
+    version: 1,
+  });
+  expect(JSON.stringify(logged.mock.calls)).not.toContain("SENTINEL");
+});

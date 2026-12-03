@@ -2,8 +2,8 @@
  * Responsibility: System administrators change the install's branding and
  *   upload its images; the server reads them for the public routes and other
  *   features.
- * Layer: Server. Public mutation and action over internal steps; the rules
- *   are src/domain's.
+ * Layer: Server. Public mutation, query and action over internal steps; the
+ *   rules are src/domain's.
  * Dependencies: convex/values, ./_generated, ./access (admin),
  *   ./attachments, ./organization, ./rateLimits, ./settingVersions,
  *   ./userErrors, src/domain (branding, brandingImages, settingVersions).
@@ -20,6 +20,7 @@ import {
   internalMutation,
   internalQuery,
   mutation,
+  query,
 } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { admin } from "./access";
@@ -35,12 +36,14 @@ import { exposeRejections } from "./userErrors";
 import {
   brandingChangeFor,
   brandingCommandSchema,
+  brandingRecordOf,
   brandingStateSchema,
   changesBranding,
   DEFAULT_BRANDING,
   ICON_SOURCES,
   publicBrandingOf,
   publicBrandingSchema,
+  type BrandingRecord,
   type BrandingState,
   type BrandingUpload,
   type PublicBranding,
@@ -116,6 +119,28 @@ export const command = mutation({
       after: applied.after,
     });
     return { version };
+  },
+});
+
+/**
+ * The branding for the administrators' Look block: its value, the version a
+ * change must name, and whether the stored value can be read, so the block
+ * can offer the reset that repairs it.
+ *
+ * @returns As `brandingRecordOf`: the defaults at version 0 before any save;
+ *   for a damaged row the defaults, its version and `damaged`, logged with
+ *   its key and version only.
+ * @throws {Error} "An active account and session are required."
+ * @throws {ConvexError} "Administrator permission required."
+ */
+export const get = query({
+  args: {},
+  handler: async (ctx): Promise<BrandingRecord> => {
+    await admin(ctx);
+    const row = await latestVersion(ctx, "branding");
+    const record = brandingRecordOf(row);
+    if (record.damaged && row) reportDamagedSetting("branding", row);
+    return record;
   },
 });
 

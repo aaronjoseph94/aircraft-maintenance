@@ -194,6 +194,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "emailSettings:remove":
     "Install-wide email settings, system administrators only; never the key.",
   "branding:command": "Install-wide setting; system administrators only.",
+  "branding:get":
+    "The install's one branding with its version and damage flag; system administrators only.",
   "branding:upload":
     "Install-wide public images; system administrators only, refused before anything is stored.",
   "legalTexts:published":
