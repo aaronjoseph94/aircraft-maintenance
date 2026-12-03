@@ -44,6 +44,7 @@ import {
 import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
 import { exportIdentity, type ExportIdentity } from "../domain/organization";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import { FLEET_NAME_MAX_LENGTH } from "../domain/fleet";
 import { MISSING_GLYPH_NOTE } from "./tablePdf";
 
 // The zone line, 3 changes of one line each, where the full list is, and the
@@ -414,6 +415,17 @@ test("names the file without the registration's hidden characters or slashes", a
   s.aircraft[0].registration = "N1\u202E23/AB";
   const { filename } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   expect(filename).toBe("AD-Compliance-N123_AB-2026-06-15.pdf");
+});
+
+test("cuts the longest registration in the footer, clear of the page number", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
+  const s = demoSnapshot();
+  s.aircraft[0].registration = "N" + "W".repeat(FLEET_NAME_MAX_LENGTH - 1);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
+  const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
+  expectApart(runs);
+  const label = runs.find((run) => run.text.includes("AD Compliance Report"));
+  expect(label?.text).toMatch(/^NW+… \| AD Compliance Report \| 2026-06-15$/);
 });
 
 test("names the file and dates each page footer by the records date", async () => {

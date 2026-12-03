@@ -83,6 +83,10 @@ const AD_GAP_MM = 3;
 const FOOTER_MM = 269;
 const DISCLAIMER_MM = 273;
 const FOOTER_FONT_PT = 7;
+// Room kept for the page number beside the footer's label: no worksheet
+// runs to a thousand pages.
+const WIDEST_PAGE_LABEL = "Page 999 of 999";
+const PAGE_LABEL_GAP_MM = 4;
 // Keeps the last row's border clear of the first zone note line above the
 // footer.
 const NOTES_GAP_MM = 4;
@@ -241,9 +245,7 @@ function writeWorksheet(
   const pdf = new jsPDF({ unit: "mm", format: "letter" });
   const printable = embedFont(pdf, job.font);
   const footer: Footer = {
-    label: printable(
-      `${aircraft.registration} | AD Compliance Report | ${job.today}`,
-    ),
+    label: footerLabel(pdf, printable, aircraft.registration, job.today),
     notes: footerNotes(pdf, printable, recordsOf(s), boxNote),
   };
   pdf.setFontSize(HEADING_FONT_PT);
@@ -669,6 +671,27 @@ function footerNotes(
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
   );
+}
+
+// The registration is cut to the room the rest of the label and the widest
+// page number leave, so a long one never runs into the page number.
+function footerLabel(
+  pdf: jsPDF,
+  printable: Printable,
+  registration: string,
+  today: string,
+): string {
+  pdf.setFontSize(FOOTER_FONT_PT);
+  const rest = ` | AD Compliance Report | ${today}`;
+  const room =
+    WIDTH_MM -
+    pdf.getTextWidth(rest) -
+    pdf.getTextWidth(WIDEST_PAGE_LABEL) -
+    PAGE_LABEL_GAP_MM;
+  const cut = printable.fitted(registration, (text) =>
+    cutToWidth(pdf, text, room),
+  );
+  return cut + rest;
 }
 
 // The notes stack upwards from the line above the page number.
