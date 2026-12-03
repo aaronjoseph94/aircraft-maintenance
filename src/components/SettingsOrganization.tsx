@@ -1,11 +1,12 @@
 /**
  * Responsibility: Settings → Organization: the install-wide blocks every
  *   Flight Program shares, in the order of ORGANIZATION_ANCHORS; today the
- *   Flight types block.
+ *   Details and Flight types blocks.
  * Layer: UI. React components; system administrators only (Settings checks,
  *   and the server refuses everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data/store, src/domain
- *   (flightTypes, settingsAnchors), ./SettingsBlock, ./ui.
+ *   (flightTypes, settingsAnchors), ./OrganizationDetails, ./SettingsBlock,
+ *   ./ui.
  */
 import {
   useEffect,
@@ -28,6 +29,7 @@ import {
   ORGANIZATION_ANCHORS,
   type OrganizationAnchor,
 } from "../domain/settingsAnchors";
+import { OrganizationDetails } from "./OrganizationDetails";
 import { Block } from "./SettingsBlock";
 import {
   AsyncForm,
@@ -41,6 +43,7 @@ import {
 // Each block at its anchor; the section renders them in anchor order, so a
 // new block takes its place by adding one line here.
 const BLOCKS: Partial<Record<OrganizationAnchor, ComponentType>> = {
+  "organization-details": OrganizationDetails,
   "organization-flight-types": FlightTypesBlock,
 };
 
