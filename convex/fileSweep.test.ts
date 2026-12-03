@@ -2,12 +2,14 @@
  * Responsibility: Pins the hourly clean-up of stored files nothing refers
  *   to: its off, report and delete modes, the start day before which it
  *   touches nothing, the age a file must reach, that a file any storage table
- *   refers to is never deleted, and the bounded batch that resumes where the
- *   last run stopped, a page edge between files of equal creation time
- *   included. storageReferences.test.ts pins the list itself.
+ *   refers to is never deleted, branding images included through uploads,
+ *   removals and a damaged branding row, and the bounded batch that resumes
+ *   where the last run stopped, a page edge between files of equal creation
+ *   time included. storageReferences.test.ts pins the list itself.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fileSweep, convex/crons, convex/storageReferences,
- *   convex/schema.
+ *   convex/schema, convex/_generated, src/domain (brandingImages,
+ *   settingVersions), tests/fixtures (brandImages, sampleRoles).
  */
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,13 +25,27 @@ import {
   type SweepCursor,
 } from "./fileSweep";
 import { STORAGE_REFERENCES } from "./storageReferences";
+import { api, internal } from "./_generated/api";
+import {
+  AIRCRAFT_PHOTO_SIZE,
+  assetVersionOf,
+  ICON_SET,
+  sha256Hex,
+} from "../src/domain/brandingImages";
+import { settingTable } from "../src/domain/settingVersions";
+import { pngOf, webpFileOf } from "../tests/fixtures/brandImages";
+import {
+  seedSampleRoles,
+  type SampleRoles,
+} from "../tests/fixtures/sampleRoles";
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 // A fixed morning: each test's first sweep runs on this UTC day.
@@ -228,6 +244,118 @@ it(`checks at most ${FILES_PER_RUN} files a run and resumes after the last one c
   for (const id of filed) expect(await exists(id)).toBe(true);
 });
 
+describe("branding images", () => {
+  it("keeps the current logo, a replaced logo, all four icons and the photo, each a day old", async () => {
+    const roles = await brandedInstall();
+    await brandEveryWay(roles);
+    const images = await brandingFiles(roles);
+    expect(images).toHaveLength(2 + ICON_SET.length + 1);
+    const orphan = await storeImage(roles, "left behind after the images");
+    await sweepInstallAfter(roles, DAY + HOUR);
+    for (const id of images) expect(await stored(roles, id)).toBe(true);
+    expect(await stored(roles, orphan)).toBe(false);
+  });
+
+  // The sweep reads image rows, never the branding payload, so a row that
+  // cannot be read takes no image with it (R32).
+  it("keeps every branding image while the stored branding cannot be read", async () => {
+    const roles = await brandedInstall();
+    await brandEveryWay(roles);
+    await roles.t.run((ctx) =>
+      ctx.db.insert(settingTable("branding"), {
+        version: 5,
+        savedAt: Date.now(),
+        savedBy: roles.ids.root,
+        payload: "{not json",
+      }),
+    );
+    const images = await brandingFiles(roles);
+    await sweepInstallAfter(roles, DAY + HOUR);
+    for (const id of images) expect(await stored(roles, id)).toBe(true);
+  });
+
+  it("deletes a day-old image a failed upload left behind", async () => {
+    const roles = await brandedInstall();
+    await uploadImage(roles, "logo", logoFile(OLD_LOGO), 0);
+    const [logo] = await brandingFiles(roles);
+    // As upload stores it before a commit that fails, when the clean-up's
+    // own delete fails too (attachments.ts).
+    const leftBehind = await storeImage(roles, "a logo whose commit failed");
+    await sweepInstallAfter(roles, DAY - HOUR);
+    expect(await stored(roles, leftBehind)).toBe(true);
+    await sweepInstallAfter(roles, 2 * HOUR);
+    expect(await stored(roles, leftBehind)).toBe(false);
+    expect(await stored(roles, logo)).toBe(true);
+  });
+
+  it("finds nothing to delete after removeImage, because the file went with its row", async () => {
+    const roles = await brandedInstall();
+    await uploadImage(roles, "logo", logoFile(OLD_LOGO), 0);
+    const [old] = await brandingFiles(roles);
+    await uploadImage(roles, "logo", logoFile(NEW_LOGO), 1);
+    await removeOldest(roles, 2);
+    const files = await storedFiles(roles);
+    expect(files).not.toContain(old);
+    const log = vi.spyOn(console, "log");
+    log.mockClear();
+    await sweepInstallAfter(roles, DAY + HOUR);
+    expect(log).toHaveBeenCalledWith("fileSweep run", {
+      mode: "delete",
+      checked: files.length,
+      unreferenced: 0,
+    });
+    expect(await storedFiles(roles)).toEqual(files);
+  });
+
+  it("keeps an image whose upload stored it before a run and filed it after", async () => {
+    const roles = await brandedInstall();
+    const bytes = OLD_LOGO;
+    const storageId = await roles.t.run((ctx) =>
+      ctx.storage.store(new Blob([bytes], { type: PNG })),
+    );
+    // An action runs for at most ten minutes, so this is as late as a run
+    // can find the file still unfiled.
+    await sweepInstallAfter(roles, 9 * MINUTE);
+    await roles.root.mutation(internal.branding.commitUpload, {
+      kind: "logo",
+      version: 0,
+      assetVersion: assetVersionOf(await sha256Hex(bytes)),
+      images: [
+        {
+          storageId,
+          sha256: await sha256Hex(bytes),
+          contentType: PNG,
+          bytes: bytes.byteLength,
+          width: 400,
+          height: 100,
+        },
+      ],
+    });
+    await sweepInstallAfter(roles, 2 * DAY);
+    expect(await stored(roles, storageId)).toBe(true);
+  });
+
+  it("keeps every live image when a run races an upload and a removal", async () => {
+    const roles = await brandedInstall();
+    await brandEveryWay(roles);
+    const [old] = await brandingFiles(roles);
+    vi.setSystemTime(Date.now() + DAY + HOUR);
+    await keepSignedIn(roles);
+    await Promise.all([
+      roles.t.mutation(SWEEP_FILES, {}),
+      removeOldest(roles, 4),
+      uploadImage(roles, "logo", logoFile(LATEST_LOGO), 5),
+    ]);
+    const live = await brandingFiles(roles);
+    expect(live).toHaveLength(2 + ICON_SET.length + 1);
+    expect(live).not.toContain(old);
+    await sweepInstallAfter(roles, 2 * DAY);
+    expect(await brandingFiles(roles)).toEqual(live);
+    for (const id of live) expect(await stored(roles, id)).toBe(true);
+    expect(await stored(roles, old)).toBe(false);
+  });
+});
+
 describe("the page after the cursor", () => {
   const file = (id: string, at: number) => ({
     _id: id as Id<"_storage">,
@@ -381,4 +509,101 @@ async function referEveryWay(
     uploadedAt: 1,
   });
   return ids;
+}
+
+const PNG = "image/png";
+const WEBP = "image/webp";
+const OLD_LOGO = pngOf(400, 100, 300);
+const NEW_LOGO = pngOf(400, 100, 400);
+const LATEST_LOGO = pngOf(400, 100, 500);
+
+type UploadFile = { type: string; bytes: ArrayBuffer };
+const logoFile = (bytes: ArrayBuffer): UploadFile[] => [{ type: PNG, bytes }];
+
+// The sample install with FILE_SWEEP=delete on the morning of FIRST_RUN,
+// after the sweep's first run has set its start day.
+async function brandedInstall(): Promise<SampleRoles> {
+  vi.stubEnv("FILE_SWEEP", "delete");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(FIRST_RUN);
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const roles = await seedSampleRoles();
+  await roles.t.mutation(SWEEP_FILES, {});
+  return roles;
+}
+
+function uploadImage(
+  roles: SampleRoles,
+  kind: "logo" | "icons" | "aircraftPhoto",
+  files: UploadFile[],
+  version: number,
+) {
+  const source = kind === "icons" ? ("white" as const) : undefined;
+  return roles.root.action(api.branding.upload, {
+    kind,
+    files,
+    version,
+    source,
+  });
+}
+
+// Versions 1 to 4: a logo, the logo that replaces it, icons and a photo.
+async function brandEveryWay(roles: SampleRoles) {
+  const { width, height } = AIRCRAFT_PHOTO_SIZE;
+  await uploadImage(roles, "logo", logoFile(OLD_LOGO), 0);
+  await uploadImage(roles, "logo", logoFile(NEW_LOGO), 1);
+  const icons = ICON_SET.map(({ size }) => ({
+    type: PNG,
+    bytes: pngOf(size, size, 80),
+  }));
+  await uploadImage(roles, "icons", icons, 2);
+  const photo = webpFileOf("VP8X", width, height, 400);
+  await uploadImage(roles, "aircraftPhoto", [{ type: WEBP, bytes: photo }], 3);
+}
+
+// Every branding image's file, oldest row first.
+function brandingFiles({ t }: SampleRoles) {
+  return t.run(async (ctx) =>
+    (await ctx.db.query("brandingAssets").collect()).map((r) => r.storageId),
+  );
+}
+
+// Removes the oldest image on file, the first logo once it is replaced.
+async function removeOldest(roles: SampleRoles, version: number) {
+  const oldest = await roles.t.run(
+    async (ctx) => (await ctx.db.query("brandingAssets").first())!._id,
+  );
+  return roles.root.mutation(api.branding.removeImage, {
+    assetId: oldest,
+    reason: "Shows a person who asked to be taken out",
+    version,
+  });
+}
+
+function storeImage({ t }: SampleRoles, text: string) {
+  return t.run((ctx) => ctx.storage.store(new Blob([text], { type: PNG })));
+}
+
+function stored({ t }: SampleRoles, id: Id<"_storage">) {
+  return t.run(async (ctx) => !!(await ctx.db.system.get(id)));
+}
+
+function storedFiles({ t }: SampleRoles) {
+  return t.run(async (ctx) =>
+    (await ctx.db.system.query("_storage").collect()).map((f) => f._id),
+  );
+}
+
+// Runs the hourly sweep `ms` after the last step.
+async function sweepInstallAfter({ t }: SampleRoles, ms: number) {
+  vi.setSystemTime(Date.now() + ms);
+  await t.mutation(SWEEP_FILES, {});
+}
+
+// Sessions last a day, and the race needs the administrator after one.
+function keepSignedIn({ t }: SampleRoles) {
+  return t.run(async (ctx) => {
+    for (const session of await ctx.db.query("authSessions").collect())
+      await ctx.db.patch(session._id, { expirationTime: Date.now() + DAY });
+  });
 }
