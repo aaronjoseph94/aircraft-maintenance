@@ -360,7 +360,9 @@ describe("LookImages", () => {
     expect(html).toContain(
       "Shown for aircraft without their own photo. Anyone who opens the app&#x27;s address can see it.",
     );
-    expect(html).toContain(`src="${PHOTO_SRC}"`);
+    expect(html).toContain(
+      `src="${PHOTO_SRC}" alt="The current default aircraft photo"`,
+    );
   });
 
   it("prepares the photo, then uploads it against the profile's branding version", async () => {

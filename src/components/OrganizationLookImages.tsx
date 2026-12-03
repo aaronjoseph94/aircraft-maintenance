@@ -303,7 +303,10 @@ function PhotoRow({
         Shown for aircraft without their own photo. Anyone who opens the
         app&apos;s address can see it.
       </p>
-      <AircraftArt width={PHOTO_PREVIEW_WIDTH} />
+      <AircraftArt
+        width={PHOTO_PREVIEW_WIDTH}
+        alt="The current default aircraft photo"
+      />
       <AsyncForm
         submitLabel="Upload photo"
         disabled={disabled}
