@@ -31,7 +31,7 @@ Each opening of setup writes `setupCode.opened` to the change log as `deploy`, w
 
 The setup-code claim is the only function that creates an administrator: the auth library's own store, which the deploy key can run from the command line, refuses to store one, and sets no password unless a system administrator is signed in. The deploy key is still a root credential. Whoever holds it, and anyone signed in to the install's Convex dashboard, can write any table directly (a dashboard edit, `convex import`), and no change-log row records that. The change log guards against the library's route, not a stolen deploy key, so the key stays where only the deploy steps read it.
 
-When nobody can sign in, the deploy key's one audited reset, `breakGlass:resetAdministratorPassword`, sets an active system administrator's password, signs that account out and records `user.password_reset` as `deploy` ([break-glass runbook](runbooks/break-glass-admin.md#reset-with-the-deploy-key)). `npx convex run admin:unauditedAdministrators` lists every active system administrator that no change-log row granted, the trace a direct table write leaves; run it after any break-glass repair.
+When nobody can sign in, the deploy key's one audited reset, `breakGlass:resetAdministratorPassword`, sets an active system administrator's password, signs that account out and records `user.password_reset` as `deploy` ([break-glass runbook](runbooks/break-glass-admin.md#reset-with-the-deploy-key)). `npx convex run admin:unauditedAdministrators` lists every active system administrator whose newest flag change is not an audited grant, the trace a direct table write leaves; run it after any break-glass repair.
 
 ## The setup-code page
 
