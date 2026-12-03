@@ -1,7 +1,9 @@
 /**
  * Responsibility: Pins the shipped legal drafts: both open with the lawyer
- *   placeholder, the organization fill-in, and the error-report section kept
- *   word for word, and marked draft, as docs/error-reports.md has it.
+ *   placeholder and hold only placeholders under their headings, the
+ *   organization fill-in, and the error-report section kept word for word,
+ *   and marked draft, as docs/error-reports.md has it, never approved with a
+ *   vendor fact missing.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: node:fs, src/domain/legalTemplates.ts, ./legalTexts,
  *   ./organization, docs/error-reports.md.
@@ -51,6 +53,24 @@ it("ships both templates with placeholders, so neither can be published untouche
     const opened = template.split("[[").length - 1;
     expect(template.match(/\[\[[^[\]]+\]\]/g)).toHaveLength(opened);
   }
+});
+
+// Nothing the product ships may reach a published text unreviewed: every
+// line under a heading must be something a person replaces or deletes.
+it("makes every template section body a placeholder, with no wording of its own", () => {
+  for (const template of [PRIVACY_TEMPLATE, TERMS_TEMPLATE]) {
+    const body = template
+      .split("\n")
+      .filter((line) => line.trim() && !/^#{1,2} /.test(line));
+    expect(body.length).toBeGreaterThan(0);
+    for (const line of body) expect(line).toMatch(/^\[\[[^[\]]+\]\]$/);
+  }
+});
+
+it("asks the lawyer about the records the registered owner or operator keeps", () => {
+  expect(PRIVACY_TEMPLATE).toContain(
+    "14 CFR 91.417 requires the registered owner or operator to keep",
+  );
 });
 
 it("cites the regulations and never an ADR or a repository path", () => {
@@ -140,6 +160,23 @@ it("fills <app name> and <customer name> from the install's name and the vendor'
   );
   expect(paragraph).toContain("in the US, and deleted after 90 days.");
   expect(paragraph).not.toMatch(/<[a-z ]+>/i);
+});
+
+it("refuses approved wording while any vendor fact is unsettled, naming each", () => {
+  const facts = {
+    vendorName: null,
+    sentryDataRegion: "the US",
+    retentionPeriod: null,
+    approved: true,
+  };
+  expect(() => errorReportsSection(NAMES, facts)).toThrow(
+    new Error(
+      "The error-report wording is marked approved but is missing: vendor name, retention period.",
+    ),
+  );
+  expect(() =>
+    errorReportsSection(NAMES, { ...facts, approved: false }),
+  ).not.toThrow();
 });
 
 it("leaves a vendor fact not yet settled as its placeholder", () => {

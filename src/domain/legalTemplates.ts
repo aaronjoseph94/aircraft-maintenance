@@ -50,7 +50,7 @@ export const PRIVACY_TEMPLATE = `${DRAFT_LINE}
 
 ## Why it is kept
 
-[[For your lawyer: say why it is kept, including the maintenance records 14 CFR 91.417 requires the operator to keep]]
+[[For your lawyer: say why it is kept, including the maintenance records 14 CFR 91.417 requires the registered owner or operator to keep]]
 
 ## Who receives it
 
@@ -178,11 +178,15 @@ export function fillOrganizationDetails(
  *   `<…>` placeholder.
  * @returns An "Error reports" heading and the paragraph; `draft` while the
  *   wording is not approved, so readers see it labelled as such.
+ * @throws {Error} "The error-report wording is marked approved but is
+ *   missing: <facts>." when `approved` is set while any fact is null, so
+ *   approved wording never shows a `<…>` placeholder unlabelled.
  */
 export function errorReportsSection(
   names: { appName: string; customerName: string },
   facts: VendorLegalFacts = VENDOR_LEGAL_FACTS,
 ): { blocks: LegalBlock[]; draft: boolean } {
+  assertSettledIfApproved(facts);
   const paragraph = replaceAll(ERROR_REPORTS_TEMPLATE, {
     "<app name>": names.appName,
     "<customer name>": names.customerName,
@@ -194,6 +198,23 @@ export function errorReportsSection(
     blocks: parseLegalText(`## Error reports\n\n${paragraph}`),
     draft: !facts.approved,
   };
+}
+
+const FACT_NAMES = {
+  vendorName: "vendor name",
+  sentryDataRegion: "Sentry data region",
+  retentionPeriod: "retention period",
+} as const;
+
+function assertSettledIfApproved(facts: VendorLegalFacts) {
+  if (!facts.approved) return;
+  const missing = (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[])
+    .filter((fact) => facts[fact] === null)
+    .map((fact) => FACT_NAMES[fact]);
+  if (missing.length)
+    throw new Error(
+      `The error-report wording is marked approved but is missing: ${missing.join(", ")}.`,
+    );
 }
 
 // A replacement function, so a "$&" or "$'" in a name is kept as typed; an
