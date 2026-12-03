@@ -6,8 +6,8 @@
  * Layer: UI. React components; the summary itself comes from the backend
  *   (src/domain/auditSummary on the server or in the demo).
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store.ts, src/domain (auditSummary, auditHistory, csv, model),
- *   ./design, ./charts, ./ui.
+ *   src/data/store.ts, src/domain (auditSummary, auditHistory, csv, model,
+ *   recordsSettings), ./design, ./charts, ./ui.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -21,14 +21,16 @@ import {
   FAMILY_ORDER,
   summaryPeriod,
   withLocalBounds,
+  type AuditSummary,
   type AuditSummaryResult,
   type NotableEvent,
   type NotableKind,
   type SummaryPeriod,
 } from "../domain/auditSummary";
 import { auditActionLabel } from "../domain/auditHistory";
-import { toCsv } from "../domain/csv";
+import { appendNoteRows, toCsv } from "../domain/csv";
 import { localDate, type Snapshot } from "../domain/model";
+import { recordsOf, timeZoneCsvNoteLines } from "../domain/recordsSettings";
 import {
   EmptyState,
   ListCard,
@@ -412,7 +414,22 @@ function actorName(s: Snapshot, actorId: string) {
   return s.members.find((m) => m.id === actorId)?.name ?? "User";
 }
 
+/**
+ * The change summary as a CSV file: one row per actor, then the records time
+ * zone notes, since the period's dates are counted on that calendar (R12).
+ *
+ * @param s - The snapshot, for actor names and the cached profile's zone.
+ * @param summary - The period's summary.
+ * @returns The CSV text: actors most active first, a blank row, then every
+ *   zone note under "Actor".
+ */
+export function changeSummaryCsv(s: Snapshot, summary: AuditSummary): string {
+  const rows = auditSummaryCsvRows(summary, (id) => actorName(s, id));
+  const notes = timeZoneCsvNoteLines(recordsOf(s));
+  return toCsv(appendNoteRows(rows, "Actor", notes));
+}
+
 function exportCsv(s: Snapshot, result: AuditSummaryResult, p: SummaryPeriod) {
-  const rows = auditSummaryCsvRows(result.summary, (id) => actorName(s, id));
-  download(`change-summary-${p.from}-to-${p.to}.csv`, toCsv(rows), CSV_TYPE);
+  const csv = changeSummaryCsv(s, result.summary);
+  download(`change-summary-${p.from}-to-${p.to}.csv`, csv, CSV_TYPE);
 }
