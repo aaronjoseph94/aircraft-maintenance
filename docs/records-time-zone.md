@@ -14,6 +14,8 @@ kept.
 - The quarters on the board view.
 - The FAA key's renewal date: a key cannot be used on that date.
 - The days of the change-log summary when an older app sends no period.
+- When the daily jobs run: the FAA AD check from about 05:00 and the alert
+  digest from about 08:00 on this zone's clock ([Alerts](alerts.md)).
 
 Screens and forms keep the device's own date. Records-package times stay in
 UTC.
@@ -25,8 +27,9 @@ Records time zone** (`/settings#records-time-zone`), and each save needs a
 reason. The reason is shown to everyone, owners and board members included,
 on About these records and on exports. The picker offers the recommended US
 zones and UTC first, then every other zone, each under its current IANA name
-(`Asia/Kolkata`, not `Asia/Calcutta`). A change asks first, and says when it
-moves today's date or the year of new work order and job card numbers. Saves
+(`Asia/Kolkata`, not `Asia/Calcutta`). A change asks first, says when the daily
+alert digest then comes, and says when it moves today's date or the year of
+new work order and job card numbers. Saves
 are online only: offline the block reads "Reconnect to change."
 The zone must be on the list: an IANA name such as `America/Chicago`, or
 `UTC`. Offsets (`+05:00`), abbreviations (`EST`), wrong case
