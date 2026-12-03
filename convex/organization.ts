@@ -24,6 +24,7 @@ import { exposeRejections } from "./userErrors";
 import {
   organizationChange,
   organizationRecordOf,
+  organizationInputSchema,
   organizationSchema,
   type Organization,
   type OrganizationRecord,
@@ -62,7 +63,7 @@ export const save = mutation({
   handler: async (ctx, args): Promise<{ version: number }> => {
     const user = await admin(ctx);
     const after = exposeRejections(() =>
-      organizationSchema.parse(JSON.parse(args.organization)),
+      organizationInputSchema.parse(JSON.parse(args.organization)),
     );
     const reason = exposeRejections(() => settingReason(args.reason));
     const row = await latestVersion(ctx, "organization");

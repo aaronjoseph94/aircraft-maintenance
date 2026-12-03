@@ -159,6 +159,16 @@ it("shows a field rule's refusal and writes nothing", async () => {
   expect(await stored(roles)).toEqual({ versions: [], audit: [] });
 });
 
+// Escapes only: the source guard refuses raw bidi characters.
+it("refuses a name with hidden reading-direction characters and writes nothing", async () => {
+  const roles = await seedSampleRoles();
+  await expectRefusal(
+    save(roles.root, { ...ORG, name: "Acme \u202Eriaper Air" }, 0),
+    "Remove the hidden characters, such as reading-direction marks.",
+  );
+  expect(await stored(roles)).toEqual({ versions: [], audit: [] });
+});
+
 it("writes one organization.updated row with only the changed fields", async () => {
   const roles = await seedSampleRoles();
   await save(roles.root, ORG, 0);
