@@ -320,7 +320,9 @@ describe("settings", () => {
     await runEffects();
     expect(calls).toEqual([["scroll", "organization-flight-types"]]);
     ui.workspace.hash = "offsite-backups";
-    expect(render()).toContain('href="#system" aria-current="location"');
+    const html = render();
+    expect(html).toContain('href="#system" aria-current="location"');
+    expect(html).toContain('<div id="offsite-backups" class="set-block">');
     // A block the user cannot see leaves the first section current.
     asMember({ groupIds: ["demo-pilots"] });
     ui.workspace.hash = "organization-flight-types";
