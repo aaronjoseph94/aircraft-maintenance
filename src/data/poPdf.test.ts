@@ -1,15 +1,16 @@
 /**
  * Responsibility: Pins what the purchase order PDF prints: the buyer block
- *   and logo, the draft marker, amounts, the parts requests and repair work
+ *   (without hidden characters) and logo, the draft marker, amounts, the parts requests and repair work
  *   its lines fill, and text outside Latin-1 exactly as entered.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/poPdf.ts, src/data/demo.ts, src/domain
- *   (organization, productIdentity, purchaseOrders types), tests/fixtures
+ *   (organization, hiddenCharacters, productIdentity, purchaseOrders types), tests/fixtures
  *   (pdfText, pdfRuns, pdfImages).
  */
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { poPdf, type PurchaseOrderBuyer } from "./poPdf";
+import { paragraphPdf } from "./pdfLayout";
 import { demoSnapshot } from "./demo";
 import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import {
@@ -26,6 +27,7 @@ import {
   organizationOf,
   type Organization,
 } from "../domain/organization";
+import { hasHiddenCharacter } from "../domain/hiddenCharacters";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 import type { PurchaseOrder } from "../domain/purchaseOrders";
 
@@ -57,6 +59,13 @@ const BUYER: PurchaseOrderBuyer = {
   logo: null,
 };
 const allocation = { requestUuid: "request", lineUuid: "item", quantity: 2 };
+
+// PDF.js drops direction controls when it reads text back, so the hidden
+// character test reads what poPdf hands the layout instead.
+vi.mock("./pdfLayout", async (importOriginal) => {
+  const layout = await importOriginal<typeof import("./pdfLayout")>();
+  return { ...layout, paragraphPdf: vi.fn(layout.paragraphPdf) };
+});
 
 beforeEach(serveDejaVuFont);
 afterEach(() => vi.unstubAllGlobals());
@@ -307,4 +316,29 @@ it("prints the longest name and postal lines whole and apart beside a wide logo,
   for (let i = 0; i < 40; i++)
     expect(printed).toContain(`${i + 1}. PN-${i} - Pump`);
   expect(printed).toContain("Total ordered:");
+});
+
+it("drops hidden characters from the buyer's name, postal lines and website", async () => {
+  const organization = {
+    ...organizationOf({ installProfile: { organization: SKYLINE } } as never)!,
+    website: "https://skyline.example\u200b",
+  };
+  organization.address = {
+    ...organization.address!,
+    street: "1 \u202eyaW\u202c Hangar\ufeff Way",
+  };
+  const buyer = {
+    identity: { name: "Sky\u202eenil\u202c Aviation\u200b" },
+    organization,
+    logo: null,
+  };
+  await poPdf(order(), buyer);
+  const [paragraphs] = vi.mocked(paragraphPdf).mock.lastCall!;
+  const written = paragraphs.map((p) => p.text);
+  expect(written.slice(2, 5)).toEqual([
+    "Buyer: Skyenil Aviation",
+    "1 yaW Hangar Way\nSuite 4\nWichita, KS, 67209\nUS",
+    "https://skyline.example",
+  ]);
+  expect(written.some(hasHiddenCharacter)).toBe(false);
 });

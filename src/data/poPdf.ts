@@ -3,11 +3,14 @@
  * Layer: Data. Browser-side PDF document; no React.
  * Dependencies: src/data/pdfLayout.ts, src/data/pdfFont.ts,
  *   src/data/brandingImages.ts (PdfImage type), src/domain/model.ts,
- *   src/domain/organization.ts, src/domain/purchaseOrders.ts.
+ *   src/domain/organization.ts, src/domain/hiddenCharacters.ts,
+ *   src/domain/purchaseOrders.ts.
  *
  * The buyer block prints only what every role may read of the organization
  * (its name, postal lines and website), never its contact person: the
- * vendor's person to reach is the order's own delivery contact.
+ * vendor's person to reach is the order's own delivery contact. Hidden
+ * characters are dropped from it: a name stored before they were refused, or
+ * an address field, could otherwise copy out of the PDF unlike it reads.
  */
 import { paragraphPdf, type Paragraph } from "./pdfLayout";
 import { loadDejaVuFont } from "./pdfFont";
@@ -18,6 +21,7 @@ import {
   type ExportIdentity,
   type OrganizationIdentity,
 } from "../domain/organization";
+import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 import {
   poStatus,
   poTotal,
@@ -89,11 +93,20 @@ export async function poPdf(
 }
 
 function buyerParagraphs({ identity, organization }: PurchaseOrderBuyer) {
-  const postal = organization ? organizationAddressLines(organization) : [];
-  const out: Paragraph[] = [{ text: `Buyer: ${identity.name}`, bold: true }];
+  const postal = (organization ? organizationAddressLines(organization) : [])
+    .map(shown)
+    .filter(Boolean);
+  const website = shown(organization?.website ?? "");
+  const out: Paragraph[] = [
+    { text: `Buyer: ${shown(identity.name)}`, bold: true },
+  ];
   if (postal.length) out.push({ text: postal.join("\n") });
-  if (organization?.website) out.push({ text: organization.website });
+  if (website) out.push({ text: website });
   return out;
+}
+
+function shown(text: string): string {
+  return withoutHiddenCharacters(text).trim();
 }
 
 function formatMoney(po: PurchaseOrder, cents: number): string {
