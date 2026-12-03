@@ -1,7 +1,8 @@
 /**
- * Responsibility: Claims an empty local install in a real browser: sign-in
- *   offers setup, a wrong setup code is refused, and the claim signs the
- *   first administrator in without keeping the code on the device.
+ * Responsibility: Claims an empty local install in a real browser: no
+ *   privacy or terms link before either is published, sign-in offers setup,
+ *   a wrong setup code is refused, and the claim signs the first
+ *   administrator in without keeping the code on the device.
  * Layer: Test. Playwright spec; skips itself without an empty local backend.
  * Dependencies: @playwright/test, node:fs, node:util, scripts/setupCode.ts,
  *   src/domain/setupCode.ts, tests/fixtures/setupClaim.ts.
@@ -28,6 +29,29 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // A code's selector, the first 15 of its 25 characters, never leaves the
 // claim; finding it on the device would mean the code was kept.
 const SELECTOR_LENGTH = 15;
+const LEGAL_LINK = /Privacy notice|Terms of use/;
+
+// Runs before the claim (one worker, in file order); an install with no
+// administrator cannot have published either text.
+test("sign-in and /setup show no privacy or terms link while neither is published, and /privacy says it is not published yet", async ({
+  page,
+}) => {
+  const status = await localSetupStatus();
+  test.skip(
+    status !== "waiting" && status !== "open",
+    "Needs an empty local backend: run npm run dev:local on a fresh deployment.",
+  );
+  for (const path of ["/", "/setup"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: LEGAL_LINK })).toHaveCount(0);
+  }
+  await page.goto("/privacy");
+  await expect(
+    page.getByText(/has not published its privacy notice yet\./),
+  ).toBeVisible();
+  await expect(page.getByText("[[")).toHaveCount(0);
+});
 
 test("sign-in offers setup, a wrong code is refused, and a claim signs the first administrator in", async ({
   page,
