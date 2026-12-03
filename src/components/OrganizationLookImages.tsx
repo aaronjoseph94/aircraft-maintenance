@@ -53,15 +53,19 @@ const ICON_PREVIEW_SIZE = 48;
 const PHOTO_PREVIEW_WIDTH = 256;
 
 // A photo re-encoded as a lossless PNG outgrows these limits; the user chose
-// neither the format nor the size, so only a simpler image helps. The
-// default aircraft photo is WebP, which fits, except from a browser that
-// cannot encode WebP (Safari) and makes a PNG instead.
-const TOO_DETAILED: Readonly<Record<BrandImageKind, string>> = {
+// neither the format nor the size, so only a simpler image helps.
+const TOO_DETAILED: Readonly<Record<"logo" | "icons", string>> = {
   logo: `This image has too much detail for a logo. ${SIMPLER_IMAGE}`,
   icons: `This image has too much detail for an icon. ${SIMPLER_IMAGE}`,
-  aircraftPhoto:
-    "This photo has too much detail to upload from this browser. Choose a simpler photo, or use Chrome, Edge or Firefox.",
 };
+// The default aircraft photo is saved as WebP, which fits unless the photo
+// is unusually detailed. A browser that cannot encode WebP (every browser on
+// iPhone and iPad) makes a lossless PNG instead, which a photo outgrows; no
+// browser choice is offered, because on those devices none helps.
+const PHOTO_TOO_DETAILED =
+  "This photo has too much detail to upload. Choose a simpler photo, or crop it closer to the aircraft.";
+const PHOTO_SAVED_LOSSLESS =
+  "This browser saves photos without compression, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.";
 const MAX_BYTES: Readonly<Record<BrandImageKind, number>> = {
   logo: LOGO_MAX_BYTES,
   icons: ICON_MAX_BYTES,
@@ -153,9 +157,11 @@ export function BrandingRepair({ record }: { record?: BrandingRecord }) {
  * @returns The rows. An upload appends a branding version with one
  *   change-log row and says so, or says "No changes to save."; offline,
  *   every form is read-only.
- * @throws {Error} To the form: "This image has too much detail for a logo.
- *   …", "… for an icon. …" or "This photo has too much detail to upload
- *   from this browser. …" when the prepared file is over its byte limit.
+ * @throws {Error} To the form, when the prepared file is over its byte
+ *   limit: "This image has too much detail for a logo. …" or "… for an
+ *   icon. …"; for the photo, "This browser saves photos without
+ *   compression, …" when the browser made a PNG, otherwise "This photo has
+ *   too much detail to upload. …"
  */
 export function LookImages({ damaged = false }: { damaged?: boolean }) {
   const { backend, online, connected, demo } = useWorkspace();
@@ -392,13 +398,18 @@ async function assertUploadable(
   kind: BrandImageKind,
   files: File[],
 ): Promise<File[]> {
-  if (files.some((f) => f.size > MAX_BYTES[kind]))
-    throw new Error(TOO_DETAILED[kind]);
+  const tooLarge = files.find((f) => f.size > MAX_BYTES[kind]);
+  if (tooLarge) throw new Error(tooDetailed(kind, tooLarge));
   const read = await Promise.all(
     files.map(async (f) => ({ type: f.type, bytes: await f.arrayBuffer() })),
   );
   assertBrandImages(kind, read);
   return files;
+}
+
+function tooDetailed(kind: BrandImageKind, file: File): string {
+  if (kind !== "aircraftPhoto") return TOO_DETAILED[kind];
+  return file.type === "image/png" ? PHOTO_SAVED_LOSSLESS : PHOTO_TOO_DETAILED;
 }
 
 async function prepareOne(

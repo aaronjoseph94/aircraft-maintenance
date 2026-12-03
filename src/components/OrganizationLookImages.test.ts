@@ -376,8 +376,10 @@ describe("LookImages", () => {
     expect(render()).toContain("Photo saved.");
   });
 
-  // A browser that cannot encode WebP makes a PNG, which a photo outgrows.
-  it("asks for a simpler photo or another browser when the prepared photo is too large", async () => {
+  // The advice follows the file the browser made: a lossless PNG (from a
+  // browser that cannot save WebP) is too large because of the photo's size
+  // and detail, so only a smaller, simpler or cropped photo helps there.
+  it("asks for a smaller, simpler or cropped photo when this browser made a PNG too large", async () => {
     hooks.prepared.photo.mockResolvedValue(
       png(pngOf(1280, 500, AIRCRAFT_PHOTO_MAX_BYTES + 1), "aircraft.png"),
     );
@@ -385,7 +387,21 @@ describe("LookImages", () => {
     await expect(
       hooks.forms["Upload photo"].onSubmit(chosen("photo", source())),
     ).rejects.toThrow(
-      "This photo has too much detail to upload from this browser. Choose a simpler photo, or use Chrome, Edge or Firefox.",
+      "This browser saves photos without compression, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.",
+    );
+    expect(backend.uploadBrandingImages).not.toHaveBeenCalled();
+  });
+
+  it("asks for a simpler or cropped photo when the WebP made is too large", async () => {
+    const bytes = webpFileOf("VP8 ", 1280, 500, AIRCRAFT_PHOTO_MAX_BYTES + 2);
+    hooks.prepared.photo.mockResolvedValue(
+      new File([bytes], "aircraft.webp", { type: "image/webp" }),
+    );
+    render();
+    await expect(
+      hooks.forms["Upload photo"].onSubmit(chosen("photo", source())),
+    ).rejects.toThrow(
+      "This photo has too much detail to upload. Choose a simpler photo, or crop it closer to the aircraft.",
     );
     expect(backend.uploadBrandingImages).not.toHaveBeenCalled();
   });
