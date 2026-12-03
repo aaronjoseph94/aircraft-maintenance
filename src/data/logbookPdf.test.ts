@@ -85,9 +85,9 @@ it("wraps a line at the 174 mm text width", async () => {
   ]);
 });
 
-it("drops carriage returns and control characters", async () => {
+it("ends a line at CRLF and prints other control characters as spaces", async () => {
   expect(await pageTexts("A\u0001B\r\nC\u000bD\u001fE\rF")).toEqual([
-    ["AB", "CDEF", NOTE, "Page 1 of 1"],
+    ["A B", "C D E F", NOTE, "Page 1 of 1"],
   ]);
 });
 

@@ -26,9 +26,9 @@ const FOOTER_GAP_MM = 4;
  * Renders logbook-entry text as a paginated A4 document, 52 lines a page,
  * with a note at the foot of each page left of "Page n of N".
  *
- * @param text - The entry text. A tab prints as one space; carriage returns
- *   and other control characters except newline are dropped; a character the
- *   font lacks prints as a box; long lines wrap.
+ * @param text - The entry text. CRLF ends a line; every other control
+ *   character except newline (tab and lone CR included) prints as one space;
+ *   a character the font lacks prints as a box; long lines wrap.
  * @param footerNote - The records time zone note. It prints in the footer
  *   only, never in the entry text (R12), wrapped upwards from the page
  *   number's baseline when it is longer than the room beside it.
