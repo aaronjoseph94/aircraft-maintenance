@@ -22,6 +22,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import {
+  EDGE_SLACK_MM,
   expectApart,
   expectFooterChange,
   pageRuns,
@@ -39,8 +40,6 @@ import {
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
 const MARGIN_MM = 12.7;
-// Rounding slack when a line is cut to end exactly at the margin.
-const EDGE_SLACK_MM = 0.1;
 
 // The schema's limit on an AD number's length.
 const AD_NUMBER_MAX_LENGTH = 100;

@@ -24,6 +24,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import {
+  EDGE_SLACK_MM,
   expectApart,
   expectFooterChange,
   pageRuns,
@@ -47,8 +48,7 @@ const HOUR = 3600;
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
 const MARGIN_MM = 10;
-// Rounding slack when a line is cut to end exactly at the margin.
-const EDGE_SLACK_MM = 0.1;
+const NAME_LENGTHS = [1, 8, 14, 15, 16, 17, 20, 24, 30, 40, 50, 60];
 // Names and reasons outside Windows-1252, the built-in fonts' encoding.
 const GREEK = "Ἀθῆναι";
 const CYRILLIC = "Перенос базы";
@@ -198,6 +198,24 @@ it("ends every PDF page with compact zone notes, apart from the rows, at the max
     }
   }
 });
+
+// Where a cut falls moves with the name's length; at one length the cut line
+// once ended past the margin's slack. Every length must stay inside it.
+it.each(NAME_LENGTHS)(
+  "cuts a change by a %i-letter name inside the margin, its reason shown",
+  async (length) => {
+    const change = { ...MAX_RECORDS.timeZone.changes[1] };
+    change.by = "Mission Aviation Fellowship ".repeat(3).slice(0, length);
+    const timeZone = { ...MAX_RECORDS.timeZone, changes: [change] };
+    const s = withRecords(demoSnapshot(), { timeZone });
+    const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+    const runs = zoneNoteRuns(await pageRuns(pdf, 1));
+    expectFooterChange(runs[1].text, pageFooterNoteLines({ timeZone }, 1)[1]);
+    expect(runs[1].right).toBeLessThanOrEqual(
+      pdf.internal.pageSize.getWidth() - MARGIN_MM + EDGE_SLACK_MM,
+    );
+  },
+);
 
 // Numbered words, so a lost or repeated piece of a scope shows.
 function numberedScope(prefix: string): string[] {
