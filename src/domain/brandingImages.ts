@@ -3,22 +3,23 @@
  *   from PNG, WebP and JPEG headers, and the versions images are named by.
  * Layer: Domain. Pure functions (Web Crypto for hashing); no other I/O, no
  *   React.
- * Dependencies: ./inventoryAttachments (file signatures), ./rejection.
+ * Dependencies: ./brandingImageSizes, ./inventoryAttachments (file
+ *   signatures), ./rejection.
  *
  * These images are public: anyone who opens the app's address loads them.
  * So the rules trust nothing the browser claims; they read the bytes. Sizes
  * come from the header alone, never by decoding, so a file whose header lies
  * is refused before anything decodes it.
  */
+import { ICON_MAX_BYTES, LOGO_MAX_BYTES } from "./brandingImageSizes";
 import { matchesFileType } from "./inventoryAttachments";
 import { Rejection } from "./rejection";
 
-/** The largest logo file, 1 MiB. */
-export const LOGO_MAX_BYTES = 1_048_576;
-/** The largest icon file, 256 KiB. */
-export const ICON_MAX_BYTES = 262_144;
-/** The largest default aircraft photo file, 1 MiB. */
-export const AIRCRAFT_PHOTO_MAX_BYTES = 1_048_576;
+export {
+  AIRCRAFT_PHOTO_MAX_BYTES,
+  ICON_MAX_BYTES,
+  LOGO_MAX_BYTES,
+} from "./brandingImageSizes";
 /** The logo's longest side, in pixels: twice the largest place it shows. */
 export const LOGO_MAX_EDGE = 1024;
 
@@ -104,11 +105,11 @@ export function imageDimensions(
  * @param files - The upload, in order.
  * @throws {Rejection} "This file's contents do not match its type. Choose a
  *   PNG file." for a file that is not a readable PNG with image data,
- *   whatever its declared type (SVG and a bare header included); for a logo, "Choose one logo file.", "Choose a logo
- *   of 1 MiB or less." and "The logo must be at most 1024 pixels on its
- *   longest side."; for icons, "Icons must be PNGs of 192, 512, 512 and 180
- *   pixels square, each 256 KiB or less." for the wrong count, order, sizes
- *   or bytes.
+ *   whatever its declared type (SVG and a bare header included); for a
+ *   logo, "Choose one logo file.", "Choose a logo of 1 MiB or less." and
+ *   "The logo must be at most 1024 pixels on its longest side."; for
+ *   icons, "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each
+ *   256 KiB or less." for the wrong count, order, sizes or bytes.
  * @throws {Error} For the aircraft photo, whose rule is not built yet.
  */
 export function assertBrandImages(
