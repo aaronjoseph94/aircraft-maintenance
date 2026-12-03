@@ -1,0 +1,222 @@
+/**
+ * Responsibility: Pins the records-time-zone arithmetic: dates, midnights and
+ *   hours across daylight saving, the zone rule, labels and change notes.
+ * Layer: Test. vitest; never shipped.
+ * Dependencies: src/domain/recordsTimeZone.ts.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  RECOMMENDED_TIME_ZONES,
+  dateInZone,
+  dateShift,
+  deviceOffsetNote,
+  hourInZone,
+  isTimeZone,
+  midnightInZone,
+  recordsTimeZonePayloadSchema,
+  recordsTimeZoneSchema,
+  zoneLabel,
+} from "./recordsTimeZone";
+
+const at = (iso: string) => Date.parse(iso);
+
+describe("dates and midnights", () => {
+  it("gives the US Eastern date by default, not the UTC date", () => {
+    const zone = DEFAULT_RECORDS_TIME_ZONE;
+    expect(dateInZone(zone, at("2026-11-11T01:00:00Z"))).toBe("2026-11-10");
+    expect(dateInZone(zone, at("2026-11-11T04:59:59Z"))).toBe("2026-11-10");
+    expect(dateInZone(zone, at("2026-11-11T05:00:00Z"))).toBe("2026-11-11");
+    expect(dateInZone(zone, at("2026-07-01T03:59:59Z"))).toBe("2026-06-30");
+    expect(dateInZone(zone, at("2026-07-01T04:00:00Z"))).toBe("2026-07-01");
+  });
+
+  it("starts a New York day at the offset in force at that midnight", () => {
+    const zone = "America/New_York";
+    expect(midnightInZone(zone, "2026-11-01")).toBe(at("2026-11-01T04:00:00Z"));
+    expect(midnightInZone(zone, "2026-11-02")).toBe(at("2026-11-02T05:00:00Z"));
+    expect(midnightInZone(zone, "2026-03-08")).toBe(at("2026-03-08T05:00:00Z"));
+    expect(midnightInZone(zone, "2026-03-09")).toBe(at("2026-03-09T04:00:00Z"));
+  });
+
+  it("keeps Chicago's dates across spring forward and fall back", () => {
+    const zone = "America/Chicago";
+    expect(midnightInZone(zone, "2027-03-14")).toBe(at("2027-03-14T06:00:00Z"));
+    expect(midnightInZone(zone, "2027-03-15")).toBe(at("2027-03-15T05:00:00Z"));
+    expect(midnightInZone(zone, "2026-11-01")).toBe(at("2026-11-01T05:00:00Z"));
+    expect(midnightInZone(zone, "2026-11-02")).toBe(at("2026-11-02T06:00:00Z"));
+    expect(hourInZone(zone, at("2027-03-14T07:30:00Z"))).toBe(1);
+    // 02:00 to 03:00 is skipped.
+    expect(hourInZone(zone, at("2027-03-14T08:30:00Z"))).toBe(3);
+    // 01:00 to 02:00 happens twice on 1 Nov.
+    expect(hourInZone(zone, at("2026-11-01T06:30:00Z"))).toBe(1);
+    expect(hourInZone(zone, at("2026-11-01T07:30:00Z"))).toBe(1);
+  });
+
+  it("turns Chicago's date at its midnight, either side of a change", () => {
+    const zone = "America/Chicago";
+    expect(dateInZone(zone, at("2027-03-14T05:59:59Z"))).toBe("2027-03-13");
+    expect(dateInZone(zone, at("2027-03-14T06:00:00Z"))).toBe("2027-03-14");
+    expect(dateInZone(zone, at("2026-11-02T05:59:59Z"))).toBe("2026-11-01");
+    expect(dateInZone(zone, at("2026-11-02T06:00:00Z"))).toBe("2026-11-02");
+    expect(hourInZone(zone, at("2026-11-02T06:00:00Z"))).toBe(0);
+  });
+
+  it("starts a date whose midnight is skipped at its first moment", () => {
+    // Cuba springs forward from 00:00 straight to 01:00 on 14 Mar 2027.
+    const zone = "America/Havana";
+    expect(midnightInZone(zone, "2027-03-14")).toBe(at("2027-03-14T05:00:00Z"));
+    expect(dateInZone(zone, at("2027-03-14T04:59:59Z"))).toBe("2027-03-13");
+    expect(dateInZone(zone, at("2027-03-14T05:00:00Z"))).toBe("2027-03-14");
+    expect(hourInZone(zone, at("2027-03-14T04:59:59Z"))).toBe(23);
+    expect(hourInZone(zone, at("2027-03-14T05:00:00Z"))).toBe(1);
+    expect(midnightInZone(zone, "2027-03-15")).toBe(at("2027-03-15T04:00:00Z"));
+  });
+
+  it("starts a date whose midnight repeats at the first one", () => {
+    // Cuba falls back from 01:00 to 00:00 on 1 Nov 2026.
+    const zone = "America/Havana";
+    expect(midnightInZone(zone, "2026-11-01")).toBe(at("2026-11-01T04:00:00Z"));
+    expect(dateInZone(zone, at("2026-11-01T03:59:59Z"))).toBe("2026-10-31");
+    expect(hourInZone(zone, at("2026-11-01T05:30:00Z"))).toBe(0);
+    expect(midnightInZone(zone, "2026-11-02")).toBe(at("2026-11-02T05:00:00Z"));
+  });
+
+  it("turns the date at half- and three-quarter-hour offsets", () => {
+    const newYear = "2026-12-31T18:30:00Z";
+    expect(dateInZone("Asia/Kolkata", at("2026-12-31T18:29:59Z"))).toBe(
+      "2026-12-31",
+    );
+    expect(dateInZone("Asia/Kolkata", at(newYear))).toBe("2027-01-01");
+    expect(dateInZone("Pacific/Chatham", at("2026-12-31T10:15:00Z"))).toBe(
+      "2027-01-01",
+    );
+  });
+
+  it("is two dates apart across the international date line", () => {
+    const moment = at("2026-12-31T10:30:00Z");
+    expect([
+      dateInZone("Pacific/Pago_Pago", moment),
+      dateInZone("Pacific/Kiritimati", moment),
+    ]).toEqual(["2026-12-30", "2027-01-01"]);
+  });
+
+  it("throws a RangeError for a zone Intl does not know", () => {
+    expect(() => dateInZone("Nowhere/Special", 0)).toThrow(RangeError);
+  });
+});
+
+describe("the zone rule", () => {
+  it("accepts canonical names, UTC included", () => {
+    for (const name of ["America/Chicago", "UTC", "Asia/Calcutta"]) {
+      expect(isTimeZone(name)).toBe(true);
+    }
+  });
+
+  it("refuses offsets, wrong case, aliases and unknown names", () => {
+    const refused = [
+      "+05:30",
+      "-04:00",
+      "america/chicago",
+      "AMERICA/CHICAGO",
+      "utc",
+      "US/Central",
+      "Etc/UTC",
+      "EST",
+      "Nowhere/Special",
+      "",
+    ];
+    for (const name of refused) expect(isTimeZone(name)).toBe(false);
+  });
+
+  it("lists only real zones first", () => {
+    expect(RECOMMENDED_TIME_ZONES.slice(0, 2)).toEqual([
+      "America/New_York",
+      "America/Chicago",
+    ]);
+    for (const zone of RECOMMENDED_TIME_ZONES)
+      expect(isTimeZone(zone)).toBe(true);
+  });
+
+  it("lists every other zone once, A to Z, after the recommended ones", () => {
+    const rest = RECOMMENDED_TIME_ZONES.slice(11);
+    expect(RECOMMENDED_TIME_ZONES[10]).toBe("UTC");
+    expect(rest).toEqual([...rest].sort());
+    expect(new Set(RECOMMENDED_TIME_ZONES).size).toBe(
+      RECOMMENDED_TIME_ZONES.length,
+    );
+    expect(rest).not.toContain("America/Chicago");
+  });
+
+  it("trims a name and refuses others with the list message", () => {
+    expect(recordsTimeZoneSchema.parse(" America/Chicago ")).toBe(
+      "America/Chicago",
+    );
+    const refusal = recordsTimeZoneSchema.safeParse("Nowhere/Special");
+    expect(refusal.error?.issues[0]?.message).toBe(
+      "Choose a time zone from the list.",
+    );
+    expect(recordsTimeZoneSchema.safeParse("A/" + "b".repeat(63)).success).toBe(
+      false,
+    );
+  });
+
+  it("reads the stored payload", () => {
+    const payload = {
+      timeZone: "America/Chicago",
+      confirmed: true,
+      previousTimeZone: "America/New_York",
+    };
+    expect(recordsTimeZonePayloadSchema.parse(payload)).toEqual(payload);
+    expect(
+      recordsTimeZonePayloadSchema.safeParse({
+        timeZone: "+05:30",
+        confirmed: false,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("labels and notes", () => {
+  it("labels zones", () => {
+    expect(zoneLabel("America/Chicago")).toBe("Central Time (America/Chicago)");
+    expect(zoneLabel("UTC")).toBe("Coordinated Universal Time (UTC)");
+  });
+
+  it("notes a device on another offset only", () => {
+    const noon = at("2026-12-01T12:00:00Z");
+    expect(
+      deviceOffsetNote("America/Chicago", noon, "America/Los_Angeles"),
+    ).toBe(
+      "Emails judge dates in Central Time (America/Chicago); this device is on Pacific Time.",
+    );
+    // Saskatchewan keeps Central Standard Time all year.
+    expect(
+      deviceOffsetNote("America/Chicago", noon, "America/Regina"),
+    ).toBeUndefined();
+  });
+
+  it("notes Phoenix only while Denver keeps daylight time", () => {
+    const winter = at("2026-12-01T12:00:00Z");
+    const summer = at("2026-07-01T12:00:00Z");
+    expect(deviceOffsetNote("America/Denver", winter, "America/Phoenix")).toBe(
+      undefined,
+    );
+    expect(
+      deviceOffsetNote("America/Denver", summer, "America/Phoenix"),
+    ).toBeDefined();
+  });
+
+  it("reports the date shift of a change", () => {
+    expect(
+      dateShift("America/New_York", "UTC", at("2027-01-01T04:30:00Z")),
+    ).toEqual({ from: "2026-12-31", to: "2027-01-01" });
+    expect(
+      dateShift(
+        "America/New_York",
+        "America/Chicago",
+        at("2026-12-01T12:00:00Z"),
+      ),
+    ).toBeUndefined();
+  });
+});
