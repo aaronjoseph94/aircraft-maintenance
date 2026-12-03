@@ -2,7 +2,7 @@
  * Responsibility: The install's public look: its accent presets, the stored
  *   branding state and its commands, shared by the server and the demo.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, ./installProfile (type).
+ * Dependencies: zod, ./installProfile (type), ./settingVersions.
  *
  * Every view, and later the page before sign-in, shows the branding, so the
  * state holds a preset id and image versions only: nothing private, and no
@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import type { ProfileHolder } from "./installProfile";
+import { readPayload, type SettingVersion } from "./settingVersions";
 
 /** The accent colors a system administrator may choose, the default first. */
 export const ACCENT_PRESETS = [
@@ -91,8 +92,12 @@ export function brandingOf(s: ProfileHolder): BrandingState {
   return cached.success ? cached.data : { ...DEFAULT_BRANDING };
 }
 
-/** One administrator's change to the branding. */
-export type BrandingCommand = { kind: "accent"; accent: AccentId };
+/**
+ * One administrator's change to the branding. A reset returns it to the
+ * defaults, and is the only command that replaces a damaged stored value.
+ */
+export type BrandingCommand =
+  { kind: "accent"; accent: AccentId } | { kind: "reset" };
 
 /**
  * A branding command as the browser sends it.
@@ -106,13 +111,16 @@ export const brandingCommandSchema: z.ZodType<BrandingCommand> =
       kind: z.literal("accent"),
       accent: z.enum(ACCENT_PRESETS, { error: ACCENT_REFUSAL }),
     }),
+    z.object({ kind: z.literal("reset") }),
   ]);
 
 /** A command's result: the next state and its change-log row. */
 export interface BrandingChange {
   next: BrandingState;
   action: `branding.${string}`;
-  before: Partial<BrandingState>;
+  /** `{ damaged: true }` when a reset replaces a value that cannot be read;
+   * its payload is never copied into the change log. */
+  before: Partial<BrandingState> | { damaged: true };
   after: Partial<BrandingState>;
 }
 
@@ -121,19 +129,53 @@ export interface BrandingChange {
  *
  * @param state - The current branding; left unchanged.
  * @param command - A parsed command.
- * @returns The next state, the change-log action (`branding.accent_updated`)
- *   and only the fields that differ, each side as it was; both sides empty
- *   when nothing changes, which {@link changesBranding} tells apart.
+ * @returns The next state, the change-log action (`branding.accent_updated`
+ *   or `branding.reset`) and only the fields that differ, each side as it
+ *   was; both sides empty when nothing changes, which
+ *   {@link changesBranding} tells apart.
  */
 export function applyBrandingCommand(
   state: BrandingState,
   command: BrandingCommand,
 ): BrandingChange {
+  if (command.kind === "reset") {
+    const next = { ...DEFAULT_BRANDING };
+    return { next, action: "branding.reset", ...changedFields(state, next) };
+  }
   const next = { ...state, accent: command.accent };
   return {
     next,
     action: "branding.accent_updated",
     ...changedFields(state, next),
+  };
+}
+
+/**
+ * Applies one command to the stored branding, for the server and the demo.
+ *
+ * @param row - The newest stored version, or nothing when never saved.
+ * @param command - A parsed command.
+ * @returns As {@link applyBrandingCommand}, from the defaults when never
+ *   saved. A reset of a damaged row writes the defaults with `before`
+ *   `{ damaged: true }` and every default field `after`.
+ * @throws {SettingPayloadError} For any other command on a damaged row: an
+ *   accent change keeps the stored images, so it never guesses at them.
+ */
+export function brandingChangeFor(
+  row: SettingVersion | null | undefined,
+  command: BrandingCommand,
+): BrandingChange {
+  const read = readPayload("branding", row, brandingStateSchema);
+  if (read.state === "read") return applyBrandingCommand(read.value, command);
+  if (read.state === "absent")
+    return applyBrandingCommand(DEFAULT_BRANDING, command);
+  if (command.kind !== "reset") throw read.error;
+  const next = { ...DEFAULT_BRANDING };
+  return {
+    next,
+    action: "branding.reset",
+    before: { damaged: true },
+    after: { ...next },
   };
 }
 

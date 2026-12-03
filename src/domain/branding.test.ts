@@ -1,15 +1,17 @@
 /**
  * Responsibility: Pins the branding rules: the accent presets and how an
  *   unknown id reads, the stored state's field rules, the accent command and
- *   its change-log action, and the reader of the cached profile.
+ *   its change-log action, the reset that repairs a damaged row, and the
+ *   reader of the cached profile.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/branding.ts.
+ * Dependencies: src/domain/branding.ts, ./settingVersions.
  */
 import { expect, it } from "vitest";
 import {
   accentOf,
   ACCENT_PRESETS,
   applyBrandingCommand,
+  brandingChangeFor,
   brandingCommandSchema,
   brandingOf,
   brandingStateSchema,
@@ -18,6 +20,7 @@ import {
   DEFAULT_BRANDING,
   type BrandingState,
 } from "./branding";
+import { SettingPayloadError, type SettingVersion } from "./settingVersions";
 
 const LOGO = "0123456789abcdef";
 const STATE: BrandingState = {
@@ -107,6 +110,56 @@ it("reports a command that keeps the accent as no change", () => {
   });
   expect(change.next).toEqual(STATE);
   expect(changesBranding(change)).toBe(false);
+});
+
+function stored(payload: string): SettingVersion {
+  return { version: 3, savedAt: 1, savedBy: "user-1", payload };
+}
+
+// A deliberate "back to the defaults": it works on a readable row too.
+it("resets readable branding to the defaults, listing what changed", () => {
+  const change = applyBrandingCommand(STATE, { kind: "reset" });
+  expect(change).toEqual({
+    next: DEFAULT_BRANDING,
+    action: "branding.reset",
+    before: STATE,
+    after: { accent: "cobalt" },
+  });
+  expect(change.next).not.toBe(DEFAULT_BRANDING);
+  const unchanged = applyBrandingCommand(DEFAULT_BRANDING, { kind: "reset" });
+  expect(changesBranding(unchanged)).toBe(false);
+  expect(brandingCommandSchema.parse({ kind: "reset" })).toEqual({
+    kind: "reset",
+  });
+});
+
+it("applies a command to the stored row, or to the defaults when none", () => {
+  const row = stored(JSON.stringify(STATE));
+  const plum = { kind: "accent", accent: "plum" } as const;
+  expect(brandingChangeFor(row, plum)).toEqual(
+    applyBrandingCommand(STATE, plum),
+  );
+  expect(brandingChangeFor(undefined, plum)).toEqual(
+    applyBrandingCommand(DEFAULT_BRANDING, plum),
+  );
+});
+
+// Only a reset may replace a row that cannot be read: an accent change keeps
+// the stored images, so it must not guess at them.
+it("repairs a damaged row only by a reset, marking before as damaged", () => {
+  const damaged = stored('{"accent":"RAW-SENTINEL"');
+  expect(() =>
+    brandingChangeFor(damaged, { kind: "accent", accent: "plum" }),
+  ).toThrow(SettingPayloadError);
+  const change = brandingChangeFor(damaged, { kind: "reset" });
+  expect(change).toEqual({
+    next: DEFAULT_BRANDING,
+    action: "branding.reset",
+    before: { damaged: true },
+    after: { accent: "cobalt" },
+  });
+  expect(changesBranding(change)).toBe(true);
+  expect(JSON.stringify(change)).not.toContain("RAW-SENTINEL");
 });
 
 it("reads the cached branding, or a fresh default when absent or invalid", () => {
