@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins the aircraft status sheet: header and footer, warning
- *   colours, printable text, component fallbacks and the Form 337 notes.
+ *   colors, printable text, component fallbacks and the Form 337 notes.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/aircraftStatusReport.ts, src/data/demo.ts,
- *   src/domain/airworthiness.ts, src/domain/components.ts.
+ *   src/domain/airworthiness.ts, src/domain/components.ts,
+ *   tests/fixtures/pdfText.ts (PDF readers).
  */
 // @vitest-environment node
 import { expect, it } from "vitest";
@@ -12,20 +13,20 @@ import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
 import { totalSeconds, type Snapshot } from "../domain/model";
+import { pdfColoredRuns, pdfLines } from "../../tests/fixtures/pdfText";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
-const RED = "0.647 0.137 0.137";
-const AMBER = "0.525 0.325 0.";
-const INK = "0.11 0.141 0.188";
+const RED = "#a52323";
+const AMBER = "#865300";
+const INK = "#1c2430";
 
 function report(s: Snapshot) {
   return aircraftStatusReport(s, s.aircraft[0].uuid, NOW);
 }
 
-function colourOf(output: string, text: string) {
-  return output.match(
-    new RegExp(`([\\d. ]+) rg\\n[^\\n]* Td\\n\\(${text}\\) Tj`),
-  )?.[1];
+async function colorsOf(s: Snapshot) {
+  const runs = await pdfColoredRuns(report(s));
+  return (text: string) => runs.find((run) => run.text === text)?.color;
 }
 
 function component(s: Snapshot, over: object) {
@@ -56,26 +57,30 @@ function component(s: Snapshot, over: object) {
   });
 }
 
-it("prints the generated time to the minute in UTC, dropping seconds", () => {
+it("prints the generated time to the minute in UTC, dropping seconds", async () => {
   const s = demoSnapshot();
   const late = new Date("2026-06-15T23:59:59.999Z");
-  const output = aircraftStatusReport(s, s.aircraft[0].uuid, late).output();
-  expect(output).toContain("(Generated 2026-06-15 23:59 UTC) Tj");
+  const lines = await pdfLines(
+    aircraftStatusReport(s, s.aircraft[0].uuid, late),
+  );
+  expect(lines).toContain("Generated 2026-06-15 23:59 UTC");
 });
 
-it("heads and footers every page and refuses an unknown aircraft", () => {
+it("heads and footers every page and refuses an unknown aircraft", async () => {
   const pdf = report(demoSnapshot());
-  const output = pdf.output();
+  const lines = await pdfLines(pdf);
   const pages = pdf.getNumberOfPages();
-  expect(output).toContain("(Generated 2026-06-15 09:30 UTC) Tj");
-  expect(output).toContain(`(N206DF | Page ${pages} of ${pages}) Tj`);
-  expect(output).toContain("not a maintenance release.) Tj");
+  expect(lines).toContain("Generated 2026-06-15 09:30 UTC");
+  expect(lines).toContain(`N206DF | Page ${pages} of ${pages}`);
+  expect(
+    lines.some((line) => line.endsWith("not a maintenance release.")),
+  ).toBe(true);
   expect(() => aircraftStatusReport(demoSnapshot(), "x")).toThrow(
     "Aircraft not found.",
   );
 });
 
-it("prints negative remaining values red and reviews amber", () => {
+it("prints negative remaining values red and reviews amber", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];
   s.inspections = [
@@ -88,12 +93,12 @@ it("prints negative remaining values red and reviews amber", () => {
     },
   ];
   s.airworthiness = [blankAD(a.uuid)];
-  const output = report(s).output();
-  expect(colourOf(output, "-2.0")).toBe(RED);
-  expect(colourOf(output, "Needs review")).toBe(AMBER);
+  const colorOf = await colorsOf(s);
+  expect(colorOf("-2.0")).toBe(RED);
+  expect(colorOf("Needs review")).toBe(AMBER);
 });
 
-it("colours a status by its value and leaves words in other cells in ink", () => {
+it("colors a status by its value and leaves words in other cells in ink", async () => {
   const s = demoSnapshot();
   const a = s.aircraft[0];
   s.inspections = [];
@@ -116,29 +121,26 @@ it("colours a status by its value and leaves words in other cells in ink", () =>
       grounding: true,
     },
   ];
-  const output = report(s).output();
-  expect(colourOf(output, "Due soon")).toBe(AMBER);
-  expect(colourOf(output, "Grounded")).toBe(RED);
-  expect(colourOf(output, "Open: grounds the aircraft")).toBe(RED);
-  expect(colourOf(output, "Oil change overdue")).toBe(INK);
+  const colorOf = await colorsOf(s);
+  expect(colorOf("Due soon")).toBe(AMBER);
+  expect(colorOf("Grounded")).toBe(RED);
+  expect(colorOf("Open: grounds the aircraft")).toBe(RED);
+  expect(colorOf("Oil change overdue")).toBe(INK);
 });
 
-it("prints text as ASCII and flags component times it cannot compute", () => {
+it("prints text as ASCII and flags component times it cannot compute", async () => {
   const s = demoSnapshot();
   const after = totalSeconds(s.aircraft[0]) + 3600;
   s.management = [component(s, { installedSeconds: after })];
-  const output = report(s).output();
-  expect(output).toContain("( Prop-Hartzell  ) Tj");
-  expect(output.match(/\(Review\) Tj/g)).toHaveLength(4);
+  const lines = await pdfLines(report(s));
+  expect(lines).toContain("Prop-Hartzell");
+  expect(lines.filter((line) => line === "Review")).toHaveLength(4);
   s.management = [component(s, { trackTime: false, trackCycles: false })];
-  expect(
-    report(s)
-      .output()
-      .match(/\(Not tracked\) Tj/g),
-  ).toHaveLength(4);
+  const untracked = await pdfLines(report(s));
+  expect(untracked.filter((line) => line === "Not tracked")).toHaveLength(4);
 });
 
-it("lists current Form 337 copies and counts archived ones", () => {
+it("lists current Form 337 copies and counts archived ones", async () => {
   const s = demoSnapshot();
   const file = (name: string, archivedAt?: number) => ({
     uuid: name,
@@ -152,11 +154,13 @@ it("lists current Form 337 copies and counts archived ones", () => {
     archivedAt,
   });
   s.aircraftFiles = [file("current.pdf"), file("old.pdf", 1)];
-  const output = report(s).output();
-  expect(output).toContain("(current.pdf) Tj");
-  expect(output).toContain("(3 KB) Tj");
-  expect(output).not.toContain("(old.pdf) Tj");
-  expect(output).toContain("(1 archived Form 337 copy is not listed.");
+  const lines = await pdfLines(report(s));
+  expect(lines).toContain("current.pdf");
+  expect(lines).toContain("3 KB");
+  expect(lines).not.toContain("old.pdf");
+  expect(lines.join(" ")).toContain("1 archived Form 337 copy is not listed.");
   s.aircraftFiles.push(file("older.pdf", 2));
-  expect(report(s).output()).toContain("2 archived Form 337 copies are");
+  expect((await pdfLines(report(s))).join(" ")).toContain(
+    "2 archived Form 337 copies are",
+  );
 });
