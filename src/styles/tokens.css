@@ -7,8 +7,9 @@
  *
  * Light is the default; the `.dark` class on <html> switches the palette
  * (useTheme in src/components/design.tsx). Outfit is self-hosted so the
- * offline PWA never fetches fonts at runtime. One accent (cobalt) does all
- * the pointing; green, amber and red mean status and nothing else.
+ * offline PWA never fetches fonts at runtime. One accent (cobalt, or the
+ * preset a system administrator chose) does all the pointing; green, amber
+ * and red mean status and nothing else.
  */
 @import "@fontsource/outfit/300.css";
 @import "@fontsource/outfit/400.css";
@@ -46,7 +47,8 @@
   --shadow-lift:
     0 2px 6px rgba(16, 24, 40, 0.04), 0 18px 40px rgba(16, 24, 40, 0.08);
   --shadow-btn:
-    0 1px 2px rgba(16, 24, 40, 0.08), 0 6px 16px rgba(37, 99, 235, 0.22);
+    0 1px 2px rgba(16, 24, 40, 0.08),
+    0 6px 16px color-mix(in srgb, var(--blue-fill) 22%, transparent);
   --shadow-overlay: 0 30px 80px rgba(10, 15, 40, 0.3);
   --shadow-art: drop-shadow(0 1px 1px rgba(16, 24, 40, 0.22))
     drop-shadow(0 8px 9px rgba(16, 24, 40, 0.14));
@@ -157,7 +159,9 @@
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.28);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.35), 0 20px 44px rgba(0, 0, 0, 0.45);
-  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(37, 99, 235, 0.3);
+  --shadow-btn:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 6px 16px color-mix(in srgb, var(--blue-fill) 30%, transparent);
   --shadow-overlay: 0 30px 80px rgba(0, 0, 0, 0.6);
   --shadow-art: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5))
     drop-shadow(0 8px 10px rgba(0, 0, 0, 0.4));
@@ -173,6 +177,140 @@
   --chart-danger: #ff6369;
   --chart-cursor: rgba(122, 162, 255, 0.08);
   color-scheme: dark;
+}
+
+/* Accent presets (src/domain/accentPalettes.ts, which a test keeps equal to
+ * these). <html data-accent> picks the app's; any element may carry one to
+ * show a preset inside it, as the Settings preview and swatches do. Cobalt
+ * repeats :root so a cobalt preview shows inside another accent. An id with
+ * no block keeps :root's cobalt. ".dark [data-accent]" outranks the light
+ * block on an element, and ".dark[data-accent]" ties ":root.dark" on <html>
+ * and wins by coming later. */
+[data-accent="cobalt"] {
+  --blue: #2563eb;
+  --blue-ink: #1d4ed8;
+  --blue-soft: #eef4ff;
+  --blue-fill: #2563eb;
+  --blue-on-soft: #1d4ed8;
+  --chart-1: #2563eb;
+  --chart-2: #93b4f8;
+  --chart-3: #1e3a8a;
+}
+.dark[data-accent="cobalt"],
+.dark [data-accent="cobalt"] {
+  --blue: #7aa2ff;
+  --blue-ink: #9dbbff;
+  --blue-soft: #1a2a52;
+  --blue-fill: #2563eb;
+  --blue-on-soft: #a9c4ff;
+  --chart-1: #5b8cff;
+  --chart-2: #2c4a94;
+  --chart-3: #a9c4ff;
+}
+[data-accent="navy"] {
+  --blue: #1e40af;
+  --blue-ink: #1e3a8a;
+  --blue-soft: #eef2fb;
+  --blue-fill: #1e40af;
+  --blue-on-soft: #1e3a8a;
+  --chart-1: #1e40af;
+  --chart-2: #9fb3e0;
+  --chart-3: #13285e;
+}
+.dark[data-accent="navy"],
+.dark [data-accent="navy"] {
+  --blue: #8fa8e8;
+  --blue-ink: #b0c2f0;
+  --blue-soft: #1a2647;
+  --blue-fill: #1e40af;
+  --blue-on-soft: #b8c8f2;
+  --chart-1: #7590dc;
+  --chart-2: #2a3c70;
+  --chart-3: #b8c8f2;
+}
+[data-accent="indigo"] {
+  --blue: #4f46e5;
+  --blue-ink: #4338ca;
+  --blue-soft: #eef0ff;
+  --blue-fill: #4f46e5;
+  --blue-on-soft: #4338ca;
+  --chart-1: #4f46e5;
+  --chart-2: #a5b4fc;
+  --chart-3: #312e81;
+}
+.dark[data-accent="indigo"],
+.dark [data-accent="indigo"] {
+  --blue: #8b93ff;
+  --blue-ink: #a5b4fc;
+  --blue-soft: #25235a;
+  --blue-fill: #4f46e5;
+  --blue-on-soft: #c7d2fe;
+  --chart-1: #818cf8;
+  --chart-2: #3730a3;
+  --chart-3: #c7d2fe;
+}
+[data-accent="violet"] {
+  --blue: #7c3aed;
+  --blue-ink: #6d28d9;
+  --blue-soft: #f3eeff;
+  --blue-fill: #7c3aed;
+  --blue-on-soft: #6d28d9;
+  --chart-1: #7c3aed;
+  --chart-2: #c4b5fd;
+  --chart-3: #4c1d95;
+}
+.dark[data-accent="violet"],
+.dark [data-accent="violet"] {
+  --blue: #a78bfa;
+  --blue-ink: #c4b5fd;
+  --blue-soft: #2e1f5c;
+  --blue-fill: #7c3aed;
+  --blue-on-soft: #ddd6fe;
+  --chart-1: #9f7aea;
+  --chart-2: #4c2a99;
+  --chart-3: #ddd6fe;
+}
+[data-accent="plum"] {
+  --blue: #a21caf;
+  --blue-ink: #86198f;
+  --blue-soft: #fbeefc;
+  --blue-fill: #a21caf;
+  --blue-on-soft: #86198f;
+  --chart-1: #a21caf;
+  --chart-2: #e9a8f0;
+  --chart-3: #5b0f63;
+}
+.dark[data-accent="plum"],
+.dark [data-accent="plum"] {
+  --blue: #e48bf0;
+  --blue-ink: #f0abfc;
+  --blue-soft: #3d1645;
+  --blue-fill: #a21caf;
+  --blue-on-soft: #f5c6fb;
+  --chart-1: #d670e3;
+  --chart-2: #6b2475;
+  --chart-3: #f5c6fb;
+}
+[data-accent="slate"] {
+  --blue: #475569;
+  --blue-ink: #334155;
+  --blue-soft: #f1f5f9;
+  --blue-fill: #475569;
+  --blue-on-soft: #334155;
+  --chart-1: #475569;
+  --chart-2: #b4bfcd;
+  --chart-3: #1e293b;
+}
+.dark[data-accent="slate"],
+.dark [data-accent="slate"] {
+  --blue: #a3b1c6;
+  --blue-ink: #cbd5e1;
+  --blue-soft: #263247;
+  --blue-fill: #475569;
+  --blue-on-soft: #d5dde8;
+  --chart-1: #94a3b8;
+  --chart-2: #3b4a63;
+  --chart-3: #cbd5e1;
 }
 
 /* Keyframes. Entry motion only runs through the gated rules below or under a
