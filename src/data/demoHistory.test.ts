@@ -7,7 +7,7 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/demoHistory.ts, src/data/demoSettings.ts,
  *   src/data/demo.ts (seed), src/domain (retention, historyReads, programs,
- *   flightTypes, settingVersions, record schemas).
+ *   flightTypes, installProfile, settingVersions, record schemas).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -37,6 +37,7 @@ import {
   applyFlightTypeCommand,
   DEFAULT_FLIGHT_TYPES,
 } from "../domain/flightTypes";
+import { installProfileOf } from "../domain/installProfile";
 import { SETTING_KEYS } from "../domain/settingVersions";
 
 const NOW = Date.UTC(2026, 10, 19, 15, 30);
@@ -327,6 +328,7 @@ describe("demoWorkspaceView", () => {
       expect(view.user.id).toBe(id);
       expect(view.installProfile, id).toEqual(demoInstallProfile(full));
       expect(view.installProfile, id).toEqual({
+        ...installProfileOf({}, {}),
         flightTypes: BANNER_TOW_LIST,
         versions: {
           ...Object.fromEntries(SETTING_KEYS.map((key) => [key, 0])),

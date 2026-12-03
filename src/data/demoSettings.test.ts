@@ -7,7 +7,8 @@
  *   damaged row.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/demoSettings.ts, src/data/demo.ts (seed), zod,
- *   src/domain (flightTypes, rejection, settingVersions, model).
+ *   src/domain (flightTypes, installProfile, rejection, settingVersions,
+ *   model).
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
@@ -30,6 +31,7 @@ import {
   type SettingAppend,
   type SettingVersion,
 } from "../domain/settingVersions";
+import { installProfileOf } from "../domain/installProfile";
 import type { AuditEntry } from "../domain/model";
 
 const NOW = Date.UTC(2026, 11, 2, 15, 30);
@@ -37,6 +39,8 @@ const MINUTE = 60_000;
 const ADMIN = "demo-admin";
 const RETIRE_REASON = "Sold the tow hook";
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
+// Every field at its default, so a field added later needs no edit here.
+const NEVER_SAVED_PROFILE = installProfileOf({}, {});
 const ADDED = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
   action: "add",
   label: "Banner tow",
@@ -181,12 +185,14 @@ it("writes neither the version nor the audit entry when the entry cannot be buil
 it("builds the demo's profile from its own versions", () => {
   const full = demoSnapshot();
   expect(demoInstallProfile(full)).toEqual({
+    ...NEVER_SAVED_PROFILE,
     flightTypes: DEFAULT_FLIGHT_TYPES,
     versions: NEVER_SAVED,
   });
   appendDemoSetting(full, "flightType", saveOf(ADDED, 0));
   appendDemoSetting(full, "flightType", saveOf(RETIRED, 1));
   expect(demoInstallProfile(full)).toEqual({
+    ...NEVER_SAVED_PROFILE,
     flightTypes: RETIRED.list,
     versions: { ...NEVER_SAVED, flightType: 2 },
   });
@@ -197,6 +203,7 @@ it("reads a damaged stored list as the defaults, for every view to open", () => 
   const damaged = { ...HIDDEN_CARD, payload: "{" };
   full.settingVersions = { flightType: [damaged] };
   expect(demoInstallProfile(full)).toEqual({
+    ...NEVER_SAVED_PROFILE,
     flightTypes: DEFAULT_FLIGHT_TYPES,
     versions: { ...NEVER_SAVED, flightType: 1 },
   });
