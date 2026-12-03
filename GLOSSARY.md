@@ -328,6 +328,10 @@ A backup stored outside Convex, in the program's R2 bucket, locked against delet
 A short-lived Convex deployment for testing a change or a restore rehearsal, deleted afterwards. Previews for each change are not set up yet.
 _Avoid_: staging server
 
+**Privacy notice**:
+The install's statement of what personal information it keeps and why, which a system administrator publishes as numbered versions, each with a note saying what changed. Anyone can read the current version at `/privacy`, before or after sign-in; until one is published the page says so, and only the demo shows the shipped draft. The fixed **Error reports** section follows it.
+_Avoid_: privacy policy
+
 **Product vendor**:
 The party that supplies the product and deploys its releases to each install. Not a **Vendor** in the purchasing sense.
 
@@ -352,6 +356,10 @@ An account refusing sign-in after 10 failed password attempts within an hour, re
 **Staging install**:
 The vendor's own install, deployed after every green push to `main` once switched on (`STAGING_ENABLED`), holding fictional data only.
 _Avoid_: staging server
+
+**Terms of use**:
+The install's rules for using it, which a system administrator publishes as numbered versions, as with the **Privacy notice**. Anyone can read the current version at `/terms`, before or after sign-in. "Terms" alone means the terms of use.
+_Avoid_: terms of service, EULA
 
 **Unencrypted backup**:
 An off-site copy made without a backup key: stored without encryption and named `.unencrypted.zip` (ADR-0014). Its sign-in session and token rows are emptied.
