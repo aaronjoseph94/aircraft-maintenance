@@ -6,6 +6,7 @@
  *   ./demoFileLinks, ./demoHistory, ./demoSettings, ./errors, convex/values
  *   (ConvexError), and the src/domain modules it runs.
  */
+import type { EmailSettingsStatus } from "../domain/emailSettings";
 import {
   groupDeletionPlan,
   deletePermissionGroup,
@@ -1210,6 +1211,10 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       const names = Object.fromEntries(s.members.map((m) => [m.id, m.name]));
       return organizationRecordOf(row, names);
     },
+    emailSettings: async () => DEMO_EMAIL_SETTINGS,
+    saveEmailSettings: refuseEmailSettings,
+    sendTestEmail: refuseEmailSettings,
+    removeEmailSettings: refuseEmailSettings,
     updateUser: (input) =>
       modify((s) => {
         if (!s.user.isAdmin) throw Error("Administrator permission required.");
@@ -1388,6 +1393,22 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         );
       }),
   };
+}
+// The demo holds no keys, so email sending stays off and cannot be set up.
+const DEMO_EMAIL_SETTINGS: EmailSettingsStatus = {
+  source: "none",
+  fromAddress: null,
+  sender: null,
+  version: 0,
+  lastTest: null,
+};
+
+function refuseEmailSettings(): Promise<never> {
+  return Promise.reject(
+    new Error(
+      "Email settings need the connected app. Demo mode never stores API keys.",
+    ),
+  );
 }
 // Stands in for the server's per-user, per-program alertReads table.
 const ENGINE_TREND_ACTIONS = {

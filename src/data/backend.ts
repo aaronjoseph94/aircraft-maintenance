@@ -57,6 +57,11 @@ import type { PlanCommand } from "../domain/flightPlans";
 import type { FlightTypeCommand } from "../domain/flightTypes";
 import type { BrandingCommand } from "../domain/branding";
 import type { Organization, OrganizationRecord } from "../domain/organization";
+import type {
+  EmailSettingsInput,
+  EmailSettingsStatus,
+  EmailTest,
+} from "../domain/emailSettings";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import type {
   FlightRange,
@@ -887,6 +892,39 @@ export interface Backend {
     version: number;
     reason?: string;
   }): Promise<{ version: number }>;
+  /**
+   * Where alert email comes from, its sender and the latest test, for system
+   * administrators; never the key. The demo always answers "none".
+   *
+   * @throws "Administrator permission required."
+   */
+  emailSettings(): Promise<EmailSettingsStatus>;
+  /**
+   * Saves the install's Resend key and sender once a test email sent with
+   * them reaches Resend for the calling administrator. Online only.
+   *
+   * @throws STALE_RECORD_MESSAGE for a stale version; an input rule's
+   *   message; a test allowance's refusal; Resend's refusal ending
+   *   " Nothing was saved."; in the demo, that it never stores API keys.
+   */
+  saveEmailSettings(input: EmailSettingsInput): Promise<unknown>;
+  /**
+   * Sends a test email with the saved key to the calling administrator.
+   *
+   * @returns The outcome, recorded and audited also when it was refused.
+   * @throws A test allowance's refusal; "Enter a key under Email sending
+   *   first."; in the demo, that it never stores API keys.
+   */
+  sendTestEmail(): Promise<EmailTest>;
+  /**
+   * Turns alert email off for everyone: clears the saved key, and the
+   * deployment's variables are no longer used either.
+   *
+   * @param version - The settings version the panel loaded.
+   * @throws STALE_RECORD_MESSAGE; in the demo, that it never stores API
+   *   keys.
+   */
+  removeEmailSettings(version: number): Promise<unknown>;
 }
 
 /**
@@ -1267,6 +1305,11 @@ function bindSettingCalls(client: ConvexReactClient) {
         version,
         reason,
       }),
+    emailSettings: () => client.query(api.emailSettings.status, {}),
+    saveEmailSettings: (input) => client.action(api.emailSettings.save, input),
+    sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),
+    removeEmailSettings: (version) =>
+      client.mutation(api.emailSettings.remove, { version }),
   } satisfies Partial<Backend>;
 }
 
