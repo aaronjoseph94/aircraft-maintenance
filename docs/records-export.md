@@ -10,12 +10,14 @@ Users with **maintenance** permission on the aircraft, Flight Program administra
 
 The file is named `<registration>-records-<YYYY-MM-DD>.zip` and contains:
 
-- `README.txt`: the aircraft, the Flight Program, when the package was generated and by whom, a **WARNINGS** block when a table is incomplete, what each file is, and any files left out with the reason.
-- `records.pdf`: every table below, printed in the same style as the status sheet, in DejaVu Sans so any character prints. Wide tables are landscape; the Form 337 list is portrait. The footer of every page says that the signed logbook entries remain the maintenance record.
+- `README.txt`: the organization (its name in the heading, then an **Organization:** line with its certificate number when one is saved), the aircraft, the Flight Program, when the package was generated and by whom, the legal paragraph and the records-copy line, a **WARNINGS** block when a table is incomplete, what each file is, and any files left out with the reason.
+- `records.pdf`: every table below, printed in the same style as the status sheet, in DejaVu Sans so any character prints. Wide tables are landscape; the Form 337 list is portrait. The band at the top of every page names the organization, with its certificate number when one is saved, and the footer of every page carries the records-copy line: the signed logbook entries remain the maintenance record.
 - One CSV per table (UTF-8 with a byte-order mark, every cell quoted; a dash on paper is an empty cell in the CSV): the seven status sheet tables (`status-overview.csv`, `status-components.csv`, `status-component-limits.csv`, `status-inspections.csv`, `status-airworthiness.csv`, `status-form-337.csv`, `status-discrepancies.csv`), then `flights.csv`, `discrepancies.csv`, `work-orders.csv`, `ad-compliance.csv`, `components.csv`, `component-requirements.csv`, `form-337.csv` and `change-log.csv`.
 - `form-337/`: every Form 337 copy on the aircraft record, named `<upload date>-<file name>` (the upload date in UTC); archived copies are under `form-337/archived/`. A second upload of the same name on the same day gets ` (2)`.
 - `files/`: the attachments of the aircraft's work orders, named the same way.
 - `logbook-photos/`: the current [logbook page photos](logbook-photos.md) on the aircraft record (a flight's line or a work order's signed page), named the same way; `README.txt` lists each one with the flight or work order it shows. Archived photos are left out.
+
+**Which name the package carries.** The organization saved under **Settings → Organization → Details**, as it reached the exporting device. Until one is saved, or before the device has it, the install's own name stands in. The product's name appears only in the records-copy line ("Records copy from …"); elsewhere the README says "this records system".
 
 Every time in the package is UTC and its column heading says so ("Reported (UTC)", "When (UTC)"), and the dates in file names are UTC too, so a row's file name and its upload time agree on the day. A date without a time, such as a work order's dates or a deferral, is the calendar date as recorded. The README says the same.
 

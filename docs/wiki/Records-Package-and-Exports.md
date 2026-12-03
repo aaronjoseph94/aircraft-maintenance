@@ -44,13 +44,15 @@ Morgan makes the package.
 
 **What you'll see.** Your browser saves `<registration>-records-<date>.zip`,
 for example `N206DF-records-<date>.zip`. Open `README.txt` first. It names
-the aircraft, who made the package and when, any warnings, and any files left
-out.
+your organization (with its certificate number, if saved), the aircraft, who
+made the package and when, any warnings, and any files left out. The name
+comes from **Settings → Organization → Details**; until it is saved, the
+app's own name stands in.
 
 | File              | Contents                                                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `README.txt`      | The aircraft, who made it and when, warnings, and files left out                                                                                                           |
-| `records.pdf`     | Every table, printable                                                                                                                                                     |
+| `README.txt`      | Your organization, the aircraft, who made it and when, warnings, and files left out                                                                                        |
+| `records.pdf`     | Every table, printable, with your organization at the top of each page                                                                                                     |
 | CSV files         | One per table: status sheet, flights, discrepancies, work orders with frozen logbook text, AD compliance history, components and requirements, Form 337 copies, change log |
 | `form-337/`       | Every Form 337 copy                                                                                                                                                        |
 | `files/`          | Work-order attachments                                                                                                                                                     |

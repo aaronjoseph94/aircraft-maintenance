@@ -26,8 +26,10 @@ The contact name, email and phone are seen only by system administrators.
 **Where it shows today.** On **About these records** (`/about`): the name
 with its certificate number (for example "Skyline Aviation, certificate
 number SKY123"), then the postal address. The section appears once the
-organization is saved. Records packages and status sheets will print the
-certificate number in a later release.
+organization is saved. Records packages name it too: the README opens with
+the name and an "Organization:" line with the certificate number, and the band
+at the top of each page of `records.pdf` repeats that line. The status sheet
+will print it in a later release.
 
 **The address's company line.** The address has its own **Company /
 organization** field. About these records leaves that line out when it
