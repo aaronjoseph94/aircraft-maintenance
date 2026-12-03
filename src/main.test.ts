@@ -6,13 +6,15 @@
  *   backend address removes from the device, the staging label on the
  *   screens outside the workspace, which screen a cached snapshot opens,
  *   when a sign-out clears the device, which install profiles reach the
- *   workspace, the sign-in failure message, signing out offline or with
- *   unsynced work, the service worker's notices, and where error reporting
- *   and the number field guard are wired.
+ *   workspace, the sign-in failure message, the setup screen and its offer
+ *   on sign-in before an install has an administrator, signing out offline
+ *   or with unsynced work, the service worker's notices, and where error
+ *   reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
  *   src/data/flightSessionDrafts.ts, src/domain/installConfig.ts,
- *   src/domain/installProfile.ts, src/components/installBranding.ts,
+ *   src/domain/installProfile.ts, src/domain/setupCode.ts,
+ *   src/components/installBranding.ts,
  *   scripts/devInstallConfig.ts, react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
@@ -33,6 +35,7 @@ import {
 } from "./domain/installConfig";
 import { installProfileOf, type InstallProfile } from "./domain/installProfile";
 import { PRODUCT_NAME } from "./domain/productIdentity";
+import { SETUP_WAITING } from "./domain/setupCode";
 import { devInstallConfig } from "../scripts/devInstallConfig";
 
 const CONVEX_URL = "https://test.convex.cloud";
@@ -57,6 +60,15 @@ const CHANGED_ELSEWHERE = "Settings changed in another window.";
 const STAGING_CONFIG = { ...LIVE_CONFIG, environment: "staging" };
 const STAGING_LABEL = "Staging · test data only";
 const LEFT_NAMESPACE = `live:${CONVEX_URL}`;
+const SETUP_CODE = "01234-56789-ABCDE-FGHJK-MNPQR";
+const FIRST_ADMIN = {
+  code: SETUP_CODE,
+  name: "First Administrator",
+  email: "first@example.test",
+  password: "Tarmac-sunrise gauge 4417",
+};
+const SETUP_STATUS = "setupCode:status";
+const PASSWORD_INPUT = 'name="password"';
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -68,6 +80,12 @@ const live = vi.hoisted(() => ({
   socket: true,
   result: undefined as unknown,
   profile: undefined as unknown,
+  // Answers to the queries a signed-out screen makes, by function name.
+  publicAnswers: {} as Record<string, unknown>,
+  claim: vi.fn(),
+  onClaim: undefined as ((input: object) => Promise<unknown>) | undefined,
+  onSetUp: undefined as (() => void) | undefined,
+  onSignIn: undefined as ((email: string) => void) | undefined,
   effects: [] as (() => unknown)[],
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -226,6 +244,7 @@ vi.mock("convex/react", () => ({
     const answers: Record<string, unknown> = {
       "operations:snapshot": live.result,
       "installProfile:get": live.profile,
+      ...live.publicAnswers,
     };
     return Object.fromEntries(
       Object.entries(request).map(([key, { query }]) => [
@@ -234,6 +253,7 @@ vi.mock("convex/react", () => ({
       ]),
     );
   },
+  useMutation: () => live.claim,
 }));
 vi.mock("@convex-dev/auth/react", () => ({
   ConvexAuthProvider: (props: { children: unknown; storage: TokenStorage }) => {
@@ -286,6 +306,9 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       onDemo?: never;
       onRetry?: never;
       onReload?: never;
+      onClaim?: never;
+      onSetUp?: never;
+      onSignIn?: never;
     };
     // The form footer gets the label too, without the handler.
     if (form.submitLabel === "Sign in" && form.onSubmit)
@@ -293,6 +316,9 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
     if (form.onDemo) live.onDemo = form.onDemo;
     if (form.onRetry) live.onRetry = form.onRetry;
     if (form.onReload) live.onReload = form.onReload;
+    if (form.onClaim) live.onClaim = form.onClaim;
+    if (form.onSetUp) live.onSetUp = form.onSetUp;
+    if (form.onSignIn) live.onSignIn = form.onSignIn;
     return runtime.jsxDEV(type, props, ...rest);
   };
   return { ...runtime, jsxDEV };
@@ -309,6 +335,7 @@ afterEach(() => {
   live.startFailure = undefined;
   live.clientFailure = undefined;
   live.appRootFailure = undefined;
+  live.publicAnswers = {};
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -1220,6 +1247,87 @@ describe("signing in and out", () => {
   });
 });
 
+describe("setting up an install before sign-in", () => {
+  it("offers Set up this install in place of the sign-in form while setup is open", () => {
+    const markup = signedOutAt("/", "open");
+    expect(markup).toMatch(/<button[^>]*>Set up this install<\/button>/);
+    expect(markup).not.toContain(PASSWORD_INPUT);
+    live.onSetUp!();
+    expect(window.history.pushState).toHaveBeenCalledWith(null, "", "/setup");
+  });
+
+  it("tells a visitor to ask whoever deployed it while setup is waiting", () => {
+    const markup = signedOutAt("/", "waiting");
+    expect(markup).toContain(SETUP_WAITING);
+    expect(markup).not.toContain(PASSWORD_INPUT);
+    expect(markup).not.toContain("Set up this install");
+  });
+
+  it("keeps the sign-in form while the setup status is unknown, failed or ready", () => {
+    for (const status of [undefined, new Error("Server Error"), "ready"]) {
+      const markup = signedOutAt("/", status);
+      expect(markup).toContain(PASSWORD_INPUT);
+      expect(markup).not.toContain("Set up this install");
+    }
+  });
+
+  it("opens the setup screen at /setup before sign-in", () => {
+    const markup = signedOutAt("/setup", "open");
+    expect(markup).toContain("<h1>Set up this install</h1>");
+    expect(markup).toContain("Create administrator");
+    expect(markup).not.toContain("Welcome back.");
+  });
+
+  it("after a claim, signs in with the same email and password and replaces /setup with /", async () => {
+    signedOutAt("/setup", "open");
+    live.claim.mockResolvedValueOnce({ ok: true });
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual({ ok: true });
+    expect(live.claim).toHaveBeenCalledWith(FIRST_ADMIN);
+    expect(live.signIn).toHaveBeenCalledWith("password", {
+      email: FIRST_ADMIN.email,
+      password: FIRST_ADMIN.password,
+      flow: "signIn",
+    });
+    const replaced = vi.mocked(window.history.replaceState);
+    expect(replaced).toHaveBeenLastCalledWith(null, "", "/");
+    expect(JSON.stringify(replaced.mock.calls)).not.toContain("01234");
+  });
+
+  it("hands back a refused claim without signing in", async () => {
+    signedOutAt("/setup", "open");
+    const refused = { ok: false, reason: "invalid" };
+    live.claim.mockResolvedValueOnce(refused);
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual(refused);
+    expect(live.signIn).not.toHaveBeenCalled();
+  });
+
+  // The install is claimed by then, so a retry would only answer closed.
+  it("answers closed when sign-in fails right after a claim, so the screen offers sign-in", async () => {
+    signedOutAt("/setup", "open");
+    live.claim.mockResolvedValueOnce({ ok: true });
+    live.signIn.mockRejectedValueOnce(new Error("Server Error"));
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual({
+      ok: false,
+      reason: "closed",
+    });
+  });
+
+  it("leaves /setup for sign-in at /", () => {
+    signedOutAt("/setup", "ready");
+    live.onSignIn!(FIRST_ADMIN.email);
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, "", "/");
+  });
+
+  it("replaces /setup with / for a member already signed in", () => {
+    location.pathname = "/setup";
+    expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+      "Workspace open",
+    );
+    for (const effect of live.effects) effect();
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, "", "/");
+  });
+});
+
 describe("error reporting", () => {
   it("starts from the install config's settings, before the app's root", async () => {
     await startWith({
@@ -1314,6 +1422,13 @@ function screen(
     ...workspace,
   };
   return renderToStaticMarkup(appRoot()!.element!);
+}
+
+// The signed-out screen at `pathname` while setup's status answers `status`.
+function signedOutAt(pathname: string, status: unknown) {
+  location.pathname = pathname;
+  live.publicAnswers = { [SETUP_STATUS]: status };
+  return screen({}, SIGNED_OUT);
 }
 
 function received(
@@ -1464,12 +1579,16 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
   );
   vi.stubGlobal("sessionStorage", new MemoryStorage());
   vi.stubGlobal("navigator", { onLine: true });
-  vi.stubGlobal("location", { href: "https://app.test/", reload: vi.fn() });
+  vi.stubGlobal("location", {
+    href: "https://app.test/",
+    pathname: "/",
+    reload: vi.fn(),
+  });
   live.listeners = new Map();
   live.added = [];
   vi.stubGlobal("window", {
     location,
-    history: { replaceState() {} },
+    history: { replaceState: vi.fn(), pushState: vi.fn() },
     ...recordedListeners(),
   });
   vi.stubGlobal("document", {
