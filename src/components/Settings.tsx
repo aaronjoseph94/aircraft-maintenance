@@ -6,7 +6,8 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
  *   costs, emailSettings, memberRole, model, programs, recordsDay,
- *   recordsSettings, recordsTimeZone, taskCards, settingsAnchors), the panels it embeds (./AddressVerificationSettings,
+ *   recordsSettings, recordsTimeZone, taskCards, settingsAnchors), the
+ *   panels it embeds (./AddressVerificationSettings,
  *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
  *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
  *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,

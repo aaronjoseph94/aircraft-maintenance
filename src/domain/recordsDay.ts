@@ -1,8 +1,7 @@
 /**
  * Responsibility: Decides which daily jobs an hourly tick runs: each once per
  *   records date, at its local hour in the records zone; and says that hour.
- * Layer: Domain. Pure functions shared with Convex, but for the zone label
- *   in jobTimeText; no I/O, no React.
+ * Layer: Domain. Pure functions shared with Convex; no I/O, no React.
  * Dependencies: src/domain/forecast.ts, src/domain/recordsTimeZone.ts.
  *
  * Fixed UTC crons fell on other local dates than the ones emails judge.
