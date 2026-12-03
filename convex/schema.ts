@@ -898,6 +898,13 @@ export default defineSchema({
     chtMaxF: v.number(),
     oilPressureMinPsi: v.number(),
   }).index("aircraft", ["aircraftUuid"]),
+  // The records date each daily job last ran for (convex/recordsDay.ts):
+  // job bookkeeping, one row per job, patched freely and never audited.
+  recordsDayJobs: defineTable({
+    job: v.union(v.literal("faaCheck"), v.literal("digest")),
+    lastDate: v.string(),
+    lastRunAt: v.number(),
+  }).index("job", ["job"]),
   // One table per install-wide setting (src/domain/settingVersions.ts). Rows
   // are only inserted, never patched or deleted: the newest version is the
   // setting, and the older ones record who changed it, when and why.
