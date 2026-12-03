@@ -53,7 +53,7 @@ import {
   wantsAlertEmails,
 } from "../src/domain/alerts";
 import { backupWarningEmail, digestEmail } from "../src/domain/alertDigest";
-import { digestBackupFreshness } from "../src/domain/offsiteBackups";
+import { offsiteFreshness } from "../src/domain/offsiteBackups";
 import { dateInZone } from "../src/domain/recordsTimeZone";
 import { adSchema } from "../src/domain/airworthiness";
 import { expiringItemSchema } from "../src/domain/expiringItems";
@@ -397,7 +397,7 @@ export const sendDigests = internalAction({
       return { sent: 0, failed: 0, skipped: true };
     const mail = createMailer(settings);
     const backup = await ctx.runQuery(internal.alerts.digestBackupWarning, {});
-    const freshness = digestBackupFreshness(backup.latest, Date.now());
+    const freshness = offsiteFreshness(backup.latest, Date.now());
     const backupWarning =
       freshness.status === "ok" ? undefined : freshness.message;
     const admins = new Set<string>(backup.admins.map((a) => a.userId));

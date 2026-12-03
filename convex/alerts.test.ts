@@ -597,35 +597,32 @@ it("ends each digest with the records date and zone its due dates were judged on
   );
 });
 
-it("waits a day to report a missed backup where the digest comes within 2 hours of the run (UTC-2)", async () => {
-  const copy = "2026-11-30T08:45:00Z";
-  const zone = "America/Noronha";
-  const today = await digestAt(zone, "2026-12-01T10:02:00Z", copy);
-  expect(today.get("sys-member@example.test").text).not.toContain("Off-site");
-  const tomorrow = await digestAt(zone, "2026-12-02T10:02:00Z", copy);
-  expect(tomorrow.get("sys-member@example.test").text).toContain(
-    "Off-site backups: No off-site backup for 2 days.",
+// Copies are made by hand, so the next is due a day after the last one
+// finished; the digest allows 2 hours more, whatever the hour of either.
+it("never warns of daily copies made at 15:00 UTC at Chicago's 14:02 UTC digest", async () => {
+  const sent = await digestAt(
+    "America/Chicago",
+    "2026-12-01T14:02:00Z",
+    "2026-11-30T15:00:00Z",
   );
+  expect(sent.get("sys-member@example.test").text).not.toContain("Off-site");
 });
 
-it("reports a missed backup at the next morning's digest in UTC, judged by the run's time, not a copy's age", async () => {
-  const zone = "UTC";
-  const ontime = await digestAt(
-    zone,
-    "2026-12-01T08:02:00Z",
-    "2026-11-30T08:45:00Z",
-  );
-  expect(ontime.get("sys-member@example.test").text).not.toContain("Off-site");
-  // Made by hand before the 30 Nov run was due, so that run never finished.
-  const early = await digestAt(
-    zone,
-    "2026-12-01T08:02:00Z",
-    "2026-11-30T07:00:00Z",
-  );
-  expect(early.get("sys-member@example.test").text).toContain(
-    "Off-site backups: No off-site backup for 25 hours.",
-  );
-});
+it.each([
+  ["UTC-2", "America/Noronha", "2026-12-01T10:02:00Z"],
+  ["UTC", "UTC", "2026-12-01T08:02:00Z"],
+])(
+  "warns at the digest in %s once the newest copy is more than 26 hours old",
+  async (_, zone, at) => {
+    const ago = (ms: number) => new Date(Date.parse(at) - ms).toISOString();
+    const fresh = await digestAt(zone, at, ago(26 * HOUR_MS));
+    expect(fresh.get("sys-member@example.test").text).not.toContain("Off-site");
+    const stale = await digestAt(zone, at, ago(26 * HOUR_MS + 60_000));
+    expect(stale.get("sys-member@example.test").text).toContain(
+      "Off-site backups: No off-site backup for 26 hours.",
+    );
+  },
+);
 
 it("forgets the deliveries of cleared alerts only, one program at a time", async () => {
   const { t, ids } = await setup();
