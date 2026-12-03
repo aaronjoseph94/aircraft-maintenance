@@ -23,8 +23,9 @@ None of these is the signed maintenance record. The signed paper logbook is.
 
 **Export status sheet** on **View aircraft** saves a PDF: the aircraft's
 status and reasons, totals, installed components and their limits,
-inspections, ADs with their next due, Form 337 copies and open problems. Use
-it for a quick, readable summary.
+inspections, ADs with their next due, Form 337 copies and open problems. The
+band at the top of each page names the organization, with its certificate
+number when one is saved. Use it for a quick, readable summary.
 
 ## Records package
 

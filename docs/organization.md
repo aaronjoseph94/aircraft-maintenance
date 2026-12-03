@@ -28,8 +28,11 @@ with its certificate number (for example "Skyline Aviation, certificate
 number SKY123"), then the postal address. The section appears once the
 organization is saved. Records packages name it too: the README opens with
 the name and an "Organization:" line with the certificate number, and the band
-at the top of each page of `records.pdf` repeats that line. The status sheet
-will print it in a later release.
+at the top of each page of `records.pdf` repeats that line, as does the band
+of the status sheet. The board summary PDF opens with the name alone, without
+the certificate number, and a component's removal tag fills its company with
+the name. Until an organization is saved, the exports name the install and
+the removal tag names the active Flight Program.
 
 **The address's company line.** The address has its own **Company /
 organization** field. About these records leaves that line out when it
