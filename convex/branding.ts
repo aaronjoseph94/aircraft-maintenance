@@ -42,12 +42,16 @@ import {
  *   changed.
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."; "Choose one of
- *   the accent colors."; the command's shape refusal; "Keep the reason to
- *   500 characters."; STALE_RECORD_MESSAGE for a stale `version`, even for a
- *   command that would change nothing.
- * @throws {SettingPayloadError} For any command but a reset while the stored
- *   branding cannot be read: an accent change keeps the stored images, so it
- *   never guesses at them.
+ *   the accent colors."; zod's message for an unknown command kind; "Keep
+ *   the reason to 500 characters."; STALE_RECORD_MESSAGE ("This record was
+ *   changed by someone else. Review the differences.") for a stale
+ *   `version`, even for a command that would change nothing.
+ * @throws {SyntaxError} For a `command` that is not JSON, which the app never
+ *   sends; production shows it as "Server Error".
+ * @throws {SettingPayloadError} "The stored branding setting, version <n>,
+ *   cannot be read." for any command but a reset while the stored branding
+ *   cannot be read, shown as "Server Error": an accent change keeps the
+ *   stored images, so it never guesses at them.
  */
 export const command = mutation({
   args: {

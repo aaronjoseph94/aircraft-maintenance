@@ -867,8 +867,20 @@ export interface Backend {
    *   on, and an optional reason.
    * @returns The current version: the new one, or the stored one when
    *   nothing changed.
-   * @throws "Administrator permission required."; "Choose one of the accent
-   *   colors."; STALE_RECORD_MESSAGE for a stale version.
+   * @throws Live, a `ConvexError` with "Administrator permission
+   *   required.", "Choose one of the accent colors.", zod's message for an
+   *   unknown command kind, "Keep the reason to 500 characters." or
+   *   STALE_RECORD_MESSAGE ("This record was changed by someone else.
+   *   Review the differences.") for a stale version, even when nothing would
+   *   change; an accent change on a stored value that cannot be read shows
+   *   as "Server Error" (a reset repairs it).
+   * @throws In the demo, an `Error` with "Reconnect to make this change."
+   *   offline or "Administrator permission required."; a `z.ZodError` with
+   *   "Choose one of the accent colors."; a `Rejection` with "Keep the
+   *   reason to 500 characters."; a `StaleRecordRejection` with
+   *   STALE_RECORD_MESSAGE; a `SettingPayloadError` ("The stored branding
+   *   setting, version <n>, cannot be read.") for an accent change on a
+   *   damaged value.
    */
   branding(input: {
     command: BrandingCommand;
