@@ -92,8 +92,11 @@ The point the customer agreement covers. Fill in the placeholders.
 
 ## Facts to settle before either draft is used
 
-No customer install is deployed until these are settled and the wording is approved; Deploy an install refuses. The facts are `VENDOR_LEGAL_FACTS` in `src/domain/legalTemplates.ts`, and its `approved` flag stays in step with the headings above. Deploy an install's step "Require approved error-report wording" names each fact still missing.
+**What the workflows check.** First-time setup and Deploy an install refuse a customer install (not staging or the demo) until `VENDOR_LEGAL_FACTS` in `src/domain/legalTemplates.ts` is marked `approved` and names the vendor, the Sentry data region and the retention period. A fact that is empty, only spaces, or still a placeholder (`<…>` or `[[…]]`) counts as missing. Their step "Require approved error-report wording" names each problem. A test keeps `approved` in step with the privacy wording's heading above.
 
+**What they cannot check.** The gate trusts the commit: it cannot tell whether a lawyer really approved the wording, whether the facts are true, or whether the Sentry settings match them. It does not look at the customer agreement note, whose approval is separate. Before marking the wording approved, the vendor confirms every point below by hand. The Sentry IP setting and the customer agreement note's approval are checklist items no workflow checks.
+
+- `<vendor name>`: the vendor's name, as the paragraph should show it.
 - `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
 - `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
 - **Prevent Storing of IP Addresses** is on in the vendor's Sentry project ([monitoring](runbooks/monitoring.md#sentry-browser-errors), step 1). Until it is, what this page and the privacy draft say about IP addresses is false.
