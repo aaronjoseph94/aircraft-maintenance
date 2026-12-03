@@ -20,6 +20,10 @@ const WEBP_HEADER_BYTES = 30;
 const RIFF_HEADER_BYTES = 12;
 // A RIFF chunk's FourCC and little-endian size before its data.
 const RIFF_CHUNK_HEADER = 8;
+// The RIFF header, the canvas chunk and the image data chunk's own header.
+const EXTENDED_WEBP_HEADER_BYTES = 38;
+// Room after those for a lossless header's 5 bytes, rounded up to even.
+const EXTENDED_WEBP_MIN_BYTES = 44;
 
 /**
  * A PNG whose IHDR names `width` × `height`, followed by one IDAT chunk
@@ -128,15 +132,16 @@ export function webpOf(
 }
 
 /**
- * A whole WebP file: the header {@link webpOf} gives, with its first chunk's
- * size set and the RIFF size matching the file. A lossy or lossless file's
- * first chunk is its image data; an extended one (`VP8X`) is followed by a
- * lossless image data chunk, as an image with a canvas size and flags is.
+ * A whole WebP file of `size` bytes, its RIFF size matching the file. A
+ * lossy or lossless file is its one image data chunk; an extended one
+ * (`VP8X`) is a canvas chunk followed by a lossless image data chunk of the
+ * same size, as an image with a canvas size and flags is.
  *
  * @param format - Lossy (`VP8 `), lossless (`VP8L`) or extended (`VP8X`).
- * @param width - Pixels across, as the header claims them.
- * @param height - Pixels down, as the header claims them.
- * @param size - The file's length in bytes: even, and at least 40.
+ * @param width - Pixels across, as the headers claim them.
+ * @param height - Pixels down, as the headers claim them.
+ * @param size - The file's length in bytes: even, and at least 40 (44 for
+ *   an extended file, so its image data holds the lossless header).
  * @returns The file's bytes.
  */
 export function webpFileOf(
@@ -145,26 +150,100 @@ export function webpFileOf(
   height: number,
   size = 64,
 ): ArrayBuffer {
-  if (size % 2 !== 0 || size < WEBP_HEADER_BYTES + 10)
-    throw new RangeError(`A WebP fixture needs an even size from 40.`);
-  const bytes = new Uint8Array(size);
-  bytes.set(new Uint8Array(webpOf(format, width, height)));
-  const view = new DataView(bytes.buffer);
-  view.setUint32(4, size - RIFF_CHUNK_HEADER, true);
-  const first = RIFF_HEADER_BYTES;
-  if (format !== "VP8X") {
-    view.setUint32(first + 4, size - first - RIFF_CHUNK_HEADER, true);
-    return bytes.buffer;
-  }
-  view.setUint32(
-    first + 4,
-    WEBP_HEADER_BYTES - first - RIFF_CHUNK_HEADER,
+  const least = format === "VP8X" ? EXTENDED_WEBP_MIN_BYTES : 40;
+  if (size % 2 !== 0 || size < least)
+    throw new RangeError(
+      `A ${format} fixture needs an even size from ${least}.`,
+    );
+  if (format === "VP8X")
+    return webpChunksOf([
+      ["VP8X", vp8xData(width, height)],
+      ["VP8L", vp8lData(width, height, size - EXTENDED_WEBP_HEADER_BYTES)],
+    ]);
+  const data = size - RIFF_HEADER_BYTES - RIFF_CHUNK_HEADER;
+  const image = format === "VP8 " ? vp8Data : vp8lData;
+  return webpChunksOf([[format, image(width, height, data)]]);
+}
+
+/**
+ * A WebP container holding the given top-level chunks in order, each sized
+ * and padded to an even length, with the RIFF size matching the file.
+ *
+ * @param chunks - Each chunk's FourCC and data.
+ * @returns The file's bytes.
+ */
+export function webpChunksOf(chunks: [string, Uint8Array][]): ArrayBuffer {
+  const parts = chunks.map(([name, data]) => {
+    const bytes = new Uint8Array(
+      RIFF_CHUNK_HEADER + data.length + (data.length % 2),
+    );
+    bytes.set(ascii(name));
+    new DataView(bytes.buffer).setUint32(4, data.length, true);
+    bytes.set(data, RIFF_CHUNK_HEADER);
+    return bytes;
+  });
+  const file = concat([
+    ascii("RIFF"),
+    new Uint8Array(4),
+    ascii("WEBP"),
+    ...parts,
+  ]);
+  new DataView(file.buffer).setUint32(4, file.length - RIFF_CHUNK_HEADER, true);
+  return file.buffer;
+}
+
+/**
+ * A lossy (`VP8 `) chunk's data: a key frame's tag, its start code and the
+ * 14-bit width and height, then zeros.
+ *
+ * @param width - Pixels across, 0 to 16383.
+ * @param height - Pixels down, 0 to 16383.
+ * @param size - The data's length; at least 10 to hold the whole header.
+ * @returns The data, cut to `size` bytes.
+ */
+export function vp8Data(width: number, height: number, size = 10): Uint8Array {
+  const header = new Uint8Array(Math.max(size, 10));
+  header.set([0x9d, 0x01, 0x2a], 3);
+  new DataView(header.buffer).setUint16(6, width, true);
+  new DataView(header.buffer).setUint16(8, height, true);
+  return header.slice(0, size);
+}
+
+/**
+ * A lossless (`VP8L`) chunk's data: the signature byte, then width - 1 and
+ * height - 1 in 14 bits each, then zeros.
+ *
+ * @param width - Pixels across, 1 to 16384.
+ * @param height - Pixels down, 1 to 16384.
+ * @param size - The data's length; at least 5 to hold the whole header.
+ * @returns The data, cut to `size` bytes.
+ */
+export function vp8lData(width: number, height: number, size = 5): Uint8Array {
+  const header = new Uint8Array(Math.max(size, 5));
+  header[0] = 0x2f;
+  new DataView(header.buffer).setUint32(
+    1,
+    (width - 1) | ((height - 1) << 14),
     true,
   );
-  bytes.set(ascii("VP8L"), WEBP_HEADER_BYTES);
-  const data = size - WEBP_HEADER_BYTES - RIFF_CHUNK_HEADER;
-  view.setUint32(WEBP_HEADER_BYTES + 4, data, true);
-  return bytes.buffer;
+  return header.slice(0, size);
+}
+
+/**
+ * An extended (`VP8X`) chunk's data: the flags byte, three reserved bytes,
+ * then the canvas's width - 1 and height - 1 in 24 bits each.
+ *
+ * @param width - The canvas's pixels across, 1 to 2^24.
+ * @param height - The canvas's pixels down, 1 to 2^24.
+ * @param flags - The flags byte; 0x02 marks an animation.
+ * @returns The chunk's 10 bytes.
+ */
+export function vp8xData(width: number, height: number, flags = 0): Uint8Array {
+  const data = new Uint8Array(10);
+  data[0] = flags;
+  setUint24(new DataView(data.buffer), 4, width - 1);
+  setUint24(new DataView(data.buffer), 7, height - 1);
+  return data;
 }
 
 /**
@@ -205,13 +284,7 @@ function pngWith(width: number, height: number, chunks: Uint8Array[]) {
     ...chunks,
     ...(chunks.length > 0 ? [chunk("IEND", new Uint8Array(0))] : []),
   ];
-  const bytes = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    bytes.set(part, at);
-    at += part.length;
-  }
-  return bytes.buffer;
+  return concat(parts).buffer;
 }
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
@@ -219,6 +292,16 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   new DataView(bytes.buffer).setUint32(0, data.length);
   bytes.set(ascii(type), 4);
   bytes.set(data, 8);
+  return bytes;
+}
+
+function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
   return bytes;
 }
 

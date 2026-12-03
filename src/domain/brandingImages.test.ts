@@ -29,6 +29,10 @@ import {
   pngHtmlPolyglot,
   pngOf,
   textFile,
+  vp8Data,
+  vp8lData,
+  vp8xData,
+  webpChunksOf,
   webpFileOf,
   webpOf,
 } from "../../tests/fixtures/brandImages";
@@ -68,22 +72,51 @@ describe("imageDimensions", () => {
       width: 640,
       height: 200,
     });
-    for (const format of ["VP8 ", "VP8L", "VP8X"] as const)
-      expect(imageDimensions("image/webp", webpOf(format, 1280, 500))).toEqual({
+    for (const bytes of [
+      webpOf("VP8 ", 1280, 500),
+      webpOf("VP8L", 1280, 500),
+      webpFileOf("VP8X", 1280, 500),
+    ])
+      expect(imageDimensions("image/webp", bytes)).toEqual({
         width: 1280,
         height: 500,
       });
   });
 
-  it("reads a header's full range, past 16 bits", () => {
+  it("reads a header's full range: past 16 bits for a PNG, 14 for a WebP", () => {
     expect(imageDimensions(PNG, pngOf(30_000, 70_000))).toEqual({
       width: 30_000,
       height: 70_000,
     });
-    expect(imageDimensions("image/webp", webpOf("VP8X", 20_000, 3))).toEqual({
-      width: 20_000,
+    expect(imageDimensions("image/webp", webpOf("VP8 ", 16_383, 3))).toEqual({
+      width: 16_383,
       height: 3,
     });
+    expect(
+      imageDimensions("image/webp", webpFileOf("VP8X", 16_384, 16_384)),
+    ).toEqual({ width: 16_384, height: 16_384 });
+  });
+
+  // An extended file's canvas is only a claim: the image data's own size is
+  // what a decoder draws, so a canvas that disagrees with it is refused.
+  it("reads an extended WebP's size from its image data, matching its canvas", () => {
+    const extended = (canvas: Uint8Array, image: [string, Uint8Array]) =>
+      imageDimensions("image/webp", webpChunksOf([["VP8X", canvas], image]));
+    expect(extended(vp8xData(1280, 500), ["VP8 ", vp8Data(1280, 500)])).toEqual(
+      { width: 1280, height: 500 },
+    );
+    for (const image of [
+      ["VP8 ", vp8Data(16_383, 16_383)],
+      ["VP8L", vp8lData(16_384, 16_384)],
+      ["VP8L", vp8lData(1280, 501)],
+      ["VP8L", vp8lData(1280, 500, 4)],
+      ["VP8 ", vp8Data(1280, 500, 9)],
+    ] as [string, Uint8Array][])
+      expect(extended(vp8xData(1280, 500), image)).toBeNull();
+    expect(imageDimensions("image/webp", webpOf("VP8X", 1280, 500))).toBeNull();
+    // Cut inside the lossless header: nothing is read past the file's end.
+    const cut = webpFileOf("VP8X", 1280, 500).slice(0, 40);
+    expect(imageDimensions("image/webp", cut)).toBeNull();
   });
 
   it("reads a JPEG's size from its frame header, past other segments", () => {
@@ -311,9 +344,10 @@ describe("assertBrandImages for the default aircraft photo", () => {
     const vp8x = new Uint8Array(webpFileOf("VP8X", width, height));
     vp8x.set(new TextEncoder().encode("EXIF"), 30);
     // An extended header, then a lossless chunk that holds no data.
-    const empty = new Uint8Array(webpFileOf("VP8X", width, height, 40));
-    new DataView(empty.buffer).setUint32(4, 30, true);
-    new DataView(empty.buffer).setUint32(34, 0, true);
+    const empty = webpChunksOf([
+      ["VP8X", vp8xData(width, height)],
+      ["VP8L", new Uint8Array(0)],
+    ]);
     const trailing = new Uint8Array(66);
     trailing.set(new Uint8Array(webpFileOf("VP8 ", width, height)));
     // A whole chunk past the size the RIFF header gives.
@@ -325,7 +359,7 @@ describe("assertBrandImages for the default aircraft photo", () => {
     for (const bytes of [
       webpOf("VP8L", width, height),
       vp8x.buffer,
-      empty.buffer.slice(0, 38),
+      empty,
       trailing.buffer,
       outside.buffer,
       webpFileOf("VP8 ", width, height).slice(0, -2),
@@ -335,6 +369,60 @@ describe("assertBrandImages for the default aircraft photo", () => {
     expect(photo({ type: PNG, bytes: pngHeaderOnly(width, height) })).toBe(
       NOT_PHOTO,
     );
+  });
+
+  // A frame header cut short would be read on into the next chunk's bytes.
+  it("refuses image data too short to hold its own frame header", () => {
+    for (const image of [
+      ["VP8 ", vp8Data(width, height, 9)],
+      ["VP8L", vp8lData(width, height, 4)],
+    ] as [string, Uint8Array][])
+      expect(
+        photo({
+          type: WEBP,
+          bytes: webpChunksOf([image, ["JUNK", new Uint8Array(24)]]),
+        }),
+      ).toBe(NOT_PHOTO);
+  });
+
+  it("refuses an extended WebP whose canvas is not its image data's size", () => {
+    for (const image of [
+      ["VP8 ", vp8Data(16_383, 16_383, 20)],
+      ["VP8L", vp8lData(width, height + 1, 20)],
+    ] as [string, Uint8Array][])
+      expect(
+        photo({
+          type: WEBP,
+          bytes: webpChunksOf([["VP8X", vp8xData(width, height)], image]),
+        }),
+      ).toBe(NOT_PHOTO);
+  });
+
+  // An animation's frames live in ANMF chunks; a file that also carries a
+  // top-level frame is still an animation, whichever way it says so.
+  it("refuses an animated WebP, flagged or by its ANIM and ANMF chunks", () => {
+    const frame: [string, Uint8Array] = ["VP8L", vp8lData(width, height, 20)];
+    const anim: [string, Uint8Array] = ["ANIM", new Uint8Array(6)];
+    const anmf: [string, Uint8Array] = ["ANMF", new Uint8Array(24)];
+    const ANIMATED = 0x02;
+    for (const chunks of [
+      [["VP8X", vp8xData(width, height, ANIMATED)], anim, anmf],
+      [["VP8X", vp8xData(width, height, ANIMATED)], anim, anmf, frame],
+      [["VP8X", vp8xData(width, height, ANIMATED)], frame],
+      [["VP8X", vp8xData(width, height)], anim, frame],
+      [["VP8X", vp8xData(width, height)], frame, anmf],
+    ] as [string, Uint8Array][][])
+      expect(photo({ type: WEBP, bytes: webpChunksOf(chunks) })).toBe(
+        NOT_PHOTO,
+      );
+    expect(
+      assertBrandImages("aircraftPhoto", [
+        {
+          type: WEBP,
+          bytes: webpChunksOf([["VP8X", vp8xData(width, height, 0x10)], frame]),
+        },
+      ]),
+    ).toEqual([{ contentType: WEBP, width, height }]);
   });
 
   it("skips a chunk's pad byte when its size is odd", () => {

@@ -90,12 +90,29 @@ const PNG_MAX_SIDE = 0x7fffffff;
 // size before the data (RFC 9649, section 2).
 const RIFF_HEADER_BYTES = 12;
 const RIFF_CHUNK_HEADER = 8;
-const WEBP_IMAGE_CHUNKS = ["VP8 ", "VP8L"];
+// Where the first chunk's data starts, after its FourCC and size.
+const WEBP_FIRST_DATA = 20;
+// The bytes each image data chunk's own header takes: VP8's frame tag,
+// start code and sizes; VP8L's signature and sizes.
+const WEBP_IMAGE_HEADER = new Map([
+  ["VP8 ", 10],
+  ["VP8L", 5],
+]);
+const WEBP_ANIMATION_CHUNKS = ["ANIM", "ANMF"];
+// The VP8X flags byte's animation bit (RFC 9649, section 2.7).
+const VP8X_ANIMATION_FLAG = 0x02;
 const VP8_START_CODE = [0x9d, 0x01, 0x2a];
 const VP8L_SIGNATURE = 0x2f;
 const FOURTEEN_BITS = 0x3fff;
 const ASSET_VERSION_DIGITS = 16;
 type Size = { width: number; height: number } | null;
+// A top-level RIFF chunk: its FourCC, where its data starts, and the length
+// its header declares (which the file may not hold).
+interface RiffChunk {
+  name: string;
+  data: number;
+  length: number;
+}
 // One reader per type, so no format is ever read with another's layout.
 const SIZE_READERS = new Map<string, (view: DataView) => Size>([
   [PNG, pngSize],
@@ -105,13 +122,16 @@ const SIZE_READERS = new Map<string, (view: DataView) => Size>([
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 
 /**
- * An image's size in pixels, read from its header.
+ * An image's declared size in pixels, read from its header: the one size
+ * every rule about pixels reads, whatever the format.
  *
  * @param type - The declared MIME type; only PNG, WebP and JPEG are read.
- * @param bytes - The file, or at least its header.
- * @returns The width and height the header states; null for another type,
- *   bytes that are not that type, or a header that is short, malformed or
- *   names a zero side.
+ * @param bytes - The file, or at least its header (for an extended WebP,
+ *   through its first image data chunk's header).
+ * @returns The width and height the header states; an extended WebP's is
+ *   its image data's, and only when its canvas agrees. Null for another
+ *   type, bytes that are not that type, or a header that is short,
+ *   malformed or names a zero side.
  */
 export function imageDimensions(
   type: string,
@@ -263,22 +283,48 @@ function hasPngImageData(view: DataView): boolean {
   return false;
 }
 
-// Each chunk's data is padded to an even length (RFC 9649, section 2).
 // As for a PNG, image data must be present and the container must end the
 // file: the RIFF size names the file's length, and the chunks fill it
-// exactly. Image data is a non-empty VP8 or VP8L chunk at the top level; an
-// animation keeps its frames inside ANMF chunks, so it is refused.
+// exactly. Image data is a VP8 or VP8L chunk at the top level long enough
+// for its frame header. An animation is refused however it says so: by the
+// VP8X flag or by ANIM and ANMF chunks, even beside a top-level frame.
 function hasWebpImageData(view: DataView): boolean {
-  const riffSize = view.getUint32(4, true);
-  if (riffSize !== view.byteLength - RIFF_CHUNK_HEADER) return false;
+  if (view.getUint32(4, true) !== view.byteLength - RIFF_CHUNK_HEADER)
+    return false;
+  const { chunks, end } = riffChunks(view);
+  if (end !== view.byteLength || isAnimated(view, chunks)) return false;
+  return chunks.some((chunk) => holdsImageHeader(view, chunk));
+}
+
+function isAnimated(view: DataView, chunks: RiffChunk[]): boolean {
+  const flagged =
+    fourCc(view, RIFF_HEADER_BYTES) === "VP8X" &&
+    (view.getUint8(WEBP_FIRST_DATA) & VP8X_ANIMATION_FLAG) !== 0;
+  return flagged || chunks.some((c) => WEBP_ANIMATION_CHUNKS.includes(c.name));
+}
+
+// Each chunk's data is padded to an even length (RFC 9649, section 2). The
+// walk stops at the first chunk header the file cannot hold; `end` is the
+// file's length only when the chunks fill it exactly.
+function riffChunks(view: DataView): { chunks: RiffChunk[]; end: number } {
+  const chunks: RiffChunk[] = [];
   let at = RIFF_HEADER_BYTES;
-  let imageData = false;
   while (at + RIFF_CHUNK_HEADER <= view.byteLength) {
     const length = view.getUint32(at + 4, true);
-    imageData ||= WEBP_IMAGE_CHUNKS.includes(fourCc(view, at)) && length > 0;
+    chunks.push({
+      name: fourCc(view, at),
+      data: at + RIFF_CHUNK_HEADER,
+      length,
+    });
     at += RIFF_CHUNK_HEADER + length + (length % 2);
   }
-  return imageData && at === view.byteLength;
+  return { chunks, end: at };
+}
+
+function holdsImageHeader(view: DataView, chunk: RiffChunk): boolean {
+  const header = WEBP_IMAGE_HEADER.get(chunk.name);
+  if (header === undefined || chunk.length < header) return false;
+  return chunk.data + header <= view.byteLength;
 }
 
 // The IHDR chunk comes first: its length, "IHDR", then width and height as
@@ -295,31 +341,46 @@ function pngSize(view: DataView) {
 
 // After "RIFF", the size and "WEBP", the first chunk names the format; each
 // stores the size its own way (RFC 9649, sections 2.5 to 2.7).
-function webpSize(view: DataView) {
+function webpSize(view: DataView): Size {
   if (view.byteLength < 30) return null;
-  const format = fourCc(view, 12);
-  if (format === "VP8 ") return vp8Size(view);
-  if (format === "VP8L") return vp8lSize(view);
-  if (format === "VP8X")
-    return { width: uint24(view, 24) + 1, height: uint24(view, 27) + 1 };
+  const format = fourCc(view, RIFF_HEADER_BYTES);
+  if (format === "VP8 ") return vp8Size(view, WEBP_FIRST_DATA);
+  if (format === "VP8L") return vp8lSize(view, WEBP_FIRST_DATA);
+  if (format === "VP8X") return extendedWebpSize(view);
   return null;
 }
 
-// A key frame's start code, then 14-bit width and height, each with 2
-// scaling bits above it.
-function vp8Size(view: DataView) {
-  const startCode = VP8_START_CODE.every((b, i) => view.getUint8(23 + i) === b);
+// An extended file's canvas (24 bits a side) is only a claim: a decoder
+// draws the image data at its own size, so the size is the first VP8 or
+// VP8L chunk's, and a canvas that disagrees with it makes no size at all.
+function extendedWebpSize(view: DataView): Size {
+  const image = riffChunks(view).chunks.find((c) =>
+    WEBP_IMAGE_HEADER.has(c.name),
+  );
+  if (!image || !holdsImageHeader(view, image)) return null;
+  const size = (image.name === "VP8L" ? vp8lSize : vp8Size)(view, image.data);
+  const width = uint24(view, 24) + 1;
+  const height = uint24(view, 27) + 1;
+  return size?.width === width && size.height === height ? size : null;
+}
+
+// A key frame's tag, its start code, then 14-bit width and height, each
+// with 2 scaling bits above it.
+function vp8Size(view: DataView, data: number): Size {
+  const startCode = VP8_START_CODE.every(
+    (b, i) => view.getUint8(data + 3 + i) === b,
+  );
   if (!startCode) return null;
   return {
-    width: view.getUint16(26, true) & FOURTEEN_BITS,
-    height: view.getUint16(28, true) & FOURTEEN_BITS,
+    width: view.getUint16(data + 6, true) & FOURTEEN_BITS,
+    height: view.getUint16(data + 8, true) & FOURTEEN_BITS,
   };
 }
 
 // The signature byte, then width - 1 and height - 1 in 14 bits each.
-function vp8lSize(view: DataView) {
-  if (view.getUint8(20) !== VP8L_SIGNATURE) return null;
-  const bits = view.getUint32(21, true);
+function vp8lSize(view: DataView, data: number): Size {
+  if (view.getUint8(data) !== VP8L_SIGNATURE) return null;
+  const bits = view.getUint32(data + 1, true);
   return {
     width: (bits & FOURTEEN_BITS) + 1,
     height: ((bits >>> 14) & FOURTEEN_BITS) + 1,
