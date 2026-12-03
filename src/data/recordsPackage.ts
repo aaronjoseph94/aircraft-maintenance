@@ -5,8 +5,9 @@
  *   files within the size limit and writes the README.
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
- *   aircraftStatusReport, historyLoads), src/domain (recordsPackage, auditHistory, csv,
- *   flights, model, statusSheet, productIdentity, fileLinks types).
+ *   aircraftStatusReport, historyLoads), src/domain (recordsPackage,
+ *   organization, auditHistory, csv, flights, model, productIdentity, and
+ *   statusSheet and fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
  * is the on-demand copy for an inspector, buyer or insurer.
@@ -24,6 +25,7 @@ import { localDate, type AuditEntry, type Snapshot } from "../domain/model";
 import type { StatusSectionId } from "../domain/statusSheet";
 import type { FileRef } from "../domain/fileLinks";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import { organizationLine, type ExportIdentity } from "../domain/organization";
 import {
   assertRecordsExporter,
   buildRecordsPackage,
@@ -95,6 +97,11 @@ const SECTION_LAYOUT: Record<RecordsSectionId, Layout> = {
 /** What the export needs and how it reports progress. */
 export interface RecordsPackageRequest {
   snapshot: Snapshot;
+  /**
+   * The organization the package is from, named in the README and on every
+   * page of records.pdf.
+   */
+  identity: ExportIdentity;
   aircraftUuid: string;
   /**
    * The backend to page the change log and older history from; null reads
@@ -155,7 +162,7 @@ export async function exportRecordsPackage(
     history.coverage,
   );
   progress("Printing records.pdf…");
-  const pdf = await printTables(pkg, now);
+  const pdf = await printTables(pkg, request.identity, now);
   const plan = planPackageFiles(pkg.files);
   const { copied, skipped } = await copyFiles(
     plan.included,
@@ -229,6 +236,7 @@ async function loadHistory(
 
 async function printTables(
   pkg: RecordsPackage,
+  identity: ExportIdentity,
   now: Date,
 ): Promise<Uint8Array> {
   const { aircraft } = pkg;
@@ -239,6 +247,7 @@ async function printTables(
       title: `${aircraft.registration} | AIRCRAFT RECORDS PACKAGE`,
       subtitle: `${aircraft.makeModel} | S/N ${aircraft.serial} | ${aircraft.program}`,
       right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
+      organization: organizationLine(identity),
     },
     footer: { note: RECORDS_PDF_FOOTER, label: aircraft.registration },
     font,

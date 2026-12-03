@@ -3,7 +3,8 @@
  *   aircraft's complete records as a ZIP, with progress while it builds.
  * Layer: UI. Reads the snapshot it is given; the package is built in src/data.
  * Dependencies: react, src/data/store.ts, src/domain/model.ts (can),
- *   src/data/recordsPackage.ts (loaded on first export), ./ui.tsx.
+ *   src/data/recordsPackage.ts (loaded on first export), ./ui.tsx,
+ *   ./useExportIdentity.
  *
  * The package module pulls in jsPDF and fflate, so it loads only when someone
  * exports. Owners never see the button: the package holds flights, the change
@@ -13,6 +14,7 @@ import { useState } from "react";
 import { useWorkspace } from "../data/store";
 import { can, type Snapshot } from "../domain/model";
 import { download, errorText } from "./ui";
+import { useExportIdentity } from "./useExportIdentity";
 
 const ZIP_TYPE = "application/zip";
 
@@ -52,6 +54,7 @@ export function ExportRecordsPackage({
 
 function usePackageExport(state: Snapshot, aircraftUuid: string) {
   const { backend, online, connected, demo } = useWorkspace();
+  const identity = useExportIdentity();
   const live = online && connected;
   const [progress, setProgress] = useState("");
   const [done, setDone] = useState("");
@@ -64,6 +67,7 @@ function usePackageExport(state: Snapshot, aircraftUuid: string) {
       const { exportRecordsPackage } = await import("../data/recordsPackage");
       const result = await exportRecordsPackage({
         snapshot: state,
+        identity,
         aircraftUuid,
         // The change log is paged from the backend only while connected.
         backend: live ? backend : null,

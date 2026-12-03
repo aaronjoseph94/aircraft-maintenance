@@ -1,14 +1,17 @@
 /**
  * Responsibility: Pins the assembled records package: its name, the files in
  *   the ZIP, the README's skipped list, change-log paging, data: URL files,
- *   a download that fails, and the progress messages.
+ *   a download that fails, the progress messages, and the organization on
+ *   records.pdf.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, fflate, node:fs, src/data/recordsPackage.ts,
- *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts.
+ *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts,
+ *   src/domain/organization.ts (type), pdfjs-dist.
  */
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "./backend";
 import { demoSnapshot } from "./demo";
@@ -21,9 +24,14 @@ import {
 } from "../domain/retention";
 import type { FileRef } from "../domain/fileLinks";
 import type { AuditEntry } from "../domain/model";
+import type { ExportIdentity } from "../domain/organization";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const PAGE = 100;
+const SKYLINE: ExportIdentity = {
+  name: "Skyline",
+  certificateNumber: "SKY123",
+};
 
 // The font comes from the site in the browser; here from the repository.
 function stubFetch(files: Record<string, Uint8Array | number>) {
@@ -90,7 +98,32 @@ function entry(i: number, aircraftUuid: string): AuditEntry {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// One page's text runs, joined by newlines, as a viewer extracts them.
+async function pdfPageText(bytes: Uint8Array, n: number): Promise<string> {
+  const task = getDocument({ data: bytes.slice() });
+  const page = await (await task.promise).getPage(n);
+  const { items } = await page.getTextContent();
+  await task.destroy();
+  return items.map((item) => ("str" in item ? item.str : "")).join("\n");
+}
+
 describe("exportRecordsPackage", () => {
+  it("names the organization at the right of records.pdf's band", async () => {
+    stubFetch({});
+    const s = demoSnapshot();
+    const result = await exportRecordsPackage({
+      snapshot: s,
+      identity: SKYLINE,
+      aircraftUuid: s.aircraft[0].uuid,
+      backend: fakeBackend([]),
+      fileLinks: null,
+      now: NOW,
+    });
+    const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+    const firstPage = await pdfPageText(files["records.pdf"], 1);
+    expect(firstPage).toContain("Skyline, certificate number SKY123");
+  });
+
   it("zips the README, PDF, one CSV per table and the aircraft's files", async () => {
     stubFetch({});
     const s = demoSnapshot();
@@ -109,6 +142,7 @@ describe("exportRecordsPackage", () => {
     ];
     const messages: string[] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend([entry(1, a.uuid)]),
@@ -170,6 +204,7 @@ describe("exportRecordsPackage", () => {
     );
     const calls: number[] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend(entries, calls),
@@ -192,6 +227,7 @@ describe("exportRecordsPackage", () => {
     const a = s.aircraft[0];
     s.audit = [entry(1, a.uuid), entry(2, s.aircraft[1].uuid)];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -217,6 +253,7 @@ describe("exportRecordsPackage", () => {
     stubFetch({});
     const s = demoSnapshot();
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: s.aircraft[0].uuid,
       backend: null,
@@ -248,6 +285,7 @@ describe("exportRecordsPackage", () => {
       },
     ];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend([], [], older),
@@ -275,6 +313,7 @@ describe("exportRecordsPackage", () => {
       isDone: false,
     });
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend,
@@ -295,6 +334,7 @@ describe("exportRecordsPackage", () => {
     const calls: number[] = [];
     await expect(
       exportRecordsPackage({
+        identity: SKYLINE,
         snapshot: s,
         aircraftUuid: s.aircraft[0].uuid,
         backend: fakeBackend([], calls),
@@ -324,6 +364,7 @@ describe("exportRecordsPackage", () => {
     s.aircraftFiles = [copy("ok", ""), copy("gone", ""), copy("hidden", "")];
     const asked: string[][] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -370,6 +411,7 @@ describe("exportRecordsPackage", () => {
       },
     ];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -386,6 +428,7 @@ describe("exportRecordsPackage", () => {
     const s = demoSnapshot();
     await expect(
       exportRecordsPackage({
+        identity: SKYLINE,
         snapshot: s,
         aircraftUuid: s.aircraft[0].uuid,
         backend: null,
