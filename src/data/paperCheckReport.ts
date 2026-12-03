@@ -425,8 +425,10 @@ function footerNotes(
   records: RecordsSettings | undefined,
 ): string[] {
   pdf.setFontSize(BODY_FONT_PT);
-  const lines = pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, (line) =>
-    cutToWidth(pdf, printable(line), WIDTH_MM),
+  const lines = pageFooterNoteLines(
+    records,
+    PAGE_FOOTER_CHANGES,
+    (text, share = 1) => cutToWidth(pdf, printable(text), WIDTH_MM * share),
   );
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
