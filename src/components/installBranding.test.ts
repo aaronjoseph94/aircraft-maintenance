@@ -124,6 +124,23 @@ describe("the install's name, as shown", () => {
     applyInstallBranding({ ...BRANDING, appName: "\u202E" }, page);
     expect(useInstallAppName()).toBe(PRODUCT_NAME);
   });
+
+  // Each renders blank or not at all, so the name would show as nothing.
+  it.each([
+    ["Hangul fillers", "\u3164\u3164"],
+    ["tag characters", "\u{E0041}\u{E0042}"],
+    ["a soft hyphen and invisible operators", "\u00AD\u2061\u2064"],
+    ["the blank Braille pattern", "\u2800\u2800"],
+    [
+      "a grapheme joiner, a vowel separator and a lone mark",
+      "\u034F\u180E\u0301",
+    ],
+  ])("shows the product's name for a name of %s only", async (_kind, name) => {
+    const { applyInstallBranding, useInstallAppName } =
+      await import("./installBranding");
+    applyInstallBranding({ ...BRANDING, appName: name }, pageWith([]));
+    expect(useInstallAppName()).toBe(PRODUCT_NAME);
+  });
 });
 
 describe("the install's environment", () => {

@@ -40,6 +40,9 @@ const VERSION_QUERY = "?v=";
 // public/theme-init.js reads this key to paint the same accent before the
 // app loads, so a reload never flashes the config's accent first.
 const ACCENT_KEY = "mr-accent";
+// A letter, digit, punctuation mark or symbol other than the blank Braille
+// pattern (U+2800), which is a symbol that prints nothing.
+const VISIBLE_CHARACTER = /(?!\u2800)[\p{L}\p{N}\p{P}\p{S}]/u;
 
 /** What the profile shows over the config; unset fields keep the config's. */
 interface ProfileOverride {
@@ -198,9 +201,12 @@ function paint(doc: Document): void {
 }
 
 // A name stored before hidden characters were refused still reads; shown
-// without them, it never reads differently from its letters.
+// without them, it never reads differently from its letters. A name left
+// with nothing visible, such as only blank Braille or lone marks, would
+// show as a blank brand, so the product's name stands in.
 function shownName(name: string): string {
-  return withoutHiddenCharacters(name).trim() || PRODUCT_NAME;
+  const shown = withoutHiddenCharacters(name).trim();
+  return VISIBLE_CHARACTER.test(shown) ? shown : PRODUCT_NAME;
 }
 
 function rememberAccent(accent: AccentId): void {
