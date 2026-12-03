@@ -1,7 +1,8 @@
 /**
- * Responsibility: Pins legal-launch-gate.mjs, the deploy step that refuses a
- *   customer release while the error-report wording waits for approval: its
- *   exit status and the problems it prints for the shipped facts.
+ * Responsibility: Pins legal-launch-gate.mjs, the setup and deploy step that
+ *   refuses a customer install while the error-report wording waits for
+ *   approval: its exit status and the problems it prints for the shipped
+ *   facts.
  * Layer: Test. Runs the script in a child process, outside the repository.
  * Dependencies: vitest, node:child_process, node:os, node:path,
  *   scripts/legal-launch-gate.mjs, src/domain/legalTemplates.ts.

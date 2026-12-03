@@ -1,14 +1,15 @@
 /**
- * Responsibility: Refuses a customer release while the error-report wording
- *   every privacy notice shows waits for a lawyer's approval or its facts.
- * Layer: Script. A launcher run by Deploy an install; it reads the commit's
- *   own facts and changes nothing.
+ * Responsibility: Refuses to set up or deploy a customer install while the
+ *   error-report wording every privacy notice shows waits for a lawyer's
+ *   approval or its facts.
+ * Layer: Script. A launcher run by First-time setup and Deploy an install;
+ *   it reads the checked-out commit's own facts and changes nothing.
  * Dependencies: node:url, scripts/importBundle.mjs,
  *   src/domain/legalTemplates.ts.
  *
- * The facts are bundled from the commit being deployed, so the gate judges
- * exactly the wording that release ships. Run `npm ci` first. Exits 1, with
- * one problem per line on stderr, while any problem remains.
+ * The facts are bundled from the commit the run checked out, so the gate
+ * judges exactly the wording that release ships. Run `npm ci` first. Exits 1,
+ * with one problem per line on stderr, while any problem remains.
  */
 import { fileURLToPath } from "node:url";
 import { importBundle } from "./importBundle.mjs";

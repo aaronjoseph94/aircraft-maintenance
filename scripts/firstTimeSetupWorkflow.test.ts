@@ -298,7 +298,10 @@ describe("First-time setup: the legal launch gate", () => {
 
     expect(run.status).toBe(problems.length ? 1 : 0);
     for (const problem of problems) expect(run.output).toContain(problem);
-    if (problems.length) expect(run.output).toContain("::error::");
+    if (problems.length)
+      expect(run.output).toContain(
+        "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install.",
+      );
   });
 });
 
