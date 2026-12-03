@@ -3,7 +3,8 @@
  *   before sign-in: today the branding's allow-list.
  * Layer: Server. Convex HTTP routes; what they may show is decided in
  *   src/domain/branding.ts (publicBrandingSchema).
- * Dependencies: convex/server, ./_generated (api, server).
+ * Dependencies: convex/server, ./_generated (api, server),
+ *   src/domain/branding.ts (the path).
  *
  * The Worker reads these to brand the page before sign-in and caches them at
  * the edge, so Convex sends no-store and stays the only source of truth.
@@ -11,9 +12,9 @@
 import type { HttpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { PUBLIC_BRANDING_PATH } from "../src/domain/branding";
 
-/** Where the Worker reads the install's public branding. */
-export const PUBLIC_BRANDING_PATH = "/public/v1/branding";
+export { PUBLIC_BRANDING_PATH };
 
 // The body is data, never a page: nothing may sniff it into HTML or load
 // anything from it.

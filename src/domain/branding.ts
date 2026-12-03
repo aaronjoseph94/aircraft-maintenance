@@ -2,15 +2,24 @@
  * Responsibility: The install's public look: its accent presets, the stored
  *   branding state and its commands, shared by the server and the demo.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, ./installConfig (name rules), ./installProfile (type),
- *   ./organization (type), ./organizationNames, ./settingVersions.
+ * Dependencies: zod, ./installConfig (name, accent and version rules),
+ *   ./installProfile (type), ./organization (type), ./organizationNames,
+ *   ./settingVersions.
  *
  * Every view, and the page before sign-in, shows the branding, so the state
  * holds a preset id and image versions only: nothing private, and no URL or
  * text a person typed.
  */
-import { z } from "zod";
-import { installNameSchema, isPrintableText } from "./installConfig";
+// A namespace import, not { z }: the z object holds all of zod, its locales
+// included, which the Worker's bundle would then keep.
+import * as z from "zod";
+import {
+  ACCENT_ID_PATTERN,
+  ASSET_VERSION_PATTERN,
+  DEFAULT_ACCENT,
+  installNameSchema,
+  isPrintableText,
+} from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
 import type { Organization } from "./organization";
 import { SHORT_NAME_MAX } from "./organizationNames";
@@ -29,17 +38,13 @@ export const ACCENT_PRESETS = [
 /** One accent preset. */
 export type AccentId = (typeof ACCENT_PRESETS)[number];
 
-/** Today's colors, so an install that never chose an accent looks as before. */
-export const DEFAULT_ACCENT: AccentId = "cobalt";
-
-/**
- * The shape of any accent id, known to this release or not. It is safe as an
- * HTML attribute value and a CSS selector part.
- */
-export const ACCENT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
-
-/** An image's version: the first 16 hex digits of its SHA-256. */
-export const ASSET_VERSION_PATTERN = /^[a-f0-9]{16}$/;
+// Defined with the browser config, which carries the accent and the logo
+// version before sign-in, so the Worker need not load this module's rules.
+export {
+  ACCENT_ID_PATTERN,
+  ASSET_VERSION_PATTERN,
+  DEFAULT_ACCENT,
+} from "./installConfig";
 
 const ACCENT_REFUSAL = "Choose one of the accent colors.";
 const ICON_SOURCES = ["white", "accent", "square"] as const;
@@ -197,6 +202,12 @@ export function changesBranding(change: BrandingChange): boolean {
 
 /** The version of the public branding's shape, so the Worker can tell. */
 export const PUBLIC_BRANDING_SCHEMA_VERSION = 1;
+
+/**
+ * Where the install's Convex answers the public branding, on its site URL.
+ * The server routes it and the Worker reads it, so both name one path.
+ */
+export const PUBLIC_BRANDING_PATH = "/public/v1/branding";
 
 /** A public image, named by its version only. */
 export const assetRefSchema = z.strictObject({ version: assetVersionSchema });
