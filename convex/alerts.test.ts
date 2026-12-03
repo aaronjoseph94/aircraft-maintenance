@@ -41,6 +41,7 @@ const modules = import.meta.glob([
 // exported in the shell must not reach the server.
 beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -571,6 +572,61 @@ it("sends no backup warning while the newest copy is fresh", async () => {
   }
 });
 
+// A digest's moment in its records zone: 08:02 Chicago, 08:02 UTC, 08:02 in
+// Noronha (UTC-2), the ticks the records-day dispatcher sends them at.
+async function digestAt(zone: string, at: string, copyAt?: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse(at));
+  vi.stubEnv("RECORDS_TIME_ZONE", zone);
+  const { t } = await setup();
+  await systemAdmins(t);
+  if (copyAt) await recordCopy(t, Date.parse(copyAt));
+  const request = stubResend();
+  await t.action(internal.alerts.sendDigests, {});
+  return emails(request);
+}
+
+it("ends each digest with the records date and zone its due dates were judged on", async () => {
+  const sent = await digestAt("America/Chicago", "2026-12-01T14:02:00Z");
+  const { text, html } = sent.get("admin@example.test");
+  expect(text).toContain(
+    "\nDue dates judged on 1 Dec 2026, Central Time (America/Chicago).\nTurn these emails off",
+  );
+  expect(html).toContain(
+    "<p>Due dates judged on 1 Dec 2026, Central Time (America/Chicago).</p>",
+  );
+});
+
+it("waits a day to report a missed backup where the digest comes within 2 hours of the run (UTC-2)", async () => {
+  const copy = "2026-11-30T08:45:00Z";
+  const zone = "America/Noronha";
+  const today = await digestAt(zone, "2026-12-01T10:02:00Z", copy);
+  expect(today.get("sys-member@example.test").text).not.toContain("Off-site");
+  const tomorrow = await digestAt(zone, "2026-12-02T10:02:00Z", copy);
+  expect(tomorrow.get("sys-member@example.test").text).toContain(
+    "Off-site backups: No off-site backup for 2 days.",
+  );
+});
+
+it("reports a missed backup at the next morning's digest in UTC, judged by the run's time, not a copy's age", async () => {
+  const zone = "UTC";
+  const ontime = await digestAt(
+    zone,
+    "2026-12-01T08:02:00Z",
+    "2026-11-30T08:45:00Z",
+  );
+  expect(ontime.get("sys-member@example.test").text).not.toContain("Off-site");
+  // Made by hand before the 30 Nov run was due, so that run never finished.
+  const early = await digestAt(
+    zone,
+    "2026-12-01T08:02:00Z",
+    "2026-11-30T07:00:00Z",
+  );
+  expect(early.get("sys-member@example.test").text).toContain(
+    "Off-site backups: No off-site backup for 25 hours.",
+  );
+});
+
 it("forgets the deliveries of cleared alerts only, one program at a time", async () => {
   const { t, ids } = await setup();
   stubResend();
@@ -581,6 +637,7 @@ it("forgets the deliveries of cleared alerts only, one program at a time", async
   // Nothing has cleared: the rows stay, so nothing is emailed twice.
   expect(await forget()).toEqual({
     today: dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
+    zone: DEFAULT_RECORDS_TIME_ZONE,
   });
   expect(await keysOf(ids.a.userId)).toHaveLength(2);
   await t.run(async (ctx) => {

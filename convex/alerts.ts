@@ -4,12 +4,12 @@
  *   the alert sources and delivery rows the urgent sender shares, with the
  *   step that ends an alert's occurrence once it has cleared.
  * Layer: Server. Public functions for the signed-in member; the digest runs
- *   from the daily cron and sends through the mailer. The alert rules are
- *   the domain's.
+ *   from the records-day tick and sends through the mailer. The alert rules
+ *   are the domain's.
  * Dependencies: convex (access, emailSettings, faaCredentials, mailer,
  *   memberships, programContext, recordsZone), src/domain (alerts,
- *   alertDigest, offsiteBackups, aircraftStatus, airworthiness,
- *   expiringItems, faa, management, programs, model).
+ *   alertDigest, offsiteBackups, recordsTimeZone, aircraftStatus,
+ *   airworthiness, expiringItems, faa, management, programs, model).
  *
  * Deployment-wide dates are checked once, in SYSTEM_SCOPE, for system
  * administrators whatever their groups; a program's checks leave them out.
@@ -37,7 +37,7 @@ import { faaCredentialStatus } from "./faaCredentials";
 import { emailConfigured, loadMailerSettings } from "./emailSettings";
 import { createMailer, type Mailer } from "./mailer";
 import { programUsers } from "./memberships";
-import { recordsDate } from "./recordsZone";
+import { recordsZone } from "./recordsZone";
 import {
   checkContext,
   managementDocs,
@@ -53,7 +53,8 @@ import {
   wantsAlertEmails,
 } from "../src/domain/alerts";
 import { backupWarningEmail, digestEmail } from "../src/domain/alertDigest";
-import { offsiteFreshness } from "../src/domain/offsiteBackups";
+import { digestBackupFreshness } from "../src/domain/offsiteBackups";
+import { dateInZone } from "../src/domain/recordsTimeZone";
 import { adSchema } from "../src/domain/airworthiness";
 import { expiringItemSchema } from "../src/domain/expiringItems";
 import { faaMonitorSchema } from "../src/domain/faa";
@@ -334,13 +335,15 @@ export const recordDeliveries = internalMutation({
  * alone.
  *
  * @returns `today`: the records date the alerts were computed for, which the
- *   check that follows must use.
+ *   check that follows must use; `zone`: the records time zone it was read
+ *   in, read once so the two always agree.
  */
 export const forgetCleared = internalMutation({
   args: { programUuid: v.string() },
   handler: async (ctx, { programUuid }) => {
     const now = Date.now();
-    const today = await recordsDate(ctx, now);
+    const zone = await recordsZone(ctx);
+    const today = dateInZone(zone, now);
     const system = programUuid === SYSTEM_SCOPE;
     const audience = await alertAudience(ctx, programUuid);
     let sources: AlertSources | undefined;
@@ -370,7 +373,7 @@ export const forgetCleared = internalMutation({
         marks.filter((r) => !elsewhere.some((keys) => keys.has(r.key))),
       );
     }
-    return { today };
+    return { today, zone };
   },
 });
 
@@ -394,7 +397,7 @@ export const sendDigests = internalAction({
       return { sent: 0, failed: 0, skipped: true };
     const mail = createMailer(settings);
     const backup = await ctx.runQuery(internal.alerts.digestBackupWarning, {});
-    const freshness = offsiteFreshness(backup.latest, Date.now());
+    const freshness = digestBackupFreshness(backup.latest, Date.now());
     const backupWarning =
       freshness.status === "ok" ? undefined : freshness.message;
     const admins = new Set<string>(backup.admins.map((a) => a.userId));
@@ -722,7 +725,7 @@ async function sendProgramDigests(
   program: { uuid: string; name: string },
   warningFor: (userId: string) => string | undefined,
 ) {
-  const { today } = await ctx.runMutation(internal.alerts.forgetCleared, {
+  const { today, zone } = await ctx.runMutation(internal.alerts.forgetCleared, {
     programUuid: program.uuid,
   });
   const recipients = await ctx.runQuery(internal.alerts.digestRecipients, {
@@ -736,6 +739,7 @@ async function sendProgramDigests(
       programName: program.name,
       siteUrl: mail.siteUrl,
       backupWarning,
+      judged: { date: today, zone },
     });
     if (!(await mail.send(r.email, email, "Alert digest not sent", r.userId)))
       continue;
