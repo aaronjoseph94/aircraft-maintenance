@@ -128,7 +128,9 @@ export const publish = mutation({
 });
 
 // A damaged row is reported where an operator looks, by key and version
-// only, and never counts as the current text.
+// only, and never counts as the current text. Anyone can call published, so
+// a visitor can repeat the line; it carries nothing else, and stops once an
+// administrator publishes a new version over the damaged one.
 function readText(kind: LegalKind, row: SettingVersion | null): string | null {
   const read = readPayload(kind, row, legalTextPayloadSchema);
   if (read.state === "damaged")
