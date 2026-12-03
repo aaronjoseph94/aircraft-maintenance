@@ -80,10 +80,15 @@ Install-wide settings every Flight Program shares.
 
 | Item              | Does                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Getting started   | Every setup step and whether it is done, each linking to where it is done; **Hide from the overview** or **Show on the overview** for the whole install                                    |
 | Details           | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                                                               |
 | Flight types      | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore**                                                |
 | Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years, board quarters and exports: **Change time zone**, or **Keep this time zone** while unconfirmed |
 | Privacy and terms | Each text's current version, date and publisher; **Edit privacy notice** and **Edit terms of use** open the editor, which publishes the next version (**Publish version N**)               |
+
+Getting started is checked from live facts, so it needs a connection; offline
+the block reads "Connect to check setup progress." The steps are in
+[Install setup](../install-setup.md#getting-started).
 
 Every view sees the name, certificate number and postal address on **About
 these records**; only system administrators see the contact name, email and

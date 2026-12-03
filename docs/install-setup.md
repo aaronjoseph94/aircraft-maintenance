@@ -65,6 +65,23 @@ The host may also send `X-Frame-Options: DENY`, for browsers older than `frame-a
 
 Nothing in this repository checks the host. Before each release, the vendor runs `curl -sI <page URL>`, confirms the five required headers above, and checks `curl -s <page URL> | sha256sum` against the published hash.
 
+## Getting started
+
+Once the install is claimed, its first system administrator sees **Getting started** at the top of the overview. It lists what a new install still needs, in this order, each with a link to where it is done:
+
+1. Organization details: the name and a contact (Settings → Organization → Details).
+2. Records time zone: confirmed or changed (Settings → Organization → Records time zone).
+3. Email sending: a Resend key saved in the app whose test email was accepted (Settings → System → Email sending). The deployment's `RESEND_*` variables do not count, and a saved key that cannot be read says "The saved email key cannot be read. Enter it again."
+4. Privacy notice and terms of use: both published (Settings → Organization → Privacy and terms).
+5. First Flight Program: until there is one, the first-aircraft step says "Create a Flight Program first".
+6. People and permission groups: an active account holds a group in a Flight Program.
+7. First aircraft: an aircraft in the active Flight Program with no setup gaps (Aircraft setup).
+8. Off-site backups: a fresh copy. Until then the step is waiting, not a task, because the vendor runs backups.
+
+Each step is checked from the install's live facts every time the list is shown; nothing is ticked off and stored, so a step never shows as done that is not. Only system administrators read the facts, and they never include a key or the organization's contact person. Offline there is no list, and Settings says "Connect to check setup progress."
+
+**Hide** takes the list off the overview for every administrator of the install, and asks first while steps are open. Settings → Organization → Getting started always lists the steps, with **Show on the overview** or **Hide from the overview**. Each choice is a new version with its own change-log row (`gettingStarted.hidden` or `gettingStarted.shown`).
+
 ## Opening setup again
 
 When the code is lost, or its 7 days pass unclaimed, the customer makes a new code and sends its fingerprint, and the deploy step runs First-time setup again with it. The earlier code stops working at once, and the new code has its own hourly allowance of attempts. Running First-time setup again with the same fingerprint gives that code another 7 days, but keeps the attempts it has spent in the current clock hour: the allowance belongs to the code.

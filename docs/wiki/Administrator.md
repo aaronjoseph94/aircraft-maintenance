@@ -29,6 +29,7 @@ has one: Demo Flight Operations.
 | Export data                                       | [Export data](#export-data)                                             |
 | Set the FAA, address, email or parts supplier key | [Set integration keys](#set-integration-keys)                           |
 | Record the organization's details                 | [Record the organization](#record-the-organization)                     |
+| See what a new install still needs                | [Getting started](#getting-started)                                     |
 
 ## How permission groups work
 
@@ -161,6 +162,17 @@ Organization → Details**: the name, short name, address with a contact,
 website and certificate number. Owners and board members see the name,
 certificate number and postal address on **About these records**, never the
 contact. The fields are in [Organization](../organization.md).
+
+## Getting started
+
+A system administrator sees **Getting started** at the top of the overview:
+the steps a new install still needs, from organization details to off-site
+backups, each marked **Done**, **To do**, **Waiting** or **Not available**,
+with a link to where it is done. Each step is checked again every time the
+list is shown. **Hide** takes the list off the overview for every
+administrator; **Settings → Organization → Getting started** shows it again.
+In the demo, email, privacy and terms, and backups are not available. The
+steps are in [Install setup](../install-setup.md#getting-started).
 
 ## You cannot remove your own administrator access
 
