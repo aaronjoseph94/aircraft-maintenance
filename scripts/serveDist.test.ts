@@ -473,14 +473,12 @@ describe("serve-dist.mjs --install control endpoint", () => {
       await control({ ageEdgeCache: 61 });
       expect(await appName()).toBe("Hangar Ops");
 
-      // Past the fresh copy, a hanging site costs one fetch timeout, then the
-      // last good copy answers.
-      site.fail("slow");
+      // Past the fresh copy, an answer off the schema leaves the last good
+      // copy; the timeout on a hanging site is pinned with fake timers in
+      // workerBranding.test.ts.
+      site.fail("invalid");
       expect((await control({ ageEdgeCache: 61 })).status).toBe(200);
-      const started = Date.now();
       expect(await appName()).toBe("Hangar Ops");
-      expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
-      expect(Date.now() - started).toBeLessThan(2_000);
 
       site.fail("down");
       await control({ reset: true });
