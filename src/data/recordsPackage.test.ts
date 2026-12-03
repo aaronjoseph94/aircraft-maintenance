@@ -1,12 +1,13 @@
 /**
  * Responsibility: Pins the assembled records package: its name, the files in
  *   the ZIP, the README's skipped list, change-log paging, data: URL files,
- *   a download that fails, the progress messages, and the organization on
- *   records.pdf.
+ *   a download that fails, the progress messages, and the organization in
+ *   the README and on records.pdf.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, fflate, node:fs, src/data/recordsPackage.ts,
  *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts,
- *   src/domain/organization.ts (type), pdfjs-dist.
+ *   src/domain/recordsPackage.ts, src/domain/organization.ts (type),
+ *   pdfjs-dist.
  */
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
@@ -25,6 +26,7 @@ import {
 import type { FileRef } from "../domain/fileLinks";
 import type { AuditEntry } from "../domain/model";
 import type { ExportIdentity } from "../domain/organization";
+import { RECORDS_COPY_LINE } from "../domain/recordsPackage";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const PAGE = 100;
@@ -108,7 +110,7 @@ async function pdfPageText(bytes: Uint8Array, n: number): Promise<string> {
 }
 
 describe("exportRecordsPackage", () => {
-  it("names the organization at the right of records.pdf's band", async () => {
+  it("names the organization in the README and on records.pdf", async () => {
     stubFetch({});
     const s = demoSnapshot();
     const result = await exportRecordsPackage({
@@ -120,8 +122,15 @@ describe("exportRecordsPackage", () => {
       now: NOW,
     });
     const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+    const readme = strFromU8(files["README.txt"]);
+    expect(readme.split("\n").slice(0, 2)).toEqual([
+      "SKYLINE: RECORDS PACKAGE",
+      "Organization: Skyline, certificate number SKY123",
+    ]);
+    expect(readme).toContain(`\n${RECORDS_COPY_LINE}\n`);
     const firstPage = await pdfPageText(files["records.pdf"], 1);
     expect(firstPage).toContain("Skyline, certificate number SKY123");
+    expect(firstPage).toContain(RECORDS_COPY_LINE);
   });
 
   it("zips the README, PDF, one CSV per table and the aircraft's files", async () => {

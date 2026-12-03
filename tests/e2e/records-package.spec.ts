@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the per-aircraft records package: who sees the export,
- *   the ZIP's name and files, the README, the CSV row counts, the Form 337
- *   copy it carries and the readable records.pdf.
+ *   the ZIP's name and files, the README and the organization it names, the
+ *   CSV row counts, the Form 337 copy it carries and the readable
+ *   records.pdf.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, fflate, pdfjs-dist (legacy Node build),
  *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf.
@@ -16,6 +17,7 @@ type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
 const FORM_337 = "tests/fixtures/icao-flight-plan.pdf";
 const EXPORT = { name: "Export records package", exact: true };
+const SKYLINE = "Skyline Aviation, certificate number SKY123";
 
 test("maintenance users export a complete records package for one aircraft", async ({
   page,
@@ -65,6 +67,8 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(copy).toBeTruthy();
   expect(files[copy!].length).toBe((await readFile(FORM_337)).length);
   const readme = strFromU8(files["README.txt"]);
+  // No organization is saved yet, so the install's own name stands in.
+  expect(readme).toMatch(/^.+: RECORDS PACKAGE\nOrganization: .+\nAircraft: /);
   expect(readme).toContain("Aircraft: N206DF - Cessna 206 Stationair");
   expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
@@ -136,6 +140,35 @@ test("maintenance users export a complete records package for one aircraft", asy
   const second = page.waitForEvent("download");
   await page.getByRole("button", EXPORT).click();
   expect((await second).suggestedFilename()).toMatch(/^N208DF-records-/);
+});
+
+test("the downloaded README names the organization", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/settings#organization-details");
+  const details = page.locator("#organization-details");
+  await details.getByLabel("Name", { exact: true }).fill("Skyline Aviation");
+  await details.getByLabel("Certificate number").fill("SKY123");
+  await details.getByRole("button", { name: "Save details" }).click();
+  await expect(details.locator(".set-live")).toHaveText(
+    "Organization details saved.",
+  );
+  await page.goto("/");
+  await openAircraft(page);
+  const detail = page.getByRole("dialog", { name: "N206DF" });
+  const downloading = page.waitForEvent("download");
+  await detail.getByRole("button", EXPORT).click();
+  const file = await (await downloading).path();
+  const files = unzipSync(new Uint8Array(await readFile(file)));
+  const readme = strFromU8(files["README.txt"]);
+  expect(readme.split("\n").slice(0, 2)).toEqual([
+    "SKYLINE AVIATION: RECORDS PACKAGE",
+    `Organization: ${SKYLINE}`,
+  ]);
+  const doc = await getDocument({
+    data: files["records.pdf"],
+    useSystemFonts: true,
+  }).promise;
+  expect(await pdfText(doc)).toContain(SKYLINE);
 });
 
 async function openAircraft(page: Page) {
