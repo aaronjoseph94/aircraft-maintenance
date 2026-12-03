@@ -46,7 +46,7 @@ import { isCurrentAircraftFile, type AircraftFile } from "./aircraftFiles";
 import { flightStatusLabels, formatUtcMinute } from "./flights";
 import type { WorkOrder } from "./workOrders";
 import { organizationLine, type ExportIdentity } from "./organization";
-import { PRODUCT_NAME } from "./productIdentity";
+import { PRODUCT_NAME, THIS_SYSTEM } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
 import { toCsv } from "./csv";
@@ -64,7 +64,6 @@ const MEGABYTE = 1024 * 1024;
 const NOT_TRACKED = "Not tracked";
 const LOGBOOK_PHOTOS = "logbook-photos";
 const REVIEW = "Review";
-const THIS_SYSTEM = "this records system";
 const THIS_SYSTEM_OPENING = THIS_SYSTEM[0].toUpperCase() + THIS_SYSTEM.slice(1);
 const ZONE_RULE =
   "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
