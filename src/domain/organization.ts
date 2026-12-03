@@ -4,7 +4,7 @@
  *   and the change list of a save.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./addresses, ./fleet (websiteSchema), ./installConfig,
- *   ./installProfile (type), ./settingVersions.
+ *   ./installProfile (type), ./organizationNames, ./settingVersions.
  *
  * The address carries a contact person's name, email and phone. Only system
  * administrators read those; owner and board views read the identity.
@@ -14,10 +14,12 @@ import { addressSchema, type Address } from "./addresses";
 import { websiteSchema } from "./fleet";
 import { installNameSchema, isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
+import { SHORT_NAME_MAX } from "./organizationNames";
 import { readPayload, type SettingVersion } from "./settingVersions";
 
-/** The longest short name, in characters after trimming. */
-export const SHORT_NAME_MAX = 20;
+/** The longest short name; see ./organizationNames. */
+export { SHORT_NAME_MAX };
+
 /** The longest operator certificate number, in characters after trimming. */
 export const CERTIFICATE_NUMBER_MAX = 40;
 
