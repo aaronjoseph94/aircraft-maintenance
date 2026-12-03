@@ -15,7 +15,11 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { admin } from "./access";
-import { appendVersion, latestVersion } from "./settingVersions";
+import {
+  appendVersion,
+  latestVersion,
+  reportDamagedSetting,
+} from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import {
   organizationChange,
@@ -107,22 +111,17 @@ export const get = query({
  *
  * @returns The full organization; null when never saved or when the stored
  *   value cannot be read, so one damaged row never stops those features.
- *   A damaged row is logged with its key and version, never its payload.
+ *   A damaged row is logged with its key and version, never its payload,
+ *   once per server isolate.
  */
 export async function readOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Organization | null> {
-  const record = organizationRecordOf(
-    await latestVersion(ctx, "organization"),
-    {},
-  );
+  const row = await latestVersion(ctx, "organization");
+  const record = organizationRecordOf(row, {});
   // Features fall back to their defaults, so the log is where an operator
-  // learns which row to repair. The payload may hold a contact person.
-  if (record.damaged)
-    console.error("Stored setting cannot be read.", {
-      key: "organization",
-      version: record.version,
-    });
+  // learns which row to repair.
+  if (record.damaged && row) reportDamagedSetting("organization", row);
   return record.organization;
 }
 

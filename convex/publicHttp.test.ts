@@ -68,11 +68,12 @@ function insertRow(
   { t, ids }: SampleRoles,
   key: "branding" | "organization",
   payload: string,
+  savedAt = Date.now(),
 ) {
   return t.run((ctx) =>
     ctx.db.insert(settingTable(key), {
       version: 1,
-      savedAt: Date.now(),
+      savedAt,
       savedBy: ids.root,
       reason: REASON,
       payload,
@@ -226,4 +227,19 @@ it("fails with a body that holds nothing stored when the allow-list breaks", asy
     expect(text, secret).not.toContain(secret);
     expect(logged, secret).not.toContain(secret);
   }
+});
+
+// Anyone can call the route directly, past the Worker's cache, so a damaged
+// row must not write a log line per request.
+it("logs each damaged row once however often anyone asks", async () => {
+  const roles = await seedSampleRoles();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const savedAt = Date.now() + 1;
+  await insertRow(roles, "branding", '{"accent":', savedAt);
+  await insertRow(roles, "organization", '{"name":', savedAt);
+  for (let request = 0; request < 3; request++) await readPublic(roles.t);
+  expect(log.mock.calls).toEqual([
+    ["Stored setting cannot be read.", { key: "organization", version: 1 }],
+    ["Stored setting cannot be read.", { key: "branding", version: 1 }],
+  ]);
 });

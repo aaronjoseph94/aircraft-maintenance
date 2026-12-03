@@ -14,7 +14,11 @@ import { internalQuery, mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { admin } from "./access";
 import { readOrganization } from "./organization";
-import { appendVersion, latestVersion } from "./settingVersions";
+import {
+  appendVersion,
+  latestVersion,
+  reportDamagedSetting,
+} from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import {
   brandingChangeFor,
@@ -96,7 +100,8 @@ export const command = mutation({
  *
  * @returns The stored branding; the defaults when never saved or when the
  *   stored value cannot be read, so one damaged row never stops those
- *   features. A damaged row is logged with its key and version only.
+ *   features. A damaged row is logged with its key and version only, once
+ *   per server isolate.
  */
 export async function readBranding(
   ctx: QueryCtx | MutationCtx,
@@ -106,11 +111,7 @@ export async function readBranding(
   if (read.state === "read") return read.value;
   // Features fall back to the defaults, so the log is where an operator
   // learns which row to repair.
-  if (read.state === "damaged")
-    console.error("Stored setting cannot be read.", {
-      key: "branding",
-      version: row?.version,
-    });
+  if (read.state === "damaged" && row) reportDamagedSetting("branding", row);
   return { ...DEFAULT_BRANDING };
 }
 
