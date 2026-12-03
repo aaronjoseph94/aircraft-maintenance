@@ -2,11 +2,12 @@
  * Responsibility: Pins the install's email settings: who may save, test and
  *   remove the key, the test email before every save, the sealed row, the
  *   audit that never holds the key, the test allowances, where email comes
- *   from, and the mailer the senders get.
+ *   from, the mailer the senders get, and that nothing else reads the
+ *   deployment's Resend variables.
  * Layer: Test. convex-test suite with a stubbed fetch; never shipped.
  * Dependencies: convex/emailSettings.ts, convex/secrets.ts, convex/schema,
- *   src/domain (emailSettings, rejection), tests/fixtures (sampleRoles,
- *   pinnedClock).
+ *   convex/*.ts (as raw text), src/domain (emailSettings, rejection),
+ *   tests/fixtures (sampleRoles, pinnedClock).
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -57,6 +58,12 @@ const NOT_ADMINS = [
 ] as const;
 
 type Caller = SampleRoles["root"];
+
+const SERVER_SOURCES = import.meta.glob<string>(["./*.ts", "!./*.test.ts"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 pinClock("2026-12-03T00:30:00Z");
 
@@ -472,6 +479,18 @@ it("records a test that cannot open a key sealed with other material under the s
     problem: EMAIL_KEY_UNREADABLE,
   });
   expect((await status()).lastTest?.problem).toBe(EMAIL_KEY_UNREADABLE);
+});
+
+it("reads the deployment's Resend variables only through loadMailerSettings", () => {
+  const where = (pattern: RegExp) =>
+    Object.entries(SERVER_SOURCES)
+      .filter(([, source]) => pattern.test(source))
+      .map(([path]) => path);
+  expect(SERVER_SOURCES).toHaveProperty("./alerts.ts");
+  expect(where(/process\.env\.RESEND_/)).toEqual(["./mailer.ts"]);
+  expect(where(/(?<!function )\bmailerSettings\(\)/)).toEqual([
+    "./emailSettings.ts",
+  ]);
 });
 
 async function world(): Promise<SampleRoles> {
