@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the logbook PDF: lines per page, page-number and
- *   records time zone footers, tabs and dropped control characters, and the
- *   font-load error.
+ *   records time zone footers, tabs and dropped control characters,
+ *   right-to-left text drawn without reordering numbers, and the font-load
+ *   error.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/logbookPdf.ts, src/data/tablePdf.ts (embedFont),
  *   src/domain/recordsSettings.ts, jspdf, pdfjs-dist,
@@ -16,7 +17,11 @@ import { logbookPdf } from "./logbookPdf";
 import { jsPDF } from "jspdf";
 import { embedFont } from "./tablePdf";
 import { pageFooterNoteLines } from "../domain/recordsSettings";
-import { dejaVuFont } from "../../tests/fixtures/pdfText";
+import {
+  dejaVuFont,
+  pdfDrawnRuns,
+  RTL_SAMPLES,
+} from "../../tests/fixtures/pdfText";
 import {
   expectApart,
   linesOf,
@@ -102,6 +107,22 @@ it("prints a tab as a space, keeping the rest of the line", async () => {
     ["Torque 25 in-lb", "Safety wired", NOTE, "Page 1 of 1"],
   ]);
 });
+
+it.each(RTL_SAMPLES)(
+  "keeps the registration, date and AD number in order on a line led by %s, and number groups after it",
+  async (_, letters) => {
+    const record = "N206DF 2027-01-02 AD 2020-01-02";
+    const groups = "1/2/2027 3/4/2028";
+    const pdf = await logbookPdf(
+      `${letters} ${record}\nTail N55X ${letters} ${groups}`,
+      `Zone ${letters} ${groups}`,
+    );
+    const [led, after, note] = await pdfDrawnRuns(pdf);
+    expect(led.endsWith(` ${record}`)).toBe(true);
+    expect(after.endsWith(` ${groups}`)).toBe(true);
+    expect(note.endsWith(` ${groups}`)).toBe(true);
+  },
+);
 
 it("asks the user to reconnect when the font cannot be loaded", async () => {
   vi.stubGlobal(

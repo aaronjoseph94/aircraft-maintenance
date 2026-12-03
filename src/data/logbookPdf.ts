@@ -2,12 +2,14 @@
  * Responsibility: Lays out a generated logbook entry as an A4 PDF to print and
  *   sign.
  * Layer: Data. Browser-only: loads the bundled font; no React.
- * Dependencies: jspdf, src/data/pdfFont.ts, src/data/tablePdf.ts.
+ * Dependencies: jspdf, src/data/pdfDraw.ts, src/data/pdfFont.ts,
+ *   src/data/tablePdf.ts.
  *
  * Embeds DejaVu Sans because jsPDF's standard fonts only encode Windows-1252,
  * and an entry can hold any character.
  */
 import { jsPDF } from "jspdf";
+import { drawText } from "./pdfDraw";
 import { loadDejaVuFont } from "./pdfFont";
 import { embedFont } from "./tablePdf";
 
@@ -60,7 +62,7 @@ function writeLines(pdf: jsPDF, lines: string[]): void {
       pdf.addPage();
       y = TOP_MM;
     }
-    pdf.text(line, MARGIN_MM, y);
+    drawText(pdf, line, MARGIN_MM, y);
     y += LINE_HEIGHT_MM;
   }
 }
@@ -81,9 +83,9 @@ function writeFooters(pdf: jsPDF, note: string): void {
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
     noteLines.forEach((line, i) =>
-      pdf.text(line, MARGIN_MM, noteTop + i * NOTE_LINE_MM),
+      drawText(pdf, line, MARGIN_MM, noteTop + i * NOTE_LINE_MM),
     );
-    pdf.text(label(page), A4_WIDTH_MM - MARGIN_MM, FOOTER_BASELINE_MM, {
+    drawText(pdf, label(page), A4_WIDTH_MM - MARGIN_MM, FOOTER_BASELINE_MM, {
       align: "right",
     });
   }
