@@ -57,6 +57,7 @@ const NOT_TRACKED = "Not tracked";
 const LOGBOOK_PHOTOS = "logbook-photos";
 const REVIEW = "Review";
 const THIS_SYSTEM = "this records system";
+const THIS_SYSTEM_OPENING = THIS_SYSTEM[0].toUpperCase() + THIS_SYSTEM.slice(1);
 
 /**
  * The most file bytes a package copies in. Browsers build the ZIP in memory,
@@ -324,7 +325,7 @@ export function recordsReadme(
     `Flight Program: ${aircraft.program}`,
     `Generated: ${generated.at} by ${generated.by}`,
     "",
-    `The records held in ${THIS_SYSTEM} for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. This records system is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${THIS_SYSTEM} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
+    `The records held in ${THIS_SYSTEM} for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. ${THIS_SYSTEM_OPENING} is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${THIS_SYSTEM} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
     "",
     RECORDS_COPY_LINE,
     "",
@@ -986,7 +987,7 @@ function withHistoryWarnings(
   return sections.map((x) => {
     const partial = `Partial ${x.title.toLowerCase()}:`;
     const warning = history.fromDevice
-      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. This records system holds the complete history; export again while connected to include it.`
+      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. ${THIS_SYSTEM_OPENING} holds the complete history; export again while connected to include it.`
       : `${partial} the history is longer than one package reads, so the oldest records may be missing.`;
     return { ...x, warning, notes: [warning, ...x.notes] };
   });
@@ -997,7 +998,7 @@ function changeLogWarning(log: ChangeLogRows, count: number) {
   if (log.complete) return undefined;
   const entries = `${count} ${count === 1 ? "entry" : "entries"}`;
   if (log.fromDevice)
-    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. This records system holds the complete change log; export again while connected to include it.`;
+    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. ${THIS_SYSTEM_OPENING} holds the complete change log; export again while connected to include it.`;
   return `Partial change log: the newest ${entries}. The change log is longer than one package reads, so older entries are not included.`;
 }
 
