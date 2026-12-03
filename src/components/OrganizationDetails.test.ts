@@ -167,10 +167,10 @@ describe("OrganizationDetails", () => {
     expect(html).toContain('id="organization-details"');
     expect(html).toContain("Pat Doe");
     expect(html).toContain(
-      "The organization&#x27;s full name, shown on About these records.",
+      "The organization&#x27;s full name, shown on About these records and records packages.",
     );
     expect(html).toContain(
-      "Optional. The operator certificate number, if the organization holds one; shown after the name on About these records.",
+      "Optional. The operator certificate number, if the organization holds one; shown after the name on About these records and records packages.",
     );
     expect(html).toContain(
       "The contact name, email and phone are seen only by system administrators.",

@@ -108,7 +108,7 @@ function DetailsFields({
     <>
       <Field
         label="Name"
-        hint="The organization's full name, shown on About these records."
+        hint="The organization's full name, shown on About these records and records packages."
       >
         <input
           name="name"
@@ -159,7 +159,7 @@ function OptionalFields({
       </Field>
       <Field
         label="Certificate number"
-        hint="Optional. The operator certificate number, if the organization holds one; shown after the name on About these records."
+        hint="Optional. The operator certificate number, if the organization holds one; shown after the name on About these records and records packages."
       >
         <input
           name="certificateNumber"
