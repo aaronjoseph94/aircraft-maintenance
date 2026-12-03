@@ -380,7 +380,8 @@ export const forgetCleared = internalMutation({
 /**
  * Emails each opted-in member their program's new alerts, and warns system
  * administrators of a stale off-site backup: at the top of a digest they get
- * anyway, or alone. A failed email is counted and logged by user id; a
+ * anyway, or alone. Every email opens with the organization's name, read
+ * once per run. A failed email is counted and logged by user id; a
  * program whose alerts cannot be computed (a damaged record) is logged by
  * its uuid and skipped, and the other programs and the warnings still go.
  *
@@ -395,7 +396,10 @@ export const sendDigests = internalAction({
     // either; loadMailerSettings has logged why.
     if (!settings || "state" in settings)
       return { sent: 0, failed: 0, skipped: true };
-    const mail = createMailer(settings);
+    const run: DigestRun = {
+      mail: createMailer(settings),
+      organizationName: await organizationNameOf(ctx),
+    };
     const backup = await ctx.runQuery(internal.alerts.digestBackupWarning, {});
     const freshness = offsiteFreshness(backup.latest, Date.now());
     const backupWarning =
@@ -407,21 +411,32 @@ export const sendDigests = internalAction({
     const warned: string[] = [];
     for (const program of programs)
       warned.push(
-        ...(await sendIsolatedDigests(ctx, mail, program, warningFor)),
+        ...(await sendIsolatedDigests(ctx, run, program, warningFor)),
       );
     if (backupWarning)
       await sendBackupWarnings(
-        mail,
+        run,
         backup.admins.filter((a) => !warned.includes(a.userId)),
         backupWarning,
       );
-    return {
-      sent: mail.counts.sent,
-      failed: mail.counts.failed,
-      skipped: false,
-    };
+    return { ...run.mail.counts, skipped: false };
   },
 });
+
+/**
+ * The organization's name every alert email opens with; a sending action
+ * reads it once per run.
+ *
+ * @param ctx - An action context; only `runQuery` is used.
+ * @returns The saved name, or undefined before one is saved or while the
+ *   stored organization cannot be read, so the email adds no heading line.
+ */
+export async function organizationNameOf(
+  ctx: Pick<ActionCtx, "runQuery">,
+): Promise<string | undefined> {
+  const name = await ctx.runQuery(internal.installProfile.organizationName, {});
+  return name ?? undefined;
+}
 
 function validKeys(keys: string[]) {
   if (
@@ -697,17 +712,24 @@ async function pendingDigest(
   };
 }
 
+// One run of the digest: the mailer and the organization's name every email
+// opens with, read once for the run.
+interface DigestRun {
+  mail: Mailer;
+  organizationName?: string;
+}
+
 // One program's failure must not cost every later program its digest and
 // the system administrators their backup warning; Convex does not retry a
 // failed action.
 async function sendIsolatedDigests(
   ctx: ActionCtx,
-  mail: Mailer,
+  run: DigestRun,
   program: { uuid: string; name: string },
   warningFor: (userId: string) => string | undefined,
 ): Promise<string[]> {
   try {
-    return await sendProgramDigests(ctx, mail, program, warningFor);
+    return await sendProgramDigests(ctx, run, program, warningFor);
   } catch (error) {
     console.error(
       "Alert digest skipped for a Flight Program",
@@ -721,7 +743,7 @@ async function sendIsolatedDigests(
 // Returns the members whose digest carried the backup warning.
 async function sendProgramDigests(
   ctx: ActionCtx,
-  mail: Mailer,
+  { mail, organizationName }: DigestRun,
   program: { uuid: string; name: string },
   warningFor: (userId: string) => string | undefined,
 ) {
@@ -740,6 +762,7 @@ async function sendProgramDigests(
       siteUrl: mail.siteUrl,
       backupWarning,
       judged: { date: today, zone },
+      organizationName,
     });
     if (!(await mail.send(r.email, email, "Alert digest not sent", r.userId)))
       continue;
@@ -754,11 +777,14 @@ async function sendProgramDigests(
 }
 
 async function sendBackupWarnings(
-  mail: Mailer,
+  { mail, organizationName }: DigestRun,
   admins: { userId: string; email: string }[],
   warning: string,
 ) {
-  const email = backupWarningEmail(warning, { siteUrl: mail.siteUrl });
+  const email = backupWarningEmail(warning, {
+    siteUrl: mail.siteUrl,
+    organizationName,
+  });
   for (const a of admins)
     await mail.send(
       a.email,

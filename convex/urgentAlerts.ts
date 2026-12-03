@@ -36,6 +36,7 @@ import {
   deliveryRows,
   emailChoice,
   memberAlerts,
+  organizationNameOf,
   sendableSources,
   SYSTEM_SCOPE,
   SYSTEM_SCOPE_NAME,
@@ -56,6 +57,7 @@ import {
 } from "../src/domain/alerts";
 import {
   shareReachedEmail,
+  type AlertLetterhead,
   urgentEmail,
   urgentPushPayload,
 } from "../src/domain/alertDigest";
@@ -249,7 +251,8 @@ export const releaseDeliveries = internalMutation({
  * immediate emails held one back, by the urgent email switch Settings shows
  * each of them. Each warning is an immediate email of the deployment's total,
  * never of a program's share: one the total refuses is counted, not sent, and
- * one the provider refuses is given back.
+ * one the provider refuses is given back. It opens with the organization's
+ * name ({@link organizationNameOf}).
  *
  * @param programUuid - The program whose share is spent.
  * @param share - That share, as the claim computed it.
@@ -271,6 +274,7 @@ export const sendShareWarning = internalAction({
     const email = shareReachedEmail(programName, share, {
       siteUrl: mail.siteUrl,
       zone,
+      organizationName: await organizationNameOf(ctx),
     });
     let capped = 0;
     for (const admin of admins) {
@@ -345,7 +349,8 @@ export const releaseWarning = internalMutation({
  * ends the occurrence of every alert that has cleared
  * (`alerts.forgetCleared`), so an alert that returns is sent again. A failed
  * email is counted, logged by user id, and its claim released, and the
- * check runs again after the next of {@link RETRY_DELAYS_MS}.
+ * check runs again after the next of {@link RETRY_DELAYS_MS}. Emails open
+ * with the organization's name ({@link organizationNameOf}).
  *
  * @param attempt - How many retries came before this check; 0 by default.
  * @returns How many emails were sent, failed and held back by the daily cap,
@@ -618,17 +623,18 @@ async function queuePushes(
 }
 
 async function emailRecipients(
-  ctx: Pick<ActionCtx, "runMutation">,
+  ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
   settings: MailerSettings | undefined,
   recipients: Recipient[],
-  { programUuid, programName }: Scope,
+  scope: Scope,
 ) {
   const counts = { sent: 0, failed: 0, capped: 0 };
   if (!settings) return counts;
   const mail = createMailer(settings);
+  const letter = { ...scope, organizationName: await organizationNameOf(ctx) };
   for (const r of recipients)
     if (r.email && r.emailAlerts.length)
-      await emailRecipient(ctx, mail, programUuid, programName, r, counts);
+      await emailRecipient(ctx, mail, letter, r, counts);
   return counts;
 }
 
@@ -636,8 +642,7 @@ async function emailRecipients(
 async function emailRecipient(
   ctx: Pick<ActionCtx, "runMutation">,
   mail: ReturnType<typeof createMailer>,
-  programUuid: string,
-  programName: string,
+  { programUuid, programName, organizationName }: Scope & AlertLetterhead,
   r: Recipient,
   counts: { sent: number; failed: number; capped: number },
 ) {
@@ -653,7 +658,11 @@ async function emailRecipient(
   }
   if (!claim.claimed.length) return;
   const alerts = r.emailAlerts.filter((a) => claim.claimed.includes(a.key));
-  const email = urgentEmail(alerts, { programName, siteUrl: mail.siteUrl });
+  const email = urgentEmail(alerts, {
+    programName,
+    siteUrl: mail.siteUrl,
+    organizationName,
+  });
   const ok = await mail.send(
     r.email,
     email,

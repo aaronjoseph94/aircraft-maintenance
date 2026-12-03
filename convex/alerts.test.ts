@@ -2,12 +2,13 @@
  * Responsibility: Pins alert read state per user and program, and the daily
  *   digest: who is emailed what, no resends, failures, the off-site backup
  *   warning that only system administrators get, which delivery rows are
- *   forgotten once their alerts clear, and one program's damaged record not
- *   stopping the others' digests.
+ *   forgotten once their alerts clear, one program's damaged record not
+ *   stopping the others' digests, and the organization's name heading each
+ *   email.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/alerts.ts, convex/backups.ts, convex/memberships.ts,
- *   convex/schema.ts, src/domain/recordsTimeZone.ts, src/data/demo.ts
- *   (fixture).
+ *   convex/schema.ts, src/domain/recordsTimeZone.ts,
+ *   src/domain/productIdentity.ts, src/data/demo.ts (fixture).
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { EMAIL_KEY_UNREADABLE } from "../src/domain/emailSettings";
+import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import { settingTable } from "../src/domain/settingVersions";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
@@ -585,6 +587,28 @@ async function digestAt(zone: string, at: string, copyAt?: string) {
   await t.action(internal.alerts.sendDigests, {});
   return emails(request);
 }
+
+it("opens every digest and backup warning with the organization's name, keeping subjects and never naming the product", async () => {
+  const { t } = await setup();
+  await systemAdmins(t);
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.action(internal.alerts.sendDigests, {});
+  const sent = emails(request);
+  expect(sent.size).toBe(4);
+  for (const email of sent.values()) {
+    expect(email.text.startsWith("Skyline\n\n")).toBe(true);
+    expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
+    expect(email.from).toBe('"Skyline" <alerts@example.com>');
+    expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
+  }
+  expect(sent.get("admin@example.test").subject).toBe(
+    "Demo Flight Operations: 2 maintenance alerts",
+  );
+  expect(sent.get("sys-opted-in@example.test").subject).toBe(
+    "Off-site backup warning",
+  );
+});
 
 it("ends each digest with the records date and zone its due dates were judged on", async () => {
   const sent = await digestAt("America/Chicago", "2026-12-01T14:02:00Z");
