@@ -37,34 +37,34 @@
   "1": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   },
   "2": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   },
   "3": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   }
  },
  "snapshot.board": {
   "1": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   },
   "2": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   },
   "3": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   }
  },
  "workOrder.save": {

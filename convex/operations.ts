@@ -5,7 +5,7 @@
  * Dependencies: convex/values, ./_generated, ./runCommand, ./collections,
  *   ./programContext, ./access, ./aircraftFiles, ./fileColumns, ./backups,
  *   ./faaCredentials, ./urgentAlerts, ./memberships, ./validators,
- *   ./recordsDate, ./costLedger, ./workingSet, ./historyWindow,
+ *   ./recordsZone, ./costLedger, ./workingSet, ./historyWindow,
  *   ./windowedPurchasing, ./settingVersions, src/domain (model, programs,
  *   retention, flightSubmission, flightReview, flightTypes, installProfile,
  *   ownerView, boardView, costs, deferrals, requiredParts, rejection,
@@ -51,7 +51,7 @@ import { aircraftFileList } from "./aircraftFiles";
 import { evidenceByCard, inventoryFilesByItem } from "./fileColumns";
 import { faaCredentialStatus } from "./faaCredentials";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import { latestVersion } from "./settingVersions";
 import { programUsers } from "./memberships";
 import { flightFields, operationValidator } from "./validators";
@@ -134,7 +134,7 @@ export const snapshot = query({
       return workspaceSnapshot(ctx, identity, state, now);
     // The board's "this year" and "this quarter" turn over at the program's
     // midnight, not the server's UTC one.
-    const today = recordsDate();
+    const today = await recordsDate(ctx, now);
     const records = await reducedViewRecords(ctx, identity, state, now, today);
     return addReducedViewExtras(ctx, workspaceWindow(records, now, today));
   },

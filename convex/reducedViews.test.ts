@@ -5,12 +5,16 @@
  *   for the rest, and nothing else; every other call is refused.
  * Layer: Test. convex-test suite; never shipped.
  * Dependencies: convex/operations.ts, convex/auditHistory.ts,
- *   convex/costs.ts, convex/recordsDate.ts, tests/fixtures/sampleRoles.ts.
+ *   convex/costs.ts, src/domain/recordsTimeZone.ts,
+ *   tests/fixtures/sampleRoles.ts.
  */
 import { expect, it } from "vitest";
 import { api } from "./_generated/api";
 import type { Snapshot } from "../src/domain/model";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import {
   addMember,
   OWNED_AIRCRAFT,
@@ -38,7 +42,9 @@ async function ownerOnTheBoard() {
       aircraftUuid: OWNED_AIRCRAFT,
       // The board's year, which turns over at the records time zone's
       // midnight, hours after the UTC one.
-      year: Number(recordsDate().slice(0, 4)),
+      year: Number(
+        dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()).slice(0, 4),
+      ),
       amountCents: 500_000,
     }),
   });
