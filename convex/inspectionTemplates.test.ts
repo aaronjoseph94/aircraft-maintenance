@@ -6,8 +6,9 @@
  *   year in new card numbers.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/inspectionTemplates, convex/schema,
- *   convex/collections, convex/recordNumbers, convex/recordsDate, src/domain
- *   (inspectionTemplates, deleteInspectionTemplates), tests/fixtures.
+ *   convex/collections, convex/recordNumbers, src/domain
+ *   (inspectionTemplates, deleteInspectionTemplates, recordsTimeZone),
+ *   tests/fixtures.
  */
 import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
@@ -17,7 +18,8 @@ import { demoSnapshot } from "../src/data/demo";
 import { emptyTemplate } from "../src/domain/inspectionTemplates";
 import { decode, encode } from "./collections";
 import { syncRecordNumber } from "./recordNumbers";
-import { recordsMidnight } from "./recordsDate";
+import { midnightInZone } from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { expectRecordNumbers } from "../tests/fixtures/derivedColumns";
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -410,10 +412,10 @@ it.each([
 // 23:30 on 31 Dec in Chicago is already 2027 in UTC; the card takes the
 // records time zone's year (decision of 23 Nov 2026).
 it("numbers an activation's job card with the year of the records time zone", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
-  const newYear = recordsMidnight("2027-01-01");
+  const newYear = midnightInZone("America/Chicago", "2027-01-01");
   vi.useFakeTimers({ now: newYear - HALF_HOUR_MS, toFake: ["Date"] });
   const { t, activate } = await activationFixture(false);
+  await insertZoneRow(t, "America/Chicago");
   await activate();
   const cards = await t.run((ctx) => ctx.db.query("taskCards").collect());
   expect(decode("taskCards", cards).map((c) => c.cardNumber)).toEqual([
