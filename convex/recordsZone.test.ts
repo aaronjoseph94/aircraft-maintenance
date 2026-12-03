@@ -10,7 +10,7 @@
  *   tests/fixtures/recordsSettings.ts.
  */
 import { convexTest, type TestConvex } from "convex-test";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { internal } from "./_generated/api";
 import {
@@ -33,6 +33,9 @@ const modules = import.meta.glob([
 // 20:00 on 10 Nov in New York, 14:00 on 11 Nov in Auckland, 01:00 UTC.
 const EVENING = Date.parse("2026-11-11T01:00:00Z");
 
+// Cases without a stub of their own expect the variable unset, whatever the
+// shell exports.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -198,6 +201,9 @@ it("states a damaged row as damaged, with the zone the server falls back to", as
 // The zones the environment-only reader used before the stored setting: the
 // name as RECORDS_TIME_ZONE gives it when Intl accepts it, else US Eastern.
 // An install with no stored zone must keep those dates (append-only records).
+// The table pins which zone each setting resolves to; the arithmetic within a
+// zone (daylight saving, skipped midnights) is pinned in
+// src/domain/recordsTimeZone.test.ts.
 const ZONE_BEFORE_THE_SETTING: Record<string, string> = {
   "": "America/New_York",
   "Pacific/Auckland": "Pacific/Auckland",
