@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the Planning screen on the demo fleet: the horizon,
  *   aircraft and item-type filters, the stats they drive, and the CSV export
- *   of the items shown.
+ *   of the items shown with its records time zone notes.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs/promises.
  *
@@ -57,7 +57,8 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
   expect(csv.name).toMatch(/^maintenance-forecast-\d{4}-\d{2}-\d{2}\.csv$/);
   // OD-8: the Status column carries the words the screen shows, not the
   // stored status code ("due-soon").
-  expect(csv.lines).toEqual([
+  const notes = csv.lines.slice(4);
+  expect(csv.lines.slice(0, 4)).toEqual([
     UTF8_BOM + csvLine(CSV_HEADER),
     csvLine([
       "N182DF",
@@ -71,8 +72,22 @@ test("filters the forecast, updates its stats and exports the shown items as CSV
       "Due soon",
       "No accepted flights recorded for this aircraft.",
     ]),
+    csvLine(CSV_HEADER.map(() => "")),
+    csvLine(noteRow("Records time zone: Eastern Time (America/New_York)")),
   ]);
+  // The demo seeds its zone changes relative to today, so only their shape
+  // is pinned.
+  expect(notes.length).toBeGreaterThan(0);
+  for (const line of notes)
+    expect(line).toMatch(
+      /^"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC .* America\/New_York by /,
+    );
 });
+
+/** A notes row: the text under the first column, the rest empty. */
+function noteRow(text: string): string[] {
+  return CSV_HEADER.map((_, i) => (i ? "" : text));
+}
 
 async function filter(page: Page, label: string, option: string) {
   await page.getByLabel(label, { exact: true }).selectOption({ label: option });
