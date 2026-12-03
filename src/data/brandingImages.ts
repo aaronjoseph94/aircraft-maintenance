@@ -2,7 +2,7 @@
  * Responsibility: Prepares branding images in the browser (the logo fitted
  *   and re-encoded as a PNG, the four icons drawn from one source) and reads
  *   the logo's bytes for PDFs.
- * Layer: Data. Browser canvas and fetch; no React.
+ * Layer: Data. Browser canvas, fetch and base64 decoding; no React.
  * Dependencies: src/domain/brandingImages.ts (sizes and the PNG reader).
  *
  * Drawing every image again through a canvas leaves only pixels: no text
@@ -27,6 +27,8 @@ export interface PdfImage {
 export type IconMode = "white" | "accent" | "square";
 
 const PNG = "image/png";
+const DATA_URL = "data:";
+const BASE64_MARK = ";base64";
 // SVG can carry script and is refused everywhere; these the canvas decodes.
 const SOURCE_TYPES = [PNG, "image/jpeg", "image/webp"];
 const NOT_AN_IMAGE = "Choose a PNG, JPEG or WebP image.";
@@ -122,17 +124,37 @@ export async function prepareIcons(
  *   is not a PNG, so the PDF prints without the logo.
  */
 export async function brandImageForPdf(src: string): Promise<PdfImage | null> {
-  let bytes: ArrayBuffer;
+  const bytes = src.startsWith(DATA_URL)
+    ? decodeDataUrl(src)
+    : await fetchBytes(src);
+  const size = bytes && imageDimensions(PNG, bytes.buffer);
+  return size ? { data: bytes, ...size } : null;
+}
+
+async function fetchBytes(
+  src: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
   try {
     const answer = await fetch(src);
     if (!answer.ok) return null;
-    bytes = await answer.arrayBuffer();
+    return new Uint8Array(await answer.arrayBuffer());
   } catch {
     // Offline or the network failed: the export still works, without logo.
     return null;
   }
-  const size = imageDimensions(PNG, bytes);
-  return size && { data: new Uint8Array(bytes), ...size };
+}
+
+// The pinned CSP's connect-src has no data:, so fetch() refuses the demo's
+// data URL in the production build; its bytes are in the address itself.
+function decodeDataUrl(src: string): Uint8Array<ArrayBuffer> | null {
+  const comma = src.indexOf(",");
+  if (!src.slice(0, comma).endsWith(BASE64_MARK)) return null;
+  try {
+    return Uint8Array.from(atob(src.slice(comma + 1)), (c) => c.charCodeAt(0));
+  } catch {
+    // Not base64: no logo, as for a failed read.
+    return null;
+  }
 }
 
 async function openImage(file: File): Promise<ImageBitmap> {

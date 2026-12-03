@@ -164,3 +164,20 @@ it("brandImageForPdf gives null for a 404, a non-PNG answer or no network", asyn
   });
   expect(await brandImageForPdf("/brand/logo")).toBeNull();
 });
+
+// The pinned CSP's connect-src has no data:, so fetching the demo's logo
+// fails in the production build; the bytes are in the address itself.
+it("reads the demo's data URL logo without fetching it", async () => {
+  const bytes = pngOf(300, 100);
+  const fetched = vi.fn();
+  vi.stubGlobal("fetch", fetched);
+  const src = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
+  expect(await brandImageForPdf(src)).toEqual({
+    data: new Uint8Array(bytes),
+    width: 300,
+    height: 100,
+  });
+  expect(await brandImageForPdf("data:image/png;base64,%%%")).toBeNull();
+  expect(await brandImageForPdf("data:text/plain,hello")).toBeNull();
+  expect(fetched).not.toHaveBeenCalled();
+});
