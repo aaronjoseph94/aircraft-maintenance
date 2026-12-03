@@ -3,7 +3,8 @@
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth), src/data/tablePdf.ts (embedFont),
+ *   src/data/pdfLayout.ts (cutToWidth, drawBoldText),
+ *   src/data/tablePdf.ts (embedFont),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
  *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
@@ -12,8 +13,8 @@
  * maintenance record: the footer of every page says so. The private table
  * writer below copies the status sheet's (aircraftStatusReport.ts); it
  * should move to the shared table helper once that lands beside pdfLayout.ts.
- * Every page is in the embedded DejaVu Sans, which has one face, so nothing
- * is bold.
+ * Every page is in the embedded DejaVu Sans, which has one face; what printed
+ * bold in Helvetica prints stroked instead.
  */
 import { jsPDF } from "jspdf";
 import type { Snapshot } from "../domain/model";
@@ -34,7 +35,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth } from "./pdfLayout";
+import { cutToWidth, drawBoldText } from "./pdfLayout";
 import { embedFont } from "./tablePdf";
 
 type Rgb = [number, number, number];
@@ -106,8 +107,7 @@ type TableRow = { cells: string[]; lead: string };
  * @throws {Rejection} As {@link paperCheck}: "Aircraft not found."; "Choose
  *   a month as YYYY-MM."
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
- *   when the font request fails; offline, before the font was ever fetched,
- *   fetch's own error.
+ *   when the font cannot be fetched, offline included.
  */
 export async function paperCheckPdf(
   state: Snapshot,
@@ -125,31 +125,7 @@ export async function paperCheckPdf(
   const printable = embedFont(pdf, font);
   const sheet = startSheet(pdf, printable, check, now, recordsOf(state));
   drawPageHeader(sheet);
-  const meter = check.header.meter;
-  const flightLabels = PAPER_CHECK_FLIGHT_COLUMNS.map((c) =>
-    c.startsWith("Meter") ? c.replace("Meter", meter) : c,
-  );
-  writeTable(
-    sheet,
-    "Flights",
-    flightLabels,
-    FLIGHT_SHARES,
-    check.flights.map((r) => ({ cells: Object.values(r), lead: CONTINUED })),
-  );
-  writeNote(
-    sheet,
-    `Month totals (accepted flights): ${check.totals.flights} flights, ${check.totals.hours} hours, ${check.totals.landings} landings.`,
-  );
-  writeTable(
-    sheet,
-    "Maintenance sign-offs",
-    [...PAPER_CHECK_WORK_COLUMNS],
-    WORK_SHARES,
-    check.work.map((r) => ({
-      cells: [r.date, r.summary, r.signedBy, r.photo, r.checked],
-      lead: r.number ? `${r.number} ${CONTINUED}` : CONTINUED,
-    })),
-  );
+  writeTablesAndTotals(sheet);
   writeFooters(sheet);
   return pdf;
 }
@@ -193,13 +169,43 @@ export function paperCheckFileName(
   return `${safe}-paper-check-${yearMonth}.${extension}`;
 }
 
+function writeTablesAndTotals(sheet: Sheet): void {
+  const { check } = sheet;
+  const meter = check.header.meter;
+  const flightLabels = PAPER_CHECK_FLIGHT_COLUMNS.map((c) =>
+    c.startsWith("Meter") ? c.replace("Meter", meter) : c,
+  );
+  writeTable(
+    sheet,
+    "Flights",
+    flightLabels,
+    FLIGHT_SHARES,
+    check.flights.map((r) => ({ cells: Object.values(r), lead: CONTINUED })),
+  );
+  writeNote(
+    sheet,
+    `Month totals (accepted flights): ${check.totals.flights} flights, ${check.totals.hours} hours, ${check.totals.landings} landings.`,
+  );
+  writeTable(
+    sheet,
+    "Maintenance sign-offs",
+    [...PAPER_CHECK_WORK_COLUMNS],
+    WORK_SHARES,
+    check.work.map((r) => ({
+      cells: [r.date, r.summary, r.signedBy, r.photo, r.checked],
+      lead: r.number ? `${r.number} ${CONTINUED}` : CONTINUED,
+    })),
+  );
+}
+
 function drawPageHeader({ pdf, printable, check, now }: Sheet): void {
   const { header } = check;
   pdf.setFillColor(...BRAND);
   pdf.rect(0, 0, PAGE_WIDTH_MM, 20, "F");
   pdf.setTextColor(255);
   pdf.setFontSize(15);
-  pdf.text(
+  drawBoldText(
+    pdf,
     printable(`${header.registration} | PAPER CHECK | ${header.month}`),
     LEFT_MM,
     10,
@@ -229,7 +235,7 @@ function writeNote(sheet: Sheet, value: string): void {
   pdf.setFontSize(BODY_FONT_PT);
   pdf.setTextColor(...INK);
   if (sheet.y + 5 > sheet.bottom) startPage(sheet);
-  pdf.text(sheet.printable(value), LEFT_MM, sheet.y + 3);
+  drawBoldText(pdf, sheet.printable(value), LEFT_MM, sheet.y + 3);
   sheet.y += 8;
 }
 
@@ -275,7 +281,7 @@ function writeTableHeading(sheet: Sheet, table: Table): void {
   const { pdf } = sheet;
   pdf.setFontSize(10);
   pdf.setTextColor(...BRAND);
-  pdf.text(table.title.toUpperCase(), LEFT_MM, sheet.y + 4);
+  drawBoldText(pdf, table.title.toUpperCase(), LEFT_MM, sheet.y + 4);
   sheet.y += TABLE_TITLE_MM;
   const cells = wrapLabels(sheet, table);
   const height = rowHeight(cells);
@@ -284,7 +290,7 @@ function writeTableHeading(sheet: Sheet, table: Table): void {
   pdf.rect(LEFT_MM, sheet.y, WIDTH_MM, height, "F");
   cells.forEach((lines, i) => {
     pdf.setTextColor(255);
-    pdf.text(lines, x + CELL_PADDING_MM, sheet.y + 5);
+    drawBoldText(pdf, lines, x + CELL_PADDING_MM, sheet.y + 5);
     x += table.widths[i];
   });
   sheet.y += height;
@@ -378,13 +384,25 @@ function drawTableRow(
     pdf.setTextColor(...INK);
     pdf.setFontSize(CELL_FONT_PT);
     const box = table.labels[i] === "Checked" && !continued;
-    if (!box && lines.length) pdf.text(lines, x + CELL_PADDING_MM, y + 5);
+    if (!box && lines.length)
+      drawCell(pdf, lines, [x + CELL_PADDING_MM, y + 5], i);
     pdf.setDrawColor(...GRID);
     pdf.setLineWidth(0.15);
     pdf.rect(x, y, table.widths[i], height);
     x += table.widths[i];
   });
   sheet.y += height;
+}
+
+// The first column, the row's date, anchors the row, so it prints bold.
+function drawCell(
+  pdf: jsPDF,
+  lines: string[],
+  [x, y]: readonly [number, number],
+  column: number,
+): void {
+  if (column === 0) drawBoldText(pdf, lines, x, y);
+  else pdf.text(lines, x, y);
 }
 
 // Rows stop above the zone notes, which every page's footer prints.

@@ -29,7 +29,11 @@ import {
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
-import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
+import {
+  pdfBoldRuns,
+  pdfLines,
+  serveDejaVuFont,
+} from "../../tests/fixtures/pdfText";
 import {
   paperCheckCsv,
   paperCheckFileName,
@@ -117,11 +121,15 @@ it("heads and footers every page and names the tracking meter in the flight tabl
   );
 });
 
-it("refuses what the domain refuses", async () => {
+it("refuses what the domain refuses, before fetching the font", async () => {
   const s = demoSnapshot();
   await expect(paperCheckPdf(s, "x", "2026-03", NOW)).rejects.toThrow(
     "Aircraft not found.",
   );
+  await expect(
+    paperCheckPdf(s, s.aircraft[0].uuid, "2026-3", NOW),
+  ).rejects.toThrow("Choose a month as YYYY-MM.");
+  expect(fetch).not.toHaveBeenCalled();
   expect(() => paperCheckCsv(s, s.aircraft[0].uuid, "2026-3")).toThrow(
     "Choose a month as YYYY-MM.",
   );
@@ -288,19 +296,52 @@ it("prints the zone notes' names and reasons in any script", async () => {
       changes: [
         {
           ...MAX_RECORDS.timeZone.changes[0],
-          by: GREEK,
-          reason: `${CYRILLIC} — ${GREEK}`,
+          by: `${GREEK} ${NO_GLYPH}`,
+          reason: `${CYRILLIC} — ${GREEK} ${NO_GLYPH}`,
         },
       ],
       moreChanges: false,
     },
   };
   const s = withRecords(demoSnapshot(), records);
+  s.aircraft[0].registration = `N206${NO_GLYPH}`;
   const lines = await pdfLines(
     await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
   );
   for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
-    expect(lines).toContain(note);
+    expect(lines).toContain(note.replaceAll(NO_GLYPH, BOX));
+  expect(lines).toContain(`N206${BOX} | Page 1 of 1`);
+});
+
+it("prints a control character in a record as a space, never joining words", async () => {
+  const s = demoSnapshot();
+  s.workOrders = [completedOrder(s, "WO-1", ["alpha\rbeta\tgamma\u0007delta"])];
+  const lines = await pdfLines(
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+  );
+  expect(lines).toContain("WO-1: alpha beta gamma delta");
+});
+
+it("prints the title, table titles, headings, dates and totals bold, and other cells regular", async () => {
+  const s = demoSnapshot();
+  s.flights = [marchFlight(s)];
+  s.workOrders = [completedOrder(s, "WO-1", ["Annual"])];
+  const bold = await pdfBoldRuns(
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+  );
+  for (const text of [
+    "N206DF | PAPER CHECK | March 2026",
+    "FLIGHTS",
+    "MAINTENANCE SIGN-OFFS",
+    "Hobbs start",
+    "Signed by",
+    "2026-03-04",
+    "2026-03-20",
+    "Month totals (accepted flights): 1 flights, 1.5 hours, 2 landings.",
+  ])
+    expect(bold).toContain(text);
+  for (const text of ["Jordan Lee", "WO-1: Annual", "Lee", "1.5"])
+    expect(bold).not.toContain(text);
 });
 
 it("fails when the font cannot be loaded", async () => {
