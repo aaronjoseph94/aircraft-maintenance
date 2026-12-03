@@ -1,11 +1,11 @@
 /**
  * Responsibility: The records time zone setting's rules: planning a change,
- *   the profile's view of the zone and its changes, and the zone note lines
- *   exports print.
+ *   the profile's view of the zone and its changes, its readers, and the
+ *   zone note lines exports print.
  * Layer: Domain. Pure functions shared by Convex, the demo and the browser;
  *   no I/O, except that the note lines read the clock (zoneLabel).
- * Dependencies: zod, src/domain (fieldRules, recordsTimeZone, rejection,
- *   settingVersions).
+ * Dependencies: zod, src/domain (fieldRules, installProfile (type), model,
+ *   recordsTimeZone, rejection, settingVersions).
  *
  * A change applies from the moment it is saved: nothing recorded is re-dated
  * or renumbered, so the list of changes is how a reader learns which calendar
@@ -13,7 +13,10 @@
  */
 import { z } from "zod";
 import { requiredText } from "./fieldRules";
+import type { ProfileHolder } from "./installProfile";
+import { localDate } from "./model";
 import {
+  dateInZone,
   DEFAULT_RECORDS_TIME_ZONE,
   recordsTimeZonePayloadSchema,
   recordsTimeZoneSchema,
@@ -238,6 +241,41 @@ export function recordsSettingsOf(
   const moreChanges =
     listed.moreChanges || rows.length > MAX_LISTED_SETTING_CHANGES;
   return { timeZone: { ...zone, changes: listed.changes, moreChanges } };
+}
+
+/**
+ * The records settings a cached profile carries.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @returns The settings; undefined without a profile, for one cached by an
+ *   older release, or for one whose zone this device does not know.
+ */
+export function recordsOf(s: ProfileHolder): RecordsSettings | undefined {
+  const cached = recordsSettingsSchema.safeParse(s.installProfile?.records);
+  return cached.success ? cached.data : undefined;
+}
+
+/**
+ * The records time zone a cached profile names.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @returns The zone, or undefined as for {@link recordsOf}.
+ */
+export function recordsZoneOf(s: ProfileHolder): string | undefined {
+  return recordsOf(s)?.timeZone.zone;
+}
+
+/**
+ * The records date exports count from.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @param now - The moment (epoch ms).
+ * @returns The date in the records zone as YYYY-MM-DD, or this device's
+ *   local date when the profile does not say the zone.
+ */
+export function recordsTodayOf(s: ProfileHolder, now: number): string {
+  const zone = recordsZoneOf(s);
+  return zone ? dateInZone(zone, now) : localDate(now);
 }
 
 /**

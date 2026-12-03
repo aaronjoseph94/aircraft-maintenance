@@ -1,16 +1,23 @@
 /**
  * Responsibility: Pins how a records time zone change is planned, how
  *   setting versions read as a list of changes and as the profile's zone
- *   view, and the zone note lines exports print.
+ *   view, the profile readers, and the zone note lines exports print.
  * Layer: Test. vitest; never shipped.
- * Dependencies: src/domain (recordsSettings, recordsTimeZone, rejection,
- *   settingVersions).
+ * Dependencies: src/domain (model, recordsSettings, recordsTimeZone,
+ *   rejection, settingVersions), src/data/demo.ts (seed),
+ *   tests/fixtures/recordsSettings.ts.
  */
 import { describe, expect, it } from "vitest";
+import { demoSnapshot } from "../data/demo";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
+import { localDate } from "./model";
 import {
   MAX_LISTED_SETTING_CHANGES,
   planTimeZoneChange,
+  recordsOf,
   recordsSettingsOf,
+  recordsTodayOf,
+  recordsZoneOf,
   settingChanges,
   timeZoneNoteLines,
   type SettingRow,
@@ -277,6 +284,40 @@ const CHANGED_PAYLOAD = {
   confirmed: true,
   previousTimeZone: NEW_YORK,
 };
+
+describe("profile readers", () => {
+  const records = recordsSettingsOf(
+    { recordsTimeZone: [CHANGED, ADOPTED] },
+    { u1: "Jordan Lee" },
+  );
+
+  it("reads the records settings and zone from a profile", () => {
+    const s = withRecords(demoSnapshot(), records);
+    expect(recordsOf(s)).toEqual(records);
+    expect(recordsZoneOf(s)).toBe(CHICAGO);
+  });
+
+  it("reads nothing from a profile cached by an older release or malformed", () => {
+    expect(recordsOf({})).toBeUndefined();
+    expect(recordsOf({ installProfile: {} })).toBeUndefined();
+    const malformed = {
+      timeZone: { ...records.timeZone, zone: "Nowhere/Special" },
+    };
+    expect(
+      recordsOf({ installProfile: { records: malformed } }),
+    ).toBeUndefined();
+    expect(recordsZoneOf({})).toBeUndefined();
+  });
+
+  it("counts today in the records zone, or on the device without a profile", () => {
+    // 23:30 on 31 December in Chicago is already 1 January in UTC.
+    const at = Date.UTC(2027, 0, 1, 5, 30);
+    expect(recordsTodayOf({ installProfile: { records } }, at)).toBe(
+      "2026-12-31",
+    );
+    expect(recordsTodayOf({}, at)).toBe(localDate(at));
+  });
+});
 
 describe("timeZoneNoteLines", () => {
   const changes = (count: number) =>

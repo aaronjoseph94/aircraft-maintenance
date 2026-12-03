@@ -1,15 +1,19 @@
 /**
- * Responsibility: Stores records-time-zone versions in a convex-test
- *   deployment the way the app's saves do, for suites that set the zone.
- * Layer: Test. Fixture for convex-test suites; never shipped in the build.
+ * Responsibility: Sets the records time zone for tests: stores versions in
+ *   a convex-test deployment the way the app's saves do, and puts records
+ *   settings in a snapshot's cached profile.
+ * Layer: Test. Fixture for convex-test and unit suites; never shipped.
  * Dependencies: convex-test, convex/schema.ts, convex/settingVersions.ts,
- *   convex/recordsZone.ts, src/domain/recordsTimeZone.ts, convex/_generated.
+ *   convex/recordsZone.ts, convex/_generated, src/domain (model,
+ *   recordsSettings, recordsTimeZone).
  */
 import type { TestConvex } from "convex-test";
 import type schema from "../../convex/schema";
 import type { Id } from "../../convex/_generated/dataModel";
 import { recordsZoneState } from "../../convex/recordsZone";
 import { appendVersion, latestVersion } from "../../convex/settingVersions";
+import type { Snapshot } from "../../src/domain/model";
+import type { RecordsSettings } from "../../src/domain/recordsSettings";
 import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
 
 /** Who saved a version and what it records, beyond the zone itself. */
@@ -59,6 +63,18 @@ export async function insertZoneRow(
       action: zoneAction(bySystem, previousTimeZone === timeZone),
     });
   });
+}
+
+/**
+ * A snapshot whose cached profile carries these records settings, as one the
+ * server sent would.
+ *
+ * @param s - The snapshot; not changed.
+ * @param records - The records settings to carry.
+ * @returns A copy with `installProfile.records` set, other fields kept.
+ */
+export function withRecords(s: Snapshot, records: RecordsSettings): Snapshot {
+  return { ...s, installProfile: { ...s.installProfile, records } };
 }
 
 function zoneAction(
