@@ -173,6 +173,25 @@ describe("tablePdf box line", () => {
   });
 });
 
+describe("tablePdf footer", () => {
+  it("cuts a long label clear of the footer's note, keeping the page number", async () => {
+    const pdf = tablePdf(
+      [{ title: "Parts", columns: ["Part"], rows: [["A"]], notes: [] }],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "Recorded status only.", label: "N" + "W".repeat(149) },
+        font: dejaVuFont(),
+      },
+    );
+    const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
+    expectApart(runs);
+    expect(runs.some((run) => /^NW+… \| Page 1 of 1$/.test(run.text))).toBe(
+      true,
+    );
+  });
+});
+
 describe("tablePdf text direction", () => {
   const dates = "2027-01-02 AD 2020-01-02";
   const groups = "1/2/2027 3/4/2028";

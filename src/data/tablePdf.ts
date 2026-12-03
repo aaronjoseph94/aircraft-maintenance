@@ -2,7 +2,7 @@
  * Responsibility: Lays out titled tables and their notes as letter-size PDF
  *   pages with a brand header and numbered footers.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts,
+ * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
  *   src/domain/hiddenCharacters.ts.
  *
  * Shared by the status sheet and the records package so both print alike.
@@ -10,7 +10,7 @@
  * Unicode passes an embedded font.
  */
 import { jsPDF } from "jspdf";
-import { drawText } from "./pdfDraw";
+import { cutToWidth, drawText } from "./pdfDraw";
 import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 
 type Rgb = [number, number, number];
@@ -658,21 +658,40 @@ function cellTone(
 function writeFooters(layout: Layout): void {
   const { pdf, face } = layout;
   const note = face.printable(layout.options.footer.note);
-  const label = face.printable(layout.options.footer.label);
+  const labels = fitFooterLabels(layout, note);
   const boxed = face.printable.hadMissingGlyph();
-  const pages = pdf.getNumberOfPages();
-  for (let page = 1; page <= pages; page++) {
-    pdf.setPage(page);
+  labels.forEach((label, i) => {
+    pdf.setPage(i + 1);
     const size = pdf.internal.pageSize;
     const y = roundMm(size.getHeight() - FOOTER_MARGIN_MM);
     const right = roundMm(size.getWidth() - RIGHT_MARGIN_MM);
-    setFont(layout, false);
-    pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
     if (boxed) drawText(pdf, MISSING_GLYPH_NOTE, LEFT_MM, y - BOX_LINE_LEAD_MM);
     drawText(pdf, note, LEFT_MM, y);
-    drawText(pdf, `${label} | Page ${page} of ${pages}`, right, y, {
-      align: "right",
-    });
-  }
+    drawText(pdf, label, right, y, { align: "right" });
+  });
+}
+
+// Each page's "<label> | Page n of N", the label cut to the room the note
+// leaves on that page's width, so a long registration never overprints it.
+function fitFooterLabels(layout: Layout, note: string): string[] {
+  const { pdf, face } = layout;
+  const pages = pdf.getNumberOfPages();
+  setFont(layout, false);
+  pdf.setFontSize(BODY_FONT_PT);
+  return Array.from({ length: pages }, (_, i) => {
+    pdf.setPage(i + 1);
+    const page = ` | Page ${i + 1} of ${pages}`;
+    const room =
+      pdf.internal.pageSize.getWidth() -
+      LEFT_MM -
+      RIGHT_MARGIN_MM -
+      pdf.getTextWidth(note) -
+      pdf.getTextWidth(page) -
+      BAND_GAP_MM;
+    const label = face.printable.fitted(layout.options.footer.label, (text) =>
+      cutToWidth(pdf, text, room),
+    );
+    return label + page;
+  });
 }
