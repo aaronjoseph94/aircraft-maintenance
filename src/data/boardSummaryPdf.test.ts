@@ -16,18 +16,18 @@ import type { RecordsSettings, SettingChange } from "../domain/recordsSettings";
 import { serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import { withRecords } from "../../tests/fixtures/recordsSettings";
 import {
+  EDGE_SLACK_MM,
   expectApart,
   MAX_CERTIFICATE,
   MAX_NAME,
   pageRuns,
+  PARAGRAPH_MARGIN_MM,
 } from "../../tests/fixtures/pdfRuns";
 
 const IDENTITY = { name: "Skyline Aviation", certificateNumber: "SKY123" };
-// paragraphPdf's text column on an A4 page.
-const LEFT_MARGIN_MM = 17;
-const RIGHT_EDGE_MM = 193;
-// Rounding slack when a run ends exactly at the column's edge.
-const EDGE_SLACK_MM = 0.1;
+const A4_WIDTH_MM = 210;
+// paragraphPdf's text column ends this far across an A4 page.
+const RIGHT_EDGE_MM = A4_WIDTH_MM - PARAGRAPH_MARGIN_MM;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,7 +63,7 @@ it.each([
       letters(name),
     );
     for (const run of heading) {
-      expect(run.x).toBeGreaterThanOrEqual(LEFT_MARGIN_MM);
+      expect(run.x).toBeGreaterThanOrEqual(PARAGRAPH_MARGIN_MM);
       expect(run.right).toBeLessThanOrEqual(RIGHT_EDGE_MM + EDGE_SLACK_MM);
     }
     expectApart(runs);

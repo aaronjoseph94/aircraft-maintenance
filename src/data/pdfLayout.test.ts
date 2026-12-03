@@ -28,6 +28,7 @@ import {
   linesOf,
   MM_PER_PT,
   pageRuns,
+  PARAGRAPH_MARGIN_MM,
 } from "../../tests/fixtures/pdfRuns";
 import { drawablePngOf, imageBoxes } from "../../tests/fixtures/pdfImages";
 import { pngOf } from "../../tests/fixtures/brandImages";
@@ -188,7 +189,7 @@ describe("paragraphPdf logo", () => {
     expect(doc.getNumberOfPages()).toBeGreaterThan(1);
     const [logo, ...others] = imageBoxes(doc);
     expect(others).toEqual([]);
-    expect(logo.x).toBeCloseTo(MARGIN_MM, 5);
+    expect(logo.x).toBeCloseTo(PARAGRAPH_MARGIN_MM, 5);
     expect(logo.height).toBeCloseTo(LOGO_HEIGHT_MM, 5);
     expect(logo.width).toBeCloseTo(LOGO_HEIGHT_MM, 5);
     const [first] = await pageRuns(doc, 1);
@@ -252,7 +253,6 @@ describe("paragraphPdf logo", () => {
   });
 });
 
-const MARGIN_MM = 17;
 // The first baseline on a page without a logo.
 const TOP_MM = 18;
 const LOGO_HEIGHT_MM = 12;
