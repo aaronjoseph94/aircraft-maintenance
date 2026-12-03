@@ -4,10 +4,10 @@
  *   (never a repeated number), overdue alerts, the FAA key's renewal date
  *   and the board's quarter. Each change goes through recordsTimeZone:set.
  * Layer: Test. convex-test suite with a stubbed Resend and FAA; never shipped.
- * Dependencies: convex/recordsTimeZone.ts, convex/workOrders.ts,
- *   convex/taskCards.ts, convex/urgentAlerts.ts, convex/faaSearch.ts,
- *   convex/faaCredentials.ts, convex/operations.ts, src/domain (faaSearch),
- *   src/data/demo.ts, tests/fixtures (alertProgram, workOrders, taskCards).
+ * Dependencies: vitest, convex/_generated, convex/collections.ts,
+ *   convex/faaCredentials.ts, convex/secrets.ts, convex/settingVersions.ts,
+ *   src/data/demo.ts, src/domain/faaSearch.ts, tests/fixtures
+ *   (alertProgram, taskCards, workOrders).
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -35,6 +35,8 @@ const DAY_MS = 86_400_000;
 const CREDENTIALS_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const RENEW_KEY = "Renew the FAA API key before searching.";
 const FUTURE_RENEWAL = "The renewal date must be in the future.";
+const RESEND_HOST = "api.resend.com";
+const FAA_HOST = "drs.faa.gov";
 
 // Each case sets its own zones; nothing the shell exports may reach the
 // server, and no request may leave the test.
@@ -137,16 +139,16 @@ it("refuses an FAA search on the key's renewal date, and allows it after a westw
 
 it("refuses a renewal date equal to the records date", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  // 20:00 on 1 Dec in Chicago; 15:00 on 2 Dec in Auckland.
+  // 20:00 on 1 Dec in Chicago; 15:00 on 2 Dec in Auckland and 02:00 on 2 Dec
+  // in UTC, so only the zone in force decides.
   vi.setSystemTime(new Date("2026-12-02T02:00:00Z"));
   const world = await seedWorld();
   await storeFaaKey(world, "2099-01-01");
   await setZone(world, CHICAGO);
   stubFaa();
-  await expect(renew(world, "2026-12-01")).rejects.toThrow(FUTURE_RENEWAL);
+  await renew(world, "2026-12-02");
   await setZone(world, AUCKLAND);
   await expect(renew(world, "2026-12-02")).rejects.toThrow(FUTURE_RENEWAL);
-  await renew(world, "2026-12-03");
 });
 
 it("turns the board's quarter at the records zone's midnight", async () => {
@@ -295,6 +297,7 @@ async function overdueAfterEastwardChange(): Promise<StubbedWorld> {
       await ctx.db.patch(i._id, { dueDate: "2026-12-01" });
   });
   const request = stubResend();
+  vi.stubGlobal("fetch", onlyHost(RESEND_HOST, request));
   await setZone(world, CHICAGO);
   await world.t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(await overdueClaims(world)).toEqual([]);
@@ -337,7 +340,7 @@ async function storeFaaKey(world: World, expiresOn: string): Promise<void> {
   );
 }
 
-// A stubbed FAA answering every request with no documents.
+// A stubbed FAA answering each of its requests with no documents.
 function stubFaa() {
   const request = vi
     .fn<typeof fetch>()
@@ -347,8 +350,19 @@ function stubFaa() {
           JSON.stringify({ summary: { hasMoreItems: false }, documents: [] }),
         ),
     );
-  vi.stubGlobal("fetch", request);
+  vi.stubGlobal("fetch", onlyHost(FAA_HOST, request));
   return request;
+}
+
+// A fetch that passes requests to `host` on to `answer` and fails any other,
+// so a stub never answers for a service it does not stand in for.
+function onlyHost(host: string, answer: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (new URL(url).host !== host)
+      return Promise.reject(new Error(`Unexpected request to ${url}`));
+    return answer(input, init);
+  };
 }
 
 function search(world: World) {
@@ -362,10 +376,13 @@ function search(world: World) {
   });
 }
 
-function renew(world: World, expiresOn: string) {
-  return world.root.action(api.faaCredentials.replace, {
+async function renew(world: World, expiresOn: string): Promise<void> {
+  const stored = await world.t.run((ctx) =>
+    ctx.db.query("faaCredentials").unique(),
+  );
+  await world.root.action(api.faaCredentials.replace, {
     key: "synthetic-test-key-000001",
     expiresOn,
-    version: 1,
+    version: stored!.version,
   });
 }
