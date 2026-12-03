@@ -4,8 +4,8 @@
  * Layer: Server. One public action and internal functions; the key is stored
  *   sealed and never returned.
  * Dependencies: convex/secrets, convex/secretsMigration, convex/access,
- *   convex/recordsDate, convex/urgentAlerts, src/domain/faaCredential,
- *   src/domain/rejection, convex/values, zod.
+ *   convex/recordsZone, convex/urgentAlerts, src/domain/faaCredential,
+ *   src/domain/rejection, src/domain/recordsTimeZone, convex/values, zod.
  *
  * faaCredentialStatus is the one reader of the row for snapshots and alerts,
  * so what leaves the server about the key is decided here.
@@ -23,8 +23,9 @@ import { openStoredSecret } from "./secretsMigration";
 import { internal } from "./_generated/api";
 import { ConvexError, v } from "convex/values";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { dateInZone } from "../src/domain/recordsTimeZone";
 import { admin, audit } from "./access";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import { scheduleSystemAlerts } from "./urgentAlerts";
 import {
   faaCredentialInput,
@@ -135,7 +136,7 @@ export const commit = internalMutation({
   handler: async (ctx, args) => {
     const user = await admin(ctx);
     const input = faaCredentialInput.omit({ key: true }).parse(args);
-    assertRenewalInFuture(input.expiresOn);
+    assertRenewalInFuture(input.expiresOn, await recordsDate(ctx, Date.now()));
     const saved = await ctx.db.query("faaCredentials").unique();
     if ((saved?.version ?? 0) !== input.version)
       throw new ConvexError(STALE_RECORD_MESSAGE);
@@ -160,7 +161,8 @@ export const commit = internalMutation({
  * working key is never discarded for a bad one.
  *
  * @param key - The new key, as `faaCredentialInput` accepts it.
- * @param expiresOn - Its renewal date (YYYY-MM-DD), after today (UTC).
+ * @param expiresOn - Its renewal date (YYYY-MM-DD), after today in the
+ *   records time zone.
  * @param version - The settings version the form was loaded with.
  * @returns null. Saves as {@link commit} does.
  * @throws {ConvexError} From sealing, before the FAA sees the key; "FAA could
@@ -173,7 +175,8 @@ export const replace = action({
   handler: async (ctx, args): Promise<null> => {
     await ctx.runQuery(internal.faaCredentials.authorize, {});
     const input = faaCredentialInput.parse(args);
-    assertRenewalInFuture(input.expiresOn);
+    const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
+    assertRenewalInFuture(input.expiresOn, dateInZone(zone, Date.now()));
     const sealed = await sealSecret(input.key, FAA_SECRET);
     await verifyWithFaa(input.key);
     await ctx.runMutation(internal.faaCredentials.commit, {
@@ -208,9 +211,9 @@ export const initializeExpiry = internalMutation({
   },
 });
 
-// ISO dates compare as text; "today" is the records time zone's date.
-function assertRenewalInFuture(expiresOn: string): void {
-  if (expiresOn <= recordsDate())
+// ISO dates compare as text; `today` is the records time zone's date.
+function assertRenewalInFuture(expiresOn: string, today: string): void {
+  if (expiresOn <= today)
     throw new ConvexError("The renewal date must be in the future.");
 }
 

@@ -5,7 +5,7 @@
  *   saved.
  * Layer: Test. convex-test suite with a stubbed fetch; never shipped.
  * Dependencies: convex/faaCredentials, convex/secrets, convex/alerts,
- *   convex/schema.
+ *   convex/schema, tests/fixtures/recordsSettings.
  */
 import { convexTest } from "convex-test";
 import { afterEach, it, expect, vi } from "vitest";
@@ -14,6 +14,7 @@ import { api, internal } from "./_generated/api";
 import { openSecret } from "./secrets";
 import { FAA_SECRET, faaSecret } from "./faaCredentials";
 import { SYSTEM_SCOPE } from "./alerts";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 const ENCRYPTION_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -144,6 +145,29 @@ it("needs a renewal date after today in the records time zone, before contacting
     ...args,
     expiresOn: "2026-11-04",
   });
+});
+
+it("judges the renewal date in the stored records time zone, in the action and its save", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // 14:30 on 4 Nov in Auckland; still 3 Nov in New York, the default.
+  vi.setSystemTime(new Date("2026-11-04T01:30:00Z"));
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", ENCRYPTION_KEY);
+  const { t, admin } = await setupAdmin();
+  await insertZoneRow(t, "Pacific/Auckland");
+  const fetchMock = stubFaa(JSON.stringify({ summary: {}, documents: [] }));
+  const input = {
+    key: "synthetic-test-key-000001",
+    expiresOn: "2026-11-04",
+    version: 0,
+  };
+  const refusal = "The renewal date must be in the future.";
+  await expect(admin.action(api.faaCredentials.replace, input)).rejects.toThrow(
+    refusal,
+  );
+  await expect(
+    admin.mutation(internal.faaCredentials.commit, input),
+  ).rejects.toThrow(refusal);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it("keeps the previous key when the FAA answers without results", async () => {
