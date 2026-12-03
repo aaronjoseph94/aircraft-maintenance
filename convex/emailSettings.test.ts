@@ -15,7 +15,7 @@ import {
   emailConfigured,
   loadMailerSettings,
 } from "./emailSettings";
-import { openSecret } from "./secrets";
+import { openSecret, sealSecret } from "./secrets";
 import {
   describeEmailRefusal,
   EMAIL_REFUSALS,
@@ -33,6 +33,11 @@ const ENCRYPTION_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 // Built at run time so no literal looks like a credential to a secret
 // scanner; "sentinel" marks it wherever it might leak.
 const KEY = "re_test_fake_sentinel_" + "0".repeat(12);
+// The bytes 0x20 to 0x3f: a second test encryption key, built so no literal
+// looks like a key to a secret scanner.
+const OTHER_ENCRYPTION_KEY = btoa(
+  String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 32)),
+);
 const ENV_KEY = "re_test_fake_env_" + "0".repeat(12);
 const FROM = "alerts@example.com";
 const ORG_NAME = "Skyline Flight Training";
@@ -130,14 +135,16 @@ it("refuses an administrator without an email address before Resend is called", 
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it("refuses a key or address the rules refuse, before Resend is called and without spending a test", async () => {
+it("refuses a key or address the rules refuse, or a key it cannot seal, before Resend is called and without spending a test", async () => {
   const roles = await world();
-  await expect(save(roles.root, { apiKey: "sk_live_wrong" })).rejects.toThrow(
+  await expect(save(roles.root, { apiKey: "sk_x" })).rejects.toThrow(
     "Enter a Resend API key. It starts with re_.",
   );
   await expect(
     save(roles.root, { fromAddress: "alerts@resend.dev" }),
   ).rejects.toThrow("Use an address at your own verified domain.");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  await expect(save(roles.root)).rejects.toThrow(/CREDENTIALS_ENCRYPTION_KEY/);
   expect(fetchMock).not.toHaveBeenCalled();
   expect(await testAllowances(roles)).toEqual([]);
 });
@@ -382,6 +389,47 @@ it("gives the senders the saved key, else the variables only without a row", asy
   });
 });
 
+it("refuses a commit on a stale version, and a key that is not sealed", async () => {
+  const roles = await world();
+  await save(roles.root);
+  const commit = (key: string, version: number) =>
+    roles.root.mutation(internal.emailSettings.commit, {
+      key,
+      fromAddress: FROM,
+      version,
+      testedAt: Date.now(),
+    });
+  const sealed = await sealSecret(KEY, EMAIL_SECRET);
+  await expect(commit(sealed, 0)).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await expect(commit(KEY, 1)).rejects.toThrow();
+  const [row] = await rows(roles);
+  expect(row.version).toBe(1);
+  expect(row.key).toMatch(/^enc:v2:k1:/);
+  expect(await auditFor(roles)).toHaveLength(1);
+});
+
+it("reports a saved key it cannot open as unreadable, without the variables and without the key in the log", async () => {
+  const roles = await world();
+  await save(roles.root);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${OTHER_ENCRYPTION_KEY}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+  vi.stubEnv("RESEND_API_KEY", ENV_KEY);
+  vi.stubEnv("RESEND_FROM", "a@example.test");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await loadMailerSettings(actionContext(roles))).toEqual({
+    state: "unreadable",
+  });
+  expect(logged.mock.calls).toEqual([
+    [
+      "Saved setting cannot be opened.",
+      { setting: "emailSettings", keyId: "k1" },
+    ],
+  ]);
+  const [row] = await rows(roles);
+  expect(JSON.stringify(logged.mock.calls)).not.toContain(row.key!.slice(10));
+});
+
 async function world(): Promise<SampleRoles> {
   const roles = await seedSampleRoles();
   await roles.root.mutation(api.organization.save, {
@@ -417,7 +465,9 @@ function accepted(): Response {
 
 function refused(status: number, name: string): Response {
   return new Response(
-    JSON.stringify({ statusCode: status, name, message: "Refused." }),
+    // Echoes the key, as a careless gateway might, so the leak test covers
+    // what Resend sends back.
+    JSON.stringify({ statusCode: status, name, message: `Refused ${KEY}.` }),
     { status },
   );
 }

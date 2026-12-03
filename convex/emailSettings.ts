@@ -53,7 +53,7 @@ import {
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 
 const ENTITY = "email-settings";
-// emailSettingsInput caps the key at 128 ASCII characters, at most 237
+// emailSettingsInput caps the key at 128 ASCII characters, at most 233
 // sealed under the longest key id.
 const MAX_SEALED_KEY_LENGTH = 233;
 const sealedKey = z.string().max(MAX_SEALED_KEY_LENGTH).regex(SEALED_V2);
@@ -69,6 +69,12 @@ const testResult = v.object({
   accepted: v.boolean(),
   problem: v.optional(v.string()),
 });
+
+/**
+ * A saved email key that cannot be opened; see
+ * {@link loadMailerSettings}.
+ */
+export type UnreadableEmailKey = { state: "unreadable" };
 
 /** Where the email key is sealed: the one emailSettings row, for no program. */
 export const EMAIL_SECRET: SecretContext = {
@@ -103,11 +109,13 @@ export const status = query({
  * @param version - The settings version the form was loaded with.
  * @returns null. Seals the key, bumps the version, records the test and
  *   audits `emailSettings.updated` with the address and version only.
+ * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required.";
  *   STALE_RECORD_MESSAGE; "Add an email address to your account first; the
- *   test email goes to you."; an input rule's message; a test allowance's
- *   refusal; a sealing refusal; Resend's refusal (`EMAIL_REFUSALS`) followed
- *   by " Nothing was saved.". Each is thrown before anything is saved.
+ *   test email goes to you."; an input rule's message; a sealing refusal; a
+ *   test allowance's refusal; Resend's refusal (`EMAIL_REFUSALS`) followed
+ *   by " Nothing was saved.". Each is thrown before anything is saved, and
+ *   only Resend's refusal after a test was spent.
  */
 export const save = action({
   args: { apiKey: v.string(), fromAddress: v.string(), version: v.number() },
@@ -116,8 +124,8 @@ export const save = action({
       version: args.version,
     });
     const input = exposeRejections(() => emailSettingsInput.parse(args));
-    await ctx.runMutation(internal.emailSettings.spendTest, {});
     const sealed = await sealSecret(input.apiKey, EMAIL_SECRET);
+    await ctx.runMutation(internal.emailSettings.spendTest, {});
     const from = formatSender(caller.organizationName, input.fromAddress);
     const outcome = await sendOne(
       { apiKey: input.apiKey, from },
@@ -143,6 +151,7 @@ export const save = action({
  *
  * @returns The outcome, also when Resend refuses, so it is recorded; it is
  *   kept on the settings and audited as `emailSettings.test_sent`.
+ * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."; "Add an email
  *   address to your account first; the test email goes to you."; "Enter a
  *   key under Email sending first." while no key is saved; a test
@@ -406,29 +415,52 @@ export async function emailConfigured(ctx: QueryCtx): Promise<boolean> {
 
 /**
  * The mailer settings alert senders use: the saved key, opened, or the
- * deployment's variables while no settings were ever saved.
+ * deployment's variables while no settings were ever saved. Senders treat
+ * `unreadable` as no mailer: email is skipped, pushes still go out.
  *
  * @param ctx - An action context; only `runQuery` is used.
  * @returns The key, the From line (named after the organization once it
- *   has a name) and SITE_URL; undefined while email is off.
- * @throws {ConvexError} As `openStoredSecret`, for a saved key it cannot
- *   open.
+ *   has a name) and SITE_URL; undefined while email is off;
+ *   {@link UnreadableEmailKey} for a saved key that cannot be opened, which
+ *   never falls back to the deployment's variables and is logged with its
+ *   key id, never its value.
  */
 export async function loadMailerSettings(
   ctx: Pick<ActionCtx, "runQuery">,
-): Promise<MailerSettings | undefined> {
+): Promise<MailerSettings | UnreadableEmailKey | undefined> {
   const row = await ctx.runQuery(internal.emailSettings.mailerRow, {});
   const name = await ctx.runQuery(internal.installProfile.organizationName, {});
   const environment = mailerSettings();
   const choice = chooseMailer(row, environment ?? {}, name);
   const siteUrl = process.env.SITE_URL;
   if (choice.source === "app") {
-    const apiKey = await openStoredSecret(ctx, choice.sealedKey, EMAIL_SECRET);
+    const apiKey = await openSavedKey(ctx, choice.sealedKey);
+    if (apiKey === undefined) return { state: "unreadable" };
     return { apiKey, from: choice.from, siteUrl };
   }
   if (choice.source === "environment" && environment)
     return { apiKey: environment.apiKey, from: choice.from, siteUrl };
   return undefined;
+}
+
+// A restored backup without the old encryption key, or a rotation that
+// dropped a key id, leaves a key no one can open until an administrator
+// enters it again. Only openSecret's refusal (a ConvexError) means that;
+// anything else is a fault and propagates.
+async function openSavedKey(
+  ctx: Pick<ActionCtx, "runQuery">,
+  sealed: string,
+): Promise<string | undefined> {
+  try {
+    return await openStoredSecret(ctx, sealed, EMAIL_SECRET);
+  } catch (error) {
+    if (!(error instanceof ConvexError)) throw error;
+    console.error("Saved setting cannot be opened.", {
+      setting: "emailSettings",
+      keyId: sealed.split(":")[2],
+    });
+    return undefined;
+  }
 }
 
 function currentRow(
