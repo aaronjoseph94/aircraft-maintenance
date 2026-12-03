@@ -16,6 +16,7 @@ import {
   midnightInZone,
   recordsTimeZonePayloadSchema,
   recordsTimeZoneSchema,
+  currentZoneName,
   resolvedZone,
   timeZoneChoices,
   zoneLabel,
@@ -199,6 +200,16 @@ describe("the zone rule", () => {
     expect(resolvedZone("america/chicago")).toBe("America/Chicago");
     expect(resolvedZone("+05:30")).toBe("+05:30");
     expect(resolvedZone("Nowhere/Special")).toBeUndefined();
+  });
+
+  it("names ICU's older ids by their current IANA names", () => {
+    expect(currentZoneName("Asia/Calcutta")).toBe("Asia/Kolkata");
+    expect(currentZoneName("Europe/Kiev")).toBe("Europe/Kyiv");
+    expect(currentZoneName("Asia/Saigon")).toBe("Asia/Ho_Chi_Minh");
+    expect(currentZoneName("Asia/Katmandu")).toBe("Asia/Kathmandu");
+    expect(currentZoneName("Asia/Rangoon")).toBe("Asia/Yangon");
+    expect(currentZoneName("America/Chicago")).toBe("America/Chicago");
+    expect(currentZoneName("Asia/Kolkata")).toBe("Asia/Kolkata");
   });
 
   it("offers the recommended zones first, then every other zone A to Z", () => {

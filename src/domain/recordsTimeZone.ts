@@ -210,6 +210,27 @@ export function dateShift(
   return before === after ? undefined : { from: before, to: after };
 }
 
+// The older ids Node 22's ICU still lists for zones IANA has since renamed;
+// each pair resolves identically.
+const CURRENT_ZONE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["Asia/Calcutta", "Asia/Kolkata"],
+  ["Europe/Kiev", "Europe/Kyiv"],
+  ["Asia/Saigon", "Asia/Ho_Chi_Minh"],
+  ["Asia/Katmandu", "Asia/Kathmandu"],
+  ["Asia/Rangoon", "Asia/Yangon"],
+]);
+
+/**
+ * A zone under its current IANA name: ICU still lists a few renamed zones
+ * by their older ids (Asia/Calcutta for Asia/Kolkata).
+ *
+ * @param zone - A zone name.
+ * @returns The current name for one of those older ids, else `zone`.
+ */
+export function currentZoneName(zone: string): string {
+  return CURRENT_ZONE_NAMES.get(zone) ?? zone;
+}
+
 /**
  * The id Intl resolves a zone name to: an alias or a wrong-case name gives
  * the id this runtime lists ("US/Central" gives America/Chicago), an offset
