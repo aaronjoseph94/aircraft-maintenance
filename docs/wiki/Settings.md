@@ -102,10 +102,11 @@ it moves today's date or the year of new work order and job card numbers.
 Nothing recorded is re-dated or renumbered. The rules are in
 [Records time zone](../records-time-zone.md).
 
-The privacy and terms editor keeps an unpublished draft on the device until
-it is published, and clears it at sign-out. Publishing needs a connection and
-a note saying what changed, and is refused while the text holds a
-`[[placeholder]]`. In the demo the editor opens but cannot publish. The rules
+The privacy and terms editor keeps an unpublished draft on the device, for
+the administrator who wrote it only, until it is published, and clears it at
+sign-out and when the session ends. Publishing needs a connection and a note
+saying what changed, and is refused while the text holds a `[[placeholder]]`
+or the text or note holds a hidden or control character. In the demo the editor opens but cannot publish. The rules
 are in [Privacy notice and terms of use](../privacy-and-terms.md).
 
 ## System

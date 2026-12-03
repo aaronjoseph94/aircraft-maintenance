@@ -27,10 +27,18 @@ A text is plain text: `#` and `##` start headings, a blank line starts a
 paragraph, and `- ` starts a bullet. An `https:` or `mailto:` address becomes a
 link. Anything else, HTML and other Markdown included, shows as typed.
 
-A version is also refused while it holds a hidden character that changes the
-reading direction (U+202A to U+202E and U+2066 to U+2069). These are
-invisible, yet they can make a link show one address and open another. The
-pages drop any such character when they show a text.
+A version is also refused while the text or its note holds a hidden or control
+character: the reading-direction controls and marks (U+202A to U+202E, U+2066
+to U+2069, U+200E, U+200F and U+061C), zero-width characters (U+200B to
+U+200D, U+2060 and U+FEFF), the line and paragraph separators (U+2028 and
+U+2029), control characters other than tab and line breaks, and broken
+surrogate halves. These are invisible, yet they can make a link show one
+address and open another. The refusal names the lines, counted as typed. The
+pages drop any such character when they show a text, and the stored text is
+never changed.
+
+The limits are 40,000 characters for a text and 500 for its note, counted as
+a reader would: an emoji is one character.
 
 ### The editor
 
@@ -43,18 +51,23 @@ terms**. The block shows each text's current version, date and publisher, or
 - **Fill in organization details** replaces the organization's placeholders
   (name, address, contact email and phone, website) with the details saved
   under **Details**. Other placeholders stay for the lawyer's wording.
-- The editor lists the placeholders and hidden characters left, with
-  **Remove hidden characters**, and keeps **Publish version N** off until
-  none are left and **What changed** is filled in.
+- The editor lists the placeholders and hidden characters left as they
+  change, with **Remove hidden characters**, and keeps **Publish version N**
+  off until none are left and **What changed** is filled in.
 - The preview below the text is the reader's page; under the privacy notice
   it shows the error-report section, which the editor cannot change.
-- The draft stays on this device until it is published, and is cleared at
-  sign-out. If another administrator publishes while a draft is open, the
-  editor says so and offers **Start from version N** or **Keep my draft**
-  before it publishes over the newer version.
+- The draft stays on this device, for the administrator who wrote it only,
+  until it is published. It is cleared at sign-out and when the session ends.
+  The block marks a text with "Unpublished draft on this device".
+- A draft that started from any version but the newest says so, for example
+  when another administrator has published since, or the install was reset
+  to fewer versions. **Review the differences** lists the lines only the
+  newest version or only the draft holds, and **Start from version N** or
+  **Keep my draft** comes before publishing over it.
 
 Publishing needs a connection; offline the block says "Reconnect to publish."
-In the demo the editor opens on the outline, and publishing is off.
+Offline the editor opens only a draft already kept on the device. In the demo
+the editor opens on the outline, and publishing is off.
 
 ## Where people read them
 
