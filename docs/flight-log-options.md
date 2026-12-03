@@ -27,6 +27,17 @@ On a new flight (not one from a plan, a flight session, a retry or a review), **
 
 The Origin and Destination fields suggest the Flight Program's eight most-used places from its own flight records, origins and destinations counted together, most used first and then most recent. Spellings that differ only in letter case or spaces count as one place. Any other place can still be typed. No outside lookup is made.
 
+## Flight types
+
+The flight form's **Type of operation** offers the install's flight types: one list for every Flight Program, which system administrators keep under **Settings → Organization → Flight types**. A new install starts with Private (Part 91), Training (Part 61/141), Commercial (Part 135) and Maintenance/ferry, with Private the default; a new flight starts with the default.
+
+- **Add a flight type** takes a name of 1–40 characters. Names that differ only in letter case or runs of spaces count as one type. An install lists at most 40 types, retired ones included.
+- **Retire** takes an optional reason, kept in the change log. A type is retired, never deleted: flights logged with it keep it, and so does a flight queued on a device, or started at **Start flight**, before it was retired; it syncs as logged. New flights no longer offer it. **Restore** brings it back.
+- **Make default** and the move buttons set the default and the order the form lists the types in. The default cannot be retired until another type is the default.
+- To fix a spelling, add the corrected type and retire the old one. Renaming would change the type stored on flights already logged.
+
+A form opened before a type was retired keeps it chosen, and saving a new flight with it is refused with "“<type>” is retired. Choose a current type of operation." Changes need a connection; offline the block reads "Reconnect to change." A change made against a list another administrator has changed since is refused with "This record was changed by someone else. Review the differences.", and the block then shows their list. Each change is one entry in Change history, under "Organization and system settings". When the stored list cannot be read, follow the [incident runbook](runbooks/incident-response.md#stored-flight-type-list-cannot-be-read).
+
 ## Finding flights
 
 The flight log lists flights newest first. Its search matches the aircraft registration, pilot or copilot name, origin, destination, remarks and the date, typed as recorded (`2026-11-03`) or as shown (`Nov 3, 2026`). The Aircraft select narrows the log to one aircraft, and the status choices to accepted, held for review or rejected flights; each status count covers the flights matching the search and aircraft. The log shows the first 50 matching flights, and **Show more** adds 50 at a time; changing a filter starts again at 50.

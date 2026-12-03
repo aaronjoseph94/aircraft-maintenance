@@ -40,9 +40,15 @@ phone. The full steps, with a picture, are in the
 3. Check **Starting Hobbs** and **Starting tach** against the meters. You
    cannot change them.
 4. Type **Ending Hobbs**, using a point for decimals.
-5. Enter **Origin**, **Destination** and **Landings**.
+5. Enter **Origin**, **Destination** and **Landings**, and check **Type of
+   operation**.
 6. Add fuel, oil and any **Discrepancy**.
 7. Choose **Save flight**.
+
+**Type of operation** lists the install's flight types, which a system
+administrator keeps under Settings → Organization
+([Flight types](../flight-log-options.md#flight-types)). A retired type is no
+longer offered, but flights logged or queued with it keep it.
 
 You see "Entry synchronized successfully." A date far in the past is refused or
 held for review, so check the year. **Same as last flight** fills crew and

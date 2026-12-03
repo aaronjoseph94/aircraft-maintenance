@@ -19,6 +19,7 @@ members have no Settings page.
 | Alerts         | Everyone                      |
 | This device    | Everyone                      |
 | Flight Program | Flight Program administrators |
+| Organization   | System administrators         |
 | System         | System administrators         |
 
 ## My account
@@ -72,6 +73,20 @@ These settings stay on this device and do not follow your account.
 | CSV extract (partial)   | Some tables as CSV; not a backup ([CSV extract](Records-Package-and-Exports.md#csv-extract)) |
 
 Users and access are in [Administration](Administration.md).
+
+## Organization
+
+Install-wide settings every Flight Program shares.
+
+| Item         | Does                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Flight types | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore** |
+
+A type is retired, never deleted, so flights keep the type they were logged
+with. To fix a spelling, add the corrected type and retire the old one. The
+rules are in [Flight types](../flight-log-options.md#flight-types). Changes
+need a connection; offline the block reads "Reconnect to change." A link to
+`/settings#organization-flight-types` opens the block itself.
 
 ## System
 
