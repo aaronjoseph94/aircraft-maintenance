@@ -82,8 +82,9 @@ export function storeThenFinish<T>(
  * @param files - The bytes and MIME type of each, stored as the blob's type.
  * @param finish - Files the stored blobs, given in the order of `files`.
  * @returns What `finish` returns.
- * @throws Whatever storing or `finish` throws, unchanged, after the stored
- *   files are deleted.
+ * @throws Whatever storing or `finish` throws, unchanged, after every
+ *   stored file's delete is tried; a delete that fails is logged by count,
+ *   never thrown in its place.
  */
 export async function storeEachThenFinish<T>(
   ctx: Pick<ActionCtx, "storage">,
@@ -98,9 +99,27 @@ export async function storeEachThenFinish<T>(
       );
     return await finish(stored);
   } catch (error) {
-    await Promise.all(stored.map((id) => ctx.storage.delete(id)));
+    await deleteStored(ctx, stored);
     throw error;
   }
+}
+
+// The upload's own error is what the caller must see (a stale version, a
+// refusal), so a failed delete is only logged, by count: the sweep removes
+// any file left behind after a day.
+async function deleteStored(
+  ctx: Pick<ActionCtx, "storage">,
+  stored: Id<"_storage">[],
+): Promise<void> {
+  const deletes = await Promise.allSettled(
+    stored.map((id) => ctx.storage.delete(id)),
+  );
+  const failed = deletes.filter((d) => d.status === "rejected").length;
+  if (failed > 0)
+    console.error("An upload's clean-up left stored files behind.", {
+      failed,
+      of: stored.length,
+    });
 }
 
 // Rows patched per transaction, well inside Convex's per-mutation limits.

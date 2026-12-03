@@ -279,6 +279,35 @@ it("deletes the files already stored when storing a later one fails", async () =
   expect(deleted.sort()).toEqual(["blob-1", "blob-2"]);
 });
 
+it("rethrows the original error when a clean-up delete fails too, after trying every delete", async () => {
+  const refusal = new ConvexError("Refused.");
+  const tried: string[] = [];
+  let stored = 0;
+  const storage = {
+    store: () => Promise.resolve(`blob-${++stored}`),
+    delete: (id: string) => {
+      tried.push(id);
+      return id === "blob-1"
+        ? Promise.reject(new Error("Storage unavailable."))
+        : Promise.resolve();
+    },
+  } as unknown as ActionCtx["storage"];
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const files = [1, 2].map((n) => ({ bytes: new ArrayBuffer(n), type: "" }));
+    await expect(
+      storeEachThenFinish({ storage }, files, () => Promise.reject(refusal)),
+    ).rejects.toBe(refusal);
+    expect(tried.sort()).toEqual(["blob-1", "blob-2"]);
+    expect(logged).toHaveBeenCalledWith(
+      "An upload's clean-up left stored files behind.",
+      { failed: 1, of: 2 },
+    );
+  } finally {
+    logged.mockRestore();
+  }
+});
+
 it("backfills the aircraft on older file rows, page by page, and stops once done", async () => {
   vi.useFakeTimers();
   try {
