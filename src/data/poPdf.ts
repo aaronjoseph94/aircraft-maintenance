@@ -4,7 +4,7 @@
  * Dependencies: src/data/pdfLayout.ts, src/data/pdfFont.ts,
  *   src/data/brandingImages.ts (PdfImage type), src/domain/model.ts,
  *   src/domain/organization.ts, src/domain/hiddenCharacters.ts,
- *   src/domain/purchaseOrders.ts.
+ *   src/domain/purchaseOrders.ts, src/domain/recordsSettings.ts.
  *
  * The buyer block prints only what every role may read of the organization
  * (its name, postal lines and website), never its contact person: the
@@ -22,6 +22,11 @@ import {
   type OrganizationIdentity,
 } from "../domain/organization";
 import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
+import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
+  recordsOf,
+} from "../domain/recordsSettings";
 import {
   poStatus,
   poTotal,
@@ -52,8 +57,10 @@ type Allocation = NonNullable<POLine["requestAllocations"]>[number];
  * @param buyer - "Buyer: <name>", then the postal lines and the website, each
  *   only when set; never a certificate number or contact person. A logo
  *   that cannot be embedded is left out.
- * @param snapshot - Holds the parts requests its lines are allocated to;
- *   without it, allocations are left out.
+ * @param snapshot - Holds the parts requests its lines are allocated to, and
+ *   the records time zone every page's footer names with its newest changes,
+ *   one line each; without it, allocations are left out and the footer says
+ *   the zone is not yet known.
  * @returns The document, ready for `save()`, in DejaVu Sans so vendor
  *   names, addresses and descriptions print as entered.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
@@ -86,7 +93,14 @@ export async function poPdf(
     { text: `Total ordered: ${formatMoney(po, poTotal(po))}`, bold: true },
     { text: po.notes },
   );
+  const footer = (fitLine: (line: string) => string) =>
+    pageFooterNoteLines(
+      recordsOf(snapshot ?? {}),
+      PAGE_FOOTER_CHANGES,
+      fitLine,
+    );
   return paragraphPdf(out, await loadDejaVuFont(), {
+    footer,
     logo: buyer.logo ?? undefined,
   });
 }
