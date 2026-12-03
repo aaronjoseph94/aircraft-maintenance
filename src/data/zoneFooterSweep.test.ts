@@ -67,7 +67,7 @@ const FOOTERS: Record<string, (records: RecordsSettings) => Promise<jsPDF>> = {
   },
   "paper check": async (records) => {
     const s = withRecords(demoSnapshot(), records);
-    return paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+    return paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", SKYLINE, NOW);
   },
 };
 

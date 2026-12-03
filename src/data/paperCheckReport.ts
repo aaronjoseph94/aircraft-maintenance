@@ -3,9 +3,10 @@
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (lineFit, drawBoldText),
- *   src/data/tablePdf.ts (embedFont),
+ *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
+ *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/reconciliation.ts (content),
+ *   src/domain/organization.ts (ExportIdentity),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
  *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
  *
@@ -35,8 +36,14 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { drawBoldText, lineFit } from "./pdfLayout";
-import { embedFont } from "./tablePdf";
+import { cutToWidth, drawBoldText, lineFit } from "./pdfLayout";
+import {
+  embedFont,
+  MISSING_GLYPH_NOTE,
+  type EmbeddedFont,
+  type Printable,
+} from "./tablePdf";
+import type { ExportIdentity } from "../domain/organization";
 
 type Rgb = [number, number, number];
 
@@ -57,6 +64,13 @@ const ROW_PADDING_MM = 4;
 const TABLE_TITLE_MM = 7;
 const CONTINUED = "(continued)";
 const BODY_FONT_PT = 8;
+const TITLE_FONT_PT = 15;
+const NAME_FONT_PT = 10;
+// The band's two baselines: the title's row, then the aircraft's.
+const BAND_TITLE_MM = 10;
+const BAND_SUBTITLE_MM = 16;
+// The least space kept between a band row's left and right texts.
+const BAND_GAP_MM = 4;
 const CELL_FONT_PT = 8.5;
 // Start a table on a fresh page unless its heading and a few rows fit.
 const TABLE_START_SPACE_MM = 35;
@@ -76,8 +90,9 @@ const FOOTER_TEXT =
 /** Layout state while one check is written. */
 type Sheet = {
   pdf: jsPDF;
-  /** Makes text printable in the embedded font, as `embedFont` returns. */
-  printable: (value: string) => string;
+  printable: Printable;
+  /** The organization's name, printable. */
+  name: string;
   check: PaperCheck;
   now: Date;
   y: number;
@@ -87,21 +102,33 @@ type Sheet = {
   notes: string[];
 };
 type Table = { title: string; labels: string[]; widths: number[] };
+/** Everything one rendering of the check reads. */
+type Job = {
+  check: PaperCheck;
+  font: EmbeddedFont;
+  identity: ExportIdentity;
+  now: Date;
+  records: RecordsSettings | undefined;
+};
 /** A table row, and the words that name it on a part continued overleaf. */
 type TableRow = { cells: string[]; lead: string };
 
 /**
  * Builds the paper check PDF for one aircraft and month: the flights table,
  * the month's totals, then the completed work orders; a row taller than a
- * page continues on the next. Every page's footer names the records time
- * zone and its newest changes, one line each. Text prints as written in the
- * embedded DejaVu Sans; a character it lacks prints as a box. An empty table
- * prints one "None recorded" row.
+ * page continues on the next. Every page's band names the organization, in
+ * bold beside the title and cut to the room there, and every page's footer
+ * names the records time zone and its newest changes, one line each. Text
+ * prints as written in the embedded DejaVu Sans; a character it lacks
+ * prints as a box, and then every footer ends with a line saying so. An
+ * empty table prints one "None recorded" row.
  *
  * @param state - Snapshot holding the aircraft, its records and the cached
  *   install profile.
  * @param aircraftUuid - The aircraft.
  * @param yearMonth - The month as `YYYY-MM`.
+ * @param identity - Who keeps the records. Only the name prints: the
+ *   certificate number belongs on the records package and status sheet.
  * @param now - When the check is generated, printed in the header.
  * @returns The document, ready for `save()`.
  * @throws {Rejection} As {@link paperCheck}: "Aircraft not found."; "Choose
@@ -113,21 +140,19 @@ export async function paperCheckPdf(
   state: Snapshot,
   aircraftUuid: string,
   yearMonth: string,
+  identity: ExportIdentity,
   now = new Date(),
 ): Promise<jsPDF> {
   const check = paperCheck(state, aircraftUuid, yearMonth);
   const font = await loadDejaVuFont();
-  const pdf = new jsPDF({
-    unit: "mm",
-    format: "letter",
-    orientation: "landscape",
-  });
-  const printable = embedFont(pdf, font);
-  const sheet = startSheet(pdf, printable, check, now, recordsOf(state));
-  drawPageHeader(sheet);
-  writeTablesAndTotals(sheet);
-  writeFooters(sheet);
-  return pdf;
+  const job: Job = { check, font, identity, now, records: recordsOf(state) };
+  // Whether a box prints is known only once the text is laid out, and the
+  // line explaining it takes room from every page, so the rare check with a
+  // box is laid out a second time.
+  const first = writeCheck(job, false);
+  return first.printable.hadMissingGlyph()
+    ? writeCheck(job, true).pdf
+    : first.pdf;
 }
 
 /**
@@ -169,6 +194,23 @@ export function paperCheckFileName(
   return `${safe}-paper-check-${yearMonth}.${extension}`;
 }
 
+function writeCheck(
+  job: Job,
+  boxNote: boolean,
+): { pdf: jsPDF; printable: Printable } {
+  const pdf = new jsPDF({
+    unit: "mm",
+    format: "letter",
+    orientation: "landscape",
+  });
+  const printable = embedFont(pdf, job.font);
+  const sheet = startSheet(pdf, printable, job, boxNote);
+  drawPageHeader(sheet);
+  writeTablesAndTotals(sheet);
+  writeFooters(sheet);
+  return { pdf, printable };
+}
+
 function writeTablesAndTotals(sheet: Sheet): void {
   const { check } = sheet;
   const meter = check.header.meter;
@@ -198,30 +240,42 @@ function writeTablesAndTotals(sheet: Sheet): void {
   );
 }
 
-function drawPageHeader({ pdf, printable, check, now }: Sheet): void {
+// The name goes first, so a reader meets it before the title; it keeps
+// BAND_GAP_MM from the title, as the aircraft line does from the time.
+function drawPageHeader({ pdf, printable, name, check, now }: Sheet): void {
   const { header } = check;
   pdf.setFillColor(...BRAND);
   pdf.rect(0, 0, PAGE_WIDTH_MM, 20, "F");
   pdf.setTextColor(255);
-  pdf.setFontSize(15);
-  drawBoldText(
-    pdf,
-    printable(`${header.registration} | PAPER CHECK | ${header.month}`),
-    LEFT_MM,
-    10,
+  const title = printable(
+    `${header.registration} | PAPER CHECK | ${header.month}`,
   );
+  pdf.setFontSize(TITLE_FONT_PT);
+  const nameRoom = roomBeside(pdf, title);
+  pdf.setFontSize(NAME_FONT_PT);
+  if (nameRoom > 0)
+    drawBoldText(
+      pdf,
+      cutToWidth(pdf, name, nameRoom),
+      RIGHT_MM,
+      BAND_TITLE_MM,
+      {
+        align: "right",
+      },
+    );
+  pdf.setFontSize(TITLE_FONT_PT);
+  drawBoldText(pdf, title, LEFT_MM, BAND_TITLE_MM);
   pdf.setFontSize(BODY_FONT_PT);
-  pdf.text(
-    printable(`${header.makeModel} | S/N ${header.serial}`),
-    LEFT_MM,
-    16,
-  );
-  pdf.text(
-    `Generated ${formatUtcMinute(now.toISOString())} UTC`,
-    RIGHT_MM,
-    10,
-    { align: "right" },
-  );
+  const generated = `Generated ${formatUtcMinute(now.toISOString())} UTC`;
+  const aircraft = printable(`${header.makeModel} | S/N ${header.serial}`);
+  const aircraftRoom = roomBeside(pdf, generated);
+  pdf.text(cutToWidth(pdf, aircraft, aircraftRoom), LEFT_MM, BAND_SUBTITLE_MM);
+  pdf.text(generated, RIGHT_MM, BAND_SUBTITLE_MM, { align: "right" });
+}
+
+// The room a band row leaves beside `text`, in the current font size.
+function roomBeside(pdf: jsPDF, text: string): number {
+  return WIDTH_MM - pdf.getTextWidth(text) - BAND_GAP_MM;
 }
 
 function startPage(sheet: Sheet): void {
@@ -408,21 +462,22 @@ function drawCell(
 // Rows stop above the zone notes, which every page's footer prints.
 function startSheet(
   pdf: jsPDF,
-  printable: (value: string) => string,
-  check: PaperCheck,
-  now: Date,
-  records: RecordsSettings | undefined,
+  printable: Printable,
+  { check, identity, now, records }: Job,
+  boxNote: boolean,
 ): Sheet {
-  const notes = footerNotes(pdf, printable, records);
+  const notes = footerNotes(pdf, printable, records, boxNote);
   const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
-  return { pdf, printable, check, now, y: TOP_MM, bottom, notes };
+  const name = printable(identity.name);
+  return { pdf, printable, name, check, now, y: TOP_MM, bottom, notes };
 }
 
 // Each listed change takes one line; any other note line wraps.
 function footerNotes(
   pdf: jsPDF,
-  printable: (value: string) => string,
+  printable: Printable,
   records: RecordsSettings | undefined,
+  boxNote: boolean,
 ): string[] {
   pdf.setFontSize(BODY_FONT_PT);
   const lines = pageFooterNoteLines(
@@ -430,6 +485,7 @@ function footerNotes(
     PAGE_FOOTER_CHANGES,
     lineFit(pdf, printable, WIDTH_MM),
   );
+  if (boxNote) lines.push(MISSING_GLYPH_NOTE);
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
   );

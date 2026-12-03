@@ -4,8 +4,9 @@
  * Layer: UI. Reads the snapshot it is given; the rows and the PDF are built
  *   in src/domain and src/data.
  * Dependencies: react, @phosphor-icons/react, src/domain (model,
- *   retention), src/data (store, historyLoads, paperCheckReport loaded on
- *   first export), ./design.tsx, ./ui.tsx.
+ *   retention, organization), src/data (store, historyLoads,
+ *   paperCheckReport loaded on first export), ./design.tsx, ./ui.tsx,
+ *   ./useExportIdentity.
  *
  * The report module pulls in jsPDF, so it loads only when someone exports.
  */
@@ -14,6 +15,8 @@ import { ListChecks } from "@phosphor-icons/react";
 import { can, localDate, type Snapshot } from "../domain/model";
 import { RETENTION_DAYS, retentionCutoff } from "../domain/retention";
 import { useWorkspace } from "../data/store";
+import type { ExportIdentity } from "../domain/organization";
+import { useExportIdentity } from "./useExportIdentity";
 import { loadMonthHistory } from "../data/historyLoads";
 import { Dialog } from "./design";
 import { Field, download, errorText, useRevealError } from "./ui";
@@ -109,6 +112,7 @@ function usePaperCheckSave(
   aircraftUuid: string,
   month: string,
 ) {
+  const identity = useExportIdentity();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { alertRef, rememberOrigin } = useRevealError(error);
@@ -120,7 +124,7 @@ function usePaperCheckSave(
     setBusy(true);
     setError("");
     try {
-      await savePaperCheck(state, aircraftUuid, month, format);
+      await savePaperCheck(state, aircraftUuid, month, format, identity);
     } catch (e) {
       setError(errorText(e, "Unable to build the paper check."));
     } finally {
@@ -210,6 +214,7 @@ async function savePaperCheck(
   aircraftUuid: string,
   month: string,
   format: PaperCheckFormat,
+  identity: ExportIdentity,
 ) {
   const report = await import("../data/paperCheckReport");
   const state = await monthRecords(workspace, aircraftUuid, month);
@@ -218,7 +223,15 @@ async function savePaperCheck(
   const name = report.paperCheckFileName(registration, month, format);
   if (format === "csv")
     download(name, report.paperCheckCsv(state, aircraftUuid, month), CSV_TYPE);
-  else (await report.paperCheckPdf(state, aircraftUuid, month)).save(name);
+  else {
+    const pdf = await report.paperCheckPdf(
+      state,
+      aircraftUuid,
+      month,
+      identity,
+    );
+    pdf.save(name);
+  }
 }
 
 // The month may be older than the workspace keeps (ADR-0013). Connected, its

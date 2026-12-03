@@ -1,13 +1,15 @@
 /**
- * Responsibility: Pins the paper check PDF and CSV: header and footer, the
- *   two tables with the tracking meter's name, the empty-table row, the
- *   totals line, the CSV columns and the file name, and the records time zone
- *   notes in the PDF's footers and after the CSV's records, rows split
- *   across pages, and text in any script in the embedded font.
+ * Responsibility: Pins the paper check PDF and CSV: the organization's name,
+ *   header and footer with its missing-glyph line, the two tables with the
+ *   tracking meter's name, the empty-table row, the totals line, the CSV
+ *   columns and the file name, the records time zone notes in the PDF's
+ *   footers and after the CSV's records, rows split across pages, and text
+ *   in any script in the embedded font.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
- *   src/domain/model.ts (types), src/domain/recordsSettings.ts,
- *   tests/fixtures (pdfRuns, pdfText, recordsSettings).
+ *   src/data/tablePdf.ts, src/domain (model types, recordsSettings,
+ *   organization, productIdentity, workOrders), tests/fixtures (pdfRuns,
+ *   pdfText, recordsSettings, organizationMaximums).
  */
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -28,6 +30,7 @@ import {
   expectApart,
   expectFooterChange,
   pageRuns,
+  runOf,
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
@@ -41,6 +44,10 @@ import {
   paperCheckFileName,
   paperCheckPdf,
 } from "./paperCheckReport";
+import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
+import { exportIdentity, type ExportIdentity } from "../domain/organization";
+import { PRODUCT_NAME } from "../domain/productIdentity";
+import { MISSING_GLYPH_NOTE } from "./tablePdf";
 
 const NOW = new Date("2026-04-02T09:30:00Z");
 const HOUR = 3600;
@@ -49,12 +56,19 @@ const HOUR = 3600;
 const FOOTER_NOTE_LINES = 6;
 const MARGIN_MM = 10;
 const NAME_LENGTHS = [1, 8, 14, 15, 16, 17, 20, 24, 30, 40, 50, 60];
+const RIGHT_MARGIN_MM = 10.4;
 // Names and reasons outside Windows-1252, the built-in fonts' encoding.
 const GREEK = "Ἀθῆναι";
 const CYRILLIC = "Перенос базы";
 // No font has U+1F6E9, so it prints as U+25A1.
 const NO_GLYPH = "\u{1F6E9}";
 const BOX = "\u25A1";
+const SKYLINE: ExportIdentity = {
+  name: "Skyline Air Charter",
+  certificateNumber: "SKY123",
+};
+const TITLE = "N206DF | PAPER CHECK | March 2026";
+const GENERATED = "Generated 2026-04-02 09:30 UTC";
 
 beforeEach(serveDejaVuFont);
 afterEach(() => {
@@ -87,14 +101,26 @@ function marchFlight(s: Snapshot): Flight {
 it("prints the generated time to the minute in UTC, dropping seconds", async () => {
   const s = demoSnapshot();
   const late = new Date("2026-04-02T23:59:59.999Z");
-  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", late);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    late,
+  );
   expect(await pdfLines(pdf)).toContain("Generated 2026-04-02 23:59 UTC");
 });
 
 it("heads and footers every page and names the tracking meter in the flight table", async () => {
   const s = demoSnapshot();
   s.flights = [marchFlight(s)];
-  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
   const lines = await pdfLines(pdf);
   const pages = pdf.getNumberOfPages();
   for (const line of [
@@ -122,13 +148,148 @@ it("heads and footers every page and names the tracking meter in the flight tabl
   );
 });
 
+// Enough flights to run the check onto a second page.
+function withFortyFlights(s: Snapshot): Snapshot {
+  s.flights = Array.from({ length: 40 }, (_, i) => ({
+    ...marchFlight(s),
+    uuid: `march-${i}`,
+  }));
+  return s;
+}
+
+it("names the organization first on every page, bold beside the title, never its certificate number", async () => {
+  const s = withFortyFlights(demoSnapshot());
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
+  const width = pdf.internal.pageSize.getWidth();
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    const [name] = runs;
+    expect(name.text).toBe(SKYLINE.name);
+    expect(name.top).toBeCloseTo(runOf(runs, TITLE).top, 1);
+    expect(name.right).toBeCloseTo(width - RIGHT_MARGIN_MM, 1);
+    expect(runOf(runs, GENERATED).top).toBeGreaterThan(name.top);
+    expectApart(runs);
+  }
+  const bold = await pdfBoldRuns(pdf);
+  expect(bold.filter((text) => text === SKYLINE.name)).toHaveLength(
+    pdf.getNumberOfPages(),
+  );
+  const text = (await pdfLines(pdf)).join("\n");
+  expect(text).not.toContain("SKY123");
+  expect(text).not.toContain(PRODUCT_NAME);
+});
+
+it("names the config's appName before the profile arrives", async () => {
+  const s = demoSnapshot();
+  const identity = exportIdentity({}, "Ridgeline Ops");
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    identity,
+    NOW,
+  );
+  expect((await pdfLines(pdf))[0]).toBe("Ridgeline Ops");
+});
+
+it("prints the name without hidden characters, and a control as a space", async () => {
+  const s = demoSnapshot();
+  const identity = { name: "Sky\u0085line \u202Eria\u202C\u200B Air" };
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    identity,
+    NOW,
+  );
+  expect((await pdfLines(pdf))[0]).toBe("Sky line ria Air");
+});
+
+it("prints the longest name whole and cuts the widest beside a long registration", async () => {
+  const s = demoSnapshot();
+  const headingOf = async (name: string) => {
+    const pdf = await paperCheckPdf(
+      s,
+      s.aircraft[0].uuid,
+      "2026-03",
+      { name },
+      NOW,
+    );
+    const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
+    expectApart(runs);
+    const right = pdf.internal.pageSize.getWidth() - MARGIN_MM;
+    for (const run of runs)
+      expect(run.right, run.text).toBeLessThanOrEqual(right + EDGE_SLACK_MM);
+    return runs[0].text;
+  };
+  expect(await headingOf(MAX_NAME)).toBe(MAX_NAME);
+  const wide = await headingOf(WIDE_NAME);
+  expect(wide).toMatch(/^W+…$/);
+  s.aircraft[0].registration = "N" + "W".repeat(19);
+  expect((await headingOf(WIDE_NAME)).length).toBeLessThan(wide.length);
+});
+
+it("cuts the aircraft line to keep it clear of the generated time", async () => {
+  const s = demoSnapshot();
+  s.aircraft[0].model = "Grand Caravan EX ".repeat(12);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
+  const runs = (await pageRuns(pdf)).filter((run) => run.text.trim());
+  expectApart(runs);
+  expect(runs.find((run) => run.text.includes("Grand Caravan"))?.text).toMatch(
+    /…$/,
+  );
+});
+
+it("adds the box line to every page's footer only when a box printed, at the maximum", async () => {
+  const s = withFortyFlights(withRecords(demoSnapshot(), MAX_RECORDS));
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    { name: `Skyline ${NO_GLYPH}` },
+    NOW,
+  );
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    const notes = zoneNoteRuns(runs);
+    expect(notes).toHaveLength(FOOTER_NOTE_LINES);
+    const box = runOf(runs, MISSING_GLYPH_NOTE);
+    expect(box.top).toBeGreaterThan(notes[notes.length - 1].top);
+    const rows = runs.filter((run) => run.top < notes[0].top);
+    for (const run of rows) expect(run.top).toBeLessThan(notes[0].top - 3);
+  }
+  const plain = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
+  expect(await pdfLines(plain)).not.toContain(MISSING_GLYPH_NOTE);
+});
+
 it("refuses what the domain refuses, before fetching the font", async () => {
   const s = demoSnapshot();
-  await expect(paperCheckPdf(s, "x", "2026-03", NOW)).rejects.toThrow(
+  await expect(paperCheckPdf(s, "x", "2026-03", SKYLINE, NOW)).rejects.toThrow(
     "Aircraft not found.",
   );
   await expect(
-    paperCheckPdf(s, s.aircraft[0].uuid, "2026-3", NOW),
+    paperCheckPdf(s, s.aircraft[0].uuid, "2026-3", SKYLINE, NOW),
   ).rejects.toThrow("Choose a month as YYYY-MM.");
   expect(fetch).not.toHaveBeenCalled();
   expect(() => paperCheckCsv(s, s.aircraft[0].uuid, "2026-3")).toThrow(
@@ -175,7 +336,13 @@ it("ends every PDF page with compact zone notes, apart from the rows, at the max
     ...marchFlight(s),
     uuid: `march-${i}`,
   }));
-  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
   const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
@@ -208,7 +375,13 @@ it.each(NAME_LENGTHS)(
     change.by = "Mission Aviation Fellowship ".repeat(3).slice(0, length);
     const timeZone = { ...MAX_RECORDS.timeZone, changes: [change] };
     const s = withRecords(demoSnapshot(), { timeZone });
-    const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+    const pdf = await paperCheckPdf(
+      s,
+      s.aircraft[0].uuid,
+      "2026-03",
+      SKYLINE,
+      NOW,
+    );
     const runs = zoneNoteRuns(await pageRuns(pdf, 1));
     expectFooterChange(runs[1].text, pageFooterNoteLines({ timeZone }, 1)[1]);
     expect(runs[1].right).toBeLessThanOrEqual(
@@ -254,7 +427,13 @@ it("splits a work order taller than a page, naming it on every part", async () =
   s.workOrders = Object.entries(orders).map(([number, words]) =>
     completedOrder(s, number, words),
   );
-  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
   const printed: Record<string, string[]> = { "WO-LONG": [], "WO-NEXT": [] };
   const firstPage: Record<string, number> = {};
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
@@ -285,7 +464,13 @@ it("splits a work order taller than a page, naming it on every part", async () =
 it("prints the Checked box only on a split row's first part", async () => {
   const s = demoSnapshot();
   s.workOrders = [completedOrder(s, "WO-LONG", numberedScope("s"))];
-  const pdf = await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const pdf = await paperCheckPdf(
+    s,
+    s.aircraft[0].uuid,
+    "2026-03",
+    SKYLINE,
+    NOW,
+  );
   expect(pdf.getNumberOfPages()).toBeGreaterThan(2);
   const pointers: string[] = [];
   for (let page = 1; page <= pdf.getNumberOfPages(); page++)
@@ -304,7 +489,9 @@ it("prints a customer's name in any script, and a character no font has as the b
   s.workOrders = [
     { ...completedOrder(s, "WO-1", [CYRILLIC, NO_GLYPH]), supervisor: GREEK },
   ];
-  const lines = await pdfLines(await paperCheckPdf(s, a.uuid, "2026-03", NOW));
+  const lines = await pdfLines(
+    await paperCheckPdf(s, a.uuid, "2026-03", SKYLINE, NOW),
+  );
   expect(lines).toContain(`Société Aérienne Ōtaki ${BOX} | S/N ${a.serial}`);
   expect(lines).toContain(`WO-1: ${CYRILLIC} ${BOX}`);
   expect(lines).toContain(GREEK);
@@ -327,7 +514,7 @@ it("prints the zone notes' names and reasons in any script", async () => {
   const s = withRecords(demoSnapshot(), records);
   s.aircraft[0].registration = `N206${NO_GLYPH}`;
   const lines = await pdfLines(
-    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", SKYLINE, NOW),
   );
   for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
     expect(lines).toContain(note.replaceAll(NO_GLYPH, BOX));
@@ -338,7 +525,7 @@ it("prints a control character in a record as a space, never joining words", asy
   const s = demoSnapshot();
   s.workOrders = [completedOrder(s, "WO-1", ["alpha\rbeta\tgamma\u0007delta"])];
   const lines = await pdfLines(
-    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", SKYLINE, NOW),
   );
   expect(lines).toContain("WO-1: alpha beta gamma delta");
 });
@@ -348,7 +535,7 @@ it("prints the title, table titles, headings, dates and totals bold, and other c
   s.flights = [marchFlight(s)];
   s.workOrders = [completedOrder(s, "WO-1", ["Annual"])];
   const bold = await pdfBoldRuns(
-    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+    await paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", SKYLINE, NOW),
   );
   for (const text of [
     "N206DF | PAPER CHECK | March 2026",
@@ -369,7 +556,7 @@ it("fails when the font cannot be loaded", async () => {
   vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
   const s = demoSnapshot();
   await expect(
-    paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW),
+    paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", SKYLINE, NOW),
   ).rejects.toThrow("Unable to load the PDF font. Reconnect and try again.");
 });
 
