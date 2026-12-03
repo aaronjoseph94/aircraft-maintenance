@@ -16,8 +16,8 @@ import {
 } from "../domain/partsRequests";
 import {
   PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
   recordsOf,
-  timeZoneNoteLines,
 } from "../domain/recordsSettings";
 import type { Snapshot } from "../domain/model";
 
@@ -28,7 +28,7 @@ const CENTS_PER_UNIT = 100;
  * Lays out a parts request for the vendor: its details, each line with the
  * purchases made against it, notes and a sign-off line. Repair requests also
  * print a tag, the component's times and the work for each line. Every page's
- * footer names the records time zone and its newest changes.
+ * footer names the records time zone and its newest changes, one line each.
  *
  * @param r - The request.
  * @param s - Snapshot holding its purchases, the members who made them and
@@ -60,7 +60,8 @@ export async function requestPdf(
   out.push({
     text: "Prepared / checked by: ____________________    Date: ______________",
   });
-  const footer = timeZoneNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES);
+  const footer = (fitLine: (line: string) => string) =>
+    pageFooterNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES, fitLine);
   return paragraphPdf(out, await loadDejaVuFont(), { footer });
 }
 

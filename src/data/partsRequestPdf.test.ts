@@ -15,7 +15,7 @@ import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import type { PartsRequest, RequestPurchase } from "../domain/partsRequests";
 import {
   PAGE_FOOTER_CHANGES,
-  timeZoneNoteLines,
+  pageFooterNoteLines,
 } from "../domain/recordsSettings";
 import {
   expectApart,
@@ -25,6 +25,9 @@ import {
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 
 const MARGIN_MM = 17;
+// The zone line, 3 changes of one line each, where the full list is, and the
+// change log: the footer's budget at the maximum.
+const FOOTER_NOTE_LINES = 6;
 // Rounding when a run ends exactly at the margin.
 const EDGE_MM = 0.1;
 
@@ -128,18 +131,21 @@ describe("the records time zone", () => {
     return { ...r, lines: Array.from({ length: 30 }, () => r.lines[0]) };
   }
 
-  it("ends every page with the zone and its newest changes, at the maximum", async () => {
+  it("ends every page with compact zone notes, at the maximum", async () => {
     const s = withRecords(demoSnapshot(), MAX_RECORDS);
     const pdf = await requestPdf(longRequest(), s, "request");
-    const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+    const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
     const width = pdf.internal.pageSize.getWidth();
     for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
       const runs = await pageRuns(pdf, page);
       expectApart(runs);
-      // The newest reason is one unbroken word, split wherever it wraps.
       const footer = zoneNoteRuns(runs).map((run) => run.text);
-      expect(unspaced(footer.join(""))).toBe(unspaced(notes.join("")));
+      expect(footer).toHaveLength(FOOTER_NOTE_LINES);
+      expect(footer[0]).toBe(notes[0]);
+      // Each change is cut to one line, the unbroken reason included.
+      for (const change of footer.slice(1, 4)) expect(change).toMatch(/…$/);
+      expect(footer.slice(4)).toEqual(notes.slice(4));
       for (const run of runs)
         expect(run.right).toBeLessThanOrEqual(width - MARGIN_MM + EDGE_MM);
     }
@@ -154,7 +160,3 @@ describe("the records time zone", () => {
     );
   });
 });
-
-function unspaced(text: string): string {
-  return text.replace(/\s/g, "");
-}
