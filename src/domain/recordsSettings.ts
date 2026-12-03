@@ -1,7 +1,9 @@
 /**
- * Responsibility: The records time zone setting's rules: planning a change
- *   or confirmation, and reading stored versions as a list of changes.
- * Layer: Domain. Pure functions shared by Convex and the demo; no I/O.
+ * Responsibility: The records time zone setting's rules: planning a change,
+ *   the profile's view of the zone and its changes, and the zone note lines
+ *   exports print.
+ * Layer: Domain. Pure functions shared by Convex, the demo and the browser;
+ *   no I/O, except that the note lines read the clock (zoneLabel).
  * Dependencies: zod, src/domain (fieldRules, recordsTimeZone, rejection,
  *   settingVersions).
  *
@@ -11,9 +13,20 @@
  */
 import { z } from "zod";
 import { requiredText } from "./fieldRules";
-import { recordsTimeZoneSchema } from "./recordsTimeZone";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  recordsTimeZonePayloadSchema,
+  recordsTimeZoneSchema,
+  resolvedZone,
+  zoneLabel,
+} from "./recordsTimeZone";
 import { Rejection } from "./rejection";
-import { SETTING_REASON_MAX_LENGTH } from "./settingVersions";
+import {
+  readPayload,
+  SETTING_REASON_MAX_LENGTH,
+  type SettingHistory,
+  type SettingVersion,
+} from "./settingVersions";
 
 /**
  * The most changes a setting's list shows; older ones stay in the change
@@ -67,6 +80,38 @@ export interface RecordsTimeZoneView {
 export interface RecordsSettings {
   timeZone: RecordsTimeZoneView;
 }
+
+/** The zone in force and where it comes from, without its changes. */
+export type RecordsZoneFields = Pick<
+  RecordsTimeZoneView,
+  "zone" | "source" | "confirmed" | "damaged"
+>;
+
+const settingChangeSchema = z.object({
+  kind: z.enum(["adopted", "confirmed", "changed"]),
+  from: z.string().optional(),
+  to: z.string(),
+  at: z.number(),
+  by: z.string(),
+  reason: z.string(),
+});
+
+/**
+ * The records settings as a device reads them from a cached profile. The
+ * zone must be one this device's Intl knows, since every reader computes
+ * dates in it; it need not be a storable name, because a deployment's zone
+ * ("US/Central", "+05:30") is reported until a zone is stored.
+ */
+export const recordsSettingsSchema: z.ZodType<RecordsSettings> = z.object({
+  timeZone: z.object({
+    zone: z.string().refine((zone) => resolvedZone(zone) !== undefined),
+    source: z.enum(["stored", "deployment", "default"]),
+    confirmed: z.boolean(),
+    damaged: z.boolean(),
+    changes: z.array(settingChangeSchema),
+    moreChanges: z.boolean(),
+  }),
+});
 
 /**
  * A system administrator's records time zone save as sent: the zone, why,
@@ -150,4 +195,115 @@ function changeOf(
   const by = nameOf(row.savedBy);
   if (row.previous === row.value) return { kind: "confirmed", ...common, by };
   return { kind: "changed", from: row.previous, ...common, by };
+}
+
+/**
+ * The install profile's records settings, built from the zone's newest
+ * versions. The server then reports its deployment's zone wherever no
+ * stored version can be read (`withDeploymentZone`); the demo has none.
+ *
+ * @param history - Each setting's newest versions, newest first; up to
+ *   SETTING_HISTORY_DEPTH.recordsTimeZone of the zone's.
+ * @param names - Display names by user id.
+ * @returns The newest version's zone, or the default, unconfirmed, when
+ *   none was saved or the newest is damaged (`damaged: true`). Changes list
+ *   the readable versions only, so a damaged payload never shows; a saver
+ *   missing from `names` reads "Unknown user", never their id.
+ */
+export function recordsSettingsOf(
+  history: SettingHistory,
+  names: Readonly<Record<string, string>>,
+): RecordsSettings {
+  const rows = history.recordsTimeZone ?? [];
+  const newest = readZone(rows[0]);
+  const listed = settingChanges(rows.flatMap(readableRow), (savedBy) =>
+    Object.hasOwn(names, savedBy) ? names[savedBy] : UNKNOWN_SAVER,
+  );
+  const zone: RecordsZoneFields =
+    newest.state === "read"
+      ? {
+          zone: newest.value.timeZone,
+          source: "stored",
+          confirmed: newest.value.confirmed,
+          damaged: false,
+        }
+      : {
+          zone: DEFAULT_RECORDS_TIME_ZONE,
+          source: "default",
+          confirmed: false,
+          damaged: newest.state === "damaged",
+        };
+  // A damaged row leaves the list short, so the depth read also says
+  // whether older versions exist.
+  const moreChanges =
+    listed.moreChanges || rows.length > MAX_LISTED_SETTING_CHANGES;
+  return { timeZone: { ...zone, changes: listed.changes, moreChanges } };
+}
+
+/**
+ * The lines an export prints about the records time zone: the zone, then
+ * its newest changes, written "from <zone> to <zone>" in words so every PDF
+ * font prints them.
+ *
+ * @param records - The profile's records settings, if known.
+ * @param maxChanges - The most changes to write out.
+ * @returns The zone line (" (unconfirmed)" while unconfirmed); up to
+ *   `maxChanges` change lines, newest first; then a count of the changes
+ *   not written, listed in About these records; then, when the profile
+ *   lists only the newest, a pointer to the change log. Without `records`,
+ *   one line saying the zone is not yet known on this device.
+ */
+export function timeZoneNoteLines(
+  records: RecordsSettings | undefined,
+  maxChanges: number,
+): string[] {
+  if (!records) return ["Records time zone: not yet known on this device"];
+  const view = records.timeZone;
+  const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
+  const shown = view.changes.slice(0, Math.max(0, maxChanges));
+  const lines = [
+    `Records time zone: ${zoneLabel(view.zone)}${unconfirmed}`,
+    ...shown.map(changeLine),
+  ];
+  const rest = view.changes.length - shown.length;
+  if (rest > 0) lines.push(restLine(rest, shown.length > 0));
+  if (view.moreChanges) lines.push("Earlier changes are in the change log.");
+  return lines;
+}
+
+const UNKNOWN_SAVER = "Unknown user";
+
+function readZone(row: SettingVersion | undefined) {
+  return readPayload("recordsTimeZone", row, recordsTimeZonePayloadSchema);
+}
+
+function readableRow(row: SettingVersion): SettingRow[] {
+  const read = readZone(row);
+  if (read.state !== "read") return [];
+  const { savedAt, savedBy, reason } = row;
+  const { timeZone, previousTimeZone } = read.value;
+  return [
+    { savedAt, savedBy, reason, value: timeZone, previous: previousTimeZone },
+  ];
+}
+
+function changeLine(change: SettingChange): string {
+  const when = new Date(change.at).toISOString().slice(0, 16).replace("T", " ");
+  const reason = change.reason ? `: ${change.reason}` : "";
+  return `${when} UTC ${changeWords(change)} by ${change.by}${reason}`;
+}
+
+function changeWords(change: SettingChange): string {
+  if (change.kind === "changed")
+    return change.from
+      ? `from ${change.from} to ${change.to}`
+      : `changed to ${change.to}`;
+  return `${change.kind} ${change.to}`;
+}
+
+function restLine(rest: number, afterShown: boolean): string {
+  if (afterShown) return `…and ${rest} earlier, listed in About these records.`;
+  return rest === 1
+    ? "1 change is listed in About these records."
+    : `${rest} changes are listed in About these records.`;
 }

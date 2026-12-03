@@ -1,17 +1,23 @@
 /**
- * Responsibility: Pins how a records time zone change is planned and how
- *   setting versions read as a list of changes.
+ * Responsibility: Pins how a records time zone change is planned, how
+ *   setting versions read as a list of changes and as the profile's zone
+ *   view, and the zone note lines exports print.
  * Layer: Test. vitest; never shipped.
- * Dependencies: src/domain/recordsSettings.ts, src/domain/rejection.ts.
+ * Dependencies: src/domain (recordsSettings, recordsTimeZone, rejection,
+ *   settingVersions).
  */
 import { describe, expect, it } from "vitest";
 import {
   MAX_LISTED_SETTING_CHANGES,
   planTimeZoneChange,
+  recordsSettingsOf,
   settingChanges,
+  timeZoneNoteLines,
   type SettingRow,
 } from "./recordsSettings";
+import { zoneLabel } from "./recordsTimeZone";
 import { Rejection } from "./rejection";
+import type { SettingVersion } from "./settingVersions";
 
 const CHICAGO = "America/Chicago";
 const NEW_YORK = "America/New_York";
@@ -153,3 +159,198 @@ function row(
 ): SettingRow {
   return { savedAt, savedBy, value, previous, reason };
 }
+
+function zoneRow(
+  version: number,
+  payload: unknown,
+  savedBy = "u1",
+  reason = `reason ${version}`,
+): SettingVersion {
+  const savedAt = Date.UTC(2026, 10, version, 9, 2);
+  return {
+    version,
+    savedAt,
+    savedBy,
+    reason,
+    payload: JSON.stringify(payload),
+  };
+}
+
+const ADOPTED = zoneRow(
+  1,
+  { timeZone: NEW_YORK, confirmed: false },
+  "system",
+  "Adopted the default; RECORDS_TIME_ZONE was not set.",
+);
+const CHANGED = zoneRow(2, {
+  timeZone: CHICAGO,
+  confirmed: true,
+  previousTimeZone: NEW_YORK,
+});
+
+describe("recordsSettingsOf", () => {
+  const names = { u1: "Jordan Lee" };
+
+  it("reports the default zone, unconfirmed, before any version", () => {
+    expect(recordsSettingsOf({}, names)).toEqual({
+      timeZone: {
+        zone: NEW_YORK,
+        source: "default",
+        confirmed: false,
+        damaged: false,
+        changes: [],
+        moreChanges: false,
+      },
+    });
+  });
+
+  it("reads the newest version and lists every change by name", () => {
+    const view = recordsSettingsOf(
+      { recordsTimeZone: [CHANGED, ADOPTED] },
+      names,
+    ).timeZone;
+    expect(view).toMatchObject({
+      zone: CHICAGO,
+      source: "stored",
+      confirmed: true,
+      damaged: false,
+      moreChanges: false,
+    });
+    expect(view.changes).toEqual([
+      {
+        kind: "changed",
+        from: NEW_YORK,
+        to: CHICAGO,
+        at: CHANGED.savedAt,
+        by: "Jordan Lee",
+        reason: "reason 2",
+      },
+      {
+        kind: "adopted",
+        to: NEW_YORK,
+        at: ADOPTED.savedAt,
+        by: "the system",
+        reason: ADOPTED.reason,
+      },
+    ]);
+  });
+
+  it("names a saver it has no name for without their id", () => {
+    const view = recordsSettingsOf({ recordsTimeZone: [CHANGED] }, {});
+    expect(view.timeZone.changes[0].by).toBe("Unknown user");
+    const inherited = recordsSettingsOf(
+      { recordsTimeZone: [zoneRow(2, CHANGED_PAYLOAD, "constructor")] },
+      {},
+    );
+    expect(inherited.timeZone.changes[0].by).toBe("Unknown user");
+  });
+
+  it("falls back to the default for a damaged newest version, never showing its payload", () => {
+    const damaged = { ...zoneRow(3, null), payload: '{"timeZone":"SECRET' };
+    const view = recordsSettingsOf(
+      { recordsTimeZone: [damaged, CHANGED, ADOPTED] },
+      names,
+    ).timeZone;
+    expect(view).toMatchObject({
+      zone: NEW_YORK,
+      source: "default",
+      confirmed: false,
+      damaged: true,
+    });
+    expect(view.changes.map((c) => c.to)).toEqual([CHICAGO, NEW_YORK]);
+    expect(JSON.stringify(view)).not.toContain("SECRET");
+  });
+
+  it("says earlier changes exist when it reads more versions than it lists", () => {
+    const rows = Array.from(
+      { length: MAX_LISTED_SETTING_CHANGES + 1 },
+      (_, i) => zoneRow(101 - i, CHANGED_PAYLOAD),
+    );
+    const view = recordsSettingsOf({ recordsTimeZone: rows }, names).timeZone;
+    expect(view.changes).toHaveLength(MAX_LISTED_SETTING_CHANGES);
+    expect(view.moreChanges).toBe(true);
+  });
+});
+
+const CHANGED_PAYLOAD = {
+  timeZone: CHICAGO,
+  confirmed: true,
+  previousTimeZone: NEW_YORK,
+};
+
+describe("timeZoneNoteLines", () => {
+  const changes = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      zoneRow(count - i, {
+        timeZone: i % 2 ? NEW_YORK : CHICAGO,
+        confirmed: true,
+        previousTimeZone: i % 2 ? CHICAGO : NEW_YORK,
+      }),
+    );
+  const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
+
+  it("says the zone is not yet known without a profile", () => {
+    expect(timeZoneNoteLines(undefined, 3)).toEqual([
+      "Records time zone: not yet known on this device",
+    ]);
+  });
+
+  it("writes the zone, then each change from one zone to the other, in words", () => {
+    const records = recordsSettingsOf(
+      { recordsTimeZone: [CHANGED, ADOPTED] },
+      { u1: "Jordan Lee" },
+    );
+    const lines = timeZoneNoteLines(records, 3);
+    expect(lines).toEqual([
+      header,
+      "2026-11-02 09:02 UTC from America/New_York to America/Chicago by Jordan Lee: reason 2",
+      "2026-11-01 09:02 UTC adopted America/New_York by the system: Adopted the default; RECORDS_TIME_ZONE was not set.",
+    ]);
+    for (const line of lines) expect(line).not.toContain("→");
+  });
+
+  it("writes a confirmation and marks an unconfirmed zone", () => {
+    const confirmed = zoneRow(2, {
+      timeZone: NEW_YORK,
+      confirmed: true,
+      previousTimeZone: NEW_YORK,
+    });
+    const lines = timeZoneNoteLines(
+      recordsSettingsOf({ recordsTimeZone: [confirmed] }, { u1: "Alex" }),
+      1,
+    );
+    expect(lines[1]).toBe(
+      "2026-11-02 09:02 UTC confirmed America/New_York by Alex: reason 2",
+    );
+    expect(timeZoneNoteLines(recordsSettingsOf({}, {}), 1)).toEqual([
+      `Records time zone: ${zoneLabel(NEW_YORK)} (unconfirmed)`,
+    ]);
+  });
+
+  it("writes the newest changes first, capped, and counts the rest", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: changes(5) }, {});
+    const lines = timeZoneNoteLines(records, 3);
+    expect(lines).toHaveLength(5);
+    expect(lines[1]).toMatch(/^2026-11-05 09:02 UTC from America\/New_York/);
+    expect(lines[3]).toMatch(/^2026-11-03 /);
+    expect(lines[4]).toBe("…and 2 earlier, listed in About these records.");
+    expect(timeZoneNoteLines(records, 0)).toEqual([
+      header,
+      "5 changes are listed in About these records.",
+    ]);
+    const one = recordsSettingsOf({ recordsTimeZone: changes(1) }, {});
+    expect(timeZoneNoteLines(one, 0)[1]).toBe(
+      "1 change is listed in About these records.",
+    );
+  });
+
+  it("points to the change log past the listed changes", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: changes(101) }, {});
+    const lines = timeZoneNoteLines(records, 0);
+    expect(lines).toEqual([
+      expect.stringContaining("Records time zone:"),
+      "100 changes are listed in About these records.",
+      "Earlier changes are in the change log.",
+    ]);
+  });
+});
