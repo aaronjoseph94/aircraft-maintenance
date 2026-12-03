@@ -56,7 +56,6 @@ Or it prints why it refuses and exits 1, for example `A customer install never o
 
 - the variable `INSTALL_SETTINGS`;
 - the secrets `CONVEX_DEPLOY_KEY` (a production key, `prod:…`, for the deployment `convexUrl` names; none for a demo-only install), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
-- `FIRST_ADMIN_PASSWORD`, only until First-time setup is green;
 - **a deployment branch rule that allows `main` only.** A run started from another branch runs that branch's copy of the workflows, so the rule is the only guard on the install's secrets.
 
 **The repository, for the vendor only,** holds the variables `VENDOR_SENTRY_DSN`, `VENDOR_SENTRY_ORG`, `VENDOR_SENTRY_PROJECT` and `VENDOR_SECURITY_CONTACT`, and the secret `VENDOR_SENTRY_AUTH_TOKEN` (source-map uploads). It also holds the variable `STAGING_ENABLED`, which turns staging's automatic deploys on: Deploy staging reads it before any environment applies, so on an environment it has no effect.
@@ -159,10 +158,19 @@ At 20 fleet-years the load test measured the administrator's snapshot at about 1
 
 ## Set up a new install
 
-1. **The environment.** Create the install's GitHub environment, restricted to `main`, with `INSTALL_SETTINGS` (checked as [above](#check-settings-before-saving-them)), `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `FIRST_ADMIN_PASSWORD`. [Check it](#check-an-installs-environment).
-2. **First-time setup.** Run the **First-time setup** workflow from `main` with `environment` set to the install, the first administrator's `admin_name` and `admin_email`, and `empty_deployment` ticked. It reads the install's settings, checks the deploy key's deployment, refuses a deployment that already has users, sets the sign-in keys and the site address, deploys the Convex functions after checking the deployment's address, and creates the first system administrator. It refuses a demo-only install, which has no Convex deployment. Run it before the install's first deploy: the two share one queue per install, and a deploy queued behind a waiting First-time setup cancels it.
-3. **Delete `FIRST_ADMIN_PASSWORD`** from the environment.
+1. **The environment.** Create the install's GitHub environment, restricted to `main`, with `INSTALL_SETTINGS` (checked as [above](#check-settings-before-saving-them)), `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. [Check it](#check-an-installs-environment). Delete any `FIRST_ADMIN_PASSWORD` an environment still holds; nothing reads it.
+2. **The customer's fingerprint.** The customer makes a setup code on the [setup-code page](../install-setup.md#the-setup-code-page) and sends you only its fingerprint (`sc1.…`). If they send the code, or part of it, do not use it: ask for a new code.
+3. **First-time setup.** Run the **First-time setup** workflow from `main` with `environment` set to the install, `setup_code_fingerprint` set to the fingerprint, and `empty_deployment` ticked. It checks the fingerprint, reads the install's settings, checks the deploy key's deployment, refuses a deployment that already has users, sets the sign-in keys and the site address, deploys the Convex functions after checking the deployment's address, and opens first-administrator setup for 7 days; its Summary says until when. It refuses a demo-only install, which has no Convex deployment. Run it before the install's first deploy: the two share one queue per install, and a deploy queued behind a waiting First-time setup cancels it.
 4. **Deploy.** Run **Deploy an install** from `main` for the install. For a customer install it asks for a backup first. For staging, then set `STAGING_ENABLED` to `true`.
+5. **The customer claims the install** at `<site>/setup` with their code, and becomes its first system administrator. You never receive the code.
+
+### Open setup again
+
+When the code is lost, or 7 days pass unclaimed, ask the customer for a new code's fingerprint and run **First-time setup** again with it; the old code stops working. It is refused once the install has any account ("This install already has accounts; setup stays closed."): from then on a system administrator creates accounts in the app. [Details](../install-setup.md#opening-setup-again).
+
+### An install claimed by someone else
+
+If the customer sees "This install is already set up. Sign in." and nobody on their side claimed it, do not use the install. Give it a fresh Convex deployment, then run First-time setup on it with a new code's fingerprint. [Details](../install-setup.md#an-install-claimed-by-someone-else).
 
 ### Custom domains: the check comes late
 
