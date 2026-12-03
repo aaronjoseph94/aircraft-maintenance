@@ -5,8 +5,8 @@
  *   another tab saved opens the review, About these records shows owner and
  *   board previews the identity without the contact, and the block is
  *   read-only offline; the saved name titles the page; a saved accent
- *   recolors the app at once and before first paint on reload, and its
- *   stale save opens the review.
+ *   recolors the app at once, and on reload before first paint and with no
+ *   other accent in between; its stale save opens the review.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -119,7 +119,7 @@ test("the Details block is read-only offline", async ({ page, context }) => {
 test("a saved name titles the page, and a saved accent recolors the app at once and before first paint on reload", async ({
   page,
 }) => {
-  await recordAccentAtBody(page);
+  await recordAccents(page);
   await openDemo(page, SETTINGS);
   await saveSkyline(page);
   await expect(page).toHaveTitle(/· Skyline Aviation$/);
@@ -139,6 +139,7 @@ test("a saved name titles the page, and a saved accent recolors the app at once 
   await expect(block.getByRole("radio", { name: "Plum" })).toBeChecked();
   expect(await accentAtBody(page)).toBe("plum");
   expect(await fillOf(save)).toBe(PLUM_FILL);
+  expect(new Set(await accentsPainted(page))).toEqual(new Set(["plum"]));
   await expect(page).toHaveTitle(/· Skyline Aviation$/);
 });
 
@@ -193,25 +194,41 @@ function fillOf(button: Locator): Promise<string> {
   return button.evaluate((b) => getComputedStyle(b).backgroundColor);
 }
 
-// Records <html data-accent> when the parser inserts <body>: the app's
-// module script runs only after parsing, so an accent it applies would
-// paint at least one frame in the wrong colour.
-async function recordAccentAtBody(page: Page) {
+// Records <html data-accent> when the parser inserts <body>, and every
+// value it takes on this load: the app's module script runs only after
+// parsing, so an accent it applies would paint at least one frame in the
+// wrong colour, and a later one would flash.
+async function recordAccents(page: Page) {
   await page.addInitScript(() => {
-    const observer = new MutationObserver(() => {
+    const painted: string[] = [];
+    Object.assign(window, { accentsPainted: painted });
+    const atBody = new MutationObserver(() => {
       if (!document.body) return;
-      sessionStorage.setItem(
-        "accent-at-body",
-        document.documentElement.getAttribute("data-accent") ?? "",
-      );
-      observer.disconnect();
+      sessionStorage.setItem("accent-at-body", accentNow());
+      atBody.disconnect();
     });
-    observer.observe(document, { childList: true, subtree: true });
+    atBody.observe(document, { childList: true, subtree: true });
+    // The swatches and the preview carry their own data-accent.
+    new MutationObserver((records) => {
+      for (const record of records)
+        if (record.target === document.documentElement)
+          painted.push(accentNow());
+    }).observe(document, { attributeFilter: ["data-accent"], subtree: true });
+    function accentNow() {
+      return document.documentElement.getAttribute("data-accent") ?? "";
+    }
   });
 }
 
 function accentAtBody(page: Page) {
   return page.evaluate(() => sessionStorage.getItem("accent-at-body"));
+}
+
+function accentsPainted(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () =>
+      (window as Window & { accentsPainted?: string[] }).accentsPainted ?? [],
+  );
 }
 
 function detailsBlock(page: Page): Locator {
