@@ -43,6 +43,11 @@ const UPLOAD_URL = "https://upload.example/manual";
 // The adapter only serializes commands, so one opaque value stands in for
 // every command type.
 const COMMAND = { kind: "test-command" };
+const EMAIL_INPUT = {
+  apiKey: "re_" + "x".repeat(20),
+  fromAddress: "alerts@example.com",
+  version: 2,
+};
 const PAYLOAD = JSON.stringify(COMMAND);
 const opaque = <T>(): T => COMMAND as unknown as T;
 const CHOSEN_REQUEST_UUID = "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b";
@@ -249,6 +254,34 @@ const CASES: Case[] = [
     kind: "query",
     name: "organization:get",
     args: {},
+  },
+  {
+    method: "emailSettings",
+    call: (b) => b.emailSettings(),
+    kind: "query",
+    name: "emailSettings:status",
+    args: {},
+  },
+  {
+    method: "saveEmailSettings",
+    call: (b) => b.saveEmailSettings(EMAIL_INPUT),
+    kind: "action",
+    name: "emailSettings:save",
+    args: EMAIL_INPUT,
+  },
+  {
+    method: "sendTestEmail",
+    call: (b) => b.sendTestEmail(),
+    kind: "action",
+    name: "emailSettings:sendTest",
+    args: {},
+  },
+  {
+    method: "removeEmailSettings",
+    call: (b) => b.removeEmailSettings(3),
+    kind: "mutation",
+    name: "emailSettings:remove",
+    args: { version: 3 },
   },
   {
     method: "partsRequest",

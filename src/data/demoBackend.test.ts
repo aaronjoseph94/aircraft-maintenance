@@ -770,6 +770,30 @@ it("refuses a demo list change from anyone but a system administrator", async ()
   expect((await stored()).settingVersions).toBeUndefined();
 });
 
+it("keeps email sending off in the demo and refuses every change, storing nothing", async () => {
+  const { backend, stored } = await demo("demo-email");
+  const before = await stored();
+  expect(await backend.emailSettings()).toEqual({
+    source: "none",
+    fromAddress: null,
+    sender: null,
+    version: 0,
+    lastTest: null,
+  });
+  const refusal =
+    "Email settings need the connected app. Demo mode never stores API keys.";
+  await expect(
+    backend.saveEmailSettings({
+      apiKey: "re_demo",
+      fromAddress: "alerts@example.com",
+      version: 0,
+    }),
+  ).rejects.toThrow(refusal);
+  await expect(backend.sendTestEmail()).rejects.toThrow(refusal);
+  await expect(backend.removeEmailSettings(0)).rejects.toThrow(refusal);
+  expect(await stored()).toEqual(before);
+});
+
 it("appends nothing for a demo command that changes nothing", async () => {
   const { backend, stored } = await demo("demo-quiet-types");
   const retireFerry: FlightTypeCommand = {
