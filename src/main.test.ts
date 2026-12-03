@@ -7,7 +7,8 @@
  *   screens outside the workspace, which screen a cached snapshot opens,
  *   when a sign-out clears the device, which install profiles reach the
  *   workspace, the sign-in failure message, the setup screen and its offer
- *   on sign-in before an install has an administrator, signing out offline
+ *   on sign-in before an install has an administrator, the privacy and
+ *   terms pages before sign-in and their links, signing out offline
  *   or with unsynced work, the service worker's notices, and where error
  *   reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
@@ -69,6 +70,14 @@ const FIRST_ADMIN = {
 };
 const SETUP_STATUS = "setupCode:status";
 const PASSWORD_INPUT = 'name="password"';
+const LEGAL_PUBLISHED = "legalTexts:published";
+const PRIVACY_LINK = 'href="/privacy"';
+const TERMS_LINK = 'href="/terms"';
+const PUBLISHED_PRIVACY = {
+  version: 3,
+  text: "Skyline keeps your name with each record you sign.",
+  savedAt: SIGNED_IN_AT,
+};
 // The router keeps its keys in history.state; replacing the address keeps them.
 const ROUTER_STATE = { __TSR_key: "entry-key", __TSR_index: 3 };
 
@@ -240,8 +249,12 @@ vi.mock("convex/react", () => ({
   // The app reads the snapshot and the install profile through useQueries,
   // which hands a failure back instead of throwing; a disabled query is left
   // out of the request.
+  // A public answer given as a function answers by the query's arguments.
   useQueries: (
-    request: Record<string, { query: FunctionReference<"query"> }>,
+    request: Record<
+      string,
+      { query: FunctionReference<"query">; args: Record<string, unknown> }
+    >,
   ) => {
     const answers: Record<string, unknown> = {
       "operations:snapshot": live.result,
@@ -249,10 +262,10 @@ vi.mock("convex/react", () => ({
       ...live.publicAnswers,
     };
     return Object.fromEntries(
-      Object.entries(request).map(([key, { query }]) => [
-        key,
-        answers[getFunctionName(query)],
-      ]),
+      Object.entries(request).map(([key, { query, args }]) => {
+        const answer = answers[getFunctionName(query)];
+        return [key, typeof answer === "function" ? answer(args) : answer];
+      }),
     );
   },
   useMutation: () => live.claim,
@@ -1356,6 +1369,67 @@ describe("setting up an install before sign-in", () => {
   });
 });
 
+describe("privacy and terms before sign-in", () => {
+  it("links the privacy notice and terms of use under sign-in and setup only once each is published", () => {
+    for (const legal of [{}, { privacyNotice: null, termsOfUse: null }]) {
+      const markup = signedOutAt("/", "ready", legal);
+      expect(markup).not.toContain(PRIVACY_LINK);
+      expect(markup).not.toContain(TERMS_LINK);
+      expect(signedOutAt("/setup", "open", legal)).not.toContain(PRIVACY_LINK);
+    }
+    const privacyOnly = { privacyNotice: PUBLISHED_PRIVACY, termsOfUse: null };
+    const signIn = signedOutAt("/", "ready", privacyOnly);
+    expect(signIn).toContain(PRIVACY_LINK);
+    expect(signIn).not.toContain(TERMS_LINK);
+    expect(signIn).toContain(
+      "Accounts are created by your administrator. No public signup.",
+    );
+    const both = {
+      privacyNotice: PUBLISHED_PRIVACY,
+      termsOfUse: PUBLISHED_PRIVACY,
+    };
+    const setup = signedOutAt("/setup", "open", both);
+    expect(setup).toContain(PRIVACY_LINK);
+    expect(setup).toContain(TERMS_LINK);
+  });
+
+  it("shows /privacy and /terms before sign-in from the public query", () => {
+    const privacy = signedOutAt("/privacy", "ready", {
+      privacyNotice: PUBLISHED_PRIVACY,
+    });
+    expect(privacy).toContain("<h1>Privacy notice</h1>");
+    expect(privacy).toContain(PUBLISHED_PRIVACY.text);
+    expect(privacy).not.toContain("Welcome back.");
+    const terms = signedOutAt("/terms", "ready", { termsOfUse: null });
+    expect(terms).toContain("<h1>Terms of use</h1>");
+    expect(terms).toContain("has not published its terms of use yet.");
+    expect(terms).toContain('<a href="/">Back to sign-in</a>');
+  });
+
+  it("asks for a connection on /privacy offline", () => {
+    location.pathname = "/privacy";
+    live.publicAnswers = {
+      [LEGAL_PUBLISHED]: () => PUBLISHED_PRIVACY,
+    };
+    const markup = screen({ online: false, snapshot: null }, SIGNED_OUT);
+    expect(markup).toContain(
+      "Connect to the internet to read the current version.",
+    );
+    expect(markup).not.toContain(PUBLISHED_PRIVACY.text);
+  });
+
+  it("keeps a signed-in member at /privacy and /terms, which the app shows", () => {
+    for (const pathname of ["/privacy", "/terms"]) {
+      location.pathname = pathname;
+      expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+        "Workspace open",
+      );
+      for (const effect of live.effects) effect();
+    }
+    expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+});
+
 describe("error reporting", () => {
   it("starts from the install config's settings, before the app's root", async () => {
     await startWith({
@@ -1452,10 +1526,18 @@ function screen(
   return renderToStaticMarkup(appRoot()!.element!);
 }
 
-// The signed-out screen at `pathname` while setup's status answers `status`.
-function signedOutAt(pathname: string, status: unknown) {
+// The signed-out screen at `pathname` while setup's status answers `status`
+// and the public legal query answers from `legal` by kind (none: loading).
+function signedOutAt(
+  pathname: string,
+  status: unknown,
+  legal: Record<string, unknown> = {},
+) {
   location.pathname = pathname;
-  live.publicAnswers = { [SETUP_STATUS]: status };
+  live.publicAnswers = {
+    [SETUP_STATUS]: status,
+    [LEGAL_PUBLISHED]: (args: { kind: string }) => legal[args.kind],
+  };
   return screen({}, SIGNED_OUT);
 }
 

@@ -11,7 +11,7 @@
  * permitting, nothing is queued for a backend whose config the device never
  * stored.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ConvexReactClient,
@@ -60,6 +60,12 @@ import {
 import type { InstallConfig } from "./domain/installConfig";
 import type { InstallProfile } from "./domain/installProfile";
 import type { ClaimOutcome, SetupStatus } from "./domain/setupCode";
+import {
+  LEGAL_KINDS,
+  LEGAL_PATHS,
+  type LegalKind,
+  type PublishedLegalText,
+} from "./domain/legalTexts";
 import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
@@ -82,9 +88,11 @@ import { offerAppUpdate } from "./components/appUpdate";
 import { useConfirmedSignOut } from "./components/SignOutConfirm";
 import {
   applyInstallBranding,
+  useInstallAppName,
   useInstallEnvironment,
   useInstallTitle,
 } from "./components/installBranding";
+import { LegalFootnoteLinks, LegalTextView } from "./components/LegalTextView";
 import { StagingLabel } from "./components/StagingLabel";
 import {
   offerInstallRestart,
@@ -125,7 +133,9 @@ const SETUP_PROBLEMS: Record<SetupIssue, { heading: string; text: string }> = {
 type AuthActions = ReturnType<typeof useAuthActions>;
 type ClaimMutation = (input: ClaimInput) => Promise<ClaimOutcome>;
 // The screens a signed-out visitor reaches by address.
-type PublicScreen = "setup";
+type PublicScreen = "setup" | LegalKind;
+type LegalAnswer = PublishedLegalText | null | undefined;
+type LegalAnswers = Record<LegalKind, LegalAnswer>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
 type SetupIssue = Exclude<StartResult["status"], "ready">;
 type ReadyStart = Extract<StartResult, { status: "ready" }>;
@@ -564,17 +574,19 @@ function LiveRoot({
     );
   return <SignedOutRoute onDemo={onDemo} />;
 }
-// A member signed in at a public address (a bookmark, or a claim that just
-// signed in) works at "/", so a reload does not reopen that screen. Each
-// replace here keeps history.state, where the router keeps its entry keys.
+// A member signed in at /setup (a bookmark, or a claim that just signed in)
+// works at "/", so a reload does not reopen that screen; /privacy and /terms
+// are the app's pages too, so they stay. Each replace here keeps
+// history.state, where the router keeps its entry keys.
 function useLeavePublicPath(signedIn: boolean) {
   useEffect(() => {
-    if (signedIn && publicScreenOf(window.location.pathname) !== null)
+    if (signedIn && publicScreenOf(window.location.pathname) === "setup")
       window.history.replaceState(window.history.state, "", "/");
   }, [signedIn]);
 }
 function publicScreenOf(pathname: string): PublicScreen | null {
-  return pathname === SETUP_PATH ? "setup" : null;
+  if (pathname === SETUP_PATH) return "setup";
+  return LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname) ?? null;
 }
 // The address picks the screen at first; after that, component state does,
 // with the address kept in step for a reload and the Back button.
@@ -585,11 +597,16 @@ function SignedOutRoute({ onDemo }: { onDemo?: () => void }) {
   const [email, setEmail] = useState("");
   const outcome = useQueryOutcome(api.setupCode.status, true);
   const status = outcome instanceof Error ? undefined : outcome;
+  const legal = usePublishedLegalTexts();
+  const legalLinks = <LegalFootnoteLinks published={publishedOf(legal)} />;
   useFollowBackButton(setScreen);
+  if (screen === "privacyNotice" || screen === "termsOfUse")
+    return <LegalRoute kind={screen} text={legal[screen]} />;
   if (screen === "setup")
     return (
       <SetupRoute
         status={status}
+        footnote={legalLinks}
         onSignIn={(typed) => {
           window.history.replaceState(window.history.state, "", "/");
           setEmail(typed);
@@ -602,6 +619,7 @@ function SignedOutRoute({ onDemo }: { onDemo?: () => void }) {
       onDemo={onDemo}
       defaultEmail={email}
       setupStatus={status}
+      legalLinks={legalLinks}
       onSetUp={() => {
         window.history.pushState(null, "", SETUP_PATH);
         setScreen("setup");
@@ -618,9 +636,11 @@ function useFollowBackButton(show: (screen: PublicScreen | null) => void) {
 }
 function SetupRoute({
   status,
+  footnote,
   onSignIn,
 }: {
   status: SetupStatus | undefined;
+  footnote: ReactNode;
   onSignIn: (email: string) => void;
 }) {
   const { signIn } = useAuthActions();
@@ -633,9 +653,59 @@ function SetupRoute({
         online={online}
         onClaim={(input) => claimAndSignIn(claim, signIn, input)}
         onSignIn={onSignIn}
+        footnote={footnote}
       />
     </Welcome>
   );
+}
+// Before sign-in the install's own name stands for the organization, which
+// only signed-in members can read. The back link reloads at "/", as the
+// footnote links reload here.
+function LegalRoute({ kind, text }: { kind: LegalKind; text: LegalAnswer }) {
+  const { online } = useWorkspace();
+  const name = useInstallAppName();
+  return (
+    <Welcome>
+      <LegalTextView
+        kind={kind}
+        text={text}
+        organizationName={name}
+        online={online}
+      />
+      <p className="welcome-footnote">
+        <a href="/">Back to sign-in</a>
+      </p>
+    </Welcome>
+  );
+}
+// Both texts are asked for on every signed-out screen, so sign-in and setup
+// can link the published ones. A failed answer counts as not yet known.
+function usePublishedLegalTexts(): LegalAnswers {
+  const request = useMemo(
+    () =>
+      Object.fromEntries(
+        LEGAL_KINDS.map((kind) => [
+          kind,
+          { query: api.legalTexts.published, args: { kind } },
+        ]),
+      ),
+    [],
+  );
+  const answers: Record<string, LegalAnswer | Error> = useQueries(request);
+  const answerOf = (kind: LegalKind) => {
+    const answer = answers[kind];
+    return answer instanceof Error ? undefined : answer;
+  };
+  return {
+    privacyNotice: answerOf("privacyNotice"),
+    termsOfUse: answerOf("termsOfUse"),
+  };
+}
+function publishedOf(legal: LegalAnswers): Record<LegalKind, boolean> {
+  return {
+    privacyNotice: !!legal.privacyNotice,
+    termsOfUse: !!legal.termsOfUse,
+  };
 }
 // The address changes only after sign-in, and never carries the code.
 async function claimAndSignIn(
@@ -769,11 +839,13 @@ function SignIn({
   onDemo,
   defaultEmail,
   setupStatus,
+  legalLinks,
   onSetUp,
 }: {
   onDemo?: () => void;
   defaultEmail: string;
   setupStatus: SetupStatus | undefined;
+  legalLinks: ReactNode;
   onSetUp: () => void;
 }) {
   const noAdministrator = setupStatus === "open" || setupStatus === "waiting";
@@ -797,6 +869,7 @@ function SignIn({
       <p className="welcome-footnote">
         Accounts are created by your administrator. No public signup.
       </p>
+      {legalLinks}
     </Welcome>
   );
 }
