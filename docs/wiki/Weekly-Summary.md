@@ -17,7 +17,9 @@ and the issue to the work order.
 
 1. Choose **Manage → Change history**, then **Summary**.
 2. Choose **Last 7 days** (the default), **Last 30 days** or **Custom**
-   dates. Days are your own device's days.
+   dates. Days are your own device's days. An app that has not taken the
+   update counts the days of the records time zone in force when you open
+   the summary, so after a zone change its days move with the new zone.
 3. Read **Changes by kind of work** and **Changes by person**.
 4. Under **Notable events**, choose **Open** on an entry to check it on its
    own screen.
