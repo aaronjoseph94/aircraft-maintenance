@@ -3,8 +3,8 @@
  *   every role, owner and board views and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
  *   why, of the organization's contact person or of a legal text's text;
- *   defaults in place of a
- *   damaged stored setting; nothing without an active session.
+ *   defaults in place of a damaged stored setting; nothing without an
+ *   active session.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/installProfile.ts, convex/settingVersions.ts,
  *   convex/alerts.ts (a checkContext query), src/domain (branding,
