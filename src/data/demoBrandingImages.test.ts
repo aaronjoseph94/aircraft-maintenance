@@ -102,13 +102,12 @@ it("writes nothing for the logo already in place, and refuses a stale form", asy
       version: 1,
     }),
   ).toEqual({ version: 1 });
-  await expect(
-    backend.uploadBrandingImages({
-      kind: "logo",
-      files: [png(pngOf(200, 100))],
-      version: 0,
-    }),
-  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  // The version is checked first, so even the image already in place is
+  // refused from a stale form.
+  for (const files of [[file], [png(pngOf(200, 100))]])
+    await expect(
+      backend.uploadBrandingImages({ kind: "logo", files, version: 0 }),
+    ).rejects.toThrow(STALE_RECORD_MESSAGE);
   const after = await stored();
   expect(after.settingVersions).toEqual(before.settingVersions);
   expect(after.brandingFiles).toEqual(before.brandingFiles);

@@ -342,6 +342,25 @@ describe("demoWorkspaceView", () => {
       expect(JSON.stringify(view), id).not.toContain(REASON);
     }
   });
+
+  // The demo has no Worker to serve the logo, so the shell of every role,
+  // owner and board included, reads it from the view.
+  it("carries the demo's branding images to every demo role", () => {
+    const files = [
+      {
+        kind: "logo" as const,
+        assetVersion: "0123456789abcdef",
+        url: "data:image/png;base64,AA==",
+      },
+    ];
+    for (const role of Object.keys(DEMO_USERS) as DemoRole[]) {
+      const full = {
+        ...withDemoRole(demoSnapshot(), role),
+        brandingFiles: files,
+      };
+      expect(demoWorkspaceView(full, NOW).brandingFiles, role).toEqual(files);
+    }
+  });
 });
 
 // The demo after one saved flight-type list, still holding the profile a
