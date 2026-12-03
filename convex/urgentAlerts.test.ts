@@ -579,7 +579,7 @@ const SECRET_LINE = "Entra client secret expired on 2020-01-01";
 const linesAbout = (request: ReturnType<typeof stubResend>, text: string) =>
   sentEmails(request).filter((e) => e.text.includes(text));
 
-// A system administrator in no permission group, as admin.bootstrap creates
+// A system administrator in no permission group, as a setup-code claim creates
 // the first one, with both email switches on.
 async function addRoot(t: AlertWorld["t"]) {
   const subject = await t.run(async (ctx) => {

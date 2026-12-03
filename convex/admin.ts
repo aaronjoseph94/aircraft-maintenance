@@ -18,7 +18,6 @@ import { activeProgram, programPermission } from "../src/domain/programs";
 import {
   action,
   mutation,
-  internalAction,
   internalQuery,
   internalMutation,
   type MutationCtx,
@@ -91,17 +90,10 @@ export const checkAdmin = internalQuery({
   handler: async (ctx) => (await admin(ctx))._id,
 });
 
-/** Whether no account exists yet, the one state {@link bootstrap} runs in. */
-export const noUsers = internalQuery({
-  args: {},
-  handler: async (ctx) => (await ctx.db.query("users").first()) === null,
-});
-
 /**
  * Audits a new account as "user.created".
  *
- * @param actorId - Who created it; the account itself for the first
- *   administrator.
+ * @param actorId - The administrator who created it.
  * @param userId - The new account.
  */
 export const recordProvision = internalMutation({
@@ -174,49 +166,6 @@ export const createUser = action({
     assertCreatedHere(user, checkedAt);
     await ctx.runMutation(internal.admin.recordProvision, {
       actorId,
-      userId: user._id,
-    });
-    return user._id;
-  },
-});
-
-/**
- * Creates the first system administrator, from the trusted Convex CLI only,
- * never a public sign-up route. The password comes from the short-lived
- * BOOTSTRAP_ADMIN_PASSWORD variable (set over stdin by
- * scripts/bootstrap-admin.mjs), so it never appears in process arguments.
- *
- * @returns The new administrator's user id.
- * @throws {ConvexError} "Bootstrap is only available on an empty user
- *   database."; "Set BOOTSTRAP_ADMIN_PASSWORD with npm run setup:admin.";
- *   the account and password refusals of {@link createUser}.
- */
-export const bootstrap = internalAction({
-  args: { email: v.string(), name: v.string() },
-  handler: async (ctx, { email, name }): Promise<string> => {
-    if (!(await ctx.runQuery(internal.admin.noUsers, {})))
-      throw new ConvexError(
-        "Bootstrap is only available on an empty user database.",
-      );
-    const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "";
-    if (!password)
-      throw new ConvexError(
-        "Set BOOTSTRAP_ADMIN_PASSWORD with npm run setup:admin.",
-      );
-    const account = validateAccount(email, name, password);
-    const { user } = await createAccount(ctx, {
-      provider: "password",
-      account: { id: account.email, secret: password },
-      profile: {
-        name: account.name,
-        email: account.email,
-        active: true,
-        isAdmin: true,
-        groupIds: [],
-      },
-    });
-    await ctx.runMutation(internal.admin.recordProvision, {
-      actorId: user._id,
       userId: user._id,
     });
     return user._id;

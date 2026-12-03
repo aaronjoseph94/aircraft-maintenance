@@ -1,17 +1,26 @@
 /**
  * Responsibility: Pins administration's refusals, their messages and class,
- *   account emails, account names and group names trimmed as stored, and
- *   group names unique within a Flight Program.
+ *   account emails, account names and group names trimmed as stored, group
+ *   names unique within a Flight Program, and that only the setup-code claim
+ *   creates a first administrator.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/admin.ts, convex/schema.ts, src/domain/accountRules,
- *   src/data/demo.ts (fixture).
+ * Dependencies: convex/admin.ts, convex/setupCode.ts, convex/schema.ts,
+ *   src/domain/accountRules, src/domain/setupCode,
+ *   src/data/demo.ts and tests/fixtures/setupClaim.ts (fixtures).
  */
 import { convexTest } from "convex-test";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import schema from "./schema";
-import { api, internal } from "./_generated/api";
+import * as adminModule from "./admin";
+import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { GROUP_NAME_TAKEN } from "../src/domain/accountRules";
+import { generateSetupCode, SETUP_HAS_ACCOUNTS } from "../src/domain/setupCode";
+import {
+  claimArgs,
+  FIRST_ADMIN,
+  openSetup,
+} from "../tests/fixtures/setupClaim";
 import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob([
@@ -20,10 +29,6 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -118,7 +123,7 @@ const refusal = (run: Promise<unknown>) =>
   );
 
 it("shows every administration refusal to the user as a ConvexError", async () => {
-  const { t, ids, system, manager, member } = await fixture();
+  const { ids, system, manager, member } = await fixture();
   const user = { id: ids.member.id, active: true, isAdmin: false };
   const group = {
     programUuid: "home",
@@ -261,14 +266,6 @@ it("shows every administration refusal to the user as a ConvexError", async () =
           aircraftIds: ["no-such-aircraft"],
         }),
     ],
-    [
-      "Bootstrap is only available on an empty user database.",
-      () =>
-        t.action(internal.admin.bootstrap, {
-          email: "first@example.test",
-          name: "First",
-        }),
-    ],
   ];
   for (const [message, run] of shown)
     expect(await refusal(run()), message).toMatchObject({
@@ -317,12 +314,12 @@ it("counts an account name after trimming, as it is stored", async () => {
 
 it("trims an account email typed with spaces around it, as sign-in does", async () => {
   const password = "Tarmac-sunrise gauge 4417";
-  vi.stubEnv("BOOTSTRAP_ADMIN_PASSWORD", password);
   const first = convexTest(schema, modules);
-  await first.action(internal.admin.bootstrap, {
-    email: " First@Example.test ",
-    name: "First",
-  });
+  const { code } = await openSetup(first);
+  await first.mutation(
+    api.setupCode.claim,
+    claimArgs(code, { email: " First@Example.test " }),
+  );
   const { t, system } = await fixture();
   await system.action(api.admin.createUser, {
     email: "  Spaced@Example.test ",
@@ -443,16 +440,39 @@ it("refuses a group name already used in its Flight Program, in any case", async
   expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("Crew");
 });
 
-it("refuses the first administrator without the password variable, as a ConvexError", async () => {
-  vi.stubEnv("BOOTSTRAP_ADMIN_PASSWORD", "");
-  const t = convexTest(schema, modules);
-  const message = "Set BOOTSTRAP_ADMIN_PASSWORD with npm run setup:admin.";
+// The setup-code claim (convex/setupCode.ts) is the only way to a first
+// administrator; createUser and Flight Program accounts need an administrator
+// already.
+it("leaves no function in administration that creates an administrator outside the setup-code claim", () => {
+  expect(Object.keys(adminModule)).not.toContain("bootstrap");
+  expect(Object.keys(adminModule)).not.toContain("noUsers");
+});
+
+// An install set up before the setup code has administrators and no setupCode
+// row: setup stays closed, writes nothing, and administration goes on.
+it("keeps an install whose administrators predate the setup code working", async () => {
+  const { t, system } = await fixture();
+  const code = generateSetupCode();
+
+  expect(await t.query(api.setupCode.status, {})).toBe("ready");
+  expect(await t.mutation(api.setupCode.claim, claimArgs(code))).toEqual({
+    ok: false,
+    reason: "closed",
+  });
+  expect(await refusal(openSetup(t))).toMatchObject({
+    data: SETUP_HAS_ACCOUNTS,
+  });
+  expect(await t.run((ctx) => ctx.db.query("setupCode").collect())).toEqual([]);
+  const created = await system.action(api.admin.createUser, {
+    email: "later@example.test",
+    name: "Later",
+    password: FIRST_ADMIN.password,
+  });
   expect(
-    await refusal(
-      t.action(internal.admin.bootstrap, {
-        email: "first@example.test",
-        name: "First",
-      }),
-    ),
-  ).toMatchObject({ name: "ConvexError", data: message });
+    await t.run((ctx) => ctx.db.get(created as Id<"users">)),
+  ).toMatchObject({
+    email: "later@example.test",
+    active: true,
+    isAdmin: false,
+  });
 });
