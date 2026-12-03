@@ -12,8 +12,6 @@
  */
 import { jsPDF, type TextOptionsLight } from "jspdf";
 import { cutToWidth, drawText } from "./pdfDraw";
-
-export { cutToWidth };
 import {
   embedFont,
   MISSING_GLYPH_NOTE,

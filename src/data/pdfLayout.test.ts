@@ -6,18 +6,15 @@
  *   in the one face, and right-to-left text drawn without reordering
  *   numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/pdfLayout.ts, src/data/tablePdf.ts,
+ * Dependencies: src/data/pdfLayout.ts, src/data/pdfDraw.ts (cutToWidth),
+ *   src/data/tablePdf.ts,
  *   tests/fixtures (pdfText, pdfRuns, pdfImages, brandImages).
  */
 // @vitest-environment node
 import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
-import {
-  cutToWidth,
-  drawBoldText,
-  paragraphPdf,
-  type Paragraph,
-} from "./pdfLayout";
+import { cutToWidth } from "./pdfDraw";
+import { drawBoldText, paragraphPdf, type Paragraph } from "./pdfLayout";
 import { embedFont, MISSING_GLYPH_NOTE } from "./tablePdf";
 import {
   dejaVuFont,
