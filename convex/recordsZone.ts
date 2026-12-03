@@ -11,7 +11,7 @@
  * never throws: it is logged and the deployment's zone used until the next
  * save, which replaces the whole value, repairs it.
  */
-import { latestVersion } from "./settingVersions";
+import { latestVersion, reportDamagedSetting } from "./settingVersions";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
   dateInZone,
@@ -81,23 +81,24 @@ export interface RecordsZoneState {
  *
  * @param ctx - Query or mutation context; reads one versions row.
  * @returns The state. A stored version that is damaged, or names a zone this
- *   runtime does not know, is logged by setting and version only and gives
- *   `damaged: true` with the environment's zone.
+ *   runtime does not know, gives `damaged: true` with the environment's zone;
+ *   it is logged by setting and version only, once per server isolate.
  */
 export async function recordsZoneState(
   ctx: QueryCtx | MutationCtx,
 ): Promise<RecordsZoneState> {
+  const row = await latestVersion(ctx, "recordsTimeZone");
   const read = readPayload(
     "recordsTimeZone",
-    await latestVersion(ctx, "recordsTimeZone"),
+    row,
     recordsTimeZonePayloadSchema,
   );
   if (read.state === "read") {
     const { timeZone, confirmed } = read.value;
     return { zone: timeZone, source: "stored", confirmed, damaged: false };
   }
-  // The message names the setting and version only, never the payload.
-  if (read.state === "damaged") console.error(read.error.message);
+  if (read.state === "damaged" && row)
+    reportDamagedSetting("recordsTimeZone", row);
   const environment = environmentZone();
   return {
     zone: environment.zone,

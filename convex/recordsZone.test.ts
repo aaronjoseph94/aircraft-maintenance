@@ -2,8 +2,8 @@
  * Responsibility: Pins how the server picks the records time zone: the
  *   newest stored version, else RECORDS_TIME_ZONE, else US Eastern, and the
  *   state naming its source; the fallback for a damaged or unknown stored
- *   zone; that an install with no stored zone keeps the dates
- *   RECORDS_TIME_ZONE gave; and the fixture's saves.
+ *   zone, logged once per server isolate; that an install with no stored
+ *   zone keeps the dates RECORDS_TIME_ZONE gave; and the fixture's saves.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/recordsZone.ts, convex/schema,
  *   convex/_generated, src/domain/recordsTimeZone.ts,
@@ -32,6 +32,14 @@ const modules = import.meta.glob([
 
 // 20:00 on 10 Nov in New York, 14:00 on 11 Nov in Auckland, 01:00 UTC.
 const EVENING = Date.parse("2026-11-11T01:00:00Z");
+// The key and version alone: the payload may hold a contact person.
+const DAMAGE_LOGGED = [
+  "Stored setting cannot be read.",
+  { key: "recordsTimeZone", version: 1 },
+];
+// Each raw row gets its own save time: a damaged row is logged once per
+// server isolate, by key, version and save time, across every test here.
+let rawSavedAt = 0;
 
 // Cases without a stub of their own expect the variable unset, whatever the
 // shell exports.
@@ -101,10 +109,15 @@ it("falls back to RECORDS_TIME_ZONE for a damaged row, logging only its key and 
   const t = convexTest(schema, modules);
   await insertRawRow(t, "{not json");
   expect(await t.run((ctx) => recordsDate(ctx, EVENING))).toBe("2026-11-11");
-  // The message alone: the error's cause would carry the payload.
-  expect(error.mock.calls).toEqual([
-    ["The stored recordsTimeZone setting, version 1, cannot be read."],
-  ]);
+  expect(error.mock.calls).toEqual([DAMAGE_LOGGED]);
+});
+
+it("logs a damaged row once per server isolate, however often it is read", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const t = convexTest(schema, modules);
+  await insertRawRow(t, "{not json");
+  for (let read = 0; read < 3; read++) await t.run((ctx) => recordsZone(ctx));
+  expect(error.mock.calls).toEqual([DAMAGE_LOGGED]);
 });
 
 it("falls back to RECORDS_TIME_ZONE when a stored zone is no longer known", async () => {
@@ -116,9 +129,7 @@ it("falls back to RECORDS_TIME_ZONE when a stored zone is no longer known", asyn
     JSON.stringify({ timeZone: "Nowhere/Special", confirmed: true }),
   );
   expect(await t.run((ctx) => recordsZone(ctx))).toBe("America/Denver");
-  expect(error.mock.calls).toEqual([
-    ["The stored recordsTimeZone setting, version 1, cannot be read."],
-  ]);
+  expect(error.mock.calls).toEqual([DAMAGE_LOGGED]);
 });
 
 it("gives a records day's midnight in the stored zone", async () => {
@@ -280,7 +291,7 @@ async function insertRawRow(
   await t.run((ctx) =>
     ctx.db.insert("recordsTimeZoneVersions", {
       version: 1,
-      savedAt: Date.now(),
+      savedAt: ++rawSavedAt,
       savedBy: "system",
       payload,
     }),
