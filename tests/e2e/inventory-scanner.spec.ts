@@ -2,7 +2,7 @@
  * Responsibility: Pins the inventory scanner: typed codes refused or opened,
  *   a label link opened from the Scan dialog, and a QR code read by the camera.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, qrcode, src/domain/productIdentity.ts.
+ * Dependencies: @playwright/test, qrcode.
  *
  * The camera is stubbed in the page, because Chromium builds differ: CI's
  * headless shell neither refuses the camera as the full browser does nor
@@ -11,7 +11,6 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import QRCode from "qrcode";
-import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
 const CAMERA_PART = "SCAN-CAM-1";
 const TYPED_PART = "SCAN-TYPED-1";
@@ -52,7 +51,7 @@ test("refuses blank, foreign and unknown codes, then opens typed codes and label
   );
   await enterCode(page, "https://example.test/parts?item=1");
   await expect(form.getByRole("alert")).toHaveText(
-    `This QR code is not a ${PRODUCT_NAME} inventory label.`,
+    "This QR code is not an inventory label from the app.",
   );
   await enterCode(page, "NO-SUCH-PART");
   await expect(form.getByRole("alert")).toHaveText(
