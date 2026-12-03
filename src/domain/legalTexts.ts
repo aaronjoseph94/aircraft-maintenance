@@ -8,8 +8,10 @@
  * The customer is the data controller and publishes its own texts. A text is
  * rendered from these blocks as text nodes only, so stored text can never
  * become markup, and only https: and mailto: addresses become links. Hidden
- * reading-direction controls are refused on publish and dropped on reading:
- * they can make a link show one address and open another.
+ * and control characters are refused on publish and dropped on reading: they
+ * can make a link show one address and open another, or a clause read in an
+ * order the publisher never saw. Limits count characters (code points), so
+ * an emoji counts as one.
  */
 import { z } from "zod";
 import type { ProfileHolder } from "./installProfile";
@@ -39,10 +41,13 @@ export const LEGAL_PATHS: Record<LegalKind, "/privacy" | "/terms"> = {
   termsOfUse: "/terms",
 };
 
-/** The longest text, in characters after trimming. */
+/** The longest text, in characters (code points) after trimming. */
 export const LEGAL_TEXT_MAX = 40_000;
 
-/** The longest "what changed" note, in characters after trimming. */
+/**
+ * The longest "what changed" note, in characters (code points) after
+ * trimming.
+ */
 export const LEGAL_REASON_MAX = SETTING_REASON_MAX_LENGTH;
 
 /** A run of text, or a link the reader may follow. */
@@ -110,6 +115,9 @@ export const LEGAL_REFUSALS = {
   reason: `Say what changed, in up to ${LEGAL_REASON_MAX} characters.`,
   placeholders: (left: readonly string[]) =>
     `Fill in or delete these before publishing: ${left.join(", ")}.`,
+  hidden: (lines: readonly number[]) =>
+    `Remove the hidden or control characters on line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.`,
+  hiddenReason: "Remove the hidden or control characters from what changed.",
   direction: (lines: readonly number[]) =>
     `Remove the hidden characters that change the reading direction, on line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.`,
   unchanged: (version: number) => `Nothing changed since version ${version}.`,
@@ -123,16 +131,21 @@ export const LEGAL_PUBLISH_NEEDS_SERVER =
   "Publishing needs the connected app. In the demo, an install's administrator publishes its own.";
 
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
-// The embedding, override and isolate controls (U+202A-U+202E,
-// U+2066-U+2069): invisible, yet they reorder the text around them.
-const DIRECTION_CONTROL = /[\u202A-\u202E\u2066-\u2069]/;
+// Invisible characters that reorder or hide text: the embedding, override
+// and isolate controls, the direction marks (LRM, RLM, ALM), zero-width
+// characters and the byte-order mark, the line and paragraph separators, C0
+// and C1 controls and DEL, a CR that is not part of a CRLF line break, and
+// lone surrogates (the "u" flag keeps a valid pair, such as an emoji, whole).
+const HIDDEN_CHARACTER_SOURCE =
+  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B-\\u200D\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
+const HIDDEN_CHARACTER = new RegExp(HIDDEN_CHARACTER_SOURCE, "u");
 
 /**
  * Splits a legal text into the blocks a reader sees. Only `# ` and `## `
  * headings, blank-line paragraphs and `- ` bullets are read; anything else,
- * HTML and other Markdown included, stays plain text. Hidden
- * reading-direction controls are dropped, also from a text published before
- * they were refused.
+ * HTML and other Markdown included, stays plain text. Hidden and control
+ * characters are dropped, also from a text published before they were
+ * refused; the stored text is never changed.
  *
  * @param text - The text as stored or typed.
  * @returns The blocks in order; lines of a paragraph are trimmed and joined
@@ -140,7 +153,7 @@ const DIRECTION_CONTROL = /[\u202A-\u202E\u2066-\u2069]/;
  */
 export function parseLegalText(text: string): LegalBlock[] {
   const draft: Draft = { blocks: [], paragraph: [], bullets: [] };
-  for (const line of linesOf(withoutHiddenDirection(text)))
+  for (const line of linesOf(withoutHiddenCharacters(text)))
     addLine(draft, line.trim());
   flushParagraph(draft);
   flushBullets(draft);
@@ -158,26 +171,39 @@ export function unfilledPlaceholders(text: string): string[] {
 }
 
 /**
- * The lines of a text that hold a hidden reading-direction control, which
- * blocks publishing.
+ * The lines of a text that hold a hidden or control character, which blocks
+ * publishing.
  *
- * @param text - A draft, or a text about to be published.
- * @returns Line numbers, counting from 1, in order.
+ * @param text - A draft, or a text about to be published, as typed.
+ * @returns Line numbers, counting from 1 at the first line as typed, in
+ *   order.
  */
-export function hiddenDirectionLines(text: string): number[] {
+export function hiddenCharacterLines(text: string): number[] {
   return linesOf(text).flatMap((line, n) =>
-    DIRECTION_CONTROL.test(line) ? [n + 1] : [],
+    HIDDEN_CHARACTER.test(line) ? [n + 1] : [],
   );
 }
 
 /**
- * A text without its hidden reading-direction controls.
+ * A text without its hidden and control characters, for display and for the
+ * editor's Remove hidden characters; tab and line breaks stay.
  *
  * @param text - Any text.
- * @returns The text with U+202A-U+202E and U+2066-U+2069 removed.
+ * @returns The text with every character {@link hiddenCharacterLines} finds
+ *   removed.
  */
-export function withoutHiddenDirection(text: string): string {
-  return text.replace(/[\u202A-\u202E\u2066-\u2069]/g, "");
+export function withoutHiddenCharacters(text: string): string {
+  return text.replace(new RegExp(HIDDEN_CHARACTER_SOURCE, "gu"), "");
+}
+
+/**
+ * A text's length as the limits count it.
+ *
+ * @param text - Any text.
+ * @returns Its code points: an emoji is one, a lone surrogate is one.
+ */
+export function characterCount(text: string): number {
+  return [...text].length;
 }
 
 /**
@@ -190,7 +216,8 @@ export function withoutHiddenDirection(text: string): string {
  * @returns The text and reason to store, trimmed.
  * @throws {Rejection} One of {@link LEGAL_REFUSALS}, checked in this order:
  *   empty text, over-long text, the reason, placeholders left, hidden
- *   reading-direction controls, unchanged.
+ *   characters in the text (lines counted as typed), hidden characters in
+ *   the reason, unchanged.
  */
 export function checkPublication(
   input: PublishLegalInput,
@@ -199,13 +226,16 @@ export function checkPublication(
   const text = input.text.trim();
   const reason = input.reason.trim();
   if (!text) throw new Rejection(LEGAL_REFUSALS.empty);
-  if (text.length > LEGAL_TEXT_MAX) throw new Rejection(LEGAL_REFUSALS.tooLong);
-  if (!reason || reason.length > LEGAL_REASON_MAX)
+  if (characterCount(text) > LEGAL_TEXT_MAX)
+    throw new Rejection(LEGAL_REFUSALS.tooLong);
+  if (!reason || characterCount(reason) > LEGAL_REASON_MAX)
     throw new Rejection(LEGAL_REFUSALS.reason);
   const left = unfilledPlaceholders(text);
   if (left.length) throw new Rejection(LEGAL_REFUSALS.placeholders(left));
-  const hidden = hiddenDirectionLines(text);
-  if (hidden.length) throw new Rejection(LEGAL_REFUSALS.direction(hidden));
+  const hidden = hiddenCharacterLines(input.text);
+  if (hidden.length) throw new Rejection(LEGAL_REFUSALS.hidden(hidden));
+  if (HIDDEN_CHARACTER.test(reason))
+    throw new Rejection(LEGAL_REFUSALS.hiddenReason);
   if (current?.text === text)
     throw new Rejection(LEGAL_REFUSALS.unchanged(current.version));
   return { text, reason };
@@ -246,8 +276,10 @@ export function legalOf(s: ProfileHolder): LegalStamps | undefined {
   return cached.success ? cached.data : undefined;
 }
 
+// A lone CR is a hidden character, not a line break: it is refused, and
+// dropped before display.
 function linesOf(text: string): string[] {
-  return text.split(/\r\n?|\n/);
+  return text.split(/\r?\n/);
 }
 
 interface Draft {
@@ -326,3 +358,8 @@ function parseUrl(href: string): URL | null {
     throw error;
   }
 }
+
+/** Temporary alias of {@link hiddenCharacterLines} for the editor. */
+export const hiddenDirectionLines = hiddenCharacterLines;
+/** Temporary alias of {@link withoutHiddenCharacters} for the editor. */
+export const withoutHiddenDirection = withoutHiddenCharacters;

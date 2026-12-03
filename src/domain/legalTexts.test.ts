@@ -8,7 +8,8 @@
 import { describe, expect, it } from "vitest";
 import {
   checkPublication,
-  hiddenDirectionLines,
+  characterCount,
+  hiddenCharacterLines,
   LEGAL_REFUSALS,
   LEGAL_TEXT_MAX,
   legalOf,
@@ -16,14 +17,17 @@ import {
   parseLegalText,
   publishLegalInput,
   unfilledPlaceholders,
-  withoutHiddenDirection,
+  withoutHiddenCharacters,
 } from "./legalTexts";
 import { Rejection } from "./rejection";
 import type { SettingVersion } from "./settingVersions";
 
-// Every embedding, override and isolate control: U+202A-U+202E and
-// U+2066-U+2069.
-const DIRECTION_CONTROLS = [
+// Every character the rule refuses, one of each kind: the embedding,
+// override and isolate controls; the direction marks; zero-width characters
+// and the byte-order mark; the line and paragraph separators; C0 and C1
+// controls and DEL (tab, line feed and a CR before a line feed are line
+// breaks); and lone surrogates.
+const HIDDEN = [
   "\u202A",
   "\u202B",
   "\u202C",
@@ -33,7 +37,28 @@ const DIRECTION_CONTROLS = [
   "\u2067",
   "\u2068",
   "\u2069",
+  "\u200E",
+  "\u200F",
+  "\u061C",
+  "\u200B",
+  "\u200C",
+  "\u200D",
+  "\u2060",
+  "\uFEFF",
+  "\u2028",
+  "\u2029",
+  "\u0000",
+  "\u0008",
+  "\u000B",
+  "\u001F",
+  "\u007F",
+  "\u0085",
+  "\r",
+  // Low before high, so even side by side they never make a pair.
+  "\uDC00",
+  "\uD800",
 ];
+const EMOJI = "\u{1F600}";
 const RLO = "\u202E";
 
 function row(version: number, payload: string): SettingVersion {
@@ -155,25 +180,28 @@ it("finds each unfilled [[placeholder]] once, in order", () => {
   expect(unfilledPlaceholders("No placeholders.")).toEqual([]);
 });
 
-describe("hidden reading-direction controls", () => {
+describe("hidden characters", () => {
   it("finds the lines that hold any of them, counting from 1", () => {
-    const text = DIRECTION_CONTROLS.map((c) => `line ${c}`).join("\n");
-    expect(hiddenDirectionLines(`ok\r\n${text}`)).toEqual([
-      2, 3, 4, 5, 6, 7, 8, 9, 10,
-    ]);
+    const text = HIDDEN.map((c) => `line ${c}x`).join("\n");
+    expect(hiddenCharacterLines(`ok\r\n${text}`)).toEqual(
+      HIDDEN.map((_, n) => n + 2),
+    );
   });
 
-  it("leaves the characters on either side of each range alone", () => {
-    const neighbours = "\u2029 \u202F \u2065 \u206A \u200F";
-    expect(hiddenDirectionLines(neighbours)).toEqual([]);
-    expect(withoutHiddenDirection(neighbours)).toBe(neighbours);
+  it("leaves tab, line breaks, emoji and visible spaces alone", () => {
+    const visible = `a\tb\r\nc\nd \u00A0 \u202F \u200A \u2065 \u206A ${EMOJI} \u00E9`;
+    expect(hiddenCharacterLines(visible)).toEqual([]);
+    expect(withoutHiddenCharacters(visible)).toBe(visible);
   });
 
   it("removes every one of them and nothing else", () => {
-    expect(withoutHiddenDirection(`a${DIRECTION_CONTROLS.join("")}b\n`)).toBe(
-      "ab\n",
-    );
+    expect(withoutHiddenCharacters(`a${HIDDEN.join("")}b\n`)).toBe("ab\n");
   });
+});
+
+it("counts characters as code points, so an emoji is one", () => {
+  expect(characterCount(`a${EMOJI}b`)).toBe(3);
+  expect(characterCount("\uD800")).toBe(1);
 });
 
 describe("checkPublication", () => {
@@ -220,17 +248,39 @@ describe("checkPublication", () => {
       "Fill in or delete these before publishing: [[a]].",
     );
     expect(
-      refusal({ text: `Our notice.\nSee https://x.example/${RLO}fdp\n\u2066` }),
-    ).toBe(
-      "Remove the hidden characters that change the reading direction, on lines 2, 3.",
+      refusal({ text: `Our notice.\nSee https://x.example/${RLO}fdp\n\u200F` }),
+    ).toBe("Remove the hidden or control characters on lines 2, 3.");
+    expect(LEGAL_REFUSALS.hidden([7])).toBe(
+      "Remove the hidden or control characters on line 7.",
     );
-    expect(LEGAL_REFUSALS.direction([7])).toBe(
-      "Remove the hidden characters that change the reading direction, on line 7.",
+    expect(refusal({ reason: `Fixed\u200B` })).toBe(
+      "Remove the hidden or control characters from what changed.",
     );
     const current = { version: 3, text: "Our notice." };
     expect(refusal({}, current as never)).toBe(
       "Nothing changed since version 3.",
     );
+  });
+
+  it("numbers the lines as typed, before the text is trimmed", () => {
+    expect(refusal({ text: `\n\n\nfirst\nsecond ${RLO}` })).toBe(
+      LEGAL_REFUSALS.hidden([5]),
+    );
+  });
+
+  it("limits the text and reason in characters, an emoji counting as one", () => {
+    const emoji = {
+      ...input,
+      text: EMOJI.repeat(LEGAL_TEXT_MAX),
+      reason: EMOJI.repeat(500),
+    };
+    expect(checkPublication(emoji, null).text).toBe(
+      EMOJI.repeat(LEGAL_TEXT_MAX),
+    );
+    expect(refusal({ text: EMOJI.repeat(LEGAL_TEXT_MAX + 1) })).toBe(
+      LEGAL_REFUSALS.tooLong,
+    );
+    expect(refusal({ reason: EMOJI.repeat(501) })).toBe(LEGAL_REFUSALS.reason);
   });
 
   it("accepts exactly the longest text and reason", () => {

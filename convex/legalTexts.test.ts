@@ -160,7 +160,22 @@ it.each([
   [
     "a hidden reading-direction character in a link",
     { text: "Write to mailto:dpo@x.example\u202E" },
-    "Remove the hidden characters that change the reading direction, on line 1.",
+    "Remove the hidden or control characters on line 1.",
+  ],
+  [
+    "a right-to-left mark, counting lines as typed",
+    { text: "\n\nWrite to https://x.example/\u200Fpath" },
+    "Remove the hidden or control characters on line 3.",
+  ],
+  [
+    "a zero-width space in the reason",
+    { reason: "Fixed\u200B" },
+    "Remove the hidden or control characters from what changed.",
+  ],
+  [
+    "40,001 emoji",
+    { text: "\u{1F600}".repeat(40_001) },
+    "The text is longer than 40,000 characters.",
   ],
   [
     "a missing reason",
