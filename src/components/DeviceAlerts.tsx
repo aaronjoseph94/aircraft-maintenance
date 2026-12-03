@@ -3,8 +3,7 @@
  *   on or off (Web Push), or says why this device cannot have them.
  * Layer: UI. React component over src/data/pushDevice.ts and the Backend.
  * Dependencies: react, @phosphor-icons/react, src/data (store, pushDevice,
- *   backend types),
- *   ./design, ./SettingsBlock, ./ui.
+ *   backend types), ./design, ./SettingsBlock, ./ui.
  */
 import { useEffect, useState } from "react";
 import { WifiSlash } from "@phosphor-icons/react";

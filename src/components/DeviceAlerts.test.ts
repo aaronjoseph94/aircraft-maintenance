@@ -13,14 +13,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DeviceAlertsBlock } from "./DeviceAlerts";
 
-const device = vi.hoisted(() => ({ homeScreen: false, key: "", states: 0 }));
+const device = vi.hoisted(() => ({ homeScreen: false, key: "" }));
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
   return {
     ...react,
-    // The block's first state is the deployment's key.
+    // The deployment's key is the block's only state that starts undefined
+    // (still loading); every other state has a default, so call order is moot.
     useState: (initial: unknown) =>
-      react.useState(device.states++ === 0 ? device.key : initial),
+      react.useState(initial === undefined ? device.key : initial),
   };
 });
 vi.mock("../data/store", () => ({
@@ -40,7 +41,6 @@ vi.mock("../data/pushDevice", async (importOriginal) => ({
 beforeEach(() => {
   device.homeScreen = false;
   device.key = "";
-  device.states = 0;
 });
 
 it("asks an iPhone tab to add the app to the Home Screen", () => {
