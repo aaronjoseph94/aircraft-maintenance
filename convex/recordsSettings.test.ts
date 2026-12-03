@@ -83,6 +83,43 @@ it("serves the zone, its source and its changes to every role", async () => {
   }
 });
 
+// Every member reads this field (the owner's widening), so it states
+// exactly what the zone and each change may show: nothing else, no user id.
+it("shows exactly these keys for the zone and each change", async () => {
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/New_York");
+  const roles = await seedSampleRoles();
+  await roles.t.mutation(internal.recordsTimeZone.adopt, {});
+  for (const [timeZone, version] of [
+    ["America/New_York", 1],
+    ["America/Chicago", 2],
+  ] as const)
+    await roles.root.mutation(api.recordsTimeZone.set, {
+      timeZone,
+      reason: REASON,
+      version,
+    });
+  for (const view of await zoneViews(roles)) {
+    expect(Object.keys(view).sort()).toEqual([
+      "changes",
+      "confirmed",
+      "damaged",
+      "moreChanges",
+      "source",
+      "zone",
+    ]);
+    expect(view.changes.map((change) => change.kind)).toEqual([
+      "changed",
+      "confirmed",
+      "adopted",
+    ]);
+    expect(view.changes.map((change) => Object.keys(change).sort())).toEqual([
+      ["at", "by", "from", "kind", "reason", "to"],
+      ["at", "by", "kind", "reason", "to"],
+      ["at", "by", "kind", "reason", "to"],
+    ]);
+  }
+});
+
 it.each([
   ["America/Chicago", "deployment"],
   ["US/Central", "deployment"],

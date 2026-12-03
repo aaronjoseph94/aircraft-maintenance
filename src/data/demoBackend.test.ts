@@ -2395,6 +2395,19 @@ it("changes the demo zone by the same rules, and the profile follows", async () 
       { kind: "confirmed", to: "America/New_York", by: "Alex Morgan" },
     ],
   });
+  // Exactly what the server's profile may show for the zone and each change.
+  expect(Object.keys(zone()!).sort()).toEqual([
+    "changes",
+    "confirmed",
+    "damaged",
+    "moreChanges",
+    "source",
+    "zone",
+  ]);
+  expect(zone()!.changes.map((change) => Object.keys(change).sort())).toEqual([
+    ["at", "by", "from", "kind", "reason", "to"],
+    ["at", "by", "kind", "reason", "to"],
+  ]);
 });
 
 it.each(NOT_ADMINS)("refuses a demo zone change to %s", async (label, edit) => {
@@ -2462,3 +2475,27 @@ it.each([
     }
   },
 );
+
+it("numbers job cards a demo task CSV import adds in the records zone's year", async () => {
+  const { backend, stored } = await demo(
+    "demo-zone-year-csv",
+    withDemoZone("Pacific/Kiritimati"),
+  );
+  const inspection = (await stored()).inspections[0];
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // 00:30 on 1 January 2027 in Kiritimati; still 2026 on almost any device.
+  vi.setSystemTime(Date.parse("2026-12-31T10:30:00Z"));
+  try {
+    await backend.importTaskCsv({
+      csv: "Item code,Task,Zone,Manual reference,PDF page\r\nA1,Check it,,,\r\n",
+      targetKind: "inspection",
+      targetUuid: inspection.uuid,
+      targetVersion: 0,
+      reviewed: true,
+    });
+    const cards = (await stored()).taskCards ?? [];
+    expect(cards.map((card) => card.cardNumber)).toEqual(["TC-2027-0001"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
