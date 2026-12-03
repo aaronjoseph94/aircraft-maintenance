@@ -3,12 +3,11 @@
  *   it lists: upload, owner view, archiving with a reason, and the audit.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
- *   node:path, src/domain/productIdentity.ts.
+ *   node:path.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
@@ -186,7 +185,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   const afterArchive = await statusSheetText(page);
   expect(afterArchive).toContain("No Form 337 copies on file");
   expect(afterArchive).toContain(
-    `1 archived Form 337 copy is not listed. Archived copies are kept in ${PRODUCT_NAME}`,
+    "1 archived Form 337 copy is not listed. Archived copies are kept in this records system",
   );
   expect(afterArchive).not.toContain("icao-flight-plan.pdf");
   // Owners see only current copies.

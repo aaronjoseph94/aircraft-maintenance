@@ -7,8 +7,8 @@
  *   state.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/statusSheet.ts, aircraftStatus.ts,
- *   airworthiness.ts, components.ts, model.ts, rejection.ts,
- *   src/data/demo.ts and tests/fixtures/dueFleet.ts (fixtures).
+ *   airworthiness.ts, components.ts, model.ts, productIdentity.ts,
+ *   rejection.ts, src/data/demo.ts and tests/fixtures/dueFleet.ts (fixtures).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -27,6 +27,7 @@ import {
   type Inspection,
   type Snapshot,
 } from "./model";
+import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { statusSheet, type StatusSectionId } from "./statusSheet";
 
@@ -364,6 +365,16 @@ it("lists current Form 337 copies oldest first and counts archived ones", () => 
   expect(section(s, "form337").notes[0]).toMatch(
     /^2 archived Form 337 copies are/,
   );
+});
+
+it("says archived Form 337 copies are kept in this records system, never the product", () => {
+  const s = demoSnapshot();
+  s.aircraftFiles = [form337(s, "old.pdf", 0, 1)];
+  const [note] = section(s, "form337").notes;
+  expect(note).toContain(
+    "Archived copies are kept in this records system (View aircraft",
+  );
+  expect(note).not.toContain(PRODUCT_NAME);
 });
 
 it("lists only this aircraft's open discrepancies", () => {
