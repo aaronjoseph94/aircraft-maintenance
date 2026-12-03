@@ -2,12 +2,13 @@
  * Responsibility: Pins the install profile's build: each field from its
  *   setting's newest version, defaults where none or where any setting's
  *   stored payload is damaged, defaults that share nothing with the
- *   constants, no saver or reason, the organization without its contact
- *   person, the branding's accent and image versions, the legal texts'
- *   versions and dates without their text, and the field list.
+ *   constants, no saver or reason outside the records time zone's change
+ *   list, the organization without its contact person, the branding's
+ *   accent and image versions, the legal texts' versions and dates without
+ *   their text, the server's zone overlay, and the field list.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/installProfile.ts, ./branding, ./flightTypes,
- *   ./organization, ./settingVersions.
+ *   ./organization, ./recordsSettings, ./settingVersions.
  */
 import { expect, it } from "vitest";
 import {
@@ -16,12 +17,27 @@ import {
   type FlightTypeList,
 } from "./flightTypes";
 import { DEFAULT_BRANDING } from "./branding";
-import { INSTALL_PROFILE_FIELDS, installProfileOf } from "./installProfile";
+import {
+  INSTALL_PROFILE_FIELDS,
+  installProfileOf,
+  withDeploymentZone,
+} from "./installProfile";
 import { organizationSchema } from "./organization";
+import type { RecordsSettings } from "./recordsSettings";
 import { SETTING_KEYS, type SettingVersion } from "./settingVersions";
 
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
 const UNPUBLISHED = { privacyNotice: null, termsOfUse: null };
+const DEFAULT_RECORDS: RecordsSettings = {
+  timeZone: {
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+    damaged: false,
+    changes: [],
+    moreChanges: false,
+  },
+};
 
 function add(list: FlightTypeList, label: string): FlightTypeList {
   return applyFlightTypeCommand(list, { action: "add", label }).list;
@@ -45,6 +61,7 @@ it("builds the profile from the newest version of each setting, defaults where n
     flightTypes: DEFAULT_FLIGHT_TYPES,
     legal: UNPUBLISHED,
     organization: null,
+    records: DEFAULT_RECORDS,
     versions: NEVER_SAVED,
   });
   fresh.flightTypes.types[0].retired = true;
@@ -60,6 +77,7 @@ it("builds the profile from the newest version of each setting, defaults where n
     flightTypes: second,
     legal: UNPUBLISHED,
     organization: null,
+    records: DEFAULT_RECORDS,
     versions: { ...NEVER_SAVED, flightType: 2 },
   });
 });
@@ -73,17 +91,25 @@ it("falls back to a field's default when its stored payload is damaged, keeping 
       flightTypes: DEFAULT_FLIGHT_TYPES,
       legal: UNPUBLISHED,
       organization: null,
+      records: DEFAULT_RECORDS,
       versions: { ...NEVER_SAVED, flightType: 1 },
     });
   }
 });
 
+// The records time zone falls back too, and says so: Settings asks for a
+// save to repair it.
 it("falls back for a damaged newest row of every setting", () => {
   const neverSaved = installProfileOf({}, {});
   for (const key of SETTING_KEYS) {
     const damaged = { ...row(3, null), payload: "{" };
+    const records =
+      key === "recordsTimeZone"
+        ? { timeZone: { ...DEFAULT_RECORDS.timeZone, damaged: true } }
+        : DEFAULT_RECORDS;
     expect(installProfileOf({ [key]: [damaged] }, {})).toStrictEqual({
       ...neverSaved,
+      records,
       versions: { ...NEVER_SAVED, [key]: 3 },
     });
   }
@@ -96,6 +122,49 @@ it("keeps who saved a version, and why, out of the profile", () => {
   );
   expect(profile).not.toContain("user-sentinel");
   expect(profile).not.toContain("reason-sentinel");
+});
+
+// The owner decided every member may read who changed the records time zone
+// and why; that list names savers, never their user ids.
+it("lists the records time zone's changes by saver's name and reason", () => {
+  const zone = {
+    timeZone: "America/Chicago",
+    confirmed: true,
+    previousTimeZone: "America/New_York",
+  };
+  const profile = installProfileOf(
+    { recordsTimeZone: [row(2, zone)] },
+    { "user-sentinel": "Jordan Lee" },
+  );
+  expect(profile.records.timeZone.changes).toEqual([
+    {
+      kind: "changed",
+      from: "America/New_York",
+      to: "America/Chicago",
+      at: 2,
+      by: "Jordan Lee",
+      reason: "reason-sentinel",
+    },
+  ]);
+  expect(JSON.stringify(profile)).not.toContain("user-sentinel");
+});
+
+it("takes the server's zone state over the built one, keeping the changes", () => {
+  const zone = { timeZone: "America/Chicago", confirmed: true };
+  const built = installProfileOf({ recordsTimeZone: [row(1, zone)] }, {});
+  const state = {
+    zone: "+05:30",
+    source: "deployment",
+    confirmed: false,
+    damaged: true,
+  } as const;
+  const overlaid = withDeploymentZone(built, state);
+  expect(overlaid.records.timeZone).toEqual({
+    ...built.records.timeZone,
+    ...state,
+  });
+  expect(overlaid.records.timeZone.changes).toHaveLength(1);
+  expect(built.records.timeZone.zone).toBe("America/Chicago");
 });
 
 // Owner and board views read the profile, so the organization's contact

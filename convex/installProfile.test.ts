@@ -2,7 +2,8 @@
  * Responsibility: Pins what installProfile.get serves: the same profile to
  *   every role, owner and board views and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
- *   why, of the organization's contact person or of a legal text's text;
+ *   why outside the records time zone's change list, nor of the
+ *   organization's contact person or a legal text's text;
  *   defaults in place of a damaged stored setting; nothing without an
  *   active session.
  * Layer: Test. convex-test suite; never shipped in the build.
@@ -11,7 +12,7 @@
  *   flightTypes, legalTexts, organization, settingVersions),
  *   tests/fixtures/sampleRoles.ts.
  */
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import { appendVersion } from "./settingVersions";
 import {
@@ -53,6 +54,16 @@ const BRANDING: BrandingState = {
 };
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
 const LEGAL_TEXT = "LEGAL-TEXT-SENTINEL";
+const DEFAULT_RECORDS = {
+  timeZone: {
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+    damaged: false,
+    changes: [],
+    moreChanges: false,
+  },
+};
 const ROLES = [
   "root",
   "observer",
@@ -62,6 +73,10 @@ const ROLES = [
   "owner",
   "board",
 ] as const;
+
+// Expect the default zone, whatever the shell exports.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
 
 it("gives every role the same profile with exactly these fields", async () => {
   const roles = await seedSampleRoles();
@@ -142,6 +157,7 @@ it("gives every role the same profile with exactly these fields", async () => {
       termsOfUse: null,
     },
     organization: organizationIdentity(ORGANIZATION),
+    records: DEFAULT_RECORDS,
     versions: {
       ...NEVER_SAVED,
       branding: 1,
@@ -153,7 +169,10 @@ it("gives every role the same profile with exactly these fields", async () => {
   // What each field may show: flightTypes and versions, values only;
   // branding, its accent id and image versions; organization, its identity
   // and postal lines, never its contact person; legal, each text's version
-  // and date only, never the text.
+  // and date only, never the text; records, the zone in force, its source,
+  // confirmation and damage, and the zone's changes with each saver's name
+  // and reason, never a user id (its keys are pinned in
+  // convex/recordsSettings.test.ts).
   for (const caller of callers) {
     const profile = await caller.query(api.installProfile.get, {});
     expect(profile).toEqual(rootProfile);
@@ -162,6 +181,7 @@ it("gives every role the same profile with exactly these fields", async () => {
       "flightTypes",
       "legal",
       "organization",
+      "records",
       "versions",
     ]);
     expect(Object.keys(profile!.legal.privacyNotice!).sort()).toEqual([
@@ -207,6 +227,7 @@ it("gives every role the default flight types when the stored list is damaged", 
       flightTypes: DEFAULT_FLIGHT_TYPES,
       legal: { privacyNotice: null, termsOfUse: null },
       organization: null,
+      records: DEFAULT_RECORDS,
       versions: { ...NEVER_SAVED, flightType: 1 },
     });
 });

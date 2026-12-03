@@ -3,12 +3,13 @@
  *   signed-in member reads, and its build from the settings' versions.
  * Layer: Domain. Pure types and functions shared by the server and the demo.
  * Dependencies: zod (type), ./branding, ./flightTypes, ./legalTexts,
- *   ./organization, ./settingVersions.
+ *   ./organization, ./recordsSettings, ./settingVersions.
  *
- * Owner and board views read it too. Today it holds settings' values and
- * version numbers only, the legal texts' dates, and the organization without
- * its contact person; a field that shows who changed a setting, or why, is a
- * further widening of what they read (ADR-0017).
+ * Owner and board views read it too. It holds settings' values and version
+ * numbers, the legal texts' dates, the organization without its contact
+ * person, and one widening the owner chose: the records time zone's changes,
+ * with each saver's name and reason (ADR-0017). Any further such field is
+ * its own widening.
  */
 import type { z } from "zod";
 import {
@@ -27,6 +28,11 @@ import {
   organizationSchema,
   type OrganizationIdentity,
 } from "./organization";
+import {
+  recordsSettingsOf,
+  type RecordsSettings,
+  type RecordsZoneFields,
+} from "./recordsSettings";
 import {
   newestVersion,
   readPayload,
@@ -48,6 +54,8 @@ export interface InstallProfile {
   legal: LegalStamps;
   /** The organization's identity and postal lines; null when never saved. */
   organization: OrganizationIdentity | null;
+  /** The records time zone in force, its source and its changes. */
+  records: RecordsSettings;
   /** Each setting's current version, 0 when never saved; a form's save
    * names the version it was made against. */
   versions: Record<SettingKey, number>;
@@ -59,6 +67,7 @@ export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
   "flightTypes",
   "legal",
   "organization",
+  "records",
   "versions",
 ];
 
@@ -77,16 +86,15 @@ export interface ProfileHolder {
  * Builds the profile from each setting's newest versions.
  *
  * @param history - Each setting's newest versions, newest first.
- * @param _names - Display names by user id, for a field that lists who
- *   changed a setting. No field does yet; callers pass it already, so the
- *   first such field changes no caller.
+ * @param names - Display names by user id, for the records time zone's
+ *   change list.
  * @returns Each field from its setting's newest version, or its default
  *   when the setting was never saved or its stored payload is damaged; never
  *   throws.
  */
 export function installProfileOf(
   history: SettingHistory,
-  _names: Readonly<Record<string, string>>,
+  names: Readonly<Record<string, string>>,
 ): InstallProfile {
   return {
     branding: newestValue(history, "branding", brandingStateSchema, () => ({
@@ -99,8 +107,33 @@ export function installProfileOf(
     organization: organizationIdentity(
       newestValue(history, "organization", organizationSchema, () => null),
     ),
+    records: recordsSettingsOf(history, names),
     versions: versionsOf(history),
   };
+}
+
+/**
+ * The profile with the server's records time zone state in place of the
+ * built one, so the profile names the zone the server's dates use: the
+ * deployment's zone wherever no stored version can be read.
+ *
+ * @param profile - The profile as {@link installProfileOf} built it.
+ * @param state - The server's zone, source, confirmation and damage.
+ * @returns A new profile; the zone's change list is kept.
+ */
+export function withDeploymentZone(
+  profile: InstallProfile,
+  state: RecordsZoneFields,
+): InstallProfile {
+  const { zone, source, confirmed, damaged } = state;
+  const timeZone = {
+    ...profile.records.timeZone,
+    zone,
+    source,
+    confirmed,
+    damaged,
+  };
+  return { ...profile, records: { timeZone } };
 }
 
 // A damaged row reads as its default, as a missing one does, so one bad
