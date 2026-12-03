@@ -48,9 +48,9 @@ export interface Paragraph {
 }
 
 /**
- * Builds footer lines given `fitLine`, which cuts text to one printed line,
- * or to `share` of its width, ending in "…" in the footer's font, for lines
- * that must not wrap.
+ * Builds footer lines given `fit`, which measures text in the footer's font
+ * and cuts it to a room (one whole line by default), ending in "…", for
+ * lines that must not wrap.
  */
 export type FooterBuilder = (fit: LineFit) => readonly string[];
 

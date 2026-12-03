@@ -41,8 +41,11 @@ export const MAX_LISTED_SETTING_CHANGES = 100;
 export const STATUS_SHEET_CHANGES = 10;
 
 /**
- * The most zone changes a page footer writes out; a footer repeats on every
- * page, so it keeps to the newest few and points to the rest.
+ * The most lines a page footer's zone changes take: one per change, or two
+ * when a change's reason wraps ({@link pageFooterNoteLines}); a footer that
+ * never cuts (the board summary's) lists this many changes. A footer
+ * repeats on every page, so it keeps to the newest few and points to the
+ * rest.
  */
 export const PAGE_FOOTER_CHANGES = 3;
 
@@ -356,9 +359,11 @@ export function timeZoneNoteLines(
  *   reason wraps takes two.
  * @param fit - Measures and cuts in the footer's font; the default keeps
  *   every line whole, for a footer that lists no changes.
- * @returns As {@link timeZoneNoteLines}, except that each change line goes
- *   through `fitLine` and the line after the changes names
- *   records-time-zone.csv, with the count of changes not written.
+ * @returns As {@link timeZoneNoteLines}, except that each change is cut by
+ *   `fit` to one line, its name sized from the room the reason's reserve
+ *   leaves, or to two when its reason wraps; the changes take at most
+ *   `maxChanges` lines, and the line after them names records-time-zone.csv
+ *   with the count of changes not written.
  */
 export function pageFooterNoteLines(
   records: RecordsSettings | undefined,
