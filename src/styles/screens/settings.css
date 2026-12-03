@@ -47,6 +47,10 @@
   /* Clear the sticky 64px top bar when a #hash scrolls a section into view. */
   scroll-margin-top: calc(64px + var(--space-4));
 }
+/* A link to one block (/settings#organization-flight-types) clears it too. */
+.set-block[id] {
+  scroll-margin-top: calc(64px + var(--space-4));
+}
 .set-section-head h2 {
   margin: 0;
   font-size: var(--fs-h2);
@@ -210,6 +214,53 @@
 }
 .set-offline > svg {
   flex: none;
+}
+
+/* Flight types: one row per type, its label and its buttons, which wrap
+   under the label on a phone. */
+.set-block h4 {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+}
+.set-types {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.set-types li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.set-types li:first-child {
+  border-top: 0;
+}
+.set-type-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-type-default {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.set-type-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* The live region stays in the page while empty, so its first message is
+   announced, but takes no row of its own. */
+.set-live:empty {
+  margin-top: -14px;
 }
 
 /* Theme chips. The chip row's own scroll padding would clip the last chip
