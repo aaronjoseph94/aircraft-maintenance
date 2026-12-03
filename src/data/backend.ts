@@ -60,6 +60,7 @@ import type {
   BrandingRecord,
   IconSource,
 } from "../domain/branding";
+import type { BrandImageKind } from "../domain/brandingImages";
 import type { Organization, OrganizationRecord } from "../domain/organization";
 import type { TimeZoneChangeInput } from "../domain/recordsSettings";
 import type {
@@ -915,25 +916,28 @@ export interface Backend {
    */
   brandingRecord(): Promise<BrandingRecord>;
   /**
-   * Puts a new logo or icon set in place for the whole install; system
-   * administrators only. The server checks the files by their bytes before
-   * storing anything, then appends a version and one `branding.logo_updated`
-   * or `.icons_updated` change-log row; an image already in place writes
-   * nothing. Needs a connection; nothing is queued. The demo keeps the
-   * images as data URLs and never serves them as the page's icons.
+   * Puts a new logo, icon set or default aircraft photo in place for the
+   * whole install; system administrators only. The server checks the files
+   * by their bytes before storing anything, then appends a version and one
+   * `branding.logo_updated`, `.icons_updated` or `.aircraft_photo_updated`
+   * change-log row; an image already in place writes nothing. Needs a
+   * connection; nothing is queued. The demo keeps the images as data URLs
+   * and never serves them as the page's icons.
    *
-   * @param input - "logo" with one PNG, or "icons" with four PNGs in
-   *   `ICON_SET` order and how their background was made; the `branding`
+   * @param input - "logo" with one PNG, "icons" with four PNGs in
+   *   `ICON_SET` order and how their background was made, or
+   *   "aircraftPhoto" with one WebP or PNG of 1280 × 500; the `branding`
    *   version the form was opened on.
    * @returns The current version: the new one, or the stored one when the
    *   image is already in place.
    * @throws "Administrator permission required."; the image rules'
-   *   refusals ("Choose a logo of 1 MiB or less." and the others);
+   *   refusals ("Choose a logo of 1 MiB or less.", "The photo must be
+   *   1280 × 500 pixels." and the others);
    *   "Choose a background for the icons."; "Branding uploads are limited
    *   to 20 an hour. Try again later." (live only); STALE_RECORD_MESSAGE.
    */
   uploadBrandingImages(input: {
-    kind: "logo" | "icons";
+    kind: BrandImageKind;
     files: File[];
     version: number;
     source?: IconSource;

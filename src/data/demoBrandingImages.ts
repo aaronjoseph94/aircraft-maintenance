@@ -28,8 +28,8 @@ import {
   assetVersionOf,
   ICON_SET,
   iconSetVersion,
-  imageDimensions,
   sha256Hex,
+  type CheckedBrandImage,
 } from "../domain/brandingImages";
 import type { Snapshot } from "../domain/model";
 import { Rejection } from "../domain/rejection";
@@ -39,18 +39,14 @@ type Modify = (fn: (s: Snapshot) => void) => Promise<void>;
 type UploadInput = Parameters<Backend["uploadBrandingImages"]>[0];
 type DemoFile = NonNullable<Snapshot["brandingFiles"]>[number];
 
-const PNG = "image/png" as const;
 const ADMIN_ONLY = "Administrator permission required.";
 const NO_ICON_SOURCE = "Choose a background for the icons.";
 
 /** One checked image's facts, as the change log names them. */
-interface ImageFacts {
+interface ImageFacts extends CheckedBrandImage {
   file?: string;
   sha256: string;
-  contentType: typeof PNG;
   bytes: number;
-  width: number;
-  height: number;
 }
 
 /** A checked upload, ready to put in place. */
@@ -106,22 +102,20 @@ async function checkUpload(input: UploadInput): Promise<CheckedUpload> {
       bytes: await f.arrayBuffer(),
     })),
   );
-  assertBrandImages(input.kind, files);
+  const checked = assertBrandImages(input.kind, files);
   if (input.kind === "icons" && !input.source)
     throw new Rejection(NO_ICON_SOURCE);
   const shas = await Promise.all(files.map((f) => sha256Hex(f.bytes)));
   const assetVersion =
-    input.kind === "logo"
-      ? assetVersionOf(shas[0])
-      : await iconSetVersion(shas);
+    input.kind === "icons"
+      ? await iconSetVersion(shas)
+      : assetVersionOf(shas[0]);
   const urls = await Promise.all(input.files.map(readDataUrl));
   const images = files.map(({ bytes }, i) => ({
     file: input.kind === "icons" ? ICON_SET[i].file : undefined,
     sha256: shas[i],
-    contentType: PNG,
     bytes: bytes.byteLength,
-    // assertBrandImages read every header as a PNG's, so none is null.
-    ...(imageDimensions(PNG, bytes) as { width: number; height: number }),
+    ...checked[i],
   }));
   return {
     upload: uploadOf(input.kind, assetVersion, input.source),
@@ -158,6 +152,8 @@ function uploadOf(
   source: IconSource | undefined,
 ): BrandingUpload {
   if (kind === "logo") return { kind: "logo", logo: assetVersion };
+  if (kind === "aircraftPhoto")
+    return { kind: "aircraftPhoto", aircraftPhoto: assetVersion };
   if (!source) throw new Rejection(NO_ICON_SOURCE);
   return { kind: "icons", icons: { version: assetVersion, source } };
 }

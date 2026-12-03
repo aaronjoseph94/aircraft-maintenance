@@ -21,7 +21,7 @@ import {
 } from "../domain/brandingImages";
 import type { Snapshot } from "../domain/model";
 import { STALE_RECORD_MESSAGE } from "../domain/rejection";
-import { pngOf, textFile } from "../../tests/fixtures/brandImages";
+import { pngOf, textFile, webpFileOf } from "../../tests/fixtures/brandImages";
 
 const ADMIN_ONLY = "Administrator permission required.";
 
@@ -171,6 +171,57 @@ it("uploads an icon set by its set version and background", async () => {
   expect(s.brandingFiles?.map((f) => [f.kind, f.assetVersion, f.file])).toEqual(
     ICON_SET.map(({ file }) => ["icons", version, file]),
   );
+});
+
+it("puts a WebP default aircraft photo in place by the server's rules, and returns to the bundled one", async () => {
+  const { backend, stored, view } = await demo("demo-photo");
+  const bytes = webpFileOf("VP8 ", 1280, 500);
+  const photo = assetVersionOf(await sha256Hex(bytes));
+  const file = new File([bytes], "aircraft.webp", { type: "image/webp" });
+  await expect(
+    backend.uploadBrandingImages({
+      kind: "aircraftPhoto",
+      files: [new File([webpFileOf("VP8 ", 1280, 501)], "x.webp", file)],
+      version: 0,
+    }),
+  ).rejects.toThrow("The photo must be 1280 × 500 pixels.");
+  expect(
+    await backend.uploadBrandingImages({
+      kind: "aircraftPhoto",
+      files: [file],
+      version: 0,
+    }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(JSON.parse(s.audit[0].after!)).toEqual({
+    aircraftPhoto: photo,
+    images: [
+      {
+        sha256: await sha256Hex(bytes),
+        contentType: "image/webp",
+        bytes: bytes.byteLength,
+        width: 1280,
+        height: 500,
+      },
+    ],
+  });
+  const url = `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`;
+  expect(s.brandingFiles).toEqual([
+    { kind: "aircraftPhoto", assetVersion: photo, url },
+  ]);
+  expect(view().installProfile?.branding).toEqual({
+    accent: "cobalt",
+    aircraftPhoto: photo,
+  });
+  await backend.branding({
+    command: { kind: "defaultAircraftPhoto" },
+    version: 1,
+  });
+  expect((await stored()).audit.map((row) => row.action).sort()).toEqual([
+    "branding.aircraft_photo_reset",
+    "branding.aircraft_photo_updated",
+  ]);
+  expect(view().installProfile?.branding).toEqual(DEFAULT_BRANDING);
 });
 
 it("refuses what the server refuses, storing nothing", async () => {
