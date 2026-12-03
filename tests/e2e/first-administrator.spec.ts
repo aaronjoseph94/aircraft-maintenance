@@ -5,7 +5,7 @@
  *   administrator in without keeping the code on the device.
  * Layer: Test. Playwright spec; skips itself without an empty local backend.
  * Dependencies: @playwright/test, node:fs, node:util, scripts/setupCode.ts,
- *   src/domain/setupCode.ts, tests/fixtures/setupClaim.ts.
+ *   src/domain (legalTexts, setupCode), tests/fixtures/setupClaim.ts.
  *
  * CI's browser suite has no backend, so this runs only on a fresh
  * `npm run dev:local`. It saves the administrator where `npm run test:local`
@@ -13,11 +13,12 @@
  * starts, so it skips in the run that claims and passes in a later run,
  * after `npm run test:local` seeds its TEST-* data.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type WebSocket } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { openSetupWithNewCode } from "../../scripts/setupCode";
-import { SETUP_INVALID, SETUP_WAITING } from "../../src/domain/setupCode";
+import { LEGAL_KINDS } from "../../src/domain/legalTexts";
+import { SETUP_INVALID } from "../../src/domain/setupCode";
 import { FIRST_ADMIN, wrongVerifier } from "../fixtures/setupClaim";
 
 const ENV_FILE = ".env.local";
@@ -30,6 +31,12 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // claim; finding it on the device would mean the code was kept.
 const SELECTOR_LENGTH = 15;
 const LEGAL_LINK = /Privacy notice|Terms of use/;
+const LEGAL_QUERY = "legalTexts:published";
+
+interface SyncMessage {
+  type?: string;
+  modifications?: { type?: string; queryId: number; udfPath?: string }[];
+}
 
 // Runs before the claim (one worker, in file order); an install with no
 // administrator cannot have published either text.
@@ -41,11 +48,12 @@ test("sign-in and /setup show no privacy or terms link while neither is publishe
     status !== "waiting" && status !== "open",
     "Needs an empty local backend: run npm run dev:local on a fresh deployment.",
   );
-  // "No link" also holds while the answers load, so each check first waits
-  // for the setup status, which the screen asks for beside the legal texts.
+  // "No link" also holds while the answers load, and an unpublished text
+  // shows nothing, so each check first waits for both answers to arrive.
   for (const path of ["/", "/setup"]) {
+    const answered = legalTextsAnswered(page);
     await page.goto(path);
-    await expect(answeredSetupStatus(page, path, status)).toBeVisible();
+    await answered;
     await expect(page.getByRole("link", { name: LEGAL_LINK })).toHaveCount(0);
   }
   await page.goto("/privacy");
@@ -84,14 +92,53 @@ test("sign-in offers setup, a wrong code is refused, and a claim signs the first
   });
 });
 
-// What a screen shows once the setup status has answered: the waiting
-// notice, or the offer to set up on sign-in. /setup's form shows before
-// the answer, so there an open status has no signal of its own.
-function answeredSetupStatus(page: Page, path: string, status: unknown) {
-  if (status === "waiting") return page.getByText(SETUP_WAITING).first();
-  if (path === "/")
-    return page.getByRole("button", { name: "Set up this install" });
-  return page.getByRole("button", { name: "Create administrator" });
+// Resolves once the backend has answered both legal-text queries on the
+// page's next connection, read from the sync protocol's frames: the screen
+// shows nothing for an unpublished text, so only the answers can say they
+// arrived. Call it before the page opens.
+function legalTextsAnswered(page: Page): Promise<void> {
+  return new Promise((resolve) => {
+    const watch = (socket: WebSocket) => {
+      const asked = new Set<number>();
+      const answered = new Set<number>();
+      socket.on("framesent", ({ payload }) => noteAsked(payload, asked));
+      socket.on("framereceived", ({ payload }) => {
+        noteAnswered(payload, asked, answered);
+        if (answered.size < LEGAL_KINDS.length) return;
+        page.off("websocket", watch);
+        resolve();
+      });
+    };
+    page.on("websocket", watch);
+  });
+}
+
+function noteAsked(payload: string | Buffer, asked: Set<number>) {
+  for (const change of syncMessage(payload)?.modifications ?? [])
+    if (change.type === "Add" && change.udfPath === LEGAL_QUERY)
+      asked.add(change.queryId);
+}
+
+function noteAnswered(
+  payload: string | Buffer,
+  asked: Set<number>,
+  answered: Set<number>,
+) {
+  const message = syncMessage(payload);
+  if (message?.type !== "Transition") return;
+  for (const change of message.modifications ?? [])
+    if (asked.has(change.queryId)) answered.add(change.queryId);
+}
+
+// Only the fields these checks read; other frames are ignored.
+function syncMessage(payload: string | Buffer): SyncMessage | null {
+  try {
+    return JSON.parse(payload.toString()) as SyncMessage;
+  } catch (error) {
+    // A frame that is not JSON is not a sync message this check reads.
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
 }
 
 // The setup status of the loopback backend .env.local names; null without one.
