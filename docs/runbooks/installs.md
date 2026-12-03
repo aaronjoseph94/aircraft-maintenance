@@ -63,7 +63,7 @@ Or it prints why it refuses and exits 1, for example `A customer install never o
 Keep the two apart, both ways:
 
 - **No `VENDOR_` name on an install's environment.** An environment's secret or variable overrides the repository's of the same name, so a `VENDOR_SENTRY_DSN` there would send that install's error reports elsewhere, and a `VENDOR_SECURITY_CONTACT` would change whose address its `security.txt` lists first.
-- **No install's name at repository or organisation level:** not `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `FIRST_ADMIN_PASSWORD` or `INSTALL_SETTINGS`. A job reads a repository (or organisation) secret or variable whenever its environment lacks one of that name, whether it was run by hand or called, so a `CLOUDFLARE_API_TOKEN` there would stand in for an install that lacks its own, and publish with it. The wizard refuses to turn staging's deploys on while any of them is there.
+- **No install's name at repository or organisation level:** not `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` or `INSTALL_SETTINGS`. A job reads a repository (or organisation) secret or variable whenever its environment lacks one of that name, whether it was run by hand or called, so a `CLOUDFLARE_API_TOKEN` there would stand in for an install that lacks its own, and publish with it. The wizard refuses to turn staging's deploys on while any of them is there.
 
 ### Check an install's environment
 
@@ -118,7 +118,7 @@ gh auth login
 bash scripts/setup-staging.sh
 ```
 
-It first names the repository it will change and asks to go on. It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
+It first names the repository it will change and asks to go on. It never asks for a secret, nor for the setup code: each secret goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
 
 1. The vendor organisation on Convex, Cloudflare and Sentry: the vendor's owner holds each, and the vendor's administrator is an administrator.
 2. The GitHub environment `staging`, restricted to `main`.
@@ -130,13 +130,13 @@ It first names the repository it will change and asks to go on. It never asks fo
 8. The upload token as the repository secret `VENDOR_SENTRY_AUTH_TOKEN`.
 9. `VENDOR_SECURITY_CONTACT`.
 10. Staging's `INSTALL_SETTINGS`, written from the answers and checked with `install-overlay.mjs --check --kind vendor`.
-11. No `VENDOR_` name on `staging`, and no install's name at repository level.
-12. **First-time setup** for `staging`, with `FIRST_ADMIN_PASSWORD`. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
-13. `FIRST_ADMIN_PASSWORD` deleted from `staging`.
-14. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
+11. No `VENDOR_` name on `staging`, no install's name at repository level, and no `FIRST_ADMIN_PASSWORD` left on `staging` by the setup before setup codes: nothing reads it, so the stage asks you to delete it.
+12. **First-time setup** for `staging`, opened with a setup code, as for a customer's install. You make the code on the [setup-code page](../install-setup.md#the-setup-code-page), opened from the clone, and keep it to yourself; whoever holds it can claim staging. You run First-time setup with its **fingerprint** (`sc1.…`, two hashes of the code) as `setup_code_fingerprint`: the fingerprint opens setup for 7 days but cannot claim it. The wizard never sees the code or the fingerprint. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
+13. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
+14. **Claim staging** at `<site>/setup` with the code, your name and email, and a password: you become staging's first system administrator, a vendor staff member, and setup closes. The check asks staging's deployment for `setupCode:status` and passes only on `ready`. If the code is lost or 7 days pass, make a new code and run First-time setup again with its fingerprint ([Open setup again](#open-setup-again)).
 15. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions), so no deploy key reaches a shell.
 16. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`. The stage waits while `main` still has `deploy.yml`, which would create `production` again. Keep the `backups` environment.
-17. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; and a green `Deploy staging` run by hand. The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
+17. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; a green `Deploy staging` run by hand; and staging claimed (`setupCode:status` is `ready`). The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
 
 The answers (addresses and names, never a secret) are kept in `.env.staging-wizard`, which git ignores.
 
@@ -148,7 +148,7 @@ Run it again at any time, for example after a step you skipped:
 - **Staging's settings.** When `INSTALL_SETTINGS` already exists, stage 10 shows each field your answers would change, and saves only after a yes. It refuses, and stops, when the change would touch `convexUrl`, `convexSiteUrl`, `additionalConvexDeployments`, `workerName` or `host`: on a live install, another deployment is a new install, and a new address takes [three deploys](#change-an-installs-backend-address).
 - **Every check runs again,** and passes at once for work already done.
 - **A check you skip** is listed at the end as still to do.
-- **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow).
+- **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow), and the claim is not asked for again once staging is set up.
 
 A rerun finishes set-up; it never moves a live staging. Change a live staging's settings as for any install: [Change a setting](#change-a-setting).
 
