@@ -130,12 +130,14 @@ export const LEGAL_PUBLISH_NEEDS_SERVER =
 
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
 // Invisible characters that reorder or hide text: the embedding, override
-// and isolate controls, the direction marks (LRM, RLM, ALM), zero-width
-// characters and the byte-order mark, the line and paragraph separators, C0
-// and C1 controls and DEL, a CR that is not part of a CRLF line break, and
+// and isolate controls, the direction marks (LRM, RLM, ALM), the zero-width
+// space, word joiner and byte-order mark, the line and paragraph separators,
+// C0 and C1 controls and DEL, a CR that is not part of a CRLF line break, and
 // lone surrogates (the "u" flag keeps a valid pair, such as an emoji, whole).
+// ZWNJ and ZWJ stay: Persian, Indic and other scripts and emoji sequences
+// need them, and they reorder nothing.
 const HIDDEN_CHARACTER_SOURCE =
-  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B-\\u200D\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
+  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
 const HIDDEN_CHARACTER = new RegExp(HIDDEN_CHARACTER_SOURCE, "u");
 
 /**

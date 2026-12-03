@@ -242,6 +242,17 @@ it("writes one privacyNotice.published row with the reason, in the transaction t
   expect(rows[0].after).not.toContain("maintenance records");
 });
 
+it("publishes the joiners some scripts and emoji need, in the text and the reason", async () => {
+  const roles = await seedSampleRoles();
+  const text =
+    "# Notice\n\n\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u{1F468}\u200D\u{1F4BB}";
+  await publish(roles.root, { text, reason: "Persian\u200C and \u200D" });
+  const read = await roles.t.query(api.legalTexts.published, {
+    kind: "privacyNotice",
+  });
+  expect(read?.text).toBe(text);
+});
+
 it("counts an emoji as one character in the audit row and the list", async () => {
   const roles = await seedSampleRoles();
   await publish(roles.root, { text: "\u{1F600}".repeat(40_000) });

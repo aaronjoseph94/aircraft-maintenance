@@ -41,8 +41,6 @@ const HIDDEN = [
   "\u200F",
   "\u061C",
   "\u200B",
-  "\u200C",
-  "\u200D",
   "\u2060",
   "\uFEFF",
   "\u2028",
@@ -188,8 +186,10 @@ describe("hidden characters", () => {
     );
   });
 
-  it("leaves tab, line breaks, emoji and visible spaces alone", () => {
-    const visible = `a\tb\r\nc\nd \u00A0 \u202F \u200A \u2065 \u206A ${EMOJI} \u00E9`;
+  // ZWNJ and ZWJ spell Persian, Indic and other scripts and join emoji
+  // sequences, and reorder nothing.
+  it("leaves tab, line breaks, emoji, joiners and visible spaces alone", () => {
+    const visible = `a\tb\r\nc\nd \u00A0 \u202F \u200A \u2065 \u206A ${EMOJI} \u00E9 \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u0915\u094D\u200D\u0937 \u{1F468}\u200D\u{1F4BB}`;
     expect(hiddenCharacterLines(visible)).toEqual([]);
     expect(withoutHiddenCharacters(visible)).toBe(visible);
   });
