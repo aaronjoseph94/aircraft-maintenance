@@ -1,13 +1,19 @@
 /**
  * Responsibility: Decides which daily jobs an hourly tick runs: each once per
- *   records date, at its local hour in the records zone.
- * Layer: Domain. Pure functions shared with Convex; no I/O, no React.
+ *   records date, at its local hour in the records zone; and says that hour.
+ * Layer: Domain. Pure functions shared with Convex, but for the zone label
+ *   in jobTimeText; no I/O, no React.
  * Dependencies: src/domain/forecast.ts, src/domain/recordsTimeZone.ts.
  *
  * Fixed UTC crons fell on other local dates than the ones emails judge.
  */
 import { addDays } from "./forecast";
-import { dateInZone, hourInZone, midnightInZone } from "./recordsTimeZone";
+import {
+  dateInZone,
+  hourInZone,
+  midnightInZone,
+  zoneLabel,
+} from "./recordsTimeZone";
 
 /** A daily job the records-day tick runs once per records date. */
 export type RecordsDayJob = "faaCheck" | "digest";
@@ -108,6 +114,23 @@ export function dueJobs(
       digest: verdicts.digest.lastDate,
     },
   };
+}
+
+/**
+ * When a job runs, in words for people: "about 08:00 Central Time
+ * (America/Chicago)". "About", because the first tick at or after the hour
+ * runs it, at 08:32 in Kolkata.
+ *
+ * @param job - The job.
+ * @param zone - The records time zone; without one the text says "in the
+ *   records time zone" instead.
+ * @returns The text, from the hour the dispatcher uses.
+ */
+export function jobTimeText(job: RecordsDayJob, zone?: string): string {
+  const time = `about ${String(LOCAL_HOURS[job]).padStart(2, "0")}:00`;
+  return zone
+    ? `${time} ${zoneLabel(zone)}`
+    : `${time} in the records time zone`;
 }
 
 function firstSightDate(

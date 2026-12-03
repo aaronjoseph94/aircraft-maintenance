@@ -3,13 +3,17 @@
  *   records date at the records zone's local hour, across daylight-saving
  *   days, odd offsets, a skipped tick, deploy day and a zone change.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/recordsDay.ts.
+ * Dependencies: src/domain/recordsDay.ts, src/domain/recordsTimeZone.ts,
+ *   src/domain/forecast.ts.
  */
 import { describe, expect, it } from "vitest";
+import { addDays } from "./forecast";
+import { dateInZone, hourInZone } from "./recordsTimeZone";
 import {
   ALERT_DIGEST_LOCAL_HOUR,
   dueJobs,
   FAA_CHECK_LOCAL_HOUR,
+  jobTimeText,
   RECORDS_DAY_JOBS,
   RETIRED_CRON_UTC_HOURS,
   type RecordsDayJob,
@@ -204,3 +208,44 @@ describe("dueJobs", () => {
     ).toEqual([[], ["faaCheck"], ["digest"]]);
   });
 });
+
+describe("jobTimeText", () => {
+  it("says a job's hour in the records zone, or in words without one", () => {
+    expect(jobTimeText("digest", CHICAGO)).toBe(
+      "about 08:00 Central Time (America/Chicago)",
+    );
+    expect(jobTimeText("faaCheck", "UTC")).toBe(
+      "about 05:00 Coordinated Universal Time (UTC)",
+    );
+    expect(jobTimeText("digest")).toBe("about 08:00 in the records time zone");
+  });
+
+  // The hour the text states is the hour of the tick that runs the job, so
+  // the text cannot drift from the schedule. Each start is the zone's first
+  // tick (:02 UTC) of 1 Dec.
+  it.each([
+    [CHICAGO, "2026-12-01T06:02Z"],
+    [KOLKATA, "2026-11-30T19:02Z"],
+    [CHATHAM, "2026-11-30T11:02Z"],
+  ])("states the hour the job runs in %s", (zone, start) => {
+    for (const job of RECORDS_DAY_JOBS) {
+      const hour = hourInZone(zone, firstRun(job, zone, Date.parse(start)));
+      const time = `${String(hour).padStart(2, "0")}:00`;
+      expect(jobTimeText(job, zone)).toMatch(new RegExp(`^about ${time} `));
+    }
+  });
+});
+
+const HOUR_MS = 3_600_000;
+const TICKS_PER_DAY = 24;
+
+// The first hourly tick from `start` that runs a job last run the day before.
+function firstRun(job: RecordsDayJob, zone: string, start: number): number {
+  const yesterday = addDays(dateInZone(zone, start), -1);
+  const last = { faaCheck: yesterday, digest: yesterday };
+  for (let i = 0; i < TICKS_PER_DAY; i++) {
+    const at = start + i * HOUR_MS;
+    if (dueJobs(last, zone, at).run.includes(job)) return at;
+  }
+  throw new Error(`No tick ran ${job} in ${zone}`);
+}
