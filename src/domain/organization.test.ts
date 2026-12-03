@@ -260,6 +260,13 @@ describe("exportIdentity", () => {
       exportIdentity({ installProfile: { organization: null } }, "Fleet"),
     ).toStrictEqual({ name: "Fleet" });
   });
+
+  it("names the config's appName when the cached organization is damaged", () => {
+    const damaged = { organization: { name: "", website: "" } };
+    expect(exportIdentity({ installProfile: damaged }, "Fleet")).toStrictEqual({
+      name: "Fleet",
+    });
+  });
 });
 
 describe("organizationAddressLines", () => {
