@@ -3,7 +3,7 @@
  *   branding state and its commands, shared by the server and the demo.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./installConfig (name rules), ./installProfile (type),
- *   ./organization (types, SHORT_NAME_MAX), ./settingVersions.
+ *   ./organization (type), ./organizationNames, ./settingVersions.
  *
  * Every view, and the page before sign-in, shows the branding, so the state
  * holds a preset id and image versions only: nothing private, and no URL or
@@ -12,7 +12,8 @@
 import { z } from "zod";
 import { installNameSchema, isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
-import { SHORT_NAME_MAX, type Organization } from "./organization";
+import type { Organization } from "./organization";
+import { SHORT_NAME_MAX } from "./organizationNames";
 import { readPayload, type SettingVersion } from "./settingVersions";
 
 /** The accent colors a system administrator may choose, the default first. */
