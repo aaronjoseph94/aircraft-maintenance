@@ -812,6 +812,23 @@ it("reads each shipped legal draft as version 0 in the demo", async () => {
   expect((await backend.legalText("termsOfUse"))?.text).toBe(TERMS_TEMPLATE);
 });
 
+it("lists no legal text versions and refuses to publish one in the demo", async () => {
+  const { backend, stored } = await demo("demo-legal-publish");
+  const before = await stored();
+  expect(await backend.legalVersions("termsOfUse")).toEqual([]);
+  await expect(
+    backend.publishLegalText({
+      kind: "termsOfUse",
+      text: "Our terms.",
+      reason: "First version",
+      version: 0,
+    }),
+  ).rejects.toThrow(
+    "Publishing needs the connected app. In the demo, an install's administrator publishes its own.",
+  );
+  expect(await stored()).toEqual(before);
+});
+
 it("appends nothing for a demo command that changes nothing", async () => {
   const { backend, stored } = await demo("demo-quiet-types");
   const retireFerry: FlightTypeCommand = {

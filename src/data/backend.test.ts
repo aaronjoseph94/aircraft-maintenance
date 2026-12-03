@@ -120,6 +120,12 @@ afterEach(() => {
 });
 
 const SKYLINE: Organization = { name: "Skyline", website: "" };
+const LEGAL_INPUT = {
+  kind: "termsOfUse" as const,
+  text: "Our terms.",
+  reason: "First version",
+  version: 0,
+};
 
 const CASES: Case[] = [
   {
@@ -273,6 +279,20 @@ const CASES: Case[] = [
     kind: "query",
     name: "legalTexts:published",
     args: { kind: "termsOfUse" },
+  },
+  {
+    method: "legalVersions",
+    call: (b) => b.legalVersions("privacyNotice"),
+    kind: "query",
+    name: "legalTexts:versions",
+    args: { kind: "privacyNotice" },
+  },
+  {
+    method: "publishLegalText",
+    call: (b) => b.publishLegalText(LEGAL_INPUT),
+    kind: "mutation",
+    name: "legalTexts:publish",
+    args: LEGAL_INPUT,
   },
   {
     method: "emailSettings",
