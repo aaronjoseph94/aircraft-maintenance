@@ -5,7 +5,7 @@
  *   a snapshot for the demo.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ../model, ../programs, ../auditHistory (the not-found
- *   message), ../rejection, ./ledger, ./period, ./records, ./units.
+ *   message), ../rejection, ../csv, ./ledger, ./period, ./records, ./units.
  *
  * The server sums its costLedger rows (history.costReport); the demo derives
  * the same rows from its records, so both screens read one report shape.
@@ -14,6 +14,7 @@ import { can, type Snapshot } from "../model";
 import { programPermission } from "../programs";
 import { HISTORY_NOT_FOUND } from "../auditHistory";
 import { Rejection } from "../rejection";
+import { appendNoteRows } from "../csv";
 import { ledgerCostReport, workOrderLedger } from "./ledger";
 import { periodFor, type Period } from "./period";
 import type { CostRecord } from "./records";
@@ -132,15 +133,20 @@ export function costReportView(
 /**
  * The rows of the report's CSV export: one per work order, then a total row
  * with the period under Status, flight hours and cost per flight hour (both
- * empty, as in the order rows, when nothing was flown). Money is in dollars
- * and time in hours.
+ * empty, as in the order rows, when nothing was flown), then the notes.
+ * Money is in dollars and time in hours.
  *
  * @param report - The report as the screen shows it.
+ * @param noteLines - Notes for after the total row, such as the records
+ *   time zone's; each takes a row under "Work order", after a blank row.
  */
-export function ledgerReportCsvRows(report: CostReportView) {
+export function ledgerReportCsvRows(
+  report: CostReportView,
+  noteLines: readonly string[],
+) {
   const money = (c: number) => c / CENTS_PER_DOLLAR;
   const hours = (seconds: number) => seconds / SECONDS_PER_HOUR;
-  return [
+  const rows = [
     ...report.orders.map((o) => ({
       "Work order": o.number,
       Status: o.status,
@@ -167,4 +173,5 @@ export function ledgerReportCsvRows(report: CostReportView) {
           : money(report.costPerHourCents),
     },
   ];
+  return appendNoteRows(rows, "Work order", noteLines);
 }

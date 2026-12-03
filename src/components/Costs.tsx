@@ -3,7 +3,8 @@
  *   period report, budgets and CSV export, and an aircraft's cost summary.
  * Layer: UI. React components; cost rules live in src/domain/costs.ts.
  * Dependencies: @tanstack/react-router, src/data (store, costReports),
- *   src/domain (model, programs, csv, costs, costs/costReport, workOrders),
+ *   src/domain (model, programs, csv, costs, costs/costReport,
+ *   recordsSettings, workOrders),
  *   ./ui.tsx, ./design.tsx, ./ShopList.tsx, ./CostCharts.tsx,
  *   ./WorkOrderList.tsx, ./NumberInput.tsx.
  *
@@ -47,6 +48,11 @@ import {
   ledgerReportCsvRows,
   type CostReportView,
 } from "../domain/costs/costReport";
+import {
+  MAX_LISTED_SETTING_CHANGES,
+  recordsOf,
+  timeZoneNoteLines,
+} from "../domain/recordsSettings";
 import { AsyncForm, Field, download, errorText, value } from "./ui";
 import { NumberInput } from "./NumberInput";
 import {
@@ -102,7 +108,7 @@ export function CostsPage() {
   const { report } = loaded;
   return (
     <>
-      <CostsHeader aircraft={aircraft} report={report} />
+      <CostsHeader s={s} aircraft={aircraft} report={report} />
       <Toolbar className="shop-toolbar">
         <AircraftPicker s={s} aircraft={aircraft} onChange={setAircraftUuid} />
         <PeriodPicker
@@ -274,9 +280,11 @@ function AdministratorsOnly() {
 }
 
 function CostsHeader({
+  s,
   aircraft,
   report,
 }: {
+  s: Snapshot;
   aircraft?: Aircraft;
   report?: CostReportView;
 }) {
@@ -285,15 +293,20 @@ function CostsHeader({
       eyebrow="FINANCE"
       title="Costs"
       description="Labor, parts and other work-order costs per aircraft, against flight hours and the annual budget."
-      actions={report && <ExportButton aircraft={aircraft!} report={report} />}
+      actions={
+        report && <ExportButton s={s} aircraft={aircraft!} report={report} />
+      }
     />
   );
 }
 
+// A CSV has room for every change the profile lists, unlike a page footer.
 function ExportButton({
+  s,
   aircraft,
   report,
 }: {
+  s: Snapshot;
   aircraft: Aircraft;
   report: CostReportView;
 }) {
@@ -305,7 +318,12 @@ function ExportButton({
       onClick={() =>
         download(
           `${aircraft.registration}-costs-${from}-${to}.csv`,
-          toCsv(ledgerReportCsvRows(report)),
+          toCsv(
+            ledgerReportCsvRows(
+              report,
+              timeZoneNoteLines(recordsOf(s), MAX_LISTED_SETTING_CHANGES),
+            ),
+          ),
           "text/csv",
         )
       }

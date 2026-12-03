@@ -220,7 +220,7 @@ describe("exact labor hours (#46)", () => {
       from: "2026-04-02",
       to: "2026-04-02",
     });
-    const [row, total] = ledgerReportCsvRows(costReportView(report, 0));
+    const [row, total] = ledgerReportCsvRows(costReportView(report, 0), []);
     expect(row).toMatchObject({ "Labor hours": 1.33, Labor: 133 });
     expect(total).toMatchObject({ "Labor hours": 1.33, Labor: 133 });
     expect(toCsv([row])).toContain('"1.33","133"');
