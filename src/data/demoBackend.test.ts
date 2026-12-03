@@ -5,12 +5,14 @@
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
- *   and changes, and the organization's save and full read against the
- *   server's rules: the same refusals, stored records and change-log rows.
+ *   and changes, the organization's save and full read, and the branding's
+ *   changes against the server's rules: the same refusals, stored records
+ *   and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
- *   flightTypes, organization, settingVersions, airworthiness, rejection,
+ *   flightTypes, organization, branding, settingVersions, airworthiness,
+ *   rejection,
  *   attachments, checklists, taskCards, flightPlans,
  *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
  *   addresses, faa, reportBacklog, accountRules), convex/values
@@ -90,6 +92,7 @@ import {
   organizationIdentity,
   organizationSchema,
 } from "../domain/organization";
+import { DEFAULT_BRANDING, type BrandingCommand } from "../domain/branding";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
 import { errorText } from "./errors";
@@ -2171,3 +2174,82 @@ it.each(NOT_ADMINS)(
     expect((await stored()).settingVersions).toBeUndefined();
   },
 );
+
+const PLUM: BrandingCommand = { kind: "accent", accent: "plum" };
+
+it("changes the accent in the demo by the same rules", async () => {
+  const { backend, stored } = await demo("demo-branding");
+  const { useWorkspace } = await import("./store");
+  const profile = () => useWorkspace.getState().snapshot?.installProfile;
+  expect(profile()?.branding).toEqual(DEFAULT_BRANDING);
+  expect(
+    await backend.branding({ command: PLUM, version: 0, reason: " Signs " }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.branding).toMatchObject([
+    {
+      version: 1,
+      reason: "Signs",
+      payload: JSON.stringify({ accent: "plum" }),
+    },
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.accent_updated",
+    entityUuid: "branding",
+    actorId: s.user.id,
+    before: JSON.stringify({ accent: "cobalt" }),
+    after: JSON.stringify({ accent: "plum" }),
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  expect(profile()).toEqual(demoInstallProfile(s));
+  expect(profile()?.branding).toEqual({ accent: "plum" });
+  await expect(
+    backend.branding({
+      command: { kind: "accent", accent: "slate" },
+      version: 0,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(await backend.branding({ command: PLUM, version: 1 })).toEqual({
+    version: 1,
+  });
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+it("refuses a demo accent outside the presets, or an over-long reason, and stores nothing", async () => {
+  const { backend, stored } = await demo("demo-branding-rules");
+  const before = await stored();
+  await expect(
+    backend.branding({
+      command: { kind: "accent", accent: "teal" } as unknown as BrandingCommand,
+      version: 0,
+    }),
+  ).rejects.toThrow("Choose one of the accent colors.");
+  await expect(
+    backend.branding({ command: PLUM, version: 0, reason: "x".repeat(501) }),
+  ).rejects.toThrow("Keep the reason to 500 characters.");
+  const after = await stored();
+  expect(after.settingVersions).toBeUndefined();
+  expect(after.audit).toEqual(before.audit);
+});
+
+it.each(NOT_ADMINS)(
+  "refuses the demo branding change to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-branding-${label}`, edit);
+    await expect(
+      backend.branding({ command: PLUM, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    expect((await stored()).settingVersions).toBeUndefined();
+  },
+);
+
+it("refuses a demo branding change over a damaged stored value", async () => {
+  const damaged = { version: 1, savedAt: 1, savedBy: "x", payload: "{" };
+  const { backend, stored } = await demo("demo-branding-damaged", (seed) => {
+    seed.settingVersions = { branding: [damaged] };
+  });
+  await expect(backend.branding({ command: PLUM, version: 1 })).rejects.toThrow(
+    "The stored branding setting, version 1, cannot be read.",
+  );
+  expect((await stored()).settingVersions).toEqual({ branding: [damaged] });
+});
