@@ -5,12 +5,13 @@
  *   switch with no half-faded surfaces, and the chosen chip's label under
  *   the pointer.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  *
  * Regression tests for interface bugs found in pre-release testing; the
  * (ui-*) tags in test names are those bugs' ids.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { resizeTo } from "../fixtures/viewport";
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
@@ -299,7 +300,7 @@ test("the All sections sheet stays closed after the window passes through deskto
   });
   await sheetButton.click();
   await expect(sheet).toBeVisible();
-  await page.setViewportSize({ width: 1366, height: 1024 });
+  await resizeTo(page, { width: 1366, height: 1024 });
   await expect(sheet).toHaveCount(0);
   await page
     .getByRole("complementary")
@@ -308,7 +309,7 @@ test("the All sections sheet stays closed after the window passes through deskto
   await expect(
     page.getByRole("heading", { level: 1, name: "Vendors", exact: true }),
   ).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 1366 });
+  await resizeTo(page, { width: 1024, height: 1366 });
   await expect(sheetButton).toBeVisible();
   await expect(sheet).toHaveCount(0);
   // It still opens on request.
