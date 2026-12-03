@@ -57,8 +57,7 @@ type Allocation = NonNullable<POLine["requestAllocations"]>[number];
  * @returns The document, ready for `save()`, in DejaVu Sans so vendor
  *   names, addresses and descriptions print as entered.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
- *   the font request fails with an HTTP error; a network failure rejects with
- *   fetch's own error.
+ *   the font cannot be fetched, offline included.
  */
 export async function poPdf(
   po: PurchaseOrder,

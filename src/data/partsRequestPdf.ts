@@ -38,8 +38,7 @@ const CENTS_PER_UNIT = 100;
  * @returns The document, ready for `save()`, in DejaVu Sans so any
  *   character the request holds prints as entered.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
- *   the font request fails with an HTTP error; a network failure rejects with
- *   fetch's own error.
+ *   the font cannot be fetched, offline included.
  */
 export async function requestPdf(
   r: PartsRequest,
