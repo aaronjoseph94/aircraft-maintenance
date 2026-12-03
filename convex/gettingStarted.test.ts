@@ -222,6 +222,17 @@ it("does not count a system administrator in no group as a person assigned", asy
   );
   await t.run((ctx) => assign(ctx, former));
   expect(await people()).toBe(false);
+  // A group with no Flight Program is the unassigned records, not a program.
+  const member = await t.run((ctx) =>
+    ctx.db.insert("users", {
+      name: "Unassigned",
+      active: true,
+      isAdmin: false,
+      groupIds: [],
+    }),
+  );
+  await t.run((ctx) => assign(ctx, member, null));
+  expect(await people()).toBe(false);
   await t.run((ctx) => assign(ctx, adminId));
   expect(await people()).toBe(true);
 });
@@ -353,19 +364,21 @@ function publish(
   });
 }
 
-// One group in the program with one member, as Administration saves it.
-async function assign(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
+// One group in a program (none: the unassigned records) with one member, as
+// Administration saves it.
+async function assign(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  program: string | null = PROGRAM.uuid,
+): Promise<void> {
+  const programUuid = program ?? undefined;
   const groupId = await ctx.db.insert("groups", {
-    programUuid: PROGRAM.uuid,
+    programUuid,
     name: "Pilots",
     aircraftIds: [],
     permissions: [],
   });
-  await ctx.db.insert("memberships", {
-    userId,
-    groupId,
-    programUuid: PROGRAM.uuid,
-  });
+  await ctx.db.insert("memberships", { userId, groupId, programUuid });
 }
 
 function auditFor(t: Convex) {
