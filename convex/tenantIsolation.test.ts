@@ -800,6 +800,10 @@ const CASES: Case[] = [
     expiresOn: "2099-01-01",
     version: 0,
   })).refuses(ADMIN),
+  callMutation(api.flightTypes.change, "the install's flight types", () => ({
+    command: JSON.stringify({ action: "add", label: "Banner tow" }),
+    version: 0,
+  })).refuses(ADMIN),
 ];
 
 const ATTACKERS = [
