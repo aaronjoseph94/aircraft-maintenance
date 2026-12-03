@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { BrandingState } from "../src/domain/branding";
 import {
+  AIRCRAFT_PHOTO_SIZE,
   assetVersionOf,
   ICON_SET,
   iconSetVersion,
@@ -22,10 +23,13 @@ import {
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import { settingTable } from "../src/domain/settingVersions";
 import {
+  jpegOf,
   pngHeaderOnly,
   pngHtmlPolyglot,
   pngOf,
   textFile,
+  webpFileOf,
+  webpOf,
 } from "../tests/fixtures/brandImages";
 import {
   seedSampleRoles,
@@ -33,6 +37,9 @@ import {
 } from "../tests/fixtures/sampleRoles";
 
 const PNG = "image/png";
+const WEBP = "image/webp";
+const NOT_PHOTO =
+  "This file's contents do not match its type. Choose a WebP or PNG file.";
 const ADMIN_ONLY = "Administrator permission required.";
 const NO_SESSION = "An active account and session are required.";
 const ALLOWANCE =
@@ -56,12 +63,17 @@ type Caller = SampleRoles["root"];
 type UploadFile = { type: string; bytes: ArrayBuffer };
 
 const logo = (bytes = pngOf(400, 100)): UploadFile[] => [{ type: PNG, bytes }];
+const { width: PHOTO_WIDTH, height: PHOTO_HEIGHT } = AIRCRAFT_PHOTO_SIZE;
+const photo = (
+  bytes = webpFileOf("VP8X", PHOTO_WIDTH, PHOTO_HEIGHT, 400),
+  type = WEBP,
+): UploadFile[] => [{ type, bytes }];
 const iconFiles = (): UploadFile[] =>
   ICON_SET.map(({ size }) => ({ type: PNG, bytes: pngOf(size, size, 80) }));
 
 function upload(
   caller: Caller,
-  kind: "logo" | "icons",
+  kind: "logo" | "icons" | "aircraftPhoto",
   files: UploadFile[],
   version: number,
   source?: "white" | "accent" | "square",
@@ -312,5 +324,100 @@ it("removeLogo and defaultIcons append versions and keep the files", async () =>
   expect(after.audit.slice(-2).map((row) => row.action)).toEqual([
     "branding.logo_removed",
     "branding.icons_reset",
+  ]);
+});
+
+it("takes a default aircraft photo from system administrators only", async () => {
+  const roles = await seedSampleRoles();
+  const before = await written(roles);
+  for (const name of NOT_ADMINS)
+    await expectRefusal(
+      upload(roles[name], "aircraftPhoto", photo(), 0),
+      ADMIN_ONLY,
+    );
+  await expect(upload(roles.t, "aircraftPhoto", photo(), 0)).rejects.toThrow(
+    NO_SESSION,
+  );
+  expect(await written(roles)).toEqual(before);
+});
+
+it("refuses a photo of the wrong size, without image data or of another type, storing nothing", async () => {
+  const roles = await seedSampleRoles();
+  const before = await written(roles);
+  const hostile: [UploadFile[], string][] = [
+    [
+      photo(webpFileOf("VP8L", PHOTO_WIDTH, PHOTO_HEIGHT + 1)),
+      "The photo must be 1280 × 500 pixels.",
+    ],
+    [photo(webpOf("VP8X", PHOTO_WIDTH, PHOTO_HEIGHT)), NOT_PHOTO],
+    [photo(pngHeaderOnly(PHOTO_WIDTH, PHOTO_HEIGHT), PNG), NOT_PHOTO],
+    [photo(SVG), NOT_PHOTO],
+    [photo(jpegOf(PHOTO_WIDTH, PHOTO_HEIGHT), "image/jpeg"), NOT_PHOTO],
+    [[...photo(), ...photo()], "Choose one photo file."],
+  ];
+  for (const [files, message] of hostile)
+    await expectRefusal(upload(roles.root, "aircraftPhoto", files, 0), message);
+  expect(await written(roles)).toEqual(before);
+});
+
+it("commits a WebP photo as checked: its row typed image/webp, a version and branding.aircraft_photo_updated", async () => {
+  const roles = await seedSampleRoles();
+  const bytes = webpFileOf("VP8 ", PHOTO_WIDTH, PHOTO_HEIGHT, 500);
+  const sha256 = await sha256Hex(bytes);
+  const version = assetVersionOf(sha256);
+  expect(await upload(roles.root, "aircraftPhoto", photo(bytes), 0)).toEqual({
+    version: 1,
+  });
+  const { assets, versions, audit } = await written(roles);
+  expect(assets).toEqual([
+    expect.objectContaining({
+      kind: "aircraftPhoto",
+      assetVersion: version,
+      contentType: WEBP,
+      bytes: 500,
+      width: PHOTO_WIDTH,
+      height: PHOTO_HEIGHT,
+      uploadedBy: roles.ids.root,
+    }),
+  ]);
+  expect(payloadOf(versions[0])).toEqual({
+    accent: "cobalt",
+    aircraftPhoto: version,
+  });
+  expect(audit.map((row) => row.action)).toEqual([
+    "branding.aircraft_photo_updated",
+  ]);
+  expect(JSON.parse(audit[0].after!)).toEqual({
+    aircraftPhoto: version,
+    images: [
+      {
+        sha256,
+        contentType: WEBP,
+        bytes: 500,
+        width: PHOTO_WIDTH,
+        height: PHOTO_HEIGHT,
+      },
+    ],
+  });
+});
+
+it("defaultAircraftPhoto returns to the bundled photo with branding.aircraft_photo_reset, keeping the file", async () => {
+  const roles = await seedSampleRoles();
+  await upload(roles.root, "aircraftPhoto", photo(pngOf(1280, 500), PNG), 0);
+  const before = await written(roles);
+  expect(before.assets[0].contentType).toBe(PNG);
+  expect(
+    await roles.root.mutation(api.branding.command, {
+      command: JSON.stringify({ kind: "defaultAircraftPhoto" }),
+      version: 1,
+    }),
+  ).toEqual({ version: 2 });
+  const after = await written(roles);
+  expect(after.files).toEqual(before.files);
+  expect(after.assets).toEqual(before.assets);
+  expect(payloadOf(after.versions[1])).toEqual({ accent: "cobalt" });
+  expect(after.audit.map((row) => row.action)).toEqual([
+    "branding.aircraft_photo_updated",
+    "branding.aircraft_photo_reset",
   ]);
 });

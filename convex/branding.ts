@@ -54,7 +54,6 @@ import {
   BRAND_IMAGE_KINDS,
   ICON_SET,
   iconSetVersion,
-  imageDimensions,
   sha256Hex,
   type BrandImageKind,
 } from "../src/domain/brandingImages";
@@ -189,16 +188,15 @@ export const publicBranding = internalQuery({
 const UPLOADS_PER_HOUR = 20;
 const UPLOAD_ALLOWANCE =
   "Branding uploads are limited to 20 an hour. Try again later.";
-const PNG = "image/png" as const;
 const NO_ICON_SOURCE = "Choose a background for the icons.";
 const literals = <T extends string>(values: readonly T[]) =>
   v.union(...values.map((value) => v.literal(value)));
-const uploadKind = v.union(v.literal("logo"), v.literal("icons"));
+const uploadKind = literals(BRAND_IMAGE_KINDS);
 const storedImage = v.object({
   storageId: v.id("_storage"),
   file: v.optional(v.string()),
   sha256: v.string(),
-  contentType: v.literal(PNG),
+  contentType: v.union(v.literal("image/png"), v.literal("image/webp")),
   bytes: v.number(),
   width: v.number(),
   height: v.number(),
@@ -206,12 +204,14 @@ const storedImage = v.object({
 type StoredImage = Infer<typeof storedImage>;
 
 /**
- * Puts a new logo or icon set in place for the whole install. Checks the
- * caller, then the files by their bytes, then the caller's hourly allowance,
- * all before storing anything. Then it stores the files and commits them,
- * deleting every stored file again if the commit fails.
+ * Puts a new logo, icon set or default aircraft photo in place for the whole
+ * install. Checks the caller, then the files by their bytes, then the
+ * caller's hourly allowance, all before storing anything. Then it stores the
+ * files as the types their bytes proved and commits them, deleting every
+ * stored file again if the commit fails.
  *
- * @param kind - "logo" (one PNG) or "icons" (four PNGs, in `ICON_SET` order).
+ * @param kind - "logo" (one PNG), "icons" (four PNGs, in `ICON_SET` order)
+ *   or "aircraftPhoto" (one WebP or PNG of 1280 × 500).
  * @param files - Each file's declared MIME type and bytes; the type is
  *   checked against the bytes, never trusted.
  * @param version - The `branding` version the form was opened on.
@@ -235,15 +235,19 @@ export const upload = action({
   },
   handler: async (ctx, args): Promise<{ version: number }> => {
     await ctx.runQuery(internal.branding.authorizeUpload, {});
-    const sizes = exposeRejections(() => checkUpload(args));
+    const checked = exposeRejections(() => checkUpload(args));
     await ctx.runMutation(internal.branding.admitUpload, {});
     const shas = await Promise.all(args.files.map((f) => sha256Hex(f.bytes)));
     const assetVersion =
-      args.kind === "logo"
-        ? assetVersionOf(shas[0])
-        : await iconSetVersion(shas);
-    const pngs = args.files.map(({ bytes }) => ({ bytes, type: PNG }));
-    return storeEachThenFinish(ctx, pngs, (ids) =>
+      args.kind === "icons"
+        ? await iconSetVersion(shas)
+        : assetVersionOf(shas[0]);
+    // Stored as the type the bytes proved, never the type the caller sent.
+    const files = args.files.map(({ bytes }, i) => ({
+      bytes,
+      type: checked[i].contentType,
+    }));
+    return storeEachThenFinish(ctx, files, (ids) =>
       ctx.runMutation(internal.branding.commitUpload, {
         kind: args.kind,
         version: args.version,
@@ -253,9 +257,8 @@ export const upload = action({
           storageId,
           file: args.kind === "icons" ? ICON_SET[i].file : undefined,
           sha256: shas[i],
-          contentType: PNG,
           bytes: args.files[i].bytes.byteLength,
-          ...sizes[i],
+          ...checked[i],
         })),
       }),
     );
@@ -386,26 +389,24 @@ function imageRows(ctx: QueryCtx, kind: BrandImageKind, assetVersion: string) {
 }
 
 function checkUpload(args: {
-  kind: "logo" | "icons";
+  kind: BrandImageKind;
   files: { type: string; bytes: ArrayBuffer }[];
   source?: string;
 }) {
-  assertBrandImages(args.kind, args.files);
+  const checked = assertBrandImages(args.kind, args.files);
   if (args.kind === "icons" && !args.source)
     throw new Rejection(NO_ICON_SOURCE);
-  // assertBrandImages read every header as a PNG's, so none is null.
-  return args.files.map(
-    (file) =>
-      imageDimensions(PNG, file.bytes) as { width: number; height: number },
-  );
+  return checked;
 }
 
 function uploadOf(args: {
-  kind: "logo" | "icons";
+  kind: BrandImageKind;
   assetVersion: string;
   source?: (typeof ICON_SOURCES)[number];
 }): BrandingUpload {
   if (args.kind === "logo") return { kind: "logo", logo: args.assetVersion };
+  if (args.kind === "aircraftPhoto")
+    return { kind: "aircraftPhoto", aircraftPhoto: args.assetVersion };
   if (!args.source) throw new Rejection(NO_ICON_SOURCE);
   return {
     kind: "icons",
@@ -417,7 +418,7 @@ function uploadOf(args: {
 // its one row and file, and the copy just stored is deleted.
 async function fileImages(
   ctx: MutationCtx,
-  kind: "logo" | "icons",
+  kind: BrandImageKind,
   assetVersion: string,
   images: StoredImage[],
   uploadedBy: Id<"users">,
