@@ -7,9 +7,9 @@
  *   src/data (backend type, errors, store), src/domain/gettingStarted.ts,
  *   ./design, ./SettingsBlock, src/styles/screens/getting-started.css.
  *
- * The facts are read from the server on every load and never kept on the
- * device, so the list never shows a step as done from an old copy; offline
- * there is nothing to show.
+ * The facts are read from the server when the list opens and never kept on
+ * the device, so a step shows as done only if the server said so when they
+ * were read; offline there is nothing to show.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -43,7 +43,7 @@ const OFFLINE = "Connect to check setup progress.";
 const STALE =
   "Someone else changed this list just now. Check it and try again.";
 const SETTINGS_DESCRIPTION =
-  "What this install still needs. Each step is checked again every time the list is shown.";
+  "What this install still needs, checked when this list opens and after you hide or show it. A change saved elsewhere shows the next time it opens.";
 
 // Each state in words and with its own icon, so it never rests on colour.
 const STATES: Record<
@@ -118,13 +118,15 @@ export function useGettingStarted(): {
  * install profile says it is shown (the overview decides).
  *
  * @returns The list with how many steps are done, or nothing before the
- *   facts load and offline. **Hide** hides it for the whole install; with
+ *   facts load, when they fail to load, and offline. **Hide** hides it for the whole install; with
  *   steps still open it asks first.
  */
 export function GettingStartedCard() {
   const { items, facts, reload } = useGettingStarted();
   const hide = useHide(facts, reload);
   const [asking, setAsking] = useState(false);
+  // A failed load shows nothing here: the card is only a nudge, and
+  // Settings → Organization shows the error with Try again.
   if (!items) return null;
   const { done, of } = gettingStartedProgress(items);
   const open = of - done;
