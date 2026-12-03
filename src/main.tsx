@@ -565,11 +565,12 @@ function LiveRoot({
   return <SignedOutRoute onDemo={onDemo} />;
 }
 // A member signed in at a public address (a bookmark, or a claim that just
-// signed in) works at "/", so a reload does not reopen that screen.
+// signed in) works at "/", so a reload does not reopen that screen. Each
+// replace here keeps history.state, where the router keeps its entry keys.
 function useLeavePublicPath(signedIn: boolean) {
   useEffect(() => {
     if (signedIn && publicScreenOf(window.location.pathname) !== null)
-      window.history.replaceState(null, "", "/");
+      window.history.replaceState(window.history.state, "", "/");
   }, [signedIn]);
 }
 function publicScreenOf(pathname: string): PublicScreen | null {
@@ -590,7 +591,7 @@ function SignedOutRoute({ onDemo }: { onDemo?: () => void }) {
       <SetupRoute
         status={status}
         onSignIn={(typed) => {
-          window.history.replaceState(null, "", "/");
+          window.history.replaceState(window.history.state, "", "/");
           setEmail(typed);
           setScreen(null);
         }}
@@ -651,7 +652,7 @@ async function claimAndSignIn(
     captureError(error);
     return CLAIMED_SIGN_IN_FAILED;
   }
-  window.history.replaceState(null, "", "/");
+  window.history.replaceState(window.history.state, "", "/");
   return result;
 }
 function useLiveSession(

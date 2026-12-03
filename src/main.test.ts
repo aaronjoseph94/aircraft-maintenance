@@ -69,6 +69,8 @@ const FIRST_ADMIN = {
 };
 const SETUP_STATUS = "setupCode:status";
 const PASSWORD_INPUT = 'name="password"';
+// The router keeps its keys in history.state; replacing the address keeps them.
+const ROUTER_STATE = { __TSR_key: "entry-key", __TSR_index: 3 };
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -1273,7 +1275,7 @@ describe("setting up an install before sign-in", () => {
 
   it("opens the setup screen at /setup before sign-in", () => {
     const markup = signedOutAt("/setup", "open");
-    expect(markup).toContain("<h1>Set up this install</h1>");
+    expect(markup).toMatch(/<h1[^>]*>Set up this install<\/h1>/);
     expect(markup).toContain("Create administrator");
     expect(markup).not.toContain("Welcome back.");
   });
@@ -1289,7 +1291,7 @@ describe("setting up an install before sign-in", () => {
       flow: "signIn",
     });
     const replaced = vi.mocked(window.history.replaceState);
-    expect(replaced).toHaveBeenLastCalledWith(null, "", "/");
+    expect(replaced).toHaveBeenLastCalledWith(ROUTER_STATE, "", "/");
     expect(JSON.stringify(replaced.mock.calls)).not.toContain("01234");
   });
 
@@ -1315,7 +1317,11 @@ describe("setting up an install before sign-in", () => {
   it("leaves /setup for sign-in at /", () => {
     signedOutAt("/setup", "ready");
     live.onSignIn!(FIRST_ADMIN.email);
-    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, "", "/");
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(
+      ROUTER_STATE,
+      "",
+      "/",
+    );
   });
 
   it("replaces /setup with / for a member already signed in", () => {
@@ -1324,7 +1330,29 @@ describe("setting up an install before sign-in", () => {
       "Workspace open",
     );
     for (const effect of live.effects) effect();
-    expect(window.history.replaceState).toHaveBeenCalledWith(null, "", "/");
+    expect(window.history.replaceState).toHaveBeenCalledWith(
+      ROUTER_STATE,
+      "",
+      "/",
+    );
+  });
+
+  it("keeps a signed-in member's address outside /setup", () => {
+    location.pathname = "/aircraft/x";
+    expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+      "Workspace open",
+    );
+    for (const effect of live.effects) effect();
+    expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it("follows the Back button on the signed-out screens until they close", () => {
+    signedOutAt("/setup", "open");
+    const cleanups = live.effects.map((effect) => effect());
+    expect(listenersOf("popstate").size).toBe(1);
+    for (const cleanup of cleanups)
+      if (typeof cleanup === "function") cleanup();
+    expect(listenersOf("popstate").size).toBe(0);
   });
 });
 
@@ -1588,7 +1616,11 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
   live.added = [];
   vi.stubGlobal("window", {
     location,
-    history: { replaceState: vi.fn(), pushState: vi.fn() },
+    history: {
+      state: ROUTER_STATE,
+      replaceState: vi.fn(),
+      pushState: vi.fn(),
+    },
     ...recordedListeners(),
   });
   vi.stubGlobal("document", {
