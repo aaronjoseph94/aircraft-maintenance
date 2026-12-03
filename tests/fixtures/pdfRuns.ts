@@ -1,11 +1,14 @@
 /**
  * Responsibility: Reads where a generated PDF draws its text, so tests can
  *   pin that long names and zone notes print whole, apart and inside the
- *   page and band.
+ *   page and band, and that a footer's cut change line keeps its reason.
  * Layer: Test. Fixture for node-environment vitest suites.
  * Dependencies: vitest, pdfjs-dist, jspdf (types), ./organizationMaximums.
  */
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import {
+  getDocument,
+  type PDFPageProxy,
+} from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { jsPDF } from "jspdf";
 import { expect } from "vitest";
 
@@ -25,8 +28,11 @@ const BAND_MIN_FONT_PT = 6;
 // A glyph's reach above and below its baseline, as a share of its size.
 const ASCENT = 0.76;
 const DESCENT = 0.24;
-// Rounding slack when a run ends exactly at a margin.
-const EDGE_SLACK_MM = 0.1;
+/** Rounding slack when a run ends exactly at a margin. */
+export const EDGE_SLACK_MM = 0.1;
+
+/** The side margins of `paragraphPdf`'s A4 portrait pages. */
+export const PARAGRAPH_MARGIN_MM = 17;
 
 /** One text run on a page, in millimetres from the page's top left. */
 export interface PdfRun {
@@ -48,7 +54,29 @@ export interface PdfRun {
  */
 export async function pageRuns(pdf: jsPDF, pageNumber = 1): Promise<PdfRun[]> {
   const task = getDocument({ data: new Uint8Array(pdf.output("arraybuffer")) });
-  const page = await (await task.promise).getPage(pageNumber);
+  const runs = await runsOf(await (await task.promise).getPage(pageNumber));
+  await task.destroy();
+  return runs;
+}
+
+/**
+ * Reads every page's text runs from one parse, for long documents where
+ * {@link pageRuns} per page would parse the whole file each time.
+ *
+ * @param pdf - The generated document.
+ * @returns Each page's runs, page 1 first.
+ */
+export async function everyPageRuns(pdf: jsPDF): Promise<PdfRun[][]> {
+  const task = getDocument({ data: new Uint8Array(pdf.output("arraybuffer")) });
+  const doc = await task.promise;
+  const pages: PdfRun[][] = [];
+  for (let n = 1; n <= doc.numPages; n++)
+    pages.push(await runsOf(await doc.getPage(n)));
+  await task.destroy();
+  return pages;
+}
+
+async function runsOf(page: PDFPageProxy): Promise<PdfRun[]> {
   const height = page.view[3];
   const runs: PdfRun[] = [];
   for (const item of (await page.getTextContent()).items) {
@@ -62,7 +90,6 @@ export async function pageRuns(pdf: jsPDF, pageNumber = 1): Promise<PdfRun[]> {
       size,
     });
   }
-  await task.destroy();
   return runs;
 }
 
@@ -148,6 +175,26 @@ export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
   expect(top).toBeGreaterThan(0);
   expect(bottom).toBeLessThan(band);
   expect(run.size).toBeGreaterThanOrEqual(BAND_MIN_FONT_PT);
+}
+
+/**
+ * Expects a page footer's change line to be the start of the full line,
+ * cut with `ellipsis`, and to reach past "by <name>: " into the reason.
+ *
+ * @param printed - The change line as the page prints it.
+ * @param full - The uncut line, in the same font mapping as `printed`.
+ * @param ellipsis - What marks the cut in that font.
+ */
+export function expectFooterChange(
+  printed: string,
+  full: string,
+  ellipsis = "…",
+): void {
+  expect(printed.endsWith(ellipsis), printed).toBe(true);
+  const kept = printed.slice(0, -ellipsis.length);
+  expect(full.startsWith(kept), `"${printed}" is not "${full}" cut`).toBe(true);
+  const reasonAt = full.indexOf(": ") + ": ".length;
+  expect(kept.length, `"${printed}" shows no reason`).toBeGreaterThan(reasonAt);
 }
 
 /**

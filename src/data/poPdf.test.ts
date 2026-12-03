@@ -16,12 +16,16 @@ import { paragraphPdf } from "./pdfLayout";
 import { demoSnapshot } from "./demo";
 import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
 import {
+  EDGE_SLACK_MM,
   expectApart,
+  everyPageRuns,
+  expectFooterChange,
   linesOf,
   MAX_CERTIFICATE,
   MAX_NAME,
   MM_PER_PT,
   pageRuns,
+  PARAGRAPH_MARGIN_MM,
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
@@ -41,14 +45,11 @@ import type { PurchaseOrder } from "../domain/purchaseOrders";
 
 // A glyph's reach above its baseline, as a share of its size.
 const ASCENT = 0.76;
-const MARGIN_MM = 17;
-// Rounding when a run ends exactly at the margin.
-const EDGE_MM = 0.1;
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
 const FOOTER_NOTE_LINES = 6;
-// Enough lines to run an order over several pages.
-const LINE_COUNT = 40;
+// The most lines purchaseOrderSchema takes.
+const LINE_COUNT = 100;
 // The order text fields' limit in src/domain/purchaseOrders.ts.
 const NOTES_LENGTH = 2000;
 const CONTACT = ["Pat Doe", "pat@skyline.example", "316 555 0100"];
@@ -354,7 +355,7 @@ it("prints the longest name and postal lines whole and apart beside a wide logo,
 });
 
 describe("the records time zone", () => {
-  it("ends every page with compact zone notes at the maximums, losing no line and leaving amounts as they were", async () => {
+  it("ends every page with compact zone notes at the maximums, losing no line and printing amounts in the order's currency", async () => {
     const organization = longestOrganization();
     const s = withRecords(snapshot(), MAX_RECORDS);
     s.installProfile = { ...s.installProfile, organization } as never;
@@ -364,7 +365,11 @@ describe("the records time zone", () => {
       requestAllocations: [allocation],
     });
     const doc = await poPdf(
-      order({ lines, notes: "N ".repeat(NOTES_LENGTH / 2).trim() }),
+      order({
+        currency: "CAD",
+        lines,
+        notes: "N ".repeat(NOTES_LENGTH / 2).trim(),
+      }),
       {
         identity: exportIdentity(s, "Hangar Install"),
         organization: organizationOf(s),
@@ -374,23 +379,29 @@ describe("the records time zone", () => {
     );
     const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
     const width = doc.internal.pageSize.getWidth();
-    expect(doc.getNumberOfPages()).toBeGreaterThan(2);
-    for (let page = 1; page <= doc.getNumberOfPages(); page++) {
-      const runs = await pageRuns(doc, page);
+    const pages = await everyPageRuns(doc);
+    expect(pages.length).toBeGreaterThan(2);
+    for (const runs of pages) {
       expectApart(runs);
       const footer = zoneNoteRuns(runs).map((run) => run.text);
       expect(footer).toHaveLength(FOOTER_NOTE_LINES);
       expect(footer[0]).toBe(notes[0]);
-      // Each change is cut to one line, the unbroken reason included.
-      for (const change of footer.slice(1, 4)) expect(change).toMatch(/…$/);
+      // Each change is cut to one line that still shows its reason's start.
+      footer
+        .slice(1, 4)
+        .forEach((change, i) => expectFooterChange(change, notes[i + 1]));
       expect(footer.slice(4)).toEqual(notes.slice(4));
       for (const run of runs) {
-        expect(run.x).toBeGreaterThanOrEqual(MARGIN_MM - EDGE_MM);
-        expect(run.right).toBeLessThanOrEqual(width - MARGIN_MM + EDGE_MM);
+        expect(run.x).toBeGreaterThanOrEqual(
+          PARAGRAPH_MARGIN_MM - EDGE_SLACK_MM,
+        );
+        expect(run.right).toBeLessThanOrEqual(
+          width - PARAGRAPH_MARGIN_MM + EDGE_SLACK_MM,
+        );
       }
     }
     const [logo] = imageBoxes(doc);
-    const first = await pageRuns(doc, 1);
+    const [first] = pages;
     for (const run of first)
       expect(run.top - run.size * ASCENT * MM_PER_PT).toBeGreaterThan(
         logo.top + logo.height,
@@ -405,8 +416,8 @@ describe("the records time zone", () => {
     );
     expect(printed).toEqual(
       expect.arrayContaining([
-        "Qty: 2 | Unit: USD 12.50 | Amount: USD 25.00",
-        `Total ordered: USD ${(LINE_COUNT * 25 + 5).toFixed(2)}`,
+        "Qty: 2 | Unit: CAD 12.50 | Amount: CAD 25.00",
+        `Total ordered: CAD ${(LINE_COUNT * 25 + 5).toFixed(2)}`,
       ]),
     );
     expect(printed.join("\n")).not.toContain(CONTACT[0]);
@@ -414,9 +425,10 @@ describe("the records time zone", () => {
 
   it("says the zone is not yet known on every page without a profile", async () => {
     const doc = await poPdf(order({ lines: manyLines(LINE_COUNT) }), BUYER);
-    expect(doc.getNumberOfPages()).toBeGreaterThan(1);
-    for (let page = 1; page <= doc.getNumberOfPages(); page++) {
-      const footer = zoneNoteRuns(await pageRuns(doc, page));
+    const pages = await everyPageRuns(doc);
+    expect(pages.length).toBeGreaterThan(1);
+    for (const runs of pages) {
+      const footer = zoneNoteRuns(runs);
       expect(footer.map((run) => run.text)).toEqual([
         "Records time zone: not yet known on this device",
       ]);
