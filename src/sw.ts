@@ -64,6 +64,7 @@ const INSTALL_BRANDING_PATHS = [
   ...BRAND_IMAGE_PATHS,
 ];
 const INSTALL_BRANDING_CACHE = "install-branding";
+const NOT_FOUND = 404;
 // The Worker's type, and JSON, which some servers give a manifest.
 const MANIFEST_TYPES = ["application/manifest+json", "application/json"];
 // Each path keeps one entry: the manifest, four icons, the logo and the
@@ -154,7 +155,9 @@ registerRoute(
 // The logo and the photo, one copy per path as the icons. Unlike an icon, a
 // replaced or removed image must not show again: a copy answers only a
 // request for its own version (the Worker's ETag), or one that names none;
-// any other goes to the network, and fails offline.
+// any other goes to the network, and fails offline. The Worker serves its
+// current version whatever ?v= says, so a refresh stores only the version
+// asked for, and a 404 (the image was removed) drops the copy.
 registerRoute(
   ({ url, sameOrigin }) =>
     sameOrigin && BRAND_IMAGE_PATHS.includes(url.pathname),
@@ -163,10 +166,18 @@ registerRoute(
     plugins: [
       {
         cacheKeyWillBeUsed: async ({ request }) => withoutQuery(request.url),
+        fetchDidSucceed: async ({ request, response }) => {
+          const cache = await self.caches.open(INSTALL_BRANDING_CACHE);
+          await forgetRemovedImage(cache, request.url, response);
+          return response;
+        },
         cacheWillUpdate: async ({ request, response }) =>
-          isBrandingFile(request.url, response) ? response : null,
+          isBrandingFile(request.url, response) &&
+          isAskedVersion(request.url, response)
+            ? response
+            : null,
         cachedResponseWillBeUsed: async ({ cachedResponse, event }) =>
-          cachedResponse && isAskedVersion(event, cachedResponse)
+          cachedResponse && isEventVersion(event, cachedResponse)
             ? cachedResponse
             : null,
       },
@@ -263,6 +274,7 @@ async function cacheBrandingFile(cache: Cache, path: string): Promise<void> {
     // online start the worker controls.
     return;
   }
+  await forgetRemovedImage(cache, url, answer);
   // The Worker is down or refused, or something else answered: keep nothing.
   if (!isBrandingFile(url, answer)) return;
   await cache.put(url, answer);
@@ -291,17 +303,38 @@ function mediaTypeOf(response: Response): string {
   return type.split(";")[0].trim().toLowerCase();
 }
 
-// Workbox hands this plugin the query-less key, so the version asked for is
-// read from the fetch event's own request.
-function isAskedVersion(
+// Workbox hands cachedResponseWillBeUsed the query-less key, so the version
+// asked for is read from the fetch event's own request.
+function isEventVersion(
   event: ExtendableEvent | undefined,
   cached: Response,
 ): boolean {
   if (event === undefined || !("request" in event)) return false;
   const { request } = event;
   if (!(request instanceof Request)) return false;
-  const asked = new URL(request.url).searchParams.get("v");
-  return asked === null || cached.headers.get("ETag") === `"${asked}"`;
+  return isAskedVersion(request.url, cached);
+}
+
+// A request that names no version takes any copy. A weak ETag (W/) is
+// accepted, since a proxy may weaken the Worker's strong one.
+function isAskedVersion(href: string, response: Response): boolean {
+  const asked = new URL(href).searchParams.get("v");
+  if (asked === null) return true;
+  const tag = response.headers.get("ETag")?.replace(/^W\//, "");
+  return tag === `"${asked}"`;
+}
+
+// The Worker answers 404 once a logo or photo is removed; its copy must not
+// keep showing, offline or behind a later failure.
+async function forgetRemovedImage(
+  cache: Cache,
+  href: string,
+  response: Response,
+): Promise<void> {
+  const { pathname } = new URL(href);
+  if (response.status !== NOT_FOUND || !BRAND_IMAGE_PATHS.includes(pathname))
+    return;
+  await cache.delete(withoutQuery(href));
 }
 
 function withoutQuery(href: string): string {

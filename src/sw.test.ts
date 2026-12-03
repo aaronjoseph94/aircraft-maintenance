@@ -114,6 +114,8 @@ const openWindow = vi.fn(async () => null);
 const HTML = { "Content-Type": "text/html; charset=utf-8" };
 const PNG = { "Content-Type": "image/png" };
 const network = vi.fn(brandingAnswer);
+// The logo version the fake Worker serves, whatever version a request names.
+let workerVersion = LOGO;
 
 // A Cache keyed by URL: a put reads the whole answer first, and fails with
 // it, as the Cache API's does, then replaces the entry for the same URL.
@@ -139,6 +141,12 @@ class FakeCache {
   async match(request: RequestInfo) {
     const found = this.entries.find((entry) => entry.url === urlOf(request));
     return found?.response.clone();
+  }
+  async delete(request: RequestInfo): Promise<boolean> {
+    const url = urlOf(request);
+    const before = this.entries.length;
+    this.entries = this.entries.filter((entry) => entry.url !== url);
+    return this.entries.length < before;
   }
 }
 const cacheStorage = new Map<string, FakeCache>();
@@ -173,6 +181,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   network.mockImplementation(brandingAnswer);
+  workerVersion = LOGO;
   cacheStorage.clear();
 });
 
@@ -406,6 +415,7 @@ describe("the install's logo and default aircraft photo, which its Worker answer
             cacheKeyWillBeUsed: expect.any(Function),
             cacheWillUpdate: expect.any(Function),
             cachedResponseWillBeUsed: expect.any(Function),
+            fetchDidSucceed: expect.any(Function),
           },
           expect.any(ExpirationPlugin),
         ],
@@ -431,7 +441,9 @@ describe("the install's logo and default aircraft photo, which its Worker answer
   });
 
   it("keeps each image under its path alone, the version fetched last", async () => {
+    workerVersion = OLD_LOGO;
     await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+    workerVersion = LOGO;
     await cacheIcon(`/brand/logo?v=${LOGO}`);
 
     expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
@@ -454,6 +466,7 @@ describe("the install's logo and default aircraft photo, which its Worker answer
   });
 
   it("never answers a request for one version with another version's copy", async () => {
+    workerVersion = OLD_LOGO;
     await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
 
     expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBeUndefined();
@@ -464,17 +477,64 @@ describe("the install's logo and default aircraft photo, which its Worker answer
   });
 
   it("answers a versioned request from the copy cached at install, when it is that version", async () => {
-    network.mockImplementation(async (url) =>
-      url.endsWith("/brand/logo")
-        ? brandingAnswer(`${url}?v=${LOGO}`)
-        : brandingAnswer(url),
-    );
     await install();
 
-    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
-      `/brand/logo?v=${LOGO}`,
-    );
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe("/brand/logo");
     expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBeUndefined();
+  });
+
+  it("never stores, in a refresh, a version other than the one asked for", async () => {
+    workerVersion = OLD_LOGO;
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+    workerVersion = LOGO;
+
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBe(
+      `/brand/logo?v=${OLD_LOGO}`,
+    );
+  });
+
+  it("stores and answers a copy the Worker tagged with a weak ETag", async () => {
+    network.mockResolvedValueOnce(
+      new Response("weak", { headers: { ...PNG, ETag: `W/"${LOGO}"` } }),
+    );
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe("weak");
+  });
+
+  it("forgets the cached image when the Worker answers that it was removed", async () => {
+    await cacheIcon(`/brand/aircraft?v=${LOGO}`);
+    network.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+
+    await cacheIcon(`/brand/aircraft?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([]);
+  });
+
+  it("keeps the cached image when the Worker fails", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }));
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
+  });
+
+  it("forgets the cached image when the Worker answers 404 while installing", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockImplementation(async (url) =>
+      url.endsWith("/brand/logo")
+        ? new Response("Not found", { status: 404 })
+        : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await cachedUrls()).not.toContain(`${ORIGIN}/brand/logo`);
+    expect(await cachedUrls()).toHaveLength(BRANDING_PATHS.length - 1);
   });
 });
 
@@ -553,11 +613,15 @@ function handlerFor(href: string): Built | null {
   return (taking[0]?.handler as Built | undefined) ?? null;
 }
 
-// The icon route's write, as Workbox runs it: each plugin's cacheWillUpdate
-// may refuse the answer, and cacheKeyWillBeUsed names its entry.
+// The icon route's write, as Workbox runs it: each plugin's fetchDidSucceed
+// sees the network's answer, cacheWillUpdate may refuse it, and
+// cacheKeyWillBeUsed names its entry.
 async function cacheIcon(path: string): Promise<void> {
   const request = new Request(ORIGIN + path);
   let answer: Response | null = await network(request.url);
+  for (const plugin of pluginsOf(path))
+    if (plugin.fetchDidSucceed)
+      answer = await plugin.fetchDidSucceed({ request, response: answer });
   for (const plugin of pluginsOf(path))
     if (answer && plugin.cacheWillUpdate)
       answer = await plugin.cacheWillUpdate({ request, response: answer });
@@ -626,9 +690,9 @@ async function brandingAnswer(url: string): Promise<Response> {
       ? "application/manifest+json"
       : "image/png";
   const headers = new Headers({ "Content-Type": type });
-  // As the Worker tags the install's images: by their version.
-  const version = new URL(url).searchParams.get("v");
-  if (version !== null) headers.set("ETag", `"${version}"`);
+  // As the Worker tags the install's images: by the version it serves now,
+  // which a request's ?v= does not choose.
+  if (type === "image/png") headers.set("ETag", `"${workerVersion}"`);
   return new Response(pathname + search, { headers });
 }
 
