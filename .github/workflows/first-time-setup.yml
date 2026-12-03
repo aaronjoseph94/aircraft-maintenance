@@ -4,8 +4,8 @@
 # Layer: Tooling (setup workflow). Manual, once per install, from main only;
 #   never publishes the website (Deploy an install does).
 # Dependencies: actions/checkout and setup-node; the Convex CLI;
-#   scripts/install-overlay.mjs, assert-convex-url.mjs, configure-auth.mjs
-#   and setup-code.mjs.
+#   scripts/legal-launch-gate.mjs, install-overlay.mjs, assert-convex-url.mjs,
+#   configure-auth.mjs and setup-code.mjs.
 #
 # Runs on the install's GitHub environment, with the settings Deploy an
 # install reads; each secret goes only to steps that use it:
@@ -53,6 +53,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: ${{ inputs.environment }}
+    env:
+      # staging and demo are the vendor's own installs.
+      INSTALL_KIND: ${{ (inputs.environment == 'staging' || inputs.environment == 'demo') && 'vendor' || 'customer' }}
     steps:
       - name: Require confirmation
         if: ${{ !inputs.empty_deployment }}
@@ -74,6 +77,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Deploy an install refuses a customer install until a lawyer has
+      # approved the error-report wording in its privacy notice, so setting
+      # one up before then would open a 7-day setup window the customer
+      # cannot use. Same step, before anything reaches the deployment.
+      - name: Require approved error-report wording
+        if: ${{ env.INSTALL_KIND == 'customer' }}
+        run: |
+          node scripts/legal-launch-gate.mjs || {
+            echo "::error::A customer install takes no release until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md), so nothing was deployed."
+            exit 1
+          }
+
       - name: Check the production deploy key
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
@@ -94,8 +109,6 @@ jobs:
         env:
           INSTALL_SETTINGS: ${{ vars.INSTALL_SETTINGS }}
           VENDOR_SECURITY_CONTACT: ${{ vars.VENDOR_SECURITY_CONTACT }}
-          # staging and demo are the vendor's own installs.
-          INSTALL_KIND: ${{ (inputs.environment == 'staging' || inputs.environment == 'demo') && 'vendor' || 'customer' }}
         run: |
           addresses=$(node scripts/install-overlay.mjs --check \
             --kind "$INSTALL_KIND" --vendor-contact "$VENDOR_SECURITY_CONTACT")

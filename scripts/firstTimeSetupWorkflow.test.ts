@@ -1,11 +1,13 @@
 /**
  * Responsibility: Pins First-time setup's guards: it sets up only the Convex
- *   deployment its install's settings name, on that install's environment.
+ *   deployment its install's settings name, on that install's environment,
+ *   and a customer install only once the error-report wording is approved.
  * Layer: Test. Runs steps' shell from first-time-setup.yml against the real
  *   overlay and Convex URL check, with a fake `npx`; never contacts GitHub.
  * Dependencies: vitest, node:fs, node:os, node:path, bash,
  *   tests/fixtures/workflowFile.ts, tests/fixtures/install-settings,
- *   src/domain/setupCode.ts, scripts/install-overlay.mjs,
+ *   src/domain/setupCode.ts, src/domain/legalTemplates.ts,
+ *   scripts/install-overlay.mjs, scripts/legal-launch-gate.mjs,
  *   scripts/assert-convex-url.mjs, scripts/setup-code.mjs,
  *   first-time-setup.yml, deploy-install.yml.
  *
@@ -29,6 +31,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  legalLaunchProblems,
+  VENDOR_LEGAL_FACTS,
+} from "../src/domain/legalTemplates";
+import {
   FINGERPRINT_INVALID,
   fingerprintOf,
   setupCodeHashes,
@@ -49,6 +55,7 @@ const CONFIRM_STEP = "Require confirmation";
 const CHECKOUT_STEP = "Check out";
 const NODE_STEP = "Set up Node.js 22";
 const INSTALL_STEP = "Install dependencies";
+const LEGAL_GATE_STEP = "Require approved error-report wording";
 const SETTINGS_STEP = "Read the install settings";
 const PROD_KEY_STEP = "Check the production deploy key";
 const KEY_STEP = "Check the deploy key's deployment";
@@ -60,12 +67,14 @@ const OPEN_STEP = "Open first-administrator setup";
 const SUMMARY_STEP = "Summary";
 // Every check, the setup-code fingerprint included, comes before setup:auth,
 // the first step that writes to the deployment; setup opens only once the
-// functions that hold it are deployed.
+// functions that hold it are deployed. The legal gate comes first of all, so
+// a refused customer install never opens a setup window it cannot use.
 const STEPS_IN_ORDER = [
   CONFIRM_STEP,
   CHECKOUT_STEP,
   NODE_STEP,
   INSTALL_STEP,
+  LEGAL_GATE_STEP,
   PROD_KEY_STEP,
   SETTINGS_STEP,
   KEY_STEP,
@@ -80,6 +89,7 @@ const STEPS_IN_ORDER = [
 // before it passed.
 const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [CONFIRM_STEP]: "${{ !inputs.empty_deployment }}",
+  [LEGAL_GATE_STEP]: "${{ env.INSTALL_KIND == 'customer' }}",
   [SUMMARY_STEP]: "${{ always() }}",
 };
 const DEPLOY_KEY = "${{ secrets.CONVEX_DEPLOY_KEY }}";
@@ -194,17 +204,13 @@ describe("First-time setup: the install it sets up", () => {
     ]);
   });
 
+  // The job sets it, so the settings check and the legal gate read one value.
   it("holds a customer install to the customer rules, as Deploy an install does", () => {
-    const deployJob = blockUnder(
-      readWorkflow("deploy-install.yml"),
-      "    env:",
-    );
-    const kind = deployJob
-      .find((line) => line.startsWith("      INSTALL_KIND: "))
-      ?.slice("      INSTALL_KIND: ".length);
+    const kind = jobInstallKind("first-time-setup.yml");
 
     expect(kind).toContain("'customer'");
-    expect(step(SETTINGS_STEP).env.INSTALL_KIND).toBe(kind);
+    expect(kind).toBe(jobInstallKind("deploy-install.yml"));
+    expect(step(SETTINGS_STEP).env).not.toHaveProperty("INSTALL_KIND");
   });
 });
 
@@ -255,6 +261,44 @@ describe("First-time setup: reading the install's settings", () => {
     expect(run.status).toBe(1);
     expect(run.output).toContain(problem);
     expect(stepOutput()).toBe("");
+  });
+});
+
+// Every customer's privacy notice shows the vendor's error-report paragraph,
+// and setup opens for only 7 days, so a customer install waits for approval
+// before anything here changes it.
+describe("First-time setup: the legal launch gate", () => {
+  const deployGate = () =>
+    workflowSteps(readWorkflow("deploy-install.yml")).find(
+      ({ name }) => name === LEGAL_GATE_STEP,
+    );
+
+  it("runs Deploy an install's gate on a customer install, never on staging or the demo", () => {
+    expect(step(LEGAL_GATE_STEP).condition).toBe(
+      "${{ env.INSTALL_KIND == 'customer' }}",
+    );
+    expect(step(LEGAL_GATE_STEP).script).toBe(deployGate()?.script);
+  });
+
+  // The gate bundles TypeScript with esbuild, which npm ci installs.
+  it("runs right after the dependencies are installed, with no variables of its own", () => {
+    const names = workflowSteps(readWorkflow("first-time-setup.yml")).map(
+      ({ name }) => name,
+    );
+
+    expect(names.indexOf(LEGAL_GATE_STEP)).toBe(
+      names.indexOf(INSTALL_STEP) + 1,
+    );
+    expect(step(LEGAL_GATE_STEP).env).toEqual({});
+  });
+
+  it("stops setup and names each problem while the shipped facts have any", () => {
+    const problems = legalLaunchProblems(VENDOR_LEGAL_FACTS);
+    const run = runStep(LEGAL_GATE_STEP, {});
+
+    expect(run.status).toBe(problems.length ? 1 : 0);
+    for (const problem of problems) expect(run.output).toContain(problem);
+    if (problems.length) expect(run.output).toContain("::error::");
   });
 });
 
@@ -618,6 +662,13 @@ describe("First-time setup: opening first-administrator setup", () => {
     expect(text).not.toContain("claim at");
   });
 });
+
+// The job's INSTALL_KIND expression in a workflow.
+function jobInstallKind(file: string): string | undefined {
+  return blockUnder(readWorkflow(file), "    env:")
+    .find((line) => line.startsWith("      INSTALL_KIND: "))
+    ?.slice("      INSTALL_KIND: ".length);
+}
 
 function step(name: string): WorkflowStep {
   const found = workflowSteps(readWorkflow("first-time-setup.yml")).find(
