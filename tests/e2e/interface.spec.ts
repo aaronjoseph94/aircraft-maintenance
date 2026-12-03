@@ -2,15 +2,17 @@
  * Responsibility: Pins the shell's and the shared dialog's interface: nested
  *   Escape, focus kept clear of sticky footers, focus-ring contrast, the Job
  *   cards link, the sections sheet, the theme before first paint, a theme
- *   switch with no half-faded surfaces, and the chosen chip's label under
- *   the pointer.
+ *   switch with no half-faded surfaces, the chosen chip's label under the
+ *   pointer, and every accent preset's button and focus ring contrast.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts,
+ *   src/domain/branding.ts (ACCENT_PRESETS).
  *
  * Regression tests for interface bugs found in pre-release testing; the
  * (ui-*) tags in test names are those bugs' ids.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { ACCENT_PRESETS } from "../../src/domain/branding";
 import { resizeTo } from "../fixtures/viewport";
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -193,6 +195,53 @@ test("sidebar links draw an unclipped focus ring with 3:1 contrast in both theme
         contrast(ring.color, over(ring.link, ring.sidebar)),
       ).toBeGreaterThanOrEqual(FOCUS_RING_MIN_CONTRAST);
     }
+  }
+});
+
+// The browser's computed colours, not the palette's numbers: a preset block
+// that lost to the theme's own block in the cascade fails here. Reduced
+// motion turns off the colour transitions, so each read is the settled one.
+test("every accent's primary button text and focus ring keep their contrast in both themes", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await demo(page, "/settings#organization-look");
+  const button = page.getByRole("button", { name: "Save accent color" });
+  const link = page.locator(".sidebar nav a[href='/flights']");
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark")
+      await page
+        .getByRole("button", { name: "Switch to dark theme", exact: true })
+        .click();
+    const fills = new Set<string>();
+    for (const accent of ACCENT_PRESETS) {
+      await page.evaluate(
+        (id) => document.documentElement.setAttribute("data-accent", id),
+        accent,
+      );
+      const label = await button.evaluate((b) => ({
+        text: getComputedStyle(b).color,
+        fill: getComputedStyle(b).backgroundColor,
+      }));
+      fills.add(label.fill);
+      expect(
+        contrast(label.text, label.fill),
+        `${theme} ${accent} button`,
+      ).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+      await link.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      const ring = await link.evaluate((a) => ({
+        color: getComputedStyle(a).outlineColor,
+        sidebar: getComputedStyle(a.closest("aside")!).backgroundColor,
+      }));
+      expect(
+        contrast(ring.color, ring.sidebar),
+        `${theme} ${accent} focus ring`,
+      ).toBeGreaterThanOrEqual(FOCUS_RING_MIN_CONTRAST);
+    }
+    expect(fills.size, `${theme} fills`).toBe(ACCENT_PRESETS.length);
   }
 });
 

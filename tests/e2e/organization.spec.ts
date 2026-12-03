@@ -4,7 +4,9 @@
  *   a reload, a save that changes nothing says so, a save refused because
  *   another tab saved opens the review, About these records shows owner and
  *   board previews the identity without the contact, and the block is
- *   read-only offline.
+ *   read-only offline; the saved name titles the page; a saved accent
+ *   recolors the app at once and before first paint on reload, and its
+ *   stale save opens the review.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -14,6 +16,9 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const SETTINGS = "/settings#organization-details";
+const LOOK = "/settings#organization-look";
+// #a21caf, the plum preset's light fill (src/domain/accentPalettes.ts).
+const PLUM_FILL = "rgb(162, 28, 175)";
 const LINE = "Skyline Aviation, certificate number SKY123";
 const CONTACT = ["Pat Doe", "pat@skyline.example", "316 555 0100"];
 const ADDRESS: [string, string][] = [
@@ -111,9 +116,102 @@ test("the Details block is read-only offline", async ({ page, context }) => {
   ).toBeDisabled();
 });
 
+test("a saved name titles the page, and a saved accent recolors the app at once and before first paint on reload", async ({
+  page,
+}) => {
+  await recordAccentAtBody(page);
+  await openDemo(page, SETTINGS);
+  await saveSkyline(page);
+  await expect(page).toHaveTitle(/· Skyline Aviation$/);
+
+  const block = lookBlock(page);
+  await block.getByRole("radio", { name: "Plum" }).check();
+  await expect(
+    block.getByRole("img", { name: /^Preview of Plum/ }),
+  ).toBeVisible();
+  const save = block.getByRole("button", { name: "Save accent color" });
+  await save.click();
+  await expect(saveStatus(block)).toHaveText("Accent color saved.");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "plum");
+  expect(await fillOf(save)).toBe(PLUM_FILL);
+
+  await page.reload();
+  await expect(block.getByRole("radio", { name: "Plum" })).toBeChecked();
+  expect(await accentAtBody(page)).toBe("plum");
+  expect(await fillOf(save)).toBe(PLUM_FILL);
+  await expect(page).toHaveTitle(/· Skyline Aviation$/);
+});
+
+test("an accent saved against an older version opens the review, and Keep mine saves it", async ({
+  page,
+  context,
+}) => {
+  await openDemo(page, LOOK);
+  const block = lookBlock(page);
+  await expect(block.getByRole("radio", { name: "Cobalt" })).toBeChecked();
+  const other = await context.newPage();
+  await openDemo(other, LOOK);
+  const otherBlock = lookBlock(other);
+  await otherBlock.getByRole("radio", { name: "Navy" }).check();
+  await otherBlock.getByRole("button", { name: "Save accent color" }).click();
+  await expect(saveStatus(otherBlock)).toHaveText("Accent color saved.");
+
+  await block.getByRole("radio", { name: "Violet" }).check();
+  await block.getByRole("button", { name: "Save accent color" }).click();
+  const review = page.getByRole("dialog", {
+    name: "Someone else changed this accent color",
+  });
+  await expect(review.getByRole("cell", { name: "Navy" })).toBeVisible();
+  await review.getByRole("button", { name: "Keep mine" }).click();
+  await expect(review).not.toBeVisible();
+  await expect(saveStatus(block)).toHaveText("Accent color saved.");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "violet");
+});
+
+test("the Look block is read-only offline", async ({ page, context }) => {
+  await openDemo(page, LOOK);
+  const block = lookBlock(page);
+  await expect(block.getByRole("radio", { name: "Plum" })).toBeEnabled();
+  await context.setOffline(true);
+  await expect(block.getByText("Reconnect to change.")).toBeVisible();
+  await expect(block.getByRole("radio", { name: "Plum" })).toBeDisabled();
+  await expect(
+    block.getByRole("button", { name: "Save accent color" }),
+  ).toBeDisabled();
+});
+
 async function openDemo(page: Page, path: string) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(path);
+}
+
+function lookBlock(page: Page): Locator {
+  return page.locator("#organization-look");
+}
+
+function fillOf(button: Locator): Promise<string> {
+  return button.evaluate((b) => getComputedStyle(b).backgroundColor);
+}
+
+// Records <html data-accent> when the parser inserts <body>: the app's
+// module script runs only after parsing, so an accent it applies would
+// paint at least one frame in the wrong colour.
+async function recordAccentAtBody(page: Page) {
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.body) return;
+      sessionStorage.setItem(
+        "accent-at-body",
+        document.documentElement.getAttribute("data-accent") ?? "",
+      );
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+}
+
+function accentAtBody(page: Page) {
+  return page.evaluate(() => sessionStorage.getItem("accent-at-body"));
 }
 
 function detailsBlock(page: Page): Locator {
