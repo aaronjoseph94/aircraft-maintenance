@@ -12,7 +12,7 @@
  * characters are dropped from it: a name stored before they were refused, or
  * an address field, could otherwise copy out of the PDF unlike it reads.
  */
-import { paragraphPdf, type Paragraph } from "./pdfLayout";
+import { paragraphPdf, type FooterBuilder, type Paragraph } from "./pdfLayout";
 import { loadDejaVuFont } from "./pdfFont";
 import type { PdfImage } from "./brandingImages";
 import { localDate, type Snapshot } from "../domain/model";
@@ -93,7 +93,7 @@ export async function poPdf(
     { text: `Total ordered: ${formatMoney(po, poTotal(po))}`, bold: true },
     { text: po.notes },
   );
-  const footer = (fitLine: (line: string) => string) =>
+  const footer: FooterBuilder = (fitLine) =>
     pageFooterNoteLines(
       recordsOf(snapshot ?? {}),
       PAGE_FOOTER_CHANGES,

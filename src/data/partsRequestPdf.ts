@@ -6,7 +6,7 @@
  *   src/domain/partsRequests.ts, src/domain/recordsSettings.ts,
  *   src/domain/model.ts.
  */
-import { paragraphPdf, type Paragraph } from "./pdfLayout";
+import { paragraphPdf, type FooterBuilder, type Paragraph } from "./pdfLayout";
 import { loadDejaVuFont } from "./pdfFont";
 import {
   requestPurchases,
@@ -59,7 +59,7 @@ export async function requestPdf(
   out.push({
     text: "Prepared / checked by: ____________________    Date: ______________",
   });
-  const footer = (fitLine: (line: string) => string) =>
+  const footer: FooterBuilder = (fitLine) =>
     pageFooterNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES, fitLine);
   return paragraphPdf(out, await loadDejaVuFont(), { footer });
 }

@@ -3,7 +3,8 @@
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont),
- *   src/data/brandingImages.ts (PdfImage type).
+ *   src/data/brandingImages.ts (PdfImage type), src/domain/recordsSettings.ts
+ *   (FitLine type).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
@@ -11,6 +12,7 @@
 import { jsPDF, type TextOptionsLight } from "jspdf";
 import { embedFont, type EmbeddedFont } from "./tablePdf";
 import type { PdfImage } from "./brandingImages";
+import type { FitLine } from "../domain/recordsSettings";
 
 const MARGIN_MM = 17;
 const TOP_MM = 18;
@@ -50,9 +52,7 @@ export interface Paragraph {
  * or to `share` of its width, ending in "…" in the footer's font, for lines
  * that must not wrap.
  */
-export type FooterBuilder = (
-  fitLine: (text: string, share?: number) => string,
-) => readonly string[];
+export type FooterBuilder = (fitLine: FitLine) => readonly string[];
 
 /** What every page carries besides the paragraphs. */
 export interface ParagraphPdfOptions {
