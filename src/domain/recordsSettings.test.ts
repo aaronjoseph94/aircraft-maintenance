@@ -33,6 +33,7 @@ import { Rejection } from "./rejection";
 import type { SettingVersion } from "./settingVersions";
 
 const CHICAGO = "America/Chicago";
+const WIDE_FOOTER_CHARS = 200;
 const NEW_YORK = "America/New_York";
 const input = (timeZone: string, reason = "Base moved to Texas") => ({
   timeZone,
@@ -448,26 +449,30 @@ describe("pageFooterNoteLines", () => {
     );
   });
 
-  it("caps a saver's name at 16 characters so a cut line keeps its reason", () => {
-    const [, newest, second] = pageFooterNoteLines(MAX_RECORDS, 3);
-    const words = "from America/Argentina/Rio_Gallegos to Australia/Eucla";
-    expect(newest).toBe(
-      `2026-11-30 00:00 UTC ${words} by ${"W".repeat(15)}…: ${"W".repeat(500)}`,
-    );
-    expect(second).toBe(
-      `2026-11-29 23:59 UTC ${words} by ${MAX_NAME.slice(0, 15)}…: ${MAX_RECORDS.timeZone.changes[1].reason}`,
+  // A footer line of 200 characters, so only a name is ever cut.
+  const fitChars = (line: string, share = 1) => {
+    const room = Math.floor(WIDE_FOOTER_CHARS * share);
+    return line.length <= room ? line : `${line.slice(0, room - 1)}…`;
+  };
+  const lineBy = (by: string) => {
+    const change = { ...MAX_RECORDS.timeZone.changes[1], by, reason: "Moved" };
+    const timeZone = { ...MAX_RECORDS.timeZone, changes: [change] };
+    return pageFooterNoteLines({ timeZone }, 3, fitChars)[1];
+  };
+
+  it("cuts a saver's name to a fifth of the line's width so the reason keeps room", () => {
+    expect(lineBy(MAX_NAME)).toMatch(
+      new RegExp(
+        ` by ${MAX_NAME.slice(0, WIDE_FOOTER_CHARS / 5 - 1)}…: Moved$`,
+      ),
     );
   });
 
-  it("keeps a name of 16 characters or fewer whole", () => {
-    const change = { ...MAX_RECORDS.timeZone.changes[1], reason: "Moved" };
-    const lineBy = (by: string) =>
-      pageFooterNoteLines(
-        { timeZone: { ...MAX_RECORDS.timeZone, changes: [{ ...change, by }] } },
-        3,
-      )[1];
+  it("keeps a name that fits its share whole, and every name without a fit", () => {
     expect(lineBy("Ann Lee")).toMatch(/ by Ann Lee: Moved$/);
-    expect(lineBy("X".repeat(16))).toMatch(/ by X{16}: Moved$/);
+    expect(pageFooterNoteLines(MAX_RECORDS, 1)[1]).toContain(
+      ` by ${MAX_RECORDS.timeZone.changes[0].by}: `,
+    );
   });
 
   it("says the zone is not yet known without a profile", () => {

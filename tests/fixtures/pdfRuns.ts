@@ -31,6 +31,10 @@ const DESCENT = 0.24;
 /** Rounding slack when a run ends exactly at a margin. */
 export const EDGE_SLACK_MM = 0.1;
 
+// Enough of a reason to tell one change from another, so a footer that
+// only just reaches the reason fails.
+const MIN_REASON_CHARS = 5;
+
 /** The side margins of `paragraphPdf`'s A4 portrait pages. */
 export const PARAGRAPH_MARGIN_MM = 17;
 
@@ -178,23 +182,45 @@ export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
 }
 
 /**
- * Expects a page footer's change line to be the start of the full line,
- * cut with `ellipsis`, and to reach past "by <name>: " into the reason.
+ * Expects a page footer's change line to print the full line's date and
+ * words whole, the saver's name whole or cut with `ellipsis`, and at least
+ * the first few characters of the reason, cut with `ellipsis`.
  *
  * @param printed - The change line as the page prints it.
  * @param full - The uncut line, in the same font mapping as `printed`.
- * @param ellipsis - What marks the cut in that font.
+ * @param ellipsis - What marks a cut in that font.
  */
 export function expectFooterChange(
   printed: string,
   full: string,
   ellipsis = "…",
 ): void {
-  expect(printed.endsWith(ellipsis), printed).toBe(true);
-  const kept = printed.slice(0, -ellipsis.length);
-  expect(full.startsWith(kept), `"${printed}" is not "${full}" cut`).toBe(true);
-  const reasonAt = full.indexOf(": ") + ": ".length;
-  expect(kept.length, `"${printed}" shows no reason`).toBeGreaterThan(reasonAt);
+  const nameAt = full.indexOf(" by ") + " by ".length;
+  const reasonAt = full.indexOf(": ", nameAt);
+  expect(printed.slice(0, nameAt)).toBe(full.slice(0, nameAt));
+  const [name, reason] = splitOnce(printed.slice(nameAt), ": ");
+  expect(isCutFrom(name, full.slice(nameAt, reasonAt), ellipsis), name).toBe(
+    true,
+  );
+  expect(reason.endsWith(ellipsis), printed).toBe(true);
+  const shown = reason.slice(0, -ellipsis.length);
+  expect(full.slice(reasonAt + ": ".length).startsWith(shown), printed).toBe(
+    true,
+  );
+  expect(shown.length, `"${printed}" shows too little reason`).toBeGreaterThan(
+    MIN_REASON_CHARS,
+  );
+}
+
+function splitOnce(text: string, separator: string): [string, string] {
+  const at = text.indexOf(separator);
+  expect(at, `no "${separator}" in "${text}"`).toBeGreaterThanOrEqual(0);
+  return [text.slice(0, at), text.slice(at + separator.length)];
+}
+
+function isCutFrom(text: string, whole: string, ellipsis: string): boolean {
+  if (text === whole) return true;
+  return text.endsWith(ellipsis) && whole.startsWith(text.slice(0, -1));
 }
 
 /**

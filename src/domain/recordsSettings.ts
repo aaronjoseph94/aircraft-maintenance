@@ -46,11 +46,18 @@ export const STATUS_SHEET_CHANGES = 10;
  */
 export const PAGE_FOOTER_CHANGES = 3;
 
+/**
+ * Cuts text to one printed line ending in "…", or to `share` of that line's
+ * width, in the font and size it prints in.
+ */
+export type FitLine = (text: string, share?: number) => string;
+
 // A page footer cuts each change to one line, so a long saver's name would
-// push the reason off it (R80 ruling: the reason always shows some text).
-// At 24, a name of W's in 8 pt DejaVu across a 176 mm footer, after the
-// longest zone words, left no room for the reason.
-const FOOTER_NAME_CHARS = 16;
+// push the reason off it (R80 addendum 2: the reason always shows). The date
+// and the longest zone words take 117 of the paragraph footer's 176 mm in
+// 8 pt DejaVu, so a third for the name left the reason nothing; a fifth
+// leaves it about 22 mm even for a name of W's.
+const FOOTER_NAME_SHARE = 1 / 5;
 
 /**
  * Where the records time zone in force comes from: a stored version, the
@@ -322,14 +329,15 @@ export function timeZoneNoteLines(
 
 /**
  * The zone notes a PDF page footer prints, kept compact because they repeat
- * on every page: each listed change on one line, its saver's name capped at
- * 16 characters so the reason's start still shows, then where the full list
- * is (records-time-zone.csv in the records package).
+ * on every page: each listed change on one line, its saver's name cut to a
+ * fifth of the line's width so the reason's start still shows, then where
+ * the full list is (records-time-zone.csv in the records package).
  *
  * @param records - The profile's records settings, if known.
  * @param maxChanges - The most changes to write out.
- * @param fitLine - Cuts a change line to one printed line ending in "…";
- *   the default keeps it whole, for a footer that lists no changes.
+ * @param fitLine - Cuts a change line, or its saver's name, to its share of
+ *   one printed line; the default keeps both whole, for a footer that
+ *   lists no changes.
  * @returns As {@link timeZoneNoteLines}, except that each change line goes
  *   through `fitLine` and the line after the changes names
  *   records-time-zone.csv, with the count of changes not written.
@@ -337,14 +345,16 @@ export function timeZoneNoteLines(
 export function pageFooterNoteLines(
   records: RecordsSettings | undefined,
   maxChanges: number,
-  fitLine = (line: string) => line,
+  fitLine: FitLine = (line) => line,
 ): string[] {
   if (!records) return [UNKNOWN_ZONE_LINE];
   const view = records.timeZone;
   const shown = view.changes.slice(0, Math.max(0, maxChanges));
   const lines = [
     zoneLine(view),
-    ...shown.map((c) => fitLine(changeLine({ ...c, by: footerName(c.by) }))),
+    ...shown.map((c) =>
+      fitLine(changeLine({ ...c, by: fitLine(c.by, FOOTER_NAME_SHARE) })),
+    ),
   ];
   const rest = view.changes.length - shown.length;
   if (view.changes.length) lines.push(fullListLine(rest, shown.length > 0));
@@ -428,13 +438,6 @@ export function settingChangeWords(change: SettingChange): string {
       ? `from ${change.from} to ${change.to}`
       : `changed to ${change.to}`;
   return `${change.kind} ${change.to}`;
-}
-
-function footerName(name: string): string {
-  const chars = Array.from(name);
-  return chars.length > FOOTER_NAME_CHARS
-    ? `${chars.slice(0, FOOTER_NAME_CHARS - 1).join("")}…`
-    : name;
 }
 
 function fullListLine(rest: number, afterShown: boolean): string {
