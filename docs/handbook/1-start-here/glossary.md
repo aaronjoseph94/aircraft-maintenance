@@ -23,6 +23,9 @@ A member whose group grants management of an entire Flight Program, its people i
 A user's belonging to a Flight Program through at least one permission group.
 _Avoid_: account (for the belonging), seat
 
+**Organization**:
+The customer an install serves, as Settings → Organization records it: name, short name, address and contact, website, and an optional operator certificate number. One per install; its Flight Programs are divisions of it.
+
 **Permission group**:
 A named bundle of permissions (read, flight, discrepancy, resolve, maintenance) over all or selected aircraft of one Flight Program.
 _Avoid_: role

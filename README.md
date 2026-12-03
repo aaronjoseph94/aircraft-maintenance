@@ -86,6 +86,7 @@ _The walk-around: every part looked at in turn, grouped by who uses it._
 - **Change history**: an append-only change log with a weekly summary ([change history](docs/change-history.md)).
 - **Paper check**: a monthly list to tick against the paper logbooks ([paper check](docs/reconciliation.md)).
 - **Records package**: the complete record set for one aircraft as one ZIP file ([records package](docs/records-export.md)).
+- **Organization**: the organization the install serves, its name, address, website and certificate number, shown on About these records ([organization](docs/organization.md)).
 - **Addresses**: saved shipping addresses and address lookup ([saved addresses](docs/saved-addresses.md), [addresses](docs/address-verification.md)).
 
 ### Owners and board members
