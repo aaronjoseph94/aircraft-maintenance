@@ -74,8 +74,8 @@ describe("imageDimensions", () => {
       height: 200,
     });
     for (const bytes of [
-      webpOf("VP8 ", 1280, 500),
-      webpOf("VP8L", 1280, 500),
+      webpFileOf("VP8 ", 1280, 500),
+      webpFileOf("VP8L", 1280, 500),
       webpFileOf("VP8X", 1280, 500),
     ])
       expect(imageDimensions("image/webp", bytes)).toEqual({
@@ -89,7 +89,9 @@ describe("imageDimensions", () => {
       width: 30_000,
       height: 70_000,
     });
-    expect(imageDimensions("image/webp", webpOf("VP8 ", 16_383, 3))).toEqual({
+    expect(
+      imageDimensions("image/webp", webpFileOf("VP8 ", 16_383, 3)),
+    ).toEqual({
       width: 16_383,
       height: 3,
     });
@@ -143,7 +145,7 @@ describe("imageDimensions", () => {
     const truncated = pngOf(10, 10).slice(0, 20);
     const noIhdr = new Uint8Array(pngOf(10, 10));
     noIhdr.set([0x49, 0x44, 0x41, 0x54], 12);
-    const brokenVp8 = new Uint8Array(webpOf("VP8 ", 10, 10));
+    const brokenVp8 = new Uint8Array(webpFileOf("VP8 ", 10, 10));
     brokenVp8[23] = 0;
     for (const [type, bytes] of [
       [PNG, SVG],
@@ -394,6 +396,23 @@ describe("assertBrandImages for the default aircraft photo", () => {
           bytes: webpChunksOf([image, ["JUNK", new Uint8Array(24)]]),
         }),
       ).toBe(NOT_PHOTO);
+  });
+
+  // A 1-byte first frame whose pad byte and the next chunk's FourCC spell
+  // 1280 × 500 where a frame header would be, before a valid frame: the
+  // size must come from the first frame's own bytes, so there is none.
+  it("never reads a simple WebP's size past its first image data chunk", () => {
+    const bytes = new Uint8Array(
+      webpChunksOf([
+        ["VP8L", new Uint8Array([0x2f])],
+        ["XXXX", new Uint8Array(0)],
+        ["VP8L", vp8lData(width, height, 20)],
+      ]),
+    );
+    // (1280 - 1) | (500 - 1) << 14, little-endian, from byte 21.
+    bytes.set([0xff, 0xc4, 0x7c, 0x00], 21);
+    expect(imageDimensions(WEBP, bytes.buffer)).toBeNull();
+    expect(photo({ type: WEBP, bytes: bytes.buffer })).toBe(NOT_PHOTO);
   });
 
   it("refuses an extended WebP whose canvas is not its image data's size", () => {

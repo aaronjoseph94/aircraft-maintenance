@@ -383,14 +383,18 @@ function pngSize(view: DataView) {
 }
 
 // After "RIFF", the size and "WEBP", the first chunk names the format; each
-// stores the size its own way (RFC 9649, sections 2.5 to 2.7).
+// stores the size its own way (RFC 9649, sections 2.5 to 2.7). A simple
+// file's size is its first chunk's frame header, read only when that chunk
+// holds the whole header, so a later chunk's bytes never stand in for it.
 function webpSize(view: DataView): Size {
   if (view.byteLength < 30) return null;
-  const format = fourCc(view, RIFF_HEADER_BYTES);
-  if (format === "VP8 ") return vp8Size(view, WEBP_FIRST_DATA);
-  if (format === "VP8L") return vp8lSize(view, WEBP_FIRST_DATA);
-  if (format === "VP8X") return extendedWebpSize(view);
-  return null;
+  if (fourCc(view, RIFF_HEADER_BYTES) === "VP8X") return extendedWebpSize(view);
+  const first: RiffChunk = {
+    name: fourCc(view, RIFF_HEADER_BYTES),
+    data: WEBP_FIRST_DATA,
+    length: view.getUint32(RIFF_HEADER_BYTES + 4, true),
+  };
+  return holdsImageHeader(view, first) ? frameSize(view, first) : null;
 }
 
 // An extended file's canvas (24 bits a side) is only a claim: a decoder
@@ -401,10 +405,14 @@ function extendedWebpSize(view: DataView): Size {
     WEBP_IMAGE_HEADER.has(c.name),
   );
   if (!image || !holdsImageHeader(view, image)) return null;
-  const size = (image.name === "VP8L" ? vp8lSize : vp8Size)(view, image.data);
+  const size = frameSize(view, image);
   const width = uint24(view, 24) + 1;
   const height = uint24(view, 27) + 1;
   return size?.width === width && size.height === height ? size : null;
+}
+
+function frameSize(view: DataView, image: RiffChunk): Size {
+  return (image.name === "VP8L" ? vp8lSize : vp8Size)(view, image.data);
 }
 
 // A key frame's tag, its start code, then 14-bit width and height, each
