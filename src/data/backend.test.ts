@@ -267,6 +267,31 @@ const CASES: Case[] = [
     },
   },
   {
+    method: "brandingRecord",
+    call: (b) => b.brandingRecord(),
+    kind: "query",
+    name: "branding:get",
+    args: {},
+  },
+  {
+    method: "uploadBrandingImages",
+    call: (b) =>
+      b.uploadBrandingImages({
+        kind: "icons",
+        files: [new File([FILE_TEXT], "192.png", { type: "image/png" })],
+        version: 4,
+        source: "white",
+      }),
+    kind: "action",
+    name: "branding:upload",
+    args: {
+      kind: "icons",
+      files: [{ type: "image/png", bytes: FILE_TEXT }],
+      version: 4,
+      source: "white",
+    },
+  },
+  {
     method: "organizationRecord",
     call: (b) => b.organizationRecord(),
     kind: "query",
@@ -1246,10 +1271,14 @@ function recordingBackend(replies: Record<string, unknown> = {}) {
   return { backend, calls };
 }
 
-// Any two ArrayBuffers are equal to toEqual, so uploaded bytes are compared
-// as text.
-function readBytesAsText(args: Record<string, unknown>) {
-  const { bytes } = args;
+// Any two ArrayBuffers are equal to toEqual, so uploaded bytes, alone or in
+// a list of files, are compared as text.
+function readBytesAsText(
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const { bytes, files } = args;
+  if (Array.isArray(files))
+    return { ...args, files: files.map((f) => readBytesAsText(f)) };
   if (!(bytes instanceof ArrayBuffer)) return args;
   return { ...args, bytes: new TextDecoder().decode(bytes) };
 }

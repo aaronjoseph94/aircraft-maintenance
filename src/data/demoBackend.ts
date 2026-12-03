@@ -3,8 +3,9 @@
  *   domain rules on the full fictional snapshot kept on the device.
  * Layer: Data. Browser only; no Convex server, no React.
  * Dependencies: ./backend, ./store (types), ./local, ./demoAircraftFiles,
- *   ./demoFileLinks, ./demoHistory, ./demoSettings, ./errors, convex/values
- *   (ConvexError), and the src/domain modules it runs.
+ *   ./demoBrandingImages, ./demoFileLinks, ./demoHistory, ./demoSettings,
+ *   ./errors, convex/values (ConvexError), and the src/domain modules it
+ *   runs.
  */
 import type { EmailSettingsStatus } from "../domain/emailSettings";
 import {
@@ -36,6 +37,7 @@ import {
 } from "../domain/aircraftPhotos";
 import { assertAttachmentRoom, withNewEvidence } from "../domain/attachments";
 import { demoAircraftFiles, readDataUrl } from "./demoAircraftFiles";
+import { demoBrandingCalls } from "./demoBrandingImages";
 import { missingDefaultGroups } from "../domain/defaultPermissionGroups";
 import {
   certificationSchema,
@@ -205,6 +207,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
   // Serialize read-modify-write so concurrent demo commands cannot overwrite
   // each other's changes.
   let tail: Promise<unknown> = Promise.resolve();
+  async function readFull() {
+    const current = workspace.getState();
+    return (
+      (await local.readSnapshot(current.namespace + ":all")) ??
+      current.snapshot!
+    );
+  }
   function modify(fn: (s: Snapshot) => void) {
     const run = tail.then(async () => {
       const current = workspace.getState();
@@ -1305,13 +1314,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         throw new Error(HISTORY_NOT_FOUND);
       return pageAuditEntries(s.audit.filter(canSee), request);
     },
-    ...demoHistoryCalls(async () => {
-      const current = workspace.getState();
-      return (
-        (await local.readSnapshot(current.namespace + ":all")) ??
-        current.snapshot!
-      );
-    }),
+    ...demoHistoryCalls(readFull),
+    ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
     auditSummary: async (period) => {
       const current = workspace.getState();

@@ -55,7 +55,11 @@ import type { FileLink, FileRef } from "../domain/fileLinks";
 import type { FleetCommand } from "../domain/fleet";
 import type { PlanCommand } from "../domain/flightPlans";
 import type { FlightTypeCommand } from "../domain/flightTypes";
-import type { BrandingCommand } from "../domain/branding";
+import type {
+  BrandingCommand,
+  BrandingRecord,
+  IconSource,
+} from "../domain/branding";
 import type { Organization, OrganizationRecord } from "../domain/organization";
 import type { TimeZoneChangeInput } from "../domain/recordsSettings";
 import type {
@@ -901,6 +905,40 @@ export interface Backend {
     reason?: string;
   }): Promise<{ version: number }>;
   /**
+   * The install's branding for the administrators' Look block, with the
+   * version a change must name and whether the stored value can be read;
+   * system administrators only.
+   *
+   * @returns The value (the defaults when never saved or damaged), the
+   *   version, and `damaged`.
+   * @throws "Administrator permission required."
+   */
+  brandingRecord(): Promise<BrandingRecord>;
+  /**
+   * Puts a new logo or icon set in place for the whole install; system
+   * administrators only. The server checks the files by their bytes before
+   * storing anything, then appends a version and one `branding.logo_updated`
+   * or `.icons_updated` change-log row; an image already in place writes
+   * nothing. Needs a connection; nothing is queued. The demo keeps the
+   * images as data URLs and never serves them as the page's icons.
+   *
+   * @param input - "logo" with one PNG, or "icons" with four PNGs in
+   *   `ICON_SET` order and how their background was made; the `branding`
+   *   version the form was opened on.
+   * @returns The current version: the new one, or the stored one when the
+   *   image is already in place.
+   * @throws "Administrator permission required."; the image rules'
+   *   refusals ("Choose a logo of 1 MiB or less." and the others);
+   *   "Choose a background for the icons."; "Branding uploads are limited
+   *   to 20 an hour. Try again later." (live only); STALE_RECORD_MESSAGE.
+   */
+  uploadBrandingImages(input: {
+    kind: "logo" | "icons";
+    files: File[];
+    version: number;
+    source?: IconSource;
+  }): Promise<{ version: number }>;
+  /**
    * Changes or confirms the records time zone, the calendar the server's
    * dates and exports count in, from now on: a system administrator's save,
    * appended as a new version with its change-log row. The live server then
@@ -1389,6 +1427,19 @@ function bindSettingCalls(client: ConvexReactClient) {
         command: JSON.stringify(command),
         version,
         reason,
+      }),
+    brandingRecord: () => client.query(api.branding.get, {}),
+    uploadBrandingImages: async ({ kind, files, version, source }) =>
+      client.action(api.branding.upload, {
+        kind,
+        files: await Promise.all(
+          files.map(async (f) => ({
+            type: f.type,
+            bytes: await f.arrayBuffer(),
+          })),
+        ),
+        version,
+        source,
       }),
     setRecordsTimeZone: ({ timeZone, reason, version }) =>
       client.mutation(api.recordsTimeZone.set, { timeZone, reason, version }),
