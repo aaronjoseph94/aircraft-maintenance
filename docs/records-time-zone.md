@@ -20,13 +20,21 @@ UTC.
 
 ## Changing it
 
-Only system administrators change the zone, and each save needs a reason.
+Only system administrators change the zone, in **Settings → Organization →
+Records time zone** (`/settings#records-time-zone`), and each save needs a
+reason. The reason is shown to everyone, owners and board members included,
+on About these records and on exports. The picker offers the recommended US
+zones and UTC first, then every other zone, each under its current IANA name
+(`Asia/Kolkata`, not `Asia/Calcutta`). A change asks first, and says when it
+moves today's date or the year of new work order and job card numbers. Saves
+are online only: offline the block reads "Reconnect to change."
 The zone must be on the list: an IANA name such as `America/Chicago`, or
 `UTC`. Offsets (`+05:00`), abbreviations (`EST`), wrong case
 (`america/chicago`) and aliases outside IANA's areas (`US/Central`) are
 refused with "Choose a time zone from the list."
 
-Saving the zone already in force confirms it. Once it is confirmed, saving it
+Saving the zone already in force confirms it (**Keep this time zone**, shown
+only while the zone is unconfirmed). Once it is confirmed, saving it
 again is refused with "The records time zone is already America/Chicago."
 
 Each save is a new version of the setting with one change-log row, in the
@@ -70,7 +78,7 @@ For example, `US/Central` is adopted as `America/Chicago` with "before"
 `{ timeZone: "US/Central", source: "deployment" }`. An offset or
 abbreviation is not adopted: the server logs that the variable cannot be
 stored, without its value, and keeps using it until a system administrator
-saves a zone.
+saves a zone. Settings then asks an administrator to choose one.
 
 The hourly records-day tick (`recordsDay:tick`) runs adoption before it
 plans the day's jobs, so a new install's zone is on record within an hour of
@@ -85,3 +93,14 @@ If the newest stored version cannot be read, the server logs the setting and
 version, never its contents, and uses the deployment's zone as above. A
 system administrator's next save replaces it. That change-log row has no
 "before", so the damaged contents are never copied into the log.
+
+Settings says "The saved records time zone cannot be read; using <zone>.
+Save a time zone to repair it."
+
+## Who sees it
+
+Every signed-in view, owners and board members included, reads the zone, where
+it comes from and its changes (newest first, with who saved each and why) on
+About these records. A device whose clock is on another offset is told, for
+example "Emails judge dates in Central Time (America/Chicago); this device is
+on Pacific Time."
