@@ -193,6 +193,11 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "emailSettings:remove":
     "Install-wide email settings, system administrators only; never the key.",
   "branding:command": "Install-wide setting; system administrators only.",
+  "legalTexts:published":
+    "Public by design: a published privacy notice or terms of use, without who published it.",
+  "legalTexts:versions":
+    "Install-wide legal texts, system administrators only.",
+  "legalTexts:publish": "Install-wide legal texts, system administrators only.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
