@@ -2,8 +2,8 @@
  * Responsibility: Pins how the server picks the records time zone: the
  *   newest stored version, else RECORDS_TIME_ZONE, else US Eastern, and the
  *   state naming its source; the fallback for a damaged or unknown stored
- *   zone; and that an install with
- *   no stored zone keeps the dates the environment-only reader gives.
+ *   zone; that an install with no stored zone keeps the dates the
+ *   environment-only reader gives; and the fixture's saves.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/recordsZone.ts, convex/recordsDate.ts, convex/schema,
  *   convex/_generated, src/domain/recordsTimeZone.ts,
@@ -226,6 +226,33 @@ it("gives the environment-only reader's dates while no row exists", async () => 
       expect(midnight).toBe(environmentOnly.recordsMidnight(date));
     }
   }
+});
+
+it("stores a person's save as the app does: from the zone in force", async () => {
+  const t = convexTest(schema, modules);
+  const person = await t.run((ctx) => ctx.db.insert("users", {}));
+  await insertZoneRow(t, "America/Chicago", { savedBy: person });
+  await insertZoneRow(t, "America/Chicago", { savedBy: person });
+  const saved = await t.run(async (ctx) => ({
+    rows: await ctx.db.query("recordsTimeZoneVersions").collect(),
+    audit: await ctx.db.query("audit").collect(),
+  }));
+  expect(saved.rows.map((row) => JSON.parse(row.payload))).toEqual([
+    {
+      timeZone: "America/Chicago",
+      confirmed: true,
+      previousTimeZone: "America/New_York",
+    },
+    {
+      timeZone: "America/Chicago",
+      confirmed: true,
+      previousTimeZone: "America/Chicago",
+    },
+  ]);
+  expect(saved.audit.map((row) => row.action)).toEqual([
+    "recordsTimeZone.changed",
+    "recordsTimeZone.confirmed",
+  ]);
 });
 
 async function insertRawRow(

@@ -3,11 +3,12 @@
  *   deployment the way the app's saves do, for suites that set the zone.
  * Layer: Test. Fixture for convex-test suites; never shipped in the build.
  * Dependencies: convex-test, convex/schema.ts, convex/settingVersions.ts,
- *   src/domain/recordsTimeZone.ts, convex/_generated.
+ *   convex/recordsZone.ts, src/domain/recordsTimeZone.ts, convex/_generated.
  */
 import type { TestConvex } from "convex-test";
 import type schema from "../../convex/schema";
 import type { Id } from "../../convex/_generated/dataModel";
+import { recordsZoneState } from "../../convex/recordsZone";
 import { appendVersion, latestVersion } from "../../convex/settingVersions";
 import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
 
@@ -17,12 +18,16 @@ export interface ZoneRowOptions {
   confirmed?: boolean;
   /** Defaults to "system". */
   savedBy?: Id<"users"> | "system";
+  /** Defaults, for a person's save, to the zone in force before it. */
   previousTimeZone?: string;
 }
 
 /**
  * Appends the next records-time-zone version, with its audit row, through
  * `appendVersion`. The version is stamped with the current (or pinned) clock.
+ * A person's save is recorded as the app's does: from the zone in force, as
+ * "recordsTimeZone.confirmed" when the zone is unchanged, else ".changed".
+ * The system's is ".adopted".
  *
  * @param t - The convex-test deployment.
  * @param timeZone - The zone to store; it must pass the payload schema.
@@ -39,6 +44,9 @@ export async function insertZoneRow(
   const bySystem = savedBy === "system";
   await t.run(async (ctx) => {
     const current = await latestVersion(ctx, "recordsTimeZone");
+    const previousTimeZone = bySystem
+      ? options.previousTimeZone
+      : (options.previousTimeZone ?? (await recordsZoneState(ctx)).zone);
     await appendVersion(ctx, "recordsTimeZone", {
       expectedVersion: current?.version ?? 0,
       savedBy,
@@ -46,9 +54,17 @@ export async function insertZoneRow(
       payload: {
         timeZone,
         confirmed: options.confirmed ?? !bySystem,
-        previousTimeZone: options.previousTimeZone,
+        previousTimeZone,
       },
-      action: bySystem ? "recordsTimeZone.adopted" : "recordsTimeZone.changed",
+      action: zoneAction(bySystem, previousTimeZone === timeZone),
     });
   });
+}
+
+function zoneAction(
+  bySystem: boolean,
+  unchanged: boolean,
+): `recordsTimeZone.${string}` {
+  if (bySystem) return "recordsTimeZone.adopted";
+  return unchanged ? "recordsTimeZone.confirmed" : "recordsTimeZone.changed";
 }
