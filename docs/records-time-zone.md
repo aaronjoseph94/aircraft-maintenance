@@ -72,9 +72,12 @@ abbreviation is not adopted: the server logs that the variable cannot be
 stored, without its value, and keeps using it until a system administrator
 saves a zone.
 
-Adoption is not yet automatic. An operator runs it with
-`npx convex run recordsTimeZone:adopt`, an internal function that does
-nothing once a version exists.
+The hourly records-day tick (`recordsDay:tick`) runs adoption before it
+plans the day's jobs, so a new install's zone is on record within an hour of
+its first deploy. An offset or abbreviation is logged once a records date,
+with the alert digest, not every hour. An operator can also run it at once
+with `npx convex run recordsTimeZone:adopt`, which does nothing once a
+version exists.
 
 ## A damaged version
 

@@ -48,8 +48,8 @@ are counted on must be on record ([ADR-0005](0005-audit-log-protection-by-access
     adopted: it is logged without its value and stays in force until a
     system administrator saves a zone.
 
-  Until an hourly job runs it, adoption is manual: an operator calls the
-  internal `recordsTimeZone:adopt`.
+  The hourly records-day tick runs it before planning the daily jobs, and
+  logs a zone it cannot adopt once a records date, not every hour.
 
 - **A change applies from then on.** Nothing recorded is re-dated or
   renumbered; numbering already refuses a used number, so a zone moved across
