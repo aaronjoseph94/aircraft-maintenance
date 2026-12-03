@@ -509,13 +509,14 @@ function startPage(sheet: Sheet): void {
   writeHeader(sheet);
   if (!sheet.continuedAD) return;
   sheet.pdf.setFontSize(BODY_FONT_PT);
-  drawBoldText(
-    sheet.pdf,
+  const lines = sheet.pdf.splitTextToSize(
     sheet.printable(`AD ${sheet.continuedAD} (continued)`),
-    LEFT_MM,
-    sheet.y + 3,
-  );
-  sheet.y += 6;
+    WIDTH_MM,
+  ) as string[];
+  drawBoldText(sheet.pdf, lines, LEFT_MM, sheet.y + 3, {
+    lineHeightFactor: LINE_HEIGHT_FACTOR,
+  });
+  sheet.y += 6 + (lines.length - 1) * LEADING_MM;
 }
 
 function wrapCell(sheet: Sheet, c: Cell): string[] {

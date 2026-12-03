@@ -41,6 +41,8 @@ const MARGIN_MM = 12.7;
 // Rounding slack when a line is cut to end exactly at the margin.
 const EDGE_SLACK_MM = 0.1;
 
+// The schema's limit on an AD number's length.
+const AD_NUMBER_MAX_LENGTH = 100;
 // Names and reasons outside Windows-1252, the built-in fonts' encoding.
 const GREEK = "Ἀθῆναι";
 const CYRILLIC = "Перенос базы";
@@ -151,6 +153,27 @@ test("paginates long entries without dropping the final text", async () => {
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   expect(lines.join("\n")).toContain("FINAL-TEXT");
   expect(lines).toContain("AD 2026-02-02 (continued)");
+});
+
+test("wraps the longest AD number inside the page where it continues", async () => {
+  const s = demoSnapshot();
+  s.aircraft[0].registration = "N" + "W".repeat(19);
+  s.airworthiness = [
+    recordedAD(s, "W".repeat(AD_NUMBER_MAX_LENGTH), {
+      reason: "Long applicability detail. ".repeat(700),
+    }),
+  ];
+  const { pdf } = await adReport(s, s.aircraft[0].uuid);
+  const width = pdf.internal.pageSize.getWidth();
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    for (const run of runs)
+      expect(run.right, run.text).toBeLessThanOrEqual(
+        width - MARGIN_MM + EDGE_SLACK_MM,
+      );
+  }
 });
 
 test("prints each AD's number, its section and its continuation bold, and its labels regular", async () => {
