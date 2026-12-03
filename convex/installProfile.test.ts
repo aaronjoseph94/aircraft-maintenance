@@ -2,12 +2,13 @@
  * Responsibility: Pins what installProfile.get serves: the same profile to
  *   every role, owner and board views and an account in no group included,
  *   with exactly the listed fields and nothing of who saved a setting or
- *   why, or of the organization's contact person; defaults in place of a
+ *   why, of the organization's contact person or of a legal text's text;
+ *   defaults in place of a
  *   damaged stored setting; nothing without an active session.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/installProfile.ts, convex/settingVersions.ts,
  *   convex/alerts.ts (a checkContext query), src/domain (branding,
- *   flightTypes, organization, settingVersions),
+ *   flightTypes, legalTexts, organization, settingVersions),
  *   tests/fixtures/sampleRoles.ts.
  */
 import { expect, it } from "vitest";
@@ -23,6 +24,7 @@ import {
   DEFAULT_FLIGHT_TYPES,
   flightTypeListSchema,
 } from "../src/domain/flightTypes";
+import { legalTextPayloadSchema } from "../src/domain/legalTexts";
 import {
   organizationIdentity,
   organizationSchema,
@@ -50,6 +52,7 @@ const BRANDING: BrandingState = {
   logo: "0123456789abcdef",
 };
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
+const LEGAL_TEXT = "LEGAL-TEXT-SENTINEL";
 const ROLES = [
   "root",
   "observer",
@@ -104,6 +107,19 @@ it("gives every role the same profile with exactly these fields", async () => {
       after: ORGANIZATION,
     }),
   );
+  await roles.t.run((ctx) =>
+    appendVersion(ctx, "privacyNotice", {
+      expectedVersion: 0,
+      savedBy: rootId,
+      reason: REASON,
+      payload: { text: LEGAL_TEXT },
+      schema: legalTextPayloadSchema,
+      action: "privacyNotice.published",
+    }),
+  );
+  const published = await roles.t.query(api.legalTexts.published, {
+    kind: "privacyNotice",
+  });
   // The fixture's owner and board are real reduced views: a program query
   // still refuses them.
   await expect(
@@ -121,23 +137,44 @@ it("gives every role the same profile with exactly these fields", async () => {
   expect(rootProfile).toEqual({
     branding: BRANDING,
     flightTypes: retired.list,
+    legal: {
+      privacyNotice: { version: 1, savedAt: published!.savedAt },
+      termsOfUse: null,
+    },
     organization: organizationIdentity(ORGANIZATION),
-    versions: { ...NEVER_SAVED, branding: 1, flightType: 1, organization: 1 },
+    versions: {
+      ...NEVER_SAVED,
+      branding: 1,
+      flightType: 1,
+      organization: 1,
+      privacyNotice: 1,
+    },
   });
   // What each field may show: flightTypes and versions, values only;
   // branding, its accent id and image versions; organization, its identity
-  // and postal lines, never its contact person.
+  // and postal lines, never its contact person; legal, each text's version
+  // and date only, never the text.
   for (const caller of callers) {
     const profile = await caller.query(api.installProfile.get, {});
     expect(profile).toEqual(rootProfile);
     expect(Object.keys(profile!).sort()).toEqual([
       "branding",
       "flightTypes",
+      "legal",
       "organization",
       "versions",
     ]);
+    expect(Object.keys(profile!.legal.privacyNotice!).sort()).toEqual([
+      "savedAt",
+      "version",
+    ]);
     const text = JSON.stringify(profile);
-    for (const hidden of [rootId, REASON, ...Object.values(CONTACT)])
+    for (const hidden of [
+      rootId,
+      REASON,
+      LEGAL_TEXT,
+      ...Object.values(CONTACT),
+    ])
       expect(text).not.toContain(hidden);
   }
 });
@@ -168,6 +205,7 @@ it("gives every role the default flight types when the stored list is damaged", 
     expect(await roles[name].query(api.installProfile.get, {})).toEqual({
       branding: DEFAULT_BRANDING,
       flightTypes: DEFAULT_FLIGHT_TYPES,
+      legal: { privacyNotice: null, termsOfUse: null },
       organization: null,
       versions: { ...NEVER_SAVED, flightType: 1 },
     });

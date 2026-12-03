@@ -2,13 +2,13 @@
  * Responsibility: The install profile, the install-wide settings every
  *   signed-in member reads, and its build from the settings' versions.
  * Layer: Domain. Pure types and functions shared by the server and the demo.
- * Dependencies: zod (type), ./branding, ./flightTypes, ./organization,
- *   ./settingVersions.
+ * Dependencies: zod (type), ./branding, ./flightTypes, ./legalTexts,
+ *   ./organization, ./settingVersions.
  *
  * Owner and board views read it too. Today it holds settings' values and
- * version numbers only, and the organization without its contact person; a
- * field that shows who changed a setting, or why, is a further widening of
- * what they read (ADR-0017).
+ * version numbers only, the legal texts' dates, and the organization without
+ * its contact person; a field that shows who changed a setting, or why, is a
+ * further widening of what they read (ADR-0017).
  */
 import type { z } from "zod";
 import {
@@ -21,6 +21,7 @@ import {
   flightTypeListSchema,
   type FlightTypeList,
 } from "./flightTypes";
+import { legalStampsFrom, type LegalStamps } from "./legalTexts";
 import {
   organizationIdentity,
   organizationSchema,
@@ -42,6 +43,9 @@ export interface InstallProfile {
   /** The accent and image versions; the defaults when never saved. */
   branding: BrandingState;
   flightTypes: FlightTypeList;
+  /** Each legal text's version and date, never its text, which is read
+   * online so nobody is shown an outdated copy. */
+  legal: LegalStamps;
   /** The organization's identity and postal lines; null when never saved. */
   organization: OrganizationIdentity | null;
   /** Each setting's current version, 0 when never saved; a form's save
@@ -53,6 +57,7 @@ export interface InstallProfile {
 export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
   "branding",
   "flightTypes",
+  "legal",
   "organization",
   "versions",
 ];
@@ -90,6 +95,7 @@ export function installProfileOf(
     flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
       structuredClone(DEFAULT_FLIGHT_TYPES),
     ),
+    legal: legalStampsFrom(history),
     organization: organizationIdentity(
       newestValue(history, "organization", organizationSchema, () => null),
     ),
