@@ -17,7 +17,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { openSetupWithNewCode } from "../../scripts/setupCode";
-import { SETUP_INVALID } from "../../src/domain/setupCode";
+import { SETUP_INVALID, SETUP_WAITING } from "../../src/domain/setupCode";
 import { FIRST_ADMIN, wrongVerifier } from "../fixtures/setupClaim";
 
 const ENV_FILE = ".env.local";
@@ -41,9 +41,11 @@ test("sign-in and /setup show no privacy or terms link while neither is publishe
     status !== "waiting" && status !== "open",
     "Needs an empty local backend: run npm run dev:local on a fresh deployment.",
   );
+  // "No link" also holds while the answers load, so each check first waits
+  // for the setup status, which the screen asks for beside the legal texts.
   for (const path of ["/", "/setup"]) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(answeredSetupStatus(page, path, status)).toBeVisible();
     await expect(page.getByRole("link", { name: LEGAL_LINK })).toHaveCount(0);
   }
   await page.goto("/privacy");
@@ -81,6 +83,16 @@ test("sign-in offers setup, a wrong code is refused, and a claim signs the first
     mode: 0o600,
   });
 });
+
+// What a screen shows once the setup status has answered: the waiting
+// notice, or the offer to set up on sign-in. /setup's form shows before
+// the answer, so there an open status has no signal of its own.
+function answeredSetupStatus(page: Page, path: string, status: unknown) {
+  if (status === "waiting") return page.getByText(SETUP_WAITING).first();
+  if (path === "/")
+    return page.getByRole("button", { name: "Set up this install" });
+  return page.getByRole("button", { name: "Create administrator" });
+}
 
 // The setup status of the loopback backend .env.local names; null without one.
 async function localSetupStatus(): Promise<unknown> {
