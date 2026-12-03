@@ -27,6 +27,10 @@ A password or account refusal is shown as for an administrator creating an accou
 
 Each opening of setup writes `setupCode.opened` to the change log as `deploy`, with when setup closes and whether it replaced a pending code. Opening it again also records how many wrong codes the replaced code had seen and when it would have expired. A claim writes `user.created`, with the system administrator grant, and `setupCode.claimed`, with how many wrong codes were tried since setup was last opened and when that was. The rows name no Flight Program, so a system administrator finds them under **Unassigned records**. The code itself is never stored: the install keeps the fingerprint's two hashes until the claim, then deletes them.
 
+### What the audit trail does not cover
+
+The setup-code claim is the only function that creates an administrator: the auth library's own store, which the deploy key can run from the command line, refuses to store one, and sets no password unless a system administrator is signed in. The deploy key is still a root credential. Whoever holds it, and anyone signed in to the install's Convex dashboard, can write any table directly (a dashboard edit, `convex import`), and no change-log row records that. The change log guards against the library's route, not a stolen deploy key, so the key stays where only the deploy steps read it.
+
 ## The setup-code page
 
 The customer makes the code on the [setup-code page](guide/setup-code.html), one self-contained file that the vendor publishes on its own site or sends as a file. Its script runs only in the customer's browser: it sends nothing, keeps no copy of the code, and forgets the code when the page is left, so Back cannot show it again. Its content security policy blocks every sub-resource and connection request, scripts a host injects included. No policy in a page can stop it navigating away, and anything else on the same origin can read the code from it, so the page must stay exactly as published and be hosted alone.

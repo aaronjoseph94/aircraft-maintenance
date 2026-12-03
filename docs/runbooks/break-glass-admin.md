@@ -9,8 +9,9 @@ How system administrator access comes back when no administrator can sign in. An
 - 10 failed password sign-ins within an hour lock an account; one attempt returns every 6 minutes, and a system administrator's **Reset password** clears the lock at once. Anyone who knows the email can cause a lock.
 - The app will not disable or demote the last active system administrator ("Keep at least one active administrator."), and no system administrator can disable or demote their own account ("You cannot remove your own system administrator access. Ask another administrator to make this change."): another administrator does it.
 - The one-time setup code ([Install setup](../install-setup.md)) creates the first administrator only on an install with no account. Once any account exists, opening setup stops with "This install already has accounts; setup stays closed.", so it cannot recover production.
-- No function or command resets a password or restores administrator rights from outside the app.
+- No command yet resets a password or restores administrator rights from outside the app. The auth library's internal store, which the deploy key can run from the command line, refuses to create an administrator, and refuses to set any password unless a system administrator is signed in, so it is not a way round Administration's audited reset.
 - The Convex account's administrator can edit production data in the Convex dashboard. That is a direct edit: allowed only as a repair the app cannot make, and recorded in the change log ([Production database access](database-access.md)).
+- **The deploy key is a root credential.** Whoever holds it, and anyone signed in to the Convex dashboard, can still write any table directly (a dashboard edit, `convex import`) with no change-log row. The checks above close the auth library's route, not a stolen deploy key: keep the key where only the deploy steps read it, and rotate it after any doubt ([incident response](incident-response.md)).
 
 ## The break-glass account
 
@@ -46,7 +47,7 @@ The last resort, by the Convex account's administrator.
    - **Locked only**: no edit. Wait an hour. If the lock keeps coming back, someone is guessing: run [incident response](incident-response.md#suspected-account-compromise).
    - **Someone can still sign in**: in `users`, open the active account of a person who can still sign in and set `isAdmin` to `true`. That person signs in and resets the administrator's password in Administration. The restored administrator then signs in and unticks **Global administrator** on that person's account ([Rotate after use](#rotate-after-use), step 2); nobody can untick their own, and the change log records it.
    - **An administrator was disabled**: set `active` to `true` on their `users` document. Their sessions ended when they were disabled; they sign in again.
-   - **Nobody can sign in to any account**: Gap: there is no supported path. The dashboard cannot set a password (`authAccounts` holds only its hash), and setup refuses a database with accounts. A reviewed internal function that resets one account's password from the Convex CLI would close this.
+   - **Nobody can sign in to any account**: Gap: a reviewed command is coming, `npx convex run --prod breakGlass:resetAdministratorPassword`: it resets a named system administrator's password, signs that account out and records the reset in the change log as `deploy`. Until it ships there is no supported path: the dashboard cannot set a password (`authAccounts` holds only its hash), the auth library's store refuses a password change without a signed-in administrator, and setup refuses a database with accounts. Escalate to the vendor rather than editing `authAccounts`.
 
 5. As soon as your own administrator account works again, record the edit with it (`actorEmail` must be your own active system administrator account; [details](database-access.md#recording-the-hand-written-change-log-entry)):
 
