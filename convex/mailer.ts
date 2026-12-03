@@ -19,21 +19,23 @@ export interface Email {
   text: string;
 }
 
-/** What sending needs from the deployment's environment. */
+/** What sending needs: a key, a From line and the site URL for links. */
 export interface MailerSettings {
   apiKey: string;
   from: string;
   siteUrl: string | undefined;
 }
 
-/** A sender bound to the deployment's settings; see {@link createMailer}. */
+/** A sender bound to one set of settings; see {@link createMailer}. */
 export type Mailer = ReturnType<typeof createMailer>;
 
 /**
- * The deployment's email settings.
+ * The deployment's Resend variables: the fallback for an install that never
+ * saved Email sending settings, read only by convex/emailSettings.ts. Alert
+ * senders call its `loadMailerSettings`, never this.
  *
  * @returns RESEND_API_KEY, RESEND_FROM and SITE_URL; undefined until both
- *   Resend variables are set, when in-app alerts work without email.
+ *   Resend variables are set.
  */
 export function mailerSettings(): MailerSettings | undefined {
   const apiKey = process.env.RESEND_API_KEY;

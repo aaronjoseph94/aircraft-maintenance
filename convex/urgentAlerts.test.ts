@@ -29,6 +29,7 @@ import { MAX_OPEN_REPORTS_PER_MEMBER } from "../src/domain/reportBacklog";
 import {
   DEMO_PROGRAM,
   OTHER_PROGRAM,
+  saveEmailSettings,
   seedAlertProgram,
   sentEmails,
   stubResend,
@@ -37,6 +38,14 @@ import {
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 
 const inProgram = { programUuid: DEMO_PROGRAM };
+// Built at run time so no literal looks like a credential to a secret
+// scanner.
+const APP_KEY = "re_test_fake_app_" + "0".repeat(12);
+const APP_SETTINGS = {
+  key: APP_KEY,
+  fromAddress: "alerts@example.com",
+  organizationName: "Skyline",
+};
 const SUBJECT = "Demo Flight Operations: 2 urgent alerts";
 
 // Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
@@ -46,6 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const deliveries = (t: AlertWorld["t"]) =>
@@ -210,6 +220,72 @@ it("retries a failed email by itself, a few times with growing delays", async ()
   await failing.t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(request).toHaveBeenCalledTimes(4);
   error.mockRestore();
+});
+
+it("sends urgent emails with the key saved in the app, from the organization's sender", async () => {
+  const { t } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await sendImmediate(t)).toMatchObject({ sent: 1, skipped: false });
+  const [, init] = request.mock.calls[0];
+  expect(new Headers(init?.headers).get("Authorization")).toBe(
+    `Bearer ${APP_KEY}`,
+  );
+  expect(sentEmails(request)[0].from).toBe('"Skyline" <alerts@example.com>');
+});
+
+it("sends no share warning for saved settings without a key, even with the variables set", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  const warn = () =>
+    t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    });
+  expect(await warn()).toMatchObject({ sent: 1 });
+  request.mockClear();
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await warn()).toEqual({ sent: 0, failed: 0, capped: 0 });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("still pushes urgent alerts while the saved key cannot be read, and sends no email", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${"A".repeat(43)}=`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+  vi.stubEnv("VAPID_PUBLIC_KEY", "B".repeat(87));
+  vi.stubEnv("VAPID_PRIVATE_KEY", "k".repeat(43));
+  vi.stubEnv("VAPID_SUBJECT", "mailto:alerts@example.test");
+  await t.run((ctx) =>
+    ctx.db.insert("pushSubscriptions", {
+      userId: ids.a.userId,
+      endpoint: "https://fcm.googleapis.com/fcm/send/admin-phone",
+      keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+      createdAt: 0,
+      lastSeenAt: 0,
+    }),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await sendImmediate(t)).toEqual({
+    sent: 0,
+    failed: 0,
+    capped: 0,
+    pushed: 1,
+    skipped: false,
+  });
+  expect(request).not.toHaveBeenCalled();
+  const scheduled = await t.run((ctx) =>
+    ctx.db.system.query("_scheduled_functions").collect(),
+  );
+  expect(scheduled.map((job) => job.name)).toEqual(["push:sendUrgent"]);
+  expect(logged).toHaveBeenCalledWith("Saved setting cannot be opened.", {
+    setting: "emailSettings",
+    keyId: "k1",
+  });
 });
 
 it("honours the urgent email choice", async () => {

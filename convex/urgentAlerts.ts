@@ -6,9 +6,9 @@
  * Layer: Server. Internal functions scheduled after the mutations that can
  *   create an urgent state, plus the member's email choice; the alert rules
  *   and the messages are the domain's.
- * Dependencies: convex/values, ./_generated, ./access, ./alerts, ./mailer,
- *   ./memberships, ./pushSubscriptions (readVapidKeys), ./rateLimits,
- *   src/domain (alerts, alertDigest).
+ * Dependencies: convex/values, ./_generated, ./access, ./alerts,
+ *   ./emailSettings, ./mailer, ./memberships, ./pushSubscriptions
+ *   (readVapidKeys), ./rateLimits, src/domain (alerts, alertDigest).
  *
  * Resend's free tier sends 100 emails a day. Immediate emails stop at
  * IMMEDIATE_EMAILS_PER_DAY so the digest always fits; a capped alert waits
@@ -40,7 +40,8 @@ import {
   SYSTEM_SCOPE_NAME,
   type AlertSources,
 } from "./alerts";
-import { createMailer, mailerSettings } from "./mailer";
+import { loadMailerSettings } from "./emailSettings";
+import { createMailer } from "./mailer";
 import { programUsers } from "./memberships";
 import { readVapidKeys } from "./pushSubscriptions";
 import { consume, DAY, HOUR, MINUTE, refund } from "./rateLimits";
@@ -256,8 +257,10 @@ export const releaseDeliveries = internalMutation({
 export const sendShareWarning = internalAction({
   args: { programUuid: v.string(), share: v.number() },
   handler: async (ctx, { programUuid, share }) => {
-    const settings = mailerSettings();
-    if (!settings) return { sent: 0, failed: 0, capped: 0 };
+    const settings = await loadMailerSettings(ctx);
+    // An unreadable saved key sends nothing; loadMailerSettings logged why.
+    if (!settings || "state" in settings)
+      return { sent: 0, failed: 0, capped: 0 };
     const { programName, admins } = await ctx.runQuery(
       internal.urgentAlerts.shareWarningRecipients,
       { programUuid },
@@ -341,8 +344,9 @@ export const releaseWarning = internalMutation({
  *
  * @param attempt - How many retries came before this check; 0 by default.
  * @returns How many emails were sent, failed and held back by the daily cap,
- *   how many members get a push message, and `skipped` when neither Resend
- *   (RESEND_API_KEY, RESEND_FROM) nor Web Push (the VAPID variables) is set.
+ *   how many members get a push message, and `skipped` when neither email
+ *   ({@link loadMailerSettings}: off, or an unreadable saved key) nor Web
+ *   Push (the VAPID variables) can send.
  */
 export const sendImmediate = internalAction({
   args: { programUuid: v.string(), attempt: v.optional(v.number()) },
@@ -350,7 +354,10 @@ export const sendImmediate = internalAction({
     ctx,
     { programUuid, attempt = 0 },
   ): Promise<SendImmediateResult> => {
-    const settings = mailerSettings();
+    const loaded = await loadMailerSettings(ctx);
+    // An unreadable saved key skips only the email part (loadMailerSettings
+    // logged why): push alerts still go out.
+    const settings = loaded && !("state" in loaded) ? loaded : undefined;
     const pushReady = readVapidKeys() !== undefined;
     const counts = { sent: 0, failed: 0, capped: 0, pushed: 0 };
     if (!settings && !pushReady) return { ...counts, skipped: true };
