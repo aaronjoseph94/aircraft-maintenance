@@ -29,7 +29,7 @@ const HIDDEN_FILES = [".assetsignore", ".well-known/security.txt"];
 // Its HTML handling also answers /config.json from config.json.html, and
 // redirects it to /config.json/ when config.json/index.html exists.
 const WORKER_FILES = ["config.json", "manifest.webmanifest"];
-const WORKER_FOLDER = "icons/";
+const WORKER_FOLDERS = ["icons/", "brand/"];
 
 const [folder, release] = process.argv.slice(2);
 if (!folder || !release) exitWithError(USAGE);
@@ -86,7 +86,10 @@ function releaseOf(page) {
 function isWorkerFile(file) {
   const answers = (name) =>
     file === name || file === `${name}.html` || file.startsWith(`${name}/`);
-  return WORKER_FILES.some(answers) || file.startsWith(WORKER_FOLDER);
+  return (
+    WORKER_FILES.some(answers) ||
+    WORKER_FOLDERS.some((folder) => file.startsWith(folder))
+  );
 }
 
 function listFiles(dir) {

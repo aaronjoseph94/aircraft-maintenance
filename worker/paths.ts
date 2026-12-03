@@ -32,17 +32,27 @@ export const ICON_FILES: ReadonlyMap<string, string> = new Map([
   [ICON_PATHS.appleTouch, "apple-touch-icon.png"],
 ]);
 
+/** Where browsers read the install's logo; 404 while none is set. */
+export const BRAND_LOGO_PATH = "/brand/logo";
+/** Where browsers read the install's default aircraft photo; 404 while none. */
+export const BRAND_AIRCRAFT_PATH = "/brand/aircraft";
+
 const ICONS_DIR = "/icons/";
+const BRAND_DIR = "/brand/";
 const WORKER_PATHS: readonly string[] = [CONFIG_PATH, MANIFEST_PATH];
+const WORKER_DIRS: readonly string[] = [ICONS_DIR, BRAND_DIR];
 
 /**
  * Whether the Worker answers this path itself.
  *
  * @param pathname - A URL's pathname, such as `/work-orders/12`.
  * @returns True for an exact match of a Worker path, and for any path under
- *   `/icons/`, so an icon the Worker does not know gets its 404, never the
- *   app shell.
+ *   `/icons/` or `/brand/`, so an image the Worker does not know gets its
+ *   404, never the app shell.
  */
 export function isWorkerPath(pathname: string): boolean {
-  return WORKER_PATHS.includes(pathname) || pathname.startsWith(ICONS_DIR);
+  return (
+    WORKER_PATHS.includes(pathname) ||
+    WORKER_DIRS.some((dir) => pathname.startsWith(dir))
+  );
 }

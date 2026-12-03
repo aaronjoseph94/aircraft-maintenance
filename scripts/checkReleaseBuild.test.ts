@@ -21,6 +21,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  BRAND_AIRCRAFT_PATH,
+  BRAND_LOGO_PATH,
   CONFIG_PATH,
   ICON_PATHS,
   MANIFEST_PATH,
@@ -52,6 +54,9 @@ const WORKER_PATHS = [
   MANIFEST_PATH,
   ...Object.values(ICON_PATHS),
   "/icons/unknown.png",
+  BRAND_LOGO_PATH,
+  BRAND_AIRCRAFT_PATH,
+  "/brand/unknown",
 ];
 
 let root: string;
@@ -236,15 +241,17 @@ describe("check-release-build.mjs", () => {
     ]);
   });
 
-  it.each(["assets/config.json", "icons.png", "default-icons/icon-512.png"])(
-    "passes %s, a path the Worker does not answer",
-    (file) => {
-      expect(isWorkerPath(`/${file}`)).toBe(false);
-      writeBuild({ [file]: "a file" });
+  it.each([
+    "assets/config.json",
+    "icons.png",
+    "default-icons/icon-512.png",
+    "branding/aircraft.webp",
+  ])("passes %s, a path the Worker does not answer", (file) => {
+    expect(isWorkerPath(`/${file}`)).toBe(false);
+    writeBuild({ [file]: "a file" });
 
-      expect(check().status).toBe(0);
-    },
-  );
+    expect(check().status).toBe(0);
+  });
 
   it("lists every problem in one run", () => {
     writeBuild({
