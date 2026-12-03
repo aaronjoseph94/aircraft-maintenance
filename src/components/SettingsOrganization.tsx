@@ -167,29 +167,7 @@ function TypeRows({
         ))}
       </ol>
       {retired.length > 0 && (
-        <>
-          <h4>Retired</h4>
-          <ul className="set-types">
-            {retired.map((type) => (
-              <li key={type.id}>
-                <TypeLabel type={type} isDefault={false} />
-                <RowButton
-                  name={`Restore: ${type.label}`}
-                  disabled={locked}
-                  onClick={(e) =>
-                    click(
-                      e,
-                      { action: "restore", id: type.id },
-                      `“${type.label}” restored.`,
-                    )
-                  }
-                >
-                  Restore
-                </RowButton>
-              </li>
-            ))}
-          </ul>
-        </>
+        <RetiredRows retired={retired} locked={locked} click={click} />
       )}
     </>
   );
@@ -247,6 +225,42 @@ function ActiveRow({
         )}
       </span>
     </li>
+  );
+}
+
+function RetiredRows({
+  retired,
+  locked,
+  click,
+}: {
+  retired: FlightType[];
+  locked: boolean;
+  click: Click;
+}) {
+  return (
+    <>
+      <h4>Retired</h4>
+      <ul className="set-types">
+        {retired.map((type) => (
+          <li key={type.id}>
+            <TypeLabel type={type} isDefault={false} />
+            <RowButton
+              name={`Restore: ${type.label}`}
+              disabled={locked}
+              onClick={(e) =>
+                click(
+                  e,
+                  { action: "restore", id: type.id },
+                  `“${type.label}” restored.`,
+                )
+              }
+            >
+              Restore
+            </RowButton>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
