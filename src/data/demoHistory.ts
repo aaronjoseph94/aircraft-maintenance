@@ -43,15 +43,21 @@ export type HistoryCalls = Pick<
  * @param full - The full, unscoped demo snapshot.
  * @param now - The current time, in milliseconds.
  * @returns The view, for every role with `installProfile` built from the
- *   demo's setting versions and without `settingVersions`.
+ *   demo's setting versions, the demo's branding images, and without
+ *   `settingVersions`.
  */
 export function demoWorkspaceView(full: Snapshot, now = Date.now()): Snapshot {
   // The server's snapshot holds no setting versions, which name who saved
   // each setting and why, but scoping passes a field it does not know
-  // through, so they are dropped here. The profile is added after the window
-  // because the owner and board whitelists drop it.
+  // through, so they are dropped here. The profile and the branding images
+  // are added after the window because the owner and board whitelists drop
+  // them.
   const { settingVersions: _versions, ...view } = workspaceWindow(full, now);
-  return { ...view, installProfile: demoInstallProfile(full) };
+  return {
+    ...view,
+    installProfile: demoInstallProfile(full),
+    brandingFiles: full.brandingFiles,
+  };
 }
 
 /**

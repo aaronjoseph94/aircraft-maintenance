@@ -410,6 +410,15 @@ export interface Snapshot {
   /** Demo mode only: every setting's versions, from which each demo view's
    * profile is built; never in a view or a server snapshot. */
   settingVersions?: import("./settingVersions").SettingHistory;
+  /** Demo mode only: the branding images as data URLs, for every view to
+   * show, since the demo has no server to serve them. */
+  brandingFiles?: {
+    kind: import("./brandingImages").BrandImageKind;
+    assetVersion: string;
+    /** For icons, which of the set. */
+    file?: string;
+    url: string;
+  }[];
 }
 
 /**
