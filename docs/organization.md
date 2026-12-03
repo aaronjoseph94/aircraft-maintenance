@@ -82,3 +82,52 @@ change."; each save keeps a new version with one change-history row; and if
 another administrator saved first, the stale-save review opens. An accent
 saved by a newer release that this one does not know shows as Cobalt, and
 the next accent you save replaces it.
+
+### Logo
+
+The **Logo** row takes a PNG, JPEG or WebP image. The browser draws it
+again as a PNG of at most 1024 pixels on its longest side, keeping
+transparency; the server then checks the PNG by its bytes (at most 1 MiB)
+before storing anything. SVG is refused everywhere. Anyone who opens the
+app's address sees the logo.
+
+The logo replaces the name in the sidebar and the phone's top bar, with the
+name as its text alternative; in the dark theme it sits on a white tile. If
+it cannot load, for example offline before the device has fetched a new
+version, the name shows instead, never a broken image. **Remove logo**
+returns to the name and keeps the file, so the change history still names
+it.
+
+### Icons
+
+The **Icons** row makes the four home-screen icons (192, 512, a 512
+maskable one and the 180-pixel Apple touch icon) from one image, on a white
+background, on the accent's fill, or filling the square with the image.
+Each keeps the image inside its central 80%, except a filled square's
+ordinary icons; the maskable icon always does, so Android's round or
+squircle crop never cuts it. **Use the standard icons** returns to the
+bundled ones.
+
+iPhones keep the icon they were installed with: a new icon reaches an
+iPhone only when the app is added to the home screen again.
+
+**In the demo** the logo shows in the app, but the icons and the sign-in
+screen keep the standard ones; Settings says so.
+
+### Uploads
+
+Uploads need a connection and are for system administrators only, checked
+on the server before any file is read. The browser checks the prepared
+images by the server's rules first, so a refusal comes before a slow
+upload. Each upload that changes the branding keeps a new version with one
+change-history row naming each file's SHA-256, type, size and dimensions; an
+image already in place changes nothing. An administrator may upload 20
+times an hour.
+
+### Repairing the branding
+
+If the stored branding cannot be read, everyone sees the standard look and
+the Look block says "The saved branding cannot be read. Reset it to the
+defaults." with **Reset to the defaults**, which keeps a new version with
+the standard look and one change-history row. The reset is offered only
+then.
