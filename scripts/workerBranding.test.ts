@@ -118,6 +118,19 @@ describe("brandingFor", () => {
     },
   );
 
+  it("never brands one Convex site with another site's copy", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
+    await brandingFor(ENV, deps);
+    deps.answer = FAILURES.status500;
+
+    const other = {
+      ...ENV,
+      CONVEX_SITE_URL: "https://calm-heron-456.convex.site",
+    };
+    expect(await brandingFor(other, deps)).toStrictEqual(FROM_VARIABLES);
+  });
+
   it("falls back to the variables after 7 days", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
