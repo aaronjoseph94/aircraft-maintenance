@@ -66,6 +66,8 @@ No daily copies older than 90 days.
 
 Then open the file from the Dropbox folder and read its **Read me** sheet.
 
+Read me's title, the file's author (creator) and every page footer carry the organization's name from **Settings**, or the product name until one is saved. If the saved organization cannot be read, Read me says so in a **Note** and the product name is used. The organization's contact person is never in the file.
+
 ## Who may have access to the folder
 
 The workbook holds everything the app holds except passwords, credentials and uploaded files: names, email addresses, costs, and the full change history. It is **not encrypted**.
