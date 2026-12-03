@@ -267,14 +267,13 @@ async function scheduleRun(
 
 async function currentFaaKey(ctx: ActionCtx) {
   const credential = await faaSecret(ctx);
-  const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
-  if (
-    credential.expiresOn &&
-    credential.expiresOn <= dateInZone(zone, Date.now())
-  )
-    throw Error(
-      "FAA API key has reached its renewal date. Ask an administrator to update it in FAA key settings.",
-    );
+  if (credential.expiresOn) {
+    const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
+    if (credential.expiresOn <= dateInZone(zone, Date.now()))
+      throw Error(
+        "FAA API key has reached its renewal date. Ask an administrator to update it in FAA key settings.",
+      );
+  }
   if (!credential.key)
     throw Error(
       "FAA DRS is not configured. Set FAA_DRS_API_KEY in the backend environment.",

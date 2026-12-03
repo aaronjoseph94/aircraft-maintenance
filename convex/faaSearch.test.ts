@@ -10,7 +10,7 @@
  */
 import { ConvexError } from "convex/values";
 import { convexTest } from "convex-test";
-import { it, expect, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
@@ -24,6 +24,12 @@ import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { FAA_GLOBAL_DAILY } from "./faaSearch";
 import { FAA_SECRET } from "./faaCredentials";
 import { sealSecret } from "./secrets";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
+
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",

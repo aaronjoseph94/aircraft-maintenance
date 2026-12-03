@@ -154,12 +154,11 @@ export const search = action({
       throw new ConvexError(
         "Configure the FAA API key in FAA connection and renewal settings before searching.",
       );
-    const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
-    if (
-      credential.expiresOn &&
-      credential.expiresOn <= dateInZone(zone, Date.now())
-    )
-      throw new ConvexError("Renew the FAA API key before searching.");
+    if (credential.expiresOn) {
+      const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
+      if (credential.expiresOn <= dateInZone(zone, Date.now()))
+        throw new ConvexError("Renew the FAA API key before searching.");
+    }
     await ctx.runMutation(internal.faaSearch.reserve, {
       programUuid: args.programUuid,
     });
