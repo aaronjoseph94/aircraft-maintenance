@@ -65,7 +65,7 @@ const TOO_DETAILED: Readonly<Record<"logo" | "icons", string>> = {
 const PHOTO_TOO_DETAILED =
   "This photo has too much detail to upload. Choose a simpler photo, or crop it closer to the aircraft.";
 const PHOTO_SAVED_LOSSLESS =
-  "This browser saves photos without compression, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.";
+  "This browser saves photos at full quality, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.";
 const MAX_BYTES: Readonly<Record<BrandImageKind, number>> = {
   logo: LOGO_MAX_BYTES,
   icons: ICON_MAX_BYTES,
@@ -159,8 +159,8 @@ export function BrandingRepair({ record }: { record?: BrandingRecord }) {
  *   every form is read-only.
  * @throws {Error} To the form, when the prepared file is over its byte
  *   limit: "This image has too much detail for a logo. …" or "… for an
- *   icon. …"; for the photo, "This browser saves photos without
- *   compression, …" when the browser made a PNG, otherwise "This photo has
+ *   icon. …"; for the photo, "This browser saves photos at full quality,
+ *   …" when the browser made a PNG, otherwise "This photo has
  *   too much detail to upload. …"
  */
 export function LookImages({ damaged = false }: { damaged?: boolean }) {

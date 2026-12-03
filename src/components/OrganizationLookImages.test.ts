@@ -389,7 +389,7 @@ describe("LookImages", () => {
     await expect(
       hooks.forms["Upload photo"].onSubmit(chosen("photo", source())),
     ).rejects.toThrow(
-      "This browser saves photos without compression, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.",
+      "This browser saves photos at full quality, which makes this one larger than 1 MiB. Choose a smaller or simpler photo, or crop it closer to the aircraft.",
     );
     expect(backend.uploadBrandingImages).not.toHaveBeenCalled();
   });
