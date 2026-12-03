@@ -6,7 +6,7 @@
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
  *   convex/memberships.ts, convex/_generated, src/domain/faaSearch.ts,
- *   tests/fixtures/fileLinks.ts.
+ *   tests/fixtures (brandImages, fileLinks).
  *
  * Refusals are pinned by message: one that reads differently for another
  * program's record tells the caller it exists, as flight review's once did.
@@ -28,6 +28,7 @@ import { PROGRAM as PROGRAM_A } from "./sampleProgram";
 import { syncMemberships } from "./memberships";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
 
 const modules = import.meta.glob([
@@ -193,6 +194,8 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "emailSettings:remove":
     "Install-wide email settings, system administrators only; never the key.",
   "branding:command": "Install-wide setting; system administrators only.",
+  "branding:upload":
+    "Install-wide public images; system administrators only, refused before anything is stored.",
   "legalTexts:published":
     "Public by design: a published privacy notice or terms of use, without who published it.",
   "legalTexts:versions":
@@ -851,6 +854,11 @@ const CASES: Case[] = [
   })).refuses(ADMIN),
   callMutation(api.branding.command, "the install's branding", () => ({
     command: JSON.stringify({ kind: "accent", accent: "plum" }),
+    version: 0,
+  })).refuses(ADMIN),
+  callAction(api.branding.upload, "the install's logo", () => ({
+    kind: "logo",
+    files: [{ type: "image/png", bytes: pngOf(64, 64) }],
     version: 0,
   })).refuses(ADMIN),
 ];

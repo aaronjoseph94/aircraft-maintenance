@@ -1,19 +1,31 @@
 /**
- * Responsibility: System administrators change the install's branding; the
- *   server reads it for the public route and other features.
- * Layer: Server. One mutation, one internal query and a read helper; the
- *   rules are src/domain's.
- * Dependencies: convex/values, ./_generated/server, ./access (admin),
- *   ./organization (readOrganization), ./settingVersions, ./userErrors,
- *   src/domain (branding, settingVersions).
+ * Responsibility: System administrators change the install's branding and
+ *   upload its images; the server reads them for the public routes and other
+ *   features.
+ * Layer: Server. Public mutation and action over internal steps; the rules
+ *   are src/domain's.
+ * Dependencies: convex/values, ./_generated, ./access (admin),
+ *   ./attachments, ./organization, ./rateLimits, ./settingVersions,
+ *   ./userErrors, src/domain (branding, brandingImages, settingVersions).
  *
- * One look per install, so nothing here takes a Flight Program.
+ * One look per install, so nothing here takes a Flight Program. Images are
+ * public once in place, so an upload is checked by its bytes on the server
+ * and stored only after every check passes.
  */
-import { v } from "convex/values";
-import { internalQuery, mutation } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+} from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { admin } from "./access";
+import { storeEachThenFinish } from "./attachments";
 import { readOrganization } from "./organization";
+import { consume, HOUR } from "./rateLimits";
 import {
   appendVersion,
   latestVersion,
@@ -26,11 +38,24 @@ import {
   brandingStateSchema,
   changesBranding,
   DEFAULT_BRANDING,
+  ICON_SOURCES,
   publicBrandingOf,
   publicBrandingSchema,
   type BrandingState,
+  type BrandingUpload,
   type PublicBranding,
 } from "../src/domain/branding";
+import {
+  assertBrandImages,
+  assetVersionOf,
+  BRAND_IMAGE_KINDS,
+  ICON_SET,
+  iconSetVersion,
+  imageDimensions,
+  sha256Hex,
+  type BrandImageKind,
+} from "../src/domain/brandingImages";
+import { Rejection } from "../src/domain/rejection";
 import {
   nextVersion,
   readPayload,
@@ -133,3 +158,258 @@ export const publicBranding = internalQuery({
     return publicBrandingSchema.parse(publicBrandingOf(organization, branding));
   },
 });
+
+// A flood of uploads costs storage and checks; 20 an hour covers any
+// administrator choosing a logo and icons by trial and error.
+const UPLOADS_PER_HOUR = 20;
+const UPLOAD_ALLOWANCE =
+  "Branding uploads are limited to 20 an hour. Try again later.";
+const PNG = "image/png" as const;
+const NO_ICON_SOURCE = "Choose a background for the icons.";
+const literals = <T extends string>(values: readonly T[]) =>
+  v.union(...values.map((value) => v.literal(value)));
+const uploadKind = v.union(v.literal("logo"), v.literal("icons"));
+const storedImage = v.object({
+  storageId: v.id("_storage"),
+  file: v.optional(v.string()),
+  sha256: v.string(),
+  contentType: v.literal(PNG),
+  bytes: v.number(),
+  width: v.number(),
+  height: v.number(),
+});
+type StoredImage = Infer<typeof storedImage>;
+
+/**
+ * Puts a new logo or icon set in place for the whole install. Checks the
+ * caller, then the files by their bytes, then the caller's hourly allowance,
+ * all before storing anything. Then it stores the files and commits them,
+ * deleting every stored file again if the commit fails.
+ *
+ * @param kind - "logo" (one PNG) or "icons" (four PNGs, in `ICON_SET` order).
+ * @param files - Each file's declared MIME type and bytes; the type is
+ *   checked against the bytes, never trusted.
+ * @param version - The `branding` version the form was opened on.
+ * @param source - How the icons' background was made; required for icons.
+ * @returns The current branding version: the new one, or the stored one
+ *   when the image is already in place.
+ * @throws {Error} "An active account and session are required."
+ * @throws {ConvexError} "Administrator permission required."; the refusals
+ *   of `assertBrandImages`; "Choose a background for the icons."; "Branding
+ *   uploads are limited to 20 an hour. Try again later."; STALE_RECORD_MESSAGE
+ *   for a stale `version`, after the allowance is spent.
+ * @throws {SettingPayloadError} While the stored branding cannot be read,
+ *   shown as "Server Error"; a reset repairs it.
+ */
+export const upload = action({
+  args: {
+    kind: uploadKind,
+    files: v.array(v.object({ type: v.string(), bytes: v.bytes() })),
+    version: v.number(),
+    source: v.optional(literals(ICON_SOURCES)),
+  },
+  handler: async (ctx, args): Promise<{ version: number }> => {
+    await ctx.runQuery(internal.branding.authorizeUpload, {});
+    const sizes = exposeRejections(() => checkUpload(args));
+    await ctx.runMutation(internal.branding.admitUpload, {});
+    const shas = await Promise.all(args.files.map((f) => sha256Hex(f.bytes)));
+    const assetVersion =
+      args.kind === "logo"
+        ? assetVersionOf(shas[0])
+        : await iconSetVersion(shas);
+    const pngs = args.files.map(({ bytes }) => ({ bytes, type: PNG }));
+    return storeEachThenFinish(ctx, pngs, (ids) =>
+      ctx.runMutation(internal.branding.commitUpload, {
+        kind: args.kind,
+        version: args.version,
+        source: args.source,
+        assetVersion,
+        images: ids.map((storageId, i) => ({
+          storageId,
+          file: args.kind === "icons" ? ICON_SET[i].file : undefined,
+          sha256: shas[i],
+          contentType: PNG,
+          bytes: args.files[i].bytes.byteLength,
+          ...sizes[i],
+        })),
+      }),
+    );
+  },
+});
+
+/**
+ * Refuses anyone but a system administrator, for the upload to call before
+ * it reads the files.
+ *
+ * @throws {ConvexError} "Administrator permission required."
+ */
+export const authorizeUpload = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    await admin(ctx);
+    return null;
+  },
+});
+
+/**
+ * Counts one upload against the administrator's hourly allowance.
+ *
+ * @throws {ConvexError} "Administrator permission required."; "Branding
+ *   uploads are limited to 20 an hour. Try again later."
+ */
+export const admitUpload = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await admin(ctx);
+    await consume(
+      ctx,
+      `branding-upload:${user._id}`,
+      UPLOADS_PER_HOUR,
+      HOUR,
+      UPLOAD_ALLOWANCE,
+    );
+    return null;
+  },
+});
+
+/**
+ * Files stored, checked images and puts them in place: one `brandingAssets`
+ * row per file (an image already on file keeps its row, and the new copy is
+ * deleted), then one version and its audit row naming each file's SHA-256,
+ * type, size and dimensions. Writes no version when the image is already in
+ * place.
+ *
+ * @returns As {@link upload}.
+ * @throws As {@link upload}, from the administrator check on.
+ */
+export const commitUpload = internalMutation({
+  args: {
+    kind: uploadKind,
+    version: v.number(),
+    source: v.optional(literals(ICON_SOURCES)),
+    assetVersion: v.string(),
+    images: v.array(storedImage),
+  },
+  handler: async (ctx, args): Promise<{ version: number }> => {
+    const user = await admin(ctx);
+    const row = await latestVersion(ctx, "branding");
+    const applied = exposeRejections(() => {
+      nextVersion("branding", row?.version ?? 0, args.version);
+      return brandingChangeFor(row, uploadOf(args));
+    });
+    await fileImages(ctx, args.kind, args.assetVersion, args.images, user._id);
+    if (!changesBranding(applied)) return { version: args.version };
+    // The audit names each file by what it is, never by where it is stored.
+    const images = args.images.map(
+      ({ file, sha256, contentType, bytes, width, height }) => ({
+        file,
+        sha256,
+        contentType,
+        bytes,
+        width,
+        height,
+      }),
+    );
+    const version = await appendVersion(ctx, "branding", {
+      expectedVersion: args.version,
+      savedBy: user._id,
+      schema: brandingStateSchema,
+      payload: applied.next,
+      action: applied.action,
+      before: applied.before,
+      after: { ...applied.after, images },
+    });
+    return { version };
+  },
+});
+
+/**
+ * A stored image's file, for the public image routes. Checks no permission:
+ * branding images are public by design. A replaced image stays served until
+ * an administrator removes it, since old PDFs and devices may still name it.
+ *
+ * @param kind - The image's kind.
+ * @param assetVersion - Its version.
+ * @param file - For icons, which of the set; absent for the others.
+ * @returns Its file and type; null when no image of that kind, version and
+ *   file is on file.
+ */
+export const publicAsset = internalQuery({
+  args: {
+    kind: literals(BRAND_IMAGE_KINDS),
+    assetVersion: v.string(),
+    file: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const row = (await imageRows(ctx, args.kind, args.assetVersion)).find(
+      (image) => image.file === args.file,
+    );
+    return row
+      ? { storageId: row.storageId, contentType: row.contentType }
+      : null;
+  },
+});
+
+// The rows of one image: one file, or the four of an icon set.
+function imageRows(ctx: QueryCtx, kind: BrandImageKind, assetVersion: string) {
+  return ctx.db
+    .query("brandingAssets")
+    .withIndex("asset", (q) =>
+      q.eq("kind", kind).eq("assetVersion", assetVersion),
+    )
+    .take(ICON_SET.length);
+}
+
+function checkUpload(args: {
+  kind: "logo" | "icons";
+  files: { type: string; bytes: ArrayBuffer }[];
+  source?: string;
+}) {
+  assertBrandImages(args.kind, args.files);
+  if (args.kind === "icons" && !args.source)
+    throw new Rejection(NO_ICON_SOURCE);
+  // assertBrandImages read every header as a PNG's, so none is null.
+  return args.files.map(
+    (file) =>
+      imageDimensions(PNG, file.bytes) as { width: number; height: number },
+  );
+}
+
+function uploadOf(args: {
+  kind: "logo" | "icons";
+  assetVersion: string;
+  source?: (typeof ICON_SOURCES)[number];
+}): BrandingUpload {
+  if (args.kind === "logo") return { kind: "logo", logo: args.assetVersion };
+  if (!args.source) throw new Rejection(NO_ICON_SOURCE);
+  return {
+    kind: "icons",
+    icons: { version: args.assetVersion, source: args.source },
+  };
+}
+
+// The same bytes give the same version, so an image already on file keeps
+// its one row and file, and the copy just stored is deleted.
+async function fileImages(
+  ctx: MutationCtx,
+  kind: "logo" | "icons",
+  assetVersion: string,
+  images: StoredImage[],
+  uploadedBy: Id<"users">,
+): Promise<void> {
+  const onFile = await imageRows(ctx, kind, assetVersion);
+  for (const { storageId, ...facts } of images) {
+    if (onFile.some((row) => row.file === facts.file)) {
+      await ctx.storage.delete(storageId);
+      continue;
+    }
+    await ctx.db.insert("brandingAssets", {
+      ...facts,
+      kind,
+      assetVersion,
+      storageId,
+      uploadedAt: Date.now(),
+      uploadedBy,
+    });
+  }
+}
