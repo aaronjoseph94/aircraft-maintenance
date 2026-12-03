@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the order text is drawn in on a PDF page for lines
  *   led by, or holding, Hebrew and Arabic, and that every PDF text draw in
- *   the app goes through the one helper that fixes it.
+ *   the app's source goes through the one helper that fixes it.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pdfDraw.ts, src/data/tablePdf.ts (embedFont),
  *   tests/fixtures/pdfText.ts, node:fs (the app's source).
@@ -93,7 +93,7 @@ describe("drawText", () => {
 
 describe("PDF source", () => {
   it("draws text only through drawText", () => {
-    const direct = pdfSources().filter(({ text }) => /\.text\(/.test(text));
+    const direct = sources().filter(({ text }) => drawsTextDirectly(text));
     expect(direct.map(({ file }) => file)).toEqual([
       join(SOURCE_DIR, "data", "pdfDraw.ts"),
     ]);
@@ -110,11 +110,34 @@ async function drawnLines(lines: string[]): Promise<string[]> {
   return runs.map(({ text }) => text.replaceAll("\u200E", ""));
 }
 
-// Every non-test module that uses jsPDF, the type-only importers included.
-function pdfSources(): { file: string; text: string }[] {
+// Every non-test module, so a draw through a jsPDF document passed in
+// untyped, from a module that never names jspdf, is found too.
+function sources(): { file: string; text: string }[] {
   return readdirSync(SOURCE_DIR, { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
     .map((file) => join(SOURCE_DIR, file))
-    .map((file) => ({ file, text: readFileSync(file, "utf8") }))
-    .filter(({ text }) => text.includes('from "jspdf"'));
+    .map((file) => ({ file, text: readFileSync(file, "utf8") }));
+}
+
+// A jsPDF text draw takes at least the text, x and y; a `.text(...)` call
+// with fewer arguments, such as a CSV reader's `read.text("name")` or a
+// response's `text()`, is something else.
+function drawsTextDirectly(source: string): boolean {
+  return [...source.matchAll(/\.text\(/g)].some(
+    (call) => topLevelCommas(source, (call.index ?? 0) + call[0].length) >= 2,
+  );
+}
+
+// Commas outside nested brackets, from just inside an opening parenthesis
+// to its match.
+function topLevelCommas(source: string, start: number): number {
+  let depth = 0;
+  let commas = 0;
+  for (const ch of source.slice(start)) {
+    if (depth === 0 && ch === ")") return commas;
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    else if (depth === 0 && ch === ",") commas++;
+  }
+  return commas;
 }
