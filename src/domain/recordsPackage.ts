@@ -213,8 +213,9 @@ export interface RecordsPackage {
  *   compliance entries by AD number in history order (corrections included),
  *   every component ever on the aircraft, their requirements, every Form 337
  *   copy (archived ones too) oldest upload first, and the change log oldest
- *   first, then the records time zone changes the profile lists, oldest first
- *   (a warning when it lists only the newest); and the Form 337 copies,
+ *   first, then the records time zone changes the profile lists, oldest first,
+ *   with the zone's notes (a damaged newest row, a list cut to the newest)
+ *   also as the CSV's last rows; and the Form 337 copies,
  *   work-order attachments, then current logbook page photos as files, each
  *   oldest upload first.
  *   A component whose usage cannot be computed reads "Review".
@@ -368,8 +369,7 @@ export function recordsReadme(
     RECORDS_COPY_LINE,
     "",
     "RECORDS TIME ZONE",
-    ...timeZoneNoteLines(pkg.records, MAX_LISTED_SETTING_CHANGES),
-    ZONE_RULE,
+    ...zoneLines(pkg.records, listedChangeLines(pkg.records)),
     "",
     ...(warnings.length ? ["WARNINGS", ...warnings, ""] : []),
     ...fileLines(pkg, skipped),
@@ -1025,13 +1025,7 @@ function recordsTimeZoneSection(
   records: RecordsSettings | undefined,
 ): RecordsSection {
   const changes = [...(records?.timeZone.changes ?? [])].reverse();
-  const warning = records?.timeZone.moreChanges
-    ? `Partial records time zone changes: the newest ${changes.length}. Earlier changes are in the change log.`
-    : undefined;
   const columns = ["When (UTC)", "Change", "From", "To", "By", "Reason"];
-  const empty = records
-    ? "No time zone changes saved"
-    : "No time zone changes known on this device";
   return {
     id: "recordsTimeZone",
     title: "Records time zone changes",
@@ -1039,14 +1033,52 @@ function recordsTimeZoneSection(
     columns,
     rows: changes.length
       ? changes.map(zoneChangeRow)
-      : [placeholder(empty, columns.length)],
-    notes: [
-      ...(warning ? [warning] : []),
-      timeZoneNoteLines(records, 0)[0],
-      ZONE_RULE,
-    ],
-    warning,
+      : [placeholder(noZoneChanges(records), columns.length)],
+    notes: zoneLines(records, []),
+    notesInCsv: true,
   };
+}
+
+function noZoneChanges(records: RecordsSettings | undefined): string {
+  if (!records) return "No time zone changes known on this device";
+  return records.timeZone.damaged
+    ? "No readable time zone changes saved"
+    : "No time zone changes saved";
+}
+
+// The zone in force, why it may not match the last listed change, the
+// changes given, what the list leaves out, then the rule. The list's own
+// limit is stated here, not in WARNINGS: the aircraft's records stay whole.
+function zoneLines(
+  records: RecordsSettings | undefined,
+  changeLines: string[],
+): string[] {
+  const view = records?.timeZone;
+  return [
+    timeZoneNoteLines(records, 0)[0],
+    ...(view?.damaged
+      ? [
+          `The saved records time zone cannot be read; using ${zoneLabel(view.zone)}. The change that saved it is not listed.`,
+        ]
+      : []),
+    ...changeLines,
+    ...(view?.moreChanges
+      ? [
+          `Partial records time zone change list: it holds only the newest ${view.changes.length} changes. Earlier zone changes are in ${THIS_SYSTEM}'s change log under Organization and system settings, not in change-log.csv.`,
+        ]
+      : []),
+    ZONE_RULE,
+  ];
+}
+
+// The note lines' change lines, newest first, without the zone line before
+// them or the generic pointer after them, which zoneLines words exactly.
+function listedChangeLines(records: RecordsSettings | undefined): string[] {
+  const count = records?.timeZone.changes.length ?? 0;
+  return timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES).slice(
+    1,
+    1 + count,
+  );
 }
 
 function zoneChangeRow(change: SettingChange): string[] {

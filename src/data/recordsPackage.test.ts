@@ -103,6 +103,8 @@ function entry(i: number, aircraftUuid: string): AuditEntry {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const ZONE_RULE =
+  "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
 // Late evening in Chicago, already the next day in UTC.
 const CHICAGO_EVENING = new Date("2026-12-02T04:00:00Z");
 const CHICAGO: RecordsSettings = {
@@ -513,6 +515,8 @@ describe("exportRecordsPackage", () => {
       '"When (UTC)","Change","From","To","By","Reason"',
       '"2026-11-20 09:02","Adopted","","America/New_York","the system","Adopted from the deployment\'s RECORDS_TIME_ZONE setting."',
       '"2026-12-01 14:05","Changed","America/New_York","America/Chicago","Jordan Lee","Base moved to Texas"',
+      '"Records time zone: Central Time (America/Chicago)","","","","",""',
+      `"${ZONE_RULE}","","","","",""`,
     ]);
     const firstPage = await pdfPageText(files["records.pdf"], 1);
     expect(firstPage).toContain(
@@ -534,9 +538,26 @@ describe("exportRecordsPackage", () => {
     expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
       '"When (UTC)","Change","From","To","By","Reason"',
       '"No time zone changes known on this device","","","","",""',
+      '"Records time zone: not yet known on this device","","","","",""',
+      `"${ZONE_RULE}","","","","",""`,
     ]);
     expect(await pdfPageText(files["records.pdf"], 1)).toContain(
       "on this device's calendar",
     );
+  });
+
+  // Either side of the date line at one moment, so a package dated by the
+  // device's own zone fails one of the two, whatever zone runs the test.
+  it.each([
+    ["Pacific/Kiritimati", "2026-12-02"],
+    ["Pacific/Pago_Pago", "2026-12-01"],
+  ])("dates a package made under %s on its records date", async (zone, day) => {
+    const records = { timeZone: { ...CHICAGO.timeZone, zone } };
+    const { name, readme } = await packageFiles(
+      withRecords(demoSnapshot(), records),
+      CHICAGO_EVENING,
+    );
+    expect(name).toBe(`N206DF-records-${day}.zip`);
+    expect(readme).toContain(`counted from ${day} in `);
   });
 });

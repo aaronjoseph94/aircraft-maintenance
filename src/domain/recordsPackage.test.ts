@@ -27,13 +27,14 @@ import {
   recordsPackageName,
   RECORDS_COPY_LINE,
   recordsReadme,
+  recordsSectionCsv,
   type ChangeLogRows,
   type HistoryCoverage,
   type PackageFile,
   type RecordsPackage,
   type RecordsSectionId,
 } from "./recordsPackage";
-import type { RecordsSettings } from "./recordsSettings";
+import { recordsSettingsOf, type RecordsSettings } from "./recordsSettings";
 import type { ExportIdentity } from "./organization";
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
@@ -51,6 +52,8 @@ const MB = 1024 * 1024;
 const AT = Date.parse("2026-06-01T12:00:00Z");
 const EMPTY_LOG: ChangeLogRows = { entries: [], complete: true };
 const FULL: HistoryCoverage = { complete: true };
+const partialLine = (n: number) =>
+  `Partial records time zone change list: it holds only the newest ${n} changes. Earlier zone changes are in this records system's change log under Organization and system settings, not in change-log.csv.`;
 const ZONE_RULE =
   "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
 const ADOPTED_AT = Date.parse("2026-11-20T09:02:00Z");
@@ -1055,14 +1058,73 @@ describe("the records time zone in the package", () => {
     );
   });
 
-  it("warns when the profile lists only the newest changes", () => {
+  it("says in its notes, not as a warning, when only the newest changes are listed", () => {
     const x = zoneSection({
       timeZone: { ...CHICAGO.timeZone, moreChanges: true },
     });
-    expect(x.warning).toBe(
-      "Partial records time zone changes: the newest 2. Earlier changes are in the change log.",
+    expect(x.warning).toBeUndefined();
+    expect(x.notes).toEqual([
+      "Records time zone: Central Time (America/Chicago)",
+      partialLine(2),
+      ZONE_RULE,
+    ]);
+  });
+
+  it("writes its notes as rows after the data, under the same header", () => {
+    const x = zoneSection(CHICAGO);
+    const lines = recordsSectionCsv(x).split("\r\n");
+    expect(lines[0]).toBe(
+      '\uFEFF"When (UTC)","Change","From","To","By","Reason"',
     );
-    expect(x.notes[0]).toBe(x.warning);
+    expect(lines.slice(1, 3).map((line) => line.split(",")[1])).toEqual([
+      '"Adopted"',
+      '"Changed"',
+    ]);
+    expect(lines.slice(3)).toEqual(
+      x.notes.map((note) => `"${note.replaceAll('"', '""')}","","","","",""`),
+    );
+    // Other tables keep their CSVs as they were: data rows only.
+    const flights = section(demoSnapshot(), "flights");
+    expect(recordsSectionCsv(flights).split("\r\n")).toHaveLength(2);
+  });
+
+  it("states a damaged newest zone row instead of dropping it silently", () => {
+    const row = (version: number, payload: string, savedBy = "admin") => ({
+      version,
+      savedAt: MOVED_AT + version,
+      savedBy,
+      reason: "Base moved",
+      payload,
+    });
+    const chicago = JSON.stringify({
+      timeZone: "America/Chicago",
+      confirmed: true,
+      previousTimeZone: "America/New_York",
+    });
+    const records = recordsSettingsOf(
+      { recordsTimeZone: [row(2, "{not json"), row(1, chicago)] },
+      { admin: "Jordan Lee" },
+    );
+    const damaged =
+      "The saved records time zone cannot be read; using Eastern Time (America/New_York). The change that saved it is not listed.";
+    const pkg = withZone(records);
+    const block = readmeOf(pkg)
+      .split("\n\n")
+      .find((x) => x.startsWith("RECORDS TIME ZONE\n"));
+    expect(block?.split("\n").slice(1, 4)).toEqual([
+      "Records time zone: Eastern Time (America/New_York) (unconfirmed)",
+      damaged,
+      `${new Date(MOVED_AT + 1).toISOString().slice(0, 16).replace("T", " ")} UTC from America/New_York to America/Chicago by Jordan Lee: Base moved`,
+    ]);
+    expect(block).not.toContain("{not json");
+    expect(zoneSection(records).notes).toContain(damaged);
+    const unreadable = recordsSettingsOf(
+      { recordsTimeZone: [row(1, "{not json")] },
+      {},
+    );
+    expect(zoneSection(unreadable).rows[0][0]).toBe(
+      "No readable time zone changes saved",
+    );
   });
 
   it("says in the Generated line which calendar due dates were counted on", () => {
@@ -1101,14 +1163,19 @@ describe("the records time zone in the package", () => {
     );
   });
 
-  it("ends the block with the change log pointer past the listed changes", () => {
+  it("names only the zone change list as partial, never the legal paragraph", () => {
     const records: RecordsSettings = {
       timeZone: { ...CHICAGO.timeZone, moreChanges: true },
     };
     const text = readmeOf(withZone(records));
     expect(text).toContain(
-      "by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.\nEarlier changes are in the change log.\n",
+      `by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.\n${partialLine(2)}\n${ZONE_RULE}\n`,
     );
-    expect(text).toContain("\nWARNINGS\nPartial records time zone changes");
+    expect(text).toContain("so the change log lists every change.\n");
+    expect(text).not.toContain("WARNINGS");
+    expect(text).not.toContain("Earlier changes are in the change log.");
+    expect(text).toContain(
+      "\nrecords-time-zone.csv - Records time zone changes (2 rows).\n",
+    );
   });
 });
