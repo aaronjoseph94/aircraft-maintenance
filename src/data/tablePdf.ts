@@ -42,7 +42,14 @@ export interface EmbeddedFont {
   base64: string;
 }
 
-/** The brand band: a bold title and a subtitle at the left, text at the right. */
+/**
+ * The brand band: a bold title and a subtitle at the left, text at the right.
+ * Right-hand text never overprints the left-hand line beside it and is never
+ * cut: it shrinks from 8 pt to no less than 6 pt, then wraps. The
+ * organization wraps upward from the first line and `right` downward from
+ * the second, so the left side under the subtitle stays free for a third
+ * line (a dating line), which needs a taller band.
+ */
 export interface TablePdfHeader {
   title: string;
   subtitle: string;
@@ -74,6 +81,14 @@ const FOOTER_MARGIN_MM = 11.9;
 const HEADER_BAND_MM = 20;
 const BAND_FIRST_LINE_MM = 10;
 const BAND_SECOND_LINE_MM = 16;
+// Right-hand band text shrinks to this before it wraps; smaller stops
+// reading cleanly on a printed records copy.
+const BAND_MIN_FONT_PT = 6;
+const BAND_FONT_STEP_PT = 0.5;
+// The least space kept between left- and right-hand band text.
+const BAND_GAP_MM = 4;
+const BAND_LINE_SPACING = 1.15;
+const MM_PER_PT = 25.4 / 72;
 // The space character; everything below it is a control character.
 const FIRST_PRINTABLE_CODE = 0x20;
 // DejaVu Sans has it, and it reads as "a character is missing here".
@@ -267,21 +282,61 @@ function drawPageHeader(layout: Layout): void {
   pdf.setTextColor(255);
   setFont(layout, true);
   pdf.setFontSize(TITLE_FONT_PT);
-  pdf.text(face.printable(header.title), LEFT_MM, BAND_FIRST_LINE_MM);
+  const title = face.printable(header.title);
+  pdf.text(title, LEFT_MM, BAND_FIRST_LINE_MM);
+  const titleEnd = LEFT_MM + pdf.getTextWidth(title);
   setFont(layout, false);
   pdf.setFontSize(BODY_FONT_PT);
-  pdf.text(face.printable(header.subtitle), LEFT_MM, BAND_SECOND_LINE_MM);
-  const { organization } = header;
-  const toRight = { align: "right" } as const;
-  if (organization)
-    pdf.text(
-      face.printable(organization),
-      page.right,
-      BAND_FIRST_LINE_MM,
-      toRight,
-    );
-  const rightY = organization ? BAND_SECOND_LINE_MM : BAND_FIRST_LINE_MM;
-  pdf.text(face.printable(header.right), page.right, rightY, toRight);
+  const subtitle = face.printable(header.subtitle);
+  pdf.text(subtitle, LEFT_MM, BAND_SECOND_LINE_MM);
+  const subtitleEnd = LEFT_MM + pdf.getTextWidth(subtitle);
+  const first = { leftEnd: titleEnd, baseline: BAND_FIRST_LINE_MM, up: true };
+  if (!header.organization) return drawBandRight(layout, header.right, first);
+  drawBandRight(layout, header.organization, first);
+  drawBandRight(layout, header.right, {
+    leftEnd: subtitleEnd,
+    baseline: BAND_SECOND_LINE_MM,
+    up: false,
+  });
+}
+
+/** Where right-hand band text goes: beside what, and which way it wraps. */
+type BandSlot = { leftEnd: number; baseline: number; up: boolean };
+
+// An organization's name or certificate number on an FAA records copy is
+// never cut, so text too wide beside the left-hand line shrinks, then wraps.
+function drawBandRight(layout: Layout, text: string, slot: BandSlot): void {
+  const { pdf, page } = layout;
+  const width = page.right - slot.leftEnd - BAND_GAP_MM;
+  const printable = layout.face.printable(text);
+  const size = bandFontSize(pdf, printable, width);
+  const lines: string[] =
+    pdf.getTextWidth(printable) <= width
+      ? [printable]
+      : pdf.splitTextToSize(printable, width);
+  const lineMm = size * MM_PER_PT * BAND_LINE_SPACING;
+  const top = slot.up
+    ? slot.baseline - (lines.length - 1) * lineMm
+    : slot.baseline;
+  lines.forEach((line, i) =>
+    pdf.text(line, page.right, top + i * lineMm, { align: "right" }),
+  );
+  pdf.setFontSize(BODY_FONT_PT);
+}
+
+// The largest size, in half-point steps down to the floor, at which the text
+// fits the width; the font is left at that size.
+function bandFontSize(pdf: jsPDF, text: string, width: number): number {
+  for (
+    let size = BODY_FONT_PT;
+    size > BAND_MIN_FONT_PT;
+    size -= BAND_FONT_STEP_PT
+  ) {
+    pdf.setFontSize(size);
+    if (pdf.getTextWidth(text) <= width) return size;
+  }
+  pdf.setFontSize(BAND_MIN_FONT_PT);
+  return BAND_MIN_FONT_PT;
 }
 
 function startPage(layout: Layout, orientation = layout.orientation): void {
