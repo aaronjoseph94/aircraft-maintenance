@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the per-aircraft records package: who sees the export,
- *   the ZIP's name and files, the README and the organization it names, the
- *   CSV row counts, the Form 337 copy it carries and the readable
- *   records.pdf.
+ *   the ZIP's name and files, the README with the organization and records
+ *   time zone it names, the CSV row counts, the Form 337 copy it carries and
+ *   the readable records.pdf.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, fflate, pdfjs-dist (legacy Node build),
  *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf,
@@ -61,6 +61,7 @@ test("maintenance users export a complete records package for one aircraft", asy
     "component-requirements.csv",
     "form-337.csv",
     "change-log.csv",
+    "records-time-zone.csv",
   ])
     expect(names).toContain(name);
   const copy = names.find((n) =>
@@ -78,8 +79,18 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(readme).toContain("Aircraft: N206DF - Cessna 206 Stationair");
   expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
-    /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan/,
+    /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan\. Due dates and statuses were counted from \d{4}-\d{2}-\d{2} in Eastern Time \(America\/New_York\)\.\n/,
   );
+  // The demo's zone was adopted, then confirmed by its administrator.
+  expect(readme).toMatch(
+    /\nRECORDS TIME ZONE\nRecords time zone: Eastern Time \(America\/New_York\)\n.+ UTC confirmed America\/New_York by Alex Morgan: Our base keeps New York time\.\n.+ UTC adopted America\/New_York by the system: /,
+  );
+  const zoneRows = strFromU8(files["records-time-zone.csv"]).split("\r\n");
+  expect(zoneRows[0]).toBe('"When (UTC)","Change","From","To","By","Reason"');
+  expect(zoneRows.slice(1).map((row) => row.split(",")[1])).toEqual([
+    '"Adopted"',
+    '"Confirmed"',
+  ]);
   expect(readme).toContain("14 CFR 91.417(c)");
   expect(readme).toContain(
     "status-inspections.csv - Inspection schedules (2 rows).",
@@ -115,6 +126,7 @@ test("maintenance users export a complete records package for one aircraft", asy
     "icao-flight-plan.pdf",
     "CHANGE LOG",
     "Aircraft · file uploaded",
+    "RECORDS TIME ZONE CHANGES",
     "Page 1 of",
   ])
     expect(text).toContain(phrase);
