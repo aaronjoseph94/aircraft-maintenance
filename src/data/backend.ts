@@ -55,6 +55,7 @@ import type { FileLink, FileRef } from "../domain/fileLinks";
 import type { FleetCommand } from "../domain/fleet";
 import type { PlanCommand } from "../domain/flightPlans";
 import type { FlightTypeCommand } from "../domain/flightTypes";
+import type { BrandingCommand } from "../domain/branding";
 import type { Organization, OrganizationRecord } from "../domain/organization";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import type {
@@ -855,6 +856,24 @@ export interface Backend {
    * @throws "Administrator permission required."
    */
   organizationRecord(): Promise<OrganizationRecord>;
+  /**
+   * Changes the install's branding, which every view shows; system
+   * administrators only. Appends a version and one `branding.*` change-log
+   * row, or nothing for a command that changes nothing. Needs a connection;
+   * nothing is queued.
+   *
+   * @param input - The command, the `branding` version the form was opened
+   *   on, and an optional reason.
+   * @returns The current version: the new one, or the stored one when
+   *   nothing changed.
+   * @throws "Administrator permission required."; "Choose one of the accent
+   *   colors."; STALE_RECORD_MESSAGE for a stale version.
+   */
+  branding(input: {
+    command: BrandingCommand;
+    version: number;
+    reason?: string;
+  }): Promise<{ version: number }>;
 }
 
 /**
@@ -1229,6 +1248,12 @@ function bindSettingCalls(client: ConvexReactClient) {
         reason,
       }),
     organizationRecord: () => client.query(api.organization.get, {}),
+    branding: ({ command, version, reason }) =>
+      client.mutation(api.branding.command, {
+        command: JSON.stringify(command),
+        version,
+        reason,
+      }),
   } satisfies Partial<Backend>;
 }
 

@@ -228,6 +228,22 @@ const CASES: Case[] = [
     args: { organization: JSON.stringify(SKYLINE), version: 2, reason: "Why" },
   },
   {
+    method: "branding",
+    call: (b) =>
+      b.branding({
+        command: { kind: "accent", accent: "plum" },
+        version: 4,
+        reason: "Why",
+      }),
+    kind: "mutation",
+    name: "branding:command",
+    args: {
+      command: '{"kind":"accent","accent":"plum"}',
+      version: 4,
+      reason: "Why",
+    },
+  },
+  {
     method: "organizationRecord",
     call: (b) => b.organizationRecord(),
     kind: "query",

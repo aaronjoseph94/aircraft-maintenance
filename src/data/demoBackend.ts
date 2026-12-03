@@ -88,8 +88,17 @@ import {
 import {
   newestVersion,
   nextVersion,
+  parsePayload,
   settingReason,
 } from "../domain/settingVersions";
+import {
+  applyBrandingCommand,
+  brandingCommandSchema,
+  brandingStateSchema,
+  changesBranding,
+  DEFAULT_BRANDING,
+  type BrandingCommand,
+} from "../domain/branding";
 import { appendDemoSetting } from "./demoSettings";
 import {
   organizationChange,
@@ -1185,6 +1194,14 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       });
       return saved;
     },
+    branding: async (input) => {
+      let saved = { version: input.version };
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        saved = changeDemoBranding(s, input);
+      });
+      return saved;
+    },
     organizationRecord: async () => {
       const current = workspace.getState();
       const s =
@@ -1506,6 +1523,34 @@ function saveDemoOrganization(
     payload: after,
     action: "organization.updated",
     ...change,
+  });
+  return { version };
+}
+
+// The server's branding.command on the demo's versions: the version first,
+// so a stale form is refused even for a command that changes nothing, and a
+// damaged stored value throws rather than dropping its images.
+function changeDemoBranding(
+  s: Snapshot,
+  input: { command: BrandingCommand; version: number; reason?: string },
+) {
+  const command = brandingCommandSchema.parse(input.command);
+  const reason = settingReason(input.reason);
+  const row = newestVersion(s.settingVersions ?? {}, "branding");
+  const current =
+    parsePayload("branding", row, brandingStateSchema) ?? DEFAULT_BRANDING;
+  nextVersion("branding", row?.version ?? 0, input.version);
+  const applied = applyBrandingCommand(current, command);
+  if (!changesBranding(applied)) return { version: input.version };
+  const version = appendDemoSetting(s, "branding", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason,
+    schema: brandingStateSchema,
+    payload: applied.next,
+    action: applied.action,
+    before: applied.before,
+    after: applied.after,
   });
   return { version };
 }
