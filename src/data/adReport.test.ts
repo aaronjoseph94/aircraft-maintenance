@@ -54,6 +54,9 @@ const MARGIN_MM = 12.7;
 
 // The schema's limit on an AD number's length.
 const AD_NUMBER_MAX_LENGTH = 100;
+const HEADING_PT = 10;
+// WIDE_NAME is about 209 mm at 10 pt against the 190.5 mm line.
+const WIDE_HEADING_PT = 9;
 // Names and reasons outside Windows-1252, the built-in fonts' encoding.
 const GREEK = "Ἀθῆναι";
 const CYRILLIC = "Перенос базы";
@@ -226,7 +229,7 @@ test("prints the name without hidden characters, and a control as a space", asyn
   expect((await pdfLines(pdf))[0]).toBe("Sky line ria Air");
 });
 
-test("prints the longest name whole and cuts the widest to the page", async () => {
+test("prints the longest and the widest name whole, shrinking the widest to the page", async () => {
   const s = demoSnapshot();
   s.airworthiness = [recordedAD(s, "2026-02-02", { reason: LONG_REASON })];
   for (const name of [MAX_NAME, WIDE_NAME]) {
@@ -235,14 +238,11 @@ test("prints the longest name whole and cuts the widest to the page", async () =
     const runs = (await pageRuns(pdf, 2)).filter((run) => run.text.trim());
     expectApart(runs);
     const [heading] = runs;
-    const right = width - MARGIN_MM;
-    expect(heading.right).toBeLessThanOrEqual(right + EDGE_SLACK_MM);
-    if (name === MAX_NAME) expect(heading.text).toBe(name);
-    else {
-      expect(heading.text).toMatch(/^W+…$/);
-      // Cut at the margin, not short of it: less than one W's width.
-      expect(heading.right).toBeGreaterThan(right - 4);
-    }
+    expect(heading.text).toBe(name);
+    expect(heading.right).toBeLessThanOrEqual(
+      width - MARGIN_MM + EDGE_SLACK_MM,
+    );
+    expect(heading.size).toBe(name === MAX_NAME ? HEADING_PT : WIDE_HEADING_PT);
   }
 });
 
@@ -286,7 +286,7 @@ test("adds no box line when the box is cut from the name or a change's reason", 
   };
   const s = withRecords(demoSnapshot(), records);
   const { pdf } = await adReport(s, s.aircraft[0].uuid, {
-    name: `${WIDE_NAME} ${NO_GLYPH}`,
+    name: `${"W".repeat(120)} ${NO_GLYPH}`,
   });
   expect(await pdfLines(pdf)).not.toContain(MISSING_GLYPH_NOTE);
 });

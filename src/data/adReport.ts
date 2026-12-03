@@ -63,6 +63,11 @@ const TOP_MM = 15;
 // In the top margin, above the worksheet's own header on every page.
 const HEADING_MM = 10;
 const HEADING_FONT_PT = 10;
+// A name too wide for the line shrinks in half points to this before it is
+// cut: at 8 pt any 60-character name of glyphs up to 1 em wide fits whole,
+// and an organization's name on an FAA records copy must print whole.
+const HEADING_MIN_FONT_PT = 8;
+const HEADING_FONT_STEP_PT = 0.5;
 const BOTTOM_MM = 261;
 const LEADING_MM = 3.5;
 const PADDING_MM = 1;
@@ -101,8 +106,10 @@ type Cell = { text: string; share: number; bold?: boolean };
 type Sheet = {
   pdf: jsPDF;
   printable: Printable;
-  /** The organization's name, printable and cut to the page's width. */
+  /** The organization's name, printable and fitted to the page's width. */
   heading: string;
+  /** The size the heading fits at, from `fitHeading`. */
+  headingSize: number;
   snapshot: Snapshot;
   aircraft: Aircraft;
   y: number;
@@ -248,13 +255,12 @@ function writeWorksheet(
     label: footerLabel(pdf, printable, aircraft.registration, job.today),
     notes: footerNotes(pdf, printable, recordsOf(s), boxNote),
   };
-  pdf.setFontSize(HEADING_FONT_PT);
+  const heading = fitHeading(pdf, printable, job.identity.name);
   const sheet: Sheet = {
     pdf,
     printable,
-    heading: printable.fitted(job.identity.name, (text) =>
-      cutToWidth(pdf, text, WIDTH_MM),
-    ),
+    heading: heading.text,
+    headingSize: heading.size,
     snapshot: s,
     aircraft,
     y: TOP_MM,
@@ -276,10 +282,38 @@ function addPage(sheet: Sheet): void {
   writeHeading(sheet);
 }
 
-function writeHeading({ pdf, heading }: Sheet): void {
-  pdf.setFontSize(HEADING_FONT_PT);
+function writeHeading({ pdf, heading, headingSize }: Sheet): void {
+  pdf.setFontSize(headingSize);
   pdf.setTextColor(0);
   drawBoldText(pdf, heading, LEFT_MM, HEADING_MM);
+}
+
+// The largest size from HEADING_FONT_PT down to the floor at which the name
+// fits the line whole; only a name too wide even at the floor is cut there.
+function fitHeading(
+  pdf: jsPDF,
+  printable: Printable,
+  name: string,
+): { text: string; size: number } {
+  let size = HEADING_MIN_FONT_PT;
+  const text = printable.fitted(name, (printed) => {
+    size = largestFittingSize(pdf, printed) ?? HEADING_MIN_FONT_PT;
+    pdf.setFontSize(size);
+    return cutToWidth(pdf, printed, WIDTH_MM);
+  });
+  return { text, size };
+}
+
+function largestFittingSize(pdf: jsPDF, text: string): number | undefined {
+  for (
+    let size = HEADING_FONT_PT;
+    size >= HEADING_MIN_FONT_PT;
+    size -= HEADING_FONT_STEP_PT
+  ) {
+    pdf.setFontSize(size);
+    if (pdf.getTextWidth(text) <= WIDTH_MM) return size;
+  }
+  return undefined;
 }
 
 function cell(text: string, share = 1, bold = false): Cell {
