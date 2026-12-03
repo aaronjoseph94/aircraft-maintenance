@@ -123,10 +123,10 @@ Records are append-only: a wrong entry is answered with a correction, never by e
 
 ### Stored flight-type list cannot be read
 
-Error tracking or the Convex logs show `The stored flightType setting, version <N>, cannot be read.` Until it is repaired, new flights, flight reviews and changes to **Flight types** fail. Queued flights wait unchanged in each device's Sync center; nothing is lost.
+Users report that new flights, flight reviews and changes to **Flight types** fail with "Something went wrong. Try again, and tell an administrator if it keeps happening.", and entries wait in the Sync center. Error tracking does not show the cause: the Convex dashboard → Logs shows `The stored flightType setting, version <N>, cannot be read.` Queued flights wait unchanged on each device; nothing is lost.
 
 1. Rebuild the whole list. Start from the newest readable row of `flightTypeVersions` (Convex dashboard → Data; read only, never edit a row), then apply the later `flightType.*` entries in Change history (family "Organization and system settings"). Keep every type the list ever had, retiring the ones not in use: stored and queued flights name their type by its label.
-2. Save it, with `version` the damaged row's version and `list` the list's JSON as a string:
+2. Save it, with `version` the damaged row's version and `list` the list's JSON as a string. The example shows the shape with one type only: replace it with the whole list from step 1.
 
    ```sh
    npx convex run --prod flightTypes:repair '{
@@ -136,7 +136,7 @@ Error tracking or the Convex logs show `The stored flightType setting, version <
    }'
    ```
 
-   The repair writes its own change-log entry (`flightType.repaired`, by the system, with the reason), so no hand-written entry is needed. It refuses a list that breaks the list rules or a stale `version`, writing nothing.
+   The repair writes its own change-log entry (`flightType.repaired`, by the system, with the reason), so no hand-written entry is needed. It refuses a list that breaks the list rules, a stale `version`, or a newest stored list that can still be read (change that one under **Flight types**, which retires a type and never deletes it), writing nothing.
 
 3. Ask users to retry their waiting entries from the Sync center.
 
