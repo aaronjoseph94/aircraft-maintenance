@@ -107,6 +107,10 @@ const FIRST_PRINTABLE_CODE = 0x20;
 // DEL, then the C1 control characters up to U+009F.
 const DEL_CODE = 0x7f;
 const C1_LAST_CODE = 0x9f;
+// U+2028 and U+2029 break a line like a newline but are hidden characters,
+// so they would otherwise print as nothing and join the words either side.
+const LINE_SEPARATOR_CODE = 0x2028;
+const PARAGRAPH_SEPARATOR_CODE = 0x2029;
 // DejaVu Sans has it, and it reads as "a character is missing here".
 const MISSING_GLYPH = "\u25A1";
 
@@ -263,8 +267,9 @@ function toPrintable(value: string): string {
  *
  * @param value - Text to print.
  * @returns The text with CRLF as a newline and every other control
- *   character (C0 with tab and lone CR, DEL and C1) as one space; newlines
- *   and everything else are kept.
+ *   character (C0 with tab and lone CR, DEL and C1) and the line and
+ *   paragraph separators U+2028 and U+2029 as one space; newlines and
+ *   everything else are kept.
  */
 export function stripControls(value: string): string {
   return Array.from(value.replace(/\r\n/g, "\n"), (ch) =>
@@ -274,7 +279,10 @@ export function stripControls(value: string): string {
 
 function isControl(code: number): boolean {
   return (
-    code < FIRST_PRINTABLE_CODE || (code >= DEL_CODE && code <= C1_LAST_CODE)
+    code < FIRST_PRINTABLE_CODE ||
+    (code >= DEL_CODE && code <= C1_LAST_CODE) ||
+    code === LINE_SEPARATOR_CODE ||
+    code === PARAGRAPH_SEPARATOR_CODE
   );
 }
 

@@ -77,6 +77,10 @@ describe("stripControls", () => {
     );
   });
 
+  it("prints the line and paragraph separators as a space, so words stay apart", () => {
+    expect(stripControls("N123\u2028AB\u2029C")).toBe("N123 AB C");
+  });
+
   it("keeps non-Latin text and astral characters", () => {
     const kept = "\u00a0 Łódź ⅜ ≥ 10 kΩ №5 😀";
     expect(stripControls(kept)).toBe(kept);
