@@ -514,13 +514,28 @@ describe("the install's logo and default aircraft photo, which its Worker answer
     expect(await cachedUrls()).toEqual([]);
   });
 
-  it("keeps the cached image when the Worker fails", async () => {
+  it("keeps the cached image when the Worker fails, as in a Convex outage", async () => {
     await cacheIcon(`/brand/logo?v=${LOGO}`);
     network.mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }));
 
     await cacheIcon(`/brand/logo?v=${LOGO}`);
 
     expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
+  });
+
+  it("keeps the cached image when the Worker fails while installing, as in a Convex outage", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockImplementation(async (url) =>
+      url.endsWith("/brand/logo")
+        ? new Response("Bad gateway", { status: 502 })
+        : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
+      `/brand/logo?v=${LOGO}`,
+    );
   });
 
   it("forgets the cached image when the Worker answers 404 while installing", async () => {
