@@ -309,9 +309,10 @@ function assertPhotoType(file: BrandImageFile): CheckedBrandImage {
 
 // After the signature come chunks: a 4-byte length, a 4-byte type, the data
 // and a 4-byte CRC (PNG specification, section 5.3). Image data is at least
-// one non-empty IDAT before IEND, which must end the file. The smallest such
-// file is 58 bytes. CRCs are left to the decoder: a wrong one shows a broken
-// image, never a different one.
+// one IDAT before IEND, which must end the file. An empty IDAT needs no rule
+// of its own: it holds no zlib stream, so the bounded inflate refuses it
+// (assertSafeToDecode). CRCs are left to the decoder: a wrong one shows a
+// broken image, never a different one.
 function hasPngImageData(view: DataView): boolean {
   let at = PNG_SIGNATURE_BYTES;
   let imageData = false;
@@ -320,7 +321,7 @@ function hasPngImageData(view: DataView): boolean {
     const type = fourCc(view, at + 4);
     const next = at + CHUNK_OVERHEAD + length;
     if (type === "IEND") return imageData && next === view.byteLength;
-    imageData ||= type === "IDAT" && length > 0;
+    imageData ||= type === "IDAT";
     at = next;
   }
   return false;
