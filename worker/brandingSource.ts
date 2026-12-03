@@ -8,8 +8,9 @@
  *   src/domain/productIdentity.ts, worker/installConfig.ts (types).
  *
  * `/config.json` and the manifest wait on this, so it never throws and never
- * waits more than BRANDING_FETCH_TIMEOUT_MS: a device that knew the
- * organization's name keeps it through a Convex outage of up to 7 days.
+ * waits more than BRANDING_FETCH_TIMEOUT_MS. Cloudflare's cache is best
+ * effort and per data centre, so during a Convex outage a device may get the
+ * variables' branding (APP_NAME, the default accent, no logo).
  */
 import {
   PUBLIC_BRANDING_PATH,
@@ -29,7 +30,7 @@ import type { Branding, WorkerVars } from "./installConfig";
 const BRANDING_FETCH_TIMEOUT_MS = 1_500;
 // A change made in Settings reaches the page before sign-in within a minute.
 const BRANDING_FRESH_SECONDS = 60;
-// A week covers a long Convex outage or a weekend without an administrator.
+// A ceiling, not a promise: the edge may evict the copy sooner.
 const BRANDING_LAST_GOOD_SECONDS = 604_800;
 // Not a real host: the Cache API needs a URL key, and the site in the query
 // keeps a copy from one Convex deployment from branding another.
@@ -88,10 +89,10 @@ export function defaultBrandingDeps(
  * @param deps - Fetch, cache and clock; the runtime's by default. A new
  *   read is stored through `deps.waitUntil`, so the answer does not wait.
  * @returns Convex's branding while a fresh copy (60 s) or a new read
- *   stands, else the last good copy (up to 7 days old), else the variables:
- *   `APP_NAME` (or the product name), the default accent and icons. Without
- *   a valid `CONVEX_SITE_URL` nothing is fetched. An organization with no
- *   name keeps the variables' name.
+ *   stands, else a last good copy the edge still holds (never older than 7
+ *   days), else the variables: `APP_NAME` (or the product name), the default
+ *   accent and icons. Without a valid `CONVEX_SITE_URL` nothing is fetched.
+ *   An organization with no name keeps the variables' name.
  */
 export async function brandingFor(
   env: WorkerVars,
