@@ -118,8 +118,6 @@ export const LEGAL_REFUSALS = {
   hidden: (lines: readonly number[]) =>
     `Remove the hidden or control characters on line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.`,
   hiddenReason: "Remove the hidden or control characters from what changed.",
-  direction: (lines: readonly number[]) =>
-    `Remove the hidden characters that change the reading direction, on line${lines.length > 1 ? "s" : ""} ${lines.join(", ")}.`,
   unchanged: (version: number) => `Nothing changed since version ${version}.`,
 } as const;
 
@@ -234,7 +232,7 @@ export function checkPublication(
   if (left.length) throw new Rejection(LEGAL_REFUSALS.placeholders(left));
   const hidden = hiddenCharacterLines(input.text);
   if (hidden.length) throw new Rejection(LEGAL_REFUSALS.hidden(hidden));
-  if (HIDDEN_CHARACTER.test(reason))
+  if (HIDDEN_CHARACTER.test(input.reason))
     throw new Rejection(LEGAL_REFUSALS.hiddenReason);
   if (current?.text === text)
     throw new Rejection(LEGAL_REFUSALS.unchanged(current.version));
@@ -358,8 +356,3 @@ function parseUrl(href: string): URL | null {
     throw error;
   }
 }
-
-/** Temporary alias of {@link hiddenCharacterLines} for the editor. */
-export const hiddenDirectionLines = hiddenCharacterLines;
-/** Temporary alias of {@link withoutHiddenCharacters} for the editor. */
-export const withoutHiddenDirection = withoutHiddenCharacters;

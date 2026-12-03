@@ -1,9 +1,9 @@
 /*
  * Responsibility: Styles for reading a privacy notice or terms of use, the
  *   links to them under sign-in and setup, and their editor in Settings.
- * Layer: UI. Styles for src/components/LegalTextView.tsx and
- *   PrivacyAndTermsSettings.tsx; every selector is scoped by a `legal-`
- *   class.
+ * Layer: UI. Styles for src/components/LegalTextView.tsx,
+ *   LegalEditor.tsx and PrivacyAndTermsSettings.tsx; every selector is
+ *   scoped by a `legal-` class.
  * Dependencies: src/styles/tokens.css (colours, type sizes).
  *
  * A paragraph keeps the line breaks the publisher typed (an address, a list
@@ -70,4 +70,28 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+.legal-problems p {
+  margin: 4px 0;
+}
+/* Review the differences: each changed line keeps its breaks and spaces and
+ * is marked by its sign as well as its colour; a long comparison scrolls
+ * inside the notice. */
+.legal-diff {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.legal-diff del {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.legal-diff ins {
+  text-decoration: none;
+  color: var(--good);
+  background: var(--good-bg);
 }

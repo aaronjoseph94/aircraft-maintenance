@@ -256,6 +256,11 @@ describe("checkPublication", () => {
     expect(refusal({ reason: `Fixed\u200B` })).toBe(
       "Remove the hidden or control characters from what changed.",
     );
+    // trim() drops a trailing U+FEFF; the reason is checked as typed, as the
+    // text is and as the editor shows it.
+    expect(refusal({ reason: `Fixed\uFEFF` })).toBe(
+      LEGAL_REFUSALS.hiddenReason,
+    );
     const current = { version: 3, text: "Our notice." };
     expect(refusal({}, current as never)).toBe(
       "Nothing changed since version 3.",
