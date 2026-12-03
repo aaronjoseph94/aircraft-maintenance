@@ -194,6 +194,11 @@ describe("the list rules", () => {
     }
   });
 
+  it("folds a run of spaces to one space, not to none", () => {
+    const joined = { id: "joined", label: "Bannertow", retired: false };
+    expect(parses(listOf(PRIVATE, BANNER, joined))).toBe(true);
+  });
+
   it("refuses a list whose default is missing, whose ids repeat or break the id rule, or with more than 40 types", () => {
     expect(parses({ types: [PRIVATE, BANNER], defaultId: "gone" })).toBe(false);
     expect(parses(listOf(PRIVATE, { ...BANNER, id: "private-91" }))).toBe(
@@ -479,6 +484,18 @@ it("tells a command that changes the list from one that does not", () => {
     { action: "makeDefault", id: "training-61-141" },
   ];
   for (const command of real) expect(changes(command)).toBe(true);
+});
+
+it("tells a list apart by any one type's id or label", () => {
+  const before = listOf(PRIVATE, BANNER);
+  const changed = (type: FlightType) =>
+    changesList(before, {
+      list: listOf(PRIVATE, type),
+      action: "flightType.added",
+    });
+  expect(changed({ ...BANNER, label: "Banner Tow" })).toBe(true);
+  expect(changed({ ...BANNER, id: "banner-tow-2" })).toBe(true);
+  expect(changed({ ...BANNER })).toBe(false);
 });
 
 it("parses the five commands, and has none that deletes a type", () => {
