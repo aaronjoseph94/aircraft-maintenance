@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how an export is decoded for the records copy: damaged
- *   payload rows are left out of the snapshot and listed in order, and a
- *   damaged label row still gets its label.
+ *   payload rows are left out of the snapshot and listed in order, a
+ *   damaged label row still gets its label, and the organization is read
+ *   from its newest row without its contact person.
  * Layer: Test. Vitest suite (Node); never shipped in the build.
  * Dependencies: scripts/backup/exportSnapshot.ts, ./exportFixture, fflate.
  */
@@ -81,4 +82,63 @@ it("names a checklist whose payload is not JSON without its name", async () => {
   });
   expect(labels).toContainEqual(["list-1", "Checklist: "]);
   expect(damaged).toEqual([]);
+});
+
+const CONTACT = {
+  contactName: "Dana Contact-Sentinel",
+  email: "contact-sentinel@example.com",
+  phone: "+1 555 010 9999",
+};
+const organizationRow = (version: number, name: string) => ({
+  version,
+  savedAt: 1,
+  savedBy: "saver-sentinel",
+  reason: "reason-sentinel",
+  payload: JSON.stringify({
+    name,
+    certificateNumber: "SKY123",
+    address: { street: "1 Hangar Way", city: "Denver", ...CONTACT },
+  }),
+});
+
+it("reads the organization row with the highest version, as its public identity", async () => {
+  const result = await read({
+    organizationVersions: [
+      organizationRow(1, "First"),
+      organizationRow(3, "Skyline"),
+      organizationRow(2, "Second"),
+    ],
+    setupCode: [{ codeHash: "setup-sentinel", openedAt: 1, expiresAt: 2 }],
+  });
+  expect(result.snapshot.installProfile?.organization).toMatchObject({
+    name: "Skyline",
+    certificateNumber: "SKY123",
+    address: { street: "1 Hangar Way", city: "Denver" },
+  });
+  expect(result.damagedSettings).toEqual([]);
+  const text = JSON.stringify(result.snapshot);
+  for (const secret of [
+    ...Object.values(CONTACT),
+    "saver-sentinel",
+    "reason-sentinel",
+    "setup-sentinel",
+  ])
+    expect(text).not.toContain(secret);
+});
+
+it("reads no organization from an export without one", async () => {
+  const { snapshot, damagedSettings } = await read({});
+  expect(snapshot.installProfile?.organization).toBeNull();
+  expect(damagedSettings).toEqual([]);
+});
+
+it("lists a damaged newest organization row by key and version, without throwing", async () => {
+  const { snapshot, damagedSettings } = await read({
+    organizationVersions: [
+      organizationRow(1, "Skyline"),
+      { version: 2, payload: "{" },
+    ],
+  });
+  expect(snapshot.installProfile?.organization).toBeNull();
+  expect(damagedSettings).toEqual([{ key: "organization", version: 2 }]);
 });
