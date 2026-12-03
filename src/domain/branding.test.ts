@@ -2,8 +2,8 @@
  * Responsibility: Pins the branding rules: the accent presets and how an
  *   unknown id reads (and is replaced by the next real change), the stored
  *   state's field rules, the accent command and its change-log action, the
- *   reset that repairs a damaged row, the reader of the cached profile, and
- *   what the page before sign-in may be told.
+ *   reset that repairs a damaged row, the administrators' record, the reader
+ *   of the cached profile, and what the page before sign-in may be told.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/branding.ts, ./settingVersions.
  */
@@ -15,6 +15,7 @@ import {
   brandingChangeFor,
   brandingCommandSchema,
   brandingOf,
+  brandingRecordOf,
   brandingStateSchema,
   changesBranding,
   DEFAULT_ACCENT,
@@ -311,4 +312,33 @@ it("refuses a public branding with an extra field or a value off its rule", () =
       publicBrandingSchema.safeParse(bad).success,
       JSON.stringify(bad),
     ).toBe(false);
+});
+
+it("gives the administrators' record: defaults at version 0 before any save", () => {
+  expect(brandingRecordOf(null)).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 0,
+    damaged: false,
+  });
+});
+
+it("gives the stored branding with its version, or the defaults when damaged", () => {
+  const row = (payload: string): SettingVersion => ({
+    version: 3,
+    savedAt: 1,
+    savedBy: "u",
+    payload,
+  });
+  expect(brandingRecordOf(row(JSON.stringify(STATE)))).toEqual({
+    value: STATE,
+    version: 3,
+    damaged: false,
+  });
+  const damaged = brandingRecordOf(row('{"accent":"RAW-SENTINEL"'));
+  expect(damaged).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 3,
+    damaged: true,
+  });
+  expect(JSON.stringify(damaged)).not.toContain("SENTINEL");
 });

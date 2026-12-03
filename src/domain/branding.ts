@@ -103,6 +103,38 @@ export function brandingOf(s: ProfileHolder): BrandingState {
 }
 
 /**
+ * The branding as system administrators' forms read it: the value, the
+ * version a change must name, and whether the stored value can be read.
+ */
+export interface BrandingRecord {
+  /** The stored branding; the defaults when never saved or damaged. */
+  value: BrandingState;
+  /** The newest version; 0 when never saved. */
+  version: number;
+  /** The newest version cannot be read; only a reset replaces it. */
+  damaged: boolean;
+}
+
+/**
+ * The administrators' record of the stored branding, for the server and the
+ * demo.
+ *
+ * @param row - The newest stored version, or nothing when never saved.
+ * @returns As {@link BrandingRecord}; a damaged row gives the defaults and
+ *   never any of its payload.
+ */
+export function brandingRecordOf(
+  row: SettingVersion | null | undefined,
+): BrandingRecord {
+  const read = readPayload("branding", row, brandingStateSchema);
+  return {
+    value: read.state === "read" ? read.value : { ...DEFAULT_BRANDING },
+    version: row?.version ?? 0,
+    damaged: read.state === "damaged",
+  };
+}
+
+/**
  * One administrator's change to the branding. A reset returns it to the
  * defaults, and is the only command that replaces a damaged stored value.
  * Removing the logo or returning to the standard icons keeps their files.
