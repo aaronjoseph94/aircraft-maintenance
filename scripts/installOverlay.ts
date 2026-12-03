@@ -28,7 +28,7 @@ import {
   type InstallConfig,
   type InstallSettings,
 } from "../src/domain/installConfig";
-import { workerVarsFor } from "../worker/installConfig";
+import { workerVarsFor, type WorkerVars } from "../worker/installConfig";
 
 /** Who runs the install: a customer, or the vendor (staging, the demo). */
 export type InstallKind = "customer" | "vendor";
@@ -345,7 +345,8 @@ export function securityPolicyFor(
  *   `main` and `assets.directory` against it.
  * @returns The template with the Worker's `name`; `main` pointing at
  *   `worker/index.ts`; the assets in `./site`; `preview_urls: false`; `vars`
- *   from {@link installConfigFor}; and, for a custom domain, its route with
+ *   from {@link installConfigFor}, plus `CONVEX_SITE_URL` (the Convex site
+ *   the Worker reads branding from) when the install has a backend; and, for a custom domain, its route with
  *   `workers_dev: false`, or for a workers.dev host `workers_dev: true` and
  *   no routes.
  * @throws {InstallOverlayError} As {@link installConfigFor}.
@@ -362,7 +363,10 @@ export function wranglerConfigFor(
     main: path.relative(outDir, WORKER_ENTRY),
     assets: { ...template.assets, directory: `./${SITE_DIRECTORY}` },
     preview_urls: false,
-    vars: { ...workerVarsFor(installConfigFor(settings, inputs)) },
+    vars: {
+      ...workerVarsFor(installConfigFor(settings, inputs)),
+      ...brandingSiteOf(settings),
+    },
     workers_dev: isWorkersDev(settings.host),
     routes: [{ pattern: settings.host, custom_domain: true }],
   };
@@ -567,6 +571,14 @@ function readTextFile(file: string, missing: string): string {
 
 function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function brandingSiteOf({
+  convexUrl,
+  convexSiteUrl,
+}: InstallSettings): Pick<WorkerVars, "CONVEX_SITE_URL"> {
+  if (convexUrl === undefined) return {};
+  return { CONVEX_SITE_URL: convexSiteUrlOf({ convexUrl, convexSiteUrl }) };
 }
 
 function addressLinesOf(settings: InstallSettings): string {
