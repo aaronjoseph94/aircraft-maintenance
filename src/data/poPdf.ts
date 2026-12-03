@@ -93,12 +93,8 @@ export async function poPdf(
     { text: `Total ordered: ${formatMoney(po, poTotal(po))}`, bold: true },
     { text: po.notes },
   );
-  const footer: FooterBuilder = (fitLine) =>
-    pageFooterNoteLines(
-      recordsOf(snapshot ?? {}),
-      PAGE_FOOTER_CHANGES,
-      fitLine,
-    );
+  const footer: FooterBuilder = (fit) =>
+    pageFooterNoteLines(recordsOf(snapshot ?? {}), PAGE_FOOTER_CHANGES, fit);
   return paragraphPdf(out, await loadDejaVuFont(), {
     footer,
     logo: buyer.logo ?? undefined,

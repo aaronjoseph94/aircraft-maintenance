@@ -59,8 +59,8 @@ export async function requestPdf(
   out.push({
     text: "Prepared / checked by: ____________________    Date: ______________",
   });
-  const footer: FooterBuilder = (fitLine) =>
-    pageFooterNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES, fitLine);
+  const footer: FooterBuilder = (fit) =>
+    pageFooterNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES, fit);
   return paragraphPdf(out, await loadDejaVuFont(), { footer });
 }
 

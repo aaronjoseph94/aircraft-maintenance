@@ -56,12 +56,6 @@ export interface LineFit {
   cut(text: string, room?: number): string;
 }
 
-/**
- * Cuts text to one printed line ending in "…", or to `share` of that line's
- * width; the older form of {@link LineFit}, kept while its callers move.
- */
-export type FitLine = (text: string, share?: number) => string;
-
 // Keeps every line whole: a footer that lists no changes needs no fit.
 const WHOLE_LINES: LineFit = {
   width: Infinity,
@@ -369,15 +363,11 @@ export function timeZoneNoteLines(
 export function pageFooterNoteLines(
   records: RecordsSettings | undefined,
   maxChanges: number,
-  fit: LineFit | FitLine = WHOLE_LINES,
+  fit: LineFit = WHOLE_LINES,
 ): string[] {
   if (!records) return [UNKNOWN_ZONE_LINE];
   const view = records.timeZone;
-  const { changeLines, shown } = footerChanges(
-    view.changes,
-    maxChanges,
-    asLineFit(fit),
-  );
+  const { changeLines, shown } = footerChanges(view.changes, maxChanges, fit);
   const lines = [zoneLine(view), ...changeLines];
   const rest = view.changes.length - shown;
   if (view.changes.length) lines.push(fullListLine(rest, shown > 0));
@@ -449,16 +439,6 @@ function changeLine(change: SettingChange): string {
 function changeHead(change: SettingChange): string {
   const when = new Date(change.at).toISOString().slice(0, 16).replace("T", " ");
   return `${when} UTC ${settingChangeWords(change)} by `;
-}
-
-// A FitLine measures nothing, so its names keep the fifth and never wrap.
-function asLineFit(fit: LineFit | FitLine): LineFit {
-  if (typeof fit !== "function") return fit;
-  return {
-    width: 1,
-    measure: () => 0,
-    cut: (text, share = 1) => fit(text, share),
-  };
 }
 
 function footerChanges(
