@@ -47,6 +47,8 @@ it("builds stable item-specific URLs and rejects addresses that cannot be used b
     "http://192.168.1.5:5173",
   );
 });
+const ZONE_NOTE = "Records time zone: not yet known on this device";
+
 it("produces minimal labels and a distinct component tag without treating a printed tag as a certification", async () => {
   const s = partsFixture(),
     c = workOrderComponent();
@@ -57,6 +59,7 @@ it("produces minimal labels and a distinct component tag without treating a prin
     kind: "label",
     height: 1.25,
     url: inventoryItemUrl("https://stock.example.test", stock, "demo-program"),
+    zoneNote: ZONE_NOTE,
   });
   expect(label).toContain("@page {size:2in 1.25in;margin:0}");
   expect(label).toContain("FILTER-1");
@@ -71,6 +74,7 @@ it("produces minimal labels and a distinct component tag without treating a prin
     kind: "tag",
     height: 4,
     tag: { ...tag, reason: '<script>alert("x")</script>' },
+    zoneNote: ZONE_NOTE,
   });
   expect(html).toContain("PARTS REMOVAL");
   expect(html).toContain("Signature");
@@ -78,10 +82,21 @@ it("produces minimal labels and a distinct component tag without treating a prin
   expect(html).not.toContain("<script>");
   expect(html).toContain("Set QR website address");
   await expect(
-    inventoryPrintDocument({ item: stock, kind: "tag", height: 4, tag }),
+    inventoryPrintDocument({
+      item: stock,
+      kind: "tag",
+      height: 4,
+      tag,
+      zoneNote: ZONE_NOTE,
+    }),
   ).rejects.toThrow("tracked components");
   await expect(
-    inventoryPrintDocument({ item: c, kind: "label", height: 0 }),
+    inventoryPrintDocument({
+      item: c,
+      kind: "label",
+      height: 0,
+      zoneNote: ZONE_NOTE,
+    }),
   ).rejects.toThrow("length");
 });
 it.each([

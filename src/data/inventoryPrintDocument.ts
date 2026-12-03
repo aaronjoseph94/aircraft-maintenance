@@ -5,7 +5,8 @@
  * Dependencies: qrcode (loaded on demand), src/domain/inventoryPrinting.ts.
  *
  * A printed tag identifies a removed part; it is not a certification, so its
- * signature line is left blank.
+ * signature line is left blank. Its removal date is a records date, so its
+ * footer names the records time zone (R12); a label carries no date.
  */
 import type {
   PrintableItem,
@@ -74,13 +75,18 @@ export interface InventoryPrintDocument {
   url?: string;
   /** The tag's fields; required for a tag. */
   tag?: TagFields;
+  /**
+   * The records time zone line a tag prints beside its QR code, in 6 pt and
+   * wrapped whole; a label ignores it.
+   */
+  zoneNote: string;
 }
 
 /**
  * Renders a complete HTML page for one label or tag, with an @page size of
  * 2in by `height`. A label shows the part number (and serial for a
- * component) beside the QR code; a tag lists the removal fields. All text is
- * escaped.
+ * component) beside the QR code; a tag lists the removal fields and ends
+ * with the zone line. All text is escaped.
  *
  * @param document - What to print.
  * @returns The HTML document.
@@ -95,6 +101,7 @@ export async function inventoryPrintDocument({
   height,
   url,
   tag,
+  zoneNote,
 }: InventoryPrintDocument) {
   assertPrintable(item, kind, height, tag);
   const qr = url
@@ -103,7 +110,7 @@ export async function inventoryPrintDocument({
   const e = htmlEscape;
   const body =
     kind === "tag" && tag
-      ? tagHtml(item, tag, qr)
+      ? tagHtml(item, tag, qr, zoneNote)
       : `${identityHtml(item)}<div class="qr">${qr}</div>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${e(kind === "tag" ? "Component tag" : "Inventory label")} — ${e(item.partNumber)}</title><style>
   ${printStyles(height)}
@@ -181,7 +188,12 @@ function fieldHtml(label: string, text: string): string {
   return `<div class="field"><b>${label}:</b> <span>${htmlEscape(text) || "&nbsp;"}</span></div>`;
 }
 
-function tagHtml(item: PrintableItem, tag: TagFields, qr: string): string {
+function tagHtml(
+  item: PrintableItem,
+  tag: TagFields,
+  qr: string,
+  zoneNote: string,
+): string {
   const e = htmlEscape;
   const fields: [string, string][] = [
     ["Part No.", item.partNumber],
@@ -202,10 +214,10 @@ function tagHtml(item: PrintableItem, tag: TagFields, qr: string): string {
   ];
   const rows = fields.map(([label, text]) => fieldHtml(label, text)).join("");
   const company = tag.company || "AIRCRAFT COMPONENT";
-  return `<header><strong style="font-size:${tagCompanyFontPt(company)}pt">${e(company)}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small></div></footer>`;
+  return `<header><strong style="font-size:${tagCompanyFontPt(company)}pt">${e(company)}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small><small class="zone-note">${e(zoneNote)}</small></div></footer>`;
 }
 
 function printStyles(height: number): string {
   const labelQr = Math.min(QR_INCHES, height - SHEET_PADDING_INCHES);
-  return `@page {size:2in ${height}in;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:white;color:black;font-family:Arial,sans-serif} .sheet{width:2in;height:${height}in;padding:.06in;break-after:avoid;overflow:visible} .label{display:flex;align-items:center;gap:.04in}.identity{flex:1;min-width:0;overflow-wrap:anywhere}.identity small{display:block;font-size:6.5pt;margin-top:4px}.identity strong{display:block;font-size:10pt;line-height:1.12}.qr{width:.95in;height:.95in;flex:0 0 .95in}.label .qr{width:${labelQr}in;height:${labelQr}in;flex-basis:${labelQr}in}.qr svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}.qr-placeholder{border:1px dashed #555;height:100%;display:flex;align-items:center;text-align:center;font-size:9px;padding:8px}.tag{font-size:7pt;line-height:1.12}.tag header{text-align:center;margin-bottom:.02in}.tag header strong{display:block;min-height:${COMPANY_BOX_PT}pt;line-height:${COMPANY_LINE_HEIGHT};overflow-wrap:anywhere}.tag h1{font-size:8pt;margin:.015in 0}.field{display:flex;gap:3px;align-items:baseline;min-height:.15in;border-bottom:.5px solid black;padding:1.5px 0;overflow-wrap:anywhere}.field b{flex-shrink:0;font-size:6.5pt}.field span{min-width:0;flex:1}.tag footer{display:flex;align-items:center;gap:.025in;margin-top:.02in}.tag footer>div:last-child{min-width:0;overflow-wrap:anywhere;flex:1}.tag footer small{display:block;font-size:6.5pt;margin-top:5px}`;
+  return `@page {size:2in ${height}in;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:white;color:black;font-family:Arial,sans-serif} .sheet{width:2in;height:${height}in;padding:.06in;break-after:avoid;overflow:visible} .label{display:flex;align-items:center;gap:.04in}.identity{flex:1;min-width:0;overflow-wrap:anywhere}.identity small{display:block;font-size:6.5pt;margin-top:4px}.identity strong{display:block;font-size:10pt;line-height:1.12}.qr{width:.95in;height:.95in;flex:0 0 .95in}.label .qr{width:${labelQr}in;height:${labelQr}in;flex-basis:${labelQr}in}.qr svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}.qr-placeholder{border:1px dashed #555;height:100%;display:flex;align-items:center;text-align:center;font-size:9px;padding:8px}.tag{font-size:7pt;line-height:1.12}.tag header{text-align:center;margin-bottom:.02in}.tag header strong{display:block;min-height:${COMPANY_BOX_PT}pt;line-height:${COMPANY_LINE_HEIGHT};overflow-wrap:anywhere}.tag h1{font-size:8pt;margin:.015in 0}.field{display:flex;gap:3px;align-items:baseline;min-height:.15in;border-bottom:.5px solid black;padding:1.5px 0;overflow-wrap:anywhere}.field b{flex-shrink:0;font-size:6.5pt}.field span{min-width:0;flex:1}.tag footer{display:flex;align-items:center;gap:.025in;margin-top:.02in}.tag footer>div:last-child{min-width:0;overflow-wrap:anywhere;flex:1}.tag footer small{display:block;font-size:6.5pt;margin-top:5px}.tag footer .zone-note{font-size:6pt;line-height:1.1;margin-top:3px}`;
 }

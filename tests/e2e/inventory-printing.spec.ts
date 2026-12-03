@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins inventory labels and tags: the QR code decodes to the
  *   item's link, the label prints on one 2 × 1.25 in page, a tag naming the
- *   longest organization prints on one label, the link opens the item, and a
- *   localhost address or a missing item is refused.
+ *   longest organization prints on one label with its records time zone
+ *   line, the link opens the item, and a localhost address or a missing item
+ *   is refused.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, sharp, jsqr, pdfjs-dist, tests/fixtures
  *   (requiredParts, workOrders, demoOrganization, organizationMaximums),
@@ -103,6 +104,11 @@ test("prints two-inch labels and tags with decodable item links, including insta
   await expect(printButton(tag)).toBeEnabled();
   await expect(frame.locator("h1")).toContainText("PARTS REMOVAL");
   await expect(frame.getByText("SN", { exact: true })).toBeVisible();
+  await expect(
+    frame.getByText("Records time zone: Eastern Time (America/New_York)", {
+      exact: true,
+    }),
+  ).toBeVisible();
   await tag.getByRole("button", { name: "Close dialog", exact: true }).click();
   await details
     .getByRole("button", { name: "Print Label", exact: true })

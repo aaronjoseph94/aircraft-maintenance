@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the label and tag length limits, the label QR size,
- *   the tag company's fitted size, and the escaping of printed text.
+ *   the tag company's fitted size, the tag's records time zone note, and
+ *   the escaping of printed text.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/inventoryPrintDocument.ts, tests/fixtures
  *   (workOrders, requiredParts, organizationMaximums).
@@ -20,24 +21,52 @@ import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
 
 const component = workOrderComponent();
 const tag = inventoryTagFields(partsFixture(), component);
+const zoneNote = "Records time zone: Chatham Time (Pacific/Chatham)";
 
 it("accepts labels of 1 to 6 inches and tags of 3.5 to 6", async () => {
   for (const height of [1, 6])
     await expect(
-      inventoryPrintDocument({ item: component, kind: "label", height }),
+      inventoryPrintDocument({
+        item: component,
+        kind: "label",
+        height,
+        zoneNote,
+      }),
     ).resolves.toContain(`@page {size:2in ${height}in;margin:0}`);
   for (const height of [0.99, 6.01, Number.NaN])
     await expect(
-      inventoryPrintDocument({ item: component, kind: "label", height }),
+      inventoryPrintDocument({
+        item: component,
+        kind: "label",
+        height,
+        zoneNote,
+      }),
     ).rejects.toThrow("Choose a label length between 1 and 6 inches.");
   await expect(
-    inventoryPrintDocument({ item: component, kind: "tag", height: 3.5, tag }),
+    inventoryPrintDocument({
+      item: component,
+      kind: "tag",
+      height: 3.5,
+      tag,
+      zoneNote,
+    }),
   ).resolves.toContain("PARTS REMOVAL");
   await expect(
-    inventoryPrintDocument({ item: component, kind: "tag", height: 3.4, tag }),
+    inventoryPrintDocument({
+      item: component,
+      kind: "tag",
+      height: 3.4,
+      tag,
+      zoneNote,
+    }),
   ).rejects.toThrow("Choose a tag length between 3.5 and 6 inches.");
   await expect(
-    inventoryPrintDocument({ item: component, kind: "tag", height: 4 }),
+    inventoryPrintDocument({
+      item: component,
+      kind: "tag",
+      height: 4,
+      zoneNote,
+    }),
   ).rejects.toThrow("Tags are available only for tracked components.");
 });
 
@@ -46,6 +75,7 @@ it("shrinks a short label's QR code to fit inside the sheet padding", async () =
     item: component,
     kind: "label",
     height: 1,
+    zoneNote,
   });
   expect(html).toContain(".label .qr{width:0.88in;height:0.88in;");
   expect(html).toContain('class="qr-placeholder"');
@@ -77,9 +107,31 @@ it("prints the whole company at its fitted size in a box that keeps its height",
     kind: "tag",
     height: 4,
     tag: { ...tag, company: MAX_NAME },
+    zoneNote,
   });
   expect(html).toContain(
     `<strong style="font-size:${tagCompanyFontPt(MAX_NAME)}pt">${MAX_NAME}</strong>`,
   );
   expect(html).toMatch(/\.tag header strong\{[^}]*min-height:19\.8pt/);
+});
+
+it("prints the records time zone line, escaped, beside a tag's QR code only", async () => {
+  const note = `${zoneNote} <b>`;
+  const html = await inventoryPrintDocument({
+    item: component,
+    kind: "tag",
+    height: 4,
+    tag,
+    zoneNote: note,
+  });
+  expect(html).toMatch(
+    /<footer><div class="qr">.*<\/div><div>.*<small class="zone-note">Records time zone: Chatham Time \(Pacific\/Chatham\) &lt;b&gt;<\/small><\/div><\/footer>/,
+  );
+  const label = await inventoryPrintDocument({
+    item: component,
+    kind: "label",
+    height: 1.25,
+    zoneNote: note,
+  });
+  expect(label).not.toContain("Records time zone");
 });
