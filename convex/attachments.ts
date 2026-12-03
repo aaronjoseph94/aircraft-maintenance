@@ -1,7 +1,8 @@
 /**
  * Responsibility: Applies the domain's attachment cap to stored rows, stores
- *   an upload until its record is filed, deletes a shared upload once no
- *   record refers to it, and backfills the aircraft on older file rows.
+ *   an upload's files until its record is filed, deletes a shared upload
+ *   once no record refers to it, and backfills the aircraft on older file
+ *   rows.
  * Layer: Server. Action and mutation helpers, and one internal mutation run
  *   by hand; callers check access and write the audit.
  * Dependencies: convex/values, convex/server, convex/_generated (server,
@@ -64,18 +65,40 @@ export async function deleteBlobIfUnused(
  * @returns What `finish` returns.
  * @throws Whatever `finish` throws, unchanged, after the blob is deleted.
  */
-export async function storeThenFinish<T>(
+export function storeThenFinish<T>(
   ctx: Pick<ActionCtx, "storage">,
   file: { bytes: ArrayBuffer; type: string },
   finish: (storageId: Id<"_storage">) => Promise<T>,
 ): Promise<T> {
-  const storageId = await ctx.storage.store(
-    new Blob([file.bytes], { type: file.type }),
-  );
+  return storeEachThenFinish(ctx, [file], ([storageId]) => finish(storageId));
+}
+
+/**
+ * Stores several files, then files them together with `finish`, so an
+ * upload is kept whole or not at all: if storing any file or the filing
+ * fails, every file already stored is deleted again.
+ *
+ * @param ctx - Action context; writes to file storage.
+ * @param files - The bytes and MIME type of each, stored as the blob's type.
+ * @param finish - Files the stored blobs, given in the order of `files`.
+ * @returns What `finish` returns.
+ * @throws Whatever storing or `finish` throws, unchanged, after the stored
+ *   files are deleted.
+ */
+export async function storeEachThenFinish<T>(
+  ctx: Pick<ActionCtx, "storage">,
+  files: { bytes: ArrayBuffer; type: string }[],
+  finish: (storageIds: Id<"_storage">[]) => Promise<T>,
+): Promise<T> {
+  const stored: Id<"_storage">[] = [];
   try {
-    return await finish(storageId);
+    for (const file of files)
+      stored.push(
+        await ctx.storage.store(new Blob([file.bytes], { type: file.type })),
+      );
+    return await finish(stored);
   } catch (error) {
-    await ctx.storage.delete(storageId);
+    await Promise.all(stored.map((id) => ctx.storage.delete(id)));
     throw error;
   }
 }
