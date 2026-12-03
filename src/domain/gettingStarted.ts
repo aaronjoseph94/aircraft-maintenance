@@ -3,9 +3,9 @@
  *   the install, and reads whether the list is hidden.
  * Layer: Domain. Pure functions shared by the server, the browser and the
  *   demo; no I/O, no React.
- * Dependencies: zod, ./aircraftSetup, ./emailSettings (type), ./legalTexts,
- *   ./model (type), ./offsiteBackups, ./programs, ./settingsAnchors,
- *   ./settingVersions.
+ * Dependencies: zod, ./aircraftSetup, ./emailSettings (type),
+ *   ./installProfile (type), ./legalTexts, ./model (type),
+ *   ./offsiteBackups, ./programs, ./settingsAnchors, ./settingVersions.
  *
  * Nothing is ever stored as "done": each item is judged on every load from
  * its fact, and a fact not known yet is never done, so the list cannot
@@ -15,6 +15,7 @@ import { z } from "zod";
 import { setupStatus } from "./aircraftSetup";
 import type { EmailSource } from "./emailSettings";
 import { LEGAL_KINDS, type LegalKind } from "./legalTexts";
+import type { ProfileHolder } from "./installProfile";
 import type { Snapshot } from "./model";
 import { offsiteFreshness } from "./offsiteBackups";
 import { activeProgram } from "./programs";
@@ -244,6 +245,20 @@ export function gettingStartedFrom(history: SettingHistory): {
     gettingStartedPayloadSchema,
   );
   return { hidden: read.state === "read" && read.value.hidden };
+}
+
+/**
+ * Whether the overview leaves the Getting started card out.
+ *
+ * @param s - Anything holding the device's install profile.
+ * @returns The profile's choice; true with no profile, or one cached by a
+ *   release without the field, so the card never shows before it is known.
+ */
+export function gettingStartedHidden(s: ProfileHolder): boolean {
+  const cached = gettingStartedPayloadSchema.safeParse(
+    s.installProfile?.gettingStarted,
+  );
+  return cached.success ? cached.data.hidden : true;
 }
 
 function known<T>(fact: Fact<T>, decide: (value: T) => Judgement): Judgement {

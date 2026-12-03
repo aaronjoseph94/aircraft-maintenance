@@ -18,6 +18,7 @@ import {
   firstAircraftFact,
   GETTING_STARTED_KEYS,
   gettingStartedFrom,
+  gettingStartedHidden,
   gettingStartedItems,
   gettingStartedProgress,
   type GettingStartedFacts,
@@ -351,5 +352,20 @@ describe("hiding the list", () => {
     expect(gettingStartedFrom({ gettingStarted: [row("{")] })).toEqual({
       hidden: false,
     });
+  });
+
+  it("keeps the card hidden until the profile says it is shown", () => {
+    expect(gettingStartedHidden({})).toBe(true);
+    expect(gettingStartedHidden({ installProfile: {} })).toBe(true);
+    expect(
+      gettingStartedHidden({
+        installProfile: { gettingStarted: { hidden: false } },
+      }),
+    ).toBe(false);
+    expect(
+      gettingStartedHidden({
+        installProfile: { gettingStarted: { hidden: true } },
+      }),
+    ).toBe(true);
   });
 });
