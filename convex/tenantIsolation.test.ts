@@ -184,6 +184,14 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "organization:save": "Install-wide setting; system administrators only.",
   "organization:get":
     "The install's one organization, contact included; system administrators only.",
+  "emailSettings:status":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:save":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:sendTest":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:remove":
+    "Install-wide email settings, system administrators only; never the key.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -816,6 +824,20 @@ const CASES: Case[] = [
     "the organization's contact",
     () => ({}),
   ).refuses(ADMIN),
+  callQuery(api.emailSettings.status, "the email settings", () => ({})).refuses(
+    ADMIN,
+  ),
+  callAction(api.emailSettings.save, "the email key", () => ({
+    apiKey: "re_test_fake_" + "a".repeat(20),
+    fromAddress: "alerts@example.com",
+    version: 0,
+  })).refuses(ADMIN),
+  callAction(api.emailSettings.sendTest, "a test email", () => ({})).refuses(
+    ADMIN,
+  ),
+  callMutation(api.emailSettings.remove, "the email key", () => ({
+    version: 0,
+  })).refuses(ADMIN),
 ];
 
 const ATTACKERS = [

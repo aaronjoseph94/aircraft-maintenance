@@ -33,6 +33,7 @@ import type * as costLedger from "../costLedger.js";
 import type * as costs from "../costs.js";
 import type * as crons from "../crons.js";
 import type * as defaultGroups from "../defaultGroups.js";
+import type * as emailSettings from "../emailSettings.js";
 import type * as engineTrends from "../engineTrends.js";
 import type * as expiringItems from "../expiringItems.js";
 import type * as faa from "../faa.js";
@@ -132,6 +133,7 @@ declare const fullApi: ApiFromModules<{
   costs: typeof costs;
   crons: typeof crons;
   defaultGroups: typeof defaultGroups;
+  emailSettings: typeof emailSettings;
   engineTrends: typeof engineTrends;
   expiringItems: typeof expiringItems;
   faa: typeof faa;
