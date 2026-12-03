@@ -333,7 +333,8 @@ function installEdgeCache() {
       );
       const seconds = maxAge ? Number(maxAge[1]) : 0;
       entries.set(keyOf(key), {
-        body: await response.text(),
+        // Bytes, not text: an image is not UTF-8 and would come back altered.
+        body: await response.arrayBuffer(),
         headers: [...response.headers],
         expiresAt: Date.now() + seconds * 1000,
       });

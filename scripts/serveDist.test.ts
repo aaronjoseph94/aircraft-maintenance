@@ -8,7 +8,7 @@
  * Dependencies: vitest, node built-ins, scripts/serve-dist.mjs,
  *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
  *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json,
- *   tests/fixtures/fakeConvexSite.ts.
+ *   tests/fixtures/brandImages.ts, tests/fixtures/fakeConvexSite.ts.
  *
  * @vitest-environment node
  */
@@ -32,6 +32,7 @@ import {
 } from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
+import { pngOf } from "../tests/fixtures/brandImages";
 import { startFakeConvexSite } from "../tests/fixtures/fakeConvexSite";
 import { workerVarsFor } from "../worker/installConfig";
 
@@ -484,6 +485,34 @@ describe("serve-dist.mjs --install control endpoint", () => {
       await control({ reset: true });
       await control({ vars: branded });
       expect(await appName()).toBe(LIVE_CONFIG.appName);
+    } finally {
+      await site.close();
+    }
+  });
+
+  // Images hold bytes that are not UTF-8 text, such as a PNG's signature.
+  it("keeps an image the Worker kept at the edge byte for byte", async () => {
+    const site = await startFakeConvexSite();
+    const version = "0123456789abcdef";
+    const photo = new Uint8Array(pngOf(1280, 500, 300));
+    const read = async () =>
+      new Uint8Array(
+        await (
+          await fetch(`${installed}/brand/aircraft?v=${version}`)
+        ).arrayBuffer(),
+      );
+    try {
+      site.set({
+        schemaVersion: 1,
+        accent: "cobalt",
+        aircraftPhoto: { version },
+      });
+      site.setImage(`aircraft-photo/${version}`, photo.buffer);
+      await control({ vars: { ...startupVars, CONVEX_SITE_URL: site.url } });
+      expect(await read()).toEqual(photo);
+
+      site.setImage(`aircraft-photo/${version}`, null);
+      expect(await read()).toEqual(photo);
     } finally {
       await site.close();
     }
