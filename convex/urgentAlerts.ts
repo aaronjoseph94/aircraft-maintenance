@@ -8,7 +8,8 @@
  *   and the messages are the domain's.
  * Dependencies: convex/values, ./_generated, ./access, ./alerts,
  *   ./emailSettings, ./mailer, ./memberships, ./pushSubscriptions
- *   (readVapidKeys), ./rateLimits, src/domain (alerts, alertDigest).
+ *   (readVapidKeys), ./rateLimits, ./recordsZone, src/domain (alerts,
+ *   alertDigest).
  *
  * Resend's free tier sends 100 emails a day. Immediate emails stop at
  * IMMEDIATE_EMAILS_PER_DAY so the digest always fits; a capped alert waits
@@ -44,6 +45,7 @@ import { loadMailerSettings } from "./emailSettings";
 import { createMailer, type MailerSettings } from "./mailer";
 import { programUsers } from "./memberships";
 import { readVapidKeys } from "./pushSubscriptions";
+import { recordsZone } from "./recordsZone";
 import { consume, DAY, HOUR, MINUTE, refund } from "./rateLimits";
 import {
   IMMEDIATE_EMAILS_PER_DAY,
@@ -261,13 +263,14 @@ export const sendShareWarning = internalAction({
     // An unreadable saved key sends nothing; loadMailerSettings logged why.
     if (!settings || "state" in settings)
       return { sent: 0, failed: 0, capped: 0 };
-    const { programName, admins } = await ctx.runQuery(
+    const { programName, admins, zone } = await ctx.runQuery(
       internal.urgentAlerts.shareWarningRecipients,
       { programUuid },
     );
     const mail = createMailer(settings);
     const email = shareReachedEmail(programName, share, {
       siteUrl: mail.siteUrl,
+      zone,
     });
     let capped = 0;
     for (const admin of admins) {
@@ -293,7 +296,8 @@ export const sendShareWarning = internalAction({
  * address whose urgent email switch is on, as for the deployment's own dates.
  *
  * @param programUuid - The program whose share is spent.
- * @returns The program's name and each administrator's id and address.
+ * @returns The program's name, each administrator's id and address, and the
+ *   records time zone, in which the email says when the digest comes.
  */
 export const shareWarningRecipients = internalQuery({
   args: { programUuid: v.string() },
@@ -311,6 +315,7 @@ export const shareWarningRecipients = internalQuery({
     return {
       programName: (await scopeName(ctx, programUuid)) ?? "A Flight Program",
       admins: admins.map((u) => ({ userId: u._id, email: u.email ?? "" })),
+      zone: await recordsZone(ctx),
     };
   },
 });
