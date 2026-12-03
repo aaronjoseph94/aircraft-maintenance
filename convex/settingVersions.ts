@@ -1,6 +1,7 @@
 /**
- * Responsibility: Reads the versions of install-wide settings, and appends a
- *   version with its change-log row.
+ * Responsibility: Reads the versions of install-wide settings, appends a
+ *   version with its change-log row, and reports a stored value that cannot
+ *   be read.
  * Layer: Server. Convex helpers; the version rule is src/domain's.
  * Dependencies: ./_generated, ./access (admin, audit), ./userErrors,
  *   src/domain/settingVersions.
@@ -40,6 +41,31 @@ export async function latestVersion(
 ): Promise<SettingVersion | null> {
   const [newest] = await newestRows(ctx, key, 1);
   return newest ?? null;
+}
+
+// Rows already reported by this server isolate. Read models run for
+// anonymous callers too, so one damaged row must not log on every request.
+const reportedDamage = new Set<string>();
+
+/**
+ * Logs that a setting's newest stored value cannot be read, once per server
+ * isolate for each row, naming its key and version only: the payload may
+ * hold a contact person.
+ *
+ * @param key - The setting.
+ * @param row - The damaged row.
+ */
+export function reportDamagedSetting(
+  key: SettingKey,
+  row: SettingVersion,
+): void {
+  const id = `${key}:${row.version}:${row.savedAt}`;
+  if (reportedDamage.has(id)) return;
+  reportedDamage.add(id);
+  console.error("Stored setting cannot be read.", {
+    key,
+    version: row.version,
+  });
 }
 
 /**
