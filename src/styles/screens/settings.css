@@ -314,6 +314,9 @@
 /* The Look block's logo and icon rows, each under its own heading. */
 .set-look-image {
   display: grid;
+  /* A file input and a fieldset are as wide as their content by default,
+     which pushes a phone page sideways; the column decides instead. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin-top: var(--space-5);
   padding-top: var(--space-4);
@@ -330,6 +333,7 @@
   border: 1px solid var(--border);
 }
 .set-look-backgrounds {
+  min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
