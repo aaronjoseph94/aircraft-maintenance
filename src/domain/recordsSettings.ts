@@ -328,10 +328,18 @@ function readableRow(row: SettingVersion): SettingRow[] {
 function changeLine(change: SettingChange): string {
   const when = new Date(change.at).toISOString().slice(0, 16).replace("T", " ");
   const reason = change.reason ? `: ${change.reason}` : "";
-  return `${when} UTC ${changeWords(change)} by ${change.by}${reason}`;
+  return `${when} UTC ${settingChangeWords(change)} by ${change.by}${reason}`;
 }
 
-function changeWords(change: SettingChange): string {
+/**
+ * What a change did to the zone, in words: "from <zone> to <zone>",
+ * "adopted <zone>" or "confirmed <zone>"; never an arrow, so every PDF font
+ * prints it.
+ *
+ * @param change - One listed change.
+ * @returns The words, without who or when.
+ */
+export function settingChangeWords(change: SettingChange): string {
   if (change.kind === "changed")
     return change.from
       ? `from ${change.from} to ${change.to}`

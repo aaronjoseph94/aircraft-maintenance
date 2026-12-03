@@ -19,6 +19,7 @@ import {
   recordsTodayOf,
   recordsZoneOf,
   settingChanges,
+  settingChangeWords,
   timeZoneNoteLines,
   type SettingRow,
 } from "./recordsSettings";
@@ -393,5 +394,28 @@ describe("timeZoneNoteLines", () => {
       "100 changes are listed in About these records.",
       "Earlier changes are in the change log.",
     ]);
+  });
+});
+
+describe("settingChangeWords", () => {
+  const change = { at: 0, by: "Jordan Lee", reason: "" };
+  it("words each kind of change without an arrow", () => {
+    expect(
+      settingChangeWords({
+        ...change,
+        kind: "changed",
+        from: NEW_YORK,
+        to: CHICAGO,
+      }),
+    ).toBe("from America/New_York to America/Chicago");
+    expect(
+      settingChangeWords({ ...change, kind: "changed", to: CHICAGO }),
+    ).toBe("changed to America/Chicago");
+    expect(
+      settingChangeWords({ ...change, kind: "adopted", to: NEW_YORK }),
+    ).toBe("adopted America/New_York");
+    expect(
+      settingChangeWords({ ...change, kind: "confirmed", to: NEW_YORK }),
+    ).toBe("confirmed America/New_York");
   });
 });
