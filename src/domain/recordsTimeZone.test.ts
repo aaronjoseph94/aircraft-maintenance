@@ -16,6 +16,7 @@ import {
   midnightInZone,
   recordsTimeZonePayloadSchema,
   recordsTimeZoneSchema,
+  timeZoneChoices,
   zoneLabel,
 } from "./recordsTimeZone";
 
@@ -107,45 +108,58 @@ describe("dates and midnights", () => {
 });
 
 describe("the zone rule", () => {
-  it("accepts canonical names, UTC included", () => {
-    for (const name of ["America/Chicago", "UTC", "Asia/Calcutta"]) {
-      expect(isTimeZone(name)).toBe(true);
-    }
+  it("accepts current IANA names that the runtime lists under older ids", () => {
+    const current = [
+      "Asia/Kolkata",
+      "Asia/Ho_Chi_Minh",
+      "Europe/Kyiv",
+      "Asia/Kathmandu",
+      "Asia/Yangon",
+    ];
+    for (const name of current) expect(isTimeZone(name)).toBe(true);
+    expect(isTimeZone("Asia/Calcutta")).toBe(true);
   });
 
-  it("refuses offsets, wrong case, aliases and unknown names", () => {
+  it("accepts UTC and every Area/Location zone the runtime lists", () => {
+    expect(isTimeZone("UTC")).toBe(true);
+    const listed = Intl.supportedValuesOf("timeZone").filter((zone) =>
+      zone.includes("/"),
+    );
+    expect(listed.filter((zone) => !isTimeZone(zone))).toEqual([]);
+  });
+
+  it("refuses offsets, abbreviations, wrong case and unknown names", () => {
     const refused = [
       "+05:30",
+      "+05:00",
       "-04:00",
-      "america/chicago",
-      "AMERICA/CHICAGO",
-      "utc",
-      "US/Central",
+      "UTC+5",
+      "Etc/GMT+5",
       "Etc/UTC",
       "EST",
+      "PST",
+      "US/Central",
+      "america/new_york",
+      "America/new_york",
+      "America/New_york",
+      "AMERICA/CHICAGO",
+      "utc",
       "Nowhere/Special",
+      "Asia/Nowhere",
       "",
     ];
-    for (const name of refused) expect(isTimeZone(name)).toBe(false);
+    expect(refused.filter((name) => isTimeZone(name))).toEqual([]);
   });
 
-  it("lists only real zones first", () => {
-    expect(RECOMMENDED_TIME_ZONES.slice(0, 2)).toEqual([
-      "America/New_York",
-      "America/Chicago",
-    ]);
+  it("offers the recommended zones first, then every other zone A to Z", () => {
+    const choices = timeZoneChoices();
+    expect(choices.slice(0, 11)).toEqual(RECOMMENDED_TIME_ZONES);
+    expect(RECOMMENDED_TIME_ZONES[10]).toBe("UTC");
+    const rest = choices.slice(11);
+    expect(rest).toEqual([...rest].sort());
+    expect(new Set(choices).size).toBe(choices.length);
     for (const zone of RECOMMENDED_TIME_ZONES)
       expect(isTimeZone(zone)).toBe(true);
-  });
-
-  it("lists every other zone once, A to Z, after the recommended ones", () => {
-    const rest = RECOMMENDED_TIME_ZONES.slice(11);
-    expect(RECOMMENDED_TIME_ZONES[10]).toBe("UTC");
-    expect(rest).toEqual([...rest].sort());
-    expect(new Set(RECOMMENDED_TIME_ZONES).size).toBe(
-      RECOMMENDED_TIME_ZONES.length,
-    );
-    expect(rest).not.toContain("America/Chicago");
   });
 
   it("trims a name and refuses others with the list message", () => {
@@ -156,9 +170,7 @@ describe("the zone rule", () => {
     expect(refusal.error?.issues[0]?.message).toBe(
       "Choose a time zone from the list.",
     );
-    expect(recordsTimeZoneSchema.safeParse("A/" + "b".repeat(63)).success).toBe(
-      false,
-    );
+    expect(recordsTimeZoneSchema.parse(" Asia/Kolkata")).toBe("Asia/Kolkata");
   });
 
   it("reads the stored payload", () => {

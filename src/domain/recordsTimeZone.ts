@@ -16,8 +16,8 @@ export const DEFAULT_RECORDS_TIME_ZONE = "America/New_York";
 
 const UTC = "UTC";
 
-// US states and territories first, as most installs are there.
-const LEADING_TIME_ZONES = [
+/** The zones offered first: US states and territories, then UTC. */
+export const RECOMMENDED_TIME_ZONES: readonly string[] = [
   DEFAULT_RECORDS_TIME_ZONE,
   "America/Chicago",
   "America/Denver",
@@ -31,39 +31,62 @@ const LEADING_TIME_ZONES = [
   UTC,
 ];
 
-/**
- * The zones an install may choose: US zones and UTC first, then every other
- * zone this runtime names, A to Z, each once.
- */
-export const RECOMMENDED_TIME_ZONES: readonly string[] = [
-  ...LEADING_TIME_ZONES,
-  ...Intl.supportedValuesOf("timeZone")
-    .filter((zone) => !LEADING_TIME_ZONES.includes(zone))
-    .sort(),
-];
-
-const LISTED_TIME_ZONES: ReadonlySet<string> = new Set(RECOMMENDED_TIME_ZONES);
+// IANA's geographic areas. Etc/ (offsets such as Etc/GMT+5), US/ and the
+// abbreviations (EST, PST) are outside them, so they are refused.
+const ZONE_AREAS =
+  "Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific";
+// Capitalised parts, as in McMurdo; two leading capitals allow DumontDUrville.
+const ZONE_WORD = "(?:[A-Z]{1,2}[a-z]+)+";
+// Words joined by "_" or "-"; lower-case joining words allow Port-au-Prince
+// and Dar_es_Salaam.
+const ZONE_SEGMENT = `${ZONE_WORD}(?:[-_](?:${ZONE_WORD}|[a-z]+))*`;
+// Area/Location or Area/Region/Location (America/Argentina/Buenos_Aires).
+const IANA_ZONE_NAME = new RegExp(
+  `^(?:${ZONE_AREAS})(?:/${ZONE_SEGMENT}){1,2}$`,
+);
 
 const ZONE_REFUSAL = "Choose a time zone from the list.";
 
 /**
- * Whether a name is a time zone an install may store: a canonical name this
- * runtime lists, or UTC.
+ * Whether a name is a time zone an install may store: UTC, or an IANA
+ * Area/Location name in its exact case that this runtime knows.
  *
- * Intl also accepts offsets ("+05:30"), any letter case and aliases
- * ("US/Central"); storing those would break the "already America/Chicago"
- * comparison and the labels, so they are refused. The runtime's canonical
- * names can lag IANA's: Node 22 lists Asia/Calcutta, not Asia/Kolkata.
+ * Intl also accepts offsets ("+05:30"), abbreviations, aliases and any
+ * letter case; storing those would break the "already America/Chicago"
+ * comparison and the labels. Current names that the runtime knows under an
+ * older id (Asia/Kolkata, which Node 22 calls Asia/Calcutta) are accepted,
+ * and so are those older ids.
  *
  * @param name - The name as entered or stored.
- * @returns True only for an exact listed name.
+ * @returns True only for UTC or a known, correctly cased Area/Location name.
  */
 export function isTimeZone(name: string): boolean {
-  return LISTED_TIME_ZONES.has(name);
+  if (name === UTC) return true;
+  if (!IANA_ZONE_NAME.test(name)) return false;
+  const resolved = resolvedZone(name);
+  if (resolved === undefined) return false;
+  // Intl folds case ("America/NEW_YORK" resolves to America/New_York), so a
+  // resolved name equal but for case means this one is cased wrongly.
+  return resolved === name || resolved.toLowerCase() !== name.toLowerCase();
 }
 
 /**
- * A records time zone as entered: trimmed, then one of the listed zones.
+ * Every zone to offer, each once: {@link RECOMMENDED_TIME_ZONES}, then every
+ * other zone this runtime lists, A to Z. Built per call for the browser's
+ * picker; the server never needs the list.
+ *
+ * @returns The zone names in the order to offer them.
+ */
+export function timeZoneChoices(): readonly string[] {
+  const others = Intl.supportedValuesOf("timeZone").filter(
+    (zone) => !RECOMMENDED_TIME_ZONES.includes(zone),
+  );
+  return [...RECOMMENDED_TIME_ZONES, ...others.sort()];
+}
+
+/**
+ * A records time zone as entered: trimmed, then a name {@link isTimeZone}
+ * accepts.
  *
  * @throws ZodError "Choose a time zone from the list." for anything else.
  */
@@ -75,8 +98,8 @@ export const recordsTimeZoneSchema = z
 /**
  * The stored JSON of one records-time-zone version. `previousTimeZone` is
  * the zone in force before the save; it may be a deployment's
- * RECORDS_TIME_ZONE that is not a listed name, so it is only required to be
- * non-empty.
+ * RECORDS_TIME_ZONE that {@link isTimeZone} refuses, so it is only required
+ * to be non-empty.
  */
 export const recordsTimeZonePayloadSchema = z.object({
   timeZone: recordsTimeZoneSchema,
@@ -178,6 +201,19 @@ export function dateShift(
   const before = dateInZone(from, now);
   const after = dateInZone(to, now);
   return before === after ? undefined : { from: before, to: after };
+}
+
+function resolvedZone(name: string): string | undefined {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: name,
+    }).resolvedOptions().timeZone;
+  } catch (error) {
+    // Intl throws a RangeError for a zone it does not know: that name is not
+    // a time zone. Anything else is a fault to surface.
+    if (!(error instanceof RangeError)) throw error;
+    return undefined;
+  }
 }
 
 // Intl names UTC "GMT+00:00", which reads as an offset, not a zone.
