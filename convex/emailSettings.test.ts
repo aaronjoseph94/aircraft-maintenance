@@ -5,10 +5,12 @@
  *   from, the mailer the senders get, and that no other server module reads
  *   the deployment's Resend variables.
  * Layer: Test. convex-test suite with a stubbed fetch; never shipped.
- * Dependencies: convex/emailSettings.ts, convex/secrets.ts, convex/schema,
- *   convex/*.ts (as raw text), src/domain (emailSettings, rejection),
+ * Dependencies: esbuild (transform only), convex/emailSettings.ts,
+ *   convex/secrets.ts, convex/schema, convex/*.ts (as raw text), src/domain
+ *   (emailSettings, rejection),
  *   tests/fixtures (sampleRoles, pinnedClock).
  */
+import { transformSync } from "esbuild";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import {
@@ -504,10 +506,17 @@ it("reads the deployment's Resend variables only inside the loader's module", ()
     /export[^;(]*\bmailerSettings\b/,
   );
   // Nor returned or passed on by another function there: only the loader,
-  // and the private status it builds (which holds no key), call it.
-  expect(
-    declarationsNaming(SERVER_SOURCES["./emailSettings.ts"], "mailerSettings"),
-  ).toEqual(["loadMailerSettings", "mailerSettings", "statusFrom"]);
+  // and the private status it builds (which holds no key), call it, and
+  // only it reads the variables.
+  const loaderModule = SERVER_SOURCES["./emailSettings.ts"];
+  expect(declarationsMatching(loaderModule, /\bmailerSettings\b/)).toEqual([
+    "loadMailerSettings",
+    "mailerSettings",
+    "statusFrom",
+  ]);
+  expect(declarationsMatching(loaderModule, /RESEND_/)).toEqual([
+    "mailerSettings",
+  ]);
   expect(SERVER_SOURCES["./emailSettings.ts"]).not.toMatch(
     /export[^;(]*\bstatusFrom\b/,
   );
@@ -527,17 +536,15 @@ it("reads the deployment's Resend variables only inside the loader's module", ()
 const DECLARED_NAME =
   /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+(\w+)/;
 
-// The names of a module's top-level declarations whose code names an
-// identifier, A to Z; comments are left out. Prettier starts each top-level
-// declaration at the start of a line and indents its body.
-function declarationsNaming(source: string, identifier: string): string[] {
-  const code = source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-  const named = new RegExp(`\\b${identifier}\\b`);
+// The names of a module's top-level declarations whose code matches a
+// pattern, A to Z. esbuild reprints the module first, dropping comments and
+// types and starting every top-level statement on a line of its own, so an
+// indented or one-line declaration cannot hide inside its neighbour.
+function declarationsMatching(source: string, pattern: RegExp): string[] {
+  const { code } = transformSync(source, { loader: "ts", format: "esm" });
   return code
-    .split(/^(?=(?:export|async|function|const|let|var|class)\b)/m)
-    .filter((declaration) => named.test(declaration))
+    .split(/^(?=\S)(?![}\])])/m)
+    .filter((declaration) => pattern.test(declaration))
     .map(
       (declaration) =>
         DECLARED_NAME.exec(declaration)?.[1] ?? declaration.split("\n")[0],
