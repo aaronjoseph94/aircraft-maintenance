@@ -5,7 +5,8 @@
  * Layer: Config. Worker code, never wrangler's main module; reads the
  *   install's own Convex site over HTTPS, and the edge cache.
  * Dependencies: src/domain/branding.ts, src/domain/installConfig.ts,
- *   src/domain/productIdentity.ts, worker/installConfig.ts (types).
+ *   src/domain/productIdentity.ts, worker/installConfig.ts (types),
+ *   worker/upstream.ts.
  *
  * `/config.json` and the manifest wait on this, so it never throws and never
  * waits more than BRANDING_FETCH_TIMEOUT_MS. Cloudflare's cache is best
@@ -24,6 +25,13 @@ import {
 } from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import type { Branding, WorkerVars } from "./installConfig";
+import {
+  UpstreamError,
+  readUpstream,
+  reasonOf,
+  type UpstreamFetch,
+  type UpstreamLimits,
+} from "./upstream";
 
 // Within the time a person waits for the sign-in screen, so a slow Convex
 // never delays the first paint for long.
@@ -38,13 +46,17 @@ const CACHE_ORIGIN = "https://branding.worker.invalid";
 // The allow-listed body is well under 1 KB; anything near this is not
 // Convex's answer, and reading it would only spend the Worker's memory.
 const BRANDING_BODY_MAX_BYTES = 8_192;
-const JSON_MEDIA_TYPE = "application/json";
+const BRANDING_LIMITS: UpstreamLimits = {
+  types: ["application/json"],
+  maxBytes: BRANDING_BODY_MAX_BYTES,
+  timeoutMs: BRANDING_FETCH_TIMEOUT_MS,
+};
 const LOG_PREFIX = "Branding";
 
 /** What the branding is read through; tests pass fakes. */
 export interface BrandingDeps {
   /** Requests the install's Convex. */
-  fetch(url: string, init: RequestInit): Promise<Response>;
+  fetch: UpstreamFetch;
   /** The edge cache, or null where there is none. */
   cache: Pick<Cache, "match" | "put"> | null;
   /** The time now, in milliseconds since the epoch. */
@@ -58,9 +70,6 @@ interface StoredCopy {
   savedAt: number;
   branding: PublicBranding;
 }
-
-/** A read of the public branding that failed, by a reason safe to log. */
-class BrandingReadError extends Error {}
 
 /**
  * The runtime's own fetch, its edge cache (`caches.default` in Cloudflare's
@@ -99,7 +108,7 @@ export async function brandingFor(
   deps: BrandingDeps = defaultBrandingDeps(),
 ): Promise<Branding> {
   const fallback = variablesBranding(env);
-  const site = siteUrlOf(env.CONVEX_SITE_URL);
+  const site = convexSiteOf(env);
   if (site === null) return fallback;
   const shown = await currentPublicBranding(site, deps);
   return shown === null ? fallback : brandingFrom(shown, fallback);
@@ -120,24 +129,41 @@ export async function readPublicBranding(
   siteUrl: string,
   deps: BrandingDeps,
 ): Promise<PublicBranding | null> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new BrandingReadError("no answer in time"));
-    }, BRANDING_FETCH_TIMEOUT_MS);
-  });
   try {
-    const read = fetchPublicBranding(siteUrl, controller.signal, deps);
-    return await Promise.race([read, timeout]);
+    const { bytes } = await readUpstream(
+      siteUrl + PUBLIC_BRANDING_PATH,
+      BRANDING_LIMITS,
+      deps.fetch,
+    );
+    const parsed = publicBrandingSchema.safeParse(
+      parseJson(new TextDecoder().decode(bytes)),
+    );
+    if (parsed.success) return parsed.data;
+    throw new UpstreamError("body off the public branding schema");
   } catch (error) {
     // Every failure has the same answer: the caller falls back.
     console.warn(`${LOG_PREFIX}: Convex unavailable (${reasonOf(error)}).`);
     return null;
-  } finally {
-    clearTimeout(timer);
   }
+}
+
+/**
+ * The install's Convex site origin, where its public branding and images are
+ * read.
+ *
+ * @param env - The Worker's variables; `CONVEX_SITE_URL` is read.
+ * @returns The origin under the browser config's backend rule (an https
+ *   origin on a DNS name, or http on loopback for the browser tests' fake
+ *   site), or null when unset or invalid; an invalid value logs one warning
+ *   without the value.
+ */
+export function convexSiteOf(env: WorkerVars): string | null {
+  const value = env.CONVEX_SITE_URL;
+  if (value === undefined || value === "") return null;
+  const parsed = installConfigSchema.shape.convexUrl.safeParse(value);
+  if (parsed.success && parsed.data !== undefined) return parsed.data;
+  console.warn(`${LOG_PREFIX}: CONVEX_SITE_URL is not a valid origin.`);
+  return null;
 }
 
 async function currentPublicBranding(
@@ -158,67 +184,6 @@ async function currentPublicBranding(
     ]),
   );
   return read;
-}
-
-async function fetchPublicBranding(
-  siteUrl: string,
-  signal: AbortSignal,
-  deps: BrandingDeps,
-): Promise<PublicBranding> {
-  const response = await deps.fetch(siteUrl + PUBLIC_BRANDING_PATH, {
-    signal,
-    // A redirect would send the read, and trust, to another host.
-    redirect: "manual",
-    headers: { Accept: JSON_MEDIA_TYPE },
-  });
-  if (response.status !== 200)
-    throw new BrandingReadError(`status ${response.status}`);
-  if (mediaTypeOf(response) !== JSON_MEDIA_TYPE)
-    throw new BrandingReadError("not a JSON response");
-  const parsed = publicBrandingSchema.safeParse(
-    parseJson(await readCappedText(response)),
-  );
-  if (!parsed.success)
-    throw new BrandingReadError("body off the public branding schema");
-  return parsed.data;
-}
-
-function mediaTypeOf(response: Response): string {
-  const type = response.headers.get("Content-Type") ?? "";
-  return type.split(";")[0].trim().toLowerCase();
-}
-
-// Counts bytes as they stream, so an oversized body is refused before it is
-// all in memory, whatever Content-Length claims.
-async function readCappedText(response: Response): Promise<string> {
-  const declared = Number(response.headers.get("Content-Length") ?? 0);
-  if (declared > BRANDING_BODY_MAX_BYTES) {
-    await response.body?.cancel();
-    throw new BrandingReadError("body too large");
-  }
-  if (response.body === null) return "";
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (let next = await reader.read(); !next.done; next = await reader.read()) {
-    size += next.value.byteLength;
-    if (size > BRANDING_BODY_MAX_BYTES) {
-      await reader.cancel();
-      throw new BrandingReadError("body too large");
-    }
-    chunks.push(next.value);
-  }
-  return new TextDecoder().decode(concatBytes(chunks, size));
-}
-
-function concatBytes(chunks: Uint8Array[], size: number): Uint8Array {
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 // The cache only saves a request: any failure of it reads as no copy, so it
@@ -290,16 +255,6 @@ function variablesBranding(env: WorkerVars): Branding {
   };
 }
 
-// The browser config's backend rule: an https origin on a DNS name, or http
-// on loopback for the browser tests' fake site.
-function siteUrlOf(value: string | undefined): string | null {
-  if (value === undefined || value === "") return null;
-  const parsed = installConfigSchema.shape.convexUrl.safeParse(value);
-  if (parsed.success && parsed.data !== undefined) return parsed.data;
-  console.warn(`${LOG_PREFIX}: CONVEX_SITE_URL is not a valid origin.`);
-  return null;
-}
-
 function cacheKey(copy: "fresh" | "last-good", site: string): string {
   return `${CACHE_ORIGIN}/${copy}?site=${encodeURIComponent(site)}`;
 }
@@ -309,13 +264,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    if (error instanceof SyntaxError) throw new BrandingReadError("not JSON");
+    if (error instanceof SyntaxError) throw new UpstreamError("not JSON");
     throw error;
   }
-}
-
-// A fixed reason or an error's class name: messages can quote a body or URL.
-function reasonOf(error: unknown): string {
-  if (error instanceof BrandingReadError) return error.message;
-  return error instanceof Error ? error.name : "unknown error";
 }
