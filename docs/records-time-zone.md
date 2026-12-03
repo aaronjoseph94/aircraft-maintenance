@@ -17,7 +17,9 @@ kept.
   zone ("Statuses as of 2026-12-01, Central Time (America/Chicago)",
   "Prepared 1 Dec 2026, Central Time (America/Chicago)") and lists the zone's
   changes: the status sheet the newest 10, the board summary the newest 3 at
-  the foot of every page.
+  the foot of every page. The cost report's CSV names the zone and lists
+  every change the device knows in rows after its Total row, so its header
+  is unchanged.
 - The FAA key's renewal date: a key cannot be used on that date.
 - The days of the change-log summary when an older app sends no period.
 - When the daily jobs run: the FAA AD check from about 05:00 and the alert
