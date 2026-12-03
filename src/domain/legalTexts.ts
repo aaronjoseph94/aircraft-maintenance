@@ -133,6 +133,7 @@ export function parseLegalText(text: string): LegalBlock[] {
 /**
  * The `[[…]]` placeholders a text still holds, which block publishing.
  *
+ * @param text - A draft, or a text about to be published.
  * @returns Each distinct placeholder once, in order of first appearance.
  */
 export function unfilledPlaceholders(text: string): string[] {
