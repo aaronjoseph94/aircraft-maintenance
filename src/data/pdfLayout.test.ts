@@ -1,13 +1,15 @@
 /**
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
- *   wrapping, the gap after each paragraph and when a new page starts.
+ *   wrapping, the gap after each paragraph, when a new page starts, and the
+ *   footer every page carries below the text.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/pdfLayout.ts, tests/fixtures/pdfText.
+ * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns).
  */
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { paragraphPdf, type Paragraph } from "./pdfLayout";
 import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
+import { expectApart, linesOf, pageRuns } from "../../tests/fixtures/pdfRuns";
 
 const A4_MM = { width: 210, height: 297 };
 const POINTS_PER_MM = 72 / 25.4;
@@ -76,3 +78,58 @@ it("starts a new page once 33 one-line paragraphs fill one (Characterizes curren
   expect(pages(33)).toBe(1);
   expect(pages(34)).toBe(2);
 });
+
+describe("paragraphPdf footer", () => {
+  const FOOTER = [
+    "Records time zone: Central Time (America/Chicago)",
+    "2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas",
+  ];
+  const body = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ text: `Line ${i}` }));
+
+  it("prints the footer at the foot of every page, below the text", async () => {
+    const doc = paragraphPdf(body(70), font, { footer: FOOTER });
+    const pages = doc.getNumberOfPages();
+    expect(pages).toBeGreaterThan(1);
+    for (let page = 1; page <= pages; page++) {
+      const runs = await pageRuns(doc, page);
+      const footer = runs.filter((run) => FOOTER.includes(run.text));
+      expect(footer.map((run) => run.text)).toEqual(FOOTER);
+      for (const run of footer) expect(run.size).toBe(FOOTER_FONT_PT);
+      expect(footer[footer.length - 1].top).toBeCloseTo(FOOTER_BASELINE_MM, 1);
+      const text = runs.filter((run) => !footer.includes(run));
+      expect(text.length).toBeGreaterThan(0);
+      expectApart(runs);
+      for (const run of text)
+        expect(run.top).toBeLessThanOrEqual(footer[0].top - FOOTER_GAP_MM);
+    }
+  });
+
+  it("wraps a long footer line whole and moves text to a new page sooner", async () => {
+    const long = Array.from({ length: 60 }, (_, i) => `reason${i}`).join(" ");
+    const doc = paragraphPdf(body(33), font, { footer: [long] });
+    expect(doc.getNumberOfPages()).toBe(2);
+    const runs = await pageRuns(doc, 2);
+    expect(linesOf(runs, long)).toBe(long);
+    expectApart(runs);
+  });
+
+  it("keeps the page's text where it was with a one-line footer", () => {
+    const pages = (footer?: string[]) =>
+      paragraphPdf(body(33), font, { footer }).getNumberOfPages();
+    expect(pages([FOOTER[0]])).toBe(pages());
+  });
+
+  it("refuses a footer that leaves no room for the text", () => {
+    const footer = Array.from({ length: 80 }, (_, i) => `Line ${i}`);
+    expect(() => paragraphPdf(body(1), font, { footer })).toThrow(
+      "The page footer is too long to leave room for the document's text.",
+    );
+  });
+});
+
+const FOOTER_FONT_PT = 8;
+// 10 mm above the foot of an A4 page.
+const FOOTER_BASELINE_MM = 287;
+// The text's last baseline stays this far above the footer's first.
+const FOOTER_GAP_MM = 8;
