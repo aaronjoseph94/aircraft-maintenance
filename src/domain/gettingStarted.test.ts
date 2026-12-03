@@ -6,7 +6,7 @@
  *   list is hidden.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/gettingStarted.ts, src/data/demo.ts,
- *   ./aircraftSetup, ./airworthiness, ./components, ./model,
+ *   ./aircraftSetup, ./airworthiness, ./components, ./emailSettings, ./model,
  *   ./offsiteBackups, ./settingVersions.
  */
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import { demoSnapshot } from "../data/demo";
 import { setupStatus } from "./aircraftSetup";
 import { blankAD } from "./airworthiness";
 import { componentSchema } from "./components";
+import { EMAIL_KEY_UNREADABLE } from "./emailSettings";
 import {
   firstAircraftFact,
   GETTING_STARTED_KEYS,
@@ -221,6 +222,23 @@ describe("gettingStartedItems", () => {
       state: "todo",
       detail: "The last test was not accepted",
     });
+  });
+
+  it("says a saved key that cannot be read must be entered again, whatever its last test said", () => {
+    const unreadable = item(
+      {
+        ...ALL_DONE,
+        email: { source: "app", lastTestAccepted: false, keyUnreadable: true },
+      },
+      "email",
+    );
+    expect(unreadable).toMatchObject({
+      state: "todo",
+      detail: EMAIL_KEY_UNREADABLE,
+    });
+    expect(EMAIL_KEY_UNREADABLE).toBe(
+      "The saved email key cannot be read. Enter it again.",
+    );
   });
 
   it("counts privacy and terms only when both are published", () => {

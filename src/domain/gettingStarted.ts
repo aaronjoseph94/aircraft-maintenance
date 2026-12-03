@@ -3,7 +3,7 @@
  *   the install, and reads whether the list is hidden.
  * Layer: Domain. Pure functions shared by the server, the browser and the
  *   demo; no I/O, no React.
- * Dependencies: zod, ./aircraftSetup, ./emailSettings (type),
+ * Dependencies: zod, ./aircraftSetup, ./emailSettings,
  *   ./installProfile (type), ./legalTexts, ./model (type),
  *   ./offsiteBackups, ./programs, ./settingsAnchors, ./settingVersions.
  *
@@ -13,7 +13,7 @@
  */
 import { z } from "zod";
 import { setupStatus } from "./aircraftSetup";
-import type { EmailSource } from "./emailSettings";
+import { EMAIL_KEY_UNREADABLE, type EmailSource } from "./emailSettings";
 import { LEGAL_KINDS, type LegalKind } from "./legalTexts";
 import type { ProfileHolder } from "./installProfile";
 import type { Snapshot } from "./model";
@@ -64,6 +64,13 @@ export interface GettingStartedItem {
  */
 export type Fact<T> = T | "unavailable" | undefined;
 
+/** Where alert email comes from and whether it works; never the key. */
+export interface EmailFact {
+  source: EmailSource;
+  lastTestAccepted: boolean;
+  keyUnreadable?: true;
+}
+
 /** The facts the server reports to system administrators. */
 export interface ServerGettingStartedFacts {
   /** `done` with a name and a contact (organizationDone). */
@@ -71,8 +78,10 @@ export interface ServerGettingStartedFacts {
   /** The records time zone in force, and whether an administrator saved
    * it; one adopted from the deployment is not confirmed. */
   recordsDefaults: Fact<{ timeZone: string; timeZoneConfirmed: boolean }>;
-  /** `lastTestAccepted` is false for a saved key that cannot be read. */
-  email: Fact<{ source: EmailSource; lastTestAccepted: boolean }>;
+  /** A saved key that cannot be read (as after a restore without its
+   * encryption key) has `keyUnreadable` and `lastTestAccepted: false`,
+   * whatever its last test said. */
+  email: Fact<EmailFact>;
   /** Whether each legal text has a readable published version. */
   legal: Fact<Record<LegalKind, boolean>>;
   programCount: Fact<number>;
@@ -288,10 +297,7 @@ function zoneState(fact: {
 
 // Only a key saved in the app and accepted by Resend counts: the
 // deployment's variables are read for one release only.
-function emailState(fact: {
-  source: EmailSource;
-  lastTestAccepted: boolean;
-}): Judgement {
+function emailState(fact: EmailFact): Judgement {
   if (fact.source === "none")
     return { state: "todo", detail: "Add your Resend key" };
   if (fact.source === "environment")
@@ -299,6 +305,8 @@ function emailState(fact: {
       state: "todo",
       detail: "Move the deployment's email settings here",
     };
+  if (fact.keyUnreadable)
+    return { state: "todo", detail: EMAIL_KEY_UNREADABLE };
   return fact.lastTestAccepted
     ? { state: "done", detail: "Test email accepted" }
     : { state: "todo", detail: "The last test was not accepted" };
