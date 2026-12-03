@@ -729,9 +729,11 @@ check "the upload is dated in the zone the workbook used" grep -qE '^scripts/bac
 
 fresh_bucket dropbox-no-zone
 : >"$state/node-calls.log"
+before=$(records)
 run_backup dropbox-no-zone PATH="$nodebin:$bin:$PATH" DROPBOX_APP_KEY=dbx-app DROPBOX_APP_SECRET="$dropbox_secret" DROPBOX_REFRESH_TOKEN="$dropbox_token" FAKE_WORKBOOK_ZONE=
 check "a workbook that names no zone fails the run" exited_failed
 check "and says the R2 backup succeeded and is recorded" output_says "R2 backup succeeded and is recorded"
+check "and the R2 copy was still recorded" test "$(records)" -gt "$before"
 check "without RECORDS_TIME_ZONE the workbook gets no --tz" fails grep -qE '^scripts/backup/records-workbook\.mjs .*--tz' "$state/node-calls.log"
 check "and nothing is uploaded" fails grep -q '^scripts/backup/dropbox-upload\.mjs' "$state/node-calls.log"
 check "no plaintext left after exit" no_plaintext_left dropbox-no-zone

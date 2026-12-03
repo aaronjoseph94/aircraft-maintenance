@@ -66,7 +66,7 @@ No daily copies older than 90 days.
 
 Then open the file from the Dropbox folder and read its **Read me** sheet.
 
-Read me's **Time zone** line names the zone every date is in and where it comes from: the app's records time zone (marked "unconfirmed" until an administrator confirms it), or, when the app has none it can read, the variable or the default. **Time zone changes** lists each saved change, newest first, in UTC, with who saved it and why, as **About these records** does in the app. If the saved setting cannot be read, a **Note** gives its version, and nothing of its contents.
+Read me's **Time zone** line names the zone every date is in and where it comes from: the app's records time zone (marked "unconfirmed" until an administrator confirms it), or, when the app has none it can read, the variable or the default. For a backup made before the setting existed, it names only the zone, and there is no **Time zone changes** line. **Time zone changes** lists each saved change, newest first, in UTC, with who saved it and why, as **About these records** does in the app. If the saved setting cannot be read, a **Note** gives its version, and nothing of its contents.
 
 Read me's title, the file's author (creator) and every page footer carry the organization's name from **Settings**, or the product name until one is saved. If the saved organization cannot be read, Read me says so in a **Note** and the product name is used. The organization's contact person is never in the file: on **Change history**, the organization's saves show the address without the contact's name, email and phone, and without the reason given, and say "Contact details omitted; kept in the app's change history." The app's own change history keeps them in full.
 
