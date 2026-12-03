@@ -5,8 +5,8 @@
  * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText,
  *   lineHeightMm),
  *   src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (drawBoldText, lineFit),
- *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
+ *   src/data/pdfLayout.ts (drawBoldText),
+ *   src/data/tablePdf.ts (embedFont, lineFit, MISSING_GLYPH_NOTE),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/organization.ts (ExportIdentity),
  *   src/domain/hiddenCharacters.ts (fileNamePart),
@@ -40,9 +40,10 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { drawBoldText, lineFit } from "./pdfLayout";
+import { drawBoldText } from "./pdfLayout";
 import {
   embedFont,
+  lineFit,
   MISSING_GLYPH_NOTE,
   type EmbeddedFont,
   type Printable,

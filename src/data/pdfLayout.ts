@@ -23,9 +23,6 @@ import {
 import type { PdfImage } from "./brandingImages";
 import type { LineFit } from "../domain/recordsSettings";
 
-// Moved to tablePdf, so table rows can be fitted too; importers move next.
-export { lineFit } from "./tablePdf";
-
 const MARGIN_MM = 17;
 const TOP_MM = 18;
 const TEXT_WIDTH_MM = 176;

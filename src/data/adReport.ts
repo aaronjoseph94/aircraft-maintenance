@@ -4,8 +4,8 @@
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
  *   src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (drawBoldText, lineFit),
- *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
+ *   src/data/pdfLayout.ts (drawBoldText),
+ *   src/data/tablePdf.ts (embedFont, lineFit, MISSING_GLYPH_NOTE),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts,
  *   src/domain/organization.ts (ExportIdentity),
@@ -49,9 +49,10 @@ import {
 import { fileNamePart } from "../domain/hiddenCharacters";
 import type { ExportIdentity } from "../domain/organization";
 import { loadDejaVuFont } from "./pdfFont";
-import { drawBoldText, lineFit } from "./pdfLayout";
+import { drawBoldText } from "./pdfLayout";
 import {
   embedFont,
+  lineFit,
   MISSING_GLYPH_NOTE,
   type EmbeddedFont,
   type Printable,
