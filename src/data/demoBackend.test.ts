@@ -2235,6 +2235,86 @@ it.each(NOT_ADMINS)(
   },
 );
 
+it("reports the demo's setup facts from demo state, with email, legal texts and backups unavailable", async () => {
+  const { backend, stored } = await demo("demo-getting-started-facts");
+  const zone = demoInstallProfile(await stored()).records.timeZone;
+  expect(await backend.gettingStartedFacts()).toEqual({
+    organization: { done: false, name: null },
+    recordsDefaults: {
+      timeZone: zone.zone,
+      timeZoneConfirmed: zone.confirmed,
+    },
+    email: "unavailable",
+    legal: "unavailable",
+    programCount: 1,
+    peopleAssigned: true,
+    latestOffsiteCopy: "unavailable",
+    hidden: false,
+    version: 0,
+  });
+  await backend.saveOrganization({ organization: SKYLINE, version: 0 });
+  expect((await backend.gettingStartedFacts()).organization).toEqual({
+    done: true,
+    name: "Skyline Aviation",
+  });
+});
+
+it("counts no people while only inactive accounts hold a Flight Program's group", async () => {
+  const { backend } = await demo("demo-getting-started-people", (seed) => {
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? m : { ...m, active: false },
+    );
+    seed.user = { ...seed.user, groupIds: [] };
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? { ...m, groupIds: [] } : m,
+    );
+  });
+  expect((await backend.gettingStartedFacts()).peopleAssigned).toBe(false);
+});
+
+it("hides and shows Getting started for the whole demo, audited, against its version", async () => {
+  const { backend, stored } = await demo("demo-getting-started-hide");
+  const { useWorkspace } = await import("./store");
+  await backend.setGettingStartedHidden({ hidden: true, version: 0 });
+  let s = await stored();
+  expect(s.audit[0]).toMatchObject({
+    action: "gettingStarted.hidden",
+    entityUuid: "getting-started",
+    actorId: s.user.id,
+    before: JSON.stringify({ hidden: false }),
+    after: JSON.stringify({ hidden: true }),
+  });
+  expect(
+    useWorkspace.getState().snapshot?.installProfile?.gettingStarted,
+  ).toEqual({ hidden: true });
+  expect(await backend.gettingStartedFacts()).toMatchObject({
+    hidden: true,
+    version: 1,
+  });
+  await expect(
+    backend.setGettingStartedHidden({ hidden: false, version: 0 }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await backend.setGettingStartedHidden({ hidden: false, version: 1 });
+  s = await stored();
+  expect(s.audit[0].action).toBe("gettingStarted.shown");
+  expect(demoInstallProfile(s).gettingStarted).toEqual({ hidden: false });
+});
+
+it.each(NOT_ADMINS)(
+  "refuses the demo's setup facts and hiding to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-gs-${label}`, edit);
+    const before = (await stored()).settingVersions;
+    await expect(backend.gettingStartedFacts()).rejects.toThrow(
+      "Administrator permission required.",
+    );
+    await expect(
+      backend.setGettingStartedHidden({ hidden: true, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    expect((await stored()).settingVersions).toEqual(before);
+  },
+);
+
 const PLUM: BrandingCommand = { kind: "accent", accent: "plum" };
 
 it("changes the accent in the demo by the same rules", async () => {

@@ -323,6 +323,20 @@ const CASES: Case[] = [
     args: { version: 3 },
   },
   {
+    method: "gettingStartedFacts",
+    call: (b) => b.gettingStartedFacts(),
+    kind: "query",
+    name: "gettingStarted:facts",
+    args: {},
+  },
+  {
+    method: "setGettingStartedHidden",
+    call: (b) => b.setGettingStartedHidden({ hidden: true, version: 2 }),
+    kind: "mutation",
+    name: "gettingStarted:setHidden",
+    args: { hidden: true, version: 2 },
+  },
+  {
     method: "partsRequest",
     call: (b) => b.partsRequest(opaque()),
     kind: "mutation",
