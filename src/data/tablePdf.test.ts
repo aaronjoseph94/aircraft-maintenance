@@ -4,11 +4,10 @@
  *   band's right-hand lines sit, whole, at the field maximums and with the
  *   records package's zone text.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: vitest, pdfjs-dist, src/data/tablePdf.ts,
+ * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
- *   tests/fixtures/pdfText.ts.
+ *   tests/fixtures (pdfText, pdfRuns).
  */
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,6 +19,17 @@ import {
 import { APP_NAME_MAX } from "../domain/installConfig";
 import { CERTIFICATE_NUMBER_MAX } from "../domain/organization";
 import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
+import {
+  bandHeight,
+  expectApart,
+  expectInBand,
+  linesOf,
+  MAX_CERTIFICATE,
+  MAX_NAME,
+  MAX_ORGANIZATION_LINE,
+  pageRuns,
+  runOf,
+} from "../../tests/fixtures/pdfRuns";
 
 const SPACE_CODE = 0x20;
 
@@ -91,7 +101,7 @@ describe("tablePdf band", () => {
   }
 
   it("prints the organization at the band's right and moves right below it", async () => {
-    const runs = await firstPageRuns(
+    const runs = await pageRuns(
       bandPdf({
         title: "N206DF",
         subtitle: "Cessna",
@@ -109,7 +119,7 @@ describe("tablePdf band", () => {
   });
 
   it("keeps right on the band's first line without an organization", async () => {
-    const runs = await firstPageRuns(
+    const runs = await pageRuns(
       bandPdf({ title: "N206DF", subtitle: "Cessna", right: "Generated" }),
     );
     expect(runOf(runs, "Generated").top).toBe(runOf(runs, "N206DF").top);
@@ -126,14 +136,14 @@ describe("tablePdf band", () => {
     expect(bandHeight(fits)).toBeCloseTo(BAND_MM, 2);
     expect(bandHeight(plain)).toBeCloseTo(BAND_MM, 2);
     const tableTop = async (pdf: jsPDF) =>
-      runOf(await firstPageRuns(pdf), "Part").top;
+      runOf(await pageRuns(pdf), "Part").top;
     expect(await tableTop(fits)).toBeCloseTo(await tableTop(plain), 2);
   });
 
   it("shrinks an organization line beside the title before moving it", async () => {
     const line =
       "Skyline Aviation Services LLC, certificate number SKY-12345-ABC";
-    const runs = await firstPageRuns(
+    const runs = await pageRuns(
       bandPdf({
         title: TITLE,
         subtitle: "C208",
@@ -166,7 +176,7 @@ describe("tablePdf band", () => {
         orientation,
       );
       expect(bandHeight(pdf)).toBeCloseTo(height, 2);
-      const inBand = (await firstPageRuns(pdf)).filter((x) => x.top < height);
+      const inBand = (await pageRuns(pdf)).filter((x) => x.top < height);
       expect(linesOf(inBand, RECORDS_RIGHT)).toBe(RECORDS_RIGHT);
     },
   );
@@ -181,37 +191,27 @@ describe("tablePdf band", () => {
         title: LONG_TITLE,
         subtitle: LONG_SUBTITLE,
         right: LONG_RIGHT,
-        organization: MAX_LINE,
+        organization: MAX_ORGANIZATION_LINE,
       };
       const pdf = bandPdf(header, orientation);
-      const runs = await firstPageRuns(pdf);
+      const runs = await pageRuns(pdf);
       const band = bandHeight(pdf);
       const inBand = runs.filter((x) => x.top < band);
       for (const text of Object.values(header))
         expect(linesOf(inBand, text)).toBe(text);
-      for (const run of inBand) expectInside(run, pdf, band);
+      for (const run of inBand) expectInBand(run, pdf, band);
       expectApart(inBand);
       expect(runOf(runs, "Part").top - band).toBeGreaterThan(TABLE_GAP_MM);
     },
   );
 });
 
-const MM_PER_PT = 25.4 / 72;
 const BAND_MM = 20;
-const LEFT_MARGIN_MM = 10;
-const RIGHT_MARGIN_MM = 10.4;
 const MIN_BAND_FONT_PT = 6;
 const BODY_FONT_PT = 8;
 const BAND_GAP_MM = 4;
 // The table's first text sits at least this far below the band.
 const TABLE_GAP_MM = 6;
-// A glyph's reach above and below its baseline, as a share of its size.
-const ASCENT = 0.76;
-const DESCENT = 0.24;
-// The field maximums: a 60-character name, a 40-character certificate.
-const MAX_NAME = "Mission Aviation Fellowship of North America Flight Ops Wing";
-const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
-const MAX_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
 // The records package's band text with the zone it counts in; the longest
 // is the longest zone label Intl gives.
 const RECORDS_RIGHT =
@@ -225,84 +225,3 @@ const LONG_TITLE =
   "N12345678901234567890ABCDEF | AIRCRAFT RECORDS PACKAGE | SECOND COPY";
 const LONG_SUBTITLE =
   "de Havilland Canada DHC-6-300 Twin Otter Series 400 | S/N 1234567890-ABCDEFG | Alaska Regional Flight Operations Program";
-
-/** One text run on page 1, in millimetres from the page's top left. */
-interface Run {
-  text: string;
-  x: number;
-  right: number;
-  /** The baseline, from the top of the page. */
-  top: number;
-  /** The font size in points. */
-  size: number;
-}
-
-async function firstPageRuns(pdf: jsPDF): Promise<Run[]> {
-  const task = getDocument({ data: new Uint8Array(pdf.output("arraybuffer")) });
-  const page = await (await task.promise).getPage(1);
-  const height = page.view[3];
-  const runs: Run[] = [];
-  for (const item of (await page.getTextContent()).items) {
-    if (!("str" in item) || !item.str) continue;
-    const [, , , size, x, y] = item.transform as number[];
-    runs.push({
-      text: item.str,
-      x: x * MM_PER_PT,
-      right: (x + item.width) * MM_PER_PT,
-      top: (height - y) * MM_PER_PT,
-      size,
-    });
-  }
-  await task.destroy();
-  return runs;
-}
-
-function runOf(runs: Run[], text: string): Run {
-  const run = runs.find((x) => x.text === text);
-  if (!run) throw new Error(`No run "${text}" on page 1`);
-  return run;
-}
-
-// The band's height, from page 1's first filled rectangle, which is the band.
-function bandHeight(pdf: jsPDF): number {
-  const band = /\S+ \S+ \S+ (-?[\d.]+) re\n/.exec(pdf.output());
-  if (!band) throw new Error("No band on page 1");
-  return Math.abs(Number(band[1])) * MM_PER_PT;
-}
-
-// The runs that are pieces of one text, top to bottom, joined at the spaces
-// a wrap takes.
-function linesOf(runs: Run[], text: string): string {
-  return runs
-    .filter((x) => text.includes(x.text))
-    .sort((a, b) => a.top - b.top)
-    .map((x) => x.text)
-    .join(" ");
-}
-
-function expectInside(run: Run, pdf: jsPDF, band: number) {
-  const width = pdf.internal.pageSize.getWidth();
-  const [top, bottom] = reach(run);
-  expect(run.x).toBeGreaterThanOrEqual(LEFT_MARGIN_MM);
-  expect(run.right).toBeLessThanOrEqual(width - RIGHT_MARGIN_MM + 0.1);
-  expect(top).toBeGreaterThan(0);
-  expect(bottom).toBeLessThan(band);
-  expect(run.size).toBeGreaterThanOrEqual(MIN_BAND_FONT_PT);
-}
-
-// No two runs' boxes, from ascent to descent, share any space.
-function expectApart(runs: Run[]) {
-  for (const [i, a] of runs.entries())
-    for (const b of runs.slice(i + 1)) {
-      const [aTop, aBottom] = reach(a);
-      const [bTop, bBottom] = reach(b);
-      const across = a.x < b.right && b.x < a.right;
-      const down = aTop < bBottom && bTop < aBottom;
-      expect(across && down, `"${a.text}" overlaps "${b.text}"`).toBe(false);
-    }
-}
-
-function reach(run: Run): [number, number] {
-  const mm = run.size * MM_PER_PT;
-  return [run.top - ASCENT * mm, run.top + DESCENT * mm];
-}

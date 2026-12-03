@@ -1,0 +1,136 @@
+/**
+ * Responsibility: Reads where a generated PDF draws its text, so tests can
+ *   pin that long names print whole, apart and inside the page and band.
+ * Layer: Test. Fixture for node-environment vitest suites.
+ * Dependencies: vitest, pdfjs-dist, jspdf (types).
+ */
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { jsPDF } from "jspdf";
+import { expect } from "vitest";
+
+/** Millimetres per PDF point. */
+export const MM_PER_PT = 25.4 / 72;
+
+// The table PDF band's margins and its smallest font size.
+const BAND_LEFT_MARGIN_MM = 10;
+const BAND_RIGHT_MARGIN_MM = 10.4;
+const BAND_MIN_FONT_PT = 6;
+// A glyph's reach above and below its baseline, as a share of its size.
+const ASCENT = 0.76;
+const DESCENT = 0.24;
+// Rounding slack when a run ends exactly at a margin.
+const EDGE_SLACK_MM = 0.1;
+
+/** A 60-character organization name, the longest the field takes. */
+export const MAX_NAME =
+  "Mission Aviation Fellowship of North America Flight Ops Wing";
+/** A 40-character certificate number, the longest the field takes. */
+export const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
+/** The longest organization line: the name and the certificate number. */
+export const MAX_ORGANIZATION_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
+
+/** One text run on a page, in millimetres from the page's top left. */
+export interface PdfRun {
+  text: string;
+  x: number;
+  right: number;
+  /** The baseline, from the top of the page. */
+  top: number;
+  /** The font size in points. */
+  size: number;
+}
+
+/**
+ * Reads one page's text runs with their positions and sizes.
+ *
+ * @param pdf - The generated document.
+ * @param pageNumber - The page, counted from 1.
+ * @returns The page's non-empty runs, in drawing order.
+ */
+export async function pageRuns(pdf: jsPDF, pageNumber = 1): Promise<PdfRun[]> {
+  const task = getDocument({ data: new Uint8Array(pdf.output("arraybuffer")) });
+  const page = await (await task.promise).getPage(pageNumber);
+  const height = page.view[3];
+  const runs: PdfRun[] = [];
+  for (const item of (await page.getTextContent()).items) {
+    if (!("str" in item) || !item.str) continue;
+    const [, , , size, x, y] = item.transform as number[];
+    runs.push({
+      text: item.str,
+      x: x * MM_PER_PT,
+      right: (x + item.width) * MM_PER_PT,
+      top: (height - y) * MM_PER_PT,
+      size,
+    });
+  }
+  await task.destroy();
+  return runs;
+}
+
+/**
+ * Finds the run that is exactly this text.
+ *
+ * @throws {Error} When no run is.
+ */
+export function runOf(runs: PdfRun[], text: string): PdfRun {
+  const run = runs.find((x) => x.text === text);
+  if (!run) throw new Error(`No run "${text}" on the page`);
+  return run;
+}
+
+/**
+ * Joins the runs that are pieces of one text, top to bottom, at the spaces a
+ * wrap takes, so a text printed whole reads back equal to itself.
+ */
+export function linesOf(runs: PdfRun[], text: string): string {
+  return runs
+    .filter((x) => text.includes(x.text))
+    .sort((a, b) => a.top - b.top)
+    .map((x) => x.text)
+    .join(" ");
+}
+
+/**
+ * A table PDF's band height in millimetres, from page 1's first filled
+ * rectangle, which is the band.
+ *
+ * @throws {Error} When page 1 draws no rectangle.
+ */
+export function bandHeight(pdf: jsPDF): number {
+  const band = /\S+ \S+ \S+ (-?[\d.]+) re\n/.exec(pdf.output());
+  if (!band) throw new Error("No band on page 1");
+  return Math.abs(Number(band[1])) * MM_PER_PT;
+}
+
+/**
+ * Expects a table PDF band's run inside the page margins and the band, at
+ * no less than the band's 6 pt floor.
+ */
+export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
+  const width = pdf.internal.pageSize.getWidth();
+  const [top, bottom] = reach(run);
+  expect(run.x).toBeGreaterThanOrEqual(BAND_LEFT_MARGIN_MM);
+  expect(run.right).toBeLessThanOrEqual(
+    width - BAND_RIGHT_MARGIN_MM + EDGE_SLACK_MM,
+  );
+  expect(top).toBeGreaterThan(0);
+  expect(bottom).toBeLessThan(band);
+  expect(run.size).toBeGreaterThanOrEqual(BAND_MIN_FONT_PT);
+}
+
+/** Expects no two runs' boxes, from ascent to descent, to share any space. */
+export function expectApart(runs: PdfRun[]): void {
+  for (const [i, a] of runs.entries())
+    for (const b of runs.slice(i + 1)) {
+      const [aTop, aBottom] = reach(a);
+      const [bTop, bBottom] = reach(b);
+      const across = a.x < b.right && b.x < a.right;
+      const down = aTop < bBottom && bTop < aBottom;
+      expect(across && down, `"${a.text}" overlaps "${b.text}"`).toBe(false);
+    }
+}
+
+function reach(run: PdfRun): [number, number] {
+  const mm = run.size * MM_PER_PT;
+  return [run.top - ASCENT * mm, run.top + DESCENT * mm];
+}
