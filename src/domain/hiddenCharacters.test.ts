@@ -3,13 +3,15 @@
  *   direction controls and marks, zero-width and byte-order characters, the
  *   line and paragraph separators, C0 and C1 controls, a lone CR, lone
  *   surrogates, the soft hyphen, Hangul fillers, invisible operators and tag
- *   characters; and that ZWJ, ZWNJ, CGJ, the Mongolian vowel separator, the
- *   blank Braille pattern, emoji, tab and line breaks are not.
+ *   characters; that ZWJ, ZWNJ, CGJ, the Mongolian vowel separator, the
+ *   blank Braille pattern, emoji, tab and line breaks are not; and the
+ *   file-name part made from record text.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/hiddenCharacters.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
+  fileNamePart,
   hasHiddenCharacter,
   withoutHiddenCharacters,
 } from "./hiddenCharacters";
@@ -77,5 +79,21 @@ describe("hidden characters", () => {
     expect(withoutHiddenCharacters("Acme \u202Eriaper\u202C Air")).toBe(
       "Acme riaper Air",
     );
+  });
+});
+
+describe("fileNamePart", () => {
+  it("drops hidden characters, so an override cannot fake an extension", () => {
+    expect(fileNamePart("N1\u202E23AB", "aircraft")).toBe("N123AB");
+  });
+
+  it("keeps letters, digits and hyphens, and makes the rest an underscore", () => {
+    expect(fileNamePart("C-GABC/1 \\x.pdf", "aircraft")).toBe(
+      "C-GABC_1__x_pdf",
+    );
+  });
+
+  it("falls back when nothing printable is left", () => {
+    expect(fileNamePart("\u202E\u200B", "aircraft")).toBe("aircraft");
   });
 });

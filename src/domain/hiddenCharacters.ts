@@ -1,7 +1,7 @@
 /**
  * Responsibility: Finds and drops the invisible characters that reorder or
  *   hide text, for every rule that refuses them on save and every reader
- *   that drops them when shown.
+ *   that drops them when shown or names a file.
  * Layer: Domain. Pure functions shared by the browser and Convex; no I/O.
  * Dependencies: none.
  *
@@ -49,4 +49,18 @@ export function hasHiddenCharacter(text: string): boolean {
  */
 export function withoutHiddenCharacters(text: string): string {
   return text.replace(new RegExp(HIDDEN_CHARACTER_SOURCE, "gu"), "");
+}
+
+/**
+ * Record text made safe for a download's file name. A direction override
+ * in a name such as a registration could make a ".pdf" read as another
+ * extension, and a slash would name a folder.
+ *
+ * @param text - Record text, such as an aircraft's registration.
+ * @param fallback - The part to use when nothing is left.
+ * @returns The text without hidden characters, with every character other
+ *   than an ASCII letter, digit or hyphen as "_"; `fallback` when empty.
+ */
+export function fileNamePart(text: string, fallback: string): string {
+  return withoutHiddenCharacters(text).replace(/[^a-z0-9-]/gi, "_") || fallback;
 }
