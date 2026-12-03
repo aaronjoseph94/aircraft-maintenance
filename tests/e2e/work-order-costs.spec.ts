@@ -68,6 +68,11 @@ test("exports the cost CSV with the records time zone note rows after the data",
   expect(lines[total + 2]).toBe(
     `"Records time zone: Eastern Time (America/New_York)"${empty}`,
   );
+  // The demo's two zone changes, listed in full (R79), not counted.
+  expect(lines.slice(total + 3)).toEqual([
+    expect.stringMatching(/^".+ UTC confirmed America\/New_York by .+"/),
+    expect.stringMatching(/^".+ UTC adopted America\/New_York by the system/),
+  ]);
   for (const note of lines.slice(total + 2))
     expect(note).toMatch(new RegExp(`^"[^"]+"${empty}$`));
 });
