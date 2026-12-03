@@ -173,17 +173,17 @@
   "1": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   },
   "2": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   },
   "3": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   }
  },
  "history.costReport": {
@@ -377,36 +377,36 @@
   "1": {
    "bytes": 876951,
    "documents": 1134,
-   "indexRanges": 35
+   "indexRanges": 36
   },
   "3": {
    "bytes": 876951,
    "documents": 1134,
-   "indexRanges": 35
+   "indexRanges": 36
   }
  },
  "auditHistory.summary.31d": {
   "1": {
    "bytes": 1325187,
    "documents": 1368,
-   "indexRanges": 45
+   "indexRanges": 46
   },
   "3": {
    "bytes": 1325187,
    "documents": 1368,
-   "indexRanges": 45
+   "indexRanges": 46
   }
  },
  "auditHistory.summary.365d": {
   "1": {
    "bytes": 3165632,
    "documents": 2513,
-   "indexRanges": 90
+   "indexRanges": 91
   },
   "3": {
    "bytes": 3165632,
    "documents": 2513,
-   "indexRanges": 90
+   "indexRanges": 91
   }
  }
 }
