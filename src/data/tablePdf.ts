@@ -161,6 +161,15 @@ export interface Printable {
    * now a box; a box typed as text does not count.
    */
   hadMissingGlyph(): boolean;
+  /**
+   * Makes text printable for a line that must fit, counting a box only when
+   * the cut keeps it, so the box line never explains a box nobody sees.
+   *
+   * @param value - Text to print.
+   * @param cut - Shortens printed text to fit, keeping a start of it.
+   * @returns What `cut` returns for the printable text.
+   */
+  fitted(value: string, cut: (printed: string) => string): string;
 }
 
 /** The font in use and how a cell's text is made printable in it. */
@@ -265,6 +274,8 @@ function toPrintable(value: string): string {
 // Helvetica prints a space, never a box, for a character it lacks.
 const HELVETICA: Printable = Object.assign(toPrintable, {
   hadMissingGlyph: () => false,
+  fitted: (value: string, cut: (printed: string) => string) =>
+    cut(toPrintable(value)),
 });
 
 /**
@@ -314,17 +325,34 @@ export function embedFont(pdf: jsPDF, font: EmbeddedFont): Printable {
   pdf.addFont(font.file, font.name, "normal");
   pdf.setFont(font.name, "normal");
   const glyphs = glyphIds(pdf);
+  const hasGlyph = (ch: string) =>
+    ch === "\n" || Boolean(glyphs[ch.codePointAt(0) ?? 0]);
+  const kept = (value: string) =>
+    Array.from(withoutHiddenCharacters(stripControls(value)));
+  const glyphOrBox = (ch: string) => (hasGlyph(ch) ? ch : MISSING_GLYPH);
   let missed = false;
-  const glyphOrBox = (ch: string) => {
-    if (ch === "\n" || glyphs[ch.codePointAt(0) ?? 0]) return ch;
-    missed = true;
-    return MISSING_GLYPH;
+  const printable = (value: string) => {
+    const chars = kept(value);
+    missed ||= !chars.every(hasGlyph);
+    return chars.map(glyphOrBox).join("");
   };
-  const printable = (value: string) =>
-    Array.from(withoutHiddenCharacters(stripControls(value)), glyphOrBox).join(
-      "",
-    );
-  return Object.assign(printable, { hadMissingGlyph: () => missed });
+  const fitted = (value: string, cut: (printed: string) => string) => {
+    const chars = kept(value);
+    const printed = chars.map(glyphOrBox);
+    const line = cut(printed.join(""));
+    const shown = sharedStart(printed, Array.from(line));
+    missed ||= !chars.slice(0, shown).every(hasGlyph);
+    return line;
+  };
+  return Object.assign(printable, { hadMissingGlyph: () => missed, fitted });
+}
+
+// How many characters two texts share from the start: the part of a line a
+// cut kept, before its ellipsis.
+function sharedStart(a: string[], b: string[]): number {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
 }
 
 /** Glyph ids by code point, from the cmap jsPDF parsed for the current font. */

@@ -245,6 +245,20 @@ describe("embedFont", () => {
     printable("plain");
     expect(printable.hadMissingGlyph()).toBe(true);
   });
+
+  it("counts a box only when it survives the cut a fitted line makes", () => {
+    const printable = embedFont(new jsPDF(), dejaVuFont());
+    const cutAfter = (n: number) => (text: string) =>
+      Array.from(text).slice(0, n).join("") + "\u2026";
+    expect(printable.fitted("ab \u25A1 cd \u6771", cutAfter(5))).toBe(
+      "ab \u25A1 \u2026",
+    );
+    expect(printable.hadMissingGlyph()).toBe(false);
+    expect(printable.fitted("a\u202Eb \u6771 c", cutAfter(4))).toBe(
+      "ab \u25A1\u2026",
+    );
+    expect(printable.hadMissingGlyph()).toBe(true);
+  });
 });
 
 describe("tablePdf band", () => {
