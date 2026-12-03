@@ -3,7 +3,8 @@
  *   environment until an install's branding is applied, the new name and
  *   environment for subscribers, the page title, versioned icon links, and
  *   the accent: the profile's over the config's, an unknown id painted as
- *   the default, and the painted accent kept for the next load.
+ *   the default, and the painted accent kept for the next load; and the
+ *   logo's version, the profile's over the config's.
  * Layer: Test. Vitest suite over a fake page; never shipped in the build.
  * Dependencies: src/components/installBranding.ts,
  *   src/domain/productIdentity.ts, src/domain/installProfile.ts (type),
@@ -313,3 +314,40 @@ function pageWith(links: FakeLink[]): Document {
 function accentOf(page: Document): string | null {
   return page.documentElement.getAttribute("data-accent");
 }
+
+describe("the logo's version", () => {
+  const LOGO = "0123456789abcdef";
+  const NEWER = "fedcba9876543210";
+
+  it("is the config's until the profile is known, then the profile's, and the config's again once it goes", async () => {
+    const {
+      applyInstallBranding,
+      applyProfileBranding,
+      useInstallLogoVersion,
+    } = await import("./installBranding");
+    const page = pageWith([]);
+    expect(useInstallLogoVersion()).toBeUndefined();
+    applyInstallBranding({ ...BRANDING, logoVersion: LOGO }, page);
+    expect(useInstallLogoVersion()).toBe(LOGO);
+
+    applyProfileBranding({ branding: { accent: "plum", logo: NEWER } }, page);
+    expect(useInstallLogoVersion()).toBe(NEWER);
+    applyProfileBranding(undefined, page);
+    expect(useInstallLogoVersion()).toBe(LOGO);
+  });
+
+  it("is none when the profile's branding has no logo, whatever the config says", async () => {
+    const {
+      applyInstallBranding,
+      applyProfileBranding,
+      useInstallLogoVersion,
+    } = await import("./installBranding");
+    const page = pageWith([]);
+    applyInstallBranding({ ...BRANDING, logoVersion: LOGO }, page);
+
+    applyProfileBranding(SKYLINE, page);
+    expect(useInstallLogoVersion()).toBeUndefined();
+    applyProfileBranding({ organization: null }, page);
+    expect(useInstallLogoVersion()).toBe(LOGO);
+  });
+});

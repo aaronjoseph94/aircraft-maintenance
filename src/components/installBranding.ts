@@ -1,9 +1,10 @@
 /**
- * Responsibility: Applies the install's name, environment, icons version and
- *   accent while the app runs: the name to the page title, the environment
- *   to the screens that label staging, the version to the page's icon links,
- *   the accent to <html data-accent>; the profile's name and accent win over
- *   the config's once the workspace has them.
+ * Responsibility: Applies the install's name, environment, icons version,
+ *   accent and logo version while the app runs: the name to the page title,
+ *   the environment to the screens that label staging, the icons version to
+ *   the page's icon links, the accent to <html data-accent>, the logo version
+ *   to the logo's readers; the profile's name, accent and logo win over the
+ *   config's once the workspace has them.
  * Layer: UI. Module state read through React hooks, and the page's <html>
  *   and <link>s.
  * Dependencies: react, src/data/store.ts, src/domain/branding.ts,
@@ -42,10 +43,14 @@ const ACCENT_KEY = "mr-accent";
 interface ProfileOverride {
   name?: string;
   accent?: AccentId;
+  /** Present once the profile has branding; its version is absent when the
+   * install has no logo. */
+  logo?: { version?: string };
 }
 
 let configName = PRODUCT_NAME;
 let configAccent: AccentId = DEFAULT_ACCENT;
+let configLogo: string | undefined;
 let override: ProfileOverride = {};
 // The accent theme-init.js painted, which was the profile's last time: it
 // stands over the config's until the first profile call, because the stored
@@ -53,6 +58,7 @@ let override: ProfileOverride = {};
 let remembered = readRememberedAccent();
 let painted = remembered;
 let appName = PRODUCT_NAME;
+let logoVersion: string | undefined;
 let environment: InstallEnvironment | undefined;
 const listeners = new Set<() => void>();
 
@@ -64,8 +70,9 @@ const listeners = new Set<() => void>();
  * known, the last load painted a preset; and each icon link's `href` gets
  * `?v=<iconsVersion>` in place of any earlier version.
  *
- * @param branding - The install's name, environment, icons version and
- *   accent; an accent id this release lacks paints as the default.
+ * @param branding - The install's name, environment, icons version, accent
+ *   and logo version; an accent id this release lacks paints as the
+ *   default.
  * @param doc - The page: its <html> takes `data-accent`, and its links with
  *   an `icon` or `apple-touch-icon` rel token are versioned (links without
  *   an `href` are left alone).
@@ -73,12 +80,13 @@ const listeners = new Set<() => void>();
 export function applyInstallBranding(
   branding: Pick<
     InstallConfig,
-    "appName" | "environment" | "iconsVersion" | "accent"
+    "appName" | "environment" | "iconsVersion" | "accent" | "logoVersion"
   >,
   doc: Document = document,
 ): void {
   configName = branding.appName;
   configAccent = accentOf(branding.accent);
+  configLogo = branding.logoVersion;
   environment = branding.environment;
   paint(doc);
   for (const link of doc.querySelectorAll("link"))
@@ -87,7 +95,7 @@ export function applyInstallBranding(
 }
 
 /**
- * Applies the install profile's name and accent over the config's, or
+ * Applies the install profile's name, accent and logo over the config's, or
  * restores the config's. The first call, with or without a profile, ends
  * the hold of the last load's accent.
  *
@@ -144,6 +152,18 @@ export function useInstallAppName(): string {
 }
 
 /**
+ * Reads the version of the install's logo, and renders again when it
+ * changes.
+ *
+ * @returns The profile's once it has branding (none when it has no logo),
+ *   else the config's `logoVersion`; undefined before any branding is
+ *   applied.
+ */
+export function useInstallLogoVersion(): string | undefined {
+  return useSyncExternalStore(subscribe, readLogoVersion, readLogoVersion);
+}
+
+/**
  * Reads the environment of the install config this page runs on, and renders
  * again when branding is applied.
  *
@@ -160,11 +180,13 @@ function overrideOf(profile: CachedProfile): ProfileOverride {
   return {
     name: organizationOf(holder)?.name,
     accent: profile.branding ? brandingOf(holder).accent : undefined,
+    logo: profile.branding ? { version: brandingOf(holder).logo } : undefined,
   };
 }
 
 function paint(doc: Document): void {
   appName = override.name ?? configName;
+  logoVersion = override.logo ? override.logo.version : configLogo;
   const accent = override.accent ?? remembered ?? configAccent;
   doc.documentElement.setAttribute("data-accent", accent);
   if (accent !== painted) rememberAccent(accent);
@@ -205,6 +227,10 @@ function subscribe(listener: () => void): () => void {
 
 function readAppName(): string {
   return appName;
+}
+
+function readLogoVersion(): string | undefined {
+  return logoVersion;
 }
 
 function readEnvironment(): InstallEnvironment | undefined {
