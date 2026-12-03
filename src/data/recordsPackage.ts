@@ -6,8 +6,8 @@
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
  *   aircraftStatusReport, historyLoads), src/domain (recordsPackage,
- *   recordsSettings, recordsTimeZone, organization, auditHistory, csv,
- *   flights, and model, statusSheet and fileLinks types).
+ *   recordsSettings, recordsTimeZone, organization, auditHistory, flights,
+ *   and model, statusSheet and fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
  * is the on-demand copy for an inspector, buyer or insurer.
@@ -18,7 +18,6 @@ import { STATUS_COLUMN_SHARES } from "./aircraftStatusReport";
 import { loadDejaVuFont } from "./pdfFont";
 import { loadAircraftHistory } from "./historyLoads";
 import { tablePdf, type PageOrientation, type PdfTable } from "./tablePdf";
-import { toCsv } from "../domain/csv";
 import { MAX_AUDIT_PAGE_SIZE } from "../domain/auditHistory";
 import { formatUtcMinute } from "../domain/flights";
 import type { AuditEntry, Snapshot } from "../domain/model";
@@ -32,6 +31,7 @@ import {
   RECORDS_COPY_LINE,
   recordsPackageName,
   recordsReadme,
+  recordsSectionCsv,
   type ChangeLogRows,
   type HistoryCoverage,
   type PackageFile,
@@ -197,7 +197,9 @@ export async function exportRecordsPackage(
   const zip = zipSync({
     "README.txt": strToU8(readme),
     "records.pdf": [pdf, STORED],
-    ...Object.fromEntries(pkg.sections.map((x) => [x.file, strToU8(csv(x))])),
+    ...Object.fromEntries(
+      pkg.sections.map((x) => [x.file, strToU8(recordsSectionCsv(x))]),
+    ),
     ...copied,
   });
   return {
@@ -284,22 +286,6 @@ function statusesAsOf(
 
 function toTable(section: RecordsSection): PdfTable {
   return { ...section, ...SECTION_LAYOUT[section.id] };
-}
-
-// A printed "-" stands for an empty cell; in a CSV the cell is empty (toCsv
-// would otherwise quote the dash as text, since it can start a formula). A
-// warning is the first row, where someone opening the CSV alone sees it.
-function csv(section: RecordsSection): string {
-  const cell = (value: string | undefined) =>
-    value === undefined || value === "-" ? "" : value;
-  const rows = section.warning
-    ? [[section.warning], ...section.rows]
-    : section.rows;
-  return toCsv(
-    rows.map((row) =>
-      Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
-    ),
-  );
 }
 
 async function copyFiles(

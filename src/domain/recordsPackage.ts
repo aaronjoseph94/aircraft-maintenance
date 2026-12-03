@@ -2,12 +2,12 @@
  * Responsibility: Chooses what one aircraft's records package holds: the
  *   status sheet, flights, discrepancies, work orders, AD compliance,
  *   components, Form 337 copies, the change log and the records time zone's
- *   changes as tables of text, the stored files and logbook page photos to
- *   copy in (within a size limit), and the README.
+ *   changes as tables of text and their CSVs, the stored files and logbook
+ *   page photos to copy in (within a size limit), and the README.
  * Layer: Domain. Pure functions; no I/O and no layout.
  * Dependencies: src/domain (statusSheet, model, auditHistory, logbook,
  *   adCompliance, adOwnership, components, aircraftFiles, flights, rejection,
- *   retention, fileLinks, workOrders, productIdentity, recordsSettings,
+ *   retention, fileLinks, workOrders, productIdentity, csv, recordsSettings,
  *   recordsTimeZone, and the organization and airworthiness types).
  *
  * The package serves FAA inspection access (14 CFR 91.417(c)) and transfer
@@ -49,6 +49,7 @@ import { organizationLine, type ExportIdentity } from "./organization";
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
+import { toCsv } from "./csv";
 import {
   MAX_LISTED_SETTING_CHANGES,
   timeZoneNoteLines,
@@ -121,6 +122,11 @@ export interface RecordsSection {
    * change log: also in the notes, first in the CSV and in the README.
    */
   warning?: string;
+  /**
+   * The notes are also the CSV's last rows, after the data, one per row in
+   * the first column, for a table read without the README.
+   */
+  notesInCsv?: boolean;
   /** As {@link StatusSection}: the status column of a status sheet table. */
   statusColumn?: number;
   /** As {@link StatusSection}: each row's tone in a status sheet table. */
@@ -1048,6 +1054,32 @@ function zoneChangeRow(change: SettingChange): string[] {
     change.by,
     change.reason || "-",
   ];
+}
+
+/**
+ * One table of the package as its CSV file.
+ *
+ * @param section - The table.
+ * @returns UTF-8 CSV with a byte-order mark: the columns, a warning first
+ *   when the table has one, the rows, then the notes as rows when
+ *   `notesInCsv`. A printed "-" is an empty cell.
+ */
+export function recordsSectionCsv(section: RecordsSection): string {
+  // toCsv would otherwise quote the dash as text, since it can start a
+  // formula. A warning is the first row, and note rows follow the data,
+  // where someone opening the CSV alone sees them.
+  const cell = (value: string | undefined) =>
+    value === undefined || value === "-" ? "" : value;
+  const rows = [
+    ...(section.warning ? [[section.warning]] : []),
+    ...section.rows,
+    ...(section.notesInCsv ? section.notes.map((note) => [note]) : []),
+  ];
+  return toCsv(
+    rows.map((row) =>
+      Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
+    ),
+  );
 }
 
 // The README's word on what is partial: the change log's copy, or the
