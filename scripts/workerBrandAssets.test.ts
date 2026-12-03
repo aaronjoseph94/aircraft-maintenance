@@ -7,7 +7,8 @@
  *   src/domain/branding.ts, tests/fixtures/brandImages.ts.
  *
  * These images are served under the app's own origin, so the Worker trusts
- * nothing of Convex's answer but checked bytes of an image type.
+ * nothing of Convex's answer but checked bytes of an image type. A 404 means
+ * only that fresh branding names no such image: an outage answers 502.
  *
  * @vitest-environment node
  */
@@ -51,15 +52,21 @@ const SERVED_HEADERS = [
 type Answer = (url: string, init: RequestInit) => Promise<Response>;
 
 let branding: PublicBranding;
+// Convex's branding read fails, as in an outage; its images still answer.
+let brandingDown: boolean;
 let images: Map<string, Answer>;
 const site = vi.fn<Answer>(async (url, init) => {
   // Any site answers the branding; only SITE holds the images.
-  if (url.endsWith(PUBLIC_BRANDING_PATH)) return json(branding);
+  if (url.endsWith(PUBLIC_BRANDING_PATH))
+    return brandingDown
+      ? new Response("down", { status: 500 })
+      : json(branding);
   const image = images.get(url);
   return image ? image(url, init) : json({ error: "Not found." }, 404);
 });
 
 beforeEach(() => {
+  brandingDown = false;
   branding = {
     schemaVersion: 1,
     accent: "plum",
@@ -414,6 +421,86 @@ describe("the edge copy of an image", () => {
   });
 });
 
+describe("a Convex outage, when the branding is not fresh", () => {
+  let edge: FakeEdgeCache;
+
+  beforeEach(() => {
+    edge = new FakeEdgeCache();
+    vi.stubGlobal("caches", { default: edge });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("answers 502, never 404, when only the variables' branding is left", async () => {
+    brandingDown = true;
+
+    const response = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(imageRequests()).toEqual([]);
+  });
+
+  it("never serves a removed image's edge copy from the last good branding", async () => {
+    await getAtEdge(BRAND_LOGO_PATH);
+    images.clear();
+    brandingDown = true;
+    edge.dropFresh();
+
+    const response = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(response.status).toBe(502);
+    expect(new Uint8Array(await response.arrayBuffer())).not.toEqual(
+      LOGO_BYTES,
+    );
+    expect(imageRequests()).toEqual([imageUrl(`logo/${LOGO}`)]);
+  });
+
+  it("answers 502, not 304, to the version the last good branding names", async () => {
+    await getAtEdge(BRAND_AIRCRAFT_PATH);
+    brandingDown = true;
+    edge.dropFresh();
+
+    const response = await getAtEdge(BRAND_AIRCRAFT_PATH, SITE, {
+      "If-None-Match": `"${PHOTO}"`,
+    });
+
+    expect(response.status).toBe(502);
+  });
+
+  it("serves the bundled icon from the last good branding, never the uploaded set's edge copy", async () => {
+    await getAtEdge("/icons/192.png");
+    brandingDown = true;
+    edge.dropFresh();
+
+    const response = await getAtEdge("/icons/192.png");
+
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(BUNDLED_ICON);
+    expect(imageRequests()).toEqual([imageUrl(`icons/${ICONS}/192.png`)]);
+  });
+
+  it("serves the bundled icon when only the variables' branding is left", async () => {
+    brandingDown = true;
+
+    const response = await getAtEdge("/icons/192.png");
+
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(BUNDLED_ICON);
+  });
+
+  it("serves the edge copy again once the branding is fresh", async () => {
+    await getAtEdge(BRAND_LOGO_PATH);
+    brandingDown = true;
+    edge.dropFresh();
+    await getAtEdge(BRAND_LOGO_PATH);
+    brandingDown = false;
+
+    const response = await getAtEdge(BRAND_LOGO_PATH);
+
+    expect(response.status).toBe(200);
+    expect(imageRequests()).toEqual([imageUrl(`logo/${LOGO}`)]);
+  });
+});
+
 /** Cloudflare's cache as the Worker uses it: match and put by URL. */
 class FakeEdgeCache {
   stored = new Map<string, { body: ArrayBuffer; headers: Headers }>();
@@ -436,14 +523,23 @@ class FakeEdgeCache {
     for (const key of [...this.stored.keys()])
       if (!key.includes("/image/")) this.stored.delete(key);
   }
+  // The fresh copy runs out; the 7-day last good copy stays.
+  dropFresh(): void {
+    for (const key of [...this.stored.keys()])
+      if (key.includes("/fresh?")) this.stored.delete(key);
+  }
 }
 
 // A request as Cloudflare runs it, its cache writes finished as waitUntil
 // guarantees.
-async function getAtEdge(path: string, siteUrl = SITE): Promise<Response> {
+async function getAtEdge(
+  path: string,
+  siteUrl = SITE,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   const pending: Promise<unknown>[] = [];
   const response = await worker.fetch(
-    new Request(ORIGIN + path),
+    new Request(ORIGIN + path, { headers }),
     { ASSETS: bundledAssets(), CONVEX_SITE_URL: siteUrl },
     { waitUntil: (work) => void pending.push(work) },
   );

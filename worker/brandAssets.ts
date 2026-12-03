@@ -7,12 +7,14 @@
  *   src/domain/installConfig.ts, worker/brandingSource.ts,
  *   worker/installConfig.ts (types), worker/responses.ts, worker/upstream.ts.
  *
- * Only the current version is ever served: the version comes from the
- * branding, never from the request, so a removed or replaced image cannot be
- * asked for by name. Each version's checked bytes are kept at the edge, by
- * site and version, so public requests do not each read Convex. Convex lets
- * caches keep an image for five minutes, so a removal can take that long to
- * reach every edge.
+ * Only the current version is ever served: the version comes from branding
+ * fresh from Convex, never from the request or a last good copy, so a
+ * removed or replaced image cannot be asked for by name or outlive its
+ * removal in an outage. A 404 means only "Convex's branding names no such
+ * image": the service worker deletes its copy on one, so an outage answers
+ * 502 instead. Each version's checked bytes are kept at the edge, by site
+ * and version. Convex lets caches keep an image for five minutes, so a
+ * removal can take that long to reach every edge.
  */
 import { PUBLIC_BRANDING_PATH } from "../src/domain/branding";
 import {
@@ -22,10 +24,10 @@ import {
 } from "../src/domain/brandingImageSizes";
 import { DEFAULT_ICONS_VERSION } from "../src/domain/installConfig";
 import {
-  brandingFor,
   convexSiteOf,
   defaultBrandingDeps,
   edgeCacheKey,
+  readBranding,
   type BrandingDeps,
 } from "./brandingSource";
 import type { WorkerVars } from "./installConfig";
@@ -76,12 +78,15 @@ const IMAGE_ROUTES = {
  * @param deps - Fetch, cache and clock; the runtime's by default.
  * @returns The current version's bytes, typed as checked (PNG, or PNG or
  *   WebP for the photo), revalidated, with `ETag: "<version>"`; 304 when
- *   `If-None-Match` names that version; 404 when none is set or Convex no
- *   longer has it; 502 when Convex's answer is refused (a redirect, an error,
- *   another type, over the upload's size cap, or nothing within 5 s). Every
- *   header is the Worker's own: none of Convex's passes through. Checked
- *   bytes are kept at the edge for a day, through `deps.waitUntil`; no
- *   error, 404 or 502 is kept. A Convex 404 logs the kind and version.
+ *   `If-None-Match` names that version; 404 only when the install has no
+ *   Convex site, or branding fresh from Convex names no such image or names
+ *   one Convex no longer has; 502 when the branding is not fresh from Convex
+ *   (a last good copy or the variables, in an outage) or Convex's image
+ *   answer is refused (a redirect, an error, another type, over the
+ *   upload's size cap, or nothing within 5 s). Every header is the
+ *   Worker's own. Checked bytes are kept at the edge for a day, through
+ *   `deps.waitUntil`, and read only under fresh branding; no error, 404 or
+ *   502 is kept. A Convex 404 logs the kind and version.
  */
 export async function answerBrandImage(
   kind: BrandImagePath,
@@ -89,12 +94,17 @@ export async function answerBrandImage(
   env: WorkerVars,
   deps: BrandingDeps = defaultBrandingDeps(),
 ): Promise<Response> {
-  const branding = await brandingFor(env, deps);
+  // With no Convex site the variables are the whole branding: no image.
+  const site = convexSiteOf(env);
+  if (site === null) return notFound(env);
+  const { branding, source } = await readBranding(env, deps);
+  if (source !== "convex") {
+    console.warn(`${LOG_PREFIX}: ${kind} unavailable (branding not fresh).`);
+    return badGateway(env);
+  }
   const version =
     kind === "logo" ? branding.logoVersion : branding.aircraftPhotoVersion;
   if (version === undefined) return notFound(env);
-  const site = convexSiteOf(env);
-  if (site === null) return notFound(env);
   const etag = etagOf(version);
   if (namesEtag(request.headers.get("If-None-Match"), etag))
     return revalidatedAnswer(null, 304, { ETag: etag }, env);
@@ -107,7 +117,7 @@ export async function answerBrandImage(
       return notFound(env);
     }
     console.warn(`${LOG_PREFIX}: ${kind} unavailable (${reasonOf(error)}).`);
-    return uncachedAnswer("Bad gateway", BAD_GATEWAY, "text/plain", env);
+    return badGateway(env);
   }
 }
 
@@ -212,6 +222,10 @@ function imageAnswer(
 
 function notFound(env: WorkerVars): Response {
   return uncachedAnswer("Not found", NOT_FOUND, "text/plain", env);
+}
+
+function badGateway(env: WorkerVars): Response {
+  return uncachedAnswer("Bad gateway", BAD_GATEWAY, "text/plain", env);
 }
 
 // A version is 16 hex digits (ASSET_VERSION_PATTERN), so it needs no

@@ -17,6 +17,7 @@
 // inside src/cspSafeZod.ts.
 import "../src/cspSafeZod";
 import {
+  DEFAULT_ICONS_VERSION,
   INSTALL_SETTINGS_INVALID_TEXT,
   type InstallConfig,
 } from "../src/domain/installConfig";
@@ -25,6 +26,7 @@ import { answerBrandImage, readUploadedIcon } from "./brandAssets";
 import {
   brandingFor,
   defaultBrandingDeps,
+  readBranding,
   type BrandingDeps,
 } from "./brandingSource";
 import {
@@ -121,8 +123,10 @@ async function answerManifest(
   return revalidatedAnswer(JSON.stringify(manifest), 200, type, env);
 }
 
-// The install's uploaded icon when it has a set and Convex gives it, else the
-// bundled default, so an install always has an icon.
+// The install's uploaded icon when branding fresh from Convex names a set and
+// Convex gives it, else the bundled default, so an install always has an
+// icon. A last good branding never serves the set's edge copy, which could
+// outlive the set's removal.
 async function answerIcon(
   request: Request,
   pathname: string,
@@ -131,7 +135,9 @@ async function answerIcon(
 ): Promise<Response> {
   const file = ICON_FILES.get(pathname);
   if (file === undefined) return iconNotFound(env);
-  const { iconsVersion } = await brandingFor(env, deps);
+  const { branding, source } = await readBranding(env, deps);
+  const iconsVersion =
+    source === "convex" ? branding.iconsVersion : DEFAULT_ICONS_VERSION;
   // The uploaded set's file names are the Worker's icon paths' own
   // (ICON_SET in src/domain/brandingImages.ts).
   const name = pathname.slice(pathname.lastIndexOf("/") + 1);
