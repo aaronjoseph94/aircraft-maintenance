@@ -21,7 +21,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { audit } from "./access";
+import { audit, DEPLOY_ACTOR } from "./access";
 import { uniformCreateError, validateAccount } from "./accountGuards";
 import { consume, HOUR } from "./rateLimits";
 import { exposeRejections } from "./userErrors";
@@ -41,7 +41,6 @@ import {
 
 // Install-wide, so its change-log rows name no Flight Program.
 const SETUP_CODE_ENTITY = "setup-code";
-const DEPLOY_ACTOR = "deploy";
 
 type SetupRow = Doc<"setupCode">;
 type PendingRow = SetupRow & { selectorHash: string; codeHash: string };
