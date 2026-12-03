@@ -67,7 +67,7 @@ import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
 import { FlightForm } from "./FlightForm";
 import { OutboxLine } from "./OutboxLine";
-import { useInstallTitle } from "./installBranding";
+import { useInstallTitle, useProfileBranding } from "./installBranding";
 import {
   ShortcutsHelp,
   hasKeyboardPointer,
@@ -343,7 +343,8 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
  *   everyone but owners and board members, who keep their one view and
  *   whose "All sections" sheet says where the theme and their account are
  *   changed instead. Phones offer Log flight to anyone who may log one; on
- *   computers, N opens it too.
+ *   computers, N opens it too. While mounted, the page takes the profile's
+ *   name and accent.
  */
 export function AppShell({
   exit,
@@ -352,6 +353,7 @@ export function AppShell({
   exit: () => void;
   children: ReactNode;
 }) {
+  useProfileBranding();
   const items = useNavigation();
   const breakpoint = useBreakpoint();
   const [more, setMore] = useMoreSheet(breakpoint);
