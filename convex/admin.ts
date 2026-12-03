@@ -96,10 +96,15 @@ export const checkAdmin = internalQuery({
  *
  * @param actorId - The administrator who created it.
  * @param userId - The new account.
+ * @throws {ConvexError} "An account is never recorded as creating itself."
+ *   when the two are the same: that row is the removed bootstrap's grant,
+ *   which unauditedAdministrators counts as audited.
  */
 export const recordProvision = internalMutation({
   args: { actorId: v.string(), userId: v.string() },
   handler: async (ctx, { actorId, userId }) => {
+    if (actorId === userId)
+      throw new ConvexError("An account is never recorded as creating itself.");
     await audit(ctx, actorId, "user.created", userId);
   },
 });

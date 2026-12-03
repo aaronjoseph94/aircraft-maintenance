@@ -645,6 +645,68 @@ it("reports an administrator it cannot check within its read bound", async () =>
   ]);
 });
 
+it("never reads sign-ins when checking an administrator's grant", async () => {
+  const t = convexTest(schema, modules);
+  const { code } = await openSetup(t);
+  await t.mutation(api.setupCode.claim, claimArgs(code));
+  const { claimer, granted } = await t.run(async (ctx) => {
+    const claimed = await ctx.db
+      .query("users")
+      .withIndex("email", (q) => q.eq("email", FIRST_ADMIN.email))
+      .unique();
+    const session = await ctx.db.insert("authSessions", {
+      userId: claimed!._id,
+      expirationTime: Date.now() + 86_400_000,
+    });
+    return {
+      claimer: { subject: `${claimed!._id}|${session}` },
+      granted: await ctx.db.insert("users", {
+        name: "Granted",
+        email: "granted@example.test",
+        active: true,
+        isAdmin: false,
+        groupIds: [],
+      }),
+    };
+  });
+  await t.withIdentity(claimer).mutation(api.admin.updateUser, {
+    id: granted,
+    active: true,
+    isAdmin: true,
+    groupIds: [],
+  });
+  await t.run(async (ctx) => {
+    for (let row = 0; row < 3 * MAX_FLAG_ROWS_PER_ACTION; row++)
+      await audit(ctx, granted, "user.signed_in", granted, {
+        after: { method: "password" },
+      });
+  });
+
+  expect(await t.query(internal.admin.unauditedAdministrators, {})).toEqual([]);
+});
+
+// The removed bootstrap's self-created row counts as an audited grant, so
+// the deploy key must not be able to write a new one.
+it("refuses to record an account as creating itself", async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.run((ctx) =>
+    ctx.db.insert("users", {
+      name: "Self",
+      email: "self@example.test",
+      active: true,
+      isAdmin: true,
+      groupIds: [],
+    }),
+  );
+
+  expect(
+    await refusal(
+      t.mutation(internal.admin.recordProvision, { actorId: id, userId: id }),
+    ),
+  ).toMatchObject({ data: "An account is never recorded as creating itself." });
+  expect(await t.run((ctx) => ctx.db.query("audit").collect())).toEqual([]);
+});
+
 // An install set up before the setup code has administrators and no setupCode
 // row: setup stays closed, writes nothing, and administration goes on.
 it("keeps an install whose administrators predate the setup code working", async () => {
