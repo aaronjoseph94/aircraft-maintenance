@@ -1,16 +1,17 @@
 /**
  * Responsibility: Pins the hourly records-day tick: each daily job claimed
  *   once per records date, the digest then the urgent check, the mid-day
- *   zone change, adoption on the first tick, and the "not adopted" line
- *   logged once per records day.
+ *   zone change, adoption on the first tick, the "not adopted" line logged
+ *   once per records day, and the hourly cron that replaced the daily ones.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex-test, convex/schema.ts, convex/_generated,
- *   tests/fixtures (alertProgram, sampleRoles).
+ * Dependencies: convex-test, convex/crons.ts, convex/schema.ts,
+ *   convex/_generated, tests/fixtures (alertProgram, sampleRoles).
  *
  * Scheduled jobs are inspected, never run, so no email or push is attempted.
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import crons from "./crons";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { modules } from "../tests/fixtures/alertProgram";
@@ -142,4 +143,17 @@ it("logs a zone it cannot adopt once per records day, not every tick", async () 
     ctx.db.query("recordsTimeZoneVersions").collect(),
   );
   expect(versions).toEqual([]);
+});
+
+it("runs the tick hourly at :02 in place of the daily UTC crons", () => {
+  expect(crons.crons["Records-day jobs"]).toMatchObject({
+    schedule: { type: "hourly", minuteUTC: 2 },
+  });
+  const names = Object.keys(crons.crons);
+  for (const retired of [
+    "FAA AD monitoring",
+    "Maintenance alert email digest",
+    "Urgent alert check",
+  ])
+    expect(names).not.toContain(retired);
 });

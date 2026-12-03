@@ -23,7 +23,7 @@ flowchart LR
     Fns["queries, mutations, actions"]
     DB[("database<br/>schema.ts")]
     Files[("file storage<br/>manuals, attachments, Form 337s")]
-    Crons["crons.ts<br/>FAA AD check 10:00 UTC<br/>alert digest 13:00 UTC<br/>urgent alert check 13:10 UTC<br/>cost ledger reconcile 09:37 UTC<br/>upload cleanup hourly :15<br/>unreferenced file sweep hourly :45<br/>sign-in records cleanup Sundays 07:20 UTC"]
+    Crons["crons.ts<br/>records-day tick hourly :02, once a records date<br/>in the records time zone: FAA AD check 05:00,<br/>alert digest 08:00, urgent alert check 10 min later<br/>cost ledger reconcile 09:37 UTC<br/>upload cleanup hourly :15<br/>unreferenced file sweep hourly :45<br/>sign-in records cleanup Sundays 07:20 UTC"]
   end
   subgraph Ext["Outside services (Convex actions only)"]
     FAA["FAA DRS API"]
