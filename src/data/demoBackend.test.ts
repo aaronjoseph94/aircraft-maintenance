@@ -5,8 +5,8 @@
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
- *   against the server's rules: the same refusals, stored records and
- *   change-log rows.
+ *   and changes against the server's rules: the same refusals, stored
+ *   records and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
@@ -68,8 +68,8 @@ import {
   type FlightTypeCommand,
 } from "../domain/flightTypes";
 import { newestVersion } from "../domain/settingVersions";
-import { appendDemoSetting } from "./demoSettings";
-import { Rejection } from "../domain/rejection";
+import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
+import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
 import { MAX_ATTACHMENTS } from "../domain/attachments";
 import {
@@ -441,6 +441,7 @@ it.each([
 const REASON = "Checked against the paper log";
 const BANNER_TOW = "Banner tow";
 const FERRY = "Maintenance/ferry";
+const SEASON_ENDED = "Banner towing ended with the 2026 season";
 const HOUR_MS = 3_600_000;
 const HOUR_SECONDS = 3600;
 
@@ -691,6 +692,93 @@ it("refuses a demo review that changes a flight to a retired type, and keeps a h
   await backend.review("demo-held", "accept", REASON, input);
   const held = (await stored()).flights.find((f) => f.uuid === "demo-held");
   expect(held).toMatchObject({ status: "accepted", operation: FERRY });
+});
+
+it("changes the demo's list through the same rules and shows it in every view", async () => {
+  const { backend, stored } = await demo("demo-change-types");
+  const { useWorkspace } = await import("./store");
+  const retire: FlightTypeCommand = {
+    action: "retire",
+    id: "banner-tow",
+    reason: SEASON_ENDED,
+  };
+  await backend.flightTypes({
+    command: { action: "add", label: BANNER_TOW },
+    version: 0,
+  });
+  await backend.flightTypes({ command: retire, version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.flightType?.map((row) => row.version)).toEqual([
+    2, 1,
+  ]);
+  const [retired, added] = s.audit;
+  expect(retired).toMatchObject({
+    action: "flightType.retired",
+    entityUuid: "flight-type",
+    actorId: s.user.id,
+    reason: SEASON_ENDED,
+  });
+  expect(added).toMatchObject({ action: "flightType.added" });
+  expect(retired.programUuid).toBeUndefined();
+  const banner = { id: "banner-tow", label: BANNER_TOW, retired: true };
+  // Every demo role's view carries demoInstallProfile of the full snapshot.
+  const profile = useWorkspace.getState().snapshot?.installProfile;
+  expect(profile).toEqual(demoInstallProfile(s));
+  expect(profile?.flightTypes?.types).toContainEqual(banner);
+  await expect(
+    backend.flightTypes({
+      command: { action: "add", label: "Glider tow" },
+      version: 1,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  // Stale even when the command would change nothing now, as on the server.
+  await expect(
+    backend.flightTypes({
+      command: { action: "restore", id: "private-91" },
+      version: 1,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await expect(
+    backend.flightTypes({
+      command: { action: "retire", id: "private-91" },
+      version: 2,
+    }),
+  ).rejects.toThrow("Make another type the default before retiring this one.");
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+it("refuses a demo list change from anyone but a system administrator", async () => {
+  const { backend, stored } = await demo("demo-types-refused", (seed) => {
+    seed.user = { ...seed.user, isAdmin: false };
+  });
+  await expect(
+    backend.flightTypes({
+      command: { action: "add", label: BANNER_TOW },
+      version: 0,
+    }),
+  ).rejects.toThrow("Administrator permission required.");
+  expect((await stored()).settingVersions).toBeUndefined();
+});
+
+it("appends nothing for a demo command that changes nothing", async () => {
+  const { backend, stored } = await demo("demo-quiet-types");
+  const retireFerry: FlightTypeCommand = {
+    action: "retire",
+    id: "maintenance-ferry",
+  };
+  await backend.flightTypes({ command: retireFerry, version: 0 });
+  const before = await stored();
+  const quiet: FlightTypeCommand[] = [
+    retireFerry,
+    { action: "restore", id: "private-91" },
+    { action: "makeDefault", id: "private-91" },
+    { action: "move", id: "commercial-135", to: 2 },
+  ];
+  for (const command of quiet)
+    await backend.flightTypes({ command, version: 1 });
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.audit).toEqual(before.audit);
 });
 
 // The Import logbook button needs flight permission on the aircraft, so an
