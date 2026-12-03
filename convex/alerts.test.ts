@@ -14,12 +14,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
+import { EMAIL_KEY_UNREADABLE } from "../src/domain/emailSettings";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
   dateInZone,
 } from "../src/domain/recordsTimeZone";
+import { saveEmailSettings } from "../tests/fixtures/alertProgram";
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+// Built at run time so no literal looks like a credential to a secret
+// scanner.
+const APP_KEY = "re_test_fake_app_" + "0".repeat(12);
+const APP_SETTINGS = {
+  key: APP_KEY,
+  fromAddress: "alerts@example.com",
+  organizationName: "Skyline",
+};
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -32,6 +42,7 @@ beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function setup() {
@@ -154,6 +165,44 @@ it("tells signed-in members whether alert email is set up", async () => {
   );
 });
 
+it("tells signed-in members alert email is set up from the saved settings first, then the variables", async () => {
+  const { t, reader } = await setup();
+  const enabled = () => reader.query(api.alerts.emailEnabled, {});
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_FROM", "alerts@example.test");
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await enabled()).toBe(false);
+  await t.run(async (ctx) => {
+    for (const row of await ctx.db.query("emailSettings").collect())
+      await ctx.db.delete(row._id);
+  });
+  vi.stubEnv("RESEND_API_KEY", "");
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await enabled()).toBe(true);
+});
+
+it("tells signed-in members alert email is off while the saved key cannot be read, as the Email sending panel does", async () => {
+  const { t, reader } = await setup();
+  const enabled = () => reader.query(api.alerts.emailEnabled, {});
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_FROM", "alerts@example.test");
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.run(async (ctx) => {
+    const [row] = await ctx.db.query("emailSettings").collect();
+    await ctx.db.patch(row._id, {
+      lastTest: { at: 1, accepted: false, problem: EMAIL_KEY_UNREADABLE },
+    });
+  });
+  expect(await enabled()).toBe(false);
+  await t.run(async (ctx) => {
+    const [row] = await ctx.db.query("emailSettings").collect();
+    await ctx.db.patch(row._id, { lastTest: undefined });
+  });
+  expect(await enabled()).toBe(true);
+  useOnlyOtherEncryptionKey();
+  expect(await enabled()).toBe(false);
+});
+
 it("refuses an invalid set of alert keys as a ConvexError", async () => {
   const { a } = await setup();
   const refused = {
@@ -190,6 +239,17 @@ function stubResend(status = 200) {
 }
 const deliveries = (t: Awaited<ReturnType<typeof setup>>["t"]) =>
   t.run((ctx) => ctx.db.query("alertDeliveries").collect());
+
+// A deployment restored without the key the settings were sealed under: k1
+// is gone and only k2 (other key material) is configured.
+function useOnlyOtherEncryptionKey() {
+  const other = btoa(
+    String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 32)),
+  );
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${other}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+}
 
 it("emails one digest per opted-in member, scoped to their program, without resending", async () => {
   const { t, ids, reader } = await setup();
@@ -236,6 +296,57 @@ it("emails one digest per opted-in member, scoped to their program, without rese
   ]);
   const stored = await deliveries(t);
   expect(stored.filter((d) => d.userId === ids.reader.userId)).toHaveLength(2);
+});
+
+it("sends the digest with the key saved in the app, from the organization's sender, ignoring the variables", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 2,
+    failed: 0,
+    skipped: false,
+  });
+  for (const [, init] of request.mock.calls) {
+    expect(new Headers(init?.headers).get("Authorization")).toBe(
+      `Bearer ${APP_KEY}`,
+    );
+    expect(JSON.parse(String(init?.body)).from).toBe(
+      '"Skyline" <alerts@example.com>',
+    );
+  }
+});
+
+it("skips the digest for saved settings without a key, even with the variables set", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 0,
+    failed: 0,
+    skipped: true,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await deliveries(t)).toEqual([]);
+});
+
+it("skips the digest while the saved key cannot be read, never falling back to the variables", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  useOnlyOtherEncryptionKey();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 0,
+    failed: 0,
+    skipped: true,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await deliveries(t)).toEqual([]);
+  expect(logged).toHaveBeenCalledWith("Saved setting cannot be opened.", {
+    setting: "emailSettings",
+    keyId: "k1",
+  });
 });
 
 it("honours opting out", async () => {

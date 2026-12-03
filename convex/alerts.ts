@@ -6,10 +6,10 @@
  * Layer: Server. Public functions for the signed-in member; the digest runs
  *   from the daily cron and sends through the mailer. The alert rules are
  *   the domain's.
- * Dependencies: convex (access, faaCredentials, mailer, memberships,
- *   programContext, recordsZone), src/domain (alerts, alertDigest,
- *   offsiteBackups, aircraftStatus, airworthiness, expiringItems, faa,
- *   management, programs, model).
+ * Dependencies: convex (access, emailSettings, faaCredentials, mailer,
+ *   memberships, programContext, recordsZone), src/domain (alerts,
+ *   alertDigest, offsiteBackups, aircraftStatus, airworthiness,
+ *   expiringItems, faa, management, programs, model).
  *
  * Deployment-wide dates are checked once, in SYSTEM_SCOPE, for system
  * administrators whatever their groups; a program's checks leave them out.
@@ -34,7 +34,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { ConvexError, v } from "convex/values";
 import { currentUser, group, member } from "./access";
 import { faaCredentialStatus } from "./faaCredentials";
-import { createMailer, mailerSettings, type Mailer } from "./mailer";
+import { emailConfigured, loadMailerSettings } from "./emailSettings";
+import { createMailer, type Mailer } from "./mailer";
 import { programUsers } from "./memberships";
 import { recordsDate } from "./recordsZone";
 import {
@@ -187,17 +188,18 @@ export const setEmailPreference = mutation({
 });
 
 /**
- * Whether this deployment can send alert email, so Settings shows the email
+ * Whether this install can send alert email, so Settings shows the email
  * switches only where they do something. Reveals configuration only.
  *
- * @returns True once RESEND_API_KEY and RESEND_FROM are both set.
+ * @returns As {@link emailConfigured}: the settings saved under Email
+ *   sending, or the deployment's Resend variables while none were saved.
  * @throws As `currentUser`.
  */
 export const emailEnabled = query({
   args: {},
   handler: async (ctx) => {
     await currentUser(ctx);
-    return mailerSettings() !== undefined;
+    return await emailConfigured(ctx);
   },
 });
 
@@ -379,15 +381,17 @@ export const forgetCleared = internalMutation({
  * program whose alerts cannot be computed (a damaged record) is logged by
  * its uuid and skipped, and the other programs and the warnings still go.
  *
- * @returns How many emails were sent and failed; `skipped` when
- *   RESEND_API_KEY or RESEND_FROM is not set.
+ * @returns How many emails were sent and failed; `skipped` while email is
+ *   off or the saved key cannot be read (see {@link loadMailerSettings}).
  */
 export const sendDigests = internalAction({
   args: {},
   handler: async (ctx) => {
-    const settings = mailerSettings();
-    // In-app alerts work without email; skip quietly until both are set.
-    if (!settings) return { sent: 0, failed: 0, skipped: true };
+    const settings = await loadMailerSettings(ctx);
+    // In-app alerts work without email. An unreadable saved key sends none
+    // either; loadMailerSettings has logged why.
+    if (!settings || "state" in settings)
+      return { sent: 0, failed: 0, skipped: true };
     const mail = createMailer(settings);
     const backup = await ctx.runQuery(internal.alerts.digestBackupWarning, {});
     const freshness = offsiteFreshness(backup.latest, Date.now());
