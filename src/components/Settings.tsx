@@ -285,7 +285,7 @@ function AccountSection() {
         description="You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it."
       />
       <CertificationsBlock s={s} />
-      <Block>
+      <Block title="Help">
         <nav aria-label="Help pages" className="set-links">
           <SettingsLink
             to={ABOUT_PATH}

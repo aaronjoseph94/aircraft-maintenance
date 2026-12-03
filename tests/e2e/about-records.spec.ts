@@ -53,7 +53,6 @@ test("an owner opens About these records offline, from the cached workspace", as
   await page.reload();
   await expectOwnerPortal(page);
   await openFromFooter(page);
-  await context.setOffline(false);
 });
 
 async function expectOwnerPortal(page: Page) {
