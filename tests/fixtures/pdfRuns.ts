@@ -1,6 +1,7 @@
 /**
  * Responsibility: Reads where a generated PDF draws its text, so tests can
- *   pin that long names print whole, apart and inside the page and band.
+ *   pin that long names and zone notes print whole, apart and inside the
+ *   page and band.
  * Layer: Test. Fixture for node-environment vitest suites.
  * Dependencies: vitest, pdfjs-dist, jspdf (types), ./organizationMaximums.
  */
@@ -93,6 +94,26 @@ export function linesOf(runs: PdfRun[], text: string): string {
     .sort((a, b) => a.top - b.top)
     .map((x) => x.text)
     .join(" ");
+}
+
+/**
+ * A page's records time zone notes: the runs from the "Records time zone:"
+ * line down to the last that names records-time-zone.csv or the change log.
+ *
+ * @param runs - A page's runs, from {@link pageRuns}.
+ * @returns Those runs, top to bottom.
+ * @throws {Error} When the page has no "Records time zone:" run.
+ */
+export function zoneNoteRuns(runs: PdfRun[]): PdfRun[] {
+  const sorted = [...runs].sort((a, b) => a.top - b.top);
+  const first = sorted.findIndex((x) =>
+    x.text.startsWith("Records time zone:"),
+  );
+  if (first < 0) throw new Error("No records time zone note on the page");
+  const last = sorted.findLastIndex((x) =>
+    /records-time-zone\.csv|change log/.test(x.text),
+  );
+  return sorted.slice(first, Math.max(first, last) + 1);
 }
 
 /**

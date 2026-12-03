@@ -2,9 +2,9 @@
  * Responsibility: Lays out an aircraft's AD compliance worksheet as a
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/domain/airworthiness.ts,
- *   src/domain/components.ts, src/domain/model.ts,
- *   src/domain/recordsSettings.ts.
+ * Dependencies: jspdf, src/data/pdfLayout.ts (cutToWidth),
+ *   src/domain/airworthiness.ts, src/domain/components.ts,
+ *   src/domain/model.ts, src/domain/recordsSettings.ts.
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
  * blank fields and signatures are left for a person to complete.
@@ -32,10 +32,12 @@ import {
 } from "../domain/model";
 import {
   PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
   recordsOf,
   recordsTodayOf,
-  timeZoneNoteLines,
+  type RecordsSettings,
 } from "../domain/recordsSettings";
+import { cutToWidth } from "./pdfLayout";
 
 const LEFT_MM = 12.7;
 const WIDTH_MM = 190.5;
@@ -90,7 +92,7 @@ type Footer = { label: string; notes: string[] };
  * number, each group starting a page under its own header. Corrected
  * compliance entries replace the originals, which are printed with them.
  * Every page's footer names the records time zone and its newest changes,
- * and is dated, like the file, by the records date.
+ * one line each, and is dated, like the file, by the records date.
  *
  * @param s - Snapshot holding the aircraft, ADs, components, work orders
  *   and the cached install profile.
@@ -106,7 +108,7 @@ export function adReport(s: Snapshot, aircraftUuid: string) {
   const today = recordsTodayOf(s, Date.now());
   const footer: Footer = {
     label: `${aircraft.registration} | AD Compliance Report | ${today}`,
-    notes: wrapNotes(pdf, timeZoneNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES)),
+    notes: footerNotes(pdf, recordsOf(s)),
   };
   const sheet: Sheet = {
     pdf,
@@ -553,9 +555,16 @@ function drawRow(
   pdf.setLineDashPattern([], 0);
 }
 
-function wrapNotes(pdf: jsPDF, lines: string[]): string[] {
+// Each listed change takes one line; any other note line wraps.
+function footerNotes(
+  pdf: jsPDF,
+  records: RecordsSettings | undefined,
+): string[] {
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(FOOTER_FONT_PT);
+  const lines = pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, (line) =>
+    cutToWidth(pdf, line, WIDTH_MM),
+  );
   return lines.flatMap(
     (line) => pdf.splitTextToSize(line, WIDTH_MM) as string[],
   );

@@ -17,16 +17,24 @@ import { componentSchema } from "../domain/components";
 import { totalSeconds, type Snapshot } from "../domain/model";
 import {
   PAGE_FOOTER_CHANGES,
-  timeZoneNoteLines,
+  pageFooterNoteLines,
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import {
   expectApart,
-  linesOf,
   pageRuns,
+  zoneNoteRuns,
   type PdfRun,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+
+// The zone line, 3 changes of one line each, where the full list is, and the
+// change log: the footer's budget at the maximum.
+const FOOTER_NOTE_LINES = 6;
+const MARGIN_MM = 12.7;
+// PDF.js measures the built-in Helvetica up to about 0.3% wider than jsPDF
+// lays it out, so a line cut to the full width reads back about 0.5 mm over.
+const BUILT_IN_FONT_SLACK_MM = 1;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -222,24 +230,32 @@ test("names the file and dates each page footer by the records date", () => {
   expect(pdf.output()).toContain("N206DF | AD Compliance Report | 2026-12-01");
 });
 
-test("ends every page with the zone notes, apart from the rows, at the maximum", async () => {
+test("ends every page with compact zone notes, apart from the rows, at the maximum", async () => {
   const s = withRecords(demoSnapshot(), MAX_RECORDS);
   const r = blankAD(s.aircraft[0].uuid);
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
   const { pdf } = adReport(s, s.aircraft[0].uuid);
-  const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   expect(pdf.output()).toContain("FINAL-TEXT");
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
     expectApart(runs);
-    expect(normalized(linesOf(runs, notes.join(" ")))).toBe(
-      normalized(notes.join(" ")),
-    );
-    expect(Math.max(...runs.map(bottomOf))).toBeLessThan(height);
+    const texts = zoneNoteRuns(runs).map((run) => run.text);
+    expect(texts).toHaveLength(FOOTER_NOTE_LINES);
+    expect(texts[0]).toBe(notes[0]);
+    for (const change of texts.slice(1, 4)) expect(change).toMatch(/…$/);
+    expect(texts.slice(4)).toEqual(notes.slice(4));
+    for (const run of runs) {
+      expect(run.right, run.text).toBeLessThanOrEqual(
+        width - MARGIN_MM + BUILT_IN_FONT_SLACK_MM,
+      );
+      expect(bottomOf(run)).toBeLessThan(height);
+    }
   }
 });
 
@@ -305,10 +321,6 @@ test("names each work order the aircraft's compliance history cites, once", () =
     "wo-new",
   ]);
 });
-
-function normalized(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
 
 function bottomOf(run: PdfRun): number {
   return run.top + (run.size * 25.4) / 72 / 4;
