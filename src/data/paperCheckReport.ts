@@ -49,6 +49,7 @@ const CELL_PADDING_MM = 2;
 const ROW_PADDING_MM = 4;
 // The table title's line above its heading row.
 const TABLE_TITLE_MM = 7;
+const CONTINUED = "(continued)";
 const BODY_FONT_PT = 8;
 const CELL_FONT_PT = 8.5;
 // Start a table on a fresh page unless its heading and a few rows fit.
@@ -78,6 +79,8 @@ type Sheet = {
   notes: string[];
 };
 type Table = { title: string; labels: string[]; widths: number[] };
+/** A table row, and the words that name it on a part continued overleaf. */
+type TableRow = { cells: string[]; lead: string };
 
 /**
  * Builds the paper check PDF for one aircraft and month: the flights table,
@@ -120,7 +123,7 @@ export function paperCheckPdf(
     "Flights",
     flightLabels,
     FLIGHT_SHARES,
-    check.flights.map((r) => Object.values(r)),
+    check.flights.map((r) => ({ cells: Object.values(r), lead: CONTINUED })),
   );
   writeNote(
     sheet,
@@ -131,7 +134,10 @@ export function paperCheckPdf(
     "Maintenance sign-offs",
     [...PAPER_CHECK_WORK_COLUMNS],
     WORK_SHARES,
-    check.work.map((r) => [r.date, r.summary, r.signedBy, r.photo, r.checked]),
+    check.work.map((r) => ({
+      cells: [r.date, r.summary, r.signedBy, r.photo, r.checked],
+      lead: r.number ? `${r.number} ${CONTINUED}` : CONTINUED,
+    })),
   );
   writeFooters(sheet);
   return pdf;
@@ -231,7 +237,7 @@ function writeTable(
   title: string,
   labels: string[],
   shares: number[],
-  rows: string[][],
+  rows: TableRow[],
 ): void {
   const sum = shares.reduce((x, z) => x + z, 0);
   const table = {
@@ -241,20 +247,26 @@ function writeTable(
   };
   if (sheet.y + TABLE_START_SPACE_MM > sheet.bottom) startPage(sheet);
   writeTableHeading(sheet, table);
-  const shown = rows.length
-    ? rows
-    : [["None recorded", ...labels.slice(1).map(() => "")]];
+  const none = ["None recorded", ...labels.slice(1).map(() => "")];
+  const shown = rows.length ? rows : [{ cells: none, lead: CONTINUED }];
   shown.forEach((row, index) => writeTableRow(sheet, table, row, index));
   sheet.y += 6;
 }
 
-function wrapCells(pdf: jsPDF, table: Table, cells: string[]): string[][] {
-  return cells.map(
-    (text, index) =>
-      pdf.splitTextToSize(
-        toPrintable(text || "-"),
-        table.widths[index] - 2 * CELL_PADDING_MM,
-      ) as string[],
+// An empty cell prints `blank`; with "" it takes no line at all.
+function wrapCells(
+  pdf: jsPDF,
+  table: Table,
+  cells: string[],
+  blank = "-",
+): string[][] {
+  return cells.map((text, index) =>
+    text || blank
+      ? (pdf.splitTextToSize(
+          toPrintable(text || blank),
+          table.widths[index] - 2 * CELL_PADDING_MM,
+        ) as string[])
+      : [],
   );
 }
 
@@ -290,30 +302,51 @@ function rowHeight(cells: string[][]): number {
 
 // A row that does not fit moves whole to a new page, under the heading
 // again. One taller than a fresh page is split across pages instead, so no
-// line runs into the footer.
+// line runs into the footer; each later part starts with the row's date and
+// lead, and points to the page whose Checked box the person ticks.
 function writeTableRow(
   sheet: Sheet,
   table: Table,
-  row: string[],
+  row: TableRow,
   index: number,
 ): void {
   const { pdf } = sheet;
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(CELL_FONT_PT);
-  const cells = wrapCells(pdf, table, row);
-  const height = rowHeight(cells);
+  let rest = wrapCells(pdf, table, row.cells);
+  const height = rowHeight(rest);
   const page =
     sheet.bottom - TOP_MM - TABLE_TITLE_MM - rowHeight(wrapLabels(pdf, table));
   if (height <= page && sheet.y + height > sheet.bottom)
     continueTable(sheet, table);
-  const lines = Math.max(...cells.map((c) => c.length));
-  for (let offset = 0; offset < lines;) {
-    if (countFreeLines(sheet) < 1) continueTable(sheet, table);
-    const count = Math.min(lines - offset, Math.max(1, countFreeLines(sheet)));
-    const part = cells.map((c) => c.slice(offset, offset + count));
-    drawTableRow(sheet, table, part, index);
-    offset += count;
+  let head: string[][] = rest.map(() => []);
+  while (rest.some((lines) => lines.length)) {
+    if (countFreeLines(sheet) <= depthOf(head)) continueTable(sheet, table);
+    const count = Math.max(1, countFreeLines(sheet) - depthOf(head));
+    const part = head.map((lines, i) => [...lines, ...rest[i].slice(0, count)]);
+    const continued = depthOf(head) > 0;
+    if (!continued) head = continuationHead(pdf, table, row);
+    drawTableRow(sheet, table, part, { index, continued });
+    rest = rest.map((lines) => lines.slice(count));
   }
+}
+
+// The lines a continued part starts with: the row's first cell, its lead,
+// and in the Checked column the page of the box to tick, since the
+// continuation's own cell must never read as a second box.
+function continuationHead(pdf: jsPDF, table: Table, row: TableRow): string[][] {
+  const cells = table.labels.map((label, i) => {
+    if (i === 0) return row.cells[0];
+    if (i === 1) return row.lead;
+    return label === "Checked" ? `See page ${pdf.getNumberOfPages()}` : "";
+  });
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(CELL_FONT_PT);
+  return wrapCells(pdf, table, cells, "");
+}
+
+function depthOf(cells: string[][]): number {
+  return Math.max(...cells.map((lines) => lines.length));
 }
 
 function continueTable(sheet: Sheet, table: Table): void {
@@ -330,7 +363,7 @@ function drawTableRow(
   sheet: Sheet,
   table: Table,
   cells: string[][],
-  index: number,
+  { index, continued }: { index: number; continued: boolean },
 ): void {
   const { pdf, y } = sheet;
   const height = rowHeight(cells);
@@ -341,8 +374,8 @@ function drawTableRow(
     pdf.setTextColor(...INK);
     pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
     pdf.setFontSize(CELL_FONT_PT);
-    if (table.labels[i] !== "Checked" && lines.length)
-      pdf.text(lines, x + CELL_PADDING_MM, y + 5);
+    const box = table.labels[i] === "Checked" && !continued;
+    if (!box && lines.length) pdf.text(lines, x + CELL_PADDING_MM, y + 5);
     pdf.setDrawColor(...GRID);
     pdf.setLineWidth(0.15);
     pdf.rect(x, y, table.widths[i], height);

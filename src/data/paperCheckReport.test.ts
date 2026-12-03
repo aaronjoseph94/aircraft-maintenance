@@ -175,42 +175,83 @@ it("ends every PDF page with compact zone notes, apart from the rows, at the max
   }
 });
 
-it("splits a work order taller than a page, losing and overprinting nothing", async () => {
+// Numbered words, so a lost or repeated piece of a scope shows.
+function numberedScope(prefix: string): string[] {
+  return Array.from(
+    { length: WORK_ORDER_TEXT_MAX_LENGTH / 6 },
+    (_, i) => `${prefix}${String(i).padStart(4, "0")}`,
+  );
+}
+
+function completedOrder(s: Snapshot, number: string, scope: string[]) {
+  return {
+    uuid: number,
+    aircraftUuid: s.aircraft[0].uuid,
+    number,
+    status: "completed",
+    completionDate: "2026-03-20",
+    scope: scope.join(" "),
+    supervisor: "Lee",
+  } as WorkOrder;
+}
+
+it("splits a work order taller than a page, naming it on every part", async () => {
   const s = withRecords(demoSnapshot(), MAX_RECORDS);
   s.flights = Array.from({ length: 40 }, (_, i) => ({
     ...marchFlight(s),
     uuid: `march-${i}`,
   }));
-  // Numbered words, so a lost or repeated piece of the scope shows.
-  const words = Array.from(
-    { length: WORK_ORDER_TEXT_MAX_LENGTH / 6 },
-    (_, i) => `s${String(i).padStart(4, "0")}`,
+  const orders = {
+    "WO-LONG": numberedScope("s"),
+    "WO-NEXT": numberedScope("t"),
+  };
+  for (const words of Object.values(orders))
+    expect(words.join(" ").length).toBeLessThanOrEqual(
+      WORK_ORDER_TEXT_MAX_LENGTH,
+    );
+  s.workOrders = Object.entries(orders).map(([number, words]) =>
+    completedOrder(s, number, words),
   );
-  const scope = words.join(" ");
-  expect(scope.length).toBeLessThanOrEqual(WORK_ORDER_TEXT_MAX_LENGTH);
-  s.workOrders = [
-    {
-      uuid: "long",
-      aircraftUuid: s.aircraft[0].uuid,
-      number: "",
-      status: "completed",
-      completionDate: "2026-03-20",
-      scope,
-      supervisor: "Lee",
-    } as WorkOrder,
-  ];
   const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
-  const printed: string[] = [];
+  const printed: Record<string, string[]> = { "WO-LONG": [], "WO-NEXT": [] };
+  const firstPage: Record<string, number> = {};
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
     expectApart(runs);
-    printed.push(
-      ...runs
-        .flatMap((run) => run.text.split(" "))
-        .filter((w) => /^s\d{4}$/.test(w)),
-    );
+    const texts = runs.map((run) => run.text);
+    for (const [number, words] of Object.entries(orders)) {
+      const here = texts
+        .flatMap((text) => text.split(" "))
+        .filter((word) => words.includes(word));
+      if (!here.length) continue;
+      printed[number].push(...here);
+      if (firstPage[number] === undefined) {
+        firstPage[number] = page;
+        expect(texts.some((text) => text.startsWith(`${number}: `))).toBe(true);
+        continue;
+      }
+      // A continuation names its order and date, and points to the box.
+      expect(texts).toContain(`${number} (continued)`);
+      expect(texts).toContain("2026-03-20");
+      expect(texts).toContain(`See page ${firstPage[number]}`);
+    }
   }
-  expect(printed).toEqual(words);
+  expect(printed).toEqual(orders);
+  expect(Object.values(firstPage)).toHaveLength(2);
+});
+
+it("prints the Checked box only on a split row's first part", async () => {
+  const s = demoSnapshot();
+  s.workOrders = [completedOrder(s, "WO-LONG", numberedScope("s"))];
+  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(2);
+  const pointers: string[] = [];
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++)
+    for (const run of await pageRuns(pdf, page))
+      if (run.text.startsWith("See page")) pointers.push(run.text);
+  const firstPage = pdf.getNumberOfPages() - pointers.length;
+  expect(pointers).toEqual(pointers.map(() => `See page ${firstPage}`));
+  expect(pointers.length).toBeGreaterThan(0);
 });
 
 it("names the file after the aircraft and month", () => {
