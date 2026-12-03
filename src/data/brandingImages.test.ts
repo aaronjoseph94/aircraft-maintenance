@@ -5,7 +5,7 @@
  *   gets, or none: never a decompression bomb, never after a stalled read.
  * Layer: Test. Vitest suite under Node; @napi-rs/canvas stands in for the
  *   browser's canvas and image decoder.
- * Dependencies: @napi-rs/canvas, src/data/brandingImages.ts,
+ * Dependencies: @napi-rs/canvas, fflate (counted), src/data/brandingImages.ts,
  *   src/domain/brandingImages.ts, tests/fixtures (brandImages, pdfImages).
  *
  * @vitest-environment node
@@ -15,7 +15,26 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { brandImageForPdf, prepareIcons, prepareLogo } from "./brandingImages";
 import { ICON_SET, imageDimensions } from "../domain/brandingImages";
 import { pngOf } from "../../tests/fixtures/brandImages";
-import { drawablePngOf, pngBombOf } from "../../tests/fixtures/pdfImages";
+import {
+  drawablePngOf,
+  interlacedPngOf,
+  pngBombOf,
+} from "../../tests/fixtures/pdfImages";
+
+// Counts the compressed bytes the logo check feeds its inflater, to pin that
+// it stops early. Chromium's DecompressionStream inflated each write in full,
+// so only a bounded feed keeps a bomb from allocating a gigabyte there.
+const fed = vi.hoisted(() => ({ bytes: 0 }));
+vi.mock("fflate", async (importOriginal) => {
+  const fflate = await importOriginal<typeof import("fflate")>();
+  class CountedUnzlib extends fflate.Unzlib {
+    push(chunk: Uint8Array, final?: boolean) {
+      fed.bytes += chunk.length;
+      super.push(chunk, final);
+    }
+  }
+  return { ...fflate, Unzlib: CountedUnzlib };
+});
 
 const MIB = 1_048_576;
 
@@ -24,6 +43,7 @@ const ACCENT = "#7c3aed";
 const MASKABLE = 2;
 
 beforeEach(() => {
+  fed.bytes = 0;
   vi.stubGlobal("createImageBitmap", async (blob: Blob) => {
     const image = await loadImage(Buffer.from(await blob.arrayBuffer()));
     return Object.assign(image, { close: () => undefined });
@@ -201,6 +221,36 @@ it("gives no logo when the image data inflates past what its size needs", async 
   expect(await brandImageForPdf("/brand/logo")).toBeNull();
 });
 
+it("stops inflating a bomb once it passes what the declared size needs", async () => {
+  const bomb = pngBombOf(1024, 1024, 64 * MIB);
+  vi.stubGlobal("fetch", async () => new Response(bomb));
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+  // 4 MiB of zeros needs about 4 KiB of deflate; the bomb holds about 64.
+  expect(fed.bytes).toBeGreaterThan(0);
+  expect(fed.bytes).toBeLessThan(EARLY_STOP_BYTES);
+});
+
+// Adam7 adds a filter byte per row of each pass, which outgrew a guessed
+// allowance for these; the size needed is now exact.
+it("gives a PDF tiny interlaced grey and palette logos of 1, 2 and 4 bits", async () => {
+  for (const kind of ["grey", "palette"] as const)
+    for (const depth of [1, 2, 4] as const)
+      for (const [width, height] of [
+        [8, 1],
+        [5, 5],
+        [7, 9],
+        [16, 3],
+      ]) {
+        const png = interlacedPngOf(width, height, depth, kind);
+        vi.stubGlobal("fetch", async () => new Response(png));
+        const logo = await brandImageForPdf("/brand/logo");
+        expect(logo, `${kind} ${depth}-bit ${width}x${height}`).not.toBeNull();
+        // Skia decodes it, so the fixture is a valid PNG.
+        const decoded = await loadImage(Buffer.from(png));
+        expect([decoded.width, decoded.height]).toEqual([width, height]);
+      }
+});
+
 it("gives a PDF the largest logo the browser prepares", async () => {
   vi.stubGlobal("fetch", async () => new Response(drawablePngOf(1024, 1024)));
   expect(await brandImageForPdf("/brand/logo")).toMatchObject({
@@ -226,5 +276,6 @@ it("gives up on a logo read that stalls, so the PDF prints without it", async ()
   expect(await Promise.race([logo, waiting])).toBeNull();
 });
 
+const EARLY_STOP_BYTES = 16 * 1024;
 // A print waits this long for the logo before going on without it.
 const LOGO_READ_TIMEOUT_MS = 5_000;

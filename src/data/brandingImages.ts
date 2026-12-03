@@ -4,13 +4,15 @@
  *   the logo's bytes for PDFs.
  * Layer: Data. Browser canvas, fetch, base64 decoding and inflating; no
  *   React.
- * Dependencies: src/domain/brandingImages.ts (sizes and the PNG reader),
+ * Dependencies: fflate (Unzlib), src/domain/brandingImages.ts (sizes and the
+ *   PNG reader),
  *   src/domain/brandingImageSizes.ts (LOGO_MAX_PIXELS).
  *
  * Drawing every image again through a canvas leaves only pixels: no text
  * chunks or other payloads travel with it. The server checks every upload
  * again by its bytes, so these steps are for the user, never the guard.
  */
+import { Unzlib } from "fflate";
 import {
   ICON_SET,
   imageDimensions,
@@ -51,6 +53,7 @@ const CHUNK_HEAD_BYTES = 8;
 const CHUNK_CRC_BYTES = 4;
 const IHDR_BIT_DEPTH = 24;
 const IHDR_COLOR_TYPE = 25;
+const IHDR_INTERLACE = 28;
 const BITS_PER_BYTE = 8;
 // Samples per pixel by PNG colour type: grey, RGB, palette, grey with alpha,
 // RGBA.
@@ -61,9 +64,21 @@ const CHANNELS = new Map([
   [4, 2],
   [6, 4],
 ]);
-// An interlaced image adds a filter byte per row of each of its 7 passes;
-// twice the plain size covers that with room to spare.
-const INTERLACE_ALLOWANCE = 2;
+// Each Adam7 pass's first column and row, then its column and row steps;
+// a plain image is one pass over every pixel.
+const ADAM7_PASSES = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+];
+const NO_INTERLACE = [[0, 0, 1, 1]];
+// Deflate turns one input byte into at most about 1 KiB, so feeding 1 KiB
+// at a time bounds the output past the limit to about 1 MiB.
+const INFLATE_SLICE_BYTES = 1024;
 
 /** A rectangle on the canvas, in pixels. */
 interface Box {
@@ -156,7 +171,7 @@ export async function brandImageForPdf(src: string): Promise<PdfImage | null> {
     : await fetchBytes(src);
   const size = bytes && imageDimensions(PNG, bytes.buffer);
   if (!size || size.width * size.height > LOGO_MAX_PIXELS) return null;
-  return (await inflatesWithin(bytes, size)) ? { data: bytes, ...size } : null;
+  return inflatesWithin(bytes, size) ? { data: bytes, ...size } : null;
 }
 
 async function fetchBytes(
@@ -178,41 +193,49 @@ async function fetchBytes(
 }
 
 // The PDF writer inflates the whole image data with no limit, so a small
-// file can hold gigabytes. Inflate it here first, stopping once it passes
-// what an image of the declared size can need.
-async function inflatesWithin(
+// file can hold gigabytes. Inflate it here first in small slices, stopping
+// once it passes what an image of the declared size needs. fflate runs
+// synchronously; the browser's DecompressionStream inflates each write in
+// full before a reader can stop it.
+function inflatesWithin(
   bytes: Uint8Array<ArrayBuffer>,
   size: { width: number; height: number },
-): Promise<boolean> {
-  const channels = CHANNELS.get(bytes[IHDR_COLOR_TYPE]) ?? 0;
-  const rowBytes = Math.ceil(
-    (size.width * channels * bytes[IHDR_BIT_DEPTH]) / BITS_PER_BYTE,
-  );
-  const limit = INTERLACE_ALLOWANCE * size.height * (1 + rowBytes);
-  const inflated = new Blob(imageData(bytes))
-    .stream()
-    .pipeThrough(new DecompressionStream("deflate"));
+): boolean {
+  const limit = imageDataBytes(bytes, size);
+  let total = 0;
+  const inflater = new Unzlib((part) => (total += part.length));
   try {
-    return (await streamedBytes(inflated, limit)) <= limit;
+    for (const part of imageData(bytes))
+      for (
+        let at = 0;
+        at < part.length && total <= limit;
+        at += INFLATE_SLICE_BYTES
+      )
+        inflater.push(part.subarray(at, at + INFLATE_SLICE_BYTES));
+    if (total <= limit) inflater.push(new Uint8Array(0), true);
   } catch {
-    // Not a deflate stream: the PDF writer would refuse it too.
+    // Not a zlib stream: the PDF writer would refuse it too.
     return false;
   }
+  return total <= limit;
 }
 
-// Reads until the end or just past `limit`, whichever comes first.
-async function streamedBytes(
-  stream: ReadableStream<Uint8Array>,
-  limit: number,
-): Promise<number> {
-  const reader = stream.getReader();
-  let total = 0;
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    total += part.value.length;
-    if (total > limit) break;
-  }
-  await reader.cancel();
-  return total;
+// What a valid PNG's image data inflates to: per pass, each row is a filter
+// byte and the row's pixels packed to whole bytes; a pass with no columns
+// or rows adds nothing.
+function imageDataBytes(
+  bytes: Uint8Array<ArrayBuffer>,
+  { width, height }: { width: number; height: number },
+): number {
+  const channels = CHANNELS.get(bytes[IHDR_COLOR_TYPE]) ?? 0;
+  const bits = channels * bytes[IHDR_BIT_DEPTH];
+  const passes = bytes[IHDR_INTERLACE] ? ADAM7_PASSES : NO_INTERLACE;
+  return passes.reduce((total, [x0, y0, dx, dy]) => {
+    const columns = Math.max(0, Math.ceil((width - x0) / dx));
+    const rows = Math.max(0, Math.ceil((height - y0) / dy));
+    if (!columns) return total;
+    return total + rows * (1 + Math.ceil((columns * bits) / BITS_PER_BYTE));
+  }, 0);
 }
 
 // The IDAT chunks' data, in order; a chunk running past the file ends it.
