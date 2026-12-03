@@ -11,7 +11,13 @@
  *
  * @vitest-environment node
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,6 +28,10 @@ const WIZARD = path.resolve(import.meta.dirname, "setup-staging.sh");
 const SOURCE_WIZARD = `source <(sed '$d' '${WIZARD}')`;
 const STAGING_CONVEX_URL = "https://happy-otter-123.convex.cloud";
 const OLD_PASSWORD = "FIRST_ADMIN_PASSWORD";
+const EMAIL_ENV = {
+  STAGING_WORKER_NAME: "records-staging",
+  STAGING_WORKERS_SUBDOMAIN: "vendor",
+};
 // Logs each argument on its own line, then answers like `curl -f`: the
 // body, or exit 22 when there is none.
 const FAKE_CURL = `#!/usr/bin/env bash
@@ -129,6 +139,30 @@ describe("the staging wizard's first administrator", () => {
       /verify "Email sending shows On with an accepted test"\s+confirm/,
     );
     expect(body).toContain("RESEND_");
+  });
+
+  it("keeps an earlier run's confirmed email sending, and asks no more", () => {
+    const stage = `open_url() { echo "OPEN $1"; }\nstage_email_sending <<<'y'`;
+    const first = runWizard(stage, EMAIL_ENV);
+    expect(first.output).toContain("OPEN https://resend.com");
+    expect(
+      readFileSync(path.join(fakes, ".env.staging-wizard"), "utf8"),
+    ).toContain("STAGING_EMAIL_ACCEPTED='yes'");
+    const rerun = runWizard(stage, EMAIL_ENV);
+    expect(rerun.status).toBe(0);
+    expect(rerun.output).not.toContain("OPEN");
+    expect(rerun.output).toContain("confirmed on an earlier run");
+  });
+
+  it("remembers nothing when the email check is skipped", () => {
+    const run = runWizard(
+      `open_url() { :; }\nstage_email_sending <<<'n'\necho\nprintf '%s\\n' "\${SKIPPED[@]}"`,
+      EMAIL_ENV,
+    );
+    expect(run.output).toContain(
+      "Email sending shows On with an accepted test",
+    );
+    expect(existsSync(path.join(fakes, ".env.staging-wizard"))).toBe(false);
   });
 
   it("never reads the setup code, a password or a key at the terminal", () => {

@@ -492,11 +492,17 @@ stage_claim_staging() {
 
 # The key goes from Resend straight into the app, as for a customer's
 # install: the app seals it, and the deployment's RESEND_* variables are read
-# only until a key is saved, for one release.
+# only until a key is saved, for one release. Only a person can see the
+# test's result, so a rerun keeps their earlier yes (never the key).
 stage_email_sending() {
   stage "Email sending for staging"
   say "Staging sends alert email with the vendor's own Resend key, saved in"
   say "the app like a customer's."
+  if [[ $(_existing STAGING_EMAIL_ACCEPTED || true) == yes ]]; then
+    say "Email sending was confirmed on an earlier run."
+    return 0
+  fi
+  local skipped=${#SKIPPED[@]}
   open_url "https://resend.com"
   step "In the vendor's Resend account, add a sending domain the vendor owns,"
   say "  add the DNS records Resend shows, and wait until it is verified."
@@ -509,6 +515,9 @@ stage_email_sending() {
   say "  to me."
   verify "Email sending shows On with an accepted test" \
     confirm "Does Email sending show On, and Last test: accepted?"
+  if (( ${#SKIPPED[@]} == skipped )); then
+    write_env STAGING_EMAIL_ACCEPTED yes
+  fi
   warn "Remove RESEND_API_KEY and RESEND_FROM from staging's Convex"
   say "  deployment if they are set (Settings, Environment Variables): once a"
   say "  key is saved in the app they are ignored, and they stop working after"
