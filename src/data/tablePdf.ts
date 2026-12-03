@@ -2,13 +2,15 @@
  * Responsibility: Lays out titled tables and their notes as letter-size PDF
  *   pages with a brand header and numbered footers.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/domain/hiddenCharacters.ts.
+ * Dependencies: jspdf, src/data/pdfDraw.ts,
+ *   src/domain/hiddenCharacters.ts.
  *
  * Shared by the status sheet and the records package so both print alike.
  * The built-in Helvetica encodes printable ASCII only; a caller that needs
  * Unicode passes an embedded font.
  */
 import { jsPDF } from "jspdf";
+import { drawText } from "./pdfDraw";
 import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 
 type Rgb = [number, number, number];
@@ -338,7 +340,7 @@ function drawPageHeader(layout: Layout): number {
     setFont(layout, line.bold);
     pdf.setFontSize(line.size);
     const x = line.right ? page.right : LEFT_MM;
-    pdf.text(line.text, x, line.y, line.right ? { align: "right" } : {});
+    drawText(pdf, line.text, x, line.y, line.right ? { align: "right" } : {});
   }
   pdf.setFontSize(BODY_FONT_PT);
   return height + TOP_MM - HEADER_BAND_MM;
@@ -472,7 +474,7 @@ function writeNote(layout: Layout, value: string): void {
     if (layout.y + 5 > layout.page.bottom) startPage(layout);
     pdf.setTextColor(60);
     pdf.setFontSize(BODY_FONT_PT);
-    pdf.text(text, LEFT_MM, layout.y + 3);
+    drawText(pdf, text, LEFT_MM, layout.y + 3);
     layout.y += 4;
   }
   layout.y += 2;
@@ -509,7 +511,8 @@ function writeTableHeading(layout: Layout, table: Table): void {
   setFont(layout, true);
   pdf.setFontSize(10);
   pdf.setTextColor(...BRAND);
-  pdf.text(
+  drawText(
+    pdf,
     layout.face.printable(table.title.toUpperCase()),
     LEFT_MM,
     layout.y + 4,
@@ -523,7 +526,7 @@ function writeTableHeading(layout: Layout, table: Table): void {
   pdf.rect(LEFT_MM, layout.y, page.textWidth, height, "F");
   cells.forEach((lines, i) => {
     pdf.setTextColor(255);
-    pdf.text(lines, x + CELL_PADDING_MM, layout.y + 5);
+    drawText(pdf, lines, x + CELL_PADDING_MM, layout.y + 5);
     x += table.widths[i];
   });
   layout.y += height;
@@ -578,7 +581,12 @@ function drawRowSlice(
     pdf.setTextColor(...(tone ? TONE_INK[tone] : INK));
     setFont(layout, i === 0 || tone === "danger");
     pdf.setFontSize(CELL_FONT_PT);
-    pdf.text(lines.slice(offset, offset + take), x + CELL_PADDING_MM, y + 5);
+    drawText(
+      pdf,
+      lines.slice(offset, offset + take),
+      x + CELL_PADDING_MM,
+      y + 5,
+    );
     pdf.setDrawColor(...GRID);
     pdf.setLineWidth(0.15);
     pdf.rect(x, y, table.widths[i], height);
@@ -613,8 +621,9 @@ function writeFooters(layout: Layout): void {
     setFont(layout, false);
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
-    pdf.text(face.printable(footer.note), LEFT_MM, y);
-    pdf.text(
+    drawText(pdf, face.printable(footer.note), LEFT_MM, y);
+    drawText(
+      pdf,
       face.printable(`${footer.label} | Page ${page} of ${pages}`),
       right,
       y,

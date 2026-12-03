@@ -2,8 +2,8 @@
  * Responsibility: Pins how text is cleaned before it prints, shared by the
  *   table, paragraph and logbook PDFs, and where the band's lines sit,
  *   whole, at the field maximums: the common layout's positions, the 6 pt
- *   floor, the dated line, and the table's start below a grown band on
- *   every page.
+ *   floor, the dated line, the table's start below a grown band on every
+ *   page, and right-to-left text drawn without reordering numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
@@ -20,7 +20,12 @@ import {
 } from "./tablePdf";
 import { APP_NAME_MAX } from "../domain/installConfig";
 import { CERTIFICATE_NUMBER_MAX } from "../domain/organization";
-import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
+import {
+  dejaVuFont,
+  pdfDrawnRuns,
+  pdfLines,
+  RTL_SAMPLES,
+} from "../../tests/fixtures/pdfText";
 import {
   bandHeight,
   expectApart,
@@ -117,6 +122,48 @@ describe("tablePdf in an embedded font", () => {
     );
     expect(await pdfLines(pdf)).toContain("Acme Air rep air");
   });
+});
+
+describe("tablePdf text direction", () => {
+  const dates = "2027-01-02 AD 2020-01-02";
+  const groups = "1/2/2027 3/4/2028";
+
+  it.each(RTL_SAMPLES)(
+    "keeps registrations, dates and AD numbers in order on lines led by %s, and number groups after it",
+    async (_, letters) => {
+      const after = `Tail N55X ${letters} ${groups}`;
+      const pdf = tablePdf(
+        [
+          {
+            title: `${letters} N55X ${dates}`,
+            columns: ["Item"],
+            rows: [[`${letters} N55X due ${dates}`]],
+            notes: [after],
+          },
+        ],
+        {
+          orientation: "portrait",
+          header: {
+            title: `${letters} N55X`,
+            subtitle: "S",
+            right: "R",
+            organization: `${letters} ${groups}`,
+          },
+          footer: { note: after, label: "L" },
+          font: dejaVuFont(),
+        },
+      );
+      const runs = await pdfDrawnRuns(pdf);
+      const dated = runs.filter((run) => run.includes("2027-01-02"));
+      const grouped = runs.filter((run) => run.includes("1/2/2027"));
+      expect(dated).toHaveLength(2);
+      for (const run of dated)
+        expect(run).toMatch(/ N55X (due )?2027-01-02 AD 2020-01-02$/);
+      expect(grouped).toHaveLength(3);
+      expect(grouped.every((run) => run.endsWith(` ${groups}`))).toBe(true);
+      expect(runs.some((run) => run.endsWith(" N55X"))).toBe(true);
+    },
+  );
 });
 
 describe("tablePdf in Helvetica", () => {
