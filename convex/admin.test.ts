@@ -2,9 +2,10 @@
  * Responsibility: Pins administration's refusals, their messages and class,
  *   account emails, account names and group names trimmed as stored, group
  *   names unique within a Flight Program, and that only the setup-code claim
- *   creates a first administrator.
+ *   writes a literal administrator grant.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/admin.ts, convex/setupCode.ts, convex/schema.ts,
+ * Dependencies: convex/admin.ts, convex/setupCode.ts, convex/schema.ts, the
+ *   server's own sources (read as text),
  *   src/domain/accountRules, src/domain/setupCode,
  *   src/data/demo.ts and tests/fixtures/setupClaim.ts (fixtures).
  */
@@ -29,6 +30,13 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
+
+const SERVER_SOURCES = import.meta.glob<string>(
+  ["./**/*.ts", "!./**/*.test.ts", "!./**/*.d.ts", "!./_generated/**"],
+  { query: "?raw", import: "default", eager: true },
+);
+
+const isComment = (line: string) => /^\s*(\*|\/\/|\/\*)/.test(line);
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -440,12 +448,20 @@ it("refuses a group name already used in its Flight Program, in any case", async
   expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("Crew");
 });
 
-// The setup-code claim (convex/setupCode.ts) is the only way to a first
-// administrator; createUser and Flight Program accounts need an administrator
-// already.
-it("leaves no function in administration that creates an administrator outside the setup-code claim", () => {
+// Granting administration is audited: the setup-code claim writes the flag
+// with its change-log row, and updateUser writes an administrator's choice as
+// "user.permissions_changed". The auth library's store refuses the flag.
+it("writes a literal administrator grant only in the setup-code claim", () => {
+  const granting = Object.entries(SERVER_SOURCES)
+    .filter(([, source]) =>
+      source
+        .split("\n")
+        .some((line) => !isComment(line) && /isAdmin:\s*true/.test(line)),
+    )
+    .map(([file]) => file);
+
+  expect(granting).toEqual(["./setupCode.ts"]);
   expect(Object.keys(adminModule)).not.toContain("bootstrap");
-  expect(Object.keys(adminModule)).not.toContain("noUsers");
 });
 
 // An install set up before the setup code has administrators and no setupCode
