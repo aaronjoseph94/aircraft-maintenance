@@ -8,9 +8,9 @@
  *   src/domain (legalTemplates, legalTexts, rejection).
  *
  * Server rendering keeps no state and runs no effects, so mocks keep each
- * component's useState values by name and key, collect effects, and capture
- * buttons and fields: a test renders, runs the effects, acts, and renders
- * again.
+ * component's useState values by name and key, collect the effects whose
+ * dependencies changed, and capture buttons and fields: a test renders, runs
+ * the effects, acts, and renders again.
  */
 // @vitest-environment node
 import { createElement as h, type FunctionComponent } from "react";
@@ -60,8 +60,13 @@ vi.mock("react", async (importOriginal) => {
       if (!(slot in kept)) kept[slot] = { current: initial };
       return kept[slot];
     },
-    useEffect: (effect: () => unknown) => {
-      ui.effects.push(effect);
+    // An effect runs again only when its dependencies change, as in React.
+    useEffect: (effect: () => unknown, deps: unknown[]) => {
+      const { kept, slot } = slots();
+      const before = kept[slot] as unknown[] | undefined;
+      kept[slot] = deps;
+      if (!before || deps.some((dep, n) => !Object.is(dep, before[n])))
+        ui.effects.push(effect);
     },
   };
 });
