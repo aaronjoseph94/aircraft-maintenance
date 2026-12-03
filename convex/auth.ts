@@ -3,8 +3,13 @@
  *   that keep account creation with administrators, and the change-log entry
  *   for each sign-in.
  * Layer: Server. The library's public sign-in functions and its internal
- *   store; accounts are made in admin.ts and programUsers.ts.
+ *   store; accounts are made in admin.ts, programUsers.ts and setupCode.ts.
  * Dependencies: @convex-dev/auth, convex/access.
+ *
+ * The deploy key runs the internal store from the command line, where the
+ * library writes no change-log row, so the store makes no administrator and
+ * sets no password unless a system administrator is signed in: a grant or a
+ * reset goes through an audited mutation instead.
  *
  * Refusals stay plain Errors, as the library's own wrong-password refusal is,
  * so production shows each as "Server Error" and a disabled account cannot be
@@ -16,7 +21,7 @@ import { v, type GenericId } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { audit } from "./access";
+import { activeIdentity, audit } from "./access";
 
 /**
  * Failed password sign-ins allowed per account per hour before it is locked
@@ -51,11 +56,14 @@ const library = convexAuth({
     // accounts through createAccount (admin.ts, programUsers.ts), which
     // arrives here as "credentials" and makes the user from the profile they
     // gave, as the library would. Password is the only provider, so any
-    // other type is refused rather than linked (ADR-0015).
+    // other type is refused rather than linked (ADR-0015). The setup-code
+    // claim grants administration itself, with its change-log row.
     async createOrUpdateUser(ctx, args) {
       if (args.type !== "credentials")
         throw new Error("This sign-in method is not available.");
       if (args.existingUserId) return args.existingUserId;
+      if (args.profile.isAdmin === true)
+        throw new Error(ADMINISTRATOR_NOT_STORED);
       const { emailVerified: _e, phoneVerified: _p, ...profile } = args.profile;
       return await ctx.db.insert("users", profile);
     },
@@ -81,8 +89,25 @@ const library = convexAuth({
  */
 export const { auth, signIn, signOut, isAuthenticated } = library;
 
-/** The library's own store, which {@link store} runs as a nested transaction. */
-export const libraryStore = library.store;
+/**
+ * The library's own store, which {@link store} and the setup-code claim run
+ * as a nested transaction. It sets a password (`modifyAccount`) only while an
+ * active system administrator is signed in, as Administration's audited reset
+ * is.
+ *
+ * @param args - The library's request.
+ * @returns What the library's store returns.
+ * @throws {Error} ADMINISTRATOR_NOT_STORED for an account created with
+ *   `isAdmin: true`; PASSWORD_NOT_SET for a password change without a signed-in
+ *   system administrator; the library's own refusals.
+ */
+export const libraryStore = internalMutation({
+  args: { args: v.any() },
+  handler: async (ctx, { args }): Promise<unknown> => {
+    if (args?.type === "modifyAccount") await assertAdministratorCaller(ctx);
+    return await runLibraryStore(ctx, { args });
+  },
+});
 
 /**
  * The library's internal read and write function ("auth:store"), with a
@@ -130,6 +155,29 @@ type StoreRequest = {
   provider?: unknown;
   account?: { id?: unknown; secret?: unknown };
 };
+
+const ADMINISTRATOR_NOT_STORED =
+  "An administrator is never created here: the setup-code claim or Administration grants it.";
+const PASSWORD_NOT_SET =
+  "A password is set only by a system administrator in Administration.";
+
+// The library registers its store with no way to run checks first, and only
+// a registered function can be the nested transaction the library expects;
+// Convex keeps the handler it registered as `_handler` (convex-test reads it
+// too). A tested request fails if a release moves it.
+type StoreHandler = (ctx: MutationCtx, args: { args: unknown }) => unknown;
+function runLibraryStore(ctx: MutationCtx, args: { args: unknown }) {
+  const handler = (library.store as unknown as { _handler?: StoreHandler })
+    ._handler;
+  if (typeof handler !== "function")
+    throw new Error("The auth library's store handler was not found.");
+  return handler(ctx, args);
+}
+
+async function assertAdministratorCaller(ctx: MutationCtx) {
+  const caller = await activeIdentity(ctx);
+  if (caller?.user.isAdmin !== true) throw new Error(PASSWORD_NOT_SET);
+}
 
 // The library joins a refresh token's id and its session's id with this.
 const REFRESH_TOKEN_DIVIDER = "|";

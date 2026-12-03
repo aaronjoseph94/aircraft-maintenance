@@ -178,6 +178,8 @@ function isPending(row: SetupRow | null, now: number): row is PendingRow {
 
 // The library's own account creation, inside this transaction: it hashes the
 // password and makes the user from the profile (auth.ts createOrUpdateUser).
+// The library never stores an administrator, so the grant is made here, in
+// the same transaction as its change-log row (closeSetup).
 async function createAdministrator(
   ctx: MutationCtx,
   account: { email: string; name: string },
@@ -189,7 +191,7 @@ async function createAdministrator(
         type: "createAccountFromCredentials",
         provider: "password",
         account: { id: account.email, secret: password },
-        profile: { ...account, active: true, isAdmin: true, groupIds: [] },
+        profile: { ...account, active: true, isAdmin: false, groupIds: [] },
       },
     })
     .catch((error: unknown) => {
@@ -201,9 +203,10 @@ async function createAdministrator(
   // never tells whether the password matched.
   const user =
     created && typeof created === "object" && "user" in created
-      ? created.user
+      ? (created.user as Doc<"users"> | null)
       : null;
   if (!user) throw new ConvexError(EMAIL_UNAVAILABLE);
+  await ctx.db.patch(user._id, { isAdmin: true });
   return user._id;
 }
 

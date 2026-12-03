@@ -3,7 +3,9 @@
  *   production hides alike, so their class reveals nothing about an account;
  *   that a disabled account's password is checked as a wrong one; that every
  *   password flow but sign-in is closed; that sign-out ends the session on
- *   the server; and that a forged refresh token signs no one out.
+ *   the server; that a forged refresh token signs no one out; and that the
+ *   library's store, which the deploy key reaches, neither makes an
+ *   administrator nor sets a password without a signed-in administrator.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: @convex-dev/auth, jose, convex (auth, admin, operations,
  *   schema).
@@ -14,7 +16,7 @@ import { exportPKCS8, generateKeyPair } from "jose";
 import { ConvexError } from "convex/values";
 import { createAccount } from "@convex-dev/auth/server";
 import schema from "./schema";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { MAX_FAILED_SIGN_INS_PER_HOUR } from "./auth";
 
@@ -227,6 +229,106 @@ it("signs no one out for a refresh token naming another session", async () => {
   const refreshed = await t.action(api.auth.signIn, { refreshToken: victim });
   expect(refreshed.tokens?.refreshToken).toMatch(`|${victimSession}`);
 });
+
+// Both store functions are internal, so the deploy key runs them from the
+// command line; the library writes no change-log row for either request.
+const STORES = [internal.auth.libraryStore, internal.auth.store] as const;
+
+it("never stores an administrator through the library's store, whoever calls it", async () => {
+  const t = convexTest(schema, modules);
+  for (const [at, store] of STORES.entries()) {
+    const email = `glass-${at}@example.test`;
+    const request = {
+      type: "createAccountFromCredentials",
+      provider: "password",
+      account: { id: email, secret: PASSWORD },
+      profile: {
+        name: "Glass",
+        email,
+        active: true,
+        isAdmin: true,
+        groupIds: [],
+      },
+    };
+    expect(await refusal(t.mutation(store, { args: request }))).toBeInstanceOf(
+      Error,
+    );
+  }
+  expect(await t.run((ctx) => ctx.db.query("users").collect())).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query("authAccounts").collect())).toEqual(
+    [],
+  );
+});
+
+it("sets no password through the library's store without a signed-in system administrator", async () => {
+  const t = convexTest(schema, modules);
+  const target = await createAdministrator(t, "root@example.test");
+  const member = await createPilot(t, "member@example.test", true);
+  const memberCaller = t.withIdentity(await sessionOf(t, member));
+  const hashes = () =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("authAccounts").collect()).map((a) => a.secret),
+    );
+  const before = await hashes();
+  for (const store of STORES)
+    for (const caller of [t, memberCaller])
+      expect(
+        await refusal(
+          caller.mutation(store, {
+            args: {
+              type: "modifyAccount",
+              provider: "password",
+              account: { id: "root@example.test", secret: `${PASSWORD}-new` },
+            },
+          }),
+        ),
+      ).toBeInstanceOf(Error);
+  expect(await hashes()).toEqual(before);
+  expect(
+    (await passwordSignIn(t, "root@example.test", PASSWORD)).tokens,
+  ).not.toBeNull();
+  expect(await t.run((ctx) => ctx.db.get(target))).toMatchObject({
+    isAdmin: true,
+  });
+});
+
+it("still lets a system administrator reset another administrator's password in Administration", async () => {
+  const t = convexTest(schema, modules);
+  const first = await createAdministrator(t, "first@example.test");
+  const second = await createAdministrator(t, "second@example.test");
+  const caller = t.withIdentity(await sessionOf(t, first));
+  await caller.action(api.admin.resetPassword, {
+    id: second,
+    password: `${PASSWORD}-new`,
+  });
+  expect(
+    (await passwordSignIn(t, "second@example.test", `${PASSWORD}-new`)).tokens,
+  ).not.toBeNull();
+  const resets = await t.run((ctx) => ctx.db.query("audit").collect());
+  expect(resets.map((row) => row.action)).toContain("user.password_reset");
+});
+
+// An administrator as an install set up before the setup code has one; only
+// tests may write the flag straight into the table.
+async function createAdministrator(
+  t: ReturnType<typeof convexTest>,
+  email: string,
+) {
+  const id = await createPilot(t, email, true);
+  await t.run((ctx) => ctx.db.patch(id, { isAdmin: true }));
+  return id;
+}
+
+// A live session for the account, as the app's requests carry it.
+async function sessionOf(t: ReturnType<typeof convexTest>, id: Id<"users">) {
+  const session = await t.run((ctx) =>
+    ctx.db.insert("authSessions", {
+      userId: id,
+      expirationTime: Date.now() + 86_400_000,
+    }),
+  );
+  return { subject: `${id}|${session}` };
+}
 
 async function createPilot(
   t: ReturnType<typeof convexTest>,
