@@ -31,7 +31,11 @@ import {
   pageRuns,
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
-import { dejaVuFont, serveDejaVuFont } from "../../tests/fixtures/pdfText";
+import {
+  dejaVuFont,
+  pdfDrawnRuns,
+  serveDejaVuFont,
+} from "../../tests/fixtures/pdfText";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
 
@@ -50,6 +54,10 @@ const ZONE_PAIRS = [
   ["America/Argentina/Buenos_Aires", "America/North_Dakota/New_Salem"],
 ] as const;
 const NAMES = [MAX_NAME, WIDE_NAME, "records.administrator@example.org"];
+const HEBREW_NAME = "Ann \u05D0\u05D1\u05D2";
+// Hebrew for "reason: repair", its colon between two right-to-left words.
+const HEBREW_REASON =
+  "\u05E1\u05D9\u05D1\u05D4: \u05EA\u05D9\u05E7\u05D5\u05DF";
 // The reserve keeps 12 ordinary letters; fewer W's fit in the same width.
 const REASONS = [
   { text: "Moved the base to Wichita. ".repeat(18), min: 10 },
@@ -100,6 +108,27 @@ describe.each(Object.keys(FOOTERS))("the %s footer", (kind) => {
       expectFooterChange(printed, full, reason.min);
     },
   );
+
+  it("draws a Hebrew name and a Hebrew reason apart, the reason whole", async () => {
+    const change = {
+      ...MAX_RECORDS.timeZone.changes[1],
+      from: "America/Chicago",
+      to: "America/Denver",
+      by: HEBREW_NAME,
+      reason: HEBREW_REASON,
+    };
+    const records = {
+      timeZone: { ...MAX_RECORDS.timeZone, changes: [change] },
+    };
+    const drawn = await pdfDrawnRuns(await FOOTERS[kind](records));
+    const line = drawn.find((run) => run.includes("; reason: "));
+    const reversed = (text: string) => [...text].reverse().join("");
+    expect(line).toMatch(
+      new RegExp(
+        `by Ann ${reversed("\u05D0\u05D1\u05D2")}; reason: ${reversed(HEBREW_REASON)}$`,
+      ),
+    );
+  });
 
   it("keeps the footer within its 6 lines when reasons wrap", async () => {
     const [from, to] = ZONE_PAIRS[1];

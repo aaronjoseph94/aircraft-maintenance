@@ -77,6 +77,11 @@ const FOOTER_REASON_MIN_TEXT = "n".repeat(12);
 // A name cut shorter than this says nothing, so the reason wraps instead.
 const FOOTER_NAME_MIN_TEXT = "nnn…";
 const FOOTER_CONTINUATION_INDENT = "    ";
+// A Latin word between the saver's name and the reason keeps them apart for
+// the bidi algorithm: with only ": " between a Hebrew-ending name and a
+// Hebrew-starting reason, both print as one right-to-left run and the colon
+// lands in the wrong place.
+const REASON_LEAD = "; reason: ";
 
 /**
  * Where the records time zone in force comes from: a stored version, the
@@ -437,7 +442,7 @@ function readableRow(row: SettingVersion): SettingRow[] {
 }
 
 function changeLine(change: SettingChange): string {
-  const reason = change.reason ? `: ${change.reason}` : "";
+  const reason = change.reason ? `${REASON_LEAD}${change.reason}` : "";
   return `${changeHead(change)}${change.by}${reason}`;
 }
 
@@ -466,14 +471,16 @@ function footerChangeLines(change: SettingChange, fit: LineFit): string[] {
   const head = changeHead(change);
   const share = fit.width * FOOTER_NAME_SHARE;
   if (!change.reason) return [fit.cut(head + fit.cut(change.by, share))];
-  const left = fit.width - fit.measure(`${head}: ${FOOTER_REASON_MIN_TEXT}`);
+  const left =
+    fit.width - fit.measure(`${head}${REASON_LEAD}${FOOTER_REASON_MIN_TEXT}`);
   const room = Math.min(share, left);
   if (room < fit.measure(FOOTER_NAME_MIN_TEXT))
     return [
-      fit.cut(`${head}${change.by}:`),
+      fit.cut(`${head}${change.by}${REASON_LEAD.trimEnd()}`),
       fit.cut(FOOTER_CONTINUATION_INDENT + change.reason),
     ];
-  return [fit.cut(`${head}${fit.cut(change.by, room)}: ${change.reason}`)];
+  const name = fit.cut(change.by, room);
+  return [fit.cut(`${head}${name}${REASON_LEAD}${change.reason}`)];
 }
 
 /**

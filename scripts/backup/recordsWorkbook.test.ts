@@ -1093,10 +1093,10 @@ describe("records workbook", () => {
       const changes = facts.get("Time zone changes")?.[0].split("\n");
       expect(changes).toEqual([
         expect.stringMatching(
-          `UTC confirmed America/New_York by ${demoSnapshot().user.name}: Our base keeps New York time\\.$`,
+          `UTC confirmed America/New_York by ${demoSnapshot().user.name}; reason: Our base keeps New York time\\.$`,
         ),
         expect.stringMatching(
-          /UTC adopted America\/New_York by the system: Adopted the default; RECORDS_TIME_ZONE was not set\.$/,
+          /UTC adopted America\/New_York by the system; reason: Adopted the default; RECORDS_TIME_ZONE was not set\.$/,
         ),
       ]);
     });

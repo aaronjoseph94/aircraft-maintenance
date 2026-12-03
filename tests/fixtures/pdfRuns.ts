@@ -35,6 +35,8 @@ export const EDGE_SLACK_MM = 0.1;
 // only just reaches the reason fails.
 const MIN_REASON_CHARS = 6;
 const MIN_NAME_CHARS = 3;
+// What the footer prints between a change's saver and its reason.
+const REASON_LEAD = "; reason: ";
 // A wrapped reason's line starts at least this far right of the others.
 const INDENT_MIN_MM = 1;
 
@@ -221,18 +223,20 @@ export function expectFooterChange(
   minReason = MIN_REASON_CHARS,
 ): void {
   const nameAt = full.indexOf(" by ") + " by ".length;
-  const reasonAt = full.indexOf(": ", nameAt);
+  const reasonAt = full.indexOf(REASON_LEAD, nameAt);
   const name = full.slice(nameAt, reasonAt);
-  const reason = full.slice(reasonAt + ": ".length);
+  const reason = full.slice(reasonAt + REASON_LEAD.length);
   expect(printed.slice(0, nameAt)).toBe(full.slice(0, nameAt));
   const [shownName, shownReason] = printed.includes("\n")
     ? splitOnce(printed.slice(nameAt), "\n")
-    : splitOnce(printed.slice(nameAt), ": ");
-  const nameEnd = printed.includes("\n") ? `${name}:` : name;
+    : splitOnce(printed.slice(nameAt), REASON_LEAD);
+  const nameEnd = printed.includes("\n")
+    ? `${name}${REASON_LEAD.trimEnd()}`
+    : name;
   expect(isCutFrom(shownName, nameEnd), shownName).toBe(true);
   // Under three letters a name says nothing; the reason wraps instead.
   expect(
-    shownName.replace(/:?…?$/, "").length,
+    shownName.replace(/(; reason:)?…?$/, "").length,
     `"${printed}" leaves the name too few letters`,
   ).toBeGreaterThanOrEqual(Math.min(MIN_NAME_CHARS, name.length));
   expect(isCutFrom(shownReason, reason), printed).toBe(true);

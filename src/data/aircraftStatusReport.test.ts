@@ -80,7 +80,7 @@ function change(n: number): SettingChange {
 
 function changeText(c: SettingChange): string {
   const day = String(new Date(c.at).getUTCDate()).padStart(2, "0");
-  return `2026-11-${day} 14:05 UTC from ${c.from} to ${c.to} by Jordan Lee: ${c.reason}`;
+  return `2026-11-${day} 14:05 UTC from ${c.from} to ${c.to} by Jordan Lee; reason: ${c.reason}`;
 }
 
 // The demo with one applicable AD whose only task falls due on `date`.

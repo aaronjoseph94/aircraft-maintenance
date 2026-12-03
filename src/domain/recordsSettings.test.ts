@@ -351,8 +351,8 @@ describe("timeZoneNoteLines", () => {
     const lines = timeZoneNoteLines(records, 3);
     expect(lines).toEqual([
       header,
-      "2026-11-02 09:02 UTC from America/New_York to America/Chicago by Jordan Lee: reason 2",
-      "2026-11-01 09:02 UTC adopted America/New_York by the system: Adopted the default; RECORDS_TIME_ZONE was not set.",
+      "2026-11-02 09:02 UTC from America/New_York to America/Chicago by Jordan Lee; reason: reason 2",
+      "2026-11-01 09:02 UTC adopted America/New_York by the system; reason: Adopted the default; RECORDS_TIME_ZONE was not set.",
     ]);
     for (const line of lines) expect(line).not.toContain("→");
   });
@@ -368,7 +368,7 @@ describe("timeZoneNoteLines", () => {
       1,
     );
     expect(lines[1]).toBe(
-      "2026-11-02 09:02 UTC confirmed America/New_York by Alex: reason 2",
+      "2026-11-02 09:02 UTC confirmed America/New_York by Alex; reason: reason 2",
     );
     expect(timeZoneNoteLines(recordsSettingsOf({}, {}), 1)).toEqual([
       `Records time zone: ${zoneLabel(NEW_YORK)} (unconfirmed)`,
@@ -475,22 +475,22 @@ describe("pageFooterNoteLines", () => {
   it("caps a saver's name at a fifth of a wide line", () => {
     expect(head).toHaveLength(79);
     expect(linesBy(charFit(200))).toEqual([
-      `${head}${MAX_NAME.slice(0, 39)}…: ${second.reason.slice(0, 200 - 79 - 40 - 2 - 1)}…`,
+      `${head}${MAX_NAME.slice(0, 39)}…; reason: ${second.reason.slice(0, 200 - 79 - 40 - 10 - 1)}…`,
     ]);
   });
 
   it("gives the name only the room the reason's 12-letter reserve leaves", () => {
-    // 110 - 79 - ": " - 12 leaves the name 17.
-    expect(linesBy(charFit(110))).toEqual([
-      `${head}${MAX_NAME.slice(0, 16)}…: ${second.reason.slice(0, 11)}…`,
+    // 118 - 79 - "; reason: " - 12 leaves the name 17.
+    expect(linesBy(charFit(118))).toEqual([
+      `${head}${MAX_NAME.slice(0, 16)}…; reason: ${second.reason.slice(0, 11)}…`,
     ]);
   });
 
   it("puts the reason on its own indented line when the name would get under 3 letters and …", () => {
-    // 96 - 79 - ": " - 12 leaves the name 3, under "nnn…".
-    expect(linesBy(charFit(96))).toEqual([
-      `${head}${MAX_NAME.slice(0, 16)}…`,
-      `    ${second.reason.slice(0, 91)}…`,
+    // 104 - 79 - "; reason: " - 12 leaves the name 3, under "nnn…".
+    expect(linesBy(charFit(104))).toEqual([
+      `${head}${MAX_NAME.slice(0, 24)}…`,
+      `    ${second.reason.slice(0, 99)}…`,
     ]);
   });
 
@@ -507,14 +507,31 @@ describe("pageFooterNoteLines", () => {
       `${head}${MAX_NAME.slice(0, 39)}…`,
     ]);
     expect(linesBy(charFit(200), "Ann Lee")).toEqual([
-      `${head}Ann Lee: ${second.reason.slice(0, 200 - 79 - 7 - 2 - 1)}…`,
+      `${head}Ann Lee; reason: ${second.reason.slice(0, 200 - 79 - 7 - 10 - 1)}…`,
     ]);
   });
 
   it("keeps every name and reason whole without a fit", () => {
     expect(pageFooterNoteLines(MAX_RECORDS, 1)[1]).toContain(
-      ` by ${MAX_RECORDS.timeZone.changes[0].by}: `,
+      ` by ${MAX_RECORDS.timeZone.changes[0].by}; reason: `,
     );
+  });
+
+  // A Hebrew name and a Hebrew reason joined by ": " alone print as one
+  // right-to-left run; a Latin word between them keeps them apart.
+  it("joins a Hebrew-ending name and a Hebrew-starting reason with a Latin word", () => {
+    const name = "Ann \u05D0\u05D1\u05D2";
+    const reason = "\u05D3\u05D4\u05D5 moved";
+    expect(linesBy(charFit(200), name, reason)).toEqual([
+      `${head}${name}; reason: ${reason}`,
+    ]);
+  });
+
+  it("keeps a Hebrew reason's own colon as it was written", () => {
+    const reason = "\u05E1\u05D9\u05D1\u05D4: \u05EA\u05D9\u05E7\u05D5\u05DF";
+    expect(linesBy(charFit(200), "Ann Lee", reason)).toEqual([
+      `${head}Ann Lee; reason: ${reason}`,
+    ]);
   });
 
   it("says the zone is not yet known without a profile", () => {

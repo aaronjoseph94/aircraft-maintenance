@@ -83,7 +83,7 @@ test("maintenance users export a complete records package for one aircraft", asy
   );
   // The demo's zone was adopted, then confirmed by its administrator.
   expect(readme).toMatch(
-    /\nRECORDS TIME ZONE\nRecords time zone: Eastern Time \(America\/New_York\)\n.+ UTC confirmed America\/New_York by Alex Morgan: Our base keeps New York time\.\n.+ UTC adopted America\/New_York by the system: /,
+    /\nRECORDS TIME ZONE\nRecords time zone: Eastern Time \(America\/New_York\)\n.+ UTC confirmed America\/New_York by Alex Morgan; reason: Our base keeps New York time\.\n.+ UTC adopted America\/New_York by the system; reason: /,
   );
   const zoneRows = strFromU8(files["records-time-zone.csv"]).split("\r\n");
   expect(zoneRows[0]).toBe('"When (UTC)","Change","From","To","By","Reason"');

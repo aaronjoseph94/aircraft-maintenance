@@ -509,7 +509,7 @@ describe("exportRecordsPackage", () => {
       "Generated: 2026-12-02 04:00 UTC by Alex Morgan. Due dates and statuses were counted from 2026-12-01 in Central Time (America/Chicago).",
     );
     expect(readme).toContain(
-      "\nRECORDS TIME ZONE\nRecords time zone: Central Time (America/Chicago)\n2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas\n",
+      "\nRECORDS TIME ZONE\nRecords time zone: Central Time (America/Chicago)\n2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee; reason: Base moved to Texas\n",
     );
     expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
       '"When (UTC)","Change","From","To","By","Reason"',

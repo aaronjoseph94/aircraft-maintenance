@@ -112,9 +112,9 @@ describe("the records time zone", () => {
   };
   const FOOTER = [
     "Records time zone: Central Time (America/Chicago)",
-    "2026-11-05 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 5",
-    "2026-11-04 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 4",
-    "2026-11-03 14:05 UTC confirmed America/Chicago by Jordan Lee: Check 3",
+    "2026-11-05 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 5",
+    "2026-11-04 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 4",
+    "2026-11-03 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 3",
     "…and 2 earlier, listed in About these records.",
   ];
 

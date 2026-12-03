@@ -1115,7 +1115,7 @@ describe("the records time zone in the package", () => {
     expect(block?.split("\n").slice(1, 4)).toEqual([
       "Records time zone: Eastern Time (America/New_York) (unconfirmed)",
       damaged,
-      `${new Date(MOVED_AT + 1).toISOString().slice(0, 16).replace("T", " ")} UTC from America/New_York to America/Chicago by Jordan Lee: Base moved`,
+      `${new Date(MOVED_AT + 1).toISOString().slice(0, 16).replace("T", " ")} UTC from America/New_York to America/Chicago by Jordan Lee; reason: Base moved`,
     ]);
     expect(block).not.toContain("{not json");
     expect(zoneSection(records).notes).toContain(damaged);
@@ -1153,8 +1153,8 @@ describe("the records time zone in the package", () => {
       [
         "RECORDS TIME ZONE",
         "Records time zone: Central Time (America/Chicago)",
-        "2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas",
-        "2026-11-20 09:02 UTC adopted America/New_York by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+        "2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee; reason: Base moved to Texas",
+        "2026-11-20 09:02 UTC adopted America/New_York by the system; reason: Adopted from the deployment's RECORDS_TIME_ZONE setting.",
         ZONE_RULE,
       ].join("\n"),
     );
@@ -1170,7 +1170,7 @@ describe("the records time zone in the package", () => {
     };
     const text = readmeOf(withZone(records));
     expect(text).toContain(
-      `by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.\n${partialLine(2)}\n${ZONE_RULE}\n`,
+      `by the system; reason: Adopted from the deployment's RECORDS_TIME_ZONE setting.\n${partialLine(2)}\n${ZONE_RULE}\n`,
     );
     expect(text).toContain("so the change log lists every change.\n");
     expect(text).not.toContain("WARNINGS");
