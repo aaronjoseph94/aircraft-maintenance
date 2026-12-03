@@ -136,6 +136,25 @@ export function organizationLine(identity: ExportIdentity): string {
 }
 
 /**
+ * Who an export names: the saved organization, else the install's own name.
+ *
+ * @param s - A snapshot or anything else that carries the cached profile.
+ * @param configName - The install config's `appName`, named until an
+ *   organization is saved and has reached this device.
+ * @returns The organization's name and, when saved, its certificate number;
+ *   otherwise `configName` alone.
+ */
+export function exportIdentity(
+  s: ProfileHolder,
+  configName: string,
+): ExportIdentity {
+  const organization = organizationOf(s);
+  if (!organization) return { name: configName };
+  const { name, certificateNumber } = organization;
+  return certificateNumber ? { name, certificateNumber } : { name };
+}
+
+/**
  * The organization's postal address as printed lines, for pages and exports
  * every view reads.
  *

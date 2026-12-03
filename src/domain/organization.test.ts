@@ -2,12 +2,14 @@
  * Responsibility: Pins the organization record's rules: its field limits,
  *   the identity every role reads and its reader, the done rule, the change
  *   list, the administrators' read of a stored version, and the identity
- *   line and postal lines every view prints.
+ *   line and postal lines every view prints, and the identity exports
+ *   name.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/organization.ts, ./settingVersions (type).
  */
 import { describe, expect, it } from "vitest";
 import {
+  exportIdentity,
   organizationAddressLines,
   organizationChange,
   organizationDone,
@@ -230,6 +232,33 @@ describe("organizationLine", () => {
       organizationLine({ name: "Skyline", certificateNumber: "SKY123" }),
     ).toBe("Skyline, certificate number SKY123");
     expect(organizationLine({ name: "Skyline" })).toBe("Skyline");
+  });
+});
+
+describe("exportIdentity", () => {
+  it("names the saved organization with its certificate number", () => {
+    const s = { installProfile: { organization: organizationIdentity(ORG) } };
+    expect(exportIdentity(s, "Fleet Records")).toEqual({
+      name: "Skyline Aviation",
+      certificateNumber: "SKY123",
+    });
+  });
+
+  it("leaves the certificate number out when none is saved", () => {
+    const uncertified = { ...ORG, certificateNumber: undefined };
+    const s = { installProfile: { organization: uncertified } };
+    expect(exportIdentity(s, "Fleet Records")).toStrictEqual({
+      name: "Skyline Aviation",
+    });
+  });
+
+  it("names the config's appName before the profile arrives", () => {
+    expect(exportIdentity({}, "Fleet Records")).toStrictEqual({
+      name: "Fleet Records",
+    });
+    expect(
+      exportIdentity({ installProfile: { organization: null } }, "Fleet"),
+    ).toStrictEqual({ name: "Fleet" });
   });
 });
 
