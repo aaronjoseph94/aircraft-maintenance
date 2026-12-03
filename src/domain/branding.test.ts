@@ -115,6 +115,59 @@ it("reports a command that keeps the accent as no change", () => {
   expect(changesBranding(change)).toBe(false);
 });
 
+it("removes the logo and returns to the standard icons, naming each action", () => {
+  expect(applyBrandingCommand(STATE, { kind: "removeLogo" })).toEqual({
+    next: {
+      accent: "navy",
+      icons: STATE.icons,
+      aircraftPhoto: "00112233445566ff",
+    },
+    action: "branding.logo_removed",
+    before: { logo: LOGO },
+    after: {},
+  });
+  expect(applyBrandingCommand(STATE, { kind: "defaultIcons" })).toEqual({
+    next: { accent: "navy", logo: LOGO, aircraftPhoto: "00112233445566ff" },
+    action: "branding.icons_reset",
+    before: { icons: STATE.icons },
+    after: {},
+  });
+  for (const kind of ["removeLogo", "defaultIcons"] as const) {
+    expect(brandingCommandSchema.parse({ kind })).toEqual({ kind });
+    const none = applyBrandingCommand(DEFAULT_BRANDING, { kind });
+    expect(changesBranding(none)).toBe(false);
+  }
+});
+
+it("puts an uploaded logo or icon set in place by its version", () => {
+  const logo = "1111222233334444";
+  expect(applyBrandingCommand(STATE, { kind: "logo", logo })).toEqual({
+    next: { ...STATE, logo },
+    action: "branding.logo_updated",
+    before: { logo: LOGO },
+    after: { logo },
+  });
+  const icons = { version: "aaaabbbbccccdddd", source: "white" } as const;
+  expect(applyBrandingCommand(STATE, { kind: "icons", icons })).toEqual({
+    next: { ...STATE, icons },
+    action: "branding.icons_updated",
+    before: { icons: STATE.icons },
+    after: { icons },
+  });
+});
+
+// Only the server's upload, after checking and storing the files, may name
+// an image version: a browser command naming one could point the public
+// branding at a file that was never checked.
+it("refuses a command from the browser that names an image version", () => {
+  for (const command of [
+    { kind: "logo", logo: "1111222233334444" },
+    { kind: "icons", icons: { version: "1111222233334444", source: "white" } },
+    { kind: "aircraftPhoto", aircraftPhoto: "1111222233334444" },
+  ])
+    expect(brandingCommandSchema.safeParse(command).success).toBe(false);
+});
+
 function stored(payload: string): SettingVersion {
   return { version: 3, savedAt: 1, savedBy: "user-1", payload };
 }

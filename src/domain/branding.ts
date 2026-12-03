@@ -47,7 +47,8 @@ export {
 } from "./installConfig";
 
 const ACCENT_REFUSAL = "Choose one of the accent colors.";
-const ICON_SOURCES = ["white", "accent", "square"] as const;
+/** The ways an icon set's background is made, as the upload names them. */
+export const ICON_SOURCES = ["white", "accent", "square"] as const;
 const BRANDING_FIELDS = ["accent", "logo", "icons", "aircraftPhoto"] as const;
 
 /**
@@ -104,9 +105,24 @@ export function brandingOf(s: ProfileHolder): BrandingState {
 /**
  * One administrator's change to the branding. A reset returns it to the
  * defaults, and is the only command that replaces a damaged stored value.
+ * Removing the logo or returning to the standard icons keeps their files.
  */
 export type BrandingCommand =
-  { kind: "accent"; accent: AccentId } | { kind: "reset" };
+  | { kind: "accent"; accent: AccentId }
+  | { kind: "reset" }
+  | { kind: "removeLogo" }
+  | { kind: "defaultIcons" };
+
+/** How an icon set's background was made from its source image. */
+export type IconSource = (typeof ICON_SOURCES)[number];
+
+/**
+ * Images the server has checked and stored, put in place by their versions.
+ * Never a browser command: only the upload may name an image version.
+ */
+export type BrandingUpload =
+  | { kind: "logo"; logo: string }
+  | { kind: "icons"; icons: { version: string; source: IconSource } };
 
 /**
  * A branding command as the browser sends it.
@@ -121,6 +137,8 @@ export const brandingCommandSchema: z.ZodType<BrandingCommand> =
       accent: z.enum(ACCENT_PRESETS, { error: ACCENT_REFUSAL }),
     }),
     z.object({ kind: z.literal("reset") }),
+    z.object({ kind: z.literal("removeLogo") }),
+    z.object({ kind: z.literal("defaultIcons") }),
   ]);
 
 /** A command's result: the next state and its change-log row. */
@@ -134,45 +152,38 @@ export interface BrandingChange {
 }
 
 /**
- * Applies one command to the branding.
+ * Applies one command or stored upload to the branding.
  *
  * @param state - The current branding; left unchanged.
- * @param command - A parsed command.
- * @returns The next state, the change-log action (`branding.accent_updated`
- *   or `branding.reset`) and only the fields that differ, each side as it
- *   was; both sides empty when nothing changes, which
+ * @param command - A parsed command, or an upload the server stored.
+ * @returns The next state, the change-log action
+ *   (`branding.accent_updated`, `.reset`, `.logo_removed`, `.icons_reset`,
+ *   `.logo_updated` or `.icons_updated`) and only the fields that differ,
+ *   each side as it was; both sides empty when nothing changes, which
  *   {@link changesBranding} tells apart.
  */
 export function applyBrandingCommand(
   state: BrandingState,
-  command: BrandingCommand,
+  command: BrandingCommand | BrandingUpload,
 ): BrandingChange {
-  if (command.kind === "reset") {
-    const next = { ...DEFAULT_BRANDING };
-    return { next, action: "branding.reset", ...changedFields(state, next) };
-  }
-  const next = { ...state, accent: command.accent };
-  return {
-    next,
-    action: "branding.accent_updated",
-    ...changedFields(state, next),
-  };
+  const { next, action } = nextBranding(state, command);
+  return { next, action, ...changedFields(state, next) };
 }
 
 /**
  * Applies one command to the stored branding, for the server and the demo.
  *
  * @param row - The newest stored version, or nothing when never saved.
- * @param command - A parsed command.
+ * @param command - A parsed command, or an upload the server stored.
  * @returns As {@link applyBrandingCommand}, from the defaults when never
  *   saved. A reset of a damaged row writes the defaults with `before`
  *   `{ damaged: true }` and every default field `after`.
- * @throws {SettingPayloadError} For any other command on a damaged row: an
- *   accent change keeps the stored images, so it never guesses at them.
+ * @throws {SettingPayloadError} For any other command on a damaged row:
+ *   each keeps the rest of the stored branding, so it never guesses at it.
  */
 export function brandingChangeFor(
   row: SettingVersion | null | undefined,
-  command: BrandingCommand,
+  command: BrandingCommand | BrandingUpload,
 ): BrandingChange {
   const read = readPayload("branding", row, brandingStateSchema);
   if (read.state === "read") return applyBrandingCommand(read.value, command);
@@ -264,6 +275,41 @@ export function publicBrandingOf(
   if (branding.aircraftPhoto)
     shown.aircraftPhoto = { version: branding.aircraftPhoto };
   return shown;
+}
+
+function nextBranding(
+  state: BrandingState,
+  command: BrandingCommand | BrandingUpload,
+): Pick<BrandingChange, "next" | "action"> {
+  switch (command.kind) {
+    case "accent":
+      return {
+        next: { ...state, accent: command.accent },
+        action: "branding.accent_updated",
+      };
+    case "reset":
+      return { next: { ...DEFAULT_BRANDING }, action: "branding.reset" };
+    case "removeLogo":
+      return { next: without(state, "logo"), action: "branding.logo_removed" };
+    case "defaultIcons":
+      return { next: without(state, "icons"), action: "branding.icons_reset" };
+    case "logo":
+      return {
+        next: { ...state, logo: command.logo },
+        action: "branding.logo_updated",
+      };
+    case "icons":
+      return {
+        next: { ...state, icons: command.icons },
+        action: "branding.icons_updated",
+      };
+  }
+}
+
+function without(state: BrandingState, field: "logo" | "icons") {
+  const next = { ...state };
+  delete next[field];
+  return next;
 }
 
 function changedFields(before: BrandingState, after: BrandingState) {
