@@ -3,8 +3,9 @@
  *   header and footer with its missing-glyph line, the two tables with the
  *   tracking meter's name, the empty-table row, the totals line, the CSV
  *   columns and the file name, the records time zone notes in the PDF's
- *   footers and after the CSV's records, rows split across pages, and text
- *   in any script in the embedded font.
+ *   footers and after the CSV's records, rows split across pages, text in
+ *   any script in the embedded font, and right-to-left text drawn without
+ *   reordering numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
  *   src/data/tablePdf.ts, src/domain (model types, recordsSettings,
@@ -36,7 +37,9 @@ import {
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   pdfBoldRuns,
+  pdfDrawnRuns,
   pdfLines,
+  RTL_SAMPLES,
   serveDejaVuFont,
 } from "../../tests/fixtures/pdfText";
 import {
@@ -496,6 +499,34 @@ it("prints a customer's name in any script, and a character no font has as the b
   expect(lines).toContain(`WO-1: ${CYRILLIC} ${BOX}`);
   expect(lines).toContain(GREEK);
 });
+
+it.each(RTL_SAMPLES)(
+  "keeps the registration, date and AD number in order on a line led by %s, and number groups after it",
+  async (_, letters) => {
+    const record = "N206DF 2027-01-02 AD 2020-01-02";
+    const s = demoSnapshot();
+    const a = s.aircraft[0];
+    a.registration = `${letters} N55X`;
+    s.workOrders = [
+      completedOrder(s, "WO-1", [`Tail N55X ${letters} 1/2/2027 3/4/2028`]),
+    ];
+    const pdf = await paperCheckPdf(
+      s,
+      a.uuid,
+      "2026-03",
+      { name: `${letters} ${record}` },
+      NOW,
+    );
+    const runs = await pdfDrawnRuns(pdf);
+    expect(runs[0].endsWith(` ${record}`)).toBe(true);
+    const title = runs.filter((run) => run.includes("PAPER CHECK"));
+    expect(title).toHaveLength(1);
+    expect(title[0].endsWith(" N55X | PAPER CHECK | March 2026")).toBe(true);
+    const groups = runs.filter((run) => run.includes("1/2/2027"));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toContain(" 1/2/2027 3/4/2028");
+  },
+);
 
 it("prints the zone notes' names and reasons in any script", async () => {
   const records: RecordsSettings = {

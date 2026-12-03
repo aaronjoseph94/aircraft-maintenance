@@ -2,7 +2,8 @@
  * Responsibility: Prints one aircraft's monthly paper check as a landscape
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ *   src/data/pdfFont.ts (loadDejaVuFont),
  *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/reconciliation.ts (content),
@@ -18,6 +19,7 @@
  * bold in Helvetica prints stroked instead.
  */
 import { jsPDF } from "jspdf";
+import { drawText } from "./pdfDraw";
 import type { Snapshot } from "../domain/model";
 import { appendNoteRows, toCsv } from "../domain/csv";
 import { formatUtcMinute } from "../domain/flights";
@@ -269,8 +271,13 @@ function drawPageHeader({ pdf, printable, name, check, now }: Sheet): void {
   const generated = `Generated ${formatUtcMinute(now.toISOString())} UTC`;
   const aircraft = printable(`${header.makeModel} | S/N ${header.serial}`);
   const aircraftRoom = roomBeside(pdf, generated);
-  pdf.text(cutToWidth(pdf, aircraft, aircraftRoom), LEFT_MM, BAND_SUBTITLE_MM);
-  pdf.text(generated, RIGHT_MM, BAND_SUBTITLE_MM, { align: "right" });
+  drawText(
+    pdf,
+    cutToWidth(pdf, aircraft, aircraftRoom),
+    LEFT_MM,
+    BAND_SUBTITLE_MM,
+  );
+  drawText(pdf, generated, RIGHT_MM, BAND_SUBTITLE_MM, { align: "right" });
 }
 
 // The room a band row leaves beside `text`, in the current font size.
@@ -456,7 +463,7 @@ function drawCell(
   column: number,
 ): void {
   if (column === 0) drawBoldText(pdf, lines, x, y);
-  else pdf.text(lines, x, y);
+  else drawText(pdf, lines, x, y);
 }
 
 // Rows stop above the zone notes, which every page's footer prints.
@@ -503,9 +510,10 @@ function writeFooters({ pdf, printable, check, notes }: Sheet): void {
     pdf.setPage(page);
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
-    notes.forEach((line, i) => pdf.text(line, LEFT_MM, top + i * LINE_MM));
-    pdf.text(FOOTER_TEXT, LEFT_MM, FOOTER_MM);
-    pdf.text(
+    notes.forEach((line, i) => drawText(pdf, line, LEFT_MM, top + i * LINE_MM));
+    drawText(pdf, FOOTER_TEXT, LEFT_MM, FOOTER_MM);
+    drawText(
+      pdf,
       printable(`${check.header.registration} | Page ${page} of ${pages}`),
       RIGHT_MM,
       FOOTER_MM,
