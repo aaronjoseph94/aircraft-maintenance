@@ -23,6 +23,7 @@ import { appendVersion, latestVersion } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import { planTimeZoneChange } from "../src/domain/recordsSettings";
 import {
+  currentZoneName,
   DEFAULT_RECORDS_TIME_ZONE,
   isTimeZone,
   recordsTimeZonePayloadSchema,
@@ -98,12 +99,15 @@ export const zone = internalQuery({
 /**
  * Stores the zone the server already uses as the first, unconfirmed version,
  * by "system", with its `recordsTimeZone.adopted` change-log row, so an
- * install's calendar is recorded and shown before anyone chooses one. Only
- * when no version exists, damaged or not.
- *
- * RECORDS_TIME_ZONE is stored under the setting's own name for the same zone
- * ("US/Central" as America/Chicago), so no date moves. A value with no such
- * name, such as "+05:30", is treated as invalid and the default adopted.
+ * install's calendar is on record before anyone chooses one. Only when no
+ * version exists, damaged or not. Adoption never moves a date:
+ * - RECORDS_TIME_ZONE is stored under the current IANA name for the same
+ *   zone ("US/Central" as America/Chicago, "Asia/Calcutta" as Asia/Kolkata);
+ * - unset, or a name Intl does not know, adopts US Eastern, the zone reads
+ *   already fall back to;
+ * - a zone Intl knows with no such name (an offset such as "+05:30", an
+ *   abbreviation such as "EST") is not adopted: it is logged, without the
+ *   value, and reads keep using it until an administrator saves a zone.
  *
  * @param ctx - Mutation context; writes the version and its audit row.
  * @returns Whether it stored a version.
@@ -111,19 +115,25 @@ export const zone = internalQuery({
 export async function adoptRecordsZone(ctx: MutationCtx): Promise<boolean> {
   if (await latestVersion(ctx, "recordsTimeZone")) return false;
   const environment = environmentZone();
-  const { timeZone, reason } = adoptionOf(environment);
+  const adoption = adoptionOf(environment);
+  if (!adoption) {
+    console.error(
+      "RECORDS_TIME_ZONE has no time zone name the setting can store; not adopted. A system administrator must choose the records time zone.",
+    );
+    return false;
+  }
   await appendVersion(ctx, "recordsTimeZone", {
     expectedVersion: 0,
     savedBy: "system",
-    reason,
+    reason: adoption.reason,
     schema: recordsTimeZonePayloadSchema,
-    payload: { timeZone, confirmed: false },
+    payload: { timeZone: adoption.timeZone, confirmed: false },
     action: "recordsTimeZone.adopted",
     before: {
       timeZone: environment.zone,
       source: environment.source === "environment" ? "deployment" : "default",
     },
-    after: { timeZone },
+    after: { timeZone: adoption.timeZone },
   });
   return true;
 }
@@ -131,15 +141,25 @@ export async function adoptRecordsZone(ctx: MutationCtx): Promise<boolean> {
 function adoptionOf(environment: EnvironmentZone) {
   if (environment.problem === "unset")
     return defaultAdopted("RECORDS_TIME_ZONE was not set.");
-  const storable = isTimeZone(environment.zone)
-    ? environment.zone
-    : resolvedZone(environment.zone);
-  if (environment.problem || !storable || !isTimeZone(storable))
+  if (environment.problem === "invalid")
     return defaultAdopted("RECORDS_TIME_ZONE was not a time zone.");
+  const timeZone = storableName(environment.zone);
+  if (!timeZone) return undefined;
   return {
-    timeZone: storable,
+    timeZone,
     reason: "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
   };
+}
+
+// Only Area/Location names, in any case or under an older id, are renamed:
+// Intl resolves an abbreviation to some zone of the same offset ("EST" to
+// America/Panama), which would store a place nobody chose.
+function storableName(zone: string): string | undefined {
+  if (isTimeZone(zone)) return currentZoneName(zone);
+  if (!zone.includes("/")) return undefined;
+  const resolved = resolvedZone(zone);
+  if (!resolved || !isTimeZone(resolved)) return undefined;
+  return currentZoneName(resolved);
 }
 
 function defaultAdopted(why: string) {

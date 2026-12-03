@@ -5,12 +5,13 @@
  *   without echoing it, the urgent check scheduled, and the system's one-time
  *   adoption of a name the setting accepts.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/values, convex/_generated, src/domain (rejection,
- *   settingVersions), tests/fixtures/sampleRoles.ts.
+ * Dependencies: convex/values, convex/_generated, convex/recordsZone.ts,
+ *   src/domain (rejection, settingVersions), tests/fixtures/sampleRoles.ts.
  */
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { recordsZoneState } from "./recordsZone";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import { settingTable } from "../src/domain/settingVersions";
 import {
@@ -115,7 +116,7 @@ function rootId({ t }: SampleRoles) {
 }
 
 describe("set", () => {
-  it("lets only system administrators change the zone", async () => {
+  it("refuses observers, pilots, technicians, program administrators, owners and board members", async () => {
     const roles = await seedSampleRoles();
     for (const name of NOT_ADMINS)
       await expectRefusal(set(roles[name], CHICAGO, 0), ADMIN_ONLY);
@@ -279,8 +280,11 @@ describe("adopt", () => {
     ["US/Central", CHICAGO],
     ["america/chicago", CHICAGO],
     ["Asia/Kolkata", "Asia/Kolkata"],
+    ["Asia/Calcutta", "Asia/Kolkata"],
+    ["Europe/Kiev", "Europe/Kyiv"],
+    ["Etc/UTC", "UTC"],
   ])(
-    "stores %s as %s, a name the setting accepts, keeping its dates",
+    "stores %s as %s, the same zone under its current IANA name",
     async (configured, adopted) => {
       vi.stubEnv("RECORDS_TIME_ZONE", configured);
       const roles = await seedSampleRoles();
@@ -300,9 +304,8 @@ describe("adopt", () => {
   it.each([
     ["", NOT_SET, "default"],
     ["Nowhere/Special", NOT_A_ZONE, "default"],
-    ["+05:30", NOT_A_ZONE, "deployment"],
   ])(
-    "adopts the default for the variable %j",
+    "adopts the default, the zone reads already use, for the variable %j",
     async (configured, reason, source) => {
       vi.stubEnv("RECORDS_TIME_ZONE", configured);
       vi.spyOn(console, "error").mockImplementation(() => {});
@@ -317,6 +320,25 @@ describe("adopt", () => {
         before: { source },
         after: { timeZone: NEW_YORK },
       });
+    },
+  );
+
+  it.each(["+05:30", "EST", "GMT", "Etc/GMT+5"])(
+    "adopts nothing for %s, a zone Intl knows but the setting cannot store",
+    async (configured) => {
+      vi.stubEnv("RECORDS_TIME_ZONE", configured);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const roles = await seedSampleRoles();
+      expect(await adopt(roles)).toBe(false);
+      expect(await stored(roles)).toEqual({ versions: [], audit: [] });
+      expect(await roles.t.run((ctx) => recordsZoneState(ctx))).toEqual({
+        zone: configured,
+        source: "deployment",
+        confirmed: false,
+        damaged: false,
+      });
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(error.mock.calls)).not.toContain(configured);
     },
   );
 
