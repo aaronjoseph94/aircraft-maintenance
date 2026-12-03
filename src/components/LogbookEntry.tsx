@@ -5,8 +5,8 @@
  * Layer: UI. Entry wording lives in src/domain/logbook.ts.
  * Dependencies: react, react-dom, src/data/store.ts, src/data/logbookPdf.ts
  *   (loaded on demand), src/domain/certifications.ts, src/domain/logbook.ts,
- *   src/domain/model.ts, src/domain/workOrders.ts, ./LogbookPhotos.tsx,
- *   ./ui.tsx.
+ *   src/domain/model.ts, src/domain/recordsSettings.ts,
+ *   src/domain/workOrders.ts, ./LogbookPhotos.tsx, ./ui.tsx.
  */
 import { useState, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
@@ -24,6 +24,7 @@ import {
   type LogbookTemplate,
 } from "../domain/logbook";
 import type { Snapshot } from "../domain/model";
+import { recordsOf, timeZoneNoteLines } from "../domain/recordsSettings";
 import type { WorkOrder } from "../domain/workOrders";
 import { Field, Modal, errorText, useRevealError } from "./ui";
 import { LogbookPhotoStrip } from "./LogbookPhotos";
@@ -458,6 +459,10 @@ function ComponentOutcome({ entry }: { entry: Entry }) {
 }
 
 function EntryActions({ entry, status, order, onClose }: ActionsProps) {
+  const { snapshot } = useWorkspace();
+  // The footer names the zone and how many changes About these records
+  // lists; the entry text itself is regulatory and never carries it (R12).
+  const zoneNote = timeZoneNoteLines(recordsOf(snapshot!), 0).join(" ");
   const disabled = status.busy || !entry.exportable;
   const exportWith =
     (action: () => Promise<string>) => (e: SyntheticEvent<HTMLElement>) =>
@@ -471,7 +476,7 @@ function EntryActions({ entry, status, order, onClose }: ActionsProps) {
         type="button"
         className="button primary"
         disabled={disabled}
-        onClick={exportWith(() => savePdf(entry.text, order.number))}
+        onClick={exportWith(() => savePdf(entry.text, zoneNote, order.number))}
       >
         Save as PDF
       </button>
@@ -537,9 +542,13 @@ function withCredentials(
 }
 
 // jsPDF loads on demand, keeping it out of the main bundle.
-async function savePdf(text: string, orderNumber: string): Promise<string> {
+async function savePdf(
+  text: string,
+  zoneNote: string,
+  orderNumber: string,
+): Promise<string> {
   const { logbookPdf } = await import("../data/logbookPdf");
-  const pdf = await logbookPdf(text);
+  const pdf = await logbookPdf(text, zoneNote);
   pdf.save(`${orderNumber.replace(/[^a-zA-Z0-9_-]/g, "_")}-logbook.pdf`);
   return "PDF saved.";
 }
