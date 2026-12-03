@@ -93,6 +93,29 @@ function FlightTypesBlock() {
         onRetire={setRetiring}
       />
       <AddFlightType disabled={!live} send={change.send} />
+      <ChangeMessages live={live} change={change} />
+      {retiring && (
+        <RetireDialog
+          type={retiring}
+          send={change.send}
+          onClose={() => setRetiring(undefined)}
+        />
+      )}
+    </Block>
+  );
+}
+
+// The offline line, then the live region that announces each result, and a
+// refused button's alert.
+function ChangeMessages({
+  live,
+  change,
+}: {
+  live: boolean;
+  change: ReturnType<typeof useFlightTypeChange>;
+}) {
+  return (
+    <>
       {!live && (
         <p className="set-hint set-offline">
           <WifiSlash size={16} aria-hidden="true" /> Reconnect to change.
@@ -106,14 +129,7 @@ function FlightTypesBlock() {
           {change.error}
         </p>
       )}
-      {retiring && (
-        <RetireDialog
-          type={retiring}
-          send={change.send}
-          onClose={() => setRetiring(undefined)}
-        />
-      )}
-    </Block>
+    </>
   );
 }
 
@@ -380,8 +396,7 @@ function RetireDialog({
 
 // A save names the version the list was shown at, so a second click sent
 // before the new list arrives is refused as a stale save rather than applied
-// to a list the administrator has not seen. Focus moves to the changed type
-// once its new list is shown.
+// to a list the administrator has not seen.
 function useFlightTypeChange(
   version: number,
   persist: (input: {
@@ -392,19 +407,13 @@ function useFlightTypeChange(
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const focusAfter = useRef<{ id: string; from: number }>(undefined);
+  const focusAfterRef = useFocusAfterChange(version, status);
   const { alertRef, rememberOrigin } = useRevealError(error);
-  useEffect(() => {
-    const target = focusAfter.current;
-    if (!target || target.from === version) return;
-    focusAfter.current = undefined;
-    document.getElementById(typeAnchor(target.id))?.focus();
-  }, [version, status]);
   const send: Send = async (command, done, focusId) => {
     setStatus("");
     setError("");
     await persist({ command, version });
-    if (focusId) focusAfter.current = { id: focusId, from: version };
+    if (focusId) focusAfterRef.current = { id: focusId, from: version };
     setStatus(done);
   };
   const click: Click = (event, command, done) => {
@@ -427,6 +436,19 @@ function useFlightTypeChange(
     }
   }
   return { busy, status, error, alertRef, send, click };
+}
+
+// Focus moves to the changed type once its new list is shown: at once in
+// the demo, after the profile arrives on a live install.
+function useFocusAfterChange(version: number, status: string) {
+  const focusAfterRef = useRef<{ id: string; from: number }>(undefined);
+  useEffect(() => {
+    const target = focusAfterRef.current;
+    if (!target || target.from === version) return;
+    focusAfterRef.current = undefined;
+    document.getElementById(typeAnchor(target.id))?.focus();
+  }, [version, status]);
+  return focusAfterRef;
 }
 
 // The index in the whole list, retired types included, of the type in use
