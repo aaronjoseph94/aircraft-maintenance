@@ -155,6 +155,33 @@ describe("the Records time zone block", () => {
     expect(html).toContain("Keep this time zone");
   });
 
+  it("preselects the zone an alias names, as adoption would store it", () => {
+    const html = render(
+      viewOf({
+        zone: "US/Central",
+        source: "deployment",
+        confirmed: false,
+        changes: [],
+      }),
+    );
+    expect(html).toContain(
+      "Unconfirmed: the server uses the deployment's RECORDS_TIME_ZONE setting. Confirm or change it.",
+    );
+    expect(html).toMatch(/<option value="America\/Chicago" selected="">/);
+    expect(html).toContain("Keep this time zone");
+  });
+
+  it("never offers to keep a zone this browser does not list", () => {
+    vi.spyOn(Intl, "supportedValuesOf").mockReturnValue([CHICAGO]);
+    const html = render(
+      viewOf({ zone: "Europe/Paris", confirmed: false, changes: [ADOPTED] }),
+    );
+    expect(html).toMatch(
+      /<option value=""[^>]*selected=""[^>]*>Choose a time zone/,
+    );
+    expect(html).not.toContain("Keep this time zone");
+  });
+
   it("says when the zone is the default", () => {
     const html = render(
       viewOf({
@@ -233,7 +260,7 @@ describe("the About these records zone section", () => {
     expect(html).toContain(zoneLabel(CHICAGO));
     expect(html).toContain("Saved in the app's settings.");
     const changed = html.indexOf(
-      "from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas",
+      "2026-12-01 12:00 UTC</time> from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas",
     );
     const adopted = html.indexOf("adopted America/New_York by the system");
     expect(changed).toBeGreaterThan(-1);

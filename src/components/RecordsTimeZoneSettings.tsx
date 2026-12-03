@@ -8,7 +8,7 @@
  *   errors, store), src/domain (model, recordsSettings, recordsTimeZone,
  *   settingVersions), ./design, ./SettingsBlock, ./StaleSave, ./ui.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import type { Backend } from "../data/backend";
 import { errorText } from "../data/errors";
@@ -27,6 +27,7 @@ import {
   deviceOffsetNote,
   isTimeZone,
   RECOMMENDED_TIME_ZONES,
+  resolvedZone,
   timeZoneChoices,
   zoneLabel,
 } from "../domain/recordsTimeZone";
@@ -35,7 +36,7 @@ import {
   settingEntity,
 } from "../domain/settingVersions";
 import { Dialog } from "./design";
-import { Block, settingsDateTime } from "./SettingsBlock";
+import { Block } from "./SettingsBlock";
 import {
   useStaleSave,
   type StaleSaveAttempt,
@@ -70,16 +71,11 @@ const STALE_SAVE: StaleSaveOptions<ZoneDraft> = {
  */
 export function RecordsTimeZoneBlock() {
   const s = useWorkspace((x) => x.snapshot);
-  const { online, connected } = useWorkspace();
-  const live = online && connected;
+  const live = useWorkspace((x) => x.online && x.connected);
   const view = s ? recordsOf(s)?.timeZone : undefined;
   const stale = useStaleSave(STALE_SAVE);
-  const [status, setStatus] = useState("");
-  const [saves, setSaves] = useState(0);
-  const saved = () => {
-    setStatus(SAVED);
-    setSaves((n) => n + 1);
-  };
+  const [pending, setPending] = useState<PendingChange>();
+  const saves = useSaveResult(pending);
   return (
     <Block
       id="records-time-zone"
@@ -89,19 +85,50 @@ export function RecordsTimeZoneBlock() {
       <ZoneState view={view} />
       {view && s && (
         <ZoneForm
-          key={`${saves}-${stale.formKey}`}
+          key={`${saves.count}-${stale.formKey}`}
           view={view}
           version={zoneVersion(s)}
           live={live}
-          run={stale.run}
-          onStart={() => setStatus("")}
-          onSaved={saved}
+          picker={saves.picker}
+          send={(save) =>
+            sendZone({ ...save, run: stale.run, onSaved: saves.saved })
+          }
+          onStart={saves.start}
+          onConfirm={setPending}
         />
       )}
-      <ZoneMessages live={live} status={status} />
+      <ZoneMessages live={live} status={saves.status} />
+      {pending && (
+        <ConfirmChange
+          change={pending}
+          live={live}
+          onClose={() => setPending(undefined)}
+        />
+      )}
       {stale.dialog}
     </Block>
   );
+}
+
+// A save remounts the form, so focus would fall to the page; it goes to the
+// new picker instead, once the confirm dialog has closed (a modal dialog
+// leaves the rest of the page inert while it is open).
+function useSaveResult(pending: PendingChange | undefined) {
+  const [status, setStatus] = useState("");
+  const [count, setCount] = useState(0);
+  const picker = useRef<HTMLSelectElement>(null);
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current || pending) return;
+    wanted.current = false;
+    picker.current?.focus();
+  }, [count, pending]);
+  function saved() {
+    wanted.current = true;
+    setStatus(SAVED);
+    setCount((n) => n + 1);
+  }
+  return { status, count, picker, saved, start: () => setStatus("") };
 }
 
 /**
@@ -143,7 +170,8 @@ export function RecordsTimeZoneSection() {
 }
 
 /**
- * A records time zone's saved changes, newest first, each with when (UTC),
+ * A records time zone's saved changes, newest first, each with when (in UTC,
+ * as exports print it),
  * what moved in words ("from <zone> to <zone>"), who and why.
  *
  * @param props.view - The zone view from the install profile.
@@ -162,7 +190,7 @@ export function RecordsTimeZoneChanges({
         {view.changes.map((change) => (
           <li key={`${change.at}-${change.kind}`}>
             <time dateTime={new Date(change.at).toISOString()}>
-              {settingsDateTime(change.at)}
+              {utcMinute(change.at)}
             </time>{" "}
             {settingChangeWords(change)} by {change.by}
             {change.reason && `: ${change.reason}`}
@@ -172,6 +200,11 @@ export function RecordsTimeZoneChanges({
       {view.moreChanges && <p>Earlier changes are in the change log.</p>}
     </>
   );
+}
+
+// "2026-12-01 14:05 UTC": the same moment on every device, as exports print it.
+function utcMinute(at: number) {
+  return new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
 const SOURCE_TEXT: Record<RecordsTimeZoneView["source"], string> = {
@@ -185,8 +218,6 @@ function zoneVersion(s: Snapshot) {
   return s.installProfile?.versions?.recordsTimeZone ?? 0;
 }
 
-// The zone in force, who set it and when, then what the administrator must
-// do while it is unconfirmed or unreadable.
 function ZoneState({ view }: { view: RecordsTimeZoneView | undefined }) {
   if (!view) return <p className="set-hint">{UNKNOWN}</p>;
   const note = stateNote(view);
@@ -221,62 +252,81 @@ function stateNote(view: RecordsTimeZoneView): string | undefined {
   return "Unconfirmed: the server uses the deployment's RECORDS_TIME_ZONE setting. Confirm or change it.";
 }
 
-// The form opens on the zone in force under the name the setting stores; a
-// zone it cannot store leaves the picker on "Choose a time zone".
+// The form opens on the zone in force under the name the setting stores, as
+// adoption stores it ("US/Central" as America/Chicago); a zone with no such
+// name (an offset, an abbreviation) leaves the picker on "Choose a time
+// zone". An abbreviation is never resolved: Intl turns "EST" into some zone
+// of the same offset, a place nobody chose.
 function presetZone(zone: string) {
   const name = currentZoneName(zone);
-  return isTimeZone(name) ? name : "";
+  if (isTimeZone(name)) return name;
+  const resolved = zone.includes("/") ? resolvedZone(zone) : undefined;
+  const current = resolved && currentZoneName(resolved);
+  return current && isTimeZone(current) ? current : "";
+}
+
+/** A save the form has checked, with what it needs to send it. */
+interface FormSave {
+  backend: Backend | null;
+  input: TimeZoneChangeInput;
+  loaded: ZoneDraft;
+}
+
+/** A change waiting in the confirm dialog. */
+interface PendingChange {
+  from: string;
+  to: string;
+  send: () => Promise<void>;
 }
 
 interface ZoneFormProps {
   view: RecordsTimeZoneView;
   version: number;
   live: boolean;
-  run: RunSave;
+  picker: RefObject<HTMLSelectElement | null>;
+  send: (save: FormSave) => Promise<void>;
   onStart: () => void;
-  onSaved: () => void;
+  onConfirm: (change: PendingChange) => void;
 }
 
 // Keeping the zone in force saves at once; any other zone is confirmed in a
 // dialog first. The form keeps the version it opened on, for the stale check.
 function ZoneForm(props: ZoneFormProps) {
-  const { view, live, run, onStart, onSaved } = props;
+  const { view, live, onStart } = props;
   const { backend } = useWorkspace();
   const [loaded] = useState({ timeZone: view.zone, version: props.version });
-  const preset = presetZone(view.zone);
+  const [choices] = useState(zoneChoices);
+  const preset = listedPreset(view.zone, choices);
   const [chosen, setChosen] = useState(preset);
-  const [pending, setPending] = useState<TimeZoneChangeInput>();
   const keeping = !view.confirmed && chosen !== "" && chosen === preset;
-  const send = (input: TimeZoneChangeInput) =>
-    sendZone({ backend, input, loaded, run, onSaved });
   async function submit(data: FormData) {
     onStart();
     const input = inputFrom(data, loaded.version);
     // The same refusals the server gives, before the dialog asks.
     planTimeZoneChange(view, input);
-    if (input.timeZone === preset) return send(input);
-    setPending(input);
+    const send = () => props.send({ backend, input, loaded });
+    if (input.timeZone === preset) return send();
+    props.onConfirm({ from: view.zone, to: input.timeZone, send });
   }
   return (
-    <>
-      <AsyncForm
-        submitLabel={keeping ? KEEP : CHANGE}
-        disabled={!live}
-        onChange={(data) => setChosen(value(data, "timeZone"))}
-        onSubmit={submit}
-      >
-        <ZoneFields preset={preset} />
-      </AsyncForm>
-      {pending && (
-        <ConfirmChange
-          from={view.zone}
-          to={pending.timeZone}
-          onConfirm={() => send(pending)}
-          onClose={() => setPending(undefined)}
-        />
-      )}
-    </>
+    <AsyncForm
+      submitLabel={keeping ? KEEP : CHANGE}
+      disabled={!live}
+      onChange={(data) => setChosen(value(data, "timeZone"))}
+      onSubmit={submit}
+    >
+      <ZoneFields preset={preset} choices={choices} picker={props.picker} />
+    </AsyncForm>
   );
+}
+
+// A preset the browser does not list would leave the picker on its first
+// option while the button offers to keep another zone.
+function listedPreset(zone: string, choices: ZoneChoices) {
+  const preset = presetZone(zone);
+  const listed =
+    choices.recommended.includes(preset) || choices.others.includes(preset);
+  return listed ? preset : "";
 }
 
 function inputFrom(data: FormData, version: number): TimeZoneChangeInput {
@@ -286,12 +336,19 @@ function inputFrom(data: FormData, version: number): TimeZoneChangeInput {
 
 // Each option's value is the name the setting stores; the recommended zones
 // show their names for people, the rest their IANA names only.
-function ZoneFields({ preset }: { preset: string }) {
-  const [choices] = useState(zoneChoices);
+function ZoneFields({
+  preset,
+  choices,
+  picker,
+}: {
+  preset: string;
+  choices: ZoneChoices;
+  picker: RefObject<HTMLSelectElement | null>;
+}) {
   return (
     <>
       <Field label="Time zone">
-        <select name="timeZone" defaultValue={preset} required>
+        <select ref={picker} name="timeZone" defaultValue={preset} required>
           {!preset && (
             <option value="" disabled>
               Choose a time zone
@@ -330,7 +387,12 @@ function ZoneFields({ preset }: { preset: string }) {
 // ICU lists a few zones under older ids (Asia/Calcutta) and UTC under
 // aliases; the picker offers each under the name the setting stores, once,
 // and drops any name this browser lists that the setting would refuse.
-function zoneChoices() {
+interface ZoneChoices {
+  recommended: string[];
+  others: string[];
+}
+
+function zoneChoices(): ZoneChoices {
   const names = new Set(timeZoneChoices().map(currentZoneName));
   const recommended = RECOMMENDED_TIME_ZONES.filter((zone) =>
     names.delete(zone),
@@ -339,10 +401,7 @@ function zoneChoices() {
   return { recommended, others };
 }
 
-interface SendZone {
-  backend: Backend | null;
-  input: TimeZoneChangeInput;
-  loaded: ZoneDraft;
+interface SendZone extends FormSave {
   run: RunSave;
   onSaved: () => void;
 }
@@ -371,29 +430,17 @@ function currentDraft(s: Snapshot): ZoneDraft | undefined {
   return view && { timeZone: view.zone, version: zoneVersion(s) };
 }
 
-// Asks before a change: what moves, and whether today's date and the year
-// of new numbers move with it.
-function ConfirmChange(props: {
-  from: string;
-  to: string;
-  onConfirm: () => Promise<void>;
+interface ConfirmChangeProps {
+  change: PendingChange;
+  live: boolean;
   onClose: () => void;
-}) {
-  const { from, to, onClose } = props;
+}
+
+// Asks before a change: what moves, and whether today's date and the year
+// of new numbers move with it. Offline it cannot be confirmed.
+function ConfirmChange({ change, live, onClose }: ConfirmChangeProps) {
   const [now] = useState(Date.now);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function confirm() {
-    setBusy(true);
-    setError("");
-    try {
-      await props.onConfirm();
-      onClose();
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
-  }
+  const confirm = useConfirm(change.send, onClose);
   return (
     <Dialog
       title="Change the records time zone?"
@@ -401,29 +448,53 @@ function ConfirmChange(props: {
       dismissOnScrim={false}
       onClose={onClose}
       footer={
-        <ConfirmActions busy={busy} onConfirm={confirm} onCancel={onClose} />
+        <ConfirmActions
+          disabled={confirm.busy || !live}
+          onConfirm={() => void confirm.run()}
+          onCancel={onClose}
+        />
       }
     >
       <p>
-        From {zoneLabel(from)} to {zoneLabel(to)}.
+        From {zoneLabel(change.from)} to {zoneLabel(change.to)}.
       </p>
-      {shiftLines(from, to, now).map((line) => (
+      {shiftLines(change.from, change.to, now).map((line) => (
         <p key={line}>
           <strong>{line}</strong>
         </p>
       ))}
       <p className="muted">{EFFECTS}</p>
-      {error && (
+      {!live && <p className="set-hint">{RECONNECT}</p>}
+      {confirm.error && (
         <p role="alert" className="error">
-          {error}
+          {confirm.error}
         </p>
       )}
     </Dialog>
   );
 }
 
+// The dialog stays open on a failure, with the reason in its alert; a save
+// refused as stale resolves here, and its review opens instead.
+function useConfirm(send: () => Promise<void>, onClose: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      await send();
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+  return { busy, error, run };
+}
+
 function ConfirmActions(props: {
-  busy: boolean;
+  disabled: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -432,17 +503,12 @@ function ConfirmActions(props: {
       <button
         type="button"
         className="button primary"
-        disabled={props.busy}
+        disabled={props.disabled}
         onClick={props.onConfirm}
       >
         {CHANGE}
       </button>
-      <button
-        type="button"
-        className="button"
-        disabled={props.busy}
-        onClick={props.onCancel}
-      >
+      <button type="button" className="button" onClick={props.onCancel}>
         Cancel
       </button>
     </div>
@@ -489,7 +555,6 @@ function datePart(
   );
 }
 
-// The offline line, then the live region that announces each result.
 function ZoneMessages({ live, status }: { live: boolean; status: string }) {
   return (
     <>

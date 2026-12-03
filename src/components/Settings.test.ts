@@ -313,12 +313,14 @@ describe("settings", () => {
       /href="#program".*href="#organization".*href="#system"/,
     );
     expect(html).toContain('id="organization-flight-types"');
+    expect(html).toContain('id="records-time-zone"');
     asMember({ groupIds: ["demo-pilots"] });
     s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
     html = render();
     expect(html).toContain('href="#program"');
     expect(html).not.toContain("#organization");
     expect(html).not.toContain('id="organization');
+    expect(html).not.toContain('id="records-time-zone"');
   });
 
   it("marks Organization current for a link to one of its blocks", async () => {
