@@ -46,18 +46,40 @@ export const STATUS_SHEET_CHANGES = 10;
  */
 export const PAGE_FOOTER_CHANGES = 3;
 
+/** Measures and cuts text in the font, size and width a footer prints in. */
+export interface LineFit {
+  /** The width of one footer line. */
+  readonly width: number;
+  /** The printed width of `text`. */
+  measure(text: string): number;
+  /** Cuts `text` to `room` (the whole line by default), ending in "…". */
+  cut(text: string, room?: number): string;
+}
+
 /**
  * Cuts text to one printed line ending in "…", or to `share` of that line's
- * width, in the font and size it prints in.
+ * width; the older form of {@link LineFit}, kept while its callers move.
  */
 export type FitLine = (text: string, share?: number) => string;
 
-// A page footer cuts each change to one line, so a long saver's name would
-// push the reason off it (R80 addendum 2: the reason always shows). The date
-// and the longest zone words take 117 of the paragraph footer's 176 mm in
-// 8 pt DejaVu, so a third for the name left the reason nothing; a fifth
-// leaves it about 22 mm even for a name of W's.
+// Keeps every line whole: a footer that lists no changes needs no fit.
+const WHOLE_LINES: LineFit = {
+  width: Infinity,
+  measure: () => 0,
+  cut: (text) => text,
+};
+
+// R80 addendum 2, third amendment: a long name never takes more than a
+// fifth of the line, and never the room the reason keeps in reserve.
 const FOOTER_NAME_SHARE = 1 / 5;
+// The reason's reserve (the ruling's FOOTER_REASON_MIN_WIDTH): the printed
+// width of 12 ordinary letters, measured in each footer's own font. The date
+// and the widest zone words (New_Salem to Buenos_Aires) take about 146 mm of
+// a 176 mm footer at 8 pt, so no fixed share of the line could keep it.
+const FOOTER_REASON_MIN_TEXT = "n".repeat(12);
+// A name cut shorter than this says nothing, so the reason wraps instead.
+const FOOTER_NAME_MIN_TEXT = "nnn…";
+const FOOTER_CONTINUATION_INDENT = "    ";
 
 /**
  * Where the records time zone in force comes from: a stored version, the
@@ -329,15 +351,17 @@ export function timeZoneNoteLines(
 
 /**
  * The zone notes a PDF page footer prints, kept compact because they repeat
- * on every page: each listed change on one line, its saver's name cut to a
- * fifth of the line's width so the reason's start still shows, then where
- * the full list is (records-time-zone.csv in the records package).
+ * on every page: each listed change on one line, its saver's name cut so
+ * the reason's start always shows, then where the full list is
+ * (records-time-zone.csv in the records package). The name gets at most a
+ * fifth of the line and the room the reason's reserve leaves; when that is
+ * under three letters, the reason goes on an indented line of its own.
  *
  * @param records - The profile's records settings, if known.
- * @param maxChanges - The most changes to write out.
- * @param fitLine - Cuts a change line, or its saver's name, to its share of
- *   one printed line; the default keeps both whole, for a footer that
- *   lists no changes.
+ * @param maxChanges - The most lines the changes may take; a change whose
+ *   reason wraps takes two.
+ * @param fit - Measures and cuts in the footer's font; the default keeps
+ *   every line whole, for a footer that lists no changes.
  * @returns As {@link timeZoneNoteLines}, except that each change line goes
  *   through `fitLine` and the line after the changes names
  *   records-time-zone.csv, with the count of changes not written.
@@ -345,19 +369,18 @@ export function timeZoneNoteLines(
 export function pageFooterNoteLines(
   records: RecordsSettings | undefined,
   maxChanges: number,
-  fitLine: FitLine = (line) => line,
+  fit: LineFit | FitLine = WHOLE_LINES,
 ): string[] {
   if (!records) return [UNKNOWN_ZONE_LINE];
   const view = records.timeZone;
-  const shown = view.changes.slice(0, Math.max(0, maxChanges));
-  const lines = [
-    zoneLine(view),
-    ...shown.map((c) =>
-      fitLine(changeLine({ ...c, by: fitLine(c.by, FOOTER_NAME_SHARE) })),
-    ),
-  ];
-  const rest = view.changes.length - shown.length;
-  if (view.changes.length) lines.push(fullListLine(rest, shown.length > 0));
+  const { changeLines, shown } = footerChanges(
+    view.changes,
+    maxChanges,
+    asLineFit(fit),
+  );
+  const lines = [zoneLine(view), ...changeLines];
+  const rest = view.changes.length - shown;
+  if (view.changes.length) lines.push(fullListLine(rest, shown > 0));
   if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
   return lines;
 }
@@ -419,9 +442,53 @@ function readableRow(row: SettingVersion): SettingRow[] {
 }
 
 function changeLine(change: SettingChange): string {
-  const when = new Date(change.at).toISOString().slice(0, 16).replace("T", " ");
   const reason = change.reason ? `: ${change.reason}` : "";
-  return `${when} UTC ${settingChangeWords(change)} by ${change.by}${reason}`;
+  return `${changeHead(change)}${change.by}${reason}`;
+}
+
+function changeHead(change: SettingChange): string {
+  const when = new Date(change.at).toISOString().slice(0, 16).replace("T", " ");
+  return `${when} UTC ${settingChangeWords(change)} by `;
+}
+
+// A FitLine measures nothing, so its names keep the fifth and never wrap.
+function asLineFit(fit: LineFit | FitLine): LineFit {
+  if (typeof fit !== "function") return fit;
+  return {
+    width: 1,
+    measure: () => 0,
+    cut: (text, share = 1) => fit(text, share),
+  };
+}
+
+function footerChanges(
+  changes: readonly SettingChange[],
+  maxLines: number,
+  fit: LineFit,
+): { changeLines: string[]; shown: number } {
+  const changeLines: string[] = [];
+  let shown = 0;
+  for (const change of changes) {
+    const next = footerChangeLines(change, fit);
+    if (changeLines.length + next.length > maxLines) break;
+    changeLines.push(...next);
+    shown++;
+  }
+  return { changeLines, shown };
+}
+
+function footerChangeLines(change: SettingChange, fit: LineFit): string[] {
+  const head = changeHead(change);
+  const share = fit.width * FOOTER_NAME_SHARE;
+  if (!change.reason) return [fit.cut(head + fit.cut(change.by, share))];
+  const left = fit.width - fit.measure(`${head}: ${FOOTER_REASON_MIN_TEXT}`);
+  const room = Math.min(share, left);
+  if (room < fit.measure(FOOTER_NAME_MIN_TEXT))
+    return [
+      fit.cut(`${head}${change.by}:`),
+      fit.cut(FOOTER_CONTINUATION_INDENT + change.reason),
+    ];
+  return [fit.cut(`${head}${fit.cut(change.by, room)}: ${change.reason}`)];
 }
 
 /**

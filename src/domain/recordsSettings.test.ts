@@ -26,6 +26,7 @@ import {
   pageFooterNoteLines,
   timeZoneCsvNoteLines,
   timeZoneNoteLines,
+  type LineFit,
   type SettingRow,
 } from "./recordsSettings";
 import { zoneLabel } from "./recordsTimeZone";
@@ -33,7 +34,6 @@ import { Rejection } from "./rejection";
 import type { SettingVersion } from "./settingVersions";
 
 const CHICAGO = "America/Chicago";
-const WIDE_FOOTER_CHARS = 200;
 const NEW_YORK = "America/New_York";
 const input = (timeZone: string, reason = "Base moved to Texas") => ({
   timeZone,
@@ -413,7 +413,12 @@ describe("pageFooterNoteLines", () => {
       }),
     );
   const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
-  const cut = (line: string) => `${line.slice(0, 20)}…`;
+  // Cuts every whole line to 20 characters, never a name, and never wraps.
+  const cut: LineFit = {
+    width: Infinity,
+    measure: () => 0,
+    cut: (text, room) => (room === undefined ? `${text.slice(0, 20)}…` : text),
+  };
 
   it("cuts each listed change to one line, then says where the rest are", () => {
     const records = recordsSettingsOf({ recordsTimeZone: rows(5) }, {});
@@ -449,27 +454,64 @@ describe("pageFooterNoteLines", () => {
     );
   });
 
-  // A footer line of 200 characters, so only a name is ever cut.
-  const fitChars = (line: string, share = 1) => {
-    const room = Math.floor(WIDE_FOOTER_CHARS * share);
-    return line.length <= room ? line : `${line.slice(0, room - 1)}…`;
-  };
-  const lineBy = (by: string) => {
-    const change = { ...MAX_RECORDS.timeZone.changes[1], by, reason: "Moved" };
-    const timeZone = { ...MAX_RECORDS.timeZone, changes: [change] };
-    return pageFooterNoteLines({ timeZone }, 3, fitChars)[1];
+  // A footer measured in characters: every character is one unit wide.
+  const charFit = (width: number): LineFit => ({
+    width,
+    measure: (text) => text.length,
+    cut: (text, room = width) =>
+      text.length <= room ? text : `${text.slice(0, room - 1)}…`,
+  });
+  const second = MAX_RECORDS.timeZone.changes[1];
+  // "2026-11-29 23:59 UTC from … to Australia/Eucla by ", 79 characters.
+  const head = pageFooterNoteLines(MAX_RECORDS, 3)[2].split(MAX_NAME)[0];
+  const linesBy = (fit: LineFit, by = MAX_NAME, reason = second.reason) => {
+    const timeZone = {
+      ...MAX_RECORDS.timeZone,
+      changes: [{ ...second, by, reason }],
+    };
+    return pageFooterNoteLines({ timeZone }, 3, fit).slice(1, -2);
   };
 
-  it("cuts a saver's name to a fifth of the line's width so the reason keeps room", () => {
-    expect(lineBy(MAX_NAME)).toMatch(
-      new RegExp(
-        ` by ${MAX_NAME.slice(0, WIDE_FOOTER_CHARS / 5 - 1)}…: Moved$`,
-      ),
+  it("caps a saver's name at a fifth of a wide line", () => {
+    expect(head).toHaveLength(79);
+    expect(linesBy(charFit(200))).toEqual([
+      `${head}${MAX_NAME.slice(0, 39)}…: ${second.reason.slice(0, 200 - 79 - 40 - 2 - 1)}…`,
+    ]);
+  });
+
+  it("gives the name only the room the reason's 12-letter reserve leaves", () => {
+    // 110 - 79 - ": " - 12 leaves the name 17.
+    expect(linesBy(charFit(110))).toEqual([
+      `${head}${MAX_NAME.slice(0, 16)}…: ${second.reason.slice(0, 11)}…`,
+    ]);
+  });
+
+  it("puts the reason on its own indented line when the name would get under 3 letters and …", () => {
+    // 96 - 79 - ": " - 12 leaves the name 3, under "nnn…".
+    expect(linesBy(charFit(96))).toEqual([
+      `${head}${MAX_NAME.slice(0, 16)}…`,
+      `    ${second.reason.slice(0, 91)}…`,
+    ]);
+  });
+
+  it("counts a wrapped change's two lines in the footer's change lines", () => {
+    const lines = pageFooterNoteLines(MAX_RECORDS, 3, charFit(96));
+    expect(lines).toHaveLength(1 + 2 + 2);
+    expect(lines[3]).toBe(
+      "…and 99 earlier. All, with full reasons, are in records-time-zone.csv in the records package.",
     );
   });
 
-  it("keeps a name that fits its share whole, and every name without a fit", () => {
-    expect(lineBy("Ann Lee")).toMatch(/ by Ann Lee: Moved$/);
+  it("cuts a change with no reason as one line, its name capped at a fifth", () => {
+    expect(linesBy(charFit(200), MAX_NAME, "")).toEqual([
+      `${head}${MAX_NAME.slice(0, 39)}…`,
+    ]);
+    expect(linesBy(charFit(200), "Ann Lee")).toEqual([
+      `${head}Ann Lee: ${second.reason.slice(0, 200 - 79 - 7 - 2 - 1)}…`,
+    ]);
+  });
+
+  it("keeps every name and reason whole without a fit", () => {
     expect(pageFooterNoteLines(MAX_RECORDS, 1)[1]).toContain(
       ` by ${MAX_RECORDS.timeZone.changes[0].by}: `,
     );
