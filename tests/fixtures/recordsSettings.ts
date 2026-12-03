@@ -5,7 +5,8 @@
  * Layer: Test. Fixture for convex-test and unit suites; never shipped.
  * Dependencies: convex-test, convex/schema.ts, convex/settingVersions.ts,
  *   convex/recordsZone.ts, convex/_generated, src/domain (model,
- *   recordsSettings, recordsTimeZone).
+ *   recordsSettings, recordsTimeZone, settingVersions),
+ *   ./organizationMaximums.
  */
 import type { TestConvex } from "convex-test";
 import type schema from "../../convex/schema";
@@ -13,8 +14,13 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { recordsZoneState } from "../../convex/recordsZone";
 import { appendVersion, latestVersion } from "../../convex/settingVersions";
 import type { Snapshot } from "../../src/domain/model";
-import type { RecordsSettings } from "../../src/domain/recordsSettings";
+import {
+  MAX_LISTED_SETTING_CHANGES,
+  type RecordsSettings,
+} from "../../src/domain/recordsSettings";
+import { SETTING_REASON_MAX_LENGTH } from "../../src/domain/settingVersions";
 import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
+import { MAX_NAME } from "./organizationMaximums";
 
 /** Who saved a version and what it records, beyond the zone itself. */
 export interface ZoneRowOptions {
@@ -76,6 +82,30 @@ export async function insertZoneRow(
 export function withRecords(s: Snapshot, records: RecordsSettings): Snapshot {
   return { ...s, installProfile: { ...s.installProfile, records } };
 }
+
+/**
+ * The longest zone notes a profile can make: the widest zone label
+ * (Australia/Eucla), unconfirmed, with a full list of changes, each by a
+ * 60-character name with a reason at the length limit, and more in the change
+ * log. Exports pin that their notes print whole and apart at this maximum.
+ */
+export const MAX_RECORDS: RecordsSettings = {
+  timeZone: {
+    zone: "Australia/Eucla",
+    source: "stored",
+    confirmed: false,
+    damaged: false,
+    changes: Array.from({ length: MAX_LISTED_SETTING_CHANGES }, (_, i) => ({
+      kind: "changed",
+      from: "America/Argentina/Rio_Gallegos",
+      to: "Australia/Eucla",
+      at: Date.UTC(2026, 10, 30) - i * 60_000,
+      by: MAX_NAME,
+      reason: `Change ${i + 1} `.padEnd(SETTING_REASON_MAX_LENGTH, "wide W "),
+    })),
+    moreChanges: true,
+  },
+};
 
 function zoneAction(
   bySystem: boolean,
