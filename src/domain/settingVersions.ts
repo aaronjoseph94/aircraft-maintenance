@@ -1,6 +1,7 @@
 /**
  * Responsibility: The append-only rule for install-wide settings: their keys,
- *   table and change-log names, the next version, and reads of a history.
+ *   table and change-log names, the next version, a save's reason, and reads
+ *   of a history.
  * Layer: Domain. Pure functions shared by the server and the demo; no I/O.
  * Dependencies: zod, ./rejection.
  *
@@ -8,7 +9,7 @@
  * of who changed an install's settings, and when, is never rewritten.
  */
 import { ZodError, type z } from "zod";
-import { StaleRecordRejection } from "./rejection";
+import { Rejection, StaleRecordRejection } from "./rejection";
 
 /** The install-wide settings that are kept as versions. */
 export const SETTING_KEYS = [
@@ -154,6 +155,22 @@ export function nextVersion(
 ): number {
   if (expected !== current) throw new StaleRecordRejection(key, current);
   return current + 1;
+}
+
+/**
+ * The reason a whole-value save keeps on its version and change-log row.
+ *
+ * @param reason - The reason as typed, if any.
+ * @returns It trimmed; undefined when absent or blank.
+ * @throws {Rejection} "Keep the reason to 500 characters." for a longer one.
+ */
+export function settingReason(reason: string | undefined): string | undefined {
+  const why = reason?.trim() || undefined;
+  if (why && why.length > SETTING_REASON_MAX_LENGTH)
+    throw new Rejection(
+      `Keep the reason to ${SETTING_REASON_MAX_LENGTH} characters.`,
+    );
+  return why;
 }
 
 /**

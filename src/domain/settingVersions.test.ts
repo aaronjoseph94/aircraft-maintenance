@@ -2,7 +2,7 @@
  * Responsibility: Pins the append-only rule for install-wide setting
  *   versions: table and change-log names, the next version only against the
  *   current one, the newest version read, and a stored payload's read and
- *   parse, a damaged one included.
+ *   parse, a damaged one included; and the reason a save keeps.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/settingVersions.ts, ./rejection, zod.
  */
@@ -19,7 +19,9 @@ import {
   parsePayload,
   readPayload,
   SETTING_KEYS,
+  SETTING_REASON_MAX_LENGTH,
   SettingPayloadError,
+  settingReason,
   settingEntity,
   settingTable,
   versionsOf,
@@ -151,5 +153,17 @@ it("lets a fault in the schema itself through, rather than calling the row damag
   });
   expect(() => readPayload("branding", row(1, {}), faulty)).toThrow(
     "A broken refinement.",
+  );
+});
+
+it("keeps a save's reason trimmed, none when blank, and refuses one over 500", () => {
+  expect(SETTING_REASON_MAX_LENGTH).toBe(500);
+  expect(settingReason("  New hangar  ")).toBe("New hangar");
+  expect(settingReason("   ")).toBeUndefined();
+  expect(settingReason(undefined)).toBeUndefined();
+  expect(settingReason(` ${"x".repeat(500)} `)).toHaveLength(500);
+  expect(() => settingReason("x".repeat(501))).toThrow(Rejection);
+  expect(() => settingReason("x".repeat(501))).toThrow(
+    "Keep the reason to 500 characters.",
   );
 });
