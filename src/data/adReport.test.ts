@@ -388,6 +388,14 @@ test("names the file and dates each page footer by today's local date", async ()
   expect(lines).toContain("Page 1 of 1");
 });
 
+test("names the file without the registration's hidden characters or slashes", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
+  const s = demoSnapshot();
+  s.aircraft[0].registration = "N1\u202E23/AB";
+  const { filename } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
+  expect(filename).toBe("AD-Compliance-N123_AB-2026-06-15.pdf");
+});
+
 test("names the file and dates each page footer by the records date", async () => {
   // 2026-12-01 in Chicago, already 2026-12-02 in UTC.
   vi.useFakeTimers({

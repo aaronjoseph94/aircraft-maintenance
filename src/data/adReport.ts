@@ -8,7 +8,8 @@
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts,
- *   src/domain/organization.ts (ExportIdentity).
+ *   src/domain/organization.ts (ExportIdentity),
+ *   src/domain/hiddenCharacters.ts (fileNamePart).
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
  * blank fields and signatures are left for a person to complete. Every page
@@ -45,6 +46,7 @@ import {
   recordsTodayOf,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import { fileNamePart } from "../domain/hiddenCharacters";
 import type { ExportIdentity } from "../domain/organization";
 import { loadDejaVuFont } from "./pdfFont";
 import { cutToWidth, drawBoldText, lineFit } from "./pdfLayout";
@@ -135,7 +137,7 @@ type Job = {
  * @param identity - Who keeps the records. Only the name prints: the
  *   certificate number belongs on the records package and status sheet.
  * @returns The document and its file name, `AD-Compliance-<registration>-
- *   <records date>.pdf`.
+ *   <records date>.pdf`, the registration as `fileNamePart` makes it.
  * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
  *   when the font cannot be fetched, offline included.
@@ -163,7 +165,7 @@ export async function adReport(
     : first.pdf;
   return {
     pdf,
-    filename: `AD-Compliance-${aircraft.registration}-${job.today}.pdf`,
+    filename: `AD-Compliance-${fileNamePart(aircraft.registration, "aircraft")}-${job.today}.pdf`,
   };
 }
 
