@@ -2,11 +2,12 @@
  * Responsibility: Pins the records package content: section order and files,
  *   row order and wording per table, placeholders, component fallbacks, the
  *   file plan and its size limit, file paths, the README with its
- *   organization and records-copy line, and the ZIP name.
+ *   organization, records-copy line and records time zone, the zone's
+ *   changes table, and the ZIP name.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/recordsPackage.ts, statusSheet.ts,
  *   airworthiness.ts, components.ts, workOrders.ts, model.ts, rejection.ts,
- *   productIdentity.ts, organization.ts (type),
+ *   productIdentity.ts, organization.ts and recordsSettings.ts (types),
  *   src/data/demo.ts and tests/fixtures (dueFleet, workOrders).
  */
 import { describe, expect, it } from "vitest";
@@ -29,8 +30,10 @@ import {
   type ChangeLogRows,
   type HistoryCoverage,
   type PackageFile,
+  type RecordsPackage,
   type RecordsSectionId,
 } from "./recordsPackage";
+import type { RecordsSettings } from "./recordsSettings";
 import type { ExportIdentity } from "./organization";
 import { PRODUCT_NAME } from "./productIdentity";
 import { Rejection } from "./rejection";
@@ -47,6 +50,37 @@ const DAY_MS = 86_400_000;
 const MB = 1024 * 1024;
 const AT = Date.parse("2026-06-01T12:00:00Z");
 const EMPTY_LOG: ChangeLogRows = { entries: [], complete: true };
+const FULL: HistoryCoverage = { complete: true };
+const ZONE_RULE =
+  "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
+const ADOPTED_AT = Date.parse("2026-11-20T09:02:00Z");
+const MOVED_AT = Date.parse("2026-12-01T14:05:00Z");
+const CHICAGO: RecordsSettings = {
+  timeZone: {
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: true,
+    damaged: false,
+    changes: [
+      {
+        kind: "changed",
+        from: "America/New_York",
+        to: "America/Chicago",
+        at: MOVED_AT,
+        by: "Jordan Lee",
+        reason: "Base moved to Texas",
+      },
+      {
+        kind: "adopted",
+        to: "America/New_York",
+        at: ADOPTED_AT,
+        by: "the system",
+        reason: "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+      },
+    ],
+    moreChanges: false,
+  },
+};
 const SKYLINE: ExportIdentity = {
   name: "Skyline",
   certificateNumber: "SKY123",
@@ -57,7 +91,17 @@ function build(
   uuid = s.aircraft[0].uuid,
   log: ChangeLogRows = EMPTY_LOG,
 ) {
-  return buildRecordsPackage(s, uuid, TODAY, log);
+  return buildRecordsPackage(s, uuid, TODAY, log, FULL, undefined);
+}
+
+function readmeOf(pkg: RecordsPackage, records?: RecordsSettings) {
+  return recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE, records);
+}
+
+function changeLogOf(pkg: RecordsPackage) {
+  const found = pkg.sections.find((x) => x.id === "changeLog");
+  if (!found) throw new Error("No change log section");
+  return found;
 }
 
 function section(s: Snapshot, id: RecordsSectionId, uuid?: string) {
@@ -162,6 +206,7 @@ describe("buildRecordsPackage", () => {
       ["componentRequirements", "component-requirements.csv"],
       ["form337Copies", "form-337.csv"],
       ["changeLog", "change-log.csv"],
+      ["recordsTimeZone", "records-time-zone.csv"],
     ]);
     const status = statusSheet(s, s.aircraft[0].uuid, TODAY);
     const kept = (
@@ -197,6 +242,7 @@ describe("buildRecordsPackage", () => {
       ["componentRequirements", "No component requirements recorded"],
       ["form337Copies", "No Form 337 copies on file"],
       ["changeLog", "No changes recorded"],
+      ["recordsTimeZone", "No time zone changes known on this device"],
     ]);
   });
 
@@ -589,7 +635,7 @@ describe("buildRecordsPackage", () => {
         `Logbook page photo of work order ${order.number}`,
       ],
     ]);
-    const text = recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE);
+    const text = readmeOf(pkg);
     expect(text).toContain(
       `\nlogbook-photos/ - The current photos of signed logbook pages (a flight's line or a work order's signed page), named <upload date (UTC)>-<file name>:\n  logbook-photos/2026-06-01-image.jpg - Logbook page photo of the flight starting 2026-05-01 15:00 UTC.\n  logbook-photos/2026-06-01-image (2).jpg - Logbook page photo of work order ${order.number}.\n`,
     );
@@ -681,10 +727,7 @@ describe("buildRecordsPackage", () => {
     expect(complete.notes).toEqual([
       "0 entries; the change log is append-only.",
     ]);
-    const full = buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, {
-      entries,
-      complete: true,
-    }).sections.at(-1)!;
+    const full = changeLogOf(build(s, undefined, { entries, complete: true }));
     expect(full.rows).toEqual([
       ["2026-06-01 12:00", "Flight · logged", "ghost", "f1", "-", "-", "-"],
       [
@@ -698,19 +741,16 @@ describe("buildRecordsPackage", () => {
       ],
     ]);
     expect(full.warning).toBeUndefined();
-    const offline = buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, {
-      entries,
-      complete: false,
-      fromDevice: true,
-    }).sections.at(-1)!;
+    const offline = changeLogOf(
+      build(s, undefined, { entries, complete: false, fromDevice: true }),
+    );
     expect(offline.warning).toBe(
       `Partial change log: 2 entries, only the recent changes kept on the exporting device, which was offline. This records system holds the complete change log; export again while connected to include it.`,
     );
     expect(offline.notes).toEqual([offline.warning]);
-    const capped = buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, {
-      entries,
-      complete: false,
-    }).sections.at(-1)!;
+    const capped = changeLogOf(
+      build(s, undefined, { entries, complete: false }),
+    );
     expect(capped.warning).toBe(
       "Partial change log: the newest 2 entries. The change log is longer than one package reads, so older entries are not included.",
     );
@@ -718,9 +758,15 @@ describe("buildRecordsPackage", () => {
 
   it("marks flights, discrepancies and work orders partial when made offline (H4)", () => {
     const s = demoSnapshot();
-    const sections = (history?: HistoryCoverage) =>
-      buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, EMPTY_LOG, history)
-        .sections;
+    const sections = (history: HistoryCoverage = FULL) =>
+      buildRecordsPackage(
+        s,
+        s.aircraft[0].uuid,
+        TODAY,
+        EMPTY_LOG,
+        history,
+        undefined,
+      ).sections;
     const history = (pkg: ReturnType<typeof sections>) =>
       pkg.filter((x) =>
         ["flights", "discrepancies", "workOrders"].includes(x.id),
@@ -734,13 +780,18 @@ describe("buildRecordsPackage", () => {
     ]);
     expect(offline[0].notes[0]).toBe(offline[0].warning);
     const readme = recordsReadme(
-      buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, EMPTY_LOG, {
-        complete: false,
-        fromDevice: true,
-      }),
+      buildRecordsPackage(
+        s,
+        s.aircraft[0].uuid,
+        TODAY,
+        EMPTY_LOG,
+        { complete: false, fromDevice: true },
+        undefined,
+      ),
       { at: "x", by: "y" },
       [],
       SKYLINE,
+      undefined,
     );
     expect(readme).toContain(
       "the change log lists every change; this package's copy of the records is partial (see WARNINGS).",
@@ -754,7 +805,7 @@ describe("buildRecordsPackage", () => {
   it("opens with SKYLINE: RECORDS PACKAGE and 'Organization: Skyline, certificate number SKY123', before Aircraft", () => {
     const pkg = build(demoSnapshot());
     const head = (identity: ExportIdentity) =>
-      recordsReadme(pkg, { at: "x", by: "y" }, [], identity)
+      recordsReadme(pkg, { at: "x", by: "y" }, [], identity, undefined)
         .split("\n")
         .slice(0, 3);
     expect(head(SKYLINE)).toEqual([
@@ -776,10 +827,10 @@ describe("buildRecordsPackage", () => {
     const uuid = s.aircraft[0].uuid;
     const offline = { complete: false, fromDevice: true } as const;
     const readmes = [
-      buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG),
-      buildRecordsPackage(s, uuid, TODAY, { entries: [], ...offline }),
-      buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG, offline),
-    ].map((pkg) => recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE));
+      build(s, uuid),
+      build(s, uuid, { entries: [], ...offline }),
+      buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG, offline, undefined),
+    ].map((pkg) => readmeOf(pkg));
     for (const readme of readmes) {
       const paragraphs = readme.split("\n\n");
       const legal = paragraphs.findIndex((x) => x.includes("91.417(c)"));
@@ -791,12 +842,7 @@ describe("buildRecordsPackage", () => {
   it("says 'this records system' where the prose names the system", () => {
     const s = demoSnapshot();
     const readme = (log: ChangeLogRows) =>
-      recordsReadme(
-        buildRecordsPackage(s, s.aircraft[0].uuid, TODAY, log),
-        { at: "x", by: "y" },
-        [],
-        SKYLINE,
-      );
+      readmeOf(build(s, s.aircraft[0].uuid, log));
     const complete = readme(EMPTY_LOG);
     expect(complete).toContain(
       "The records held in this records system for this aircraft, for inspection under 14 CFR 91.417(c)",
@@ -875,9 +921,10 @@ describe("recordsReadme and recordsPackageName", () => {
       { at: "2026-06-15 09:30 UTC", by: "Alex Morgan" },
       [],
       SKYLINE,
+      undefined,
     );
     expect(text).toContain(
-      "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan\n",
+      "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan. Due dates and statuses were counted from 2026-06-15 on this device's calendar.\n",
     );
     expect(text).toContain("14 CFR 91.417(c)");
     expect(text).toContain("signed entries in the aircraft's logbooks remain");
@@ -902,6 +949,7 @@ describe("recordsReadme and recordsPackageName", () => {
         },
       ],
       SKYLINE,
+      undefined,
     );
     expect(skipped).toMatch(
       /SKIPPED FILES\nfiles\/a\.pdf - Work order WO-1 attachment: Could not be downloaded\.\n$/,
@@ -917,13 +965,154 @@ describe("recordsReadme and recordsPackageName", () => {
       complete: false,
       fromDevice: true,
     });
-    const text = recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE);
+    const text = readmeOf(pkg);
     expect(text).toContain(
-      `this package's copy of it is partial (see WARNINGS).\n\n${RECORDS_COPY_LINE}\n\nWARNINGS\nPartial change log: 0 entries, only the recent changes kept on the exporting device`,
+      `this package's copy of it is partial (see WARNINGS).\n\n${RECORDS_COPY_LINE}\n\nRECORDS TIME ZONE\nRecords time zone: not yet known on this device\n${ZONE_RULE}\n\nWARNINGS\nPartial change log: 0 entries, only the recent changes kept on the exporting device`,
     );
     expect(text).toContain(
       "\nchange-log.csv - Change log (0 rows), partial: see WARNINGS.\n",
     );
     expect(text).not.toContain("so the change log lists every change");
+  });
+});
+
+describe("the records time zone in the package", () => {
+  const withZone = (records: RecordsSettings | undefined) => {
+    const s = demoSnapshot();
+    const uuid = s.aircraft[0].uuid;
+    return buildRecordsPackage(s, uuid, TODAY, EMPTY_LOG, FULL, records);
+  };
+  const zoneSection = (records: RecordsSettings | undefined) =>
+    withZone(records).sections.find((x) => x.id === "recordsTimeZone")!;
+
+  it("lists every change oldest first in records-time-zone.csv", () => {
+    const confirmed = {
+      kind: "confirmed",
+      to: "America/Chicago",
+      at: MOVED_AT + DAY_MS,
+      by: "Jordan Lee",
+      reason: "",
+    } as const;
+    const records: RecordsSettings = {
+      timeZone: {
+        ...CHICAGO.timeZone,
+        changes: [confirmed, ...CHICAGO.timeZone.changes],
+      },
+    };
+    const x = zoneSection(records);
+    expect(x.title).toBe("Records time zone changes");
+    expect(x.file).toBe("records-time-zone.csv");
+    expect(x.columns).toEqual([
+      "When (UTC)",
+      "Change",
+      "From",
+      "To",
+      "By",
+      "Reason",
+    ]);
+    expect(x.rows).toEqual([
+      [
+        "2026-11-20 09:02",
+        "Adopted",
+        "-",
+        "America/New_York",
+        "the system",
+        "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+      ],
+      [
+        "2026-12-01 14:05",
+        "Changed",
+        "America/New_York",
+        "America/Chicago",
+        "Jordan Lee",
+        "Base moved to Texas",
+      ],
+      [
+        "2026-12-02 14:05",
+        "Confirmed",
+        "-",
+        "America/Chicago",
+        "Jordan Lee",
+        "-",
+      ],
+    ]);
+    expect(x.notes).toEqual([
+      "Records time zone: Central Time (America/Chicago)",
+      ZONE_RULE,
+    ]);
+    expect(x.warning).toBeUndefined();
+  });
+
+  it("holds no change without a profile, and says why", () => {
+    const x = zoneSection(undefined);
+    expect(x.rows).toEqual([
+      ["No time zone changes known on this device", "-", "-", "-", "-", "-"],
+    ]);
+    expect(x.notes[0]).toBe("Records time zone: not yet known on this device");
+    const none = zoneSection({
+      timeZone: { ...CHICAGO.timeZone, confirmed: false, changes: [] },
+    });
+    expect(none.rows[0][0]).toBe("No time zone changes saved");
+    expect(none.notes[0]).toBe(
+      "Records time zone: Central Time (America/Chicago) (unconfirmed)",
+    );
+  });
+
+  it("warns when the profile lists only the newest changes", () => {
+    const x = zoneSection({
+      timeZone: { ...CHICAGO.timeZone, moreChanges: true },
+    });
+    expect(x.warning).toBe(
+      "Partial records time zone changes: the newest 2. Earlier changes are in the change log.",
+    );
+    expect(x.notes[0]).toBe(x.warning);
+  });
+
+  it("says in the Generated line which calendar due dates were counted on", () => {
+    const s = demoSnapshot();
+    const uuid = s.aircraft[0].uuid;
+    const generated = (records?: RecordsSettings) =>
+      readmeOf(
+        buildRecordsPackage(s, uuid, "2026-12-01", EMPTY_LOG, FULL, records),
+        records,
+      )
+        .split("\n")
+        .find((line) => line.startsWith("Generated: "));
+    expect(generated(CHICAGO)).toBe(
+      "Generated: x by y. Due dates and statuses were counted from 2026-12-01 in Central Time (America/Chicago).",
+    );
+    expect(generated()).toBe(
+      "Generated: x by y. Due dates and statuses were counted from 2026-12-01 on this device's calendar.",
+    );
+  });
+
+  it("puts RECORDS TIME ZONE after the records-copy line, newest change first", () => {
+    const pkg = withZone(CHICAGO);
+    const paragraphs = readmeOf(pkg, CHICAGO).split("\n\n");
+    const copy = paragraphs.indexOf(RECORDS_COPY_LINE);
+    expect(paragraphs[copy + 1]).toBe(
+      [
+        "RECORDS TIME ZONE",
+        "Records time zone: Central Time (America/Chicago)",
+        "2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas",
+        "2026-11-20 09:02 UTC adopted America/New_York by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+        ZONE_RULE,
+      ].join("\n"),
+    );
+    expect(paragraphs[copy + 2].startsWith("FILES\n")).toBe(true);
+    expect(readmeOf(pkg, CHICAGO)).toContain(
+      "\nrecords-time-zone.csv - Records time zone changes (2 rows).\n",
+    );
+  });
+
+  it("ends the block with the change log pointer past the listed changes", () => {
+    const records: RecordsSettings = {
+      timeZone: { ...CHICAGO.timeZone, moreChanges: true },
+    };
+    const text = readmeOf(withZone(records), records);
+    expect(text).toContain(
+      "by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.\nEarlier changes are in the change log.\n",
+    );
+    expect(text).toContain("\nWARNINGS\nPartial records time zone changes");
   });
 });

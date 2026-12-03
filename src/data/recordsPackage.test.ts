@@ -1,12 +1,13 @@
 /**
  * Responsibility: Pins the assembled records package: its name, the files in
  *   the ZIP, the README's skipped list, change-log paging, data: URL files,
- *   a download that fails, the progress messages, and the organization in
- *   the README and on records.pdf.
+ *   a download that fails, the progress messages, the organization in the
+ *   README and on records.pdf, and the records date and zone they count in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, fflate, node:fs, src/data/recordsPackage.ts,
  *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts,
- *   src/domain/recordsPackage.ts, src/domain/organization.ts (type),
+ *   src/domain/recordsPackage.ts, src/domain/organization.ts and
+ *   recordsSettings.ts (types), tests/fixtures/recordsSettings.ts,
  *   pdfjs-dist.
  */
 // @vitest-environment node
@@ -27,6 +28,8 @@ import type { FileRef } from "../domain/fileLinks";
 import type { AuditEntry } from "../domain/model";
 import type { ExportIdentity } from "../domain/organization";
 import { RECORDS_COPY_LINE } from "../domain/recordsPackage";
+import type { RecordsSettings } from "../domain/recordsSettings";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const PAGE = 100;
@@ -99,6 +102,52 @@ function entry(i: number, aircraftUuid: string): AuditEntry {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+// Late evening in Chicago, already the next day in UTC.
+const CHICAGO_EVENING = new Date("2026-12-02T04:00:00Z");
+const CHICAGO: RecordsSettings = {
+  timeZone: {
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: true,
+    damaged: false,
+    changes: [
+      {
+        kind: "changed",
+        from: "America/New_York",
+        to: "America/Chicago",
+        at: Date.parse("2026-12-01T14:05:00Z"),
+        by: "Jordan Lee",
+        reason: "Base moved to Texas",
+      },
+      {
+        kind: "adopted",
+        to: "America/New_York",
+        at: Date.parse("2026-11-20T09:02:00Z"),
+        by: "the system",
+        reason: "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+      },
+    ],
+    moreChanges: false,
+  },
+};
+
+async function packageFiles(
+  snapshot: ReturnType<typeof demoSnapshot>,
+  now: Date,
+) {
+  stubFetch({});
+  const result = await exportRecordsPackage({
+    snapshot,
+    identity: SKYLINE,
+    aircraftUuid: snapshot.aircraft[0].uuid,
+    backend: fakeBackend([]),
+    fileLinks: null,
+    now,
+  });
+  const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+  return { name: result.name, files, readme: strFromU8(files["README.txt"]) };
+}
 
 // One page's text runs, joined by newlines, as a viewer extracts them.
 async function pdfPageText(bytes: Uint8Array, n: number): Promise<string> {
@@ -173,6 +222,7 @@ describe("exportRecordsPackage", () => {
       "flights.csv",
       "form-337.csv",
       "form-337/2026-03-01-Repair.pdf",
+      "records-time-zone.csv",
       "records.pdf",
       "status-airworthiness.csv",
       "status-component-limits.csv",
@@ -445,5 +495,48 @@ describe("exportRecordsPackage", () => {
         now: NOW,
       }),
     ).rejects.toThrow("Unable to load the PDF font. Reconnect and try again.");
+  });
+
+  it("counts from the records date and lists the zone's changes", async () => {
+    const { name, files, readme } = await packageFiles(
+      withRecords(demoSnapshot(), CHICAGO),
+      CHICAGO_EVENING,
+    );
+    expect(name).toBe("N206DF-records-2026-12-01.zip");
+    expect(readme).toContain(
+      "Generated: 2026-12-02 04:00 UTC by Alex Morgan. Due dates and statuses were counted from 2026-12-01 in Central Time (America/Chicago).",
+    );
+    expect(readme).toContain(
+      "\nRECORDS TIME ZONE\nRecords time zone: Central Time (America/Chicago)\n2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee: Base moved to Texas\n",
+    );
+    expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
+      '"When (UTC)","Change","From","To","By","Reason"',
+      '"2026-11-20 09:02","Adopted","","America/New_York","the system","Adopted from the deployment\'s RECORDS_TIME_ZONE setting."',
+      '"2026-12-01 14:05","Changed","America/New_York","America/Chicago","Jordan Lee","Base moved to Texas"',
+    ]);
+    const firstPage = await pdfPageText(files["records.pdf"], 1);
+    expect(firstPage).toContain(
+      "Statuses as of 2026-12-01, Central Time (America/Chicago)",
+    );
+  });
+
+  it("says the zone is not yet known without a profile", async () => {
+    const { files, readme } = await packageFiles(
+      demoSnapshot(),
+      CHICAGO_EVENING,
+    );
+    expect(readme).toContain(
+      "\nRECORDS TIME ZONE\nRecords time zone: not yet known on this device\n",
+    );
+    expect(readme).toMatch(
+      /Due dates and statuses were counted from \d{4}-\d{2}-\d{2} on this device's calendar\./,
+    );
+    expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
+      '"When (UTC)","Change","From","To","By","Reason"',
+      '"No time zone changes known on this device","","","","",""',
+    ]);
+    expect(await pdfPageText(files["records.pdf"], 1)).toContain(
+      "on this device's calendar",
+    );
   });
 });

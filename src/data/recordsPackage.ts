@@ -6,8 +6,8 @@
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
  *   aircraftStatusReport, historyLoads), src/domain (recordsPackage,
- *   organization, auditHistory, csv, flights, model, and statusSheet and
- *   fileLinks types).
+ *   recordsSettings, recordsTimeZone, organization, auditHistory, csv,
+ *   flights, and model, statusSheet and fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
  * is the on-demand copy for an inspector, buyer or insurer.
@@ -21,7 +21,7 @@ import { tablePdf, type PageOrientation, type PdfTable } from "./tablePdf";
 import { toCsv } from "../domain/csv";
 import { MAX_AUDIT_PAGE_SIZE } from "../domain/auditHistory";
 import { formatUtcMinute } from "../domain/flights";
-import { localDate, type AuditEntry, type Snapshot } from "../domain/model";
+import type { AuditEntry, Snapshot } from "../domain/model";
 import type { StatusSectionId } from "../domain/statusSheet";
 import type { FileRef } from "../domain/fileLinks";
 import { organizationLine, type ExportIdentity } from "../domain/organization";
@@ -40,6 +40,12 @@ import {
   type RecordsSectionId,
   type SkippedFile,
 } from "../domain/recordsPackage";
+import {
+  recordsOf,
+  recordsTodayOf,
+  type RecordsSettings,
+} from "../domain/recordsSettings";
+import { zoneLabel } from "../domain/recordsTimeZone";
 
 /**
  * The most change-log pages read for one package: 400 pages of 100 entries.
@@ -89,10 +95,18 @@ const SECTION_LAYOUT: Record<RecordsSectionId, Layout> = {
   },
   form337Copies: { shares: [60, 30, 16, 60, 70], orientation: "portrait" },
   changeLog: { shares: [28, 36, 30, 40, 40, 60, 60], orientation: "landscape" },
+  recordsTimeZone: {
+    shares: [28, 18, 34, 34, 30, 70],
+    orientation: "portrait",
+  },
 };
 
 /** What the export needs and how it reports progress. */
 export interface RecordsPackageRequest {
+  /**
+   * The exporter's workspace; its cached profile gives the records time zone
+   * the package counts dates in.
+   */
   snapshot: Snapshot;
   /**
    * The organization the package is from, named in the README and on every
@@ -131,7 +145,9 @@ export interface RecordsPackageResult {
  * with older work orders' attachments (H4); without a backend the
  * snapshot's records stand in and the README says the log and the history
  * are partial. Files are fetched one at a time; one that fails to download is
- * skipped and listed in README.txt rather than failing the package.
+ * skipped and listed in README.txt rather than failing the package. Due
+ * dates, the file name's date and the band count from the records date in
+ * the profile's zone, or this device's date without a profile.
  *
  * @param request - The snapshot, aircraft, backend and progress callback.
  * @returns The ZIP as a Blob, its name, and the skipped files.
@@ -147,7 +163,8 @@ export async function exportRecordsPackage(
   const { snapshot, aircraftUuid, now = new Date() } = request;
   assertRecordsExporter(snapshot, aircraftUuid);
   const progress = request.onProgress ?? (() => {});
-  const today = localDate(now.getTime());
+  const records = recordsOf(snapshot);
+  const today = recordsTodayOf(snapshot, now.getTime());
   progress("Loading the change log…");
   const changeLog = await loadChangeLog(request, progress);
   const history = await loadHistory(request, progress);
@@ -157,9 +174,10 @@ export async function exportRecordsPackage(
     today,
     changeLog,
     history.coverage,
+    records,
   );
   progress("Printing records.pdf…");
-  const pdf = await printTables(pkg, request.identity, now);
+  const pdf = await printTables(pkg, request.identity, now, records);
   const plan = planPackageFiles(pkg.files);
   const { copied, skipped } = await copyFiles(
     plan.included,
@@ -174,6 +192,7 @@ export async function exportRecordsPackage(
     { at: `${formatUtcMinute(now.toISOString())} UTC`, by: snapshot.user.name },
     skipped,
     request.identity,
+    records,
   );
   const zip = zipSync({
     "README.txt": strToU8(readme),
@@ -236,6 +255,7 @@ async function printTables(
   pkg: RecordsPackage,
   identity: ExportIdentity,
   now: Date,
+  records: RecordsSettings | undefined,
 ): Promise<Uint8Array> {
   const { aircraft } = pkg;
   const font = await loadDejaVuFont();
@@ -244,13 +264,22 @@ async function printTables(
     header: {
       title: `${aircraft.registration} | AIRCRAFT RECORDS PACKAGE`,
       subtitle: `${aircraft.makeModel} | S/N ${aircraft.serial} | ${aircraft.program}`,
-      right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
+      right: `Generated ${formatUtcMinute(now.toISOString())} UTC | ${statusesAsOf(pkg.countedFrom, records)}`,
       organization: organizationLine(identity),
     },
     footer: { note: RECORDS_COPY_LINE, label: aircraft.registration },
     font,
   });
   return new Uint8Array(pdf.output("arraybuffer"));
+}
+
+function statusesAsOf(
+  date: string,
+  records: RecordsSettings | undefined,
+): string {
+  return records
+    ? `Statuses as of ${date}, ${zoneLabel(records.timeZone.zone)}`
+    : `Statuses as of ${date} on this device's calendar`;
 }
 
 function toTable(section: RecordsSection): PdfTable {
