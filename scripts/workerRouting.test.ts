@@ -20,7 +20,12 @@ import {
 import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
 import worker from "../worker/index";
 import { workerVarsFor, type WorkerVars } from "../worker/installConfig";
-import { CONFIG_PATH, isWorkerPath } from "../worker/paths";
+import {
+  BRAND_AIRCRAFT_PATH,
+  BRAND_LOGO_PATH,
+  CONFIG_PATH,
+  isWorkerPath,
+} from "../worker/paths";
 
 const ROOT = path.resolve(__dirname, "..");
 const SITE = "https://ops.example.test";
@@ -165,8 +170,13 @@ describe("routing to the Worker", () => {
       "/manifest.webmanifest",
       "/icons/192.png",
       "/icons/unknown.png",
+      BRAND_LOGO_PATH,
+      BRAND_AIRCRAFT_PATH,
+      "/brand/unknown",
     ])
       expect(isWorkerPath(pathname), pathname).toBe(true);
+    // The bundled drawing stays a static file beside the Worker's images.
+    expect(isWorkerPath("/branding/aircraft.webp")).toBe(false);
     expect(files.filter(isWorkerPath)).toEqual([]);
   });
 });
