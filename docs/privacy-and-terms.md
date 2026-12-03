@@ -27,6 +27,35 @@ A text is plain text: `#` and `##` start headings, a blank line starts a
 paragraph, and `- ` starts a bullet. An `https:` or `mailto:` address becomes a
 link. Anything else, HTML and other Markdown included, shows as typed.
 
+A version is also refused while it holds a hidden character that changes the
+reading direction (U+202A to U+202E and U+2066 to U+2069). These are
+invisible, yet they can make a link show one address and open another. The
+pages drop any such character when they show a text.
+
+### The editor
+
+System administrators publish from **Settings → Organization → Privacy and
+terms**. The block shows each text's current version, date and publisher, or
+"Not published (the shipped text is a draft)".
+
+- **Edit privacy notice** or **Edit terms of use** opens the editor on the
+  current version, or on the shipped outline when none is published.
+- **Fill in organization details** replaces the organization's placeholders
+  (name, address, contact email and phone, website) with the details saved
+  under **Details**. Other placeholders stay for the lawyer's wording.
+- The editor lists the placeholders and hidden characters left, with
+  **Remove hidden characters**, and keeps **Publish version N** off until
+  none are left and **What changed** is filled in.
+- The preview below the text is the reader's page; under the privacy notice
+  it shows the error-report section, which the editor cannot change.
+- The draft stays on this device until it is published, and is cleared at
+  sign-out. If another administrator publishes while a draft is open, the
+  editor says so and offers **Start from version N** or **Keep my draft**
+  before it publishes over the newer version.
+
+Publishing needs a connection; offline the block says "Reconnect to publish."
+In the demo the editor opens on the outline, and publishing is off.
+
 ## Where people read them
 
 | Where                                                | Who                                                     |
