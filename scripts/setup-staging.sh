@@ -4,7 +4,7 @@
 # Layer: Script. Run by hand from a clone, never in CI; reads and sets GitHub
 #   settings through gh, and never takes a secret.
 # Dependencies: gh (signed in), node after npm ci, curl,
-#   scripts/install-overlay.mjs.
+#   scripts/install-overlay.mjs, docs/guide/setup-code.html.
 #
 # Each secret goes from the provider's page straight into GitHub's settings,
 # and the wizard checks it there by name only. Runbook:
@@ -212,7 +212,7 @@ ENV_FILE=.env.staging-wizard
 # secret or variable whenever its environment lacks one of that name, so at
 # repository level each would stand in for an install that lacks its own.
 readonly INSTALL_NAMES="CONVEX_DEPLOY_KEY CLOUDFLARE_API_TOKEN
-  CLOUDFLARE_ACCOUNT_ID FIRST_ADMIN_PASSWORD INSTALL_SETTINGS"
+  CLOUDFLARE_ACCOUNT_ID INSTALL_SETTINGS"
 # How far back the run checks look, so another install's later runs never
 # hide staging's.
 readonly RECENT_RUNS=20
@@ -232,8 +232,8 @@ STAGE_FUNCTIONS=(
   stage_install_settings
   stage_names_in_place
   stage_first_time_setup
-  stage_admin_password
   stage_first_deploy
+  stage_claim_staging
   stage_sample_program
   stage_retire_production
   stage_enable_staging
@@ -419,41 +419,42 @@ stage_names_in_place() {
   say "  or source maps."
   step "No install's secret, nor INSTALL_SETTINGS, at repository level: an"
   say "  install missing its own would deploy with it."
+  step "No FIRST_ADMIN_PASSWORD on staging: an older setup used it, and"
+  say "  nothing reads it now. Delete it if it is there."
   open_url "$REPO_URL/settings/secrets/actions"
   verify "staging holds no VENDOR_ name" holds_no_vendor_names "$STAGING"
   verify "the repository holds no install's secret or settings" \
     repository_holds_no_install_names
+  verify "staging holds no FIRST_ADMIN_PASSWORD" \
+    holds_no_old_admin_password "$STAGING"
 }
 
 stage_first_time_setup() {
   stage "First-time setup for staging"
-  say "It readies staging's Convex deployment: sign-in keys, functions, and"
-  say "the first system administrator, a vendor staff member."
+  say "It readies staging's Convex deployment (sign-in keys and functions),"
+  say "then opens first-administrator setup for 7 days with a setup code's"
+  say "fingerprint. Staging claims like a customer's install: you make the"
+  say "code, and claim staging with it once the site is up."
   if ran_green_for first-time-setup.yml "Set up $STAGING"; then
     say "It has already run green for staging."
     return 0
   fi
-  step "Add the staging environment secret FIRST_ADMIN_PASSWORD: the"
-  say "  administrator's first password."
-  open_url "$REPO_URL/settings/environments"
-  verify "staging holds the secret FIRST_ADMIN_PASSWORD" \
-    holds secret FIRST_ADMIN_PASSWORD "$STAGING"
-  step "Run First-time setup from main: environment staging, the"
-  say "  administrator's name and email, and tick the empty-deployment box."
+  step "Make a code on the setup-code page, opened from this clone. Keep the"
+  say "  code to yourself, in a password manager: whoever holds it can claim"
+  say "  staging. Never paste it here, on GitHub or in a chat."
+  open_url "file://$PWD/docs/guide/setup-code.html"
+  note "The fingerprint (sc1.…) is two hashes of the code: it opens setup but"
+  note "cannot claim it. Use it for staging only."
+  step "Run First-time setup from main: environment staging, the fingerprint"
+  say "  as setup_code_fingerprint (never the code), and tick the"
+  say "  empty-deployment box."
+  warn "If it refuses the value as a setup code, delete that run (the run's"
+  say "  menu, Delete workflow run), since its log shows the value, and make"
+  say "  a new code."
   open_url "$REPO_URL/actions/workflows/first-time-setup.yml"
   pause "Press Enter once the run has finished."
   verify "First-time setup ran green for staging" \
     ran_green_for first-time-setup.yml "Set up $STAGING"
-}
-
-stage_admin_password() {
-  stage "Delete the first administrator's password"
-  say "First-time setup has used it; now only the administrator keeps it."
-  say "Staging's deploys are not turned on while it is on staging."
-  open_url "$REPO_URL/settings/environments"
-  step "staging: delete the secret FIRST_ADMIN_PASSWORD."
-  verify "staging no longer holds FIRST_ADMIN_PASSWORD" \
-    lacks secret FIRST_ADMIN_PASSWORD "$STAGING"
 }
 
 stage_first_deploy() {
@@ -467,6 +468,24 @@ stage_first_deploy() {
   open_url "$(site_url)"
   verify "the site shows the staging label" \
     confirm "Does it show \"Staging · test data only\"?"
+}
+
+stage_claim_staging() {
+  stage "Claim staging"
+  say "Staging's first system administrator, a vendor staff member, claims"
+  say "it at its setup page with the code from the setup-code page."
+  if setup_claimed; then
+    say "Staging is claimed already: setup is closed."
+    return 0
+  fi
+  open_url "$(site_url)/setup"
+  step "Enter the code, your name and email, and a password of 15 to 128"
+  say "  characters. You become staging's first system administrator, and"
+  say "  setup closes for good."
+  note "Code lost, or 7 days gone? Make a new code and run First-time setup"
+  note "again with its fingerprint: the old code stops working."
+  pause "Press Enter once you are signed in."
+  verify "staging is set up" setup_claimed
 }
 
 stage_sample_program() {
@@ -689,8 +708,9 @@ staging_ready() {
     holds variable INSTALL_SETTINGS "$STAGING" || ready=1
   ready_check "staging holds no VENDOR_ name" \
     holds_no_vendor_names "$STAGING" || ready=1
-  ready_check "staging no longer holds FIRST_ADMIN_PASSWORD" \
-    lacks secret FIRST_ADMIN_PASSWORD "$STAGING" || ready=1
+  ready_check "staging holds no FIRST_ADMIN_PASSWORD" \
+    holds_no_old_admin_password "$STAGING" || ready=1
+  ready_check "staging is set up" setup_claimed || ready=1
   ready_check "the repository holds no install's secret or settings" \
     repository_holds_no_install_names || ready=1
   ready_check "First-time setup ran green for staging" \
@@ -706,6 +726,13 @@ ready_check() {
   if "$@" >/dev/null 2>&1; then return 0; fi
   warn "Not ready: $what."
   return 1
+}
+
+# holds_no_old_admin_password ENVIRONMENT: no FIRST_ADMIN_PASSWORD is left
+# from the setup before setup codes. Nothing reads it, so it would only keep
+# an administrator's first password on GitHub.
+holds_no_old_admin_password() {
+  lacks secret FIRST_ADMIN_PASSWORD "$1"
 }
 
 holds_install_secrets() {
@@ -864,6 +891,21 @@ site_is_staging() {
   ' "$config" "$STAGING_CONVEX_URL" || return 1
   headers=$(curl -fsS --max-time "$SITE_CHECK_TIMEOUT_S" -D - -o /dev/null "$site/") || return 1
   grep -qi '^x-robots-tag: noindex' <<<"$headers"
+}
+
+# setup_claimed: staging's deployment answers setupCode:status with "ready",
+# so it has its first administrator and setup is closed.
+setup_claimed() {
+  local answer
+  answer=$(curl -fsS --max-time "$SITE_CHECK_TIMEOUT_S" \
+    -H 'Content-Type: application/json' \
+    -d '{"path":"setupCode:status","args":{},"format":"json"}' \
+    "$STAGING_CONVEX_URL/api/query") || return 1
+  node -e '
+    let answer;
+    try { answer = JSON.parse(process.argv[1]); } catch { process.exit(1); }
+    process.exit(answer?.status === "success" && answer.value === "ready" ? 0 : 1);
+  ' "$answer"
 }
 
 run_first_deploy() {
