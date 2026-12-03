@@ -26,7 +26,7 @@ import {
   CERTIFICATE_NUMBER_MAX,
   SHORT_NAME_MAX,
   organizationOf,
-  organizationSchema,
+  organizationInputSchema,
   type Organization,
   type OrganizationIdentity,
   type OrganizationRecord,
@@ -303,7 +303,7 @@ async function refreshRecord(
 
 function organizationFromForm(data: FormData): Organization {
   const address = addressFromForm(data, "address");
-  return organizationSchema.parse({
+  return organizationInputSchema.parse({
     name: value(data, "name"),
     shortName: value(data, "shortName"),
     website: value(data, "website"),

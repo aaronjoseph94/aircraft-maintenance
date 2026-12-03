@@ -112,6 +112,7 @@ import {
   organizationChange,
   organizationDone,
   organizationRecordOf,
+  organizationInputSchema,
   organizationSchema,
   type Organization,
 } from "../domain/organization";
@@ -1573,7 +1574,7 @@ function saveDemoOrganization(
   s: Snapshot,
   input: { organization: Organization; version: number; reason?: string },
 ) {
-  const after = organizationSchema.parse(input.organization);
+  const after = organizationInputSchema.parse(input.organization);
   const reason = settingReason(input.reason);
   const row = newestVersion(s.settingVersions ?? {}, "organization");
   const change = organizationChange(

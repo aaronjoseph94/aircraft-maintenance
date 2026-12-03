@@ -2193,6 +2193,14 @@ it("refuses a demo organization that breaks a field rule, or an over-long reason
   ).rejects.toThrow("Enter a valid website address.");
   await expect(
     backend.saveOrganization({
+      organization: { ...SKYLINE, name: "\u2067Skyline" },
+      version: 0,
+    }),
+  ).rejects.toThrow(
+    "Remove the hidden characters, such as reading-direction marks.",
+  );
+  await expect(
+    backend.saveOrganization({
       organization: SKYLINE,
       version: 0,
       reason: "x".repeat(501),
