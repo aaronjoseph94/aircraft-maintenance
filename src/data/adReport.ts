@@ -3,15 +3,17 @@
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (lineFit, drawBoldText),
- *   src/data/tablePdf.ts (embedFont),
+ *   src/data/pdfLayout.ts (cutToWidth, drawBoldText, lineFit),
+ *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
- *   src/domain/model.ts, src/domain/recordsSettings.ts.
+ *   src/domain/model.ts, src/domain/recordsSettings.ts,
+ *   src/domain/organization.ts (ExportIdentity).
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
  * blank fields and signatures are left for a person to complete. Every page
- * is in the embedded DejaVu Sans, which has one face; the AD number, its
- * section and continuation lines print stroked, so each record stands out.
+ * is in the embedded DejaVu Sans, which has one face; the organization's
+ * name, the AD number, its section and continuation lines print stroked, so
+ * each record stands out.
  */
 import { jsPDF } from "jspdf";
 import {
@@ -41,13 +43,22 @@ import {
   recordsTodayOf,
   type RecordsSettings,
 } from "../domain/recordsSettings";
+import type { ExportIdentity } from "../domain/organization";
 import { loadDejaVuFont } from "./pdfFont";
-import { drawBoldText, lineFit } from "./pdfLayout";
-import { embedFont } from "./tablePdf";
+import { cutToWidth, drawBoldText, lineFit } from "./pdfLayout";
+import {
+  embedFont,
+  MISSING_GLYPH_NOTE,
+  type EmbeddedFont,
+  type Printable,
+} from "./tablePdf";
 
 const LEFT_MM = 12.7;
 const WIDTH_MM = 190.5;
 const TOP_MM = 15;
+// In the top margin, above the worksheet's own header on every page.
+const HEADING_MM = 10;
+const HEADING_FONT_PT = 10;
 const BOTTOM_MM = 261;
 const LEADING_MM = 3.5;
 const PADDING_MM = 1;
@@ -81,8 +92,9 @@ type Cell = { text: string; share: number; bold?: boolean };
 /** Layout state while one worksheet is written. */
 type Sheet = {
   pdf: jsPDF;
-  /** Makes text printable in the embedded font, as `embedFont` returns. */
-  printable: (value: string) => string;
+  printable: Printable;
+  /** The organization's name, printable and cut to the page's width. */
+  heading: string;
   snapshot: Snapshot;
   aircraft: Aircraft;
   y: number;
@@ -95,19 +107,31 @@ type Sheet = {
 /** What every page's footer prints besides its page number. */
 type Footer = { label: string; notes: string[] };
 
+/** Everything one rendering of the worksheet reads. */
+type Job = {
+  s: Snapshot;
+  aircraft: Aircraft;
+  identity: ExportIdentity;
+  font: EmbeddedFont;
+  today: string;
+};
+
 /**
  * Builds the AD compliance worksheet for one aircraft: its ADs (including
  * those on installed components) grouped by section, then component, then AD
  * number, each group starting a page under its own header. Corrected
  * compliance entries replace the originals, which are printed with them.
- * Every page's footer names the records time zone and its newest changes,
- * one line each, and is dated, like the file, by the records date. Text
- * prints as written in the embedded DejaVu Sans; a character it lacks
- * prints as a box.
+ * Every page opens with the organization's name, in bold and cut to the
+ * page's width. Its footer names the records time zone and its newest
+ * changes, one line each, and is dated, like the file, by the records date.
+ * Text prints as written in the embedded DejaVu Sans; a character it lacks
+ * prints as a box, and then every footer ends with a line saying so.
  *
  * @param s - Snapshot holding the aircraft, ADs, components, work orders
  *   and the cached install profile.
  * @param aircraftUuid - The aircraft to report on.
+ * @param identity - Who keeps the records. Only the name prints: the
+ *   certificate number belongs on the records package and status sheet.
  * @returns The document and its file name, `AD-Compliance-<registration>-
  *   <records date>.pdf`.
  * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
@@ -117,36 +141,27 @@ type Footer = { label: string; notes: string[] };
 export async function adReport(
   s: Snapshot,
   aircraftUuid: string,
+  identity?: ExportIdentity,
 ): Promise<{ pdf: jsPDF; filename: string }> {
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
   if (!aircraft) throw Error("Aircraft not found.");
-  const font = await loadDejaVuFont();
-  const pdf = new jsPDF({ unit: "mm", format: "letter" });
-  const printable = embedFont(pdf, font);
-  const today = recordsTodayOf(s, Date.now());
-  const footer: Footer = {
-    label: printable(
-      `${aircraft.registration} | AD Compliance Report | ${today}`,
-    ),
-    notes: footerNotes(pdf, printable, recordsOf(s)),
-  };
-  const sheet: Sheet = {
-    pdf,
-    printable,
-    snapshot: s,
+  const job: Job = {
+    s,
     aircraft,
-    y: TOP_MM,
-    bottom: Math.min(BOTTOM_MM, notesTop(footer) - NOTES_GAP_MM),
-    group: [],
-    continuedAD: "",
+    identity: identity ?? { name: "" },
+    font: await loadDejaVuFont(),
+    today: recordsTodayOf(s, Date.now()),
   };
-  const records = listRecords(s, aircraftUuid);
-  if (!records.length) writeNoRecordsNotice(sheet);
-  for (const group of groupRecords(records)) writeGroup(sheet, group);
-  writeFooters(pdf, footer);
+  // Whether a box prints is known only once the text is laid out, and the
+  // line explaining it takes room from every page, so the rare worksheet
+  // with a box is laid out a second time.
+  const first = writeWorksheet(job, false);
+  const pdf = first.printable.hadMissingGlyph()
+    ? writeWorksheet(job, true).pdf
+    : first.pdf;
   return {
     pdf,
-    filename: `AD-Compliance-${aircraft.registration}-${today}.pdf`,
+    filename: `AD-Compliance-${aircraft.registration}-${job.today}.pdf`,
   };
 }
 
@@ -171,10 +186,15 @@ export function adReportWorkOrders(s: Snapshot, aircraftUuid: string) {
  *
  * @param s - Snapshot holding the aircraft and its ADs.
  * @param id - The aircraft's uuid.
+ * @param identity - Who keeps the records, as {@link adReport} prints it.
  * @throws {Error} As {@link adReport}.
  */
-export async function saveADReport(s: Snapshot, id: string): Promise<void> {
-  const { pdf, filename } = await adReport(s, id);
+export async function saveADReport(
+  s: Snapshot,
+  id: string,
+  identity?: ExportIdentity,
+): Promise<void> {
+  const { pdf, filename } = await adReport(s, id, identity);
   pdf.save(filename);
 }
 
@@ -184,6 +204,7 @@ export async function saveADReport(s: Snapshot, id: string): Promise<void> {
  *
  * @param s - Snapshot holding the aircraft and its ADs.
  * @param id - The aircraft's uuid.
+ * @param identity - Who keeps the records, as {@link adReport} prints it.
  * @param opened - A tab opened in the click handler. Pass it when this module
  *   is loaded on demand: browsers block pop-ups opened after an await.
  * @throws {Error} "Allow pop-ups to print the report." when there is no tab;
@@ -192,11 +213,12 @@ export async function saveADReport(s: Snapshot, id: string): Promise<void> {
 export async function printADReport(
   s: Snapshot,
   id: string,
+  identity?: ExportIdentity,
   opened: Window | null = window.open("", "_blank"),
 ): Promise<void> {
   if (!opened) throw Error("Allow pop-ups to print the report.");
   try {
-    const { pdf } = await adReport(s, id);
+    const { pdf } = await adReport(s, id, identity);
     pdf.autoPrint();
     const url = URL.createObjectURL(pdf.output("blob"));
     opened.location.href = url;
@@ -205,6 +227,51 @@ export async function printADReport(
     opened.close();
     throw e;
   }
+}
+
+function writeWorksheet(
+  job: Job,
+  boxNote: boolean,
+): { pdf: jsPDF; printable: Printable } {
+  const { s, aircraft } = job;
+  const pdf = new jsPDF({ unit: "mm", format: "letter" });
+  const printable = embedFont(pdf, job.font);
+  const footer: Footer = {
+    label: printable(
+      `${aircraft.registration} | AD Compliance Report | ${job.today}`,
+    ),
+    notes: footerNotes(pdf, printable, recordsOf(s), boxNote),
+  };
+  pdf.setFontSize(HEADING_FONT_PT);
+  const sheet: Sheet = {
+    pdf,
+    printable,
+    heading: cutToWidth(pdf, printable(job.identity.name), WIDTH_MM),
+    snapshot: s,
+    aircraft,
+    y: TOP_MM,
+    bottom: Math.min(BOTTOM_MM, notesTop(footer) - NOTES_GAP_MM),
+    group: [],
+    continuedAD: "",
+  };
+  writeHeading(sheet);
+  const records = listRecords(s, aircraft.uuid);
+  if (!records.length) writeNoRecordsNotice(sheet);
+  for (const group of groupRecords(records)) writeGroup(sheet, group);
+  writeFooters(pdf, footer);
+  return { pdf, printable };
+}
+
+function addPage(sheet: Sheet): void {
+  sheet.pdf.addPage();
+  sheet.y = TOP_MM;
+  writeHeading(sheet);
+}
+
+function writeHeading({ pdf, heading }: Sheet): void {
+  pdf.setFontSize(HEADING_FONT_PT);
+  pdf.setTextColor(0);
+  drawBoldText(pdf, heading, LEFT_MM, HEADING_MM);
 }
 
 function cell(text: string, share = 1, bold = false): Cell {
@@ -256,10 +323,7 @@ function writeNoRecordsNotice(sheet: Sheet): void {
 function writeGroup(sheet: Sheet, group: AD[]): void {
   sheet.group = group;
   sheet.continuedAD = "";
-  if (sheet.y > TOP_MM) {
-    sheet.pdf.addPage();
-    sheet.y = TOP_MM;
-  }
+  if (sheet.y > TOP_MM) addPage(sheet);
   writeHeader(sheet);
   for (const r of group) writeEntry(sheet, r);
   sheet.continuedAD = "";
@@ -504,8 +568,7 @@ function drawSectionBand(pdf: jsPDF, section: string, y: number, h: number) {
 }
 
 function startPage(sheet: Sheet): void {
-  sheet.pdf.addPage();
-  sheet.y = TOP_MM;
+  addPage(sheet);
   writeHeader(sheet);
   if (!sheet.continuedAD) return;
   sheet.pdf.setFontSize(BODY_FONT_PT);
@@ -586,8 +649,9 @@ function drawRow(
 // Each listed change takes one line; any other note line wraps.
 function footerNotes(
   pdf: jsPDF,
-  printable: (value: string) => string,
+  printable: Printable,
   records: RecordsSettings | undefined,
+  boxNote: boolean,
 ): string[] {
   pdf.setFontSize(FOOTER_FONT_PT);
   const lines = pageFooterNoteLines(
@@ -595,6 +659,7 @@ function footerNotes(
     PAGE_FOOTER_CHANGES,
     lineFit(pdf, printable, WIDTH_MM),
   );
+  if (boxNote) lines.push(MISSING_GLYPH_NOTE);
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
   );

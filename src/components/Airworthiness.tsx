@@ -6,12 +6,14 @@
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
  *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
  *   recordsSettings and the AD helpers), ./design, ./ui, ./TermTip,
- *   ./WorkOrderNumber and the AD, FAA, parts and ops components.
+ *   ./WorkOrderNumber, ./useExportIdentity and the AD, FAA, parts and ops
+ *   components.
  */
 import { ADTrackingFields } from "./ADTrackingFields";
 import { localDate, type Snapshot } from "../domain/model";
 import { ADWorkOrderButton } from "./ADWorkOrderButton";
 import { WorkOrderNumber } from "./WorkOrderNumber";
+import { useExportIdentity } from "./useExportIdentity";
 import { isPilotView } from "../domain/pilotView";
 import { adRemaining } from "../domain/adRemaining";
 import { memberLicense } from "../domain/certifications";
@@ -313,8 +315,10 @@ function useADScreen() {
   const editable =
     can(state, aircraft, "maintenance") && (demo || (online && connected));
   const aircraftRecord = state.aircraft.find((a) => a.uuid === aircraft);
+  const identity = useExportIdentity();
   return {
     ...screen,
+    identity,
     ...screenActions(screen),
     search,
     setSearch,
@@ -550,7 +554,11 @@ async function saveReport(ad: ADScreen) {
   try {
     // Loaded on demand so the PDF library stays out of startup.
     const report = await import("../data/adReport");
-    await report.saveADReport(await reportRecords(ad, report), ad.aircraft);
+    await report.saveADReport(
+      await reportRecords(ad, report),
+      ad.aircraft,
+      ad.identity,
+    );
   } catch (e) {
     ad.setError(errorText(e));
   }
@@ -565,6 +573,7 @@ async function printReport(ad: ADScreen) {
     await report.printADReport(
       await reportRecords(ad, report),
       ad.aircraft,
+      ad.identity,
       tab,
     );
   } catch (e) {

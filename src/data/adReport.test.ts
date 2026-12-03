@@ -35,6 +35,10 @@ import {
   pdfLines,
   serveDejaVuFont,
 } from "../../tests/fixtures/pdfText";
+import { MAX_NAME, WIDE_NAME } from "../../tests/fixtures/organizationMaximums";
+import { exportIdentity, type ExportIdentity } from "../domain/organization";
+import { PRODUCT_NAME } from "../domain/productIdentity";
+import { MISSING_GLYPH_NOTE } from "./tablePdf";
 
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
@@ -49,6 +53,12 @@ const CYRILLIC = "Перенос базы";
 // No font has U+1F6E9, so it prints as U+25A1.
 const NO_GLYPH = "\u{1F6E9}";
 const BOX = "\u25A1";
+const SKYLINE: ExportIdentity = {
+  name: "Skyline Air Charter",
+  certificateNumber: "SKY123",
+};
+// Enough applicability text to run one AD over several pages.
+const LONG_REASON = "Long applicability detail. ".repeat(700);
 
 beforeEach(serveDejaVuFont);
 afterEach(() => {
@@ -127,7 +137,7 @@ test("prints the worksheet fields, applicability and PCW without inventing signa
     componentHours: null,
   };
   s.airworthiness = [r];
-  const { pdf } = await adReport(s, a.uuid);
+  const { pdf } = await adReport(s, a.uuid, SKYLINE);
   const output = await textOf(pdf);
   for (const label of [
     "2026-01-01",
@@ -148,7 +158,7 @@ test("paginates long entries without dropping the final text", async () => {
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
-  const { pdf } = await adReport(s, s.aircraft[0].uuid);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   const lines = await pdfLines(pdf);
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   expect(lines.join("\n")).toContain("FINAL-TEXT");
@@ -163,7 +173,7 @@ test("wraps the longest AD number inside the page where it continues", async () 
       reason: "Long applicability detail. ".repeat(700),
     }),
   ];
-  const { pdf } = await adReport(s, s.aircraft[0].uuid);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   const width = pdf.internal.pageSize.getWidth();
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
@@ -176,13 +186,111 @@ test("wraps the longest AD number inside the page where it continues", async () 
   }
 });
 
+test("heads every page with the organization's name in bold, never its certificate number", async () => {
+  const s = demoSnapshot();
+  s.airworthiness = [recordedAD(s, "2026-02-02", { reason: LONG_REASON })];
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = await pageRuns(pdf, page);
+    expect(runs[0].text).toBe(SKYLINE.name);
+    expect(Math.min(...runs.map((run) => run.top))).toBe(runs[0].top);
+  }
+  const bold = await pdfBoldRuns(pdf);
+  expect(bold.filter((text) => text === SKYLINE.name)).toHaveLength(
+    pdf.getNumberOfPages(),
+  );
+  const output = await textOf(pdf);
+  expect(output).not.toContain("SKY123");
+  expect(output).not.toContain(PRODUCT_NAME);
+});
+
+test("names the config's appName before the profile arrives", async () => {
+  const s = demoSnapshot();
+  const identity = exportIdentity({}, "Ridgeline Ops");
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, identity);
+  expect((await pdfLines(pdf))[0]).toBe("Ridgeline Ops");
+});
+
+test("prints the name without hidden characters, and a control as a space", async () => {
+  const s = demoSnapshot();
+  const identity = { name: "Sky\u0085line \u202Eria\u202C\u200B Air" };
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, identity);
+  expect((await pdfLines(pdf))[0]).toBe("Sky line ria Air");
+});
+
+test("prints the longest name whole and cuts the widest to the page", async () => {
+  const s = demoSnapshot();
+  s.airworthiness = [recordedAD(s, "2026-02-02", { reason: LONG_REASON })];
+  for (const name of [MAX_NAME, WIDE_NAME]) {
+    const { pdf } = await adReport(s, s.aircraft[0].uuid, { name });
+    const width = pdf.internal.pageSize.getWidth();
+    const runs = (await pageRuns(pdf, 2)).filter((run) => run.text.trim());
+    expectApart(runs);
+    const [heading] = runs;
+    const right = width - MARGIN_MM;
+    expect(heading.right).toBeLessThanOrEqual(right + EDGE_SLACK_MM);
+    if (name === MAX_NAME) expect(heading.text).toBe(name);
+    else {
+      expect(heading.text).toMatch(/^W+…$/);
+      // Cut at the margin, not short of it: less than one W's width.
+      expect(heading.right).toBeGreaterThan(right - 4);
+    }
+  }
+});
+
+test("adds the box line to every page's footer only when a box printed", async () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  s.airworthiness = [recordedAD(s, "2026-02-02", { reason: LONG_REASON })];
+  const boxed = await adReport(s, s.aircraft[0].uuid, {
+    name: `Skyline ${NO_GLYPH}`,
+  });
+  const { pdf } = boxed;
+  const height = pdf.internal.pageSize.getHeight();
+  expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    const notes = zoneNoteRuns(runs);
+    expect(notes).toHaveLength(FOOTER_NOTE_LINES);
+    const note = runs.filter((run) => run.text === MISSING_GLYPH_NOTE);
+    expect(note).toHaveLength(1);
+    expect(note[0].top).toBeGreaterThan(notes.at(-1)?.top ?? height);
+    for (const run of runs)
+      if (!notes.includes(run) && run.top < notes[0].top)
+        expect(bottomOf(run)).toBeLessThan(notes[0].top);
+  }
+  const plain = await adReport(s, s.aircraft[0].uuid, SKYLINE);
+  expect(await pdfLines(plain.pdf)).not.toContain(MISSING_GLYPH_NOTE);
+});
+
+test("starts the row after a wrapped continuation line as far below it as after a short one", async () => {
+  const s = demoSnapshot();
+  const gapAfterContinuation = async (number: string) => {
+    s.airworthiness = [recordedAD(s, number, { reason: LONG_REASON })];
+    const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
+    const runs = await pageRuns(pdf, 2);
+    const last = runs.findIndex((run) => run.text.endsWith("(continued)"));
+    return {
+      oneLine: runs[last].text.startsWith("AD "),
+      gap: runs[last + 1].top - runs[last].top,
+    };
+  };
+  const short = await gapAfterContinuation("2026-02-02");
+  const wrapped = await gapAfterContinuation("W".repeat(AD_NUMBER_MAX_LENGTH));
+  expect([short.oneLine, wrapped.oneLine]).toEqual([true, false]);
+  expect(wrapped.gap).toBeCloseTo(short.gap, 1);
+});
+
 test("prints each AD's number, its section and its continuation bold, and its labels regular", async () => {
   const s = demoSnapshot();
   const r = recordedAD(s, `2026-02-02 ${NO_GLYPH}`, {
     reason: "Long applicability detail. ".repeat(700),
   });
   s.airworthiness = [r];
-  const bold = await pdfBoldRuns((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const bold = await pdfBoldRuns(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
   expect(bold).toContain(`2026-02-02 ${BOX}`);
   expect(bold).toContain("Airframe");
   expect(bold).toContain(`AD 2026-02-02 ${BOX} (continued)`);
@@ -213,7 +321,9 @@ test("prints a corrected compliance entry once, with the original it replaced", 
     },
   ];
   s.airworthiness = [r];
-  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const output = await textOf(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
   expect(output).toContain("Method: CORRECTED-METHOD");
   expect(output).toContain("WRONG-PAGE");
   expect(output).toContain("Method: ORIGINAL-METHOD | Name: Mechanic");
@@ -232,7 +342,7 @@ test("groups by section, then component, then AD number in numeric order, a page
     recordedAD(s, "2026-9-01"),
     recordedAD(s, "2026-OTHER", { aircraftUuid: s.aircraft[1].uuid }),
   ];
-  const { pdf } = await adReport(s, a.uuid);
+  const { pdf } = await adReport(s, a.uuid, SKYLINE);
   const lines = await pdfLines(pdf);
   const output = lines.join("\n");
   const order = ["2026-9-01", "2026-10-01", "Engine", "2020-ENGINE"];
@@ -250,20 +360,22 @@ test("marks component hours Unavailable when its usage cannot be computed", asyn
   const a = s.aircraft[0];
   s.management = [installedEngine(s, totalSeconds(a) + 3600)];
   s.airworthiness = [recordedAD(s, "2020-ENGINE", { componentUuid: "engine" })];
-  const lines = await pdfLines((await adReport(s, a.uuid)).pdf);
+  const lines = await pdfLines((await adReport(s, a.uuid, SKYLINE)).pdf);
   expect(lines).toContain("Hours (TSN): Unavailable");
 });
 
 test("says when no ADs are recorded instead of printing an empty worksheet", async () => {
   const s = demoSnapshot();
-  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const output = await textOf(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
   expect(output).toContain("No AD records have been entered for this");
 });
 
 test("names the file and dates each page footer by today's local date", async () => {
   vi.useFakeTimers({ now: new Date(2026, 5, 15, 12), toFake: ["Date"] });
   const s = demoSnapshot();
-  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid);
+  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   const lines = await pdfLines(pdf);
   expect(filename).toBe("AD-Compliance-N206DF-2026-06-15.pdf");
   expect(lines).toContain("N206DF | AD Compliance Report | 2026-06-15");
@@ -280,7 +392,7 @@ test("names the file and dates each page footer by the records date", async () =
     timeZone: { ...MAX_RECORDS.timeZone, zone: "America/Chicago" },
   };
   const s = withRecords(demoSnapshot(), chicago);
-  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid);
+  const { pdf, filename } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   expect(filename).toBe("AD-Compliance-N206DF-2026-12-01.pdf");
   expect(await pdfLines(pdf)).toContain(
     "N206DF | AD Compliance Report | 2026-12-01",
@@ -293,7 +405,7 @@ test("ends every page with compact zone notes, apart from the rows, at the maxim
   r.source.number = "2026-02-02";
   r.reason = "Long applicability detail. ".repeat(700) + "FINAL-TEXT";
   s.airworthiness = [r];
-  const { pdf } = await adReport(s, s.aircraft[0].uuid);
+  const { pdf } = await adReport(s, s.aircraft[0].uuid, SKYLINE);
   const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
@@ -328,7 +440,9 @@ test("prints a customer's name in any script, and a character no font has as the
     }),
   ];
   s.airworthiness[0].source.subject = "Société Aérienne Ōtaki";
-  const output = await textOf((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const output = await textOf(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
   expect(output).toContain("Subject: Société Aérienne Ōtaki");
   expect(output).toContain(`Name: ${GREEK}`);
   expect(output).toContain(`Required action: ${CYRILLIC} ${BOX}`);
@@ -350,7 +464,9 @@ test("prints the zone notes' names and reasons in any script", async () => {
   };
   const s = withRecords(demoSnapshot(), records);
   s.aircraft[0].registration = `N206${NO_GLYPH}`;
-  const lines = await pdfLines((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const lines = await pdfLines(
+    (await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf,
+  );
   const boxed = (line: string) => line.replaceAll(NO_GLYPH, BOX);
   for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
     expect(lines).toContain(boxed(note));
@@ -360,13 +476,13 @@ test("prints the zone notes' names and reasons in any script", async () => {
 
 test("says the zone is not yet known in the footer without a profile", async () => {
   const s = demoSnapshot();
-  expect(await pdfLines((await adReport(s, s.aircraft[0].uuid)).pdf)).toContain(
-    "Records time zone: not yet known on this device",
-  );
+  expect(
+    await pdfLines((await adReport(s, s.aircraft[0].uuid, SKYLINE)).pdf),
+  ).toContain("Records time zone: not yet known on this device");
 });
 
 test("refuses an unknown aircraft without fetching the font", async () => {
-  await expect(adReport(demoSnapshot(), "missing")).rejects.toThrow(
+  await expect(adReport(demoSnapshot(), "missing", SKYLINE)).rejects.toThrow(
     "Aircraft not found.",
   );
   expect(fetch).not.toHaveBeenCalled();
@@ -375,7 +491,7 @@ test("refuses an unknown aircraft without fetching the font", async () => {
 test("fails when the font cannot be loaded", async () => {
   vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
   const s = demoSnapshot();
-  await expect(adReport(s, s.aircraft[0].uuid)).rejects.toThrow(
+  await expect(adReport(s, s.aircraft[0].uuid, SKYLINE)).rejects.toThrow(
     "Unable to load the PDF font. Reconnect and try again.",
   );
 });
@@ -386,7 +502,7 @@ test("prints in the given tab and releases its URL after two minutes", async () 
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
   const tab = printTab();
   const s = demoSnapshot();
-  await printADReport(s, s.aircraft[0].uuid, tab as unknown as Window);
+  await printADReport(s, s.aircraft[0].uuid, SKYLINE, tab as unknown as Window);
   expect(tab.location.href).toBe("blob:report");
   vi.advanceTimersByTime(119999);
   expect(revoke).not.toHaveBeenCalled();
@@ -396,12 +512,12 @@ test("prints in the given tab and releases its URL after two minutes", async () 
 
 test("asks for pop-ups without a tab, and closes the tab when the report fails", async () => {
   const s = demoSnapshot();
-  await expect(printADReport(s, s.aircraft[0].uuid, null)).rejects.toThrow(
-    "Allow pop-ups to print the report.",
-  );
+  await expect(
+    printADReport(s, s.aircraft[0].uuid, SKYLINE, null),
+  ).rejects.toThrow("Allow pop-ups to print the report.");
   const tab = printTab();
   await expect(
-    printADReport(s, "missing", tab as unknown as Window),
+    printADReport(s, "missing", SKYLINE, tab as unknown as Window),
   ).rejects.toThrow("Aircraft not found.");
   expect(tab.close).toHaveBeenCalled();
 });
