@@ -181,3 +181,12 @@ it("puts the organization's name in a removal tag's company, else the Flight Pro
   };
   expect(inventoryTagFields(s, c).company).toBe("Skyline Aviation");
 });
+
+it("names the Flight Program on a removal tag when the cached organization is damaged", () => {
+  const s = partsFixture();
+  const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  s.installProfile = { organization: { name: "", website: "" } };
+  expect(inventoryTagFields(s, workOrderComponent()).company).toBe(
+    program?.name,
+  );
+});
