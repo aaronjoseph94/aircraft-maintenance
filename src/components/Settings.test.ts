@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins the Settings page: which sections each role sees, the
- *   section links, account facts and alert email, pending entries, program
- *   details, labor rate, CSV exports and off-site backup status.
+ *   section links and block anchors, account facts and alert email, pending
+ *   entries, program details, labor rate, CSV exports and off-site backup
+ *   status.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Settings.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain/model.ts (types).
+ *   src/data/demo.ts (seed), src/domain (model types, settingsAnchors).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
  * component's useState values by name and key, record effects, and capture
@@ -16,6 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Snapshot } from "../domain/model";
+import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
 
 type Props = Record<string, unknown>;
@@ -283,6 +285,7 @@ describe("settings", () => {
       "Alerts",
       "This device",
       "Flight Program",
+      "Organization",
       "System",
     ]);
     asMember({ groupIds: ["demo-pilots"] });
@@ -294,6 +297,48 @@ describe("settings", () => {
       "This device",
       "Flight Program",
     ]);
+  });
+
+  it("shows Organization to system administrators only, between Flight Program and System", () => {
+    let html = render(h(Settings));
+    expect(html).toMatch(
+      /href="#program".*href="#organization".*href="#system"/,
+    );
+    expect(html).toContain('id="organization-flight-types"');
+    asMember({ groupIds: ["demo-pilots"] });
+    s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+    html = render();
+    expect(html).toContain('href="#program"');
+    expect(html).not.toContain("#organization");
+    expect(html).not.toContain('id="organization');
+  });
+
+  it("marks Organization current for a link to one of its blocks", async () => {
+    ui.workspace.hash = "organization-flight-types";
+    render(h(Settings));
+    expect(render()).toContain('href="#organization" aria-current="location"');
+    await runEffects();
+    expect(calls).toEqual([["scroll", "organization-flight-types"]]);
+    ui.workspace.hash = "offsite-backups";
+    expect(render()).toContain('href="#system" aria-current="location"');
+    // A block the user cannot see leaves the first section current.
+    asMember({ groupIds: ["demo-pilots"] });
+    ui.workspace.hash = "organization-flight-types";
+    expect(render()).toContain('href="#account" aria-current="location"');
+  });
+
+  it("renders the Organization blocks in the order of ORGANIZATION_ANCHORS", () => {
+    const html = render(h(Settings));
+    const section = html.slice(
+      html.indexOf('<section id="organization"'),
+      html.indexOf('<section id="system"'),
+    );
+    const ids = [
+      ...section.matchAll(/<div id="([a-z-]+)" class="set-block/g),
+    ].map((m) => m[1]);
+    const anchors: readonly string[] = ORGANIZATION_ANCHORS;
+    expect(ids).toEqual(anchors.filter((anchor) => ids.includes(anchor)));
+    expect(ids).toContain("organization-flight-types");
   });
 
   it("jumps to a section unless a modifier asks for a new tab", async () => {

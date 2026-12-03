@@ -1,14 +1,15 @@
 /**
  * Responsibility: The Settings page: how the app behaves, in the My account,
- *   Alerts, This device, Flight Program and System sections.
+ *   Alerts, This device, Flight Program, Organization and System sections.
  * Layer: UI. React components; Administration (Admin.tsx) decides who can do
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, memberRole, model, programs, taskCards, productIdentity), the panels
- *   it embeds (./AddressVerificationSettings, ./AircraftSpruce, ./DemoBackup,
- *   ./DeviceAlerts, ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
- *   ./SettingsExtracts, ./SettingsSystem, ./UserProfile),
+ *   costs, memberRole, model, programs, taskCards, productIdentity,
+ *   settingsAnchors), the panels it embeds (./AddressVerificationSettings,
+ *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./ExpiringDates,
+ *   ./FaaKeySettings, ./Fleet, ./LargeText, ./SettingsExtracts,
+ *   ./SettingsOrganization, ./SettingsSystem, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -18,9 +19,10 @@
  *   My account, Alerts, This device — everyone;
  *   Flight Program — Flight Program administrators (and system
  *     administrators, for whom programPermission(…, "admin") is true);
- *   System — system administrators only.
+ *   Organization and System — system administrators only.
  * Sections are deep-linkable: /settings#account, #alerts, #device, #program,
- * #system.
+ * #organization, #system; so are the blocks src/domain/settingsAnchors.ts
+ * names, such as #organization-flight-types.
  */
 import {
   useEffect,
@@ -46,6 +48,7 @@ import {
   Moon,
   PencilSimple,
   Sun,
+  TreeStructure,
   UserCircle,
   Users,
   WifiSlash,
@@ -76,6 +79,10 @@ import {
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import {
+  ORGANIZATION_ANCHORS,
+  SYSTEM_ANCHORS,
+} from "../domain/settingsAnchors";
 import { AsyncForm, Field, errorText, safeHref, value } from "./ui";
 import {
   Facts,
@@ -99,6 +106,7 @@ import { LargeTextBlock } from "./LargeText";
 import { ExpiringDates } from "./ExpiringDates";
 import { ProgramExtract, SystemExtract } from "./SettingsExtracts";
 import { DeploymentStatus, OffsiteBackups } from "./SettingsSystem";
+import { OrganizationBlocks } from "./SettingsOrganization";
 import { Block, settingsDateTime } from "./SettingsBlock";
 import {
   useDeploymentFeatures,
@@ -106,7 +114,8 @@ import {
 } from "./useDeploymentFeatures";
 import "../styles/screens/settings.css";
 
-type SectionKey = "account" | "alerts" | "device" | "program" | "system";
+type SectionKey =
+  "account" | "alerts" | "device" | "program" | "organization" | "system";
 const SECTION_META: Record<
   SectionKey,
   { label: string; icon: IconType; description: string }
@@ -134,12 +143,23 @@ const SECTION_META: Record<
     description:
       "Details, labor rate, expiring dates, Aircraft Spruce account and exports for the active Flight Program.",
   },
+  organization: {
+    label: "Organization",
+    icon: TreeStructure,
+    description: "Install-wide settings every Flight Program shares.",
+  },
   system: {
     label: "System",
     icon: HardDrives,
     description:
       "What the deployment has turned on, integration keys shared by every Flight Program, the deployment's expiring dates and backups.",
   },
+};
+// The block anchors each section holds, so a link to a block marks its
+// section current.
+const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
+  organization: ORGANIZATION_ANCHORS,
+  system: SYSTEM_ANCHORS,
 };
 const MS_PER_DAY = 86_400_000;
 const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
@@ -148,8 +168,9 @@ type Program = NonNullable<Snapshot["programs"]>[number];
 
 /**
  * The Settings page: section links, then My account, Alerts and This device
- * for everyone, Flight Program for its administrators and System for system
- * administrators. Opening /settings#<section> scrolls to that section.
+ * for everyone, Flight Program for its administrators, and Organization and
+ * System for system administrators. Opening /settings#<section> or
+ * /settings#<block anchor> scrolls to it and marks its section current.
  *
  * @returns The page; it needs a loaded snapshot.
  */
@@ -164,13 +185,13 @@ export function Settings() {
   useEffect(() => {
     if (hash) document.getElementById(hash)?.scrollIntoView();
   }, [hash]);
-  const current = sections.find((k) => k === hash) ?? sections[0];
+  const current = sectionOf(hash, sections);
   return (
     <div className="set-page">
       <PageHeader
         eyebrow="SETTINGS"
         title="Settings"
-        description="Your account, alerts and this device; for administrators, the Flight Program and the system."
+        description="Your account, alerts and this device; for administrators, the Flight Program, the organization and the system."
       />
       <SectionLinks sections={sections} current={current} />
       <div className="set-sections">
@@ -178,6 +199,11 @@ export function Settings() {
         <AlertsSection email={features.email} />
         <DeviceSection />
         {sections.includes("program") && <ProgramSection />}
+        {sections.includes("organization") && (
+          <Section id="organization" index={4}>
+            <OrganizationBlocks />
+          </Section>
+        )}
         {sections.includes("system") && <SystemSection features={features} />}
       </div>
     </div>
@@ -760,7 +786,7 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
 function SystemSection({ features }: { features: DeploymentFeatures }) {
   const s = useWorkspace((x) => x.snapshot)!;
   return (
-    <Section id="system" index={4}>
+    <Section id="system" index={5}>
       <DeploymentStatus features={features} />
       <div className="set-block set-embed">
         <FaaKeySettings level={3} />
@@ -784,8 +810,17 @@ function visibleSections(s: Snapshot): SectionKey[] {
     "alerts",
     "device",
     ...(programPermission(s, "admin") ? (["program"] as const) : []),
-    ...(s.user.isAdmin ? (["system"] as const) : []),
+    ...(s.user.isAdmin ? (["organization", "system"] as const) : []),
   ];
+}
+
+// The section a /settings#<hash> opens: the section itself, or the one that
+// holds the block the anchor names; else the first.
+function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
+  const holder = sections.find(
+    (key) => key === hash || BLOCK_ANCHORS[key]?.includes(hash),
+  );
+  return holder ?? sections[0];
 }
 
 // A modified or middle click keeps the browser's own behaviour (a new tab or
