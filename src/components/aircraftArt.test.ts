@@ -44,9 +44,11 @@ beforeEach(() => {
   hooks.photo = PHOTO;
 });
 
-function render(): ReactElement<{ src: string; onError: () => void }> {
+type ArtProps = { src: string; onError: () => void; alt: string };
+
+function render(alt?: string): ReactElement<ArtProps> {
   hooks.next = 0;
-  return AircraftArt({}) as ReactElement<{ src: string; onError: () => void }>;
+  return AircraftArt({ alt }) as ReactElement<ArtProps>;
 }
 
 it("shows the bundled photo when the install has none", () => {
@@ -67,4 +69,11 @@ it("tries a new photo version again after an earlier one failed", () => {
   render().props.onError();
   hooks.photo = "/brand/aircraft?v=ffffffffffffffff";
   expect(render().props.src).toBe(hooks.photo);
+});
+
+it("is hidden from screen readers unless it is the content, then named", () => {
+  expect(renderToStaticMarkup(render())).toContain('alt="" aria-hidden="true"');
+  const named = renderToStaticMarkup(render("The current photo"));
+  expect(named).toContain('alt="The current photo"');
+  expect(named).not.toContain("aria-hidden");
 });

@@ -935,18 +935,22 @@ export function Wordmark({
  * the same picture for every aircraft without its own photo. It is the
  * install's default aircraft photo when one is set, else the bundled photo,
  * which also shows when the install's fails to load (offline at a version
- * the device lacks, or removed). Decorative, so hidden from screen readers,
- * and loaded only when it nears the screen.
+ * the device lacks, or removed). Loaded only when it nears the screen.
  *
  * @param props.width - In CSS pixels; defaults to 128. The height follows
  *   the picture's proportions, and the picture never outgrows its container.
+ * @param props.alt - Its name, where the picture is the content (a preview
+ *   of the setting); without one it is decorative and hidden from screen
+ *   readers.
  */
 export function AircraftArt({
   width = AIRCRAFT_WIDTH,
   className,
+  alt,
 }: {
   width?: number;
   className?: string;
+  alt?: string;
 }) {
   const photo = useBrandingImageSrc("aircraftPhoto");
   // Keyed by address, so a new version is tried again after a failure.
@@ -959,8 +963,8 @@ export function AircraftArt({
     <img
       src={src}
       onError={() => setFailed(photo)}
-      alt=""
-      aria-hidden="true"
+      alt={alt ?? ""}
+      aria-hidden={alt === undefined ? "true" : undefined}
       loading="lazy"
       decoding="async"
       width={width}
