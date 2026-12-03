@@ -6,8 +6,10 @@
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./alerts, ./recordsDay, ./recordsTimeZone.
  *
- * Record text is escaped in the HTML and flattened to one line elsewhere, so
- * it cannot add markup or headers; a site URL that is not http(s) is dropped.
+ * Record text and the organization's name are escaped in the HTML and
+ * flattened to one line elsewhere, so they cannot add markup or headers; a
+ * site URL that is not http(s) is dropped. Every email opens with the
+ * organization's name once one is saved, so a reader can tell installs apart.
  */
 import { IMMEDIATE_EMAILS_PER_DAY, severityLabels, type Alert } from "./alerts";
 import { jobTimeText } from "./recordsDay";
@@ -30,13 +32,25 @@ type DigestAlert = Pick<
   "key" | "title" | "detail" | "severity" | "link"
 >;
 
+/** The organization's saved name, for the line each alert email opens with. */
+export interface AlertLetterhead {
+  /** Untrusted: escaped and flattened; missing or blank adds no line. */
+  organizationName?: string;
+}
+
 interface DigestParts {
+  heading: EmailLines;
   program: string;
   base: string;
-  backup: { text: string[]; html: string[] };
+  backup: EmailLines;
   judged: string;
   groups: { label: string; rows: DigestAlert[] }[];
   moreText: string;
+}
+
+interface EmailLines {
+  text: string[];
+  html: string[];
 }
 
 const SEVERITY_ORDER = ["danger", "warning", "info"] as const;
@@ -57,7 +71,8 @@ const URGENT_FOOTER =
  * @param alerts - The alerts, in the order to list them.
  * @param options - The program's name; the site URL to link to, used only
  *   when it is http(s); the off-site backup warning to put first, if any;
- *   the records date and zone the alerts were judged on.
+ *   the records date and zone the alerts were judged on; the organization's
+ *   name to open with.
  * @returns The subject, HTML and text, and the alerts `shown`: the first
  *   {@link DIGEST_LIMIT}; the text and HTML count the rest and end with
  *   "Due dates judged on 1 Dec 2026, Central Time (America/Chicago)." before
@@ -65,7 +80,7 @@ const URGENT_FOOTER =
  */
 export function digestEmail<T extends DigestAlert>(
   alerts: T[],
-  options: {
+  options: AlertLetterhead & {
     programName: string;
     siteUrl?: string;
     backupWarning?: string;
@@ -76,6 +91,7 @@ export function digestEmail<T extends DigestAlert>(
   const more = alerts.length - shown.length;
   const base = siteBase(options.siteUrl);
   const parts: DigestParts = {
+    heading: headingLines(options.organizationName),
     program: oneLine(options.programName),
     base,
     backup: backupLines(options.backupWarning, base),
@@ -95,18 +111,20 @@ export function digestEmail<T extends DigestAlert>(
  * maintenance alerts to send that day.
  *
  * @param warning - The warning.
- * @param options - The site URL to link to Settings, used only when http(s).
+ * @param options - The site URL to link to Settings, used only when http(s);
+ *   the organization's name to open with.
  * @returns The subject, text and HTML.
  */
 export function backupWarningEmail(
   warning: string,
-  options: { siteUrl?: string },
+  options: AlertLetterhead & { siteUrl?: string },
 ) {
+  const heading = headingLines(options.organizationName);
   const backup = backupLines(warning, siteBase(options.siteUrl));
   return {
     subject: "Off-site backup warning",
-    text: [...backup.text, FOOTER].join("\n"),
-    html: [...backup.html, `<p>${FOOTER}</p>`].join(""),
+    text: [...heading.text, ...backup.text, FOOTER].join("\n"),
+    html: [...heading.html, ...backup.html, `<p>${FOOTER}</p>`].join(""),
   };
 }
 
@@ -116,13 +134,13 @@ export function backupWarningEmail(
  *
  * @param alerts - The new urgent alerts, in the order to list them.
  * @param options - The program's name; the site URL to link to, used only
- *   when it is http(s).
+ *   when it is http(s); the organization's name to open with.
  * @returns The subject ("<program>: N urgent alerts"), HTML and text, listing
  *   the first {@link URGENT_LIMIT} and counting the rest.
  */
 export function urgentEmail<T extends DigestAlert>(
   alerts: T[],
-  options: { programName: string; siteUrl?: string },
+  options: AlertLetterhead & { programName: string; siteUrl?: string },
 ) {
   const shown = alerts.slice(0, URGENT_LIMIT);
   const more = alerts.length - shown.length;
@@ -130,7 +148,9 @@ export function urgentEmail<T extends DigestAlert>(
   const base = siteBase(options.siteUrl);
   const heading = `${program}: ${countOf(alerts.length, "urgent alert")}`;
   const moreText = more > 0 ? `and ${more} more in the app.` : "";
+  const letterhead = headingLines(options.organizationName);
   const text = [
+    ...letterhead.text,
     heading,
     "",
     ...shown.map(
@@ -142,6 +162,7 @@ export function urgentEmail<T extends DigestAlert>(
     URGENT_FOOTER,
   ].join("\n");
   const html = [
+    ...letterhead.html,
     `<p><strong>${escapeHtml(heading)}</strong></p>`,
     `<ul>${shown.map((a) => alertItemHtml(a, base)).join("")}</ul>`,
     ...(moreText ? [`<p>${escapeHtml(moreText)}</p>`] : []),
@@ -157,15 +178,17 @@ export function urgentEmail<T extends DigestAlert>(
  * @param programName - The program whose share is spent.
  * @param share - How many immediate emails the program may send a day.
  * @param options - The site URL to link to, used only when it is http(s);
- *   the records time zone, to say when the digest comes.
+ *   the records time zone, to say when the digest comes; the organization's
+ *   name to open with.
  * @returns The subject ("System: <program> reached its share of urgent alert
  *   emails"), plain text and HTML.
  */
 export function shareReachedEmail(
   programName: string,
   share: number,
-  options: { siteUrl?: string; zone: string },
+  options: AlertLetterhead & { siteUrl?: string; zone: string },
 ) {
+  const heading = headingLines(options.organizationName);
   const program = oneLine(programName);
   const base = siteBase(options.siteUrl);
   const lines = [
@@ -176,10 +199,17 @@ export function shareReachedEmail(
   const link = base && `${base}/settings#system`;
   return {
     subject: `System: ${program} reached its share of urgent alert emails`,
-    text: [...lines, ...(link ? [link] : []), "", URGENT_FOOTER].join("\n"),
-    html: [...lines, URGENT_FOOTER]
-      .map((line) => `<p>${escapeHtml(line)}</p>`)
-      .join(""),
+    text: [
+      ...heading.text,
+      ...lines,
+      ...(link ? [link] : []),
+      "",
+      URGENT_FOOTER,
+    ].join("\n"),
+    html: [
+      ...heading.html,
+      ...[...lines, URGENT_FOOTER].map((line) => `<p>${escapeHtml(line)}</p>`),
+    ].join(""),
   };
 }
 
@@ -223,8 +253,20 @@ const siteBase = (siteUrl?: string) =>
     ? siteUrl!.replace(/\/+$/, "")
     : "";
 
+// The name was checked when it was saved, but it still reaches a mail header
+// context here, so every control character and line or paragraph separator
+// becomes a space.
+function headingLines(organizationName?: string): EmailLines {
+  const name = organizationName?.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  if (!name) return { text: [], html: [] };
+  return {
+    text: [name, ""],
+    html: [`<p><strong>${escapeHtml(name)}</strong></p>`],
+  };
+}
+
 /** The backup warning as an email's first lines; empty without a warning. */
-function backupLines(warning: string | undefined, base: string) {
+function backupLines(warning: string | undefined, base: string): EmailLines {
   if (!warning) return { text: [], html: [] };
   const line = `Off-site backups: ${oneLine(warning)}`;
   const link = base && `${base}/settings#system`;
@@ -253,8 +295,9 @@ function judgedLine({ date, zone }: { date: string; zone: string }) {
 }
 
 function digestText(parts: DigestParts) {
-  const { program, base, backup, judged, groups, moreText } = parts;
+  const { heading, program, base, backup, judged, groups, moreText } = parts;
   return [
+    ...heading.text,
     ...backup.text,
     `${program} maintenance alerts`,
     ...groups.flatMap((g) => [
@@ -281,8 +324,9 @@ function alertItemHtml(a: DigestAlert, base: string) {
 }
 
 function digestHtml(parts: DigestParts) {
-  const { program, base, backup, judged, groups, moreText } = parts;
+  const { heading, program, base, backup, judged, groups, moreText } = parts;
   return [
+    ...heading.html,
     ...backup.html,
     `<p>${escapeHtml(program)} maintenance alerts</p>`,
     ...groups.map(

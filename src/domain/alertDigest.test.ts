@@ -1,19 +1,24 @@
 /**
  * Responsibility: Pins how the alert digest groups, flattens and limits its
  *   alerts, and the urgent email and push message. Escaping and links are
- *   pinned in alerts.test.ts, the backup warning in offsiteBackups.test.ts.
+ *   pinned in alerts.test.ts, the backup warning in offsiteBackups.test.ts;
+ *   the organization's heading line on every alert email.
  * Layer: Test. Vitest over pure domain functions.
- * Dependencies: src/domain/alertDigest.ts, alerts.ts (types).
+ * Dependencies: src/domain/alertDigest.ts, alerts.ts (types),
+ *   productIdentity.ts.
  */
 import { expect, it } from "vitest";
 import {
+  backupWarningEmail,
   DIGEST_LIMIT,
   digestEmail,
+  shareReachedEmail,
   URGENT_LIMIT,
   urgentEmail,
   urgentPushPayload,
 } from "./alertDigest";
 import type { Alert } from "./alerts";
+import { PRODUCT_NAME } from "./productIdentity";
 
 const JUDGED = { date: "2026-12-01", zone: "America/Chicago" };
 
@@ -159,4 +164,76 @@ it("tags every push message of a program alike, whatever its count, so a newer c
   expect(
     urgentPushPayload([alert("a", "danger")], "Ops", "program-2").tag,
   ).not.toBe(one.tag);
+});
+
+// Each alert email, built for one organization name (or none).
+const everyAlertEmail = (organizationName?: string) => {
+  const alerts = [alert("a", "danger")];
+  const siteUrl = "https://app.example.test/";
+  return [
+    digestEmail(alerts, {
+      programName: "Ops",
+      judged: JUDGED,
+      organizationName,
+    }),
+    digestEmail(alerts, {
+      programName: "Ops",
+      judged: JUDGED,
+      backupWarning: "No off-site backup for 30 hours.",
+      organizationName,
+    }),
+    urgentEmail(alerts, { programName: "Ops", siteUrl, organizationName }),
+    backupWarningEmail("No off-site backup for 30 hours.", {
+      siteUrl,
+      organizationName,
+    }),
+    shareReachedEmail("Ops", 30, {
+      siteUrl,
+      zone: "America/Chicago",
+      organizationName,
+    }),
+  ];
+};
+
+it("opens every alert email with the organization's name when one is saved, and leaves subjects unchanged", () => {
+  const named = everyAlertEmail("Skyline");
+  const plain = everyAlertEmail();
+  named.forEach((email, i) => {
+    expect(email.text.startsWith("Skyline\n\n")).toBe(true);
+    expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
+    expect(email.subject).toBe(plain[i].subject);
+    expect(email.text).toBe(`Skyline\n\n${plain[i].text}`);
+    expect(email.html).toBe(`<p><strong>Skyline</strong></p>${plain[i].html}`);
+  });
+});
+
+it("adds no heading line while the name is missing or blank", () => {
+  const plain = everyAlertEmail();
+  for (const blank of ["", "  ", "\r\n\t"])
+    everyAlertEmail(blank).forEach((email, i) => {
+      expect(email.text).toBe(plain[i].text);
+      expect(email.html).toBe(plain[i].html);
+    });
+});
+
+it("prints a name with markup and line breaks escaped, on one line", () => {
+  for (const email of everyAlertEmail(
+    "Sky<script>x</script>\r\nBcc: a@b\u2028c",
+  )) {
+    const heading = "Sky<script>x</script> Bcc: a@b c";
+    expect(email.text.split("\n")[0]).toBe(heading);
+    expect(email.html).toContain(
+      "<p><strong>Sky&lt;script&gt;x&lt;/script&gt; Bcc: a@b c</strong></p>",
+    );
+    expect(email.html).not.toContain("<script>");
+    expect(email.subject).not.toContain("Sky");
+  }
+});
+
+it("names no alert email after the product", () => {
+  for (const email of [...everyAlertEmail("Skyline"), ...everyAlertEmail()]) {
+    expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
+    expect(email.html).not.toContain(PRODUCT_NAME);
+    expect(email.subject).not.toContain(PRODUCT_NAME);
+  }
 });
