@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins the records workbook built from the fixture export:
  *   sheets, labels, dates, statuses, layout, what it never shows, the change
- *   history split, damaged records and the command line.
+ *   history split, damaged records, the organization's name and the command
+ *   line.
  * Layer: Test. Vitest suite (Node); never shipped in the build.
  * Dependencies: scripts/backup/recordsWorkbook.ts, ./exportFixture, exceljs,
- *   fflate, src/domain/auditHistory.
+ *   fflate, src/domain/auditHistory, src/domain/productIdentity.
  */
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
@@ -15,6 +16,7 @@ import ExcelJS from "exceljs";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditActionLabel } from "../../src/domain/auditHistory";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { fixtureExport } from "./exportFixture";
 import { buildRecordsWorkbook, main, zoneClock } from "./recordsWorkbook";
 
@@ -870,5 +872,71 @@ describe("records workbook", () => {
     const { summary } = await buildFrom(closed, "closed");
     const listed = summary.sheets.find((x) => x.name === "Due list");
     expect(listed?.rows).toBe(rows("Due list").length - 2);
+  });
+
+  describe("the organization's name", () => {
+    const CONTACT = [
+      "Dana Contact-Sentinel",
+      "contact-sentinel@example.com",
+      "+1 555 010 9999",
+    ];
+    const withOrganization = (payload: string) => {
+      const files = unzipSync(fixture.zip);
+      files["organizationVersions/documents.jsonl"] = strToU8(
+        JSON.stringify({ version: 1, savedAt: 1, savedBy: "u", payload }) +
+          "\n",
+      );
+      return files;
+    };
+    const readMeTitle = (book: ExcelJS.Workbook) =>
+      text(sheet("Read me", book).getCell("A1").value);
+
+    it("titles Read me, sets the creator and signs every footer with it, and never shows the contact", async () => {
+      const { read, out } = await buildFrom(
+        withOrganization(
+          JSON.stringify({
+            name: "Skyline",
+            address: {
+              street: "1 Hangar Way",
+              contactName: CONTACT[0],
+              email: CONTACT[1],
+              phone: CONTACT[2],
+            },
+          }),
+        ),
+        "organization",
+      );
+      expect(readMeTitle(read)).toBe("Skyline: readable copy");
+      expect(read.creator).toBe("Skyline");
+      for (const ws of read.worksheets)
+        expect(ws.headerFooter.oddFooter).toMatch(/^&L&8Skyline, /);
+      // The raw XML, not only cell values: nothing may hide in the file.
+      const xml = Object.values(unzipSync(await readFile(out)))
+        .map((bytes) => strFromU8(bytes))
+        .join("\n");
+      for (const contact of CONTACT) expect(xml).not.toContain(contact);
+    });
+
+    it("falls back to the product name with no organization saved", () => {
+      expect(readMeTitle(wb)).toBe(`${PRODUCT_NAME}: readable copy`);
+      expect(wb.creator).toBe(PRODUCT_NAME);
+    });
+
+    it("notes a damaged organization by version and uses the product name", async () => {
+      const { read, summary } = await buildFrom(
+        withOrganization("{"),
+        "organization-damaged",
+      );
+      const note =
+        "The organization's settings (version 1) could not be read; the product name is used.";
+      expect(readMeTitle(read)).toBe(`${PRODUCT_NAME}: readable copy`);
+      expect(summary.warnings).toContain(note);
+      const notes: string[] = [];
+      sheet("Read me", read).eachRow((row) => {
+        if (text(row.getCell(1).value) === "Note")
+          notes.push(text(row.getCell(2).value));
+      });
+      expect(notes).toContain(note);
+    });
   });
 });
