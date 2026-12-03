@@ -28,7 +28,7 @@ A named bundle of permissions (read, flight, discrepancy, resolve, maintenance) 
 _Avoid_: role
 
 **Settings**:
-The screen that changes how the app behaves, from your own account, your alerts and this device to a Flight Program's details and the system's integration keys, each section shown only to those allowed to change it.
+The screen that changes how the app behaves, from your own account, your alerts and this device to a Flight Program's details, the organization's install-wide settings and the system's integration keys, each section shown only to those allowed to change it.
 
 **System administrator**:
 The account kind that manages every Flight Program, user and group, and the only one that sees unassigned records, creates programs, resets passwords and disables accounts.
@@ -67,6 +67,10 @@ A recorded, reasoned decision to fly despite the dispatch gate; the reason is ke
 
 **Flight**:
 A logged flight with starting and ending meter readings; the unit of usage that advances aircraft counters.
+
+**Flight type**:
+One entry in the install's list of types of operation, which the flight form calls **Type of operation** and system administrators keep under **Settings → Organization**. A flight stores its type's name, so a type is retired, never deleted or renamed: flights logged or queued with it keep it, and new flights no longer offer it. To fix a spelling, add the corrected type and retire the old one.
+_Avoid_: operation type, category
 
 **Held flight**:
 A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, a reading is lower than the current counter or more than 24 hours past it, the start is more than a year before the clock (a logbook import is exempt), or the aircraft was grounded during the flight. A start before 17 December 1903 is refused instead. Its hours, landings and cycles wait for conflict review.
