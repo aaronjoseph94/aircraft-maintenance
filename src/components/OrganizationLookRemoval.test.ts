@@ -78,6 +78,7 @@ beforeEach(() => {
   hooks.states = [];
   hooks.forms = {};
   images = {
+    version: 4,
     current: { accent: "cobalt", logo: "bbbbbbbbbbbbbbbb" },
     replaced: [
       {
@@ -98,6 +99,7 @@ beforeEach(() => {
       },
     ],
     damaged: [],
+    truncated: false,
   };
   backend = {
     brandingImages: vi.fn(async () => images),

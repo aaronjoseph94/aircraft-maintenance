@@ -175,6 +175,9 @@ export interface DamagedBrandingVersion {
 
 /** The administrators' view of the install's branding images. */
 export interface BrandingImages {
+  /** The `branding` version the list was read at, 0 before any save; a
+   * removal sends it, so a list older than the branding is refused. */
+  version: number;
   /** The branding as it reads; the defaults when never saved or damaged. */
   current: BrandingState;
   /** Images that may be removed, newest upload first; none while the
@@ -184,17 +187,28 @@ export interface BrandingImages {
   removed: RemovedImage[];
   /** Versions read that cannot be read, newest first. */
   damaged: DamagedBrandingVersion[];
+  /** True when rows older than the newest {@link ASSET_ROWS_LISTED} were
+   * held back, so older images are missing from `replaced`. */
+  truncated: boolean;
 }
+
+/**
+ * The image rows listed, newest first: a hundred icon sets' rows, a year of
+ * monthly changes many times over. Older images are listed once newer ones
+ * are removed.
+ */
+export const ASSET_ROWS_LISTED = 400;
 
 /**
  * Builds the administrators' list of branding images, for the server and
  * the demo.
  *
  * @param input.versions - Branding versions, newest first.
- * @param input.assets - Image rows on file, newest first.
+ * @param input.assets - Image rows on file, newest first; read one more
+ *   than {@link ASSET_ROWS_LISTED} to learn whether any were held back.
  * @param input.nameOf - A user's name from their id.
  * @returns As {@link BrandingImages}; each replaced image once, by its
- *   newest row.
+ *   newest listed row.
  */
 export function brandingImagesOf(input: {
   versions: readonly SettingVersion[];
@@ -203,13 +217,16 @@ export function brandingImagesOf(input: {
 }): BrandingImages {
   const { versions, assets, nameOf } = input;
   const record = brandingRecordOf(versions[0]);
+  const listed = assets.slice(0, ASSET_ROWS_LISTED);
   const replaced = record.damaged
     ? []
-    : replacedImagesOf(record.value, assets, nameOf);
+    : replacedImagesOf(record.value, listed, nameOf);
   return {
+    version: versions[0]?.version ?? 0,
     current: record.value,
     replaced,
     ...historyOf(versions, nameOf),
+    truncated: assets.length > ASSET_ROWS_LISTED,
   };
 }
 

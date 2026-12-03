@@ -10,6 +10,7 @@
 import { expect, it } from "vitest";
 import { brandingStateSchema, type BrandingState } from "./branding";
 import {
+  ASSET_ROWS_LISTED,
   brandingImagesOf,
   brandingRemovalFor,
   brandingVersionSchema,
@@ -243,4 +244,28 @@ it("offers nothing to remove while the newest version cannot be read", () => {
   expect(images.replaced).toEqual([]);
   expect(images.current).toEqual({ accent: "cobalt" });
   expect(images.damaged).toEqual([{ version: 2, at: 2000, by: "Ada Admin" }]);
+});
+
+// A removal sends this version, so a list read before another change is
+// refused as stale rather than acted on.
+it("gives the branding version the list was read at, 0 before any save", () => {
+  const read = (versions: SettingVersion[]) =>
+    brandingImagesOf({ versions, assets: [], nameOf: names }).version;
+  expect(read([row(3, STATE), row(2, STATE)])).toBe(3);
+  expect(read([row(2, "not json")])).toBe(2);
+  expect(read([])).toBe(0);
+});
+
+it("lists only the newest ASSET_ROWS_LISTED rows, and says when it held back older ones", () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      asset(`l${i}`, "logo", i.toString(16).padStart(16, "0"), count - i),
+    );
+  const list = (count: number) =>
+    brandingImagesOf({ versions: [], assets: rows(count), nameOf: names });
+  expect(list(ASSET_ROWS_LISTED).truncated).toBe(false);
+  const held = list(ASSET_ROWS_LISTED + 1);
+  expect(held.truncated).toBe(true);
+  expect(held.replaced).toHaveLength(ASSET_ROWS_LISTED);
+  expect(held.replaced.at(-1)?.assetId).toBe(`l${ASSET_ROWS_LISTED - 1}`);
 });
