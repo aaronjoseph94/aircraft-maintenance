@@ -1,7 +1,7 @@
 /**
- * Responsibility: Finds the install's branding for the Worker: from its
- *   Convex, through a fresh and a last good copy at the edge, else from the
- *   Worker's variables.
+ * Responsibility: Finds the install's branding for the Worker, and where it
+ *   came from: its Convex (a new read or a fresh copy at the edge), a last
+ *   good copy at the edge, else the Worker's variables.
  * Layer: Config. Worker code, never wrangler's main module; reads the
  *   install's own Convex site over HTTPS, and the edge cache.
  * Dependencies: src/domain/branding.ts, src/domain/installConfig.ts,
@@ -65,6 +65,18 @@ export interface BrandingDeps {
   waitUntil(work: Promise<unknown>): void;
 }
 
+/**
+ * Where a branding came from: Convex (a new read or the 60 s fresh copy),
+ * the edge's last good copy, or the Worker's variables.
+ */
+export type BrandingSource = "convex" | "last-good" | "variables";
+
+/** The install's branding and where it came from. */
+export interface BrandingRead {
+  branding: Branding;
+  source: BrandingSource;
+}
+
 /** A copy of the public branding as the edge cache holds it. */
 interface StoredCopy {
   savedAt: number;
@@ -107,11 +119,30 @@ export async function brandingFor(
   env: WorkerVars,
   deps: BrandingDeps = defaultBrandingDeps(),
 ): Promise<Branding> {
+  return (await readBranding(env, deps)).branding;
+}
+
+/**
+ * The install's branding as {@link brandingFor} finds it, with its source.
+ * Only a `convex` branding says what Convex holds now: an image answer that
+ * says "there is none" must come from one.
+ *
+ * @param env - The Worker's variables; `CONVEX_SITE_URL` names the site.
+ * @param deps - Fetch, cache and clock; the runtime's by default.
+ * @returns The branding, and `convex`, `last-good` or `variables` for the
+ *   step of {@link brandingFor} that gave it.
+ */
+export async function readBranding(
+  env: WorkerVars,
+  deps: BrandingDeps = defaultBrandingDeps(),
+): Promise<BrandingRead> {
   const fallback = variablesBranding(env);
   const site = convexSiteOf(env);
-  if (site === null) return fallback;
+  if (site === null) return { branding: fallback, source: "variables" };
   const shown = await currentPublicBranding(site, deps);
-  return shown === null ? fallback : brandingFrom(shown, fallback);
+  if (shown === null) return { branding: fallback, source: "variables" };
+  const branding = brandingFrom(shown.branding, fallback);
+  return { branding, source: shown.source };
 }
 
 /**
@@ -181,21 +212,23 @@ export function edgeCacheKey(name: string, site: string): string {
 async function currentPublicBranding(
   site: string,
   deps: BrandingDeps,
-): Promise<PublicBranding | null> {
+): Promise<{ branding: PublicBranding; source: BrandingSource } | null> {
   const fresh = cacheKey("fresh", site);
   const lastGood = cacheKey("last-good", site);
   const cached = await readCopy(deps, fresh, BRANDING_FRESH_SECONDS);
-  if (cached !== null) return cached;
+  if (cached !== null) return { branding: cached, source: "convex" };
   const read = await readPublicBranding(site, deps);
-  if (read === null)
-    return readCopy(deps, lastGood, BRANDING_LAST_GOOD_SECONDS);
+  if (read === null) {
+    const kept = await readCopy(deps, lastGood, BRANDING_LAST_GOOD_SECONDS);
+    return kept && { branding: kept, source: "last-good" };
+  }
   deps.waitUntil(
     Promise.all([
       storeCopy(deps, fresh, read, BRANDING_FRESH_SECONDS),
       storeCopy(deps, lastGood, read, BRANDING_LAST_GOOD_SECONDS),
     ]),
   );
-  return read;
+  return { branding: read, source: "convex" };
 }
 
 // The cache only saves a request: any failure of it reads as no copy, so it

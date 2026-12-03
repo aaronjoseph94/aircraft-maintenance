@@ -1,6 +1,7 @@
 /**
- * Responsibility: Pins where the Worker takes the install's branding from:
- *   the install's Convex, its fresh and last good copies, then its variables.
+ * Responsibility: Pins where the Worker takes the install's branding from,
+ *   and the source it reports: the install's Convex, its fresh and last good
+ *   copies, then its variables.
  * Layer: Test. Vitest suite; fake fetch, cache and clock, no network.
  * Dependencies: vitest, worker/brandingSource.ts, src/domain/branding.ts,
  *   src/domain/productIdentity.ts.
@@ -16,6 +17,7 @@ import {
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import {
   brandingFor,
+  readBranding,
   readPublicBranding,
   type BrandingDeps,
 } from "../worker/brandingSource";
@@ -247,6 +249,48 @@ describe("brandingFor", () => {
       Promise.resolve(json({ schemaVersion: 1, accent: "navy" }));
 
     expect((await brandingFor(ENV, deps)).accent).toBe("navy");
+  });
+});
+
+describe("readBranding", () => {
+  it("names Convex for a new read and for its 60 s fresh copy", async () => {
+    const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
+
+    expect(await readBranding(ENV, deps)).toStrictEqual({
+      branding: BRANDED,
+      source: "convex",
+    });
+    await Promise.all(deps.pending);
+    deps.answer = FAILURES.status500;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect((await readBranding(ENV, deps)).source).toBe("convex");
+  });
+
+  it("names the last good copy once the fresh one has run out and Convex fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deps = fakeDeps(() => Promise.resolve(json(SHOWN)));
+    await prime(deps);
+    deps.clock = START + FRESH_MS;
+    deps.answer = FAILURES.status500;
+
+    expect(await readBranding(ENV, deps)).toStrictEqual({
+      branding: BRANDED,
+      source: "last-good",
+    });
+  });
+
+  it("names the variables when Convex fails with no copy, or no site is set", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deps = fakeDeps(FAILURES.status500);
+
+    expect(await readBranding(ENV, deps)).toStrictEqual({
+      branding: FROM_VARIABLES,
+      source: "variables",
+    });
+    expect((await readBranding({ APP_NAME: "A" }, deps)).source).toBe(
+      "variables",
+    );
   });
 });
 
