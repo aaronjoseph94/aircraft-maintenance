@@ -139,7 +139,12 @@ the sign-in screen keep the standard ones; Settings says so.
 Uploads need a connection and are for system administrators only, checked
 on the server before any file is checked or stored. The browser checks the
 prepared images by the server's rules first, so a refusal comes before a
-slow upload.
+slow upload. Those rules also refuse a decompression bomb, which no image
+the browser prepares can be: a file declaring more pixels than four times
+what the browser makes for that kind (`*_MAX_PIXELS` in
+`src/domain/brandingImageSizes.ts`) gets "This image is too large to open
+safely." and what to choose instead, and a PNG whose image data inflates to
+more than its declared size needs is refused as not a PNG.
 
 Photos rarely fit a logo or icons. The browser stores each as a lossless
 PNG, and a photo's detail makes that PNG larger than the limit (1 MiB for

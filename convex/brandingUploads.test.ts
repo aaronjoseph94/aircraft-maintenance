@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { BrandingState } from "../src/domain/branding";
 import {
+  AIRCRAFT_PHOTO_MAX_BYTES,
   AIRCRAFT_PHOTO_SIZE,
   assetVersionOf,
   ICON_SET,
@@ -26,6 +27,7 @@ import {
   jpegOf,
   pngHeaderOnly,
   pngHtmlPolyglot,
+  pngInflatingTo,
   pngOf,
   textFile,
   webpFileOf,
@@ -57,6 +59,8 @@ const NOT_ADMINS = [
 const HOUR = 3_600_000;
 // Mid-hour, so the hourly window never rolls over during a test.
 const NOW = Date.UTC(2026, 11, 3, 10, 30);
+const LOGO_TOO_MANY_PIXELS =
+  "This image is too large to open safely. Choose a logo of at most 1024 pixels on its longest side.";
 const SVG = textFile('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 
 type Caller = SampleRoles["root"];
@@ -139,17 +143,18 @@ it("refuses an oversized, huge, disguised or polyglot image, storing nothing and
       "Choose a logo of 1 MiB or less.",
     ],
     [
-      logo(pngOf(30_000, 30_000)),
+      logo(pngOf(2048, 2048)),
       "The logo must be at most 1024 pixels on its longest side.",
     ],
+    // A 1 MiB file declaring 900 million pixels, and 16 MiB of image data
+    // in a 1024 × 1024 PNG: decompression bombs, refused before storage.
+    [logo(pngOf(30_000, 30_000, LOGO_MAX_BYTES)), LOGO_TOO_MANY_PIXELS],
+    [logo(pngInflatingTo(1024, 1024, 16 * 1_048_576)), NOT_PNG],
     [logo(SVG), NOT_PNG],
     [logo(pngHeaderOnly(64, 64)), NOT_PNG],
     [[{ type: "image/svg+xml", bytes: SVG }], NOT_PNG],
     [logo(textFile("<!doctype html><script>x()</script>")), NOT_PNG],
-    [
-      logo(pngHtmlPolyglot(30_000, 30_000)),
-      "The logo must be at most 1024 pixels on its longest side.",
-    ],
+    [logo(pngHtmlPolyglot(30_000, 30_000)), LOGO_TOO_MANY_PIXELS],
   ];
   for (const [files, message] of hostile)
     await expectRefusal(upload(roles.root, "logo", files, 0), message);
@@ -354,6 +359,14 @@ it("refuses a photo of the wrong size, without image data or of another type, st
     [photo(SVG), NOT_PHOTO],
     [photo(jpegOf(PHOTO_WIDTH, PHOTO_HEIGHT), "image/jpeg"), NOT_PHOTO],
     [[...photo(), ...photo()], "Choose one photo file."],
+    [
+      photo(webpFileOf("VP8L", 16_384, 16_384, AIRCRAFT_PHOTO_MAX_BYTES)),
+      "This image is too large to open safely. Choose a photo of 1280 × 500 pixels.",
+    ],
+    [
+      photo(pngInflatingTo(PHOTO_WIDTH, PHOTO_HEIGHT, 8 * 1_048_576), PNG),
+      NOT_PHOTO,
+    ],
   ];
   for (const [files, message] of hostile)
     await expectRefusal(upload(roles.root, "aircraftPhoto", files, 0), message);
