@@ -157,6 +157,13 @@ beforeEach(() => {
         version: 0,
         damaged: false,
       }),
+      // And lists the replaced images an administrator may remove.
+      brandingImages: async () => ({
+        current: { accent: "cobalt" },
+        replaced: [],
+        removed: [],
+        damaged: [],
+      }),
     },
   };
   vi.stubGlobal("document", {

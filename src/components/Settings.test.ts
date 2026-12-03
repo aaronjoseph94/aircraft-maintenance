@@ -226,6 +226,13 @@ beforeEach(() => {
         version: 0,
         damaged: false,
       }),
+      // And lists the replaced images an administrator may remove.
+      brandingImages: async () => ({
+        current: { accent: "cobalt" },
+        replaced: [],
+        removed: [],
+        damaged: [],
+      }),
       // Deployment status reads the alert email row from the email settings.
       emailSettings: async () => ({
         source: (await features.email()) ? "app" : "none",
