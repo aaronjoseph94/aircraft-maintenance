@@ -22,6 +22,7 @@ import {
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import { settingTable } from "../src/domain/settingVersions";
 import {
+  pngHeaderOnly,
   pngHtmlPolyglot,
   pngOf,
   textFile,
@@ -130,6 +131,7 @@ it("refuses an oversized, huge, disguised or polyglot image, storing nothing and
       "The logo must be at most 1024 pixels on its longest side.",
     ],
     [logo(SVG), NOT_PNG],
+    [logo(pngHeaderOnly(64, 64)), NOT_PNG],
     [[{ type: "image/svg+xml", bytes: SVG }], NOT_PNG],
     [logo(textFile("<!doctype html><script>x()</script>")), NOT_PNG],
     [

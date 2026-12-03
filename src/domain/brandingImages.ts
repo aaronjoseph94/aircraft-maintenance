@@ -1,6 +1,6 @@
 /**
  * Responsibility: The rules a branding image must meet, the pixel sizes read
- *   from PNG and WebP headers, and the versions images are named by.
+ *   from PNG, WebP and JPEG headers, and the versions images are named by.
  * Layer: Domain. Pure functions (Web Crypto for hashing); no other I/O, no
  *   React.
  * Dependencies: ./inventoryAttachments (file signatures), ./rejection.
@@ -51,18 +51,35 @@ const NOT_PNG =
 const ICONS_REFUSAL =
   "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each 256 KiB or less.";
 const IHDR_DATA_LENGTH = 13;
+const PNG_SIGNATURE_BYTES = 8;
+// A PNG chunk's length, type and CRC around its data.
+const CHUNK_OVERHEAD = 12;
+const JPEG_FILL = 0xff;
+const JPEG_START_OF_SCAN = 0xda;
+// Frame headers SOF0 to SOF15, apart from DHT, JPG and DAC, which share the
+// range (ITU-T T.81, table B.1).
+const JPEG_FRAME_MARKERS = new Set([
+  0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
+]);
 // PNG caps each side at 2^31 - 1 (PNG specification, section 11.2.2).
 const PNG_MAX_SIDE = 0x7fffffff;
 const VP8_START_CODE = [0x9d, 0x01, 0x2a];
 const VP8L_SIGNATURE = 0x2f;
 const FOURTEEN_BITS = 0x3fff;
 const ASSET_VERSION_DIGITS = 16;
+type Size = { width: number; height: number } | null;
+// One reader per type, so no format is ever read with another's layout.
+const SIZE_READERS = new Map<string, (view: DataView) => Size>([
+  [PNG, pngSize],
+  ["image/webp", webpSize],
+  ["image/jpeg", jpegSize],
+]);
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 
 /**
  * An image's size in pixels, read from its header.
  *
- * @param type - The declared MIME type; only PNG and WebP are read.
+ * @param type - The declared MIME type; only PNG, WebP and JPEG are read.
  * @param bytes - The file, or at least its header.
  * @returns The width and height the header states; null for another type,
  *   bytes that are not that type, or a header that is short, malformed or
@@ -74,7 +91,7 @@ export function imageDimensions(
 ): { width: number; height: number } | null {
   if (!matchesFileType(type, bytes)) return null;
   const view = new DataView(bytes);
-  const size = type === PNG ? pngSize(view) : webpSize(view);
+  const size = SIZE_READERS.get(type)?.(view);
   if (!size || size.width < 1 || size.height < 1) return null;
   return size;
 }
@@ -86,8 +103,8 @@ export function imageDimensions(
  * @param kind - The image being replaced.
  * @param files - The upload, in order.
  * @throws {Rejection} "This file's contents do not match its type. Choose a
- *   PNG file." for a file that is not a readable PNG, whatever its declared
- *   type (SVG included); for a logo, "Choose one logo file.", "Choose a logo
+ *   PNG file." for a file that is not a readable PNG with image data,
+ *   whatever its declared type (SVG and a bare header included); for a logo, "Choose one logo file.", "Choose a logo
  *   of 1 MiB or less." and "The logo must be at most 1024 pixels on its
  *   longest side."; for icons, "Icons must be PNGs of 192, 512, 512 and 180
  *   pixels square, each 256 KiB or less." for the wrong count, order, sizes
@@ -164,10 +181,32 @@ function assertIcons(files: BrandImageFile[]): void {
 }
 
 // Every upload words a first-bytes mismatch this way (assertFileContents).
+// A header alone promises an image it does not carry, so a PNG must also
+// hold its image data.
 function assertPng(file: BrandImageFile) {
   const size = file.type === PNG ? imageDimensions(PNG, file.bytes) : null;
-  if (!size) throw new Rejection(NOT_PNG);
+  if (!size || !hasPngImageData(new DataView(file.bytes)))
+    throw new Rejection(NOT_PNG);
   return size;
+}
+
+// After the signature come chunks: a 4-byte length, a 4-byte type, the data
+// and a 4-byte CRC (PNG specification, section 5.3). Image data is at least
+// one non-empty IDAT before IEND, which must end the file. The smallest such
+// file is 58 bytes. CRCs are left to the decoder: a wrong one shows a broken
+// image, never a different one.
+function hasPngImageData(view: DataView): boolean {
+  let at = PNG_SIGNATURE_BYTES;
+  let imageData = false;
+  while (at + CHUNK_OVERHEAD <= view.byteLength) {
+    const length = view.getUint32(at);
+    const type = fourCc(view, at + 4);
+    const next = at + CHUNK_OVERHEAD + length;
+    if (type === "IEND") return imageData && next === view.byteLength;
+    imageData ||= type === "IDAT" && length > 0;
+    at = next;
+  }
+  return false;
 }
 
 // The IHDR chunk comes first: its length, "IHDR", then width and height as
@@ -213,6 +252,22 @@ function vp8lSize(view: DataView) {
     width: (bits & FOURTEEN_BITS) + 1,
     height: ((bits >>> 14) & FOURTEEN_BITS) + 1,
   };
+}
+
+// After SOI, each segment is 0xFF, a marker byte and a 2-byte length that
+// counts itself; the frame header holds the height, then the width (ITU-T
+// T.81, section B.2.2). Image data (SOS) before a frame header means none.
+function jpegSize(view: DataView): Size {
+  let at = 2;
+  while (at + 9 <= view.byteLength) {
+    if (view.getUint8(at) !== JPEG_FILL) return null;
+    const marker = view.getUint8(at + 1);
+    if (JPEG_FRAME_MARKERS.has(marker))
+      return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+    if (marker === JPEG_START_OF_SCAN) return null;
+    at += marker === JPEG_FILL ? 1 : 2 + view.getUint16(at + 2);
+  }
+  return null;
 }
 
 function fourCc(view: DataView, at: number): string {

@@ -22,6 +22,8 @@ import { ASSET_VERSION_PATTERN } from "./branding";
 import { assertFileContents } from "./inventoryAttachments";
 import { Rejection } from "./rejection";
 import {
+  jpegOf,
+  pngHeaderOnly,
   pngHtmlPolyglot,
   pngOf,
   textFile,
@@ -79,6 +81,25 @@ describe("imageDimensions", () => {
       width: 20_000,
       height: 3,
     });
+  });
+
+  it("reads a JPEG's size from its frame header, past other segments", () => {
+    expect(imageDimensions("image/jpeg", jpegOf(1280, 500))).toEqual({
+      width: 1280,
+      height: 500,
+    });
+  });
+
+  // A JPEG signature followed by a WebP's extended header: read as a JPEG it
+  // has no frame header, so it has no size.
+  it("never reads a JPEG with another format's reader", () => {
+    const crafted = new Uint8Array(30);
+    crafted.set([0xff, 0xd8, 0xff]);
+    crafted.set(new TextEncoder().encode("VP8X"), 12);
+    crafted[24] = 9;
+    crafted[27] = 9;
+    expect(imageDimensions("image/jpeg", crafted.buffer)).toBeNull();
+    expect(imageDimensions("application/pdf", pngOf(10, 10))).toBeNull();
   });
 
   it("gives null for anything else", () => {
@@ -160,6 +181,27 @@ describe("assertBrandImages", () => {
         ]),
       ),
     ).toBe(NOT_PNG);
+  });
+
+  it("refuses a PNG with no image data: a header alone, no IDAT, or no IEND at the end", () => {
+    const header = new Uint8Array(pngHeaderOnly(64, 64));
+    const noIdat = new Uint8Array(pngOf(64, 64));
+    noIdat.set(new TextEncoder().encode("tEXt"), 37);
+    const trailing = new Uint8Array(pngOf(64, 64).byteLength + 1);
+    trailing.set(new Uint8Array(pngOf(64, 64)));
+    const truncated = pngOf(64, 64).slice(0, -1);
+    for (const bytes of [
+      header.buffer,
+      noIdat.buffer,
+      trailing.buffer,
+      truncated,
+    ])
+      expect(
+        refusal(() => assertBrandImages("logo", [{ type: PNG, bytes }])),
+      ).toBe(NOT_PNG);
+    const icons = ICON_SET.map(({ size }) => png(size, size));
+    icons[2] = { type: PNG, bytes: pngHeaderOnly(512, 512) };
+    expect(refusal(() => assertBrandImages("icons", icons))).toBe(NOT_PNG);
   });
 
   it("refuses a PNG/HTML polyglot whose header breaks the rule", () => {
