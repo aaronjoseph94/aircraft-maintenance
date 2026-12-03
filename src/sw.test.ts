@@ -4,8 +4,7 @@
  *   the update message, how it caches each kind of request it takes, and
  *   the install's manifest and icons it fetches when it installs.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/sw.ts (workbox modules mocked),
- *   src/domain/productIdentity.ts.
+ * Dependencies: src/sw.ts (workbox modules mocked).
  *
  * The worker registers its handlers and routes when it loads, so the suite
  * loads it once against a fake `self`, calls the handlers it registered, and
@@ -19,7 +18,6 @@ import {
   NetworkFirst,
   StaleWhileRevalidate,
 } from "workbox-strategies";
-import { PRODUCT_NAME } from "./domain/productIdentity";
 
 const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
@@ -217,7 +215,7 @@ describe("an urgent push message", () => {
       },
     });
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({ body: "", data: { url: "/alerts" } }),
     );
   });
@@ -225,7 +223,7 @@ describe("an urgent push message", () => {
   it("falls back field by field when a message has the wrong types", async () => {
     await push({ json: () => ({ title: 7, body: "kept", url: null, tag: 1 }) });
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({
         body: "kept",
         data: { url: "/alerts" },
@@ -237,7 +235,7 @@ describe("an urgent push message", () => {
   it("shows the fallback card for a message with no data", async () => {
     await push(null);
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({ tag: "urgent" }),
     );
   });

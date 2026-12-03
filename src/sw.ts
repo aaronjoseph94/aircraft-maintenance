@@ -7,7 +7,7 @@
  *   vite.config.ts; it runs outside the page, with no access to the
  *   workspace or the Backend.
  * Dependencies: workbox-precaching, workbox-routing, workbox-strategies,
- *   workbox-expiration, src/domain/productIdentity.ts.
+ *   workbox-expiration.
  *
  * The caching here is the same as the generateSW worker it replaced
  * (vite.config.ts "workbox" options before ADR-0012); keep it so, since the
@@ -28,7 +28,6 @@ import {
   StaleWhileRevalidate,
 } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
-import { PRODUCT_NAME } from "./domain/productIdentity";
 
 declare const self: ServiceWorkerGlobalScope & typeof globalThis;
 
@@ -211,7 +210,7 @@ self.addEventListener("notificationclick", (event) => {
 // that opens the alerts screen, so nothing arrives silently.
 function readPayload(event: PushEvent): PushPayload {
   const fallback = {
-    title: `${PRODUCT_NAME} alerts`,
+    title: "Maintenance alerts",
     body: "",
     url: ALERTS_URL,
     tag: "urgent",
