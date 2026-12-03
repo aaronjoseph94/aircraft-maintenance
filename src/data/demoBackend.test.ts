@@ -5,12 +5,12 @@
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
  *   and approval, purchase-order receipts, and the flight-type list checks
- *   and changes against the server's rules: the same refusals, stored
- *   records and change-log rows.
+ *   and changes, and the organization's save and full read against the
+ *   server's rules: the same refusals, stored records and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
- *   flightTypes, settingVersions, airworthiness, rejection,
+ *   flightTypes, organization, settingVersions, airworthiness, rejection,
  *   attachments, checklists, taskCards, flightPlans,
  *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
  *   addresses, faa, reportBacklog, accountRules), convex/values
@@ -44,7 +44,7 @@
 import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
 import { readSnapshot, saveSnapshot } from "./local";
-import { demoSnapshot } from "./demo";
+import { demoSnapshot, withDemoRole } from "./demo";
 import type {
   Aircraft,
   Flight,
@@ -86,6 +86,10 @@ import { poDraftSchema, poSchema } from "../domain/purchaseOrders";
 import type { Manual } from "../domain/manuals";
 import type { Group } from "../domain/model";
 import { addressSchema } from "../domain/addresses";
+import {
+  organizationIdentity,
+  organizationSchema,
+} from "../domain/organization";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
 import { errorText } from "./errors";
@@ -2061,3 +2065,88 @@ it("refuses a received component's usage past the cap as the server does, saving
     expect(await stored()).toEqual(before);
   }
 });
+
+const SKYLINE = organizationSchema.parse({
+  name: "Skyline Aviation",
+  address: {
+    street: "1 Hangar Way",
+    contactName: "Pat Doe",
+    phone: "3165550100",
+  },
+});
+
+it("saves the organization in the demo by the same rules", async () => {
+  const { backend, stored } = await demo("demo-organization");
+  const { useWorkspace } = await import("./store");
+  expect(await backend.organizationRecord()).toEqual({
+    organization: null,
+    version: 0,
+    damaged: false,
+  });
+  expect(
+    await backend.saveOrganization({ organization: SKYLINE, version: 0 }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.organization?.map((row) => row.version)).toEqual([
+    1,
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "organization.updated",
+    entityUuid: "organization",
+    actorId: s.user.id,
+    before: "{}",
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  const profile = useWorkspace.getState().snapshot?.installProfile;
+  expect(profile).toEqual(demoInstallProfile(s));
+  expect(profile?.organization).toEqual(organizationIdentity(SKYLINE));
+  expect(JSON.stringify(profile)).not.toContain("Pat Doe");
+  expect(await backend.organizationRecord()).toEqual({
+    organization: SKYLINE,
+    version: 1,
+    savedAt: s.settingVersions!.organization![0].savedAt,
+    savedBy: s.user.name,
+    damaged: false,
+  });
+  await expect(
+    backend.saveOrganization({
+      organization: { ...SKYLINE, name: "Other" },
+      version: 0,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(
+    await backend.saveOrganization({ organization: SKYLINE, version: 1 }),
+  ).toEqual({ version: 1 });
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+const NOT_ADMINS: [string, (seed: Snapshot) => void][] = [
+  [
+    "a member who is not an administrator",
+    (seed) => {
+      seed.user = { ...seed.user, isAdmin: false };
+    },
+  ],
+  [
+    "the owner view",
+    (seed) => Object.assign(seed, withDemoRole(seed, "owner")),
+  ],
+  [
+    "the board view",
+    (seed) => Object.assign(seed, withDemoRole(seed, "board")),
+  ],
+];
+
+it.each(NOT_ADMINS)(
+  "refuses the demo organization's save and full read to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-org-${label}`, edit);
+    await expect(
+      backend.saveOrganization({ organization: SKYLINE, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    await expect(backend.organizationRecord()).rejects.toThrow(
+      "Administrator permission required.",
+    );
+    expect((await stored()).settingVersions).toBeUndefined();
+  },
+);
