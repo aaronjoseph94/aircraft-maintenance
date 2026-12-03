@@ -15,12 +15,12 @@
  * Cloudflare's routing. --install gives the Worker an install config's
  * variables (loopback http allowed) and opens /__install, where browser specs
  * swap them and age or clear the Worker's edge cache, an in-memory stand-in
- * for Cloudflare's (Node has none). --install-from-env does the same with the config the dev server
- * builds from a dotenv file's values alone, such as the .env.local that names
- * a local backend. Without either flag /config.json answers 500. --report-csp
- * adds a report-uri, collects reports at GET /__csp-report and allows the
- * local Convex backend (npm run dev:local); the published policy is
- * unchanged.
+ * for Cloudflare's (Node has none). --install-from-env does the same with the
+ * config the dev server builds from a dotenv file's values alone, such as the
+ * .env.local that names a local backend. Without either flag /config.json
+ * answers 500. --report-csp adds a report-uri, collects reports at GET
+ * /__csp-report and allows the local Convex backend (npm run dev:local); the
+ * published policy is unchanged.
  */
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";

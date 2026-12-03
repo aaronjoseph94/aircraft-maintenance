@@ -346,9 +346,9 @@ export function securityPolicyFor(
  * @returns The template with the Worker's `name`; `main` pointing at
  *   `worker/index.ts`; the assets in `./site`; `preview_urls: false`; `vars`
  *   from {@link installConfigFor}, plus `CONVEX_SITE_URL` (the Convex site
- *   the Worker reads branding from) when the install has a backend; and, for a custom domain, its route with
- *   `workers_dev: false`, or for a workers.dev host `workers_dev: true` and
- *   no routes.
+ *   the Worker reads branding from) when the install has a backend; and,
+ *   for a custom domain, its route with `workers_dev: false`, or for a
+ *   workers.dev host `workers_dev: true` and no routes.
  * @throws {InstallOverlayError} As {@link installConfigFor}.
  */
 export function wranglerConfigFor(

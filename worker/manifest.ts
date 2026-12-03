@@ -40,9 +40,9 @@ export interface WebAppManifest {
  * @param branding - The install's names and icons version, each valid under
  *   the config schema.
  * @returns The app named `appName`, and short `shortName` (else `appName`),
- *   in English, opening
- *   standalone at `/`, with its 192 and 512 px icons and a maskable 512 px
- *   icon, in that order, each at its Worker path with `?v=<iconsVersion>`.
+ *   in English, opening standalone at `/`, with its 192 and 512 px icons and
+ *   a maskable 512 px icon, in that order, each at its Worker path with
+ *   `?v=<iconsVersion>`.
  */
 export function manifestFor(
   branding: Pick<Branding, "appName" | "shortName" | "iconsVersion">,
