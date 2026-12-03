@@ -119,8 +119,20 @@ bundled ones.
 iPhones keep the icon they were installed with: a new icon reaches an
 iPhone only when the app is added to the home screen again.
 
-**In the demo** the logo shows in the app, but the icons and the sign-in
-screen keep the standard ones; Settings says so.
+### Default aircraft photo
+
+The **Default aircraft photo** row replaces the picture shown for aircraft
+without their own photo, on the Overview, in each aircraft's detail and in
+the owner portal. "Shown for aircraft without their own photo. Anyone who
+opens the app's address can see it." The browser fits the chosen image
+inside 1280 × 500 pixels on a transparent ground and saves it as WebP; the
+server accepts a WebP or PNG of exactly that size, at most 1 MiB, holding
+image data. **Use the original** returns to the bundled photo and keeps the
+file. If the photo cannot load, the bundled one shows instead. See
+[aircraft photos](aircraft-photos.md#default-aircraft-photo).
+
+**In the demo** the logo and the photo show in the app, but the icons and
+the sign-in screen keep the standard ones; Settings says so.
 
 ### Uploads
 
@@ -129,9 +141,9 @@ on the server before any file is checked or stored. The browser checks the
 prepared images by the server's rules first, so a refusal comes before a
 slow upload.
 
-Photos rarely fit. The browser stores each image as a lossless PNG, and a
-photo's detail makes that PNG larger than the limit (1 MiB for the logo,
-256 KiB for each icon), however small the photo's own file is. The Look
+Photos rarely fit a logo or icons. The browser stores each as a lossless
+PNG, and a photo's detail makes that PNG larger than the limit (1 MiB for
+the logo, 256 KiB for each icon), however small the photo's own file is. The Look
 block then says "This image has too much detail for a logo." (or "for an
 icon.") and asks for a simpler image, such as a logo on a plain
 background. Each upload that changes the branding keeps a new version with one

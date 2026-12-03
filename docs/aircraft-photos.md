@@ -2,9 +2,17 @@
 
 Open **Aircraft → Edit aircraft → Dashboard photo** to upload, replace or remove a photo. For a new aircraft, save the aircraft first and then open Edit aircraft. Photo changes save immediately, independently of the aircraft details form.
 
-JPEG, PNG and WebP images up to 5 MiB are accepted. The browser decodes the image and converts it to a JPEG no larger than 1024 pixels on its longest edge. Dashboard cards display a cropped thumbnail; aircraft without a photo retain the aircraft illustration.
+JPEG, PNG and WebP images up to 5 MiB are accepted. The browser decodes the image and converts it to a JPEG no larger than 1024 pixels on its longest edge. Dashboard cards display a cropped thumbnail; aircraft without a photo show the install's default aircraft photo ([below](#default-aircraft-photo)).
 
-Photos are stored separately from aircraft operating records. Upload and removal require maintenance permission for the aircraft in the active Flight Program, including Flight Program administrators. The snapshot only says which aircraft have a photo; a photo shows through a five-minute link the app asks for while it is on screen, and only for aircraft in the reader's scoped snapshot, or their owned aircraft in the owner portal ([file links](file-links.md)). Offline, the dashboard shows the aircraft drawing instead. Replacements and removals delete the previous stored file and write an audit event. The demo stores images only in the browser.
+Photos are stored separately from aircraft operating records. Upload and removal require maintenance permission for the aircraft in the active Flight Program, including Flight Program administrators. The snapshot only says which aircraft have a photo; a photo shows through a five-minute link the app asks for while it is on screen, and only for aircraft in the reader's scoped snapshot, or their owned aircraft in the owner portal ([file links](file-links.md)). Offline, the dashboard shows the default aircraft photo (or, on a device that has not fetched it, the bundled one) instead. Replacements and removals delete the previous stored file and write an audit event. The demo stores images only in the browser.
+
+## Default aircraft photo
+
+Aircraft without their own photo, and every aircraft's detail header and owner-portal card, show one picture for the whole install. It is the bundled photo until a system administrator replaces it under **Settings → Organization → Look → Default aircraft photo** ([organization](organization.md#default-aircraft-photo)). Anyone who opens the app's address can see it, before sign-in too, so choose a photo with no people or private details in it.
+
+The browser fits the whole chosen image (PNG, JPEG or WebP; never SVG) inside 1280 × 500 pixels, leaves the rest transparent and saves it as WebP. The server then checks it by its bytes: a WebP or PNG of exactly 1280 × 500 pixels, at most 1 MiB, holding image data. Safari cannot save WebP, so it makes a PNG, which a detailed photo usually makes larger than 1 MiB; the Look block then says "This photo has too much detail to upload from this browser. Choose a simpler photo, or use Chrome, Edge or Firefox."
+
+**Use the original** returns to the bundled photo and keeps the uploaded file, so the change history still names it. Each change writes `branding.aircraft_photo_updated` or `branding.aircraft_photo_reset`. A device keeps the photo it last fetched for offline use; one that has never fetched the current version, or a photo that fails to load for any reason, shows the bundled photo, never a broken image.
 
 ## Form 337 copies
 
