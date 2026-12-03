@@ -253,8 +253,9 @@ function saveStatus(block: Locator): Locator {
   return block.locator(".set-live:not(.set-look-status)");
 }
 
+// The image rows' status; the repair keeps its own mounted beside it.
 function imageStatus(block: Locator): Locator {
-  return block.locator(".set-look-status");
+  return block.locator(".set-look-status:not(.set-look-repair *)");
 }
 
 async function uploadLogo(page: Page) {
