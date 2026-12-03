@@ -284,6 +284,8 @@ describe("adopt", () => {
     ["Asia/Calcutta", "Asia/Kolkata"],
     ["Europe/Kiev", "Europe/Kyiv"],
     ["Etc/UTC", "UTC"],
+    ["Etc/GMT", "UTC"],
+    ["GMT", "UTC"],
   ])(
     "stores %s as %s, the same zone under its current IANA name",
     async (configured, adopted) => {
@@ -324,7 +326,7 @@ describe("adopt", () => {
     },
   );
 
-  it.each(["+05:30", "EST", "GMT", "Etc/GMT+5"])(
+  it.each(["+05:30", "EST", "Etc/GMT+5"])(
     "adopts nothing for %s, a zone Intl knows but the setting cannot store",
     async (configured) => {
       vi.stubEnv("RECORDS_TIME_ZONE", configured);

@@ -102,7 +102,8 @@ export const zone = internalQuery({
  * install's calendar is on record before anyone chooses one. Only when no
  * version exists, damaged or not. Adoption never moves a date:
  * - RECORDS_TIME_ZONE is stored under the current IANA name for the same
- *   zone ("US/Central" as America/Chicago, "Asia/Calcutta" as Asia/Kolkata);
+ *   zone ("US/Central" as America/Chicago, "Asia/Calcutta" as Asia/Kolkata,
+ *   "GMT" as UTC);
  * - unset, or a name Intl does not know, adopts US Eastern, the zone reads
  *   already fall back to;
  * - a zone Intl knows with no such name (an offset such as "+05:30", an
@@ -178,11 +179,13 @@ function adoptionOf(environment: EnvironmentZone) {
   };
 }
 
-// Only Area/Location names, in any case or under an older id, are renamed:
-// Intl resolves an abbreviation to some zone of the same offset ("EST" to
-// America/Panama), which would store a place nobody chose.
+// Only Area/Location names, in any case or under an older id, and the
+// aliases of UTC ("GMT" as UTC) are renamed: Intl resolves an abbreviation to
+// some zone of the same offset ("EST" to America/Panama), which would store a
+// place nobody chose.
 function storableName(zone: string): string | undefined {
-  if (isTimeZone(zone)) return currentZoneName(zone);
+  const named = currentZoneName(zone);
+  if (isTimeZone(named)) return named;
   if (!zone.includes("/")) return undefined;
   const resolved = resolvedZone(zone);
   if (!resolved || !isTimeZone(resolved)) return undefined;
