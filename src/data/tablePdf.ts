@@ -43,12 +43,16 @@ export interface EmbeddedFont {
 }
 
 /**
- * The brand band: a bold title and a subtitle at the left, text at the right.
- * Right-hand text never overprints the left-hand line beside it and is never
- * cut: it shrinks from 8 pt to no less than 6 pt, then wraps. The
- * organization wraps upward from the first line and `right` downward from
- * the second, so the left side under the subtitle stays free for a third
- * line (a dating line), which needs a taller band.
+ * The brand band: rows of a left-hand text with right-hand text beside it,
+ * the title's row and then the subtitle's. Every line prints whole, inside
+ * the band and the page; nothing overprints anything else.
+ * - A left-hand text wider than the page wraps.
+ * - Right-hand text goes beside its row's single left line, shrinking from
+ *   8 pt in half-point steps to no less than 6 pt and keeping 4 mm from it;
+ *   when it still does not fit, it goes on its own lines below, at 8 pt.
+ * - The band is at least 20 mm and grows to hold its rows, and the tables
+ *   start below it. A further row (a dating line under the subtitle) adds
+ *   its height the same way.
  */
 export interface TablePdfHeader {
   title: string;
@@ -80,7 +84,10 @@ const BOTTOM_MARGIN_MM = 21.9;
 const FOOTER_MARGIN_MM = 11.9;
 const HEADER_BAND_MM = 20;
 const BAND_FIRST_LINE_MM = 10;
-const BAND_SECOND_LINE_MM = 16;
+// From one band row's last baseline to the next row's first.
+const BAND_ROW_LEAD_MM = 6;
+// Below the last baseline, inside the band.
+const BAND_BOTTOM_MM = 4;
 // Right-hand band text shrinks to this before it wraps; smaller stops
 // reading cleanly on a printed records copy.
 const BAND_MIN_FONT_PT = 6;
@@ -173,7 +180,7 @@ export function tablePdf(tables: PdfTable[], options: TablePdfOptions): jsPDF {
     page: geometry(orientation),
     y: TOP_MM,
   };
-  drawPageHeader(layout);
+  layout.y = drawPageHeader(layout);
   for (const table of tables) {
     const wanted = table.orientation ?? options.orientation;
     if (wanted !== layout.orientation) startPage(layout, wanted);
@@ -274,77 +281,135 @@ function setFont(layout: Layout, bold: boolean): void {
   layout.pdf.setFont(face.name, bold ? face.boldStyle : "normal");
 }
 
-function drawPageHeader(layout: Layout): void {
-  const { pdf, page, face } = layout;
-  const { header } = layout.options;
+// Draws the band, grown to hold its text, and returns where the table may
+// start below it.
+function drawPageHeader(layout: Layout): number {
+  const { pdf, page } = layout;
+  const band = layoutBand(layout);
+  const height = Math.max(HEADER_BAND_MM, band.bottom + BAND_BOTTOM_MM);
   pdf.setFillColor(...BRAND);
-  pdf.rect(0, 0, page.pageWidth, HEADER_BAND_MM, "F");
+  pdf.rect(0, 0, page.pageWidth, height, "F");
   pdf.setTextColor(255);
-  setFont(layout, true);
-  pdf.setFontSize(TITLE_FONT_PT);
-  const title = face.printable(header.title);
-  pdf.text(title, LEFT_MM, BAND_FIRST_LINE_MM);
-  const titleEnd = LEFT_MM + pdf.getTextWidth(title);
-  setFont(layout, false);
+  for (const line of band.lines) {
+    setFont(layout, line.bold);
+    pdf.setFontSize(line.size);
+    const x = line.right ? page.right : LEFT_MM;
+    pdf.text(line.text, x, line.y, line.right ? { align: "right" } : {});
+  }
   pdf.setFontSize(BODY_FONT_PT);
-  const subtitle = face.printable(header.subtitle);
-  pdf.text(subtitle, LEFT_MM, BAND_SECOND_LINE_MM);
-  const subtitleEnd = LEFT_MM + pdf.getTextWidth(subtitle);
-  const first = { leftEnd: titleEnd, baseline: BAND_FIRST_LINE_MM, up: true };
-  if (!header.organization) return drawBandRight(layout, header.right, first);
-  drawBandRight(layout, header.organization, first);
-  drawBandRight(layout, header.right, {
-    leftEnd: subtitleEnd,
-    baseline: BAND_SECOND_LINE_MM,
-    up: false,
-  });
+  return height + TOP_MM - HEADER_BAND_MM;
 }
 
-/** Where right-hand band text goes: beside what, and which way it wraps. */
-type BandSlot = { leftEnd: number; baseline: number; up: boolean };
+/** One line of band text, placed. */
+type BandLine = {
+  text: string;
+  y: number;
+  size: number;
+  bold: boolean;
+  right: boolean;
+};
 
-// An organization's name or certificate number on an FAA records copy is
-// never cut, so text too wide beside the left-hand line shrinks, then wraps.
-function drawBandRight(layout: Layout, text: string, slot: BandSlot): void {
-  const { pdf, page } = layout;
-  const width = page.right - slot.leftEnd - BAND_GAP_MM;
-  const printable = layout.face.printable(text);
-  const size = bandFontSize(pdf, printable, width);
-  const lines: string[] =
-    pdf.getTextWidth(printable) <= width
-      ? [printable]
-      : pdf.splitTextToSize(printable, width);
-  const lineMm = size * MM_PER_PT * BAND_LINE_SPACING;
-  const top = slot.up
-    ? slot.baseline - (lines.length - 1) * lineMm
-    : slot.baseline;
-  lines.forEach((line, i) =>
-    pdf.text(line, page.right, top + i * lineMm, { align: "right" }),
+/** A left-hand text and the right-hand text that goes beside it. */
+type BandRow = { left: string; size: number; bold: boolean; right?: string };
+
+// The title's row, then the subtitle's; the organization, when set, sits
+// beside the title and pushes `right` beside the subtitle. Left lines come
+// first, so the text reads title, subtitle, then the right-hand column.
+function layoutBand(layout: Layout): { lines: BandLine[]; bottom: number } {
+  const { title, subtitle, right, organization } = layout.options.header;
+  const rows: BandRow[] = [
+    {
+      left: title,
+      size: TITLE_FONT_PT,
+      bold: true,
+      right: organization ?? right,
+    },
+    { left: subtitle, size: BODY_FONT_PT, bold: false },
+  ];
+  if (organization) rows[1].right = right;
+  const lines: BandLine[] = [];
+  let y = BAND_FIRST_LINE_MM;
+  for (const row of rows) {
+    const placed = layoutRow(layout, row, y);
+    lines.push(...placed);
+    y = Math.max(...placed.map((line) => line.y)) + BAND_ROW_LEAD_MM;
+  }
+  const bottom = y - BAND_ROW_LEAD_MM;
+  return {
+    lines: [...lines.filter((l) => !l.right), ...lines.filter((l) => l.right)],
+    bottom,
+  };
+}
+
+// The left text wraps to the page's width. The right text goes beside its
+// one line, shrinking to the floor first; when it still does not fit, it
+// goes on its own lines below at full size. Nothing is ever cut, since an
+// organization's name or a record's date on an FAA records copy must print
+// whole.
+function layoutRow(layout: Layout, row: BandRow, y: number): BandLine[] {
+  const left = wrapBand(layout, row.left, row.size, row.bold, y);
+  if (row.right === undefined) return left;
+  const text = layout.face.printable(row.right);
+  const leftEnd = LEFT_MM + textWidth(layout, left[0].text, row.size, row.bold);
+  const room = layout.page.right - leftEnd - BAND_GAP_MM;
+  const size = left.length === 1 ? besideSize(layout, text, room) : undefined;
+  if (size !== undefined)
+    return [...left, { text, y, size, bold: false, right: true }];
+  const below = left[left.length - 1].y + lineStep(row.size);
+  const lines = wrapBand(layout, row.right, BODY_FONT_PT, false, below);
+  return [...left, ...lines.map((line) => ({ ...line, right: true }))];
+}
+
+function wrapBand(
+  layout: Layout,
+  value: string,
+  size: number,
+  bold: boolean,
+  y: number,
+): BandLine[] {
+  setFont(layout, bold);
+  layout.pdf.setFontSize(size);
+  const text = layout.face.printable(value);
+  const lines: string[] = layout.pdf.splitTextToSize(
+    text,
+    layout.page.textWidth,
   );
-  pdf.setFontSize(BODY_FONT_PT);
+  return lines.map((line, i) => ({
+    text: line,
+    y: y + i * lineStep(size),
+    size,
+    bold,
+    right: false,
+  }));
 }
 
 // The largest size, in half-point steps down to the floor, at which the text
-// fits the width; the font is left at that size.
-function bandFontSize(pdf: jsPDF, text: string, width: number): number {
+// fits the room; undefined when even the floor is too wide.
+function besideSize(layout: Layout, text: string, room: number) {
   for (
     let size = BODY_FONT_PT;
-    size > BAND_MIN_FONT_PT;
+    size >= BAND_MIN_FONT_PT;
     size -= BAND_FONT_STEP_PT
-  ) {
-    pdf.setFontSize(size);
-    if (pdf.getTextWidth(text) <= width) return size;
-  }
-  pdf.setFontSize(BAND_MIN_FONT_PT);
-  return BAND_MIN_FONT_PT;
+  )
+    if (textWidth(layout, text, size, false) <= room) return size;
+  return undefined;
+}
+
+function textWidth(layout: Layout, text: string, size: number, bold: boolean) {
+  setFont(layout, bold);
+  layout.pdf.setFontSize(size);
+  return layout.pdf.getTextWidth(text);
+}
+
+function lineStep(size: number): number {
+  return size * MM_PER_PT * BAND_LINE_SPACING;
 }
 
 function startPage(layout: Layout, orientation = layout.orientation): void {
   layout.pdf.addPage("letter", orientation);
   layout.orientation = orientation;
   layout.page = geometry(orientation);
-  drawPageHeader(layout);
-  layout.y = TOP_MM;
+  layout.y = drawPageHeader(layout);
 }
 
 function writeNote(layout: Layout, value: string): void {

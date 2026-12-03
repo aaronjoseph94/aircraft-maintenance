@@ -76,11 +76,6 @@ describe("tablePdf band", () => {
   const TABLE = { title: "Parts", columns: ["Part"], rows: [["A"]], notes: [] };
   const TITLE = "N12345 | AIRCRAFT RECORDS PACKAGE";
   const GENERATED = "Generated 2026-06-15 09:30 UTC";
-  // The field maximums: a 60-character name, a 40-character certificate.
-  const MAX_NAME =
-    "Mission Aviation Fellowship of North America Flight Ops Wing";
-  const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
-  const MAX_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
 
   function bandPdf(
     header: TablePdfOptions["header"],
@@ -119,55 +114,63 @@ describe("tablePdf band", () => {
     expect(runOf(runs, "Generated").top).toBe(runOf(runs, "N206DF").top);
   });
 
+  it("keeps the 20 mm band and the table's start when the header fits", async () => {
+    const fits = bandPdf({
+      title: "N206DF",
+      subtitle: "Cessna",
+      right: GENERATED,
+      organization: "Skyline, certificate number SKY123",
+    });
+    const plain = bandPdf({ title: "N206DF", subtitle: "S", right: "R" });
+    expect(bandHeight(fits)).toBeCloseTo(BAND_MM, 2);
+    expect(bandHeight(plain)).toBeCloseTo(BAND_MM, 2);
+    const tableTop = async (pdf: jsPDF) =>
+      runOf(await firstPageRuns(pdf), "Part").top;
+    expect(await tableTop(fits)).toBeCloseTo(await tableTop(plain), 2);
+  });
+
+  it("shrinks an organization line beside the title before moving it", async () => {
+    const line =
+      "Skyline Aviation Services LLC, certificate number SKY-12345-ABC";
+    const runs = await firstPageRuns(
+      bandPdf({
+        title: TITLE,
+        subtitle: "C208",
+        right: GENERATED,
+        organization: line,
+      }),
+    );
+    const title = runOf(runs, TITLE);
+    const organization = runOf(runs, line);
+    expect(organization.size).toBeLessThan(BODY_FONT_PT);
+    expect(organization.size).toBeGreaterThanOrEqual(MIN_BAND_FONT_PT);
+    expect(organization.top).toBeCloseTo(title.top, 2);
+    expect(organization.x - title.right).toBeGreaterThanOrEqual(BAND_GAP_MM);
+  });
+
   it.each(["portrait", "landscape"] as const)(
-    "fits a maximum organization line beside the title on a %s page, whole",
+    "keeps every header line whole, apart and inside the band on a %s page, at the extremes",
     async (orientation) => {
       expect(MAX_NAME).toHaveLength(APP_NAME_MAX);
       expect(MAX_CERTIFICATE).toHaveLength(CERTIFICATE_NUMBER_MAX);
-      const pdf = bandPdf(
-        {
-          title: TITLE,
-          subtitle: "C208",
-          right: GENERATED,
-          organization: MAX_LINE,
-        },
-        orientation,
-      );
+      expect(LONG_SUBTITLE).toHaveLength(120);
+      const header = {
+        title: LONG_TITLE,
+        subtitle: LONG_SUBTITLE,
+        right: GENERATED,
+        organization: MAX_LINE,
+      };
+      const pdf = bandPdf(header, orientation);
       const runs = await firstPageRuns(pdf);
-      const title = runOf(runs, TITLE);
-      const lines = bandRuns(runs, [TITLE, "C208", GENERATED]);
-      expect(lines.map((x) => x.text).join(" ")).toBe(MAX_LINE);
-      // It wraps upward, ending on the title's line.
-      expect(lines.at(-1)!.top).toBeCloseTo(title.top, 1);
-      for (const line of lines) {
-        expect(line.x).toBeGreaterThan(title.right);
-        expectInsideBand(line, pdf);
-        expect(line.top).toBeLessThan(runOf(runs, GENERATED).top);
-      }
+      const band = bandHeight(pdf);
+      const inBand = runs.filter((x) => x.top < band);
+      for (const text of Object.values(header))
+        expect(linesOf(inBand, text)).toBe(text);
+      for (const run of inBand) expectInside(run, pdf, band);
+      expectApart(inBand);
+      expect(runOf(runs, "Part").top - band).toBeGreaterThan(TABLE_GAP_MM);
     },
   );
-
-  it("fits right beside a long subtitle on the band's second line, whole", async () => {
-    // About 100 characters: make and model, serial and Flight Program.
-    const subtitle =
-      "Cessna 208B Grand Caravan EX | S/N 208B-5678-0001 | Mission Aviation Fellowship Flight Operations West";
-    const pdf = bandPdf({
-      title: TITLE,
-      subtitle,
-      right: GENERATED,
-      organization: "Skyline",
-    });
-    const runs = await firstPageRuns(pdf);
-    const lines = bandRuns(runs, [TITLE, subtitle, "Skyline"]);
-    expect(lines.map((x) => x.text).join(" ")).toBe(GENERATED);
-    // It wraps downward, starting on the subtitle's line.
-    expect(lines[0].top).toBeCloseTo(runOf(runs, subtitle).top, 1);
-    for (const line of lines) {
-      expect(line.x).toBeGreaterThan(runOf(runs, subtitle).right);
-      expectInsideBand(line, pdf);
-      expect(line.top).toBeGreaterThan(runOf(runs, "Skyline").top);
-    }
-  });
 });
 
 const MM_PER_PT = 25.4 / 72;
@@ -175,6 +178,22 @@ const BAND_MM = 20;
 const LEFT_MARGIN_MM = 10;
 const RIGHT_MARGIN_MM = 10.4;
 const MIN_BAND_FONT_PT = 6;
+const BODY_FONT_PT = 8;
+const BAND_GAP_MM = 4;
+// The table's first text sits at least this far below the band.
+const TABLE_GAP_MM = 6;
+// A glyph's reach above and below its baseline, as a share of its size.
+const ASCENT = 0.76;
+const DESCENT = 0.24;
+// The field maximums: a 60-character name, a 40-character certificate.
+const MAX_NAME = "Mission Aviation Fellowship of North America Flight Ops Wing";
+const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
+const MAX_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
+// Wider than a portrait page at the title's size.
+const LONG_TITLE =
+  "N12345678901234567890ABCDEF | AIRCRAFT RECORDS PACKAGE | SECOND COPY";
+const LONG_SUBTITLE =
+  "de Havilland Canada DHC-6-300 Twin Otter Series 400 | S/N 1234567890-ABCDEFG | Alaska Regional Flight Operations Program";
 
 /** One text run on page 1, in millimetres from the page's top left. */
 interface Run {
@@ -213,18 +232,46 @@ function runOf(runs: Run[], text: string): Run {
   return run;
 }
 
-// The band's runs other than the named ones, top to bottom.
-function bandRuns(runs: Run[], others: string[]): Run[] {
-  return runs
-    .filter((x) => x.top < BAND_MM && !others.includes(x.text))
-    .sort((a, b) => a.top - b.top);
+// The band's height, from page 1's first filled rectangle, which is the band.
+function bandHeight(pdf: jsPDF): number {
+  const band = /\S+ \S+ \S+ (-?[\d.]+) re\n/.exec(pdf.output());
+  if (!band) throw new Error("No band on page 1");
+  return Math.abs(Number(band[1])) * MM_PER_PT;
 }
 
-function expectInsideBand(run: Run, pdf: jsPDF) {
+// The runs that are pieces of one text, top to bottom, joined at the spaces
+// a wrap takes.
+function linesOf(runs: Run[], text: string): string {
+  return runs
+    .filter((x) => text.includes(x.text))
+    .sort((a, b) => a.top - b.top)
+    .map((x) => x.text)
+    .join(" ");
+}
+
+function expectInside(run: Run, pdf: jsPDF, band: number) {
   const width = pdf.internal.pageSize.getWidth();
+  const [top, bottom] = reach(run);
   expect(run.x).toBeGreaterThanOrEqual(LEFT_MARGIN_MM);
   expect(run.right).toBeLessThanOrEqual(width - RIGHT_MARGIN_MM + 0.1);
-  expect(run.top).toBeGreaterThan(0);
-  expect(run.top).toBeLessThan(BAND_MM);
+  expect(top).toBeGreaterThan(0);
+  expect(bottom).toBeLessThan(band);
   expect(run.size).toBeGreaterThanOrEqual(MIN_BAND_FONT_PT);
+}
+
+// No two runs' boxes, from ascent to descent, share any space.
+function expectApart(runs: Run[]) {
+  for (const [i, a] of runs.entries())
+    for (const b of runs.slice(i + 1)) {
+      const [aTop, aBottom] = reach(a);
+      const [bTop, bBottom] = reach(b);
+      const across = a.x < b.right && b.x < a.right;
+      const down = aTop < bBottom && bTop < aBottom;
+      expect(across && down, `"${a.text}" overlaps "${b.text}"`).toBe(false);
+    }
+}
+
+function reach(run: Run): [number, number] {
+  const mm = run.size * MM_PER_PT;
+  return [run.top - ASCENT * mm, run.top + DESCENT * mm];
 }
