@@ -228,7 +228,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 ## File links
 
 - No stored file reaches a device by a permanent address. A screen asks the server for a link; the server checks the caller may see the record, the same rule that lists it ([file links](../../file-links.md)).
-- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from Maintenance Records."
+- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from the app."
 - Owners get only their aircraft's photo and current Form 337 copies. Board-only members get no files.
 - Offline, files other than kept manuals say "Reconnect to open."; an aircraft photo falls back to the drawing.
 
