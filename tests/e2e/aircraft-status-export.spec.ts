@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins the aircraft status sheet PDF, the organization it
- *   names, and the Form 337 copies it lists: upload, owner view, archiving
+ *   names, its records date and zone, and the Form 337 copies it lists: upload, owner view, archiving
  *   with a reason, and the audit.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
@@ -51,6 +51,12 @@ test("aircraft details exports a readable PDF status sheet", async ({
   expect(text).toContain("Hours remaining");
   expect(text).toContain("Last completed");
   expect(text).toContain("No Form 337 copies on file");
+  // Statuses are judged on the demo's records date, in its zone.
+  expect(text).toMatch(
+    /Statuses as of \d{4}-\d{2}-\d{2}, Eastern Time \(America\/New_York\)/,
+  );
+  expect(text).toContain("RECORDS TIME ZONE");
+  expect(text).toContain("Records time zone: Eastern Time (America/New_York)");
   const first = await doc.getPage(1);
   const viewport = first.getViewport({ scale: 1 });
   expect(viewport.width).toBeGreaterThan(viewport.height);

@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the board view in the demo: the board preview shows
  *   the read-only fleet summary for every route and nothing else, downloads
- *   the PDF board summary headed by the organization's name, and the
- *   administrator can open /board.
+ *   the PDF board summary headed by the organization's name and dated by
+ *   the records zone, and the administrator can open /board.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
  *   tests/fixtures/demoOrganization.ts.
@@ -67,8 +67,12 @@ test("board preview shows the read-only fleet summary and nothing else", async (
     "Due in the next 30 days",
     "Off-site backup",
     "N206DF",
+    "Records time zone: Eastern Time (America/New_York)",
   ])
     expect(text).toContain(phrase);
+  expect(text).toMatch(
+    /Prepared \d{1,2} [A-Z][a-z]{2} \d{4}, Eastern Time \(America\/New_York\)\./,
+  );
   expect(text).not.toContain("Left landing light");
 
   // The preview survives a reload; leaving it returns to the current route.
