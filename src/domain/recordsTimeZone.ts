@@ -210,22 +210,28 @@ export function dateShift(
   return before === after ? undefined : { from: before, to: after };
 }
 
-// The older ids Node 22's ICU still lists for zones IANA has since renamed;
-// each pair resolves identically.
+// The older ids Node 22's ICU still lists for zones IANA has since renamed,
+// and the IANA aliases of UTC, which the setting stores only as "UTC"; each
+// pair resolves identically.
 const CURRENT_ZONE_NAMES: ReadonlyMap<string, string> = new Map([
   ["Asia/Calcutta", "Asia/Kolkata"],
   ["Europe/Kiev", "Europe/Kyiv"],
   ["Asia/Saigon", "Asia/Ho_Chi_Minh"],
   ["Asia/Katmandu", "Asia/Kathmandu"],
   ["Asia/Rangoon", "Asia/Yangon"],
+  ["Etc/UTC", UTC],
+  ["Etc/GMT", UTC],
+  ["GMT", UTC],
 ]);
 
 /**
- * A zone under its current IANA name: ICU still lists a few renamed zones
- * by their older ids (Asia/Calcutta for Asia/Kolkata).
+ * A zone under the name the setting stores: ICU still lists a few renamed
+ * zones by their older ids (Asia/Calcutta for Asia/Kolkata), and UTC goes by
+ * Etc/UTC, Etc/GMT and GMT too.
  *
  * @param zone - A zone name.
- * @returns The current name for one of those older ids, else `zone`.
+ * @returns The current name for one of those older ids, "UTC" for an alias
+ *   of UTC, else `zone`.
  */
 export function currentZoneName(zone: string): string {
   return CURRENT_ZONE_NAMES.get(zone) ?? zone;

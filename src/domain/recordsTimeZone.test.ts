@@ -212,6 +212,13 @@ describe("the zone rule", () => {
     expect(currentZoneName("Asia/Kolkata")).toBe("Asia/Kolkata");
   });
 
+  it("names the IANA aliases of UTC as UTC, the name the setting stores", () => {
+    expect(currentZoneName("Etc/UTC")).toBe("UTC");
+    expect(currentZoneName("Etc/GMT")).toBe("UTC");
+    expect(currentZoneName("GMT")).toBe("UTC");
+    expect(currentZoneName("Etc/GMT+5")).toBe("Etc/GMT+5");
+  });
+
   it("offers the recommended zones first, then every other zone A to Z", () => {
     const choices = timeZoneChoices();
     expect(choices.slice(0, 11)).toEqual(RECOMMENDED_TIME_ZONES);
