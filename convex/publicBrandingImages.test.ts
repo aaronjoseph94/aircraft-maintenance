@@ -16,7 +16,11 @@ import {
   iconSetVersion,
   sha256Hex,
 } from "../src/domain/brandingImages";
-import { pngHtmlPolyglot, pngOf } from "../tests/fixtures/brandImages";
+import {
+  pngHtmlPolyglot,
+  pngOf,
+  webpFileOf,
+} from "../tests/fixtures/brandImages";
 import {
   seedSampleRoles,
   type SampleRoles,
@@ -83,6 +87,31 @@ it("serves each icon of a set by the set's version and its file name", async () 
     expect(await bytesOf(response)).toEqual(
       new Uint8Array(icons.files[i].bytes),
     );
+  }
+});
+
+it("serves the default aircraft photo by its version, typed as it was checked", async () => {
+  const roles = await seedSampleRoles();
+  const files = [
+    { type: "image/webp", bytes: webpFileOf("VP8L", 1280, 500, 300) },
+    { type: PNG, bytes: pngOf(1280, 500, 200) },
+  ];
+  for (const [version, file] of files.entries()) {
+    await roles.root.action(api.branding.upload, {
+      kind: "aircraftPhoto",
+      files: [file],
+      version,
+    });
+    const photo = assetVersionOf(await sha256Hex(file.bytes));
+    const response = await get(roles, `aircraft-photo/${photo}`);
+    expect(response.status).toBe(200);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      ...IMAGE_HEADERS,
+      "content-type": file.type,
+    });
+    expect(await bytesOf(response)).toEqual(new Uint8Array(file.bytes));
+    expect((await get(roles, `logo/${photo}`)).status).toBe(404);
+    expect((await get(roles, `aircraft-photo/${photo}/x`)).status).toBe(404);
   }
 });
 

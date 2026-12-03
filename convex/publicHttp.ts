@@ -76,9 +76,10 @@ const serveImage = httpAction(async (ctx, request) => {
  * Registers the public routes: `GET` {@link PUBLIC_BRANDING_PATH} answers the
  * install's `PublicBranding` as JSON, never cached by Convex, or 500 with
  * `{ "error": "Branding is unavailable." }` and the same headers when it
- * cannot be built. `GET` `<path>/logo/<version>` and
- * `<path>/icons/<version>/<file>` answer a stored image with its checked
- * type, cached for five minutes, or 404. Any other path or method under
+ * cannot be built. `GET` `<path>/logo/<version>`,
+ * `<path>/aircraft-photo/<version>` and `<path>/icons/<version>/<file>`
+ * answer a stored image with its checked type, cached for five minutes, or
+ * 404. Any other path or method under
  * `/public/` is not routed, so Convex answers it as unknown.
  *
  * @param http - The deployment's router, from convex/http.ts.
@@ -92,7 +93,8 @@ export function addPublicRoutes(http: HttpRouter): void {
   http.route({ pathPrefix: IMAGES_PREFIX, method: "GET", handler: serveImage });
 }
 
-// "logo/<version>" or "icons/<version>/<file>", the version and file exactly.
+// "logo/<version>", "aircraft-photo/<version>" or "icons/<version>/<file>",
+// the version and file exactly.
 function assetOfPath(path: string) {
   const [kind, assetVersion, file, ...rest] = path
     .slice(IMAGES_PREFIX.length)
@@ -101,6 +103,8 @@ function assetOfPath(path: string) {
     return null;
   if (kind === "logo" && file === undefined)
     return { kind, assetVersion } as const;
+  if (kind === "aircraft-photo" && file === undefined)
+    return { kind: "aircraftPhoto", assetVersion } as const;
   if (kind === "icons" && ICON_FILES.includes(file ?? ""))
     return { kind, assetVersion, file } as const;
   return null;
