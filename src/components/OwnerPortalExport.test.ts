@@ -57,7 +57,11 @@ const workspace = vi.hoisted(() => ({
   snapshot: undefined as unknown,
 }));
 vi.mock("../data/store", () => ({
-  useWorkspace: Object.assign(() => workspace, { getState: () => workspace }),
+  useWorkspace: Object.assign(
+    (select?: (state: typeof workspace) => unknown) =>
+      select ? select(workspace) : workspace,
+    { getState: () => workspace },
+  ),
   previewDemoOwner: async () => {},
 }));
 
