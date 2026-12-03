@@ -23,12 +23,22 @@ export type PdfTone = "danger" | "caution";
 /** A page's orientation; a letter page is 215.9 by 279.4 mm. */
 export type PageOrientation = "portrait" | "landscape";
 
+/**
+ * Builds a table's rows given `fit`, which measures text in the cells' font
+ * and cuts it to one line of the first column (or a given room), ending in
+ * "…".
+ */
+export type RowBuilder = (fit: LineFit) => string[][];
+
 /** One table of a document and the notes printed under it. */
 export interface PdfTable {
   title: string;
   columns: string[];
-  /** One cell per column; a cell may hold newlines. */
-  rows: string[][];
+  /**
+   * One cell per column; a cell may hold newlines and wraps to its column.
+   * A builder can cut cells to one line first.
+   */
+  rows: string[][] | RowBuilder;
   notes: string[];
   /** Relative column widths; equal widths when left out. */
   shares?: number[];
@@ -570,8 +580,23 @@ function writeTable(layout: Layout, source: PdfTable): void {
   };
   if (layout.y + TABLE_START_SPACE_MM > layout.page.bottom) startPage(layout);
   writeTableHeading(layout, table);
-  source.rows.forEach((row, index) => writeTableRow(layout, table, row, index));
+  const rows = buildRows(layout, table, source.rows);
+  rows.forEach((row, index) => writeTableRow(layout, table, row, index));
   layout.y += 6;
+}
+
+// Measured in the first column's font (bold), size and width less its
+// padding, so a cut cell is one line where writeTableRow prints it.
+function buildRows(
+  layout: Layout,
+  table: Table,
+  rows: string[][] | RowBuilder,
+): string[][] {
+  if (typeof rows !== "function") return rows;
+  setFont(layout, true);
+  layout.pdf.setFontSize(CELL_FONT_PT);
+  const width = table.widths[0] - 2 * CELL_PADDING_MM;
+  return rows(lineFit(layout.pdf, layout.face.printable, width));
 }
 
 function wrapCells(layout: Layout, table: Table, cells: string[]): string[][] {

@@ -3,8 +3,8 @@
  *   table, paragraph and logbook PDFs, and where the band's lines sit,
  *   whole, at the field maximums: the common layout's positions, the 6 pt
  *   floor, the dated line, the table's start below a grown band on every
- *   page, the footer's line explaining a box, and right-to-left text drawn
- *   without reordering numbers.
+ *   page, the footer's line explaining a box, rows fitted to one line, and
+ *   right-to-left text drawn without reordering numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
@@ -30,6 +30,7 @@ import {
 } from "../../tests/fixtures/pdfText";
 import {
   bandHeight,
+  EDGE_SLACK_MM,
   expectApart,
   expectInBand,
   linesOf,
@@ -189,6 +190,36 @@ describe("tablePdf footer", () => {
     expect(runs.some((run) => /^NW+… \| Page 1 of 1$/.test(run.text))).toBe(
       true,
     );
+  });
+});
+
+describe("tablePdf fitted rows", () => {
+  it("cuts a built row to one line of its first column, ending in …", async () => {
+    const pdf = tablePdf(
+      [
+        {
+          title: "Zone",
+          columns: ["Notes", "Other"],
+          shares: [3, 1],
+          rows: (fit) => [[fit.cut("W".repeat(400)), "x"]],
+          notes: [],
+        },
+      ],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "N", label: "L" },
+        font: dejaVuFont(),
+      },
+    );
+    const rows = (await pageRuns(pdf)).filter((run) => /^W/.test(run.text));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text).toMatch(/^W+…$/);
+    // Letter portrait's text runs from 10 to 215.9 - 10.4 mm; the first
+    // column takes 3/4 of it and keeps 2 mm of padding.
+    const columnRight = 10 + ((215.9 - 10 - 10.4) * 3) / 4 - 2;
+    expect(rows[0].right).toBeLessThanOrEqual(columnRight + EDGE_SLACK_MM);
+    expect(rows[0].right).toBeGreaterThan(columnRight - 5);
   });
 });
 
