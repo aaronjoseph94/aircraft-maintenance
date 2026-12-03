@@ -67,7 +67,7 @@ import {
   flightTypeListSchema,
   type FlightTypeCommand,
 } from "../domain/flightTypes";
-import { newestVersion } from "../domain/settingVersions";
+import { newestVersion, SettingPayloadError } from "../domain/settingVersions";
 import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
 import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
@@ -720,6 +720,9 @@ it("changes the demo's list through the same rules and shows it in every view", 
   });
   expect(added).toMatchObject({ action: "flightType.added" });
   expect(retired.programUuid).toBeUndefined();
+  const tow = { id: "banner-tow", label: BANNER_TOW, retired: false };
+  expect(JSON.parse(retired.before!)).toEqual(tow);
+  expect(JSON.parse(retired.after!)).toEqual({ ...tow, retired: true });
   const banner = { id: "banner-tow", label: BANNER_TOW, retired: true };
   // Every demo role's view carries demoInstallProfile of the full snapshot.
   const profile = useWorkspace.getState().snapshot?.installProfile;
@@ -778,6 +781,33 @@ it("appends nothing for a demo command that changes nothing", async () => {
     await backend.flightTypes({ command, version: 1 });
   const after = await stored();
   expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.audit).toEqual(before.audit);
+});
+
+it("fails a demo flight and review on a damaged list, as the server does, never reading the defaults", async () => {
+  const { backend, stored } = await demo("demo-damaged-types", (seed) => {
+    heldFlight(seed);
+    seed.settingVersions = {
+      flightType: [
+        { version: 1, savedAt: 1, savedBy: "system", payload: "not json" },
+      ],
+    };
+  });
+  const before = await stored();
+  const refused = await backend
+    .submit(await nextDemoFlight(stored, "Private (Part 91)", 1))
+    .catch((e) => e);
+  // Held in the Sync center for a retry once the list is repaired.
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({
+    data: "The stored flightType setting, version 1, cannot be read.",
+  });
+  const held = before.flights.find((f) => f.uuid === "demo-held")!;
+  await expect(
+    backend.review("demo-held", "accept", REASON, held),
+  ).rejects.toBeInstanceOf(SettingPayloadError);
+  const after = await stored();
+  expect(after.flights).toEqual(before.flights);
   expect(after.audit).toEqual(before.audit);
 });
 
