@@ -18,6 +18,7 @@ import { admin } from "./access";
 import { appendVersion, latestVersion, listVersions } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
 import {
+  characterCount,
   checkPublication,
   legalTextPayloadSchema,
   publishLegalInput,
@@ -88,8 +89,8 @@ export const versions = query({
  * @throws {ConvexError} "Administrator permission required.";
  *   STALE_RECORD_MESSAGE for a stale `version`, checked first; then a
  *   LEGAL_REFUSALS message: empty or over-long text, the reason, placeholders
- *   left, hidden reading-direction characters, or "Nothing changed since
- *   version N.". A refusal writes nothing.
+ *   left, hidden or control characters in the text or reason, or "Nothing
+ *   changed since version N.". A refusal writes nothing.
  */
 export const publish = mutation({
   args: {
@@ -120,7 +121,7 @@ export const publish = mutation({
       action: `${input.kind}.published`,
       after: {
         version: input.version + 1,
-        characters: text.length,
+        characters: characterCount(text),
         previousVersion: input.version,
       },
     });
@@ -161,7 +162,7 @@ function summaryOf(
     savedAt: row.savedAt,
     savedByName: names.get(row.savedBy) ?? UNKNOWN_SAVER,
     reason: row.reason ?? "",
-    characters: read.state === "read" ? read.value.text.length : 0,
+    characters: read.state === "read" ? characterCount(read.value.text) : 0,
     damaged: read.state === "damaged",
   };
 }
