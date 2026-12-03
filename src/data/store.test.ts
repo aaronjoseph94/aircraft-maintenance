@@ -1621,6 +1621,31 @@ it.each([
   vi.unstubAllGlobals();
 });
 
+// The legal editor's draft is an administrator's unpublished wording, so
+// it must not open for whoever signs in next. Other drafts are keyed by
+// user and hold flights in progress, so the session's end keeps them.
+it("clears the legal text drafts, and only them, when the session ends", async () => {
+  const namespace = "legal-draft-session-end-test";
+  const storage: Record<string, string> = {
+    [`mr-legal:${namespace}:admin-a:privacyNotice`]: "{}",
+    [`mr-legal:${namespace}:privacyNotice`]: "{}",
+    [`mr-flight-sessions:${namespace}:pilot:program`]: "[]",
+    [`mr-legal:other:admin-a:privacyNotice`]: "{}",
+  };
+  Object.defineProperty(storage, "removeItem", {
+    value: (key: string) => delete storage[key],
+  });
+  vi.stubGlobal("localStorage", storage);
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  await workspace.getState().receive(null);
+  expect(Object.keys(storage).sort()).toEqual([
+    `mr-flight-sessions:${namespace}:pilot:program`,
+    "mr-legal:other:admin-a:privacyNotice",
+  ]);
+  vi.unstubAllGlobals();
+});
+
 it.each([
   ["the session's end", (workspace: Workspace) => workspace.receive(null)],
   ["a sign-out", (workspace: Workspace) => workspace.signOutLocal()],

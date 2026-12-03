@@ -268,14 +268,19 @@ let signedOut = false;
 // Unsent form drafts, kept per namespace under these localStorage prefixes by
 // the guided-flight, flight-session, checklist, aircraft-setup and legal text
 // screens; cleared on sign-out.
+const LEGAL_DRAFT_PREFIX = "mr-legal:";
 const DRAFT_PREFIXES = [
   "mr-guided:",
   "mr-flight-sessions:",
   "mr-checks:",
   "mr-setup:",
-  "mr-legal:",
+  LEGAL_DRAFT_PREFIX,
 ];
-function clearDeviceDrafts(namespace: string) {
+// When a session ends without a sign-out, only an administrator's
+// unpublished legal wording goes: the other drafts are flights and checks in
+// progress, keyed by user, that an expired session must not lose.
+const SESSION_END_DRAFT_PREFIXES = [LEGAL_DRAFT_PREFIX];
+function clearDeviceDrafts(namespace: string, prefixes = DRAFT_PREFIXES) {
   let keys: string[];
   try {
     keys = Object.keys(localStorage);
@@ -283,9 +288,7 @@ function clearDeviceDrafts(namespace: string) {
     return; // Storage is unavailable, so no drafts were written.
   }
   for (const key of keys)
-    if (
-      DRAFT_PREFIXES.some((prefix) => key.startsWith(prefix + namespace + ":"))
-    )
+    if (prefixes.some((prefix) => key.startsWith(prefix + namespace + ":")))
       localStorage.removeItem(key);
 }
 /**
@@ -347,10 +350,12 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     if (snapshot)
       return showSnapshot(namespace, withNewestProfile(snapshot, get()));
     const sequence = ++receiveSequence;
-    // The session ended: nobody on this device may open kept manuals, and
-    // the profile goes with the snapshot it was kept in.
+    // The session ended: nobody on this device may open kept manuals or an
+    // unpublished legal draft, and the profile goes with the snapshot it was
+    // kept in.
     receivedProfile = undefined;
     arriving = null;
+    clearDeviceDrafts(namespace, SESSION_END_DRAFT_PREFIXES);
     try {
       await local.clearSnapshot(namespace);
       await removeAllKeptManuals(namespace);
