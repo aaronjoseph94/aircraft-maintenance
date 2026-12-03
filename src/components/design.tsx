@@ -16,6 +16,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
@@ -890,15 +891,39 @@ function DialogPanel({
 /* ───────────────────────────── Brand ───────────────────────────── */
 
 /**
- * The product name as the brand mark, set in the app font.
+ * The brand mark: the install's logo when one is set, otherwise its name
+ * set in the app font. A logo that fails to load (offline at a version the
+ * device lacks, or removed) shows the name instead, never a broken image.
  *
  * @param props.size - Phone top bar (sm), sidebar (md, the default) or the
  *   signed-out card (lg).
+ * @param props.name - The install's name; the product name by default. The
+ *   logo's accessible name too.
+ * @param props.logo - The logo's address, if the install has one.
  */
-export function Wordmark({ size = "md", className }: WordmarkProps) {
+export function Wordmark({
+  size = "md",
+  className,
+  name = PRODUCT_NAME,
+  logo,
+}: WordmarkProps) {
+  // Keyed by address, so a new version is tried again after a failure.
+  const [failed, setFailed] = useState<string>();
+  const shown = logo !== undefined && logo !== failed;
   return (
-    <span className={cx("ds-wordmark", "ds-wordmark-" + size, className)}>
-      {PRODUCT_NAME}
+    <span
+      className={cx(
+        "ds-wordmark",
+        "ds-wordmark-" + size,
+        shown && "ds-wordmark-logo",
+        className,
+      )}
+    >
+      {shown ? (
+        <img src={logo} alt={name} onError={() => setFailed(logo)} />
+      ) : (
+        name
+      )}
     </span>
   );
 }
@@ -938,6 +963,8 @@ export function AircraftArt({
 type WordmarkProps = {
   size?: "sm" | "md" | "lg";
   className?: string;
+  name?: string;
+  logo?: string;
 };
 type RowContent = {
   icon?: IconType;
