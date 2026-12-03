@@ -1,7 +1,7 @@
 /**
- * Responsibility: Pins the server's calendar "today" and the moment each
- *   records day begins: the records time zone from RECORDS_TIME_ZONE, its US
- *   Eastern default, and the fallback for a name that is not a zone.
+ * Responsibility: Pins how the server picks its records time zone: the
+ *   RECORDS_TIME_ZONE variable, its US Eastern default, and the fallback for
+ *   a name that is not a zone. The arithmetic is pinned in the domain.
  * Layer: Test. vitest; never shipped.
  * Dependencies: convex/recordsDate.ts.
  */
@@ -42,18 +42,6 @@ it("falls back to US Eastern, with a logged error, for a name that is not a zone
     "RECORDS_TIME_ZONE is not an IANA time zone; using",
     "America/New_York",
   );
-});
-
-it("starts a records day at the zone's midnight, across daylight saving", () => {
-  const at = (iso: string) => Date.parse(iso);
-  expect(recordsMidnight("2026-11-10")).toBe(at("2026-11-10T05:00:00Z"));
-  expect(recordsMidnight("2026-07-01")).toBe(at("2026-07-01T04:00:00Z"));
-  // Clocks fall back at 02:00 on 1 Nov and spring forward on 8 Mar: each
-  // midnight keeps the offset in force at that midnight.
-  expect(recordsMidnight("2026-11-01")).toBe(at("2026-11-01T04:00:00Z"));
-  expect(recordsMidnight("2026-11-02")).toBe(at("2026-11-02T05:00:00Z"));
-  expect(recordsMidnight("2026-03-08")).toBe(at("2026-03-08T05:00:00Z"));
-  expect(recordsMidnight("2026-03-09")).toBe(at("2026-03-09T04:00:00Z"));
 });
 
 it("starts a records day in RECORDS_TIME_ZONE", () => {
