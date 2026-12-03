@@ -1076,6 +1076,15 @@ describe("records workbook", () => {
       expect(zone).toBe("America/New_York\n");
     });
 
+    it("says the default is used, unconfirmed, for a damaged zone row without --tz", async () => {
+      const damaged = { ...CHICAGO_ROW, version: 4, payload: "{" };
+      const { book, zone } = await run(withZoneRows(CHICAGO_ROW, damaged), []);
+      expect(zone).toBe("America/New_York\n");
+      expect(readMeFacts(book).get("Time zone")?.[0]).toContain(
+        "Eastern Time (America/New_York), the default, as neither the app nor the backups variable RECORDS_TIME_ZONE sets a readable one (unconfirmed).",
+      );
+    });
+
     it("lists the zone's changes, newest first, and whether it is confirmed on Read me", () => {
       const facts = readMeFacts();
       expect(facts.get("Time zone")?.[0]).toMatch(

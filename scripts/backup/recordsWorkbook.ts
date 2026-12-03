@@ -2038,7 +2038,6 @@ const SETTING_NOTES: Partial<
     fallback: "the backups variable RECORDS_TIME_ZONE, or the default, is used",
   },
 };
-// How Read me says where the zone in force comes from.
 const ZONE_SOURCES: Record<ZoneSource, string> = {
   stored: "the app's records time zone",
   deployment:
@@ -2205,7 +2204,6 @@ function readMeFacts(
   ];
 }
 
-// The zone, where it comes from, and its changes as the app lists them.
 function zoneFacts(
   clock: Clock,
   today: string,
