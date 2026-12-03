@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the board summary PDF: the organization's name that
  *   heads it, whole at the field maximum, the Prepared line, each aircraft's
- *   line, and the records time zone notes at the foot of every page.
+ *   line, and the compact records time zone notes at the foot of every page.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/boardSummaryPdf.ts, src/domain/boardSummary.ts,
  *   src/data/demo.ts (seed), src/domain/recordsSettings.ts (types),
@@ -12,22 +12,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "./demo";
 import { boardSummary } from "../domain/boardSummary";
 import { boardSummaryParagraphs, boardSummaryPdf } from "./boardSummaryPdf";
-import type { RecordsSettings, SettingChange } from "../domain/recordsSettings";
+import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
+  type RecordsSettings,
+  type SettingChange,
+} from "../domain/recordsSettings";
 import { serveDejaVuFont } from "../../tests/fixtures/pdfText";
-import { withRecords } from "../../tests/fixtures/recordsSettings";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   EDGE_SLACK_MM,
   expectApart,
+  expectFooterChange,
   MAX_CERTIFICATE,
   MAX_NAME,
   pageRuns,
   PARAGRAPH_MARGIN_MM,
+  zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 
 const IDENTITY = { name: "Skyline Aviation", certificateNumber: "SKY123" };
 const A4_WIDTH_MM = 210;
 // paragraphPdf's text column ends this far across an A4 page.
 const RIGHT_EDGE_MM = A4_WIDTH_MM - PARAGRAPH_MARGIN_MM;
+// The zone line, 3 changes of one line each, where the full list is, and the
+// change log: R80's footer budget at the maximum.
+const FOOTER_NOTE_LINES = 6;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -115,7 +125,7 @@ describe("the records time zone", () => {
     "2026-11-05 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 5",
     "2026-11-04 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 4",
     "2026-11-03 14:05 UTC confirmed America/Chicago by Jordan Lee; reason: Check 3",
-    "…and 2 earlier, listed in About these records.",
+    "…and 2 earlier. All, with full reasons, are in records-time-zone.csv in the records package.",
   ];
 
   // The demo board with its aircraft line repeated until it fills 2 pages.
@@ -129,7 +139,7 @@ describe("the records time zone", () => {
     return { ...summary, aircraft: Array.from({ length: 40 }, () => line) };
   }
 
-  async function footers(records?: RecordsSettings) {
+  async function footerRuns(records?: RecordsSettings) {
     serveDejaVuFont();
     const pdf = await boardSummaryPdf(longSummary(records), IDENTITY);
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
@@ -137,9 +147,13 @@ describe("the records time zone", () => {
     for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
       const runs = await pageRuns(pdf, page);
       expectApart(runs);
-      pages.push(runs.sort((a, b) => a.top - b.top).map((run) => run.text));
+      pages.push(runs.sort((a, b) => a.top - b.top));
     }
     return pages;
+  }
+
+  async function footers(records?: RecordsSettings) {
+    return (await footerRuns(records)).map((runs) => runs.map((r) => r.text));
   }
 
   it("follows the title with the Prepared line on the records date", () => {
@@ -149,9 +163,24 @@ describe("the records time zone", () => {
     );
   });
 
-  it("ends every page with the zone and its newest 3 changes", async () => {
+  it("ends every page with the zone, its newest 3 changes and the CSV", async () => {
     for (const texts of await footers(chicago))
       expect(texts.slice(-FOOTER.length)).toEqual(FOOTER);
+  });
+
+  it("keeps each change to one line inside the margin, at the maximum", async () => {
+    const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+    for (const runs of await footerRuns(MAX_RECORDS)) {
+      const footer = zoneNoteRuns(runs).map((run) => run.text);
+      expect(footer).toHaveLength(FOOTER_NOTE_LINES);
+      expect(footer[0]).toBe(notes[0]);
+      footer
+        .slice(1, 4)
+        .forEach((change, i) => expectFooterChange(change, notes[i + 1]));
+      expect(footer.slice(4)).toEqual(notes.slice(4));
+      for (const run of runs)
+        expect(run.right).toBeLessThanOrEqual(RIGHT_EDGE_MM + EDGE_SLACK_MM);
+    }
   });
 
   it("says the zone is not yet known on every page without a profile", async () => {

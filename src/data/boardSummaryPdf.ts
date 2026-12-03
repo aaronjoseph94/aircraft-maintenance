@@ -16,12 +16,13 @@ import { formatCents } from "../domain/costs";
 import type { ExportIdentity } from "../domain/organization";
 import {
   PAGE_FOOTER_CHANGES,
-  timeZoneNoteLines,
+  pageFooterNoteLines,
 } from "../domain/recordsSettings";
 
 /**
  * Lays the board summary out as paragraphs, then as a PDF whose every page
- * ends with the records time zone and its newest 3 changes.
+ * ends with the records time zone's compact footer (R80): its newest 3
+ * changes, each cut to one line, and where the full list is.
  *
  * @param summary - The summary to print.
  * @param identity - Who the summary is for; see {@link boardSummaryParagraphs}.
@@ -36,7 +37,10 @@ export async function boardSummaryPdf(
   return paragraphPdf(
     boardSummaryParagraphs(summary, identity),
     await loadDejaVuFont(),
-    { footer: timeZoneNoteLines(summary.records, PAGE_FOOTER_CHANGES) },
+    {
+      footer: (fit) =>
+        pageFooterNoteLines(summary.records, PAGE_FOOTER_CHANGES, fit),
+    },
   );
 }
 
