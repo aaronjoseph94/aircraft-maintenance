@@ -1,6 +1,7 @@
 /**
- * Responsibility: Builds PNGs that a PDF writer can decode, and reads where
- *   a generated PDF draws its images, for tests that pin a logo's place.
+ * Responsibility: Builds PNGs that a PDF writer can decode, and
+ *   decompression bombs that it must never be given, and reads where a
+ *   generated PDF draws its images, for tests that pin a logo's place.
  * Layer: Test. Fixture for node-environment vitest suites.
  * Dependencies: node:zlib, jspdf (types).
  *
@@ -15,6 +16,9 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR_LENGTH = 13;
 const BIT_DEPTH = 8;
 const TRUECOLOR = 2;
+const TRUECOLOR_ALPHA = 6;
+// The largest stored logo file, as the upload check allows it.
+const BOMB_FILE_BYTES = 1_048_576;
 const RGB_BYTES = 3;
 const GREY = 0x80;
 // A chunk's length, type and CRC around its data.
@@ -37,7 +41,10 @@ export interface ImageBox {
  * @param height - Pixels down.
  * @returns The file's bytes.
  */
-export function drawablePngOf(width: number, height: number): Uint8Array {
+export function drawablePngOf(
+  width: number,
+  height: number,
+): Uint8Array<ArrayBuffer> {
   const ihdr = Buffer.alloc(IHDR_LENGTH);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -52,6 +59,43 @@ export function drawablePngOf(width: number, height: number): Uint8Array {
       Buffer.from(PNG_SIGNATURE),
       chunk("IHDR", ihdr),
       chunk("IDAT", deflateSync(pixels)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+/**
+ * A 1 MiB RGBA PNG declaring `width` × `height`, whose image data inflates
+ * to `inflated` zero bytes; a private chunk pads the file to 1 MiB.
+ *
+ * @param width - Pixels across, as the header claims them.
+ * @param height - Pixels down, as the header claims them.
+ * @param inflated - The image data's size once inflated, in bytes.
+ * @param bitDepth - Bits per channel: 8 or 16.
+ * @returns The file's bytes.
+ */
+export function pngBombOf(
+  width: number,
+  height: number,
+  inflated: number,
+  bitDepth = BIT_DEPTH,
+): Uint8Array<ArrayBuffer> {
+  const ihdr = Buffer.alloc(IHDR_LENGTH);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = bitDepth;
+  ihdr[9] = TRUECOLOR_ALPHA;
+  const head = [
+    Buffer.from(PNG_SIGNATURE),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.alloc(inflated))),
+  ];
+  const used = head.reduce((n, part) => n + part.length, 0);
+  const padding = BOMB_FILE_BYTES - used - 2 * CHUNK_OVERHEAD;
+  return new Uint8Array(
+    Buffer.concat([
+      ...head,
+      chunk("prVt", Buffer.alloc(padding)),
       chunk("IEND", Buffer.alloc(0)),
     ]),
   );
