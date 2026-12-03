@@ -1,5 +1,6 @@
 /**
- * Responsibility: Draws text on a PDF page in the order the record stores it.
+ * Responsibility: Draws text on a PDF page in the order the record stores
+ *   it, and cuts a line to the room it has.
  * Layer: Data. Browser-side jsPDF drawing; every PDF text draw goes through
  *   here, which a source test enforces.
  * Dependencies: jspdf.
@@ -47,6 +48,37 @@ export function drawText(
     ? text.map(keepNumberOrder)
     : keepNumberOrder(text);
   doc.text(drawn, x, y, { ...options, ...PDF_TEXT_DIRECTION });
+}
+
+/**
+ * Cuts a line to fit a width in the document's current font and size,
+ * ending it in an ellipsis, for text that must take one line.
+ *
+ * @param doc - The document, set to the font and size the line prints in.
+ * @param text - The line.
+ * @param width - The room, in the document's units.
+ * @param ellipsis - What marks the cut; "..." for a font without "…".
+ * @returns `text` when it fits; else its longest start, whole characters,
+ *   that fits with the ellipsis after it.
+ */
+export function cutToWidth(
+  doc: jsPDF,
+  text: string,
+  width: number,
+  ellipsis = "…",
+): string {
+  if (doc.getTextWidth(text) <= width) return text;
+  const chars = Array.from(text);
+  const fits = (n: number) =>
+    doc.getTextWidth(chars.slice(0, n).join("") + ellipsis) <= width;
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return chars.slice(0, low).join("") + ellipsis;
 }
 
 // A zero-width left-to-right mark after the last right-to-left letter before
