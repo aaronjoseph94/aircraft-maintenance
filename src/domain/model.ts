@@ -419,6 +419,17 @@ export interface Snapshot {
     file?: string;
     url: string;
   }[];
+  /** Demo mode only: every branding image file on record, current and
+   * replaced, as the server's brandingAssets rows; never in a view. */
+  brandingAssets?: {
+    id: string;
+    kind: import("./brandingImages").BrandImageKind;
+    assetVersion: string;
+    file?: string;
+    sha256: string;
+    uploadedAt: number;
+    uploadedBy: string;
+  }[];
 }
 
 /**
