@@ -27,6 +27,7 @@ import {
   recordsOf,
   timeZoneCsvNoteLines,
   timeZoneNoteLines,
+  type RecordsSettings,
 } from "../domain/recordsSettings";
 
 type Rgb = [number, number, number];
@@ -101,12 +102,7 @@ export function paperCheckPdf(
     format: "letter",
     orientation: "landscape",
   });
-  const notes = wrapNotes(
-    pdf,
-    timeZoneNoteLines(recordsOf(state), PAGE_FOOTER_CHANGES),
-  );
-  const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
-  const sheet: Sheet = { pdf, check, now, y: TOP_MM, bottom, notes };
+  const sheet = startSheet(pdf, check, now, recordsOf(state));
   drawPageHeader(sheet);
   const meter = check.header.meter;
   const flightLabels = PAPER_CHECK_FLIGHT_COLUMNS.map((c) =>
@@ -309,6 +305,18 @@ function writeTableRow(
     x += table.widths[i];
   });
   sheet.y += height;
+}
+
+// Rows stop above the zone notes, which every page's footer prints.
+function startSheet(
+  pdf: jsPDF,
+  check: PaperCheck,
+  now: Date,
+  records: RecordsSettings | undefined,
+): Sheet {
+  const notes = wrapNotes(pdf, timeZoneNoteLines(records, PAGE_FOOTER_CHANGES));
+  const bottom = Math.min(BOTTOM_MM, notesTop(notes) - NOTES_GAP_MM);
+  return { pdf, check, now, y: TOP_MM, bottom, notes };
 }
 
 function wrapNotes(pdf: jsPDF, lines: string[]): string[] {
