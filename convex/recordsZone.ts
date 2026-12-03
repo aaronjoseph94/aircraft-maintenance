@@ -4,8 +4,8 @@
  *   Eastern.
  * Layer: Server. Convex helpers reading one versions row and the
  *   environment; no network.
- * Dependencies: ./settingVersions, src/domain/recordsTimeZone,
- *   src/domain/settingVersions.
+ * Dependencies: ./_generated/server, ./settingVersions,
+ *   src/domain/recordsTimeZone, src/domain/settingVersions.
  *
  * Work-order numbering and alerts read this zone, so a damaged stored row
  * never throws: it is logged and the deployment's zone used until the next
@@ -17,6 +17,7 @@ import {
   dateInZone,
   midnightInZone,
   recordsTimeZonePayloadSchema,
+  resolvedZone,
 } from "../src/domain/recordsTimeZone";
 import { readPayload } from "../src/domain/settingVersions";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -45,7 +46,8 @@ export function environmentZone(): EnvironmentZone {
       source: "default",
       problem: "unset",
     };
-  if (intlKnows(configured)) return { zone: configured, source: "environment" };
+  if (resolvedZone(configured) !== undefined)
+    return { zone: configured, source: "environment" };
   console.error(
     "RECORDS_TIME_ZONE is not an IANA time zone; using",
     DEFAULT_RECORDS_TIME_ZONE,
@@ -58,26 +60,62 @@ export function environmentZone(): EnvironmentZone {
 }
 
 /**
+ * The records time zone in force and where it comes from: the one state the
+ * server's dates, the install profile and Settings all read, so they never
+ * name different zones.
+ */
+export interface RecordsZoneState {
+  /** An IANA zone name Intl accepts. */
+  zone: string;
+  source: "stored" | "deployment" | "default";
+  /** Whether a stored version confirmed the zone; false for any fallback. */
+  confirmed: boolean;
+  /** The newest stored version cannot be read; saving a zone repairs it. */
+  damaged: boolean;
+}
+
+/**
  * The records time zone in force: the newest stored version's zone, else
  * {@link environmentZone}'s.
  *
  * @param ctx - Query or mutation context; reads one versions row.
- * @returns An IANA zone name Intl accepts. A stored row that is damaged, or
- *   names a zone this runtime does not know, is logged by setting and
- *   version only and the environment's zone returned.
+ * @returns The state. A stored version that is damaged, or names a zone this
+ *   runtime does not know, is logged by setting and version only and gives
+ *   `damaged: true` with the environment's zone.
  */
-export async function recordsZone(
+export async function recordsZoneState(
   ctx: QueryCtx | MutationCtx,
-): Promise<string> {
+): Promise<RecordsZoneState> {
   const read = readPayload(
     "recordsTimeZone",
     await latestVersion(ctx, "recordsTimeZone"),
     recordsTimeZonePayloadSchema,
   );
-  if (read.state === "read") return read.value.timeZone;
+  if (read.state === "read") {
+    const { timeZone, confirmed } = read.value;
+    return { zone: timeZone, source: "stored", confirmed, damaged: false };
+  }
   // The message names the setting and version only, never the payload.
   if (read.state === "damaged") console.error(read.error.message);
-  return environmentZone().zone;
+  const environment = environmentZone();
+  return {
+    zone: environment.zone,
+    source: environment.source === "environment" ? "deployment" : "default",
+    confirmed: false,
+    damaged: read.state === "damaged",
+  };
+}
+
+/**
+ * The zone of {@link recordsZoneState}.
+ *
+ * @param ctx - Query or mutation context; reads one versions row.
+ * @returns An IANA zone name Intl accepts.
+ */
+export async function recordsZone(
+  ctx: QueryCtx | MutationCtx,
+): Promise<string> {
+  return (await recordsZoneState(ctx)).zone;
 }
 
 /**
@@ -107,16 +145,4 @@ export async function recordsMidnight(
   date: string,
 ): Promise<number> {
   return midnightInZone(await recordsZone(ctx), date);
-}
-
-function intlKnows(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return true;
-  } catch (error) {
-    // Intl throws a RangeError for a name it does not know; anything else is
-    // a fault to surface.
-    if (!(error instanceof RangeError)) throw error;
-    return false;
-  }
 }

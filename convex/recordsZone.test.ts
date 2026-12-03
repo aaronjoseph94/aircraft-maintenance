@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how the server picks the records time zone: the
- *   newest stored version, else RECORDS_TIME_ZONE, else US Eastern; the
- *   fallback for a damaged or unknown stored zone; and that an install with
+ *   newest stored version, else RECORDS_TIME_ZONE, else US Eastern, and the
+ *   state naming its source; the fallback for a damaged or unknown stored
+ *   zone; and that an install with
  *   no stored zone keeps the dates the environment-only reader gives.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/recordsZone.ts, convex/recordsDate.ts, convex/schema,
@@ -18,6 +19,7 @@ import {
   recordsDate,
   recordsMidnight,
   recordsZone,
+  recordsZoneState,
 } from "./recordsZone";
 import { dateInZone } from "../src/domain/recordsTimeZone";
 import { insertZoneRow } from "../tests/fixtures/recordsSettings";
@@ -133,6 +135,67 @@ it("serves the zone to actions", async () => {
   );
 });
 
+it("states a stored zone as stored, with its confirmation", async () => {
+  vi.stubEnv("RECORDS_TIME_ZONE", "Pacific/Auckland");
+  const t = convexTest(schema, modules);
+  await insertZoneRow(t, "America/Chicago");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual({
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: false,
+    damaged: false,
+  });
+  await insertZoneRow(t, "America/Chicago", { confirmed: true });
+  const state = await t.run((ctx) => recordsZoneState(ctx));
+  expect(state.confirmed).toBe(true);
+});
+
+it("states the deployment's or the default zone while no row exists", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const t = convexTest(schema, modules);
+  vi.stubEnv("RECORDS_TIME_ZONE", "US/Central");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual({
+    zone: "US/Central",
+    source: "deployment",
+    confirmed: false,
+    damaged: false,
+  });
+  const byDefault = {
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+    damaged: false,
+  };
+  vi.stubEnv("RECORDS_TIME_ZONE", "");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual(byDefault);
+  vi.stubEnv("RECORDS_TIME_ZONE", "Nowhere/Special");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual(byDefault);
+  expect(error).toHaveBeenCalledOnce();
+});
+
+it("states a damaged row as damaged, with the zone the server falls back to", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const t = convexTest(schema, modules);
+  await insertRawRow(
+    t,
+    JSON.stringify({ timeZone: "Nowhere/Special", confirmed: true }),
+  );
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Denver");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual({
+    zone: "America/Denver",
+    source: "deployment",
+    confirmed: false,
+    damaged: true,
+  });
+  vi.stubEnv("RECORDS_TIME_ZONE", "");
+  expect(await t.run((ctx) => recordsZoneState(ctx))).toEqual({
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+    damaged: true,
+  });
+});
+
 it("gives the environment-only reader's dates while no row exists", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const t = convexTest(schema, modules);
@@ -149,6 +212,7 @@ it("gives the environment-only reader's dates while no row exists", async () => 
     "America/Chicago",
     "US/Central",
     "america/chicago",
+    "+05:30",
     "Nowhere/Special",
   ];
   for (const setting of settings) {
