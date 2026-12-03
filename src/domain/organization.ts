@@ -3,7 +3,8 @@
  *   identity every role reads, its reader and how it prints, the done rule
  *   and the change list of a save.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, ./addresses, ./fleet (websiteSchema), ./installConfig,
+ * Dependencies: zod, ./addresses, ./fleet (websiteSchema),
+ *   ./hiddenCharacters, ./installConfig,
  *   ./installProfile (type), ./organizationNames, ./settingVersions.
  *
  * The address carries a contact person's name, email and phone. Only system
@@ -12,6 +13,7 @@
 import { z } from "zod";
 import { addressSchema, type Address } from "./addresses";
 import { websiteSchema } from "./fleet";
+import { hasHiddenCharacter } from "./hiddenCharacters";
 import { installNameSchema, isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
 import { SHORT_NAME_MAX } from "./organizationNames";
@@ -22,6 +24,10 @@ export { SHORT_NAME_MAX };
 
 /** The longest operator certificate number, in characters after trimming. */
 export const CERTIFICATE_NUMBER_MAX = 40;
+
+const PRINTABLE_RULE = "Use no control characters or line breaks.";
+const HIDDEN_RULE =
+  "Remove the hidden characters, such as reading-direction marks.";
 
 const ORGANIZATION_FIELDS = [
   "name",
@@ -46,6 +52,23 @@ export const organizationSchema = z.object({
   address: addressSchema.optional(),
   website: websiteSchema.default(""),
   certificateNumber: optionalLine(CERTIFICATE_NUMBER_MAX),
+});
+
+/**
+ * The organization as a save sends it: {@link organizationSchema}, with the
+ * names refusing hidden characters, which would make the shell of every page
+ * read differently from what is stored. Stored rows keep the tolerant rule,
+ * so a name saved before this still reads.
+ *
+ * @throws {z.ZodError} From `parse()`: as {@link organizationSchema}, and
+ *   "Remove the hidden characters, such as reading-direction marks."
+ */
+export const organizationInputSchema = organizationSchema.extend({
+  name: installNameSchema.refine(isShownAsStored, HIDDEN_RULE),
+  shortName: lineOf(SHORT_NAME_MAX)
+    .refine(isShownAsStored, HIDDEN_RULE)
+    .transform(blankAsAbsent)
+    .optional(),
 });
 
 /** A parsed {@link organizationSchema} organization, contact included. */
@@ -257,16 +280,22 @@ function postalLines(address: Address): PostalAddress {
   };
 }
 
+function isShownAsStored(text: string): boolean {
+  return !hasHiddenCharacter(text);
+}
+
 function sameName(a: string, b: string) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 function optionalLine(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max)
-    .refine(isPrintableText, "Use no control characters or line breaks.")
-    .transform((text) => text || undefined)
-    .optional();
+  return lineOf(max).transform(blankAsAbsent).optional();
+}
+
+function lineOf(max: number) {
+  return z.string().trim().max(max).refine(isPrintableText, PRINTABLE_RULE);
+}
+
+function blankAsAbsent(text: string): string | undefined {
+  return text || undefined;
 }

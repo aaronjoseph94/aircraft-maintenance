@@ -17,6 +17,7 @@ import {
   organizationLine,
   organizationOf,
   organizationRecordOf,
+  organizationInputSchema,
   organizationSchema,
   type Organization,
 } from "./organization";
@@ -89,6 +90,41 @@ describe("organizationSchema", () => {
     ])
       expect(organizationSchema.safeParse({ ...ORG, website }).success).toBe(
         false,
+      );
+  });
+});
+
+// Escapes only: the source guard refuses raw bidi characters.
+const OVERRIDDEN = "Acme \u202Eriaper\u202C Air";
+
+describe("organizationInputSchema", () => {
+  // A name that reads differently from what is stored misleads every page's
+  // shell; the stored rule stays tolerant so an older row still reads.
+  it("refuses hidden reading-direction and control characters in a saved name", () => {
+    const names = [
+      OVERRIDDEN,
+      "\u2067x",
+      "Sky\u200Bline",
+      "Sky\uFEFFline",
+      "\uD800",
+    ];
+    for (const name of names) {
+      expect(organizationSchema.safeParse({ ...ORG, name }).success).toBe(true);
+      const saved = organizationInputSchema.safeParse({ ...ORG, name });
+      expect(saved.error?.issues[0].message, name).toBe(
+        "Remove the hidden characters, such as reading-direction marks.",
+      );
+    }
+    expect(
+      organizationInputSchema.safeParse({ ...ORG, shortName: "\u202Ex" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("saves a name with the joiners scripts and emoji need, as stored", () => {
+    for (const name of ["\u0645\u200C\u06CC", "\u{1F469}\u200D\u2708 Air"])
+      expect(organizationInputSchema.parse({ ...ORG, name })).toEqual(
+        organizationSchema.parse({ ...ORG, name }),
       );
   });
 });
@@ -182,6 +218,14 @@ describe("organizationRecordOf", () => {
     expect(organizationRecordOf(undefined, {})).toEqual({
       organization: null,
       version: 0,
+      damaged: false,
+    });
+  });
+
+  it("reads a name stored before hidden characters were refused", () => {
+    const stored = row(3, JSON.stringify({ ...ORG, name: OVERRIDDEN }));
+    expect(organizationRecordOf(stored, {})).toMatchObject({
+      organization: { name: OVERRIDDEN },
       damaged: false,
     });
   });
