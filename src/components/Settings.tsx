@@ -5,8 +5,8 @@
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, emailSettings, memberRole, model, programs, taskCards,
- *   settingsAnchors), the panels it embeds (./AddressVerificationSettings,
+ *   costs, emailSettings, memberRole, model, programs, recordsDay,
+ *   recordsSettings, recordsTimeZone, taskCards, settingsAnchors), the panels it embeds (./AddressVerificationSettings,
  *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
  *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
  *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
@@ -59,8 +59,10 @@ import { ownEntries } from "../data/pendingEntries";
 import { OFFLINE_WINDOW, type Snapshot } from "../domain/model";
 import { activeProgram, programPermission } from "../domain/programs";
 import { memberRoleLabel } from "../domain/memberRole";
+import { jobTimeText } from "../domain/recordsDay";
+import { recordsZoneOf } from "../domain/recordsSettings";
+import { deviceOffsetNote } from "../domain/recordsTimeZone";
 import {
-  ALERT_DIGEST_HOUR_UTC,
   ALERT_KINDS_SUMMARY,
   IMMEDIATE_EMAILS_PER_DAY,
   wantsAlertEmails,
@@ -403,22 +405,40 @@ function AlertsSection({ email }: { email?: boolean }) {
 // defaults on for administrators and maintenance members
 // (wantsUrgentAlertEmails). A deployment without email shows why instead.
 function AlertEmailBlock({ email }: { email?: boolean }) {
+  const s = useWorkspace((x) => x.snapshot)!;
+  const demo = useWorkspace((x) => x.demo);
+  const zone = recordsZoneOf(s);
+  const digestTime = zone
+    ? `${jobTimeText("digest", zone)}, the records time zone`
+    : jobTimeText("digest");
   return (
     <Block
       title="Alert email"
-      description={`Alerts always appear under the bell. Email can bring them to you too: new alerts for your Flight Program once a day at ${ALERT_DIGEST_HOUR_UTC}:00 UTC, and urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
+      description={`Alerts always appear under the bell. Email can bring them to you too: new alerts for your Flight Program once a day at ${digestTime}, and urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
     >
+      <AlertEmailHint zone={zone} demo={demo} />
       {email === false ? (
         <p className="set-empty">
           Email alerts are not turned on for this deployment. Alerts still
-          appear under the bell; a system administrator can ask whoever deploys
-          the app to set up email.
+          appear under the bell; a system administrator can set up email under
+          Settings → System → Email sending.
         </p>
       ) : (
         <AlertEmailSwitches />
       )}
     </Block>
   );
+}
+
+// The demo sends nothing, so its hours mean nothing; elsewhere a device on
+// another offset is told whose "today" the emails judge by.
+function AlertEmailHint({ zone, demo }: { zone?: string; demo: boolean }) {
+  const [now] = useState(Date.now);
+  if (demo)
+    return <p className="set-hint">Alert emails run only on a live install.</p>;
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const note = zone && deviceOffsetNote(zone, now, device);
+  return note ? <p className="set-hint">{note}</p> : null;
 }
 
 function AlertEmailSwitches() {

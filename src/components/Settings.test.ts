@@ -15,8 +15,10 @@
 import { createElement as h, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 import { demoSnapshot } from "../data/demo";
 import type { Snapshot } from "../domain/model";
+import { zoneLabel } from "../domain/recordsTimeZone";
 import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
 
@@ -475,7 +477,7 @@ describe("settings", () => {
     render(h(Settings));
     let html = await runEffects();
     expect(html).toContain(
-      "Email alerts are not turned on for this deployment.",
+      "Email alerts are not turned on for this deployment. Alerts still appear under the bell; a system administrator can set up email under Settings → System → Email sending.",
     );
     expect(ui.fields.has("emailAlerts")).toBe(false);
     expect(html).toMatch(
@@ -484,7 +486,10 @@ describe("settings", () => {
     expect(html).toContain(
       "Urgent emails stop at 60 a day for the whole deployment, shared equally between its Flight Programs;",
     );
-    expect(html).toContain("once a day at 13:00 UTC");
+    // The demo seed carries no install profile.
+    expect(html).toContain(
+      "once a day at about 08:00 in the records time zone, and urgent ones",
+    );
     ui.states.clear();
     features = { email: async () => true };
     render();
@@ -497,6 +502,28 @@ describe("settings", () => {
       "You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it.",
     );
     expect(html).not.toMatch(/Google|Microsoft/);
+  });
+
+  it("says the digest's hour in the records time zone, and a device on another offset", () => {
+    // Nobody's device keeps the Line Islands' UTC+14.
+    const zone = "Pacific/Kiritimati";
+    ui.workspace.snapshot = withRecords(s, { timeZone: zoneView(zone) });
+    const html = render(h(Settings));
+    expect(html).toContain(
+      `once a day at about 08:00 ${zoneLabel(zone)}, the records time zone, and urgent ones`,
+    );
+    expect(html).toContain(`Emails judge dates in ${zoneLabel(zone)};`);
+    expect(html).not.toContain("Alert emails run only on a live install.");
+  });
+
+  it("says alert emails run only on a live install in the demo", () => {
+    ui.workspace.snapshot = withRecords(s, {
+      timeZone: zoneView("Pacific/Kiritimati"),
+    });
+    ui.workspace.demo = true;
+    const html = render(h(Settings));
+    expect(html).toContain("Alert emails run only on a live install.");
+    expect(html).not.toContain("Emails judge dates in");
   });
 
   it("shows when offline access on this device ends", () => {
@@ -642,3 +669,14 @@ describe("settings", () => {
     );
   });
 });
+
+function zoneView(zone: string) {
+  return {
+    zone,
+    source: "stored" as const,
+    confirmed: true,
+    damaged: false,
+    changes: [],
+    moreChanges: false,
+  };
+}
