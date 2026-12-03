@@ -3,13 +3,15 @@
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth), src/data/tablePdf.ts (embedFont),
+ *   src/data/pdfLayout.ts (cutToWidth, drawBoldText),
+ *   src/data/tablePdf.ts (embedFont),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts.
  *
  * Follows the sample-status-report.docx worksheet. It prints recorded data only:
  * blank fields and signatures are left for a person to complete. Every page
- * is in the embedded DejaVu Sans, which has one face, so nothing is bold.
+ * is in the embedded DejaVu Sans, which has one face; the AD number, its
+ * section and continuation lines print stroked, so each record stands out.
  */
 import { jsPDF } from "jspdf";
 import {
@@ -40,7 +42,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth } from "./pdfLayout";
+import { cutToWidth, drawBoldText } from "./pdfLayout";
 import { embedFont } from "./tablePdf";
 
 const LEFT_MM = 12.7;
@@ -73,7 +75,8 @@ const SECTION_ORDER = ["Airframe", "Engine", "Propeller", "Appliance"];
 // Long enough for the new tab to load the PDF before its URL is released.
 const BLOB_URL_LIFETIME_MS = 120000;
 
-type Cell = { text: string; share: number };
+/** One cell of a row; a bold one prints stroked (see `drawBoldText`). */
+type Cell = { text: string; share: number; bold?: boolean };
 
 /** Layout state while one worksheet is written. */
 type Sheet = {
@@ -109,8 +112,7 @@ type Footer = { label: string; notes: string[] };
  *   <records date>.pdf`.
  * @throws {Error} "Aircraft not found." when the snapshot lacks the aircraft.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again."
- *   when the font request fails; offline, before the font was ever fetched,
- *   fetch's own error.
+ *   when the font cannot be fetched, offline included.
  */
 export async function adReport(
   s: Snapshot,
@@ -205,8 +207,8 @@ export async function printADReport(
   }
 }
 
-function cell(text: string, share = 1): Cell {
-  return { text, share };
+function cell(text: string, share = 1, bold = false): Cell {
+  return { text, share, bold };
 }
 
 function formatDate(value: string): string {
@@ -300,7 +302,7 @@ function writeSourceRows(sheet: Sheet, r: AD, latest?: ADCompliance): void {
     ? "N/A"
     : "Not set";
   writeRow(sheet, [
-    cell(r.source.number, 0.2),
+    cell(r.source.number, 0.2, true),
     cell(`Amdt: ${r.source.amendment}`, 0.16),
     cell(`Iss: ${formatDate(r.source.issued)}`, 0.16),
     cell(`Eff: ${formatDate(r.source.effective)}`, 0.16),
@@ -489,9 +491,13 @@ function drawSectionBand(pdf: jsPDF, section: string, y: number, h: number) {
   pdf.rect(LEFT_MM, y, SECTION_BAND_MM, h + SIGN_OFF_ROW_MM, "F");
   pdf.setFontSize(10);
   pdf.setTextColor(255);
-  pdf.text(section, LEFT_MM + WIDTH_MM / 15, y + (h + SIGN_OFF_ROW_MM) / 2, {
-    align: "center",
-  });
+  drawBoldText(
+    pdf,
+    section,
+    LEFT_MM + WIDTH_MM / 15,
+    y + (h + SIGN_OFF_ROW_MM) / 2,
+    { align: "center" },
+  );
   pdf.setTextColor(0);
   pdf.setDrawColor(0);
   pdf.setLineWidth(0.15);
@@ -503,7 +509,8 @@ function startPage(sheet: Sheet): void {
   writeHeader(sheet);
   if (!sheet.continuedAD) return;
   sheet.pdf.setFontSize(BODY_FONT_PT);
-  sheet.pdf.text(
+  drawBoldText(
+    sheet.pdf,
     sheet.printable(`AD ${sheet.continuedAD} (continued)`),
     LEFT_MM,
     sheet.y + 3,
@@ -565,9 +572,10 @@ function drawRow(
     pdf.rect(x, sheet.y, w, h);
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(0);
-    pdf.text(chunks[i], x + PADDING_MM, sheet.y + PADDING_MM + 2.7, {
-      lineHeightFactor: LINE_HEIGHT_FACTOR,
-    });
+    const at = [x + PADDING_MM, sheet.y + PADDING_MM + 2.7] as const;
+    const options = { lineHeightFactor: LINE_HEIGHT_FACTOR };
+    if (c.bold) drawBoldText(pdf, chunks[i], ...at, options);
+    else pdf.text(chunks[i], ...at, options);
     x += w;
   });
   sheet.y += h;

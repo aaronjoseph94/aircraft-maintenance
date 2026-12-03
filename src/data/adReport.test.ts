@@ -28,7 +28,11 @@ import {
   type PdfRun,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
-import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
+import {
+  pdfBoldRuns,
+  pdfLines,
+  serveDejaVuFont,
+} from "../../tests/fixtures/pdfText";
 
 // The zone line, 3 changes of one line each, where the full list is, and the
 // change log: the footer's budget at the maximum.
@@ -147,6 +151,21 @@ test("paginates long entries without dropping the final text", async () => {
   expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
   expect(lines.join("\n")).toContain("FINAL-TEXT");
   expect(lines).toContain("AD 2026-02-02 (continued)");
+});
+
+test("prints each AD's number, its section and its continuation bold, and its labels regular", async () => {
+  const s = demoSnapshot();
+  const r = recordedAD(s, `2026-02-02 ${NO_GLYPH}`, {
+    reason: "Long applicability detail. ".repeat(700),
+  });
+  s.airworthiness = [r];
+  const bold = await pdfBoldRuns((await adReport(s, s.aircraft[0].uuid)).pdf);
+  expect(bold).toContain(`2026-02-02 ${BOX}`);
+  expect(bold).toContain("Airframe");
+  expect(bold).toContain(`AD 2026-02-02 ${BOX} (continued)`);
+  expect(bold.filter((text) => /^(Amdt|Iss|Eff|Subject):/.test(text))).toEqual(
+    [],
+  );
 });
 
 test("prints a corrected compliance entry once, with the original it replaced", async () => {
@@ -297,18 +316,21 @@ test("prints the zone notes' names and reasons in any script", async () => {
       changes: [
         {
           ...MAX_RECORDS.timeZone.changes[0],
-          by: GREEK,
-          reason: `${CYRILLIC} — ${GREEK}`,
+          by: `${GREEK} ${NO_GLYPH}`,
+          reason: `${CYRILLIC} — ${GREEK} ${NO_GLYPH}`,
         },
       ],
       moreChanges: false,
     },
   };
   const s = withRecords(demoSnapshot(), records);
+  s.aircraft[0].registration = `N206${NO_GLYPH}`;
   const lines = await pdfLines((await adReport(s, s.aircraft[0].uuid)).pdf);
+  const boxed = (line: string) => line.replaceAll(NO_GLYPH, BOX);
   for (const note of pageFooterNoteLines(records, PAGE_FOOTER_CHANGES))
-    expect(lines).toContain(note);
-  expect(lines.join("\n")).toContain(`${CYRILLIC} — ${GREEK}`);
+    expect(lines).toContain(boxed(note));
+  expect(lines.join("\n")).toContain(`${CYRILLIC} — ${GREEK} ${BOX}`);
+  expect(lines.some((line) => line.startsWith(`N206${BOX} | AD`))).toBe(true);
 });
 
 test("says the zone is not yet known in the footer without a profile", async () => {
@@ -318,10 +340,11 @@ test("says the zone is not yet known in the footer without a profile", async () 
   );
 });
 
-test("refuses an unknown aircraft", async () => {
+test("refuses an unknown aircraft without fetching the font", async () => {
   await expect(adReport(demoSnapshot(), "missing")).rejects.toThrow(
     "Aircraft not found.",
   );
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test("fails when the font cannot be loaded", async () => {
