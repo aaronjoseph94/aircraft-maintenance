@@ -859,8 +859,9 @@ export interface Backend {
   /**
    * Changes the install's branding, which every view shows; system
    * administrators only. Appends a version and one `branding.*` change-log
-   * row, or nothing for a command that changes nothing. Needs a connection;
-   * nothing is queued.
+   * row, or nothing for a command that changes nothing. A reset writes the
+   * defaults and is the only command that replaces a stored value that
+   * cannot be read. Needs a connection; nothing is queued.
    *
    * @param input - The command, the `branding` version the form was opened
    *   on, and an optional reason.

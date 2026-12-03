@@ -88,15 +88,13 @@ import {
 import {
   newestVersion,
   nextVersion,
-  parsePayload,
   settingReason,
 } from "../domain/settingVersions";
 import {
-  applyBrandingCommand,
+  brandingChangeFor,
   brandingCommandSchema,
   brandingStateSchema,
   changesBranding,
-  DEFAULT_BRANDING,
   type BrandingCommand,
 } from "../domain/branding";
 import { appendDemoSetting } from "./demoSettings";
@@ -1529,7 +1527,7 @@ function saveDemoOrganization(
 
 // The server's branding.command on the demo's versions: the version first,
 // so a stale form is refused even for a command that changes nothing, and a
-// damaged stored value throws rather than dropping its images.
+// damaged stored value throws for any command but a reset.
 function changeDemoBranding(
   s: Snapshot,
   input: { command: BrandingCommand; version: number; reason?: string },
@@ -1537,10 +1535,8 @@ function changeDemoBranding(
   const command = brandingCommandSchema.parse(input.command);
   const reason = settingReason(input.reason);
   const row = newestVersion(s.settingVersions ?? {}, "branding");
-  const current =
-    parsePayload("branding", row, brandingStateSchema) ?? DEFAULT_BRANDING;
   nextVersion("branding", row?.version ?? 0, input.version);
-  const applied = applyBrandingCommand(current, command);
+  const applied = brandingChangeFor(row, command);
   if (!changesBranding(applied)) return { version: input.version };
   const version = appendDemoSetting(s, "branding", {
     expectedVersion: input.version,

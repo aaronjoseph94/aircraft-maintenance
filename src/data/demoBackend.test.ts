@@ -2233,11 +2233,14 @@ it("refuses a demo accent outside the presets, or an over-long reason, and store
 });
 
 it.each(NOT_ADMINS)(
-  "refuses the demo branding change to %s",
+  "refuses the demo branding change and reset to %s",
   async (label, edit) => {
     const { backend, stored } = await demo(`demo-branding-${label}`, edit);
     await expect(
       backend.branding({ command: PLUM, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    await expect(
+      backend.branding({ command: { kind: "reset" }, version: 0 }),
     ).rejects.toThrow("Administrator permission required.");
     expect((await stored()).settingVersions).toBeUndefined();
   },
@@ -2252,4 +2255,34 @@ it("refuses a demo branding change over a damaged stored value", async () => {
     "The stored branding setting, version 1, cannot be read.",
   );
   expect((await stored()).settingVersions).toEqual({ branding: [damaged] });
+});
+
+it("repairs a damaged demo branding row by a reset, as the server does", async () => {
+  const damaged = {
+    version: 1,
+    savedAt: 1,
+    savedBy: "x",
+    payload: '{"accent":"RAW-SENTINEL"',
+  };
+  const { backend, stored } = await demo("demo-branding-reset", (seed) => {
+    seed.settingVersions = { branding: [damaged] };
+  });
+  await expect(
+    backend.branding({ command: { kind: "reset" }, version: 0 }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(
+    await backend.branding({ command: { kind: "reset" }, version: 1 }),
+  ).toEqual({ version: 2 });
+  const s = await stored();
+  expect(s.settingVersions?.branding?.map((row) => row.payload)).toEqual([
+    JSON.stringify(DEFAULT_BRANDING),
+    damaged.payload,
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.reset",
+    entityUuid: "branding",
+    before: JSON.stringify({ damaged: true }),
+    after: JSON.stringify(DEFAULT_BRANDING),
+  });
+  expect(JSON.stringify(s.audit)).not.toContain("RAW-SENTINEL");
 });
