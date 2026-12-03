@@ -5,13 +5,15 @@
  *   records.pdf.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, fflate, pdfjs-dist (legacy Node build),
- *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf.
+ *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf,
+ *   src/domain/productIdentity.ts (the default install name).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -67,8 +69,12 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(copy).toBeTruthy();
   expect(files[copy!].length).toBe((await readFile(FORM_337)).length);
   const readme = strFromU8(files["README.txt"]);
-  // No organization is saved yet, so the install's own name stands in.
-  expect(readme).toMatch(/^.+: RECORDS PACKAGE\nOrganization: .+\nAircraft: /);
+  // No organization is saved yet, so the install's name stands in: this
+  // build's config leaves appName at its default.
+  expect(readme.split("\n").slice(0, 2)).toEqual([
+    `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    `Organization: ${PRODUCT_NAME}`,
+  ]);
   expect(readme).toContain("Aircraft: N206DF - Cessna 206 Stationair");
   expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
