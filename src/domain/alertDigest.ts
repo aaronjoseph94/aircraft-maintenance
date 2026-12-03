@@ -4,7 +4,8 @@
  *   and the warning that a program's share of urgent emails is spent, as
  *   subject, plain text and HTML.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./alerts, ./recordsDay, ./recordsTimeZone.
+ * Dependencies: ./alerts, ./hiddenCharacters, ./recordsDay,
+ *   ./recordsTimeZone.
  *
  * Record text and the organization's name are escaped in the HTML and
  * flattened to one line elsewhere, so they cannot add markup or headers; a
@@ -12,6 +13,7 @@
  * organization's name once one is saved, so a reader can tell installs apart.
  */
 import { IMMEDIATE_EMAILS_PER_DAY, severityLabels, type Alert } from "./alerts";
+import { HIDDEN_CHARACTER_SOURCE } from "./hiddenCharacters";
 import { jobTimeText } from "./recordsDay";
 import { zoneLabel } from "./recordsTimeZone";
 
@@ -254,13 +256,15 @@ const siteBase = (siteUrl?: string) =>
     : "";
 
 // The name was checked when it was saved, but it still reaches a mail header
-// context here, so every control character, line or paragraph separator and
-// bidi embedding, override or isolate (U+202A-202E, U+2066-2069) becomes a
-// space: the heading stays one line and cannot display reordered.
+// context here, so each run of line breaks, tabs and hidden characters (the
+// shared rule: controls, separators, bidi controls) becomes one space: the
+// heading stays one line and cannot display reordered.
 function headingLines(organizationName?: string): EmailLines {
-  const name = organizationName
-    ?.replace(/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]+/gu, " ")
-    .trim();
+  const breaks = new RegExp(
+    `(?:[\\t\\n\\r]|${HIDDEN_CHARACTER_SOURCE})+`,
+    "gu",
+  );
+  const name = organizationName?.replace(breaks, " ").trim();
   if (!name) return { text: [], html: [] };
   return {
     text: [name, ""],
