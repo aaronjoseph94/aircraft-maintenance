@@ -2,8 +2,8 @@
  * Responsibility: The install profile, the install-wide settings every
  *   signed-in member reads, and its build from the settings' versions.
  * Layer: Domain. Pure types and functions shared by the server and the demo.
- * Dependencies: zod (type), ./branding, ./flightTypes, ./legalTexts,
- *   ./organization, ./recordsSettings, ./settingVersions.
+ * Dependencies: zod (type), ./branding, ./flightTypes, ./gettingStarted,
+ *   ./legalTexts, ./organization, ./recordsSettings, ./settingVersions.
  *
  * Owner and board views read it too. It holds settings' values and version
  * numbers, the legal texts' dates, the organization without its contact
@@ -22,6 +22,7 @@ import {
   flightTypeListSchema,
   type FlightTypeList,
 } from "./flightTypes";
+import { gettingStartedFrom } from "./gettingStarted";
 import { legalStampsFrom, type LegalStamps } from "./legalTexts";
 import {
   organizationIdentity,
@@ -49,6 +50,9 @@ export interface InstallProfile {
   /** The accent and image versions; the defaults when never saved. */
   branding: BrandingState;
   flightTypes: FlightTypeList;
+  /** Whether the Getting started list is hidden from the overview, for the
+   * whole install; shown when never saved. */
+  gettingStarted: { hidden: boolean };
   /** Each legal text's version and date, never its text, which is read
    * online so nobody is shown an outdated copy. */
   legal: LegalStamps;
@@ -65,6 +69,7 @@ export interface InstallProfile {
 export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
   "branding",
   "flightTypes",
+  "gettingStarted",
   "legal",
   "organization",
   "records",
@@ -103,6 +108,7 @@ export function installProfileOf(
     flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
       structuredClone(DEFAULT_FLIGHT_TYPES),
     ),
+    gettingStarted: gettingStartedFrom(history),
     legal: legalStampsFrom(history),
     organization: organizationIdentity(
       newestValue(history, "organization", organizationSchema, () => null),

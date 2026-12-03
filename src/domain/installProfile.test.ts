@@ -27,6 +27,7 @@ import type { RecordsSettings } from "./recordsSettings";
 import { SETTING_KEYS, type SettingVersion } from "./settingVersions";
 
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
+const SHOWN = { hidden: false };
 const UNPUBLISHED = { privacyNotice: null, termsOfUse: null };
 const DEFAULT_RECORDS: RecordsSettings = {
   timeZone: {
@@ -59,6 +60,7 @@ it("builds the profile from the newest version of each setting, defaults where n
   expect(fresh).toStrictEqual({
     branding: DEFAULT_BRANDING,
     flightTypes: DEFAULT_FLIGHT_TYPES,
+    gettingStarted: SHOWN,
     legal: UNPUBLISHED,
     organization: null,
     records: DEFAULT_RECORDS,
@@ -75,6 +77,7 @@ it("builds the profile from the newest version of each setting, defaults where n
   expect(installProfileOf(history, {})).toEqual({
     branding: DEFAULT_BRANDING,
     flightTypes: second,
+    gettingStarted: SHOWN,
     legal: UNPUBLISHED,
     organization: null,
     records: DEFAULT_RECORDS,
@@ -89,6 +92,7 @@ it("falls back to a field's default when its stored payload is damaged, keeping 
     expect(installProfileOf({ flightType: [damaged] }, {})).toEqual({
       branding: DEFAULT_BRANDING,
       flightTypes: DEFAULT_FLIGHT_TYPES,
+      gettingStarted: SHOWN,
       legal: UNPUBLISHED,
       organization: null,
       records: DEFAULT_RECORDS,
@@ -227,6 +231,18 @@ it("carries each legal text's version and date, never the text or who published 
   });
   const shown = JSON.stringify(profile);
   for (const hidden of ["TEXT-SENTINEL", "user-sentinel", "reason-sentinel"])
+    expect(shown).not.toContain(hidden);
+});
+
+it("carries whether Getting started is hidden, and nothing else of it", () => {
+  const profile = installProfileOf(
+    { gettingStarted: [row(2, { hidden: true, extra: "EXTRA-SENTINEL" })] },
+    {},
+  );
+  expect(profile.gettingStarted).toStrictEqual({ hidden: true });
+  expect(profile.versions.gettingStarted).toBe(2);
+  const shown = JSON.stringify(profile);
+  for (const hidden of ["EXTRA-SENTINEL", "user-sentinel", "reason-sentinel"])
     expect(shown).not.toContain(hidden);
 });
 

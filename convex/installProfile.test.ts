@@ -152,6 +152,7 @@ it("gives every role the same profile with exactly these fields", async () => {
   expect(rootProfile).toEqual({
     branding: BRANDING,
     flightTypes: retired.list,
+    gettingStarted: { hidden: false },
     legal: {
       privacyNotice: { version: 1, savedAt: published!.savedAt },
       termsOfUse: null,
@@ -167,6 +168,7 @@ it("gives every role the same profile with exactly these fields", async () => {
     },
   });
   // What each field may show: flightTypes and versions, values only;
+  // gettingStarted, whether the list is hidden;
   // branding, its accent id and image versions; organization, its identity
   // and postal lines, never its contact person; legal, each text's version
   // and date only, never the text; records, the zone in force, its source,
@@ -179,6 +181,7 @@ it("gives every role the same profile with exactly these fields", async () => {
     expect(Object.keys(profile!).sort()).toEqual([
       "branding",
       "flightTypes",
+      "gettingStarted",
       "legal",
       "organization",
       "records",
@@ -225,6 +228,7 @@ it("gives every role the default flight types when the stored list is damaged", 
     expect(await roles[name].query(api.installProfile.get, {})).toEqual({
       branding: DEFAULT_BRANDING,
       flightTypes: DEFAULT_FLIGHT_TYPES,
+      gettingStarted: { hidden: false },
       legal: { privacyNotice: null, termsOfUse: null },
       organization: null,
       records: DEFAULT_RECORDS,
