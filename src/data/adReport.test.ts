@@ -1,12 +1,15 @@
 /**
- * Responsibility: Pins the AD compliance worksheet: its fields, grouping and
- *   order, page breaks, corrections, file name, records time zone footer,
- *   text in any script in the embedded font, and print hand-off.
+ * Responsibility: Pins the AD compliance worksheet: the organization's name
+ *   on every page, its fields, grouping and order, page breaks and
+ *   continuation lines, corrections, file name, records time zone footer and
+ *   its missing-glyph line, text in any script in the embedded font, and
+ *   print hand-off.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/adReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
- *   src/domain/recordsSettings.ts, tests/fixtures (pdfRuns,
- *   recordsSettings, pdfText).
+ *   src/domain/recordsSettings.ts, src/domain/organization.ts,
+ *   src/domain/productIdentity.ts, src/data/tablePdf.ts, tests/fixtures
+ *   (pdfRuns, recordsSettings, pdfText, organizationMaximums).
  */
 // @vitest-environment node
 import type { jsPDF } from "jspdf";
