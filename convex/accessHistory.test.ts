@@ -6,7 +6,7 @@
  * Layer: Test. convex-test suite; never shipped.
  * Dependencies: convex/admin.ts, convex/programUsers.ts,
  *   convex/groupDeletion.ts, convex/access.ts (audit), convex/auditHistory.ts,
- *   convex/operations.ts, convex/recordsDate.ts,
+ *   convex/operations.ts, src/domain/recordsTimeZone.ts,
  *   tests/fixtures/alertProgram.ts.
  *
  * Every row is written by the mutation that writes it in production, so the
@@ -18,7 +18,10 @@ import { expect, it } from "vitest";
 import { api } from "./_generated/api";
 import { audit } from "./access";
 import type { Id } from "./_generated/dataModel";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import {
   DEMO_PROGRAM,
   OTHER_PROGRAM,
@@ -36,7 +39,7 @@ type Client = AlertWorld["a"];
 
 // A summary without day bounds counts days in the records time zone, where
 // it is still yesterday for the first hours of each UTC day.
-const today = () => recordsDate();
+const today = () => dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now());
 
 async function systemAdmin({ t }: AlertWorld, activeProgramUuid: string) {
   const subject = await t.run(async (ctx) => {
