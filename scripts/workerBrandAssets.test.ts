@@ -17,7 +17,7 @@ import {
   PUBLIC_BRANDING_PATH,
   type PublicBranding,
 } from "../src/domain/branding";
-import { pngOf } from "../tests/fixtures/brandImages";
+import { pngOf, webpFileOf } from "../tests/fixtures/brandImages";
 import worker from "../worker/index";
 import { BRAND_AIRCRAFT_PATH, BRAND_LOGO_PATH } from "../worker/paths";
 
@@ -261,6 +261,19 @@ describe("/brand/aircraft", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("etag")).toBe(`"${PHOTO}"`);
     expect(imageRequests()).toEqual([imageUrl(`aircraft-photo/${PHOTO}`)]);
+  });
+
+  it("answers a WebP photo as image/webp, its bytes unchanged", async () => {
+    const webp = new Uint8Array(webpFileOf("VP8 ", 1280, 500));
+    images.set(imageUrl(`aircraft-photo/${PHOTO}`), async () =>
+      image(webp, "image/webp"),
+    );
+
+    const response = await get(BRAND_AIRCRAFT_PATH);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/webp");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(webp);
   });
 
   it("answers 404 with no photo set", async () => {
