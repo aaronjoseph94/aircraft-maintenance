@@ -7,7 +7,7 @@
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/paperCheckReport.ts, src/data/demo.ts,
  *   src/domain/model.ts (types), src/domain/recordsSettings.ts,
- *   tests/fixtures (pdfRuns, recordsSettings).
+ *   tests/fixtures (pdfRuns, pdfText, recordsSettings).
  */
 // @vitest-environment node
 import { expect, it } from "vitest";
@@ -28,6 +28,7 @@ import {
   zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { pdfLines } from "../../tests/fixtures/pdfText";
 import {
   paperCheckCsv,
   paperCheckFileName,
@@ -67,35 +68,38 @@ function marchFlight(s: Snapshot): Flight {
   };
 }
 
-it("prints the generated time to the minute in UTC, dropping seconds", () => {
+it("prints the generated time to the minute in UTC, dropping seconds", async () => {
   const s = demoSnapshot();
   const late = new Date("2026-04-02T23:59:59.999Z");
-  const output = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", late).output();
-  expect(output).toContain("(Generated 2026-04-02 23:59 UTC) Tj");
+  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", late);
+  expect(await pdfLines(pdf)).toContain("Generated 2026-04-02 23:59 UTC");
 });
 
-it("heads and footers every page and names the tracking meter in the flight table", () => {
+it("heads and footers every page and names the tracking meter in the flight table", async () => {
   const s = demoSnapshot();
   s.flights = [marchFlight(s)];
   const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
-  const output = pdf.output();
+  const lines = await pdfLines(pdf);
   const pages = pdf.getNumberOfPages();
-  expect(output).toContain("(N206DF | PAPER CHECK | March 2026) Tj");
-  expect(output).toContain("(Generated 2026-04-02 09:30 UTC) Tj");
-  expect(output).toContain(`(N206DF | Page ${pages} of ${pages}) Tj`);
-  expect(output).toContain("the signed paper record governs.) Tj");
-  expect(output).toContain("(FLIGHTS) Tj");
-  expect(output).toContain("(Hobbs start) Tj");
-  expect(output).toContain("(MAINTENANCE SIGN-OFFS) Tj");
-  expect(output).toContain("(Jordan Lee) Tj");
-  expect(output).toContain("(1.5) Tj");
-  expect(output).toContain(
-    "(Month totals \\(accepted flights\\): 1 flights, 1.5 hours, 2 landings.) Tj",
-  );
+  for (const line of [
+    "N206DF | PAPER CHECK | March 2026",
+    "Generated 2026-04-02 09:30 UTC",
+    `N206DF | Page ${pages} of ${pages}`,
+    "FLIGHTS",
+    "Hobbs start",
+    "MAINTENANCE SIGN-OFFS",
+    "Jordan Lee",
+    "1.5",
+    "Month totals (accepted flights): 1 flights, 1.5 hours, 2 landings.",
+    "None recorded",
+  ])
+    expect(lines).toContain(line);
+  expect(
+    lines.some((line) => line.endsWith("the signed paper record governs.")),
+  ).toBe(true);
   // Empty cells print "-" except Checked, which stays blank for the pen: the
   // flight's oil cell, and three of the empty work table's four cells.
-  expect(output.match(/\(-\) Tj/g)).toHaveLength(4);
-  expect(output).toContain("(None recorded) Tj");
+  expect(lines.filter((line) => line === "-")).toHaveLength(4);
   expect(pdf.internal.pageSize.getWidth()).toBeGreaterThan(
     pdf.internal.pageSize.getHeight(),
   );
