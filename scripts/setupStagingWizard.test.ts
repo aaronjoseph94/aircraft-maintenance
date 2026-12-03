@@ -78,6 +78,11 @@ describe("the staging wizard's first administrator", () => {
     expect(claimedWith(undefined).status).toBe(1);
   });
 
+  it("lists staging as still to do when the claim stage finds it unclaimed", () => {
+    expect(claimStageWith(answer("open"))).toEqual(["staging is set up"]);
+    expect(claimStageWith(answer("ready"))).toEqual([]);
+  });
+
   it("asks the deployment's query endpoint for setupCode:status", () => {
     claimedWith(answer("ready"));
     const args = linesOf({
@@ -140,6 +145,22 @@ function claimedWith(fakeAnswer: string | undefined): StepRun {
     "setup_claimed",
     fakeAnswer === undefined ? {} : { FAKE_ANSWER: fakeAnswer },
   );
+}
+
+// Runs the claim stage with no answer to its prompts, so a failed check is
+// skipped, and returns what it left still to do. No browser opens; `echo`
+// ends the unanswered prompt's line.
+function claimStageWith(fakeAnswer: string): string[] {
+  const run = runWizard(
+    `open_url() { :; }\nstage_claim_staging\necho\nprintf '%s\\n' "\${SKIPPED[@]}"`,
+    {
+      FAKE_ANSWER: fakeAnswer,
+      STAGING_WORKER_NAME: "records-staging",
+      STAGING_WORKERS_SUBDOMAIN: "vendor",
+    },
+  );
+  expect(run.status).toBe(0);
+  return linesOf(run).filter((line) => line === "staging is set up");
 }
 
 // The shape Convex's HTTP API answers a query with.

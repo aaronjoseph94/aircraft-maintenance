@@ -4,10 +4,11 @@
 # Layer: Script. Run by hand from a clone, never in CI; reads and sets GitHub
 #   settings through gh, and never takes a secret.
 # Dependencies: gh (signed in), node after npm ci, curl,
-#   scripts/install-overlay.mjs, docs/guide/setup-code.html.
+#   scripts/install-overlay.mjs.
 #
 # Each secret goes from the provider's page straight into GitHub's settings,
-# and the wizard checks it there by name only. Runbook:
+# and the wizard checks it there by name only. The setup code is made on
+# docs/guide/setup-code.html, as for a customer's install. Runbook:
 # docs/runbooks/installs.md. Everything above the "STAGES" marker is the
 # wizard library: do not hand-edit it.
 
