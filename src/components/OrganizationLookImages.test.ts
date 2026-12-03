@@ -1,0 +1,318 @@
+/**
+ * Responsibility: Pins the Look block's images and repair: the logo and
+ *   icon rows with their copy and the uploaded images as previews, uploads
+ *   prepared in the browser and checked by the server's rules before they
+ *   are sent, removal and the standard icons, and the reset offered only
+ *   when the stored branding cannot be read.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/components/OrganizationLookImages.tsx,
+ *   src/domain/accentPalettes.ts, react-dom/server,
+ *   tests/fixtures/brandImages.ts.
+ *
+ * Server rendering keeps no state and runs no effects, so a react mock keeps
+ * useState values in call order and runs each effect at once, and the
+ * forms' props are captured by their submit labels.
+ */
+// @vitest-environment node
+import { createElement as h, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ACCENT_PALETTES } from "../domain/accentPalettes";
+import { BrandingRepair, LookImages } from "./OrganizationLookImages";
+import { pngOf } from "../../tests/fixtures/brandImages";
+
+type FormProps = {
+  onSubmit: (data: FormData) => Promise<void>;
+  disabled?: boolean;
+  submitLabel?: string;
+  children: ReactNode;
+};
+
+const LOGO_SRC = "/brand/logo?v=0123456789abcdef";
+const ICONS = { version: "fedcba9876543210", source: "white" };
+
+const hooks = vi.hoisted(() => ({
+  states: [] as unknown[],
+  next: 0,
+  forms: {} as Record<string, FormProps>,
+  workspace: {} as Record<string, unknown>,
+  logoSrc: undefined as string | undefined,
+  prepared: {
+    logo: vi.fn(),
+    icons: vi.fn(),
+  },
+}));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  return {
+    ...react,
+    useEffect: (effect: () => unknown) => void effect(),
+    useState: (initial: unknown) => {
+      const slot = hooks.next++;
+      if (!(slot in hooks.states))
+        hooks.states[slot] =
+          typeof initial === "function" ? initial() : initial;
+      const set = (update: unknown) => {
+        hooks.states[slot] =
+          typeof update === "function" ? update(hooks.states[slot]) : update;
+      };
+      return [hooks.states[slot], set];
+    },
+  };
+});
+vi.mock("./ui", async (importOriginal) => {
+  const ui = await importOriginal<typeof import("./ui")>();
+  return {
+    ...ui,
+    AsyncForm: (props: FormProps) => {
+      hooks.forms[props.submitLabel ?? "Save"] = props;
+      return h(
+        "form",
+        { "data-label": props.submitLabel, "data-disabled": !!props.disabled },
+        [props.children],
+      );
+    },
+  };
+});
+vi.mock("../data/store", () => ({
+  useWorkspace: (select?: (state: unknown) => unknown) =>
+    select ? select(hooks.workspace) : hooks.workspace,
+}));
+vi.mock("./brandingImages", () => ({
+  useBrandingImageSrc: () => hooks.logoSrc,
+}));
+vi.mock("./installBranding", () => ({
+  useInstallAppName: () => "Skyline Aviation",
+}));
+vi.mock("../data/brandingImages", () => ({
+  prepareLogo: hooks.prepared.logo,
+  prepareIcons: hooks.prepared.icons,
+}));
+
+let backend: Record<string, ReturnType<typeof vi.fn>>;
+
+function png(bytes: ArrayBuffer, name: string) {
+  return new File([bytes], name, { type: "image/png" });
+}
+
+const iconFiles = () =>
+  [192, 512, 512, 180].map((size, i) =>
+    png(
+      pngOf(size, size),
+      ["192.png", "512.png", "maskable-512.png", "apple-touch.png"][i],
+    ),
+  );
+
+beforeEach(() => {
+  hooks.states = [];
+  hooks.forms = {};
+  hooks.logoSrc = LOGO_SRC;
+  hooks.prepared.logo.mockReset();
+  hooks.prepared.icons.mockReset();
+  hooks.prepared.logo.mockResolvedValue(png(pngOf(300, 100), "logo.png"));
+  hooks.prepared.icons.mockResolvedValue(iconFiles());
+  backend = {
+    branding: vi.fn(async () => ({ version: 5 })),
+    uploadBrandingImages: vi.fn(async () => ({ version: 5 })),
+    brandingRecord: vi.fn(async () => ({
+      value: { accent: "cobalt" },
+      version: 7,
+      damaged: false,
+    })),
+  };
+  hooks.workspace = {
+    snapshot: {
+      installProfile: {
+        branding: { accent: "plum", logo: "0123456789abcdef", icons: ICONS },
+        versions: { branding: 4 },
+      },
+    },
+    backend,
+    online: true,
+    connected: true,
+    demo: false,
+  };
+});
+
+function render(component: () => ReactNode = LookImages) {
+  hooks.next = 0;
+  return renderToStaticMarkup(h(component));
+}
+
+function chosen(name: string, file: File, extra: Record<string, string> = {}) {
+  const data = new FormData();
+  data.set(name, file);
+  for (const [key, value] of Object.entries(extra)) data.set(key, value);
+  return data;
+}
+
+const source = () => new File(["source"], "source.jpg", { type: "image/jpeg" });
+
+describe("LookImages", () => {
+  it("shows the uploaded logo and icons with their rows' copy", () => {
+    const html = render();
+    expect(html).toContain("Anyone who opens the app&#x27;s address sees it.");
+    expect(html).toContain("iPhones keep the icon they were installed with.");
+    expect(html).toContain(`src="${LOGO_SRC}" alt="Skyline Aviation"`);
+    expect(html).toContain(
+      `src="/icons/192.png?v=${ICONS.version}" alt="The current icon"`,
+    );
+    expect(Object.keys(hooks.forms)).toEqual([
+      "Upload logo",
+      "Remove logo",
+      "Upload icons",
+      "Use the standard icons",
+    ]);
+    expect(html).not.toContain("The demo keeps");
+  });
+
+  it("offers no removal without a logo or icons, and shows the standard icon", () => {
+    hooks.logoSrc = undefined;
+    hooks.workspace.snapshot = {
+      installProfile: {
+        branding: { accent: "plum" },
+        versions: { branding: 4 },
+      },
+    };
+    const html = render();
+    expect(html).toContain(
+      "No logo: the app shows the organization&#x27;s name.",
+    );
+    expect(html).toContain('src="/icons/192.png" alt="The current icon"');
+    expect(Object.keys(hooks.forms)).toEqual(["Upload logo", "Upload icons"]);
+  });
+
+  it("shows the demo's uploaded icon and says the demo keeps the standard ones", () => {
+    hooks.workspace.demo = true;
+    (hooks.workspace.snapshot as Record<string, unknown>).brandingFiles = [
+      {
+        kind: "icons",
+        assetVersion: ICONS.version,
+        file: "192.png",
+        url: "data:image/png;base64,AA==",
+      },
+    ];
+    const html = render();
+    expect(html).toContain(
+      'src="data:image/png;base64,AA==" alt="The current icon"',
+    );
+    expect(html).toContain(
+      "The demo keeps the standard icons and sign-in screen.",
+    );
+  });
+
+  it("is read-only offline", () => {
+    hooks.workspace.online = false;
+    render();
+    for (const form of Object.values(hooks.forms))
+      expect(form.disabled).toBe(true);
+  });
+
+  it("prepares the logo, then uploads it against the profile's branding version", async () => {
+    render();
+    const file = source();
+    await hooks.forms["Upload logo"].onSubmit(chosen("logo", file));
+    expect(hooks.prepared.logo).toHaveBeenCalledWith(file);
+    const prepared = await hooks.prepared.logo.mock.results[0].value;
+    expect(backend.uploadBrandingImages).toHaveBeenCalledWith({
+      kind: "logo",
+      files: [prepared],
+      version: 4,
+    });
+    expect(render()).toContain("Logo saved.");
+  });
+
+  it("refuses a prepared logo the server would refuse, before sending it", async () => {
+    hooks.prepared.logo.mockResolvedValue(
+      png(pngOf(10, 10, 1_048_577), "logo.png"),
+    );
+    render();
+    await expect(
+      hooks.forms["Upload logo"].onSubmit(chosen("logo", source())),
+    ).rejects.toThrow("Choose a logo of 1 MiB or less.");
+    expect(backend.uploadBrandingImages).not.toHaveBeenCalled();
+  });
+
+  it("asks for a file when none is chosen", async () => {
+    render();
+    await expect(
+      hooks.forms["Upload logo"].onSubmit(
+        chosen("logo", new File([], "", { type: "application/octet-stream" })),
+      ),
+    ).rejects.toThrow("Choose an image file.");
+  });
+
+  it("makes the icons on the chosen background, in the accent's fill, and uploads them", async () => {
+    render();
+    const file = source();
+    await hooks.forms["Upload icons"].onSubmit(
+      chosen("icon", file, { background: "accent" }),
+    );
+    expect(hooks.prepared.icons).toHaveBeenCalledWith(
+      file,
+      "accent",
+      ACCENT_PALETTES.plum.light.blueFill,
+    );
+    expect(backend.uploadBrandingImages).toHaveBeenCalledWith({
+      kind: "icons",
+      files: await hooks.prepared.icons.mock.results[0].value,
+      version: 4,
+      source: "accent",
+    });
+    expect(render()).toContain("Icons saved.");
+  });
+
+  it("removes the logo and returns to the standard icons by command", async () => {
+    render();
+    await hooks.forms["Remove logo"].onSubmit(new FormData());
+    expect(backend.branding).toHaveBeenCalledWith({
+      command: { kind: "removeLogo" },
+      version: 4,
+    });
+    expect(render()).toContain("Logo removed.");
+    await hooks.forms["Use the standard icons"].onSubmit(new FormData());
+    expect(backend.branding).toHaveBeenLastCalledWith({
+      command: { kind: "defaultIcons" },
+      version: 4,
+    });
+  });
+
+  it("says when an upload changed nothing", async () => {
+    backend.uploadBrandingImages.mockResolvedValue({ version: 4 });
+    render();
+    await hooks.forms["Upload logo"].onSubmit(chosen("logo", source()));
+    expect(render()).toContain("No changes to save.");
+  });
+});
+
+describe("BrandingRepair", () => {
+  const NOTE = "The saved branding cannot be read. Reset it to the defaults.";
+
+  it("offers nothing while the stored branding reads", async () => {
+    render(BrandingRepair);
+    await vi.waitFor(() => expect(backend.brandingRecord).toHaveBeenCalled());
+    expect(render(BrandingRepair)).not.toContain(NOTE);
+    expect(hooks.forms["Reset to the defaults"]).toBeUndefined();
+  });
+
+  it("offers the reset against the damaged row's version when it cannot be read", async () => {
+    backend.brandingRecord.mockResolvedValue({
+      value: { accent: "cobalt" },
+      version: 7,
+      damaged: true,
+    });
+    render(BrandingRepair);
+    await vi.waitFor(() => expect(render(BrandingRepair)).toContain(NOTE));
+    await hooks.forms["Reset to the defaults"].onSubmit(new FormData());
+    expect(backend.branding).toHaveBeenCalledWith({
+      command: { kind: "reset" },
+      version: 7,
+    });
+  });
+
+  it("asks nothing offline", () => {
+    hooks.workspace.online = false;
+    render(BrandingRepair);
+    expect(backend.brandingRecord).not.toHaveBeenCalled();
+  });
+});
