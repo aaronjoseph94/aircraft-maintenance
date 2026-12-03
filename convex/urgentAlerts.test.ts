@@ -8,12 +8,13 @@
  *   that cleared and returned is sent, and unread, again), deployment-wide
  *   dates sent once to system administrators, whatever their groups, and a
  *   program's alerts reaching a system administrator only through its groups,
- *   and a member's problem-report backlog reaching the administrators at
- *   once.
+ *   a member's problem-report backlog reaching the administrators at once,
+ *   and the organization's name heading each urgent email and share warning.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/urgentAlerts.ts, convex/alerts.ts,
  *   convex/expiringItems.ts, convex/rateLimits.ts, convex/schema.ts,
- *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
+ *   src/domain (alerts, productIdentity, recordsTimeZone, reportBacklog),
+ *   tests/fixtures
  *   (alertProgram, recordsSettings).
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ import type { Id } from "./_generated/dataModel";
 import { DAY } from "./rateLimits";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
 import { computeAlerts } from "../src/domain/alerts";
+import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import {
   DEFAULT_RECORDS_TIME_ZONE,
   dateInZone,
@@ -264,6 +266,46 @@ it("sends urgent emails with the key saved in the app, from the organization's s
     `Bearer ${APP_KEY}`,
   );
   expect(sentEmails(request)[0].from).toBe('"Skyline" <alerts@example.com>');
+});
+
+it("opens urgent emails and the share warning with the organization's name, keeping subjects and never naming the product", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
+  expect(
+    await t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    }),
+  ).toMatchObject({ sent: 1 });
+  const [urgent, warning] = sentEmails(request);
+  expect(urgent.subject).toBe(SUBJECT);
+  expect(warning.subject).toBe(
+    "System: Demo Flight Operations reached its share of urgent alert emails",
+  );
+  for (const email of [urgent, warning]) {
+    expect(email.text.startsWith("Skyline\n\n")).toBe(true);
+    expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
+    expect(email.from).not.toContain(PRODUCT_NAME);
+    expect(email.text.split("\n")[0]).not.toContain(PRODUCT_NAME);
+  }
+});
+
+it("opens urgent emails with no heading line before the organization has a name", async () => {
+  const { t } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, {
+    key: APP_KEY,
+    fromAddress: "alerts@example.com",
+  });
+  await sendImmediate(t);
+  const [email] = sentEmails(request);
+  expect(email.text.startsWith(`${SUBJECT}\n`)).toBe(true);
+  expect(email.html.startsWith(`<p><strong>${SUBJECT}</strong></p>`)).toBe(
+    true,
+  );
 });
 
 it("sends no share warning for saved settings without a key, even with the variables set", async () => {
