@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins the rules of an install's flight-type list: the
- *   default list, label and list rules, each command's change and refusals,
+ *   default list, label and list rules, each command's change and refusals
+ *   and whether it changes the list,
  *   that every list a command makes keeps the rules, the check on a flight's
  *   type, the form's choices, the stored read and the read of a cached
  *   profile.
@@ -14,6 +15,7 @@ import {
   applyFlightTypeCommand,
   assertFlightType,
   assertNewEntryType,
+  changesList,
   DEFAULT_FLIGHT_OPERATION,
   DEFAULT_FLIGHT_TYPES,
   defaultFlightLabel,
@@ -443,6 +445,27 @@ it("accepts a command that changes nothing, leaving an equal list", () => {
   ];
   for (const command of quiet)
     expect(applyFlightTypeCommand(retired, command).list).toEqual(retired);
+});
+
+it("tells a command that changes the list from one that does not", () => {
+  const retired = retire(DEFAULT_FLIGHT_TYPES, "maintenance-ferry");
+  const changes = (command: FlightTypeCommand) =>
+    changesList(retired, applyFlightTypeCommand(retired, command));
+  const quiet: FlightTypeCommand[] = [
+    { action: "retire", id: "maintenance-ferry" },
+    { action: "restore", id: "private-91" },
+    { action: "makeDefault", id: "private-91" },
+    { action: "move", id: "commercial-135", to: 2 },
+  ];
+  for (const command of quiet) expect(changes(command)).toBe(false);
+  const real: FlightTypeCommand[] = [
+    { action: "add", label: "Banner tow" },
+    { action: "retire", id: "commercial-135" },
+    { action: "restore", id: "maintenance-ferry" },
+    { action: "move", id: "commercial-135", to: 0 },
+    { action: "makeDefault", id: "training-61-141" },
+  ];
+  for (const command of real) expect(changes(command)).toBe(true);
 });
 
 it("parses the five commands, and has none that deletes a type", () => {

@@ -172,7 +172,8 @@ export interface FlightTypeChange {
  *   or the old and new default; a retire's `reason`, trimmed, if any. A
  *   command that changes nothing (retiring a retired type, restoring an
  *   active one, making the default the default, moving a type to its own
- *   place) succeeds with a list equal to `list`.
+ *   place) succeeds with a list equal to `list`; {@link changesList} tells
+ *   it apart.
  * @throws {Rejection} The label rule; "“<existing label>” is already a flight
  *   type. Restore it if it was retired."; "An install can list at most 40
  *   flight types."; "That flight type is no longer on the list."; "Keep at
@@ -197,6 +198,25 @@ export function applyFlightTypeCommand(
     case "makeDefault":
       return makeDefault(list, command.id);
   }
+}
+
+/**
+ * Whether an applied command changes the list, so a save appends a version
+ * and a change-log row only for a real change.
+ *
+ * @param before - The list the command was applied to.
+ * @param change - The applied command.
+ * @returns False when `change.list` has the same default and the same types
+ *   (id, label, retired) in the same order as `before`.
+ */
+export function changesList(
+  before: FlightTypeList,
+  change: FlightTypeChange,
+): boolean {
+  const after = change.list;
+  if (after.defaultId !== before.defaultId) return true;
+  if (after.types.length !== before.types.length) return true;
+  return after.types.some((type, n) => !sameType(type, before.types[n]));
 }
 
 /**
@@ -446,6 +466,10 @@ function newId(list: FlightTypeList, label: string): string {
 // in the flight log.
 function labelKey(label: string): string {
   return label.normalize("NFKC").toLowerCase();
+}
+
+function sameType(a: FlightType, b: FlightType): boolean {
+  return a.id === b.id && a.label === b.label && a.retired === b.retired;
 }
 
 function findType(list: FlightTypeList, id: string): FlightType | undefined {
