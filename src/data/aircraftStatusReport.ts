@@ -15,11 +15,11 @@ import { formatUtcMinute } from "../domain/flights";
 import type { Snapshot } from "../domain/model";
 import { organizationLine, type ExportIdentity } from "../domain/organization";
 import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
   recordsOf,
   recordsTodayOf,
-  STATUS_SHEET_CHANGES,
   statusesAsOfLine,
-  timeZoneNoteLines,
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { statusSheet, type StatusSectionId } from "../domain/statusSheet";
@@ -46,7 +46,8 @@ const STATUS_SHEET_FOOTER =
  * the embedded DejaVu Sans, so a customer's names print as written; a
  * character the font lacks prints as a box (see {@link tablePdf}). Statuses
  * are judged on the records date, which the band's dated line names, and a
- * last table lists the records time zone and its newest changes.
+ * last table lists the records time zone and its newest changes, compact
+ * as a page footer's (R80).
  *
  * @param state - Snapshot holding the aircraft and its records.
  * @param aircraftUuid - The aircraft to report on.
@@ -88,13 +89,14 @@ export async function aircraftStatusReport(
   });
 }
 
-// The zone, then its newest changes and a count of the rest; install-wide,
+// The zone, then its newest changes and where the rest are; install-wide,
 // so it says which calendar every date on the sheet was counted on.
 function zoneTable(records: RecordsSettings | undefined): PdfTable {
   return {
     title: "Records time zone",
     columns: ["Zone and changes, newest first"],
-    rows: timeZoneNoteLines(records, STATUS_SHEET_CHANGES).map((l) => [l]),
+    rows: (fit) =>
+      pageFooterNoteLines(records, PAGE_FOOTER_CHANGES, fit).map((l) => [l]),
     notes: [],
   };
 }

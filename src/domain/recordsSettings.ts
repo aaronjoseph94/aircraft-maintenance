@@ -37,15 +37,11 @@ import {
  */
 export const MAX_LISTED_SETTING_CHANGES = 100;
 
-/** The most zone changes the status sheet's last table writes out. */
-export const STATUS_SHEET_CHANGES = 10;
-
 /**
- * The most lines a page footer's zone changes take: one per change, or two
- * when a change's reason wraps ({@link pageFooterNoteLines}); a footer that
- * never cuts (the board summary's) lists this many changes. A footer
- * repeats on every page, so it keeps to the newest few and points to the
- * rest.
+ * The most lines a PDF's compact zone changes take, in a page footer or the
+ * status sheet's zone table: one per change, or two when a change's reason
+ * wraps ({@link pageFooterNoteLines}). A footer repeats on every page, so it
+ * keeps to the newest few and points to the rest.
  */
 export const PAGE_FOOTER_CHANGES = 3;
 

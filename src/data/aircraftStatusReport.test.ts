@@ -1,12 +1,12 @@
 /**
  * Responsibility: Pins the aircraft status sheet: header (the organization
  *   and the records date whole at the field maximums) and footer, the records
- *   date statuses are judged on, the zone table, warning colors, printable
- *   text, component fallbacks and the Form 337 notes.
+ *   date statuses are judged on, the compact zone table, warning colors,
+ *   printable text, component fallbacks and the Form 337 notes.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/aircraftStatusReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
- *   src/domain/recordsSettings.ts (types), tests/fixtures (pdfText, pdfRuns:
+ *   src/domain/recordsSettings.ts, tests/fixtures (pdfText, pdfRuns:
  *   PDF readers; recordsSettings: a cached profile).
  */
 // @vitest-environment node
@@ -16,8 +16,13 @@ import { demoSnapshot } from "./demo";
 import { blankAD, blankADTask } from "../domain/airworthiness";
 import { componentSchema } from "../domain/components";
 import { localDate, totalSeconds, type Snapshot } from "../domain/model";
-import type { RecordsSettings, SettingChange } from "../domain/recordsSettings";
-import { withRecords } from "../../tests/fixtures/recordsSettings";
+import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
+  type RecordsSettings,
+  type SettingChange,
+} from "../domain/recordsSettings";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import {
   pdfColoredRuns,
   pdfLines,
@@ -25,7 +30,9 @@ import {
 } from "../../tests/fixtures/pdfText";
 import {
   bandHeight,
+  everyPageRuns,
   expectApart,
+  expectFooterChange,
   expectInBand,
   linesOf,
   MAX_ORGANIZATION_LINE,
@@ -33,6 +40,7 @@ import {
   MAX_NAME,
   pageRuns,
   runOf,
+  zoneNoteRuns,
 } from "../../tests/fixtures/pdfRuns";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
@@ -40,6 +48,9 @@ const RED = "#a52323";
 const AMBER = "#865300";
 const INK = "#1c2430";
 const IDENTITY = { name: "Skyline", certificateNumber: "SKY123" };
+// The zone line, 3 changes of one line each, where the full list is, and the
+// change log: R80's compact notes at the maximum.
+const FOOTER_NOTE_LINES = 6;
 
 beforeEach(serveDejaVuFont);
 afterEach(() => {
@@ -221,16 +232,34 @@ it("judges statuses on the records date and says so under the subtitle", async (
   expect(lines).not.toContain("Overdue");
 });
 
-it("lists the newest 10 zone changes in a last table and counts the rest", async () => {
+it("lists the newest 3 zone changes in a last table and says where the rest are", async () => {
   const changes = Array.from({ length: 12 }, (_, i) => change(12 - i));
   const s = withRecords(demoSnapshot(), zoneRecords(CHICAGO, changes));
   const lines = await pdfLines(await report(s));
   const table = lines.slice(lines.indexOf("RECORDS TIME ZONE"));
   expect(table).toContain("Records time zone: Central Time (America/Chicago)");
   expect(table.filter((line) => line.includes(" UTC from "))).toEqual(
-    changes.slice(0, 10).map(changeText),
+    changes.slice(0, PAGE_FOOTER_CHANGES).map(changeText),
   );
-  expect(table).toContain("…and 2 earlier, listed in About these records.");
+  expect(table).toContain(
+    "…and 9 earlier. All, with full reasons, are in records-time-zone.csv in the records package.",
+  );
+});
+
+it("cuts each zone change to one line of the table, at the maximum", async () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  const pdf = await report(s);
+  const notes = pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
+  const page = (await everyPageRuns(pdf)).find((runs) =>
+    runs.some((run) => run.text.startsWith("Records time zone:")),
+  );
+  const table = zoneNoteRuns(page!).map((run) => run.text);
+  expect(table).toHaveLength(FOOTER_NOTE_LINES);
+  expect(table[0]).toBe(notes[0]);
+  table
+    .slice(1, 4)
+    .forEach((line, i) => expectFooterChange(line, notes[i + 1]));
+  expect(table.slice(4)).toEqual(notes.slice(4));
 });
 
 it("says the zone is not yet known, and dates by the device, without a profile", async () => {
