@@ -6,11 +6,12 @@
  * Layer: Test. vitest; never shipped.
  * Dependencies: src/domain (model, recordsSettings, recordsTimeZone,
  *   rejection, settingVersions), src/data/demo.ts (seed),
- *   tests/fixtures/recordsSettings.ts.
+ *   tests/fixtures (recordsSettings, organizationMaximums).
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import { withRecords } from "../../tests/fixtures/recordsSettings";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { MAX_NAME } from "../../tests/fixtures/organizationMaximums";
 import { localDate } from "./model";
 import {
   MAX_LISTED_SETTING_CHANGES,
@@ -445,6 +446,28 @@ describe("pageFooterNoteLines", () => {
     expect(pageFooterNoteLines(one, 0)[1]).toBe(
       "1 change is listed in records-time-zone.csv in the records package.",
     );
+  });
+
+  it("caps a saver's name at 16 characters so a cut line keeps its reason", () => {
+    const [, newest, second] = pageFooterNoteLines(MAX_RECORDS, 3);
+    const words = "from America/Argentina/Rio_Gallegos to Australia/Eucla";
+    expect(newest).toBe(
+      `2026-11-30 00:00 UTC ${words} by ${"W".repeat(15)}…: ${"W".repeat(500)}`,
+    );
+    expect(second).toBe(
+      `2026-11-29 23:59 UTC ${words} by ${MAX_NAME.slice(0, 15)}…: ${MAX_RECORDS.timeZone.changes[1].reason}`,
+    );
+  });
+
+  it("keeps a name of 16 characters or fewer whole", () => {
+    const change = { ...MAX_RECORDS.timeZone.changes[1], reason: "Moved" };
+    const lineBy = (by: string) =>
+      pageFooterNoteLines(
+        { timeZone: { ...MAX_RECORDS.timeZone, changes: [{ ...change, by }] } },
+        3,
+      )[1];
+    expect(lineBy("Ann Lee")).toMatch(/ by Ann Lee: Moved$/);
+    expect(lineBy("X".repeat(16))).toMatch(/ by X{16}: Moved$/);
   });
 
   it("says the zone is not yet known without a profile", () => {

@@ -46,6 +46,12 @@ export const STATUS_SHEET_CHANGES = 10;
  */
 export const PAGE_FOOTER_CHANGES = 3;
 
+// A page footer cuts each change to one line, so a long saver's name would
+// push the reason off it (R80 ruling: the reason always shows some text).
+// At 24, a name of W's in 8 pt DejaVu across a 176 mm footer, after the
+// longest zone words, left no room for the reason.
+const FOOTER_NAME_CHARS = 16;
+
 /**
  * Where the records time zone in force comes from: a stored version, the
  * deployment's RECORDS_TIME_ZONE, or the default.
@@ -316,7 +322,8 @@ export function timeZoneNoteLines(
 
 /**
  * The zone notes a PDF page footer prints, kept compact because they repeat
- * on every page: each listed change on one line, then where the full list
+ * on every page: each listed change on one line, its saver's name capped at
+ * 16 characters so the reason's start still shows, then where the full list
  * is (records-time-zone.csv in the records package).
  *
  * @param records - The profile's records settings, if known.
@@ -335,7 +342,10 @@ export function pageFooterNoteLines(
   if (!records) return [UNKNOWN_ZONE_LINE];
   const view = records.timeZone;
   const shown = view.changes.slice(0, Math.max(0, maxChanges));
-  const lines = [zoneLine(view), ...shown.map((c) => fitLine(changeLine(c)))];
+  const lines = [
+    zoneLine(view),
+    ...shown.map((c) => fitLine(changeLine({ ...c, by: footerName(c.by) }))),
+  ];
   const rest = view.changes.length - shown.length;
   if (view.changes.length) lines.push(fullListLine(rest, shown.length > 0));
   if (view.moreChanges) lines.push(CHANGE_LOG_LINE);
@@ -418,6 +428,13 @@ export function settingChangeWords(change: SettingChange): string {
       ? `from ${change.from} to ${change.to}`
       : `changed to ${change.to}`;
   return `${change.kind} ${change.to}`;
+}
+
+function footerName(name: string): string {
+  const chars = Array.from(name);
+  return chars.length > FOOTER_NAME_CHARS
+    ? `${chars.slice(0, FOOTER_NAME_CHARS - 1).join("")}…`
+    : name;
 }
 
 function fullListLine(rest: number, afterShown: boolean): string {
