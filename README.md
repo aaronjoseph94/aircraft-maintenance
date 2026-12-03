@@ -185,7 +185,7 @@ Open <http://localhost:5173>. Choose **Explore the local demo** to use fictional
 | `npm run dev:backend` | A Convex development backend, local or cloud           |
 | `npm run dev:local`   | An account-free local Convex backend                   |
 | `npm run setup:auth`  | Sign-in keys and `SITE_URL` on the selected deployment |
-| `npm run setup:admin` | The first administrator, on an empty deployment only   |
+| `npm run setup:code`  | A setup code for the first administrator               |
 | `npm run build`       | Typecheck and production build                         |
 | `npm run preview`     | Serve the production build, settings from `.env.local` |
 
@@ -209,12 +209,14 @@ Choose a local or cloud development project. For an account-free local backend, 
 
 ```sh
 npm run setup:auth
-npm run setup:admin
+npm run setup:code -- --open
 ```
+
+Then open <http://localhost:5173/setup> and claim the install with the code it printed.
 
 - `setup:auth` generates signing keys on the selected deployment without printing them and preserves an existing pair; a `JWT_PRIVATE_KEY` without its `JWKS`, or the reverse, is replaced with a new pair, since half a pair cannot keep anyone signed in. It sets `SITE_URL` to the `SITE_URL` environment variable when you give one; without it, an address already on the deployment is kept, and a deployment that has none gets `http://localhost:5173`. It prints which of these it did.
 - It also creates `CREDENTIALS_ENCRYPTION_KEY` (32 random bytes, base64) if the deployment has none. That key encrypts saved Aircraft Spruce, FAA and Geoapify credentials with AES-GCM; saving those credentials fails until it is set. To set it by hand: `openssl rand -base64 32 | npx convex env set CREDENTIALS_ENCRYPTION_KEY`. Never change or delete it in place on a deployment with saved credentials, or administrators must re-enter them; to rotate it, follow [the credential key runbook](docs/runbooks/credentials-key.md). Plain-text values are refused.
-- `setup:admin` prompts for name, email, and a hidden password (15–128 characters, not a common password). It passes the password to the deployment through a temporary `BOOTSTRAP_ADMIN_PASSWORD` environment variable (over stdin, never in process arguments) and removes it afterward. It only works with an empty user database and invokes an internal function, never a public signup endpoint. Keep credentials private.
+- `setup:code -- --open` makes a one-time setup code in this terminal and opens setup with its fingerprint for 7 days, on a local or development deployment only. On `/setup` you enter the code, your name and email, and a password (15–128 characters, not a common password); you become the first system administrator, and setup closes for good. It is refused once the deployment has any account. On a customer's install the customer makes the code and the deploy step opens setup from its fingerprint: see [Install setup](docs/install-setup.md).
 
 **3. Set up access in the app.** System administrators create Flight Programs, permission groups, and users. Assign each user to program-specific groups to grant access. Select the active Flight Program at the top of the sidebar (under **All sections** on a phone); aircraft and locations inherit it automatically. See [Flight Program access](docs/flight-program-access.md) for setup, roles, transfers, and offline isolation.
 

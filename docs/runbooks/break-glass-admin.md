@@ -8,7 +8,7 @@ How system administrator access comes back when no administrator can sign in. An
 - Every account signs in with a password, the only sign-in method ([ADR-0015](../adr/0015-remove-google-and-microsoft-sign-in.md)); no outside identity provider can lock anyone out.
 - 10 failed password sign-ins within an hour lock an account; one attempt returns every 6 minutes, and a system administrator's **Reset password** clears the lock at once. Anyone who knows the email can cause a lock.
 - The app will not disable or demote the last active system administrator ("Keep at least one active administrator."), and no system administrator can disable or demote their own account ("You cannot remove your own system administrator access. Ask another administrator to make this change."): another administrator does it.
-- `npm run setup:admin` (`scripts/bootstrap-admin.mjs`, which runs the internal `admin:bootstrap`) creates an administrator only on an empty user database. Once any account exists it stops with "Bootstrap is only available on an empty user database.", so it cannot recover production.
+- The one-time setup code ([Install setup](../install-setup.md)) creates the first administrator only on an install with no account. Once any account exists, opening setup stops with "This install already has accounts; setup stays closed.", so it cannot recover production.
 - No function or command resets a password or restores administrator rights from outside the app.
 - The Convex account's administrator can edit production data in the Convex dashboard. That is a direct edit: allowed only as a repair the app cannot make, and recorded in the change log ([Production database access](database-access.md)).
 
@@ -46,7 +46,7 @@ The last resort, by the Convex account's administrator.
    - **Locked only**: no edit. Wait an hour. If the lock keeps coming back, someone is guessing: run [incident response](incident-response.md#suspected-account-compromise).
    - **Someone can still sign in**: in `users`, open the active account of a person who can still sign in and set `isAdmin` to `true`. That person signs in and resets the administrator's password in Administration. The restored administrator then signs in and unticks **Global administrator** on that person's account ([Rotate after use](#rotate-after-use), step 2); nobody can untick their own, and the change log records it.
    - **An administrator was disabled**: set `active` to `true` on their `users` document. Their sessions ended when they were disabled; they sign in again.
-   - **Nobody can sign in to any account**: Gap: there is no supported path. The dashboard cannot set a password (`authAccounts` holds only its hash), and `npm run setup:admin` refuses a database with accounts. A reviewed internal function that resets one account's password from the Convex CLI would close this.
+   - **Nobody can sign in to any account**: Gap: there is no supported path. The dashboard cannot set a password (`authAccounts` holds only its hash), and setup refuses a database with accounts. A reviewed internal function that resets one account's password from the Convex CLI would close this.
 
 5. As soon as your own administrator account works again, record the edit with it (`actorEmail` must be your own active system administrator account; [details](database-access.md#recording-the-hand-written-change-log-entry)):
 
