@@ -249,3 +249,27 @@ it("drops bidi controls from the name, so the heading cannot reorder itself", ()
     );
   }
 });
+
+// The heading uses the one shared hidden-character list, so the marks and
+// invisible characters the old bidi-only rule let through become spaces too;
+// the joiners that scripts and emoji need stay.
+it("turns direction marks, zero-width and lone surrogate characters in the name into spaces", () => {
+  const hidden = [
+    "\u061C",
+    "\u200B",
+    "\u200E",
+    "\u200F",
+    "\u2060",
+    "\uFEFF",
+    "\uD800",
+    "\uDC00",
+  ];
+  const joined = "\u0645\u200C\u06CC \u{1F469}\u200D\u2708";
+  for (const mark of hidden)
+    for (const email of everyAlertEmail(`Sky${mark}line ${joined}`)) {
+      expect(email.text.split("\n")[0], mark).toBe(`Sky line ${joined}`);
+      expect(email.html, mark).toContain(
+        `<p><strong>Sky line ${joined}</strong></p>`,
+      );
+    }
+});

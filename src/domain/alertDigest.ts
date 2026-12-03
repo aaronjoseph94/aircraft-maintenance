@@ -256,9 +256,10 @@ const siteBase = (siteUrl?: string) =>
     : "";
 
 // The name was checked when it was saved, but it still reaches a mail header
-// context here, so each run of line breaks, tabs and hidden characters (the
-// shared rule: controls, separators, bidi controls) becomes one space: the
-// heading stays one line and cannot display reordered.
+// context here, so each run of line breaks, tabs and hidden characters
+// becomes one space: the heading stays one line and cannot display reordered.
+// It uses the one shared hidden-character list, so it never drifts from the
+// rule that refuses those characters on save.
 function headingLines(organizationName?: string): EmailLines {
   const breaks = new RegExp(
     `(?:[\\t\\n\\r]|${HIDDEN_CHARACTER_SOURCE})+`,
