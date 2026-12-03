@@ -20,6 +20,7 @@ import {
   recordsZoneOf,
   settingChanges,
   settingChangeWords,
+  statusesAsOfLine,
   timeZoneNoteLines,
   type SettingRow,
 } from "./recordsSettings";
@@ -394,6 +395,21 @@ describe("timeZoneNoteLines", () => {
       "100 changes are listed in About these records.",
       "Earlier changes are in the change log.",
     ]);
+  });
+});
+
+describe("statusesAsOfLine", () => {
+  it("names the records zone the statuses were judged in", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: [CHANGED] }, {});
+    expect(statusesAsOfLine("2026-12-01", records)).toBe(
+      "Statuses as of 2026-12-01, Central Time (America/Chicago)",
+    );
+  });
+
+  it("says the device's calendar was used without a profile", () => {
+    expect(statusesAsOfLine("2026-12-01", undefined)).toBe(
+      "Statuses as of 2026-12-01 on this device's calendar",
+    );
   });
 });
 

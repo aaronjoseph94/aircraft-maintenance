@@ -37,6 +37,15 @@ import {
  */
 export const MAX_LISTED_SETTING_CHANGES = 100;
 
+/** The most zone changes the status sheet's last table writes out. */
+export const STATUS_SHEET_CHANGES = 10;
+
+/**
+ * The most zone changes a page footer writes out; a footer repeats on every
+ * page, so it keeps to the newest few and points to the rest.
+ */
+export const PAGE_FOOTER_CHANGES = 3;
+
 /**
  * Where the records time zone in force comes from: a stored version, the
  * deployment's RECORDS_TIME_ZONE, or the default.
@@ -307,6 +316,24 @@ export function timeZoneNoteLines(
   if (rest > 0) lines.push(restLine(rest, shown.length > 0));
   if (view.moreChanges) lines.push("Earlier changes are in the change log.");
   return lines;
+}
+
+/**
+ * The line an export dates its statuses by: the records date and the zone it
+ * was counted in.
+ *
+ * @param date - The records date, YYYY-MM-DD, from {@link recordsTodayOf}.
+ * @param records - The profile's records settings, if known.
+ * @returns "Statuses as of 2026-12-01, Central Time (America/Chicago)", or
+ *   "Statuses as of 2026-12-01 on this device's calendar" without `records`.
+ */
+export function statusesAsOfLine(
+  date: string,
+  records: RecordsSettings | undefined,
+): string {
+  return records
+    ? `Statuses as of ${date}, ${zoneLabel(records.timeZone.zone)}`
+    : `Statuses as of ${date} on this device's calendar`;
 }
 
 const UNKNOWN_SAVER = "Unknown user";
