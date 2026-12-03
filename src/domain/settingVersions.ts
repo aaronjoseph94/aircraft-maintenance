@@ -60,6 +60,9 @@ export const SETTING_HISTORY_DEPTH: Readonly<Record<SettingKey, number>> = {
   gettingStarted: 1,
 };
 
+/** The longest reason a setting's save keeps, in characters after trimming. */
+export const SETTING_REASON_MAX_LENGTH = 500;
+
 /**
  * The most versions a setting's history lists at once, the design's "at most
  * 100"; older versions stay in the change log.

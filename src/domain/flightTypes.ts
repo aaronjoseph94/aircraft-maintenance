@@ -14,7 +14,11 @@ import { z } from "zod";
 import { isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
 import { Rejection } from "./rejection";
-import { parsePayload, type SettingVersion } from "./settingVersions";
+import {
+  parsePayload,
+  SETTING_REASON_MAX_LENGTH,
+  type SettingVersion,
+} from "./settingVersions";
 
 /** The longest flight-type label, in characters after trimming. */
 export const FLIGHT_TYPE_LABEL_MAX = 40;
@@ -38,7 +42,6 @@ export const DEFAULT_FLIGHT_OPERATION = FLIGHT_OPERATIONS[0];
 const ID_MAX_LENGTH = 40;
 // The id of an added type whose label has no a–z letter or digit.
 const FALLBACK_ID = "type";
-const REASON_MAX_LENGTH = 500;
 const LABEL_RULE = `Name the flight type in 1–${FLIGHT_TYPE_LABEL_MAX} characters, with no line breaks or control characters.`;
 
 /** A type of operation a flight is logged as; flights store its `label`. */
@@ -378,9 +381,9 @@ function retireType(
       "Make another type the default before retiring this one.",
     );
   const why = reason?.trim() || undefined;
-  if (why && why.length > REASON_MAX_LENGTH)
+  if (why && why.length > SETTING_REASON_MAX_LENGTH)
     throw new Rejection(
-      `Keep the reason for retiring to ${REASON_MAX_LENGTH} characters.`,
+      `Keep the reason for retiring to ${SETTING_REASON_MAX_LENGTH} characters.`,
     );
   return {
     list: next,
