@@ -3,6 +3,7 @@
  *   status sheet as a PDF.
  * Layer: UI. Reads the snapshot it is given; the PDF is built in src/data.
  * Dependencies: src/domain/model.ts (localDate, Snapshot type),
+ *   src/domain/hiddenCharacters.ts (fileNamePart),
  *   src/domain/organization.ts (ExportIdentity type),
  *   src/data/aircraftStatusReport.ts (loaded on first export), ./ui.tsx,
  *   ./useExportIdentity.
@@ -10,6 +11,7 @@
  * The report module pulls in jsPDF, so it loads only when someone exports.
  */
 import { useState } from "react";
+import { fileNamePart } from "../domain/hiddenCharacters";
 import { localDate, type Snapshot } from "../domain/model";
 import type { ExportIdentity } from "../domain/organization";
 import { errorText } from "./ui";
@@ -61,9 +63,8 @@ async function saveStatusSheet(
 ) {
   const { aircraftStatusReport } = await import("../data/aircraftStatusReport");
   const registration =
-    state.aircraft.find((a) => a.uuid === aircraftUuid)?.registration ||
-    "aircraft";
+    state.aircraft.find((a) => a.uuid === aircraftUuid)?.registration ?? "";
   (await aircraftStatusReport(state, aircraftUuid, identity)).save(
-    `${registration.replace(/[^a-z0-9-]/gi, "_")}-status-${localDate()}.pdf`,
+    `${fileNamePart(registration, "aircraft")}-status-${localDate()}.pdf`,
   );
 }

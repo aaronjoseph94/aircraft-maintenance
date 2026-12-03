@@ -8,6 +8,7 @@
  *   src/data/tablePdf.ts (embedFont, MISSING_GLYPH_NOTE),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/organization.ts (ExportIdentity),
+ *   src/domain/hiddenCharacters.ts (fileNamePart),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
  *   src/domain/recordsSettings.ts (zone notes), src/domain/model.ts (types).
  *
@@ -45,6 +46,7 @@ import {
   type EmbeddedFont,
   type Printable,
 } from "./tablePdf";
+import { fileNamePart } from "../domain/hiddenCharacters";
 import type { ExportIdentity } from "../domain/organization";
 
 type Rgb = [number, number, number];
@@ -181,8 +183,8 @@ export function paperCheckCsv(
 /**
  * The file name a saved check takes.
  *
- * @param registration - The aircraft's registration; characters other than
- *   letters, digits and hyphens become "_".
+ * @param registration - The aircraft's registration, as `fileNamePart`
+ *   makes it.
  * @param yearMonth - The month as `YYYY-MM`.
  * @param extension - "pdf" or "csv".
  * @returns `<registration>-paper-check-<yearMonth>.<extension>`.
@@ -192,7 +194,7 @@ export function paperCheckFileName(
   yearMonth: string,
   extension: "pdf" | "csv",
 ): string {
-  const safe = registration.replace(/[^a-z0-9-]/gi, "_") || "aircraft";
+  const safe = fileNamePart(registration, "aircraft");
   return `${safe}-paper-check-${yearMonth}.${extension}`;
 }
 

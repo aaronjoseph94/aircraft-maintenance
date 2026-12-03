@@ -601,4 +601,7 @@ it("names the file after the aircraft and month", () => {
   expect(paperCheckFileName("", "2026-03", "csv")).toBe(
     "aircraft-paper-check-2026-03.csv",
   );
+  expect(paperCheckFileName("N1\u202E23AB", "2026-03", "pdf")).toBe(
+    "N123AB-paper-check-2026-03.pdf",
+  );
 });
