@@ -64,7 +64,12 @@ import type {
   EmailTest,
 } from "../domain/emailSettings";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
-import type { LegalKind, PublishedLegalText } from "../domain/legalTexts";
+import type {
+  LegalKind,
+  LegalVersionSummary,
+  PublishLegalInput,
+  PublishedLegalText,
+} from "../domain/legalTexts";
 import type {
   FlightRange,
   FlightRangeRequest,
@@ -923,6 +928,31 @@ export interface Backend {
    */
   legalText(kind: LegalKind): Promise<PublishedLegalText | null>;
   /**
+   * A legal text's published versions, for the system administrators who
+   * publish it. The demo publishes nothing, so it answers [].
+   *
+   * @param kind - Which text.
+   * @returns At most 100 versions, newest first, each with its publisher's
+   *   name and reason; one whose stored text cannot be read has `damaged`.
+   * @throws "Administrator permission required."
+   */
+  legalVersions(kind: LegalKind): Promise<LegalVersionSummary[]>;
+  /**
+   * Publishes a new version of the privacy notice or terms of use; system
+   * administrators only. Appends the version and one `<kind>.published`
+   * change-log row; earlier versions stay as they were. Needs a connection;
+   * nothing is queued.
+   *
+   * @param input - The kind, the whole text, what changed, and the version
+   *   the editor was opened on (0 before the first).
+   * @returns The new version.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for a
+   *   stale version; a LEGAL_REFUSALS message. The demo always refuses with
+   *   "Publishing needs the connected app. In the demo, an install's
+   *   administrator publishes its own."
+   */
+  publishLegalText(input: PublishLegalInput): Promise<{ version: number }>;
+  /**
    * Where alert email comes from, its sender and the latest test, for system
    * administrators; never the key. The demo always answers "none".
    *
@@ -1338,6 +1368,8 @@ function bindSettingCalls(client: ConvexReactClient) {
     setRecordsTimeZone: ({ timeZone, reason, version }) =>
       client.mutation(api.recordsTimeZone.set, { timeZone, reason, version }),
     legalText: (kind) => client.query(api.legalTexts.published, { kind }),
+    legalVersions: (kind) => client.query(api.legalTexts.versions, { kind }),
+    publishLegalText: (input) => client.mutation(api.legalTexts.publish, input),
     emailSettings: () => client.query(api.emailSettings.status, {}),
     saveEmailSettings: (input) => client.action(api.emailSettings.save, input),
     sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),

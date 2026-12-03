@@ -12,6 +12,7 @@ import {
   deletePermissionGroup,
 } from "../domain/groupDeletion";
 import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
+import { LEGAL_PUBLISH_NEEDS_SERVER } from "../domain/legalTexts";
 import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
@@ -1234,6 +1235,9 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       text: kind === "privacyNotice" ? PRIVACY_TEMPLATE : TERMS_TEMPLATE,
       savedAt: 0,
     }),
+    legalVersions: async () => [],
+    publishLegalText: () =>
+      Promise.reject(new Error(LEGAL_PUBLISH_NEEDS_SERVER)),
     emailSettings: async () => DEMO_EMAIL_SETTINGS,
     saveEmailSettings: refuseEmailSettings,
     sendTestEmail: refuseEmailSettings,
