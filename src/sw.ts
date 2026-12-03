@@ -1,7 +1,8 @@
 /**
  * Responsibility: The service worker: the offline app shell (precache, the
  *   on-demand document cache, the navigation fallback), the install's
- *   manifest and icons, and urgent alerts pushed to the device.
+ *   manifest, icons, logo and default aircraft photo, and urgent alerts
+ *   pushed to the device.
  * Layer: UI (entry). Built by vite-plugin-pwa's injectManifest from
  *   vite.config.ts; it runs outside the page, with no access to the
  *   workspace or the Backend.
@@ -11,8 +12,8 @@
  * The caching here is the same as the generateSW worker it replaced
  * (vite.config.ts "workbox" options before ADR-0012); keep it so, since the
  * offline and PWA browser specs pin it. Only the push handlers, caching
- * error reporting on first use, and the install's manifest and icons, which
- * left the precache for the Worker (ADR-0016), are new.
+ * error reporting on first use, and the install's manifest, icons and
+ * images, which the Worker answers (ADR-0016), are new.
  */
 /// <reference lib="webworker" />
 import {
@@ -53,19 +54,22 @@ const ALERTS_URL = "/alerts";
 const ICON = "/icons/192.png";
 const ICONS_DIR = "/icons/";
 const MANIFEST_PATH = "/manifest.webmanifest";
+const BRAND_IMAGE_PATHS = ["/brand/logo", "/brand/aircraft"];
 const INSTALL_BRANDING_PATHS = [
   MANIFEST_PATH,
   ICON,
   "/icons/512.png",
   "/icons/maskable-512.png",
   "/icons/apple-touch.png",
+  ...BRAND_IMAGE_PATHS,
 ];
 const INSTALL_BRANDING_CACHE = "install-branding";
 // The Worker's type, and JSON, which some servers give a manifest.
 const MANIFEST_TYPES = ["application/manifest+json", "application/json"];
-// Each icon keeps one entry, so four today: room for more icons, and a cap
-// whatever the Worker answers under /icons/.
-const INSTALL_BRANDING_MAX_ENTRIES = 8;
+// Each path keeps one entry: the manifest, four icons, the logo and the
+// photo make seven today, with room for more, and a cap whatever the Worker
+// answers under /icons/.
+const INSTALL_BRANDING_MAX_ENTRIES = 10;
 // A weak signal must not hold up the manifest when a copy is cached.
 const MANIFEST_TIMEOUT_SECONDS = 3;
 
@@ -124,6 +128,10 @@ registerRoute(
     ],
   }),
 );
+// One cap over the whole cache, which both image routes write to.
+const brandingExpiration = new ExpirationPlugin({
+  maxEntries: INSTALL_BRANDING_MAX_ENTRIES,
+});
 // Each icon is kept under its path alone, so any version (the page links it
 // without one until it applies the install's) reads the one copy, and a new
 // version replaces it in place. The first load after a change may still show
@@ -139,7 +147,30 @@ registerRoute(
         cacheWillUpdate: async ({ request, response }) =>
           isBrandingFile(request.url, response) ? response : null,
       },
-      new ExpirationPlugin({ maxEntries: INSTALL_BRANDING_MAX_ENTRIES }),
+      brandingExpiration,
+    ],
+  }),
+);
+// The logo and the photo, one copy per path as the icons. Unlike an icon, a
+// replaced or removed image must not show again: a copy answers only a
+// request for its own version (the Worker's ETag), or one that names none;
+// any other goes to the network, and fails offline.
+registerRoute(
+  ({ url, sameOrigin }) =>
+    sameOrigin && BRAND_IMAGE_PATHS.includes(url.pathname),
+  new StaleWhileRevalidate({
+    cacheName: INSTALL_BRANDING_CACHE,
+    plugins: [
+      {
+        cacheKeyWillBeUsed: async ({ request }) => withoutQuery(request.url),
+        cacheWillUpdate: async ({ request, response }) =>
+          isBrandingFile(request.url, response) ? response : null,
+        cachedResponseWillBeUsed: async ({ cachedResponse, event }) =>
+          cachedResponse && isAskedVersion(event, cachedResponse)
+            ? cachedResponse
+            : null,
+      },
+      brandingExpiration,
     ],
   }),
 );
@@ -258,6 +289,19 @@ function assertBrandingFile(href: string, response: Response): Response {
 function mediaTypeOf(response: Response): string {
   const type = response.headers.get("Content-Type") ?? "";
   return type.split(";")[0].trim().toLowerCase();
+}
+
+// Workbox hands this plugin the query-less key, so the version asked for is
+// read from the fetch event's own request.
+function isAskedVersion(
+  event: ExtendableEvent | undefined,
+  cached: Response,
+): boolean {
+  if (event === undefined || !("request" in event)) return false;
+  const { request } = event;
+  if (!(request instanceof Request)) return false;
+  const asked = new URL(request.url).searchParams.get("v");
+  return asked === null || cached.headers.get("ETag") === `"${asked}"`;
 }
 
 function withoutQuery(href: string): string {

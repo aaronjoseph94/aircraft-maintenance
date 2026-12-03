@@ -30,7 +30,11 @@ const BRANDING_PATHS = [
   "/icons/512.png",
   "/icons/maskable-512.png",
   "/icons/apple-touch.png",
+  "/brand/logo",
+  "/brand/aircraft",
 ];
+const LOGO = "0123456789abcdef";
+const OLD_LOGO = "aaaaaaaaaaaaaaaa";
 
 type Handler = (event: unknown) => void;
 type Matcher = (request: { url: URL; sameOrigin: boolean }) => boolean;
@@ -52,6 +56,11 @@ interface Plugin {
     request: Request;
     response: Response;
   }) => Promise<Response>;
+  cachedResponseWillBeUsed?: (param: {
+    request: Request;
+    cachedResponse?: Response;
+    event?: unknown;
+  }) => Promise<Response | null>;
 }
 
 const worker = vi.hoisted(() => ({
@@ -126,8 +135,10 @@ class FakeCache {
       response: new Response(body, { status, headers }),
     });
   }
+  // A new copy each time, as the Cache API gives.
   async match(request: RequestInfo) {
-    return this.entries.find((entry) => entry.url === urlOf(request))?.response;
+    const found = this.entries.find((entry) => entry.url === urlOf(request));
+    return found?.response.clone();
   }
 }
 const cacheStorage = new Map<string, FakeCache>();
@@ -332,11 +343,7 @@ describe("the install's manifest and icons, which its Worker answers", () => {
           expect.any(ExpirationPlugin),
         ],
       });
-      const plugins = handler?.options.plugins as Built[] | undefined;
-      const expiration = plugins?.filter((p) => p instanceof ExpirationPlugin);
-      expect(expiration?.map((plugin) => plugin.options)).toEqual([
-        { maxEntries: 8 },
-      ]);
+      expect(expirationOf(path)).toEqual([{ maxEntries: 10 }]);
     },
   );
 
@@ -381,8 +388,98 @@ describe("the install's manifest and icons, which its Worker answers", () => {
   });
 });
 
+describe("the install's logo and default aircraft photo, which its Worker answers", () => {
+  it.each([
+    `/brand/logo?v=${LOGO}`,
+    "/brand/logo",
+    `/brand/aircraft?v=${LOGO}`,
+  ])(
+    "answers %s from the cache, refreshing it, in the branding cache",
+    (path) => {
+      const handler = handlerFor(path);
+
+      expect(handler).toBeInstanceOf(StaleWhileRevalidate);
+      expect(handler?.options).toEqual({
+        cacheName: "install-branding",
+        plugins: [
+          {
+            cacheKeyWillBeUsed: expect.any(Function),
+            cacheWillUpdate: expect.any(Function),
+            cachedResponseWillBeUsed: expect.any(Function),
+          },
+          expect.any(ExpirationPlugin),
+        ],
+      });
+      expect(expirationOf(path)).toEqual([{ maxEntries: 10 }]);
+    },
+  );
+
+  it("shares one cap of 10 entries with the icons", () => {
+    const [logo] = expirationsOf("/brand/logo");
+    const [icon] = expirationsOf("/icons/192.png");
+
+    expect(logo).toBe(icon);
+  });
+
+  it.each([
+    "/brand/",
+    "/brand/logo/x",
+    "/brand/other",
+    "/branding/aircraft.webp",
+  ])("leaves %s to the network", (path) => {
+    expect(handlerFor(path)).toBeNull();
+  });
+
+  it("keeps each image under its path alone, the version fetched last", async () => {
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
+      `/brand/logo?v=${LOGO}`,
+    );
+  });
+
+  it.each([
+    ["a 404 while no logo is set", new Response("Not found", { status: 404 })],
+    ["a page", new Response("<!doctype html>", { headers: HTML })],
+    ["a Worker refusal", new Response("Bad gateway", { status: 502 })],
+    ["a status-0 (opaque) answer", Response.error()],
+  ])("never stores %s at an image path", async (_, answer) => {
+    network.mockResolvedValueOnce(answer);
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([]);
+  });
+
+  it("never answers a request for one version with another version's copy", async () => {
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBeUndefined();
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBe(
+      `/brand/logo?v=${OLD_LOGO}`,
+    );
+    expect(await readIcon("/brand/logo")).toBe(`/brand/logo?v=${OLD_LOGO}`);
+  });
+
+  it("answers a versioned request from the copy cached at install, when it is that version", async () => {
+    network.mockImplementation(async (url) =>
+      url.endsWith("/brand/logo")
+        ? brandingAnswer(`${url}?v=${LOGO}`)
+        : brandingAnswer(url),
+    );
+    await install();
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
+      `/brand/logo?v=${LOGO}`,
+    );
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBeUndefined();
+  });
+});
+
 describe("installing the worker", () => {
-  it("caches the install's manifest and icons, unversioned, for the first offline start", async () => {
+  it("caches the install's manifest, icons, logo and photo, unversioned, for the first offline start", async () => {
     await install();
 
     const cached = (await caches.open(BRANDING)).entries;
@@ -469,10 +566,21 @@ async function cacheIcon(path: string): Promise<void> {
   await (await caches.open(BRANDING)).put(key, answer);
 }
 
-// The icon route's read: the body of the entry it would answer with.
+// The image route's read, as Workbox runs it: the body of the entry it would
+// answer with, once each plugin's cachedResponseWillBeUsed has passed it.
 async function readIcon(path: string): Promise<string | undefined> {
-  const key = await keyFor(new Request(ORIGIN + path), "read");
-  return (await (await caches.open(BRANDING)).match(key))?.text();
+  const request = new Request(ORIGIN + path);
+  const key = await keyFor(request, "read");
+  let cached = await (await caches.open(BRANDING)).match(key);
+  for (const plugin of pluginsOf(path))
+    if (cached && plugin.cachedResponseWillBeUsed)
+      cached =
+        (await plugin.cachedResponseWillBeUsed({
+          request: new Request(key),
+          cachedResponse: cached,
+          event: { request },
+        })) ?? undefined;
+  return cached?.text();
 }
 
 async function keyFor(
@@ -517,7 +625,20 @@ async function brandingAnswer(url: string): Promise<Response> {
     pathname === "/manifest.webmanifest"
       ? "application/manifest+json"
       : "image/png";
-  return new Response(pathname + search, { headers: { "Content-Type": type } });
+  const headers = new Headers({ "Content-Type": type });
+  // As the Worker tags the install's images: by their version.
+  const version = new URL(url).searchParams.get("v");
+  if (version !== null) headers.set("ETag", `"${version}"`);
+  return new Response(pathname + search, { headers });
+}
+
+function expirationsOf(href: string): Built[] {
+  const plugins = (handlerFor(href)?.options.plugins ?? []) as Built[];
+  return plugins.filter((plugin) => plugin instanceof ExpirationPlugin);
+}
+
+function expirationOf(href: string): Record<string, unknown>[] {
+  return expirationsOf(href).map((plugin) => plugin.options);
 }
 
 function pluginsOf(href: string): Plugin[] {
