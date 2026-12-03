@@ -1,15 +1,18 @@
 /**
  * Responsibility: Pins the setup screen where a customer creates its first
  *   administrator, and the notice that offers it on sign-in: what each setup
- *   status shows, the form's autocomplete, and how each claim answer reads.
+ *   status shows, the form's autocomplete, how each claim answer reads, the
+ *   turn to sign-in on a closed answer, and the form held while a claim
+ *   signs in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/InstallSetupScreen.tsx, src/components/ui.tsx,
  *   src/domain/setupCode.ts, react-dom/server.
  */
 // @vitest-environment node
 import { createElement } from "react";
+import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   claimMessage,
   InstallSetupScreen,
@@ -41,6 +44,49 @@ vi.mock("./ui", async (importOriginal) => {
     },
   };
 });
+// Server rendering cannot click or re-render, so `seed` gives the screen's own
+// state, its first useState(null) (a closed answer's email) and its first
+// useState(false) (a claim in flight), a value and a spy setter; and the
+// Sign in button's handler is taken from its props.
+const seed = vi.hoisted(() => ({
+  closedFor: undefined as string | null | undefined,
+  claiming: undefined as boolean | undefined,
+  setClosedFor: vi.fn(),
+  setClaiming: vi.fn(),
+  used: { closedFor: false, claiming: false },
+  signIn: undefined as (() => void) | undefined,
+}));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof React>();
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      const real = react.useState(initial);
+      if (initial === null && !seed.used.closedFor) {
+        seed.used.closedFor = true;
+        if (seed.closedFor !== undefined)
+          return [seed.closedFor, seed.setClosedFor];
+      }
+      if (initial === false && !seed.used.claiming) {
+        seed.used.claiming = true;
+        if (seed.claiming !== undefined)
+          return [seed.claiming, seed.setClaiming];
+      }
+      return real;
+    },
+  };
+});
+vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
+  const runtime =
+    await importOriginal<typeof import("react/jsx-dev-runtime")>();
+  const jsxDEV: typeof runtime.jsxDEV = (type, props, ...rest) => {
+    const button = props as { children?: unknown; onClick?: () => void };
+    if (button.children === "Sign in" && button.onClick)
+      seed.signIn = button.onClick;
+    return runtime.jsxDEV(type, props, ...rest);
+  };
+  return { ...runtime, jsxDEV };
+});
 vi.mock("../data/store", () => {
   const useWorkspace = () => ({ snapshot: null });
   useWorkspace.getState = () => ({ snapshot: null });
@@ -50,14 +96,22 @@ vi.mock("../data/store", () => {
 const CODE = "0123456789ABCDEFGHJKMNPQR";
 const PASSWORD = "Tarmac-sunrise gauge 4417";
 
+beforeEach(() => {
+  seed.closedFor = undefined;
+  seed.claiming = undefined;
+  seed.signIn = undefined;
+});
+
 function render(
   props: { status: SetupStatus | undefined; online: boolean },
   onClaim: (input: ClaimInput) => Promise<ClaimOutcome> = async () => ({
     ok: true,
   }),
+  onSignIn: (email: string) => void = vi.fn(),
 ) {
+  seed.used = { closedFor: false, claiming: false };
   return renderToStaticMarkup(
-    createElement(InstallSetupScreen, { ...props, onClaim, onSignIn: vi.fn() }),
+    createElement(InstallSetupScreen, { ...props, onClaim, onSignIn }),
   );
 }
 
@@ -136,6 +190,58 @@ describe("InstallSetupScreen", () => {
         claimMessage({ ok: false, reason })!,
       );
     }
+  });
+
+  it("turns to sign-in with the email typed when a claim answers closed", async () => {
+    seed.closedFor = null;
+    render({ status: "open", online: true }, async () => ({
+      ok: false,
+      reason: "closed",
+    }));
+    await form.submit!(filled());
+    expect(seed.setClosedFor).toHaveBeenCalledWith("first@example.test");
+  });
+
+  it("after a closed answer shows sign-in, not the form, and signs in with the email typed", () => {
+    seed.closedFor = "first@example.test";
+    const onSignIn = vi.fn();
+    const html = render({ status: "open", online: true }, undefined, onSignIn);
+    expect(html).toContain(SETUP_CLOSED);
+    expect(html).toMatch(/<button[^>]*>Sign in<\/button>/);
+    expect(html).not.toContain("<form");
+    seed.signIn!();
+    expect(onSignIn).toHaveBeenCalledWith("first@example.test");
+  });
+
+  // The claim writes before it answers, so the status reads ready while the
+  // claimant's own sign-in is still running.
+  it("keeps the form, not the already-set-up text, while its claim signs in", () => {
+    seed.claiming = true;
+    const html = render({ status: "ready", online: true });
+    expect(html).toContain("<form");
+    expect(html).not.toContain(SETUP_CLOSED);
+  });
+
+  it("holds the form from the claim on, and lets go once the claim is refused or fails", async () => {
+    seed.claiming = false;
+    render({ status: "open", online: true });
+    await form.submit!(filled());
+    expect(seed.setClaiming.mock.calls).toEqual([[true]]);
+
+    seed.setClaiming.mockClear();
+    render({ status: "open", online: true }, async () => ({
+      ok: false,
+      reason: "invalid",
+    }));
+    await expect(form.submit!(filled())).rejects.toThrow(SETUP_INVALID);
+    expect(seed.setClaiming.mock.calls).toEqual([[true], [false]]);
+
+    seed.setClaiming.mockClear();
+    render({ status: "open", online: true }, async () => {
+      throw new Error("Too many attempts.");
+    });
+    await expect(form.submit!(filled())).rejects.toThrow("Too many attempts.");
+    expect(seed.setClaiming.mock.calls).toEqual([[true], [false]]);
   });
 
   it("words each claim answer with the server's messages", () => {

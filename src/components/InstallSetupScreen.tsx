@@ -9,7 +9,7 @@
  * The code is read only on submit and goes only to the claim: the form keeps
  * no draft, so it never reaches storage (setup-code ADR).
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AsyncForm, Field, value } from "./ui";
 import {
   SETUP_CLOSED,
@@ -78,13 +78,26 @@ export function InstallSetupScreen(props: {
   footnote?: ReactNode;
 }) {
   const [closedFor, setClosedFor] = useState<string | null>(null);
+  // The claim writes before it answers, so the status reads ready while the
+  // claimant's own sign-in runs; the form holds until that ends.
+  const [claiming, setClaiming] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The screen replaces sign-in in place; focus would drop to the page.
+  useEffect(() => heading.current?.focus(), []);
+  const setUp = closedFor !== null || (props.status === "ready" && !claiming);
   return (
     <>
-      <h1>{SETUP_SCREEN_TEXT.heading}</h1>
-      {closedFor !== null || props.status === "ready" ? (
+      <h1 ref={heading} tabIndex={-1}>
+        {SETUP_SCREEN_TEXT.heading}
+      </h1>
+      {setUp ? (
         <SetUpAlready onSignIn={() => props.onSignIn(closedFor ?? "")} />
       ) : (
-        <ClaimStep {...props} onClosed={setClosedFor} />
+        <ClaimStep
+          {...props}
+          onClaim={(input) => claimHolding(props.onClaim, setClaiming, input)}
+          onClosed={setClosedFor}
+        />
       )}
       {props.footnote}
     </>
@@ -121,11 +134,15 @@ export function NoAdministratorNotice(props: {
   return null;
 }
 
+// Focus moves to Sign in as the view replaces the form, so a screen reader
+// reads it; a status region that mounts with its text is often not read.
 function SetUpAlready({ onSignIn }: { onSignIn(): void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => button.current?.focus(), []);
   return (
     <>
       <p role="status">{SETUP_SCREEN_TEXT.closed}</p>
-      <button className="button primary" onClick={onSignIn}>
+      <button ref={button} className="button primary" onClick={onSignIn}>
         Sign in
       </button>
     </>
@@ -198,6 +215,23 @@ function ClaimFields() {
       </Field>
     </>
   );
+}
+
+// A claim that worked stays held: the caller signs in and leaves this screen.
+async function claimHolding(
+  onClaim: (input: ClaimInput) => Promise<ClaimOutcome>,
+  setClaiming: (claiming: boolean) => void,
+  input: ClaimInput,
+): Promise<ClaimOutcome> {
+  setClaiming(true);
+  try {
+    const result = await onClaim(input);
+    if (!result.ok) setClaiming(false);
+    return result;
+  } catch (error) {
+    setClaiming(false);
+    throw error;
+  }
 }
 
 // A closed answer is not an error to show in the form: the install is set up,
