@@ -71,7 +71,7 @@ describe("glossary entries", () => {
     expect(REQUIRED.filter((t) => !terms.has(t))).toEqual([]);
   });
 
-  it("calls the product 'the app', so no customer's install names another", () => {
+  it("calls the product 'the app', so no install shows another product's name", () => {
     const naming = GLOSSARY.filter((e) => /\bthe app\b/i.test(e.definition));
     expect(naming.map((e) => e.id)).toHaveLength(APP_DEFINITIONS);
     expect(glossaryEntry("ad").definition).toContain(

@@ -314,7 +314,7 @@ describe("groupAccessReports", () => {
       ],
     });
     expect(groupAccessSummary(report, () => "Nov 3, 2026")).toBe(
-      `Limited to N206DF (now in Second program), N208DF and an aircraft no longer in the app until Alex Morgan saved it with no aircraft on Nov 3, 2026.`,
+      "Limited to N206DF (now in Second program), N208DF and an aircraft no longer in the app until Alex Morgan saved it with no aircraft on Nov 3, 2026.",
     );
   });
 
