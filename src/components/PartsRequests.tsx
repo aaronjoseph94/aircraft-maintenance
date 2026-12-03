@@ -7,9 +7,9 @@
  *   historyPages; partsRequestPdf on demand), src/domain (model, vendors,
  *   management, retention, components, addresses, programs, requiredParts,
  *   shelfLife, partsRequests, partsRequestRules, purchaseOrders (types),
- *   aircraftSpruce, costs/units), ./Vendors, ./AircraftSpruce,
+ *   aircraftSpruce, costs/units, organization), ./Vendors, ./AircraftSpruce,
  *   ./SavedAddresses, ./PurchaseOrders, ./HistoryPager, ./NumberInput, ./ui,
- *   ./design, ./ShopList, CSS.
+ *   ./design, ./ShopList, ./useExportIdentity, CSS.
  *
  * The workspace keeps open requests and those changed in the window (H5,
  * ADR-0013); older ones load page by page, with their purchases.
@@ -68,6 +68,8 @@ import { REQUEST_STATUSES, requestPODraft } from "../domain/partsRequestRules";
 import { POEditor, PODetail } from "./PurchaseOrders";
 import { AsyncForm, Field, Modal, errorText } from "./ui";
 import { NumberInput } from "./NumberInput";
+import { useExportIdentity } from "./useExportIdentity";
+import type { ExportIdentity } from "../domain/organization";
 import {
   EmptyState,
   PageHeader,
@@ -1509,8 +1511,9 @@ function RequestDocuments({
   request: PartsRequest;
   onError: (error: string) => void;
 }) {
+  const identity = useExportIdentity();
   const save = (kind: "request" | "packing", filename: string) =>
-    saveRequestPdf(r, s, kind, filename, onError);
+    saveRequestPdf({ request: r, s, kind, identity }, filename, onError);
   return (
     <>
       <button
@@ -2424,16 +2427,22 @@ function stockLotStatus(f: ReservationState, x: InventoryStock) {
     : `Available ${usableQuantity(x)}`;
 }
 
+/** What a request document prints, and who it is from. */
+type RequestDocument = {
+  request: PartsRequest;
+  s: Snapshot;
+  kind: "request" | "packing";
+  identity: ExportIdentity;
+};
+
 async function saveRequestPdf(
-  request: PartsRequest,
-  s: Snapshot,
-  kind: "request" | "packing",
+  { request, s, kind, identity }: RequestDocument,
   filename: string,
   onError: (error: string) => void,
 ) {
   try {
     const { requestPdf } = await import("../data/partsRequestPdf");
-    (await requestPdf(request, s, kind)).save(filename);
+    (await requestPdf(request, s, kind, identity)).save(filename);
   } catch (e) {
     onError(errorText(e));
   }
