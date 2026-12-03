@@ -1,0 +1,160 @@
+/**
+ * Responsibility: Pins the shipped legal drafts: both open with the lawyer
+ *   placeholder, the organization fill-in, and the error-report section kept
+ *   word for word, and marked draft, as docs/error-reports.md has it.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: node:fs, src/domain/legalTemplates.ts, ./legalTexts,
+ *   ./organization, docs/error-reports.md.
+ */
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import {
+  ERROR_REPORTS_TEMPLATE,
+  errorReportsSection,
+  fillOrganizationDetails,
+  ORGANIZATION_PLACEHOLDERS,
+  PRIVACY_TEMPLATE,
+  TERMS_TEMPLATE,
+  VENDOR_LEGAL_FACTS,
+} from "./legalTemplates";
+import { unfilledPlaceholders } from "./legalTexts";
+import { organizationSchema } from "./organization";
+
+const DRAFT_LINE =
+  "[[DRAFT: have this text reviewed by your lawyer, then delete this line]]";
+const WORDING_SECTION = "## Privacy notice wording";
+const NAMES = { appName: "Skyline Records", customerName: "Skyline Aviation" };
+
+function docSection(heading: string): string[] {
+  const doc = readFileSync("docs/error-reports.md", "utf8").split("\n");
+  const start = doc.indexOf(heading) + 1;
+  const end = doc.findIndex((line, i) => i > start && line.startsWith("## "));
+  return doc.slice(start, end);
+}
+
+function quotedParagraphUnder(heading: string): string {
+  const quote = docSection(heading).find((line) => line.startsWith("> "));
+  return quote!
+    .slice("> ".length)
+    .replace("**Error reports.** ", "")
+    .replaceAll("`", "");
+}
+
+function headingUnder(heading: string): string {
+  return docSection(heading).find((line) => line.startsWith("### "))!;
+}
+
+it("ships both templates with placeholders, so neither can be published untouched", () => {
+  for (const template of [PRIVACY_TEMPLATE, TERMS_TEMPLATE]) {
+    expect(unfilledPlaceholders(template)[0]).toBe(DRAFT_LINE);
+    // A nested placeholder would hide its outer one from the finder.
+    const opened = template.split("[[").length - 1;
+    expect(template.match(/\[\[[^[\]]+\]\]/g)).toHaveLength(opened);
+  }
+});
+
+it("cites the regulations and never an ADR or a repository path", () => {
+  expect(PRIVACY_TEMPLATE).toContain("14 CFR 91.417");
+  expect(TERMS_TEMPLATE).toContain("14 CFR 43.9");
+  for (const template of [PRIVACY_TEMPLATE, TERMS_TEMPLATE])
+    expect(template).not.toMatch(/ADR|docs\/|src\/|\.md\b/);
+});
+
+it("puts every organization placeholder in both templates", () => {
+  for (const template of [PRIVACY_TEMPLATE, TERMS_TEMPLATE])
+    for (const placeholder of ORGANIZATION_PLACEHOLDERS)
+      expect(template).toContain(placeholder);
+});
+
+it("fills the organization's name, address and contact, and leaves every other placeholder", () => {
+  const organization = organizationSchema.parse({
+    name: "Skyline $& Aviation",
+    website: "https://skyline.example",
+    address: {
+      street: "1 Hangar Way",
+      city: "Wichita",
+      region: "KS",
+      postalCode: "67202",
+      country: "US",
+      contactName: "Pat Doe",
+      email: "pat@skyline.example",
+      phone: "316 555 0100",
+    },
+  });
+  const text = [...ORGANIZATION_PLACEHOLDERS, "[[For your lawyer: x]]"].join(
+    "\n",
+  );
+  expect(fillOrganizationDetails(text, organization)).toBe(
+    [
+      "Skyline $& Aviation",
+      "1 Hangar Way, Wichita, KS, 67202, US",
+      "pat@skyline.example",
+      "316 555 0100",
+      "https://skyline.example",
+      "[[For your lawyer: x]]",
+    ].join("\n"),
+  );
+  const filled = fillOrganizationDetails(PRIVACY_TEMPLATE, organization);
+  expect(unfilledPlaceholders(filled)).not.toContain("[[organization name]]");
+  expect(unfilledPlaceholders(filled)[0]).toBe(DRAFT_LINE);
+});
+
+it("leaves a placeholder the organization has no value for", () => {
+  const nameOnly = organizationSchema.parse({ name: "Skyline Aviation" });
+  expect(
+    fillOrganizationDetails(ORGANIZATION_PLACEHOLDERS.join(" "), nameOnly),
+  ).toBe(
+    "Skyline Aviation [[organization address]] [[contact email]] [[contact phone]] [[website]]",
+  );
+});
+
+it("keeps the error-report paragraph word for word as docs/error-reports.md drafts it", () => {
+  expect(ERROR_REPORTS_TEMPLATE).toBe(quotedParagraphUnder(WORDING_SECTION));
+});
+
+it("marks the error-report section draft exactly while the doc's heading says it awaits legal review", () => {
+  expect(VENDOR_LEGAL_FACTS.approved).toBe(
+    !/Draft for legal review/.test(headingUnder(WORDING_SECTION)),
+  );
+  expect(errorReportsSection(NAMES).draft).toBe(!VENDOR_LEGAL_FACTS.approved);
+});
+
+it("fills <app name> and <customer name> from the install's name and the vendor's facts from VENDOR_LEGAL_FACTS", () => {
+  const facts = {
+    vendorName: "Vendor $' Co",
+    sentryDataRegion: "the US",
+    retentionPeriod: "90 days",
+    approved: true,
+  };
+  const section = errorReportsSection(NAMES, facts);
+  expect(section.draft).toBe(false);
+  expect(section.blocks[0]).toEqual({
+    type: "heading",
+    level: 2,
+    text: "Error reports",
+  });
+  const paragraph = JSON.stringify(section.blocks[1]);
+  expect(paragraph).toContain("When Skyline Records meets an error");
+  expect(paragraph).toContain(
+    "software for Skyline Aviation, so that Vendor $' Co",
+  );
+  expect(paragraph).toContain("in the US, and deleted after 90 days.");
+  expect(paragraph).not.toMatch(/<[a-z ]+>/i);
+});
+
+it("leaves a vendor fact not yet settled as its placeholder", () => {
+  const shipped = JSON.stringify(errorReportsSection(NAMES).blocks);
+  expect(VENDOR_LEGAL_FACTS).toEqual({
+    vendorName: null,
+    sentryDataRegion: null,
+    retentionPeriod: null,
+    approved: false,
+  });
+  for (const placeholder of [
+    "<vendor name>",
+    "<Sentry data region>",
+    "<retention period>",
+  ])
+    expect(shipped).toContain(placeholder);
+  expect(shipped).not.toContain("<app name>");
+});
