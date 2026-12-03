@@ -219,16 +219,25 @@ describe("assertBrandImages", () => {
     ).toBe(NOT_PNG);
   });
 
-  it("refuses a PNG with no image data: a header alone, no IDAT, or no IEND at the end", () => {
+  it("refuses a PNG with no image data: a header alone, no IDAT, an empty IDAT, or no IEND at the end", () => {
     const header = new Uint8Array(pngHeaderOnly(64, 64));
     const noIdat = new Uint8Array(pngOf(64, 64));
     noIdat.set(new TextEncoder().encode("tEXt"), 37);
     const trailing = new Uint8Array(pngOf(64, 64).byteLength + 1);
     trailing.set(new Uint8Array(pngOf(64, 64)));
     const truncated = pngOf(64, 64).slice(0, -1);
+    // The smallest PNG fixture, its one-byte IDAT emptied: the header, an
+    // IDAT chunk of length 0 with its CRC, then the IEND chunk.
+    const smallest = new Uint8Array(pngOf(64, 64, 58));
+    const emptyIdat = new Uint8Array(57);
+    emptyIdat.set(smallest.subarray(0, 41));
+    new DataView(emptyIdat.buffer).setUint32(33, 0);
+    emptyIdat.set(smallest.subarray(46), 45);
+    expect(imageDimensions(PNG, emptyIdat.buffer)).not.toBeNull();
     for (const bytes of [
       header.buffer,
       noIdat.buffer,
+      emptyIdat.buffer,
       trailing.buffer,
       truncated,
     ])

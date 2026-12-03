@@ -384,6 +384,11 @@ it("commits a WebP photo as checked: its row typed image/webp, a version and bra
     accent: "cobalt",
     aircraftPhoto: version,
   });
+  // The stored file keeps the type its bytes proved, as its row does.
+  const stored = await roles.t.run((ctx) =>
+    ctx.db.system.get(assets[0].storageId),
+  );
+  expect(stored?.contentType).toBe(WEBP);
   expect(audit.map((row) => row.action)).toEqual([
     "branding.aircraft_photo_updated",
   ]);
