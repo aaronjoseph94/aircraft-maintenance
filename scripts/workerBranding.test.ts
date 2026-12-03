@@ -51,11 +51,39 @@ const FROM_VARIABLES = {
   accent: "cobalt",
   iconsVersion: "default",
 };
+const JSON_TYPE = { "Content-Type": "application/json" };
+const OVER_CAP = 8_193;
 const FAILURES = {
   reject: () => Promise.reject(new TypeError("fetch failed")),
   status500: () => Promise.resolve(json({ error: "down" }, 500)),
+  redirect: () =>
+    Promise.resolve(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://evil.example/" },
+      }),
+    ),
+  htmlType: () =>
+    Promise.resolve(
+      new Response(JSON.stringify(SHOWN), {
+        headers: { "Content-Type": "text/html" },
+      }),
+    ),
+  declaredTooLarge: () =>
+    Promise.resolve(
+      new Response(JSON.stringify(SHOWN), {
+        headers: { ...JSON_TYPE, "Content-Length": String(OVER_CAP) },
+      }),
+    ),
+  // Valid JSON on the schema but for its size: trailing whitespace.
+  streamedTooLarge: () =>
+    Promise.resolve(
+      new Response(JSON.stringify(SHOWN) + " ".repeat(OVER_CAP), {
+        headers: JSON_TYPE,
+      }),
+    ),
   invalidJson: () =>
-    Promise.resolve(new Response("{not json", { status: 200 })),
+    Promise.resolve(new Response("{not json", { headers: JSON_TYPE })),
   nameTooLong: () => Promise.resolve(json({ ...SHOWN, name: "A".repeat(61) })),
   extraFieldOnly: () =>
     Promise.resolve(json({ ...SHOWN, certificateNumber: "SKY123" })),
@@ -74,7 +102,10 @@ describe("brandingFor", () => {
 
     expect(deps.fetch).toHaveBeenCalledWith(
       SITE + PUBLIC_BRANDING_PATH,
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        redirect: "manual",
+      }),
     );
     expect(deps.stored.size).toBe(2);
   });
@@ -113,7 +144,7 @@ describe("brandingFor", () => {
 
       expect(log).toHaveBeenCalledTimes(1);
       const line = String(log.mock.calls[0][0]);
-      for (const value of ["AAAA", "SKY123", "down", "not json", SITE])
+      for (const value of ["AAAA", "SKY123", "down", "not json", "evil", SITE])
         expect(line).not.toContain(value);
     },
   );
@@ -233,7 +264,9 @@ describe("readPublicBranding", () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const endless = new ReadableStream({ start() {} });
-    const deps = fakeDeps(() => Promise.resolve(new Response(endless)));
+    const deps = fakeDeps(() =>
+      Promise.resolve(new Response(endless, { headers: JSON_TYPE })),
+    );
     const read = readPublicBranding(SITE, deps);
 
     await vi.advanceTimersByTimeAsync(1_500);
@@ -270,8 +303,5 @@ function fakeDeps(answer: FakeDeps["answer"]): FakeDeps {
 }
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+  return new Response(JSON.stringify(body), { status, headers: JSON_TYPE });
 }

@@ -34,6 +34,10 @@ const BRANDING_LAST_GOOD_SECONDS = 604_800;
 // Not a real host: the Cache API needs a URL key, and the site in the query
 // keeps a copy from one Convex deployment from branding another.
 const CACHE_ORIGIN = "https://branding.worker.invalid";
+// The allow-listed body is well under 1 KB; anything near this is not
+// Convex's answer, and reading it would only spend the Worker's memory.
+const BRANDING_BODY_MAX_BYTES = 8_192;
+const JSON_MEDIA_TYPE = "application/json";
 const LOG_PREFIX = "Branding";
 
 /** What the branding is read through; tests pass fakes. */
@@ -98,8 +102,9 @@ export async function brandingFor(
  * @param siteUrl - The Convex site origin, already validated.
  * @param deps - Fetch and the rest.
  * @returns The body, checked again against the strict public schema; null
- *   on a network error, a status other than 200, a body that is not JSON or
- *   breaks the schema, or no answer within 1.5 s (the request is aborted).
+ *   on a network error, a redirect or other status than 200, a content type
+ *   other than JSON, a body over 8 KB, not JSON or off the schema, or no
+ *   answer within 1.5 s (the request is aborted).
  *   A failure logs one line naming its reason, never a value.
  */
 export async function readPublicBranding(
@@ -149,16 +154,58 @@ async function fetchPublicBranding(
 ): Promise<PublicBranding> {
   const response = await deps.fetch(siteUrl + PUBLIC_BRANDING_PATH, {
     signal,
-    headers: { Accept: "application/json" },
+    // A redirect would send the read, and trust, to another host.
+    redirect: "manual",
+    headers: { Accept: JSON_MEDIA_TYPE },
   });
   if (response.status !== 200)
     throw new BrandingReadError(`status ${response.status}`);
+  if (mediaTypeOf(response) !== JSON_MEDIA_TYPE)
+    throw new BrandingReadError("not a JSON response");
   const parsed = publicBrandingSchema.safeParse(
-    parseJson(await response.text()),
+    parseJson(await readCappedText(response)),
   );
   if (!parsed.success)
     throw new BrandingReadError("body off the public branding schema");
   return parsed.data;
+}
+
+function mediaTypeOf(response: Response): string {
+  const type = response.headers.get("Content-Type") ?? "";
+  return type.split(";")[0].trim().toLowerCase();
+}
+
+// Counts bytes as they stream, so an oversized body is refused before it is
+// all in memory, whatever Content-Length claims.
+async function readCappedText(response: Response): Promise<string> {
+  const declared = Number(response.headers.get("Content-Length") ?? 0);
+  if (declared > BRANDING_BODY_MAX_BYTES) {
+    await response.body?.cancel();
+    throw new BrandingReadError("body too large");
+  }
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    size += next.value.byteLength;
+    if (size > BRANDING_BODY_MAX_BYTES) {
+      await reader.cancel();
+      throw new BrandingReadError("body too large");
+    }
+    chunks.push(next.value);
+  }
+  return new TextDecoder().decode(concatBytes(chunks, size));
+}
+
+function concatBytes(chunks: Uint8Array[], size: number): Uint8Array {
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 // The cache only saves a request: any failure of it reads as no copy, so it
