@@ -1,0 +1,217 @@
+/**
+ * Responsibility: Pins the demo's branding images and administrators'
+ *   record against the server's rules: who may, the byte checks, the
+ *   versions by content, one change-log row per real change, the images
+ *   kept as data URLs every view can show, and the damaged flag.
+ * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
+ * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo,
+ *   src/domain (branding, brandingImages, model, rejection),
+ *   tests/fixtures/brandImages.ts.
+ */
+import "fake-indexeddb/auto";
+import { expect, it, vi } from "vitest";
+import { readSnapshot, saveSnapshot } from "./local";
+import { demoSnapshot, withDemoRole } from "./demo";
+import { DEFAULT_BRANDING } from "../domain/branding";
+import {
+  assetVersionOf,
+  ICON_SET,
+  iconSetVersion,
+  sha256Hex,
+} from "../domain/brandingImages";
+import type { Snapshot } from "../domain/model";
+import { STALE_RECORD_MESSAGE } from "../domain/rejection";
+import { pngOf, textFile } from "../../tests/fixtures/brandImages";
+
+const ADMIN_ONLY = "Administrator permission required.";
+
+// A demo workspace over its own copy of the seed, online.
+async function demo(namespace: string, edit: (s: Snapshot) => void = () => {}) {
+  vi.stubGlobal("navigator", { onLine: true });
+  const seed = demoSnapshot();
+  edit(seed);
+  await saveSnapshot(namespace + ":all", seed);
+  const { useWorkspace } = await import("./store");
+  await useWorkspace.getState().initialize(namespace, true);
+  useWorkspace.setState({ online: true });
+  return {
+    backend: useWorkspace.getState().backend!,
+    stored: async () => (await readSnapshot(namespace + ":all"))!,
+    view: () => useWorkspace.getState().snapshot!,
+  };
+}
+
+function png(bytes: ArrayBuffer, name = "logo.png") {
+  return new File([bytes], name, { type: "image/png" });
+}
+
+const icons = () =>
+  ICON_SET.map(({ file, size }) => png(pngOf(size, size, 64 + size), file));
+
+it("uploads a logo in the demo by the server's rules, kept as a data URL", async () => {
+  const { backend, stored, view } = await demo("demo-logo");
+  const bytes = pngOf(300, 100);
+  const logo = assetVersionOf(await sha256Hex(bytes));
+  expect(
+    await backend.uploadBrandingImages({
+      kind: "logo",
+      files: [png(bytes)],
+      version: 0,
+    }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.branding?.[0].payload).toBe(
+    JSON.stringify({ accent: "cobalt", logo }),
+  );
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.logo_updated",
+    entityUuid: "branding",
+    actorId: s.user.id,
+  });
+  expect(JSON.parse(s.audit[0].after!)).toEqual({
+    logo,
+    images: [
+      {
+        sha256: await sha256Hex(bytes),
+        contentType: "image/png",
+        bytes: bytes.byteLength,
+        width: 300,
+        height: 100,
+      },
+    ],
+  });
+  const url = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
+  expect(s.brandingFiles).toEqual([{ kind: "logo", assetVersion: logo, url }]);
+  expect(view().brandingFiles).toEqual(s.brandingFiles);
+  expect(view().installProfile?.branding).toEqual({ accent: "cobalt", logo });
+});
+
+it("writes nothing for the logo already in place, and refuses a stale form", async () => {
+  const { backend, stored } = await demo("demo-logo-again");
+  const file = png(pngOf(300, 100));
+  await backend.uploadBrandingImages({
+    kind: "logo",
+    files: [file],
+    version: 0,
+  });
+  const before = await stored();
+  expect(
+    await backend.uploadBrandingImages({
+      kind: "logo",
+      files: [file],
+      version: 1,
+    }),
+  ).toEqual({ version: 1 });
+  await expect(
+    backend.uploadBrandingImages({
+      kind: "logo",
+      files: [png(pngOf(200, 100))],
+      version: 0,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.brandingFiles).toEqual(before.brandingFiles);
+});
+
+it("uploads an icon set by its set version and background", async () => {
+  const { backend, stored } = await demo("demo-icons");
+  const files = icons();
+  const shas = await Promise.all(
+    files.map(async (f) => sha256Hex(await f.arrayBuffer())),
+  );
+  const version = await iconSetVersion(shas);
+  await expect(
+    backend.uploadBrandingImages({ kind: "icons", files, version: 0 }),
+  ).rejects.toThrow("Choose a background for the icons.");
+  await backend.uploadBrandingImages({
+    kind: "icons",
+    files,
+    version: 0,
+    source: "accent",
+  });
+  const s = await stored();
+  expect(s.audit[0].action).toBe("branding.icons_updated");
+  expect(JSON.parse(s.settingVersions!.branding![0].payload)).toEqual({
+    accent: "cobalt",
+    icons: { version, source: "accent" },
+  });
+  expect(s.brandingFiles?.map((f) => [f.kind, f.assetVersion, f.file])).toEqual(
+    ICON_SET.map(({ file }) => ["icons", version, file]),
+  );
+});
+
+it("refuses what the server refuses, storing nothing", async () => {
+  const { backend, stored } = await demo("demo-logo-refused");
+  const before = await stored();
+  const refusals: [File[], string][] = [
+    [
+      [png(textFile("<svg xmlns='http://www.w3.org/2000/svg'/>"))],
+      "This file's contents do not match its type. Choose a PNG file.",
+    ],
+    [[png(pngOf(2000, 10))], "The logo must be at most 1024 pixels"],
+    [[png(pngOf(10, 10, 1_048_577))], "Choose a logo of 1 MiB or less."],
+  ];
+  for (const [files, message] of refusals)
+    await expect(
+      backend.uploadBrandingImages({ kind: "logo", files, version: 0 }),
+    ).rejects.toThrow(message);
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.brandingFiles).toBeUndefined();
+});
+
+it.each([
+  [
+    "a member who is not an administrator",
+    (seed: Snapshot) => {
+      seed.user = { ...seed.user, isAdmin: false };
+    },
+  ],
+  [
+    "the owner view",
+    (seed: Snapshot) => Object.assign(seed, withDemoRole(seed, "owner")),
+  ],
+  [
+    "the board view",
+    (seed: Snapshot) => Object.assign(seed, withDemoRole(seed, "board")),
+  ],
+])(
+  "refuses the demo's branding upload and record to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-logo-${label}`, edit);
+    const before = await stored();
+    await expect(
+      backend.uploadBrandingImages({
+        kind: "logo",
+        files: [png(textFile("not checked first"))],
+        version: 0,
+      }),
+    ).rejects.toThrow(ADMIN_ONLY);
+    await expect(backend.brandingRecord()).rejects.toThrow(ADMIN_ONLY);
+    expect(await stored()).toEqual(before);
+  },
+);
+
+it("reads the demo's branding record, damaged or not, as the server does", async () => {
+  const { backend } = await demo("demo-branding-record");
+  expect(await backend.brandingRecord()).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 0,
+    damaged: false,
+  });
+  const damaged = await demo("demo-branding-record-damaged", (seed) => {
+    seed.settingVersions = {
+      branding: [
+        { version: 2, savedAt: 1, savedBy: "x", payload: '{"RAW-SENTINEL"' },
+      ],
+    };
+  });
+  const record = await damaged.backend.brandingRecord();
+  expect(record).toEqual({
+    value: DEFAULT_BRANDING,
+    version: 2,
+    damaged: true,
+  });
+  expect(JSON.stringify(record)).not.toContain("SENTINEL");
+});
