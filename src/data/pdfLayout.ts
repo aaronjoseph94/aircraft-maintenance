@@ -200,18 +200,35 @@ export function drawBoldText(
  * @param doc - The document, set to the footer's font and size.
  * @param printable - The document's character mapping, applied first.
  * @param width - One footer line's width, in the document's units.
- * @returns A fit whose `cut` uses {@link cutToWidth}.
+ * @returns A fit whose `cut` uses {@link cutToWidth}. A box counts towards
+ *   the box line only where `cut` keeps it; `measure` never counts one.
  */
 export function lineFit(
   doc: jsPDF,
-  printable: (value: string) => string,
+  printable: Printable,
   width: number,
 ): LineFit {
   return {
     width,
-    measure: (text) => doc.getTextWidth(printable(text)),
-    cut: (text, room = width) => cutToWidth(doc, printable(text), room),
+    measure: (text) => measureUncounted(doc, printable, text),
+    cut: (text, room = width) =>
+      printable.fitted(text, (printed) => cutToWidth(doc, printed, room)),
   };
+}
+
+// Measuring is not printing: keeping nothing of the measured text means a
+// box in it is never counted.
+function measureUncounted(
+  doc: jsPDF,
+  printable: Printable,
+  text: string,
+): number {
+  let width = 0;
+  printable.fitted(text, (printed) => {
+    width = doc.getTextWidth(printed);
+    return "";
+  });
+  return width;
 }
 
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {
@@ -247,7 +264,8 @@ function drawLogo(doc: jsPDF, logo: PdfImage): boolean {
 }
 
 // Runs once every paragraph is made printable, so the box line is added
-// whenever any text, the footer's included, printed a box.
+// whenever any text, the footer's included, printed a box that the page
+// shows: a box cut from a fitted line does not count.
 function wrapFooter(
   doc: jsPDF,
   printable: Printable,

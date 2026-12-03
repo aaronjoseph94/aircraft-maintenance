@@ -231,6 +231,30 @@ describe("paragraphPdf footer", () => {
     expect(lines).toEqual(["x", "Zone by □", MISSING_GLYPH_NOTE]);
   });
 
+  it("adds the box line for a fitted footer line only when the cut keeps its box", async () => {
+    const long = "W".repeat(400);
+    const footerOf = (line: string) =>
+      paragraphPdf([{ text: "x" }], font, {
+        footer: (fit) => [fit.cut(line)],
+      });
+    expect(await pdfLines(footerOf(`${long} \u6771`))).not.toContain(
+      MISSING_GLYPH_NOTE,
+    );
+    expect(await pdfLines(footerOf(`\u6771 ${long}`))).toContain(
+      MISSING_GLYPH_NOTE,
+    );
+  });
+
+  it("adds no box line for text a footer builder only measures", async () => {
+    const pdf = paragraphPdf([{ text: "x" }], font, {
+      footer: (fit) => {
+        fit.measure("\u6771");
+        return ["Zone"];
+      },
+    });
+    expect(await pdfLines(pdf)).not.toContain(MISSING_GLYPH_NOTE);
+  });
+
   it("refuses a footer that leaves no room for the text", () => {
     const footer = Array.from({ length: 80 }, (_, i) => `Line ${i}`);
     expect(() => paragraphPdf(body(1), font, { footer })).toThrow(
