@@ -38,6 +38,7 @@ function view(props: {
   text: PublishedLegalText | null | undefined;
   online?: boolean;
   demo?: boolean;
+  failure?: { retry(): void };
 }) {
   return renderToStaticMarkup(
     createElement(LegalTextView, {
@@ -46,6 +47,7 @@ function view(props: {
       organizationName: "Skyline",
       online: props.online ?? true,
       demo: props.demo,
+      failure: props.failure,
     }),
   );
 }
@@ -91,10 +93,10 @@ describe("LegalTextView", () => {
       ),
     });
     expect(html).toContain(
-      '<a href="mailto:help@skyline.example" rel="noopener noreferrer">mailto:help@skyline.example</a>',
+      '<a href="mailto:help@skyline.example" class="legal-link" rel="noopener noreferrer">mailto:help@skyline.example</a>',
     );
     expect(html).toContain(
-      '<a href="https://skyline.example" rel="noopener noreferrer" target="_blank">https://skyline.example</a>.',
+      '<a href="https://skyline.example" class="legal-link" rel="noopener noreferrer" target="_blank">https://skyline.example</a>.',
     );
   });
 
@@ -105,6 +107,8 @@ describe("LegalTextView", () => {
     );
     expect(html).toContain(DRAFT_LABEL);
     expect(html).toContain("supplies and maintains the software for Skyline");
+    // A sibling of the notice's own sections, never one of their parts.
+    expect(html).toContain("<h2>Error reports</h2>");
   });
 
   it("follows an unpublished privacy notice with the error-report section too", () => {
@@ -124,6 +128,14 @@ describe("LegalTextView", () => {
     expect(view({ text: null, online: false })).not.toContain(
       "has not published",
     );
+  });
+
+  it("says a failed load could not be read, with Try again, and never not published", () => {
+    const html = view({ text: undefined, failure: { retry: vi.fn() } });
+    expect(html).toContain("The current version could not be loaded.");
+    expect(html).toMatch(/<button[^>]*>Try again<\/button>/);
+    expect(html).not.toContain("Loading the current version…");
+    expect(html).not.toContain("has not published");
   });
 
   it("says it is loading while the answer is on its way", () => {
@@ -159,11 +171,15 @@ describe("LegalFootnoteLinks", () => {
   it("links only the published documents, and nothing when neither is", () => {
     expect(links(false, false)).toBe("");
     const privacy = links(true, false);
-    expect(privacy).toContain('<a href="/privacy">Privacy notice</a>');
+    expect(privacy).toContain(
+      '<a href="/privacy" class="legal-link">Privacy notice</a>',
+    );
     expect(privacy).not.toContain("/terms");
     const both = links(true, true);
-    expect(both).toContain('<a href="/privacy">Privacy notice</a>');
-    expect(both).toContain('<a href="/terms">Terms of use</a>');
+    expect(both).toContain(">Privacy notice</a>");
+    expect(both).toContain(
+      '<a href="/terms" class="legal-link">Terms of use</a>',
+    );
   });
 });
 

@@ -8,6 +8,14 @@
  * A paragraph keeps the line breaks the publisher typed (an address, a list
  * of contacts), and a long address wraps rather than widening the page.
  */
+/* The app's links inherit the text's colour (src/styles.css), so these, like
+ * the footer's, need a cue beyond colour: a reader must see that a contact
+ * address or a "Privacy notice" line leads somewhere. The focus ring is the
+ * app-wide :focus-visible rule. */
+.legal-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .legal-text {
   max-width: 72ch;
   overflow-wrap: anywhere;

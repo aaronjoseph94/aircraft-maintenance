@@ -32,6 +32,7 @@ const CONNECT = "Connect to the internet to read the current version.";
 const LOADING = "Loading the current version…";
 const DEMO_NOTICE = "Demo: an install's administrator publishes its own.";
 const DRAFT_LABEL = "Draft wording, pending legal review";
+const NOT_LOADED = "The current version could not be loaded.";
 const LINK_REL = "noopener noreferrer";
 
 /**
@@ -46,6 +47,8 @@ const LINK_REL = "noopener noreferrer";
  * @param props.online - Offline, the reader is asked to connect.
  * @param props.demo - The demo's shipped draft, labelled as the demo's and
  *   readable offline.
+ * @param props.failure - Set once loading failed: the page says so and offers
+ *   Try again, never "not published", which could be false.
  */
 export function LegalTextView(props: {
   kind: LegalKind;
@@ -53,6 +56,7 @@ export function LegalTextView(props: {
   organizationName: string;
   online: boolean;
   demo?: boolean;
+  failure?: { retry(): void };
 }) {
   return (
     <article className="legal-text">
@@ -70,8 +74,8 @@ export function LegalTextView(props: {
  * How a published version is named on its page and on About these records.
  *
  * @param stamp - The version and when it was published.
- * @returns For example "Version 2 · published 4 Feb 2026", in the device's
- *   locale.
+ * @returns For example "Version 2 · published Feb 4, 2026" in US English;
+ *   the date follows the device's locale.
  */
 export function publishedLine(stamp: { version: number; savedAt: number }) {
   const day = new Date(stamp.savedAt).toLocaleDateString(undefined, {
@@ -96,7 +100,7 @@ export function LegalFootnoteLinks(props: {
   return (
     <p className="welcome-footnote legal-links">
       {kinds.map((kind) => (
-        <a key={kind} href={LEGAL_PATHS[kind]}>
+        <a key={kind} href={LEGAL_PATHS[kind]} className="legal-link">
           {LEGAL_TITLES[kind]}
         </a>
       ))}
@@ -121,37 +125,43 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
       kind={kind}
       text={load.text}
       organizationName={(snapshot && organizationOf(snapshot)?.name) || appName}
-      online={live && !load.failed}
+      online={live}
       demo={demo}
+      failure={load.failure}
     />
   );
 }
 
-// A failed load asks the reader to connect, its likeliest cause: "not
-// published" could be false. The page asks again on the next reconnect.
+// Loads again on Try again and on each reconnect.
 function useLegalText(kind: LegalKind, reachable: boolean) {
   const backend = useWorkspace((s) => s.backend);
+  const [round, setRound] = useState(0);
   const [load, setLoad] = useState<{
     text?: PublishedLegalText | null;
-    failed: boolean;
-  }>({ failed: false });
+    failure?: { retry(): void };
+  }>({});
   useEffect(() => {
     if (!backend || !reachable) return;
     let active = true;
+    const retry = () => {
+      setLoad({});
+      setRound((r) => r + 1);
+    };
     backend.legalText(kind).then(
-      (text) => active && setLoad({ text, failed: false }),
-      () => active && setLoad({ failed: true }),
+      (text) => active && setLoad({ text }),
+      () => active && setLoad({ failure: { retry } }),
     );
     return () => {
       active = false;
     };
-  }, [backend, kind, reachable]);
+  }, [backend, kind, reachable, round]);
   return load;
 }
 
 function LegalBody(props: Parameters<typeof LegalTextView>[0]) {
   const { kind, text } = props;
   if (!props.online && !props.demo) return <p className="callout">{CONNECT}</p>;
+  if (props.failure) return <LoadFailed retry={props.failure.retry} />;
   if (text === undefined) return <p role="status">{LOADING}</p>;
   if (text === null)
     return (
@@ -168,13 +178,29 @@ function LegalBody(props: Parameters<typeof LegalTextView>[0]) {
   );
 }
 
+function LoadFailed({ retry }: { retry(): void }) {
+  return (
+    <div role="alert">
+      <p>{NOT_LOADED}</p>
+      <button className="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+// The section is a sibling of the notice's own sections, so its heading
+// takes their level (h2) rather than the "##" it is written with.
 function ErrorReports({ customerName }: { customerName: string }) {
   const appName = useInstallAppName();
   const section = errorReportsSection({ appName, customerName });
+  const blocks = section.blocks.map((block) =>
+    block.type === "heading" ? { ...block, level: 1 as const } : block,
+  );
   return (
     <section className="legal-error-reports">
       {section.draft && <p className="callout">{DRAFT_LABEL}</p>}
-      <LegalBlocks blocks={section.blocks} />
+      <LegalBlocks blocks={blocks} />
     </section>
   );
 }
@@ -206,7 +232,13 @@ function renderInline(part: LegalInline, n: number) {
   if (part.type === "text") return part.text;
   const newTab = part.href.startsWith("https:") ? "_blank" : undefined;
   return (
-    <a key={n} href={part.href} rel={LINK_REL} target={newTab}>
+    <a
+      key={n}
+      href={part.href}
+      className="legal-link"
+      rel={LINK_REL}
+      target={newTab}
+    >
       {part.text}
     </a>
   );
