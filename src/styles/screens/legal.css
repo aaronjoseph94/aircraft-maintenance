@@ -1,0 +1,32 @@
+/*
+ * Responsibility: Styles for reading a privacy notice or terms of use, and
+ *   the links to them under sign-in and setup.
+ * Layer: UI. Styles for src/components/LegalTextView.tsx; every selector is
+ *   scoped by a `legal-` class.
+ * Dependencies: src/styles/tokens.css (colours, type sizes).
+ *
+ * A paragraph keeps the line breaks the publisher typed (an address, a list
+ * of contacts), and a long address wraps rather than widening the page.
+ */
+.legal-text {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+.legal-text p,
+.legal-text li {
+  white-space: pre-line;
+}
+.legal-text h2,
+.legal-text h3 {
+  margin-top: 1.25em;
+}
+.legal-text .legal-stamp {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+}
