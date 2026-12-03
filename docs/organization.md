@@ -60,12 +60,16 @@ icon's theme color keep the standard look.
 
 **Contrast.** Every preset keeps text at 4.5:1 or more and the accent at
 4.5:1 against the page in both themes, so it meets WCAG AA for normal and
-large text; a test checks each preset.
+large text. The fill that marks a selected chip, switch or radio keeps
+3:1 on every surface, with a lighter shade of its own in the dark theme.
+A test checks each preset.
 
 **When it applies.** At once for everyone signed in, once their device has
 the change. A device paints the accent it last showed (`localStorage` key
-`mr-accent`) before the app loads, so a reload never flashes another
-color; the sign-in screen follows within about a minute. In the demo the accent applies in the app only.
+`mr-accent`) before the app loads, and keeps it until the workspace's copy
+of the organization is open, so a reload never flashes another color; the
+sign-in screen follows within about a minute. In the demo the accent
+applies in the app only.
 
 **Saving.** As with Details: system administrators only, checked on the
 server; a connection is needed, and offline the choices read "Reconnect to
