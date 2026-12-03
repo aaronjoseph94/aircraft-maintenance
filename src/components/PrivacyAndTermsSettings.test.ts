@@ -369,6 +369,17 @@ describe("the Privacy and terms block", () => {
     expect(focus).toHaveBeenCalled();
   });
 
+  it("accepts the joiners some scripts and emoji need", async () => {
+    await openEditor("terms of use");
+    await type("reason", "Joiners\u200C\u200D");
+    const html = await type(
+      "text",
+      "\u0645\u06CC\u200C\u062E \u{1F468}\u200D\u{1F4BB}",
+    );
+    expect(html).not.toContain("hidden or control characters");
+    expect(control("Publish version 1").disabled).toBe(false);
+  });
+
   it("counts an emoji as one character, as the server does", async () => {
     await openEditor("terms of use");
     await type("reason", "\u{1F600}".repeat(500));

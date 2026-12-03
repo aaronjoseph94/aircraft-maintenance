@@ -28,13 +28,15 @@ paragraph, and `- ` starts a bullet. An `https:` or `mailto:` address becomes a
 link. Anything else, HTML and other Markdown included, shows as typed.
 
 A version is also refused while the text or its note holds a hidden or control
-character: the reading-direction controls and marks (U+202A to U+202E, U+2066
-to U+2069, U+200E, U+200F and U+061C), zero-width characters (U+200B to
-U+200D, U+2060 and U+FEFF), the line and paragraph separators (U+2028 and
-U+2029), control characters other than tab and line breaks, and broken
-surrogate halves. These are invisible, yet they can make a link show one
-address and open another. The refusal names the lines, counted as typed. The
-pages drop any such character when they show a text, and the stored text is
+character: the reading-direction controls and marks (U+202A to U+202E, U+2066 to
+U+2069, U+200E, U+200F and U+061C), the zero-width space, word joiner and
+byte-order mark (U+200B, U+2060 and U+FEFF), the line and paragraph separators
+(U+2028 and U+2029), control characters other than tab and line breaks, and
+broken surrogate halves. These are invisible, yet they can make a link show one
+address and open another. The zero-width non-joiner and joiner (U+200C and
+U+200D) are allowed: Persian, Indic and other scripts and emoji sequences need
+them, and they reorder nothing. The refusal names the lines, counted as typed.
+The pages drop any such character when they show a text, and the stored text is
 never changed.
 
 The limits are 40,000 characters for a text and 500 for its note, counted as
