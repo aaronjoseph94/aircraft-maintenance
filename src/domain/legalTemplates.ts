@@ -181,8 +181,8 @@ export function fillOrganizationDetails(
  *   wording is not approved, so readers see it labelled as such.
  * @throws {Error} "The error-report wording is marked approved but is
  *   missing: <facts>." when `approved` is set while any fact is unsettled
- *   (null, blank or holding a placeholder), so approved wording never shows a
- *   placeholder or a gap unlabelled.
+ *   (null, blank, invisible or holding `<…>` or `[[…]]`), so approved wording
+ *   never shows a placeholder or a gap unlabelled.
  */
 export function errorReportsSection(
   names: { appName: string; customerName: string },
@@ -210,8 +210,9 @@ export function errorReportsSection(
  * @param facts - The vendor's facts, as `VENDOR_LEGAL_FACTS` holds them.
  * @returns One sentence per problem, the missing approval first, then each
  *   unsettled fact in the paragraph's order; empty only when `approved` is
- *   true and all three facts are set. A blank fact, or one holding a `<…>` or
- *   `[[…]]` placeholder, is unsettled.
+ *   true and all three facts are set. A fact that is blank or invisible, or
+ *   holds `<…>` or `[[…]]` anywhere, is unsettled; a sentence names the
+ *   fact and the reason, never the fact's value.
  */
 export function legalLaunchProblems(facts: VendorLegalFacts): string[] {
   const unapproved = facts.approved
@@ -221,7 +222,9 @@ export function legalLaunchProblems(facts: VendorLegalFacts): string[] {
       ];
   return [
     ...unapproved,
-    ...missingFacts(facts).map((fact) => `VENDOR_LEGAL_FACTS has no ${fact}.`),
+    ...unsettledFacts(facts).map(({ name, flaw }) =>
+      FLAW_SENTENCES[flaw](name),
+    ),
   ];
 }
 
@@ -240,19 +243,41 @@ function assertSettledIfApproved(facts: VendorLegalFacts) {
     );
 }
 
-// The unsettled facts' names, in the paragraph's order.
-function missingFacts(facts: VendorLegalFacts): string[] {
-  return (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[])
-    .filter((fact) => !isSettled(facts[fact]))
-    .map((fact) => FACT_NAMES[fact]);
+type FactFlaw = "blank" | "template" | "draft";
+
+// Each sentence names the fact, never its value, which the run's log keeps.
+const FLAW_SENTENCES: Record<FactFlaw, (name: string) => string> = {
+  blank: (name) => `VENDOR_LEGAL_FACTS has no ${name}.`,
+  template: (name) =>
+    `VENDOR_LEGAL_FACTS's ${name} contains <…>, which reads as a template placeholder.`,
+  draft: (name) =>
+    `VENDOR_LEGAL_FACTS's ${name} contains [[…]], which reads as a draft placeholder.`,
+};
+
+// The unsettled facts, in the paragraph's order, each with its flaw.
+function unsettledFacts(facts: VendorLegalFacts) {
+  return (Object.keys(FACT_NAMES) as (keyof typeof FACT_NAMES)[]).flatMap(
+    (fact) => {
+      const flaw = flawOf(facts[fact]);
+      return flaw ? [{ name: FACT_NAMES[fact], flaw }] : [];
+    },
+  );
 }
 
-// Blank text, or a placeholder left from the doc (`<…>`) or the drafts
-// (`[[…]]`), would print in every customer's privacy notice as if it were
-// the fact, so it counts as unsettled.
-function isSettled(fact: string | null): boolean {
-  const text = fact?.trim() ?? "";
-  return text !== "" && !/<[^<>]*>|\[\[[^[\]]*\]\]/.test(text);
+function missingFacts(facts: VendorLegalFacts): string[] {
+  return unsettledFacts(facts).map(({ name }) => name);
+}
+
+// Text of only spaces and invisible characters (zero-width, joiners, bidi
+// controls, U+FEFF) prints as a gap, and any <…> or [[…]] as a placeholder,
+// in every customer's privacy notice; any such pair fails closed, even one a
+// real fact might hold.
+function flawOf(fact: string | null): FactFlaw | undefined {
+  const text = fact ?? "";
+  if (!text.replace(/[\p{Cf}\p{Zs}\s]/gu, "")) return "blank";
+  if (/<[^<>]*>/.test(text)) return "template";
+  if (/\[\[[^[\]]*\]\]/.test(text)) return "draft";
+  return undefined;
 }
 
 // A replacement function, so a "$&" or "$'" in a name is kept as typed; an

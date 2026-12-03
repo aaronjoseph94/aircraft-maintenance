@@ -232,19 +232,69 @@ it("holds back a customer release of the shipped facts", () => {
   expect(legalLaunchProblems(VENDOR_LEGAL_FACTS)).toContain(NOT_APPROVED);
 });
 
+const APPROVED_BUT_MISSING_VENDOR =
+  "The error-report wording is marked approved but is missing: vendor name.";
+// Built from escapes: the source guard refuses raw bidi characters.
+const INVISIBLE_FACTS = [
+  ["zero-width space", "\u200B"],
+  ["joiners", "\u200C\u200D"],
+  ["word joiner", "\u2060"],
+  ["byte order mark", "\uFEFF"],
+  ["bidi controls", "\u202E\u2066\u200F"],
+  ["no-break space", "\u00A0"],
+  ["en quad to hair space", "\u2000\u2005\u200A"],
+  ["ideographic space", "\u3000"],
+  ["a mix with ordinary spaces", " \u200B\u00A0\t\u3000 "],
+];
+
 it.each([
   ["an empty fact", ""],
   ["a whitespace-only fact", " \t "],
-  ["the paragraph's own placeholder", "<vendor name>"],
-  ["a placeholder padded with spaces", "  <vendor name> "],
-  ["a lawyer placeholder from the drafts", "[[vendor name]]"],
-  ["a fact still holding a placeholder", "Vendor <legal form>"],
+  ...INVISIBLE_FACTS,
 ])("counts %s as missing, even once approved", (_case, vendorName) => {
   const facts = { ...SETTLED, vendorName };
   expect(legalLaunchProblems(facts)).toEqual([
     "VENDOR_LEGAL_FACTS has no vendor name.",
   ]);
   expect(() => errorReportsSection(NAMES, facts)).toThrow(
-    "The error-report wording is marked approved but is missing: vendor name.",
+    APPROVED_BUT_MISSING_VENDOR,
   );
 });
+
+// Any <…> fails closed, even one a real fact might hold; the message says
+// why, and names the field, never its value.
+it.each([
+  ["the paragraph's own placeholder", "<vendor name>", "<…>", "a template"],
+  ["a placeholder padded with spaces", "  <vendor name> ", "<…>", "a template"],
+  [
+    "a fact still holding a placeholder",
+    "Vendor <legal form>",
+    "<…>",
+    "a template",
+  ],
+  [
+    "an address in angle brackets",
+    "Acme <legal@acme.example>",
+    "<…>",
+    "a template",
+  ],
+  [
+    "a lawyer placeholder from the drafts",
+    "[[vendor name]]",
+    "[[…]]",
+    "a draft",
+  ],
+])(
+  "refuses %s, saying why without its value",
+  (_case, vendorName, marks, source) => {
+    const facts = { ...SETTLED, vendorName };
+    const problems = legalLaunchProblems(facts);
+    expect(problems).toEqual([
+      `VENDOR_LEGAL_FACTS's vendor name contains ${marks}, which reads as ${source} placeholder.`,
+    ]);
+    expect(problems[0]).not.toContain(vendorName.trim());
+    expect(() => errorReportsSection(NAMES, facts)).toThrow(
+      APPROVED_BUT_MISSING_VENDOR,
+    );
+  },
+);
