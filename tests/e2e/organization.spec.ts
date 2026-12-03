@@ -6,7 +6,8 @@
  *   board previews the identity without the contact, and the block is
  *   read-only offline; the saved name titles the page; a saved accent
  *   recolors the app at once, and on reload before first paint and with no
- *   other accent in between; its stale save opens the review.
+ *   other accent in between; its stale save opens the review; and focus
+ *   returns to the saved choice.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -132,6 +133,7 @@ test("a saved name titles the page, and a saved accent recolors the app at once 
   const save = block.getByRole("button", { name: "Save accent color" });
   await save.click();
   await expect(saveStatus(block)).toHaveText("Accent color saved.");
+  await expect(block.getByRole("radio", { name: "Plum" })).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("data-accent", "plum");
   expect(await fillOf(save)).toBe(PLUM_FILL);
 
@@ -166,6 +168,7 @@ test("an accent saved against an older version opens the review, and Keep mine s
   await review.getByRole("button", { name: "Keep mine" }).click();
   await expect(review).not.toBeVisible();
   await expect(saveStatus(block)).toHaveText("Accent color saved.");
+  await expect(block.getByRole("radio", { name: "Violet" })).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("data-accent", "violet");
 });
 

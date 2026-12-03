@@ -10,7 +10,7 @@
  * The form reads the profile, which every view caches, so it opens offline
  * too; saves are online only and never queued.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
@@ -71,12 +71,12 @@ export function OrganizationLook() {
       description="The accent color marks buttons, links and charts for everyone, and the sign-in screen. Status keeps green, amber and red, and PDFs and email keep the standard look."
     >
       <AsyncForm
-        key={`${current.version}-${current.accent}-${save.formKey}`}
+        key={`${current.version}-${current.accent}-${save.formKey}-${save.count}`}
         submitLabel="Save accent color"
         disabled={!live}
         onSubmit={save.submit}
       >
-        <AccentChoices current={current.accent} />
+        <AccentChoices current={current.accent} choices={save.choices} />
       </AsyncForm>
       {!live && (
         <p className="set-hint set-offline">
@@ -93,11 +93,17 @@ export function OrganizationLook() {
 
 // Each swatch and the preview carry their own data-accent, so tokens.css
 // paints them in that preset whatever the page's accent is.
-function AccentChoices({ current }: { current: AccentId }) {
+function AccentChoices({
+  current,
+  choices,
+}: {
+  current: AccentId;
+  choices: RefObject<HTMLFieldSetElement | null>;
+}) {
   const [chosen, setChosen] = useState(current);
   return (
     <>
-      <fieldset className="set-accents">
+      <fieldset ref={choices} className="set-accents">
         <legend>Accent color</legend>
         {ACCENT_PRESETS.map((accent) => (
           <label key={accent} className="set-accent">
@@ -144,10 +150,12 @@ function AccentPreview({ accent }: { accent: AccentId }) {
 function useAccentSave(backend: Backend | null, current: AccentDraft) {
   const stale = useStaleSave(STALE_SAVE);
   const [status, setStatus] = useState("");
+  const saves = useRefocusAfterSave(stale.dialog !== null);
   async function persist(source: Backend, accent: AccentId, version: number) {
     const command = { kind: "accent" as const, accent };
     const saved = await source.branding({ command, version });
     setStatus(saved.version === version ? NO_CHANGES : SAVED);
+    saves.saved();
   }
   async function submit(data: FormData) {
     setStatus("");
@@ -163,7 +171,34 @@ function useAccentSave(backend: Backend | null, current: AccentDraft) {
       useTheirs: () => undefined,
     });
   }
-  return { submit, status, dialog: stale.dialog, formKey: stale.formKey };
+  return {
+    submit,
+    status,
+    dialog: stale.dialog,
+    formKey: stale.formKey,
+    count: saves.count,
+    choices: saves.choices,
+  };
+}
+
+// A save remounts the form, so focus would fall to the page; it goes to the
+// saved choice instead, once the review dialog has closed (a modal dialog
+// leaves the rest of the page inert while it is open). As in the records
+// time zone block.
+function useRefocusAfterSave(dialogOpen: boolean) {
+  const [count, setCount] = useState(0);
+  const choices = useRef<HTMLFieldSetElement>(null);
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current || dialogOpen) return;
+    wanted.current = false;
+    choices.current?.querySelector<HTMLInputElement>(":checked")?.focus();
+  }, [count, dialogOpen]);
+  function saved() {
+    wanted.current = true;
+    setCount((n) => n + 1);
+  }
+  return { count, choices, saved };
 }
 
 // An id this release lacks reads as the default, and is replaced by the next
