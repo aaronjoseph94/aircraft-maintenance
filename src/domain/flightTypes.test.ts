@@ -1,10 +1,9 @@
 /**
  * Responsibility: Pins the rules of an install's flight-type list: the
  *   default list, label and list rules, each command's change and refusals
- *   and whether it changes the list,
- *   that every list a command makes keeps the rules, the check on a flight's
- *   type, the form's choices, the stored read and the read of a cached
- *   profile.
+ *   and whether it changes the list, that every list a command makes keeps
+ *   the rules, the check on a flight's type, the form's choices, the stored
+ *   read and the read of a cached profile.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: node:fs; src/domain/flightTypes.ts, ./installProfile (type),
  *   ./model, ./rejection, ./settingVersions.
@@ -179,6 +178,20 @@ describe("the list rules", () => {
     expect(flightTypeSchema.safeParse(hidden).success).toBe(false);
     const fullWidth = { id: "wide", label: "\uff22anner tow", retired: true };
     expect(parses(listOf(PRIVATE, BANNER, fullWidth))).toBe(false);
+  });
+
+  it("refuses a stored list holding two labels that differ only in their runs of spaces", () => {
+    for (const twin of ["Banner  tow", "Banner\u2002tow"]) {
+      const list = listOf(PRIVATE, BANNER, {
+        id: "twin",
+        label: twin,
+        retired: true,
+      });
+      const parsed = flightTypeListSchema.safeParse(list);
+      expect(parsed.error?.issues.map((i) => i.message)).toEqual([
+        `“${twin}” is listed twice, ignoring case.`,
+      ]);
+    }
   });
 
   it("refuses a list whose default is missing, whose ids repeat or break the id rule, or with more than 40 types", () => {

@@ -88,8 +88,9 @@ export const flightTypeSchema: z.ZodType<FlightType> = z.object({
  * A stored flight-type list.
  *
  * @throws {z.ZodError} From `parse()`: 1–40 types; labels unique ignoring
- *   case and compatibility forms (NFKC), retired ones included; unique ids;
- *   a default on the list and not retired, so at least one type is in use.
+ *   case, compatibility forms (NFKC) and runs of spaces, retired ones
+ *   included; unique ids; a default on the list and not retired, so at least
+ *   one type is in use.
  */
 export const flightTypeListSchema: z.ZodType<FlightTypeList> = z
   .object({
@@ -461,11 +462,15 @@ function newId(list: FlightTypeList, label: string): string {
   return id;
 }
 
-// Unique ignoring case and compatibility forms (no-break spaces, full-width
-// letters): two such labels would read as one type on the flight form and
-// in the flight log.
+// Unique ignoring case, compatibility forms (no-break spaces, full-width
+// letters) and runs of spaces: two such labels would read as one type on the
+// flight form and in the flight log. Only space separators collapse; the
+// label rule refuses line breaks.
 function labelKey(label: string): string {
-  return label.normalize("NFKC").toLowerCase();
+  return label
+    .normalize("NFKC")
+    .replace(/\p{Zs}+/gu, " ")
+    .toLowerCase();
 }
 
 function sameType(a: FlightType, b: FlightType): boolean {
