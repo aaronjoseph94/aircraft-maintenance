@@ -69,7 +69,7 @@ export function digestEmail<T extends DigestAlert>(
     programName: string;
     siteUrl?: string;
     backupWarning?: string;
-    judged?: { date: string; zone: string };
+    judged: { date: string; zone: string };
   },
 ) {
   const shown = alerts.slice(0, DIGEST_LIMIT);
@@ -79,7 +79,7 @@ export function digestEmail<T extends DigestAlert>(
     program: oneLine(options.programName),
     base,
     backup: backupLines(options.backupWarning, base),
-    judged: options.judged ? judgedLine(options.judged) : "",
+    judged: judgedLine(options.judged),
     groups: SEVERITY_ORDER.map((severity) => ({
       label: severityLabels[severity],
       rows: shown.filter((a) => a.severity === severity),
@@ -164,7 +164,7 @@ export function urgentEmail<T extends DigestAlert>(
 export function shareReachedEmail(
   programName: string,
   share: number,
-  options: { siteUrl?: string; zone?: string },
+  options: { siteUrl?: string; zone: string },
 ) {
   const program = oneLine(programName);
   const base = siteBase(options.siteUrl);
@@ -267,7 +267,7 @@ function digestText(parts: DigestParts) {
     ]),
     ...(moreText ? ["", moreText] : []),
     "",
-    ...(judged ? [judged] : []),
+    judged,
     FOOTER,
   ].join("\n");
 }
@@ -292,7 +292,7 @@ function digestHtml(parts: DigestParts) {
           .join("")}</ul>`,
     ),
     ...(moreText ? [`<p>${escapeHtml(moreText)}</p>`] : []),
-    ...(judged ? [`<p>${escapeHtml(judged)}</p>`] : []),
+    `<p>${escapeHtml(judged)}</p>`,
     `<p>${FOOTER}</p>`,
   ].join("");
 }

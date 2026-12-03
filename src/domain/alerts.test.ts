@@ -646,6 +646,7 @@ describe("digest email", () => {
     const email = digestEmail(alerts, {
       programName: "Ops\r\nBcc: x",
       siteUrl: "https://app.example.test/",
+      judged: { date: "2026-12-01", zone: "UTC" },
     });
     expect(email.shown).toHaveLength(DIGEST_LIMIT);
     expect(email.subject).toBe(
@@ -664,6 +665,7 @@ describe("digest email", () => {
     const email = digestEmail([alert(1)], {
       programName: "Ops",
       siteUrl: "javascript:alert(1)",
+      judged: { date: "2026-12-01", zone: "UTC" },
     });
     expect(email.html).not.toContain("href");
     expect(email.subject).toBe("Ops: 1 maintenance alert");
