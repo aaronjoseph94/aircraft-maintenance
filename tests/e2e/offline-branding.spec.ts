@@ -2,8 +2,9 @@
  * Responsibility: Pins the install's manifest, icons and logo in the service
  *   worker: an offline start after one online visit has the manifest and
  *   icons, each icon and the logo keep one copy whatever their version, a
- *   copy never answers for another logo version, the default aircraft photo
- *   stays for an offline reload beside the bundled one, a live install
+ *   copy never answers for another logo version, a logo answered 404 leaves
+ *   no copy, the default aircraft photo stays for an offline reload beside
+ *   the bundled one, a live install
  *   offline shows the bundled photo for a version it never fetched, a page
  *   answered at an icon path is never kept, and the cached manifest stands
  *   in for a failing Worker.
@@ -178,6 +179,35 @@ test.describe("the install's logo and default aircraft photo", () => {
 
     await context.setOffline(true);
     expect(await logoBytes(page, NEW_LOGO)).toBe(200);
+    expect(await logoBytes(page, OLD_LOGO)).toBeNull();
+    await context.setOffline(false);
+  });
+
+  // The Worker answers 404 only when fresh branding names no such image, as
+  // after the logo is taken away or a removed version is asked for.
+  test("a logo the Worker answers 404 for leaves no copy on the device, online or offline", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await showLogo(site, OLD_LOGO, 100);
+    await setInstall(request, {
+      vars: { DEMO: "offered", CONVEX_SITE_URL: site.url },
+    });
+    await openControlled(page);
+    expect(await logoBytes(page, OLD_LOGO)).toBe(100);
+    await expect.poll(() => cachedLogoTags(page)).toEqual([`"${OLD_LOGO}"`]);
+
+    site.set({ schemaVersion: 1, accent: "cobalt" });
+    site.setImage(`logo/${OLD_LOGO}`, null);
+    await ageEdgeCache(request, PAST_FRESH_SECONDS);
+    // Stale-while-revalidate answers from the copy once more; the refresh
+    // behind it meets the 404 and drops the copy.
+    expect(await logoBytes(page, OLD_LOGO)).toBe(100);
+    await expect.poll(() => cachedLogoTags(page)).toEqual([]);
+    expect(await logoBytes(page, OLD_LOGO)).toBeNull();
+
+    await context.setOffline(true);
     expect(await logoBytes(page, OLD_LOGO)).toBeNull();
     await context.setOffline(false);
   });

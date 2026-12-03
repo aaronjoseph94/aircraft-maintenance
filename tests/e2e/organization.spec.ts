@@ -9,7 +9,8 @@
  *   other accent in between; its stale save opens the review; focus returns
  *   to the saved choice; an uploaded logo shows in the sidebar at once and
  *   on reload, Remove returns to the name, and a logo that fails to load
- *   shows the name, never a broken image; a replaced default aircraft photo
+ *   shows the name, never a broken image; a replaced logo is removed with a
+ *   reason and listed as removed; a replaced default aircraft photo
  *   shows on the dashboard and the owner portal, Use the original returns
  *   the bundled one, and a photo that fails to load shows the bundled one.
  * Layer: Test. Playwright spec against the demo in a production build.
@@ -27,6 +28,13 @@ const LOOK = "/settings#organization-look";
 const LOGO_FILE = fileURLToPath(
   new URL("../../public/default-icons/icon-512.png", import.meta.url),
 );
+// A second PNG, so the first logo is replaced.
+const OTHER_LOGO_FILE = fileURLToPath(
+  new URL("../../public/default-icons/icon-192.png", import.meta.url),
+);
+const REMOVAL_WARNING =
+  "Removing deletes the file here. Copies already on devices or in saved PDFs stay where they are.";
+const REMOVAL_REASON = "Old mark, retired";
 const BUNDLED_PHOTO = "/branding/aircraft.webp";
 // The demo keeps an uploaded photo as a data URL; Chromium encodes WebP.
 const DEMO_PHOTO = /^data:image\/webp;base64,/;
@@ -263,9 +271,9 @@ function imageStatus(block: Locator): Locator {
   return block.locator(".set-look-status:not(.set-look-repair *)");
 }
 
-async function uploadLogo(page: Page) {
+async function uploadLogo(page: Page, file = LOGO_FILE) {
   const block = lookBlock(page);
-  await block.getByLabel("Logo image").setInputFiles(LOGO_FILE);
+  await block.getByLabel("Logo image").setInputFiles(file);
   await block.getByRole("button", { name: "Upload logo" }).click();
   await expect(imageStatus(block)).toHaveText("Logo saved.");
 }
@@ -354,6 +362,34 @@ test("uploading a logo shows it in the sidebar at once and on reload; Remove ret
   await block.getByRole("button", { name: "Remove logo" }).click();
   await expect(imageStatus(block)).toHaveText("Logo removed.");
   await expectSidebarName(page);
+});
+
+test("replace a logo, remove the old one with a reason, and see it listed as removed with the warning text", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  await uploadLogo(page);
+  await uploadLogo(page, OTHER_LOGO_FILE);
+  const replaced = lookBlock(page).getByRole("region", {
+    name: "Replaced images",
+  });
+  await expect(replaced.getByText(REMOVAL_WARNING)).toBeVisible();
+  await expect(replaced.getByText(/^Logo uploaded /)).toHaveCount(1);
+
+  await replaced.getByLabel("Reason for removing").fill(REMOVAL_REASON);
+  await replaced.getByRole("button", { name: "Remove image" }).click();
+
+  await expect(replaced.getByRole("status")).toHaveText("Image removed.");
+  await expect(replaced.getByText("No replaced images.")).toBeVisible();
+  await expect(
+    replaced.getByText(new RegExp(`^Logo removed .*: ${REMOVAL_REASON}$`)),
+  ).toBeVisible();
+  // The logo in use stays.
+  await expectSidebarLogo(page);
+  await page.reload();
+  await expect(
+    replaced.getByText(new RegExp(`^Logo removed .*: ${REMOVAL_REASON}$`)),
+  ).toBeVisible();
 });
 
 test("a logo that fails to load shows the install's name, never a broken image", async ({
