@@ -3,10 +3,10 @@
  *   setting's newest version, defaults where none or where any setting's
  *   stored payload is damaged, defaults that share nothing with the
  *   constants, no saver or reason, the organization without its contact
- *   person, and the field list.
+ *   person, the branding's accent and image versions, and the field list.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/installProfile.ts, ./flightTypes, ./organization,
- *   ./settingVersions.
+ * Dependencies: src/domain/installProfile.ts, ./branding, ./flightTypes,
+ *   ./organization, ./settingVersions.
  */
 import { expect, it } from "vitest";
 import {
@@ -14,6 +14,7 @@ import {
   DEFAULT_FLIGHT_TYPES,
   type FlightTypeList,
 } from "./flightTypes";
+import { DEFAULT_BRANDING } from "./branding";
 import { INSTALL_PROFILE_FIELDS, installProfileOf } from "./installProfile";
 import { organizationSchema } from "./organization";
 import { SETTING_KEYS, type SettingVersion } from "./settingVersions";
@@ -38,17 +39,21 @@ it("builds the profile from the newest version of each setting, defaults where n
   const pristine = structuredClone(DEFAULT_FLIGHT_TYPES);
   const fresh = installProfileOf({}, {});
   expect(fresh).toStrictEqual({
+    branding: DEFAULT_BRANDING,
     flightTypes: DEFAULT_FLIGHT_TYPES,
     organization: null,
     versions: NEVER_SAVED,
   });
   fresh.flightTypes.types[0].retired = true;
   fresh.flightTypes.types.pop();
+  fresh.branding.accent = "plum";
   expect(DEFAULT_FLIGHT_TYPES).toStrictEqual(pristine);
+  expect(DEFAULT_BRANDING).toStrictEqual({ accent: "cobalt" });
   const first = add(DEFAULT_FLIGHT_TYPES, "Banner tow");
   const second = add(first, "Glider tow");
   const history = { flightType: [row(2, second), row(1, first)] };
   expect(installProfileOf(history, {})).toEqual({
+    branding: DEFAULT_BRANDING,
     flightTypes: second,
     organization: null,
     versions: { ...NEVER_SAVED, flightType: 2 },
@@ -60,6 +65,7 @@ it("falls back to a field's default when its stored payload is damaged, keeping 
   for (const payload of ["{", JSON.stringify(misfit)]) {
     const damaged = { ...row(1, null), payload };
     expect(installProfileOf({ flightType: [damaged] }, {})).toEqual({
+      branding: DEFAULT_BRANDING,
       flightTypes: DEFAULT_FLIGHT_TYPES,
       organization: null,
       versions: { ...NEVER_SAVED, flightType: 1 },
@@ -115,6 +121,21 @@ it("carries the organization's identity, never its contact person", () => {
   const text = JSON.stringify(profile);
   for (const contact of ["Pat Doe", "pat@skyline.example", "316 555 0100"])
     expect(text).not.toContain(contact);
+});
+
+it("carries the branding's accent and image versions only", () => {
+  const branding = {
+    accent: "plum",
+    logo: "0123456789abcdef",
+    icons: { version: "fedcba9876543210", source: "white" },
+  };
+  const profile = installProfileOf(
+    { branding: [row(2, { ...branding, savedBy: "user-sentinel" })] },
+    {},
+  );
+  expect(profile.branding).toStrictEqual(branding);
+  expect(profile.versions.branding).toBe(2);
+  expect(JSON.stringify(profile)).not.toContain("user-sentinel");
 });
 
 it("lists exactly the fields it builds", () => {

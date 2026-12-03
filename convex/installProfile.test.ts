@@ -6,12 +6,18 @@
  *   damaged stored setting; nothing without an active session.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/installProfile.ts, convex/settingVersions.ts,
- *   convex/alerts.ts (a checkContext query), src/domain (flightTypes,
- *   organization, settingVersions), tests/fixtures/sampleRoles.ts.
+ *   convex/alerts.ts (a checkContext query), src/domain (branding,
+ *   flightTypes, organization, settingVersions),
+ *   tests/fixtures/sampleRoles.ts.
  */
 import { expect, it } from "vitest";
 import { api } from "./_generated/api";
 import { appendVersion } from "./settingVersions";
+import {
+  brandingStateSchema,
+  DEFAULT_BRANDING,
+  type BrandingState,
+} from "../src/domain/branding";
 import {
   applyFlightTypeCommand,
   DEFAULT_FLIGHT_TYPES,
@@ -39,6 +45,10 @@ const ORGANIZATION = organizationSchema.parse({
   certificateNumber: "SKY123",
   address: { street: "1 Hangar Way", city: "Wichita", ...CONTACT },
 });
+const BRANDING: BrandingState = {
+  accent: "plum",
+  logo: "0123456789abcdef",
+};
 const NEVER_SAVED = Object.fromEntries(SETTING_KEYS.map((key) => [key, 0]));
 const ROLES = [
   "root",
@@ -73,6 +83,17 @@ it("gives every role the same profile with exactly these fields", async () => {
     }),
   );
   await roles.t.run((ctx) =>
+    appendVersion(ctx, "branding", {
+      expectedVersion: 0,
+      savedBy: rootId,
+      reason: REASON,
+      payload: BRANDING,
+      schema: brandingStateSchema,
+      action: "branding.accent_updated",
+      after: BRANDING,
+    }),
+  );
+  await roles.t.run((ctx) =>
     appendVersion(ctx, "organization", {
       expectedVersion: 0,
       savedBy: rootId,
@@ -98,16 +119,19 @@ it("gives every role the same profile with exactly these fields", async () => {
   ];
   const rootProfile = await roles.root.query(api.installProfile.get, {});
   expect(rootProfile).toEqual({
+    branding: BRANDING,
     flightTypes: retired.list,
     organization: organizationIdentity(ORGANIZATION),
-    versions: { ...NEVER_SAVED, flightType: 1, organization: 1 },
+    versions: { ...NEVER_SAVED, branding: 1, flightType: 1, organization: 1 },
   });
   // What each field may show: flightTypes and versions, values only;
-  // organization, its identity and postal lines, never its contact person.
+  // branding, its accent id and image versions; organization, its identity
+  // and postal lines, never its contact person.
   for (const caller of callers) {
     const profile = await caller.query(api.installProfile.get, {});
     expect(profile).toEqual(rootProfile);
     expect(Object.keys(profile!).sort()).toEqual([
+      "branding",
       "flightTypes",
       "organization",
       "versions",
@@ -142,6 +166,7 @@ it("gives every role the default flight types when the stored list is damaged", 
   );
   for (const name of ROLES)
     expect(await roles[name].query(api.installProfile.get, {})).toEqual({
+      branding: DEFAULT_BRANDING,
       flightTypes: DEFAULT_FLIGHT_TYPES,
       organization: null,
       versions: { ...NEVER_SAVED, flightType: 1 },

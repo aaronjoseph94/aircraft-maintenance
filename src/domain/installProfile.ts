@@ -2,7 +2,7 @@
  * Responsibility: The install profile, the install-wide settings every
  *   signed-in member reads, and its build from the settings' versions.
  * Layer: Domain. Pure types and functions shared by the server and the demo.
- * Dependencies: zod (type), ./flightTypes, ./organization,
+ * Dependencies: zod (type), ./branding, ./flightTypes, ./organization,
  *   ./settingVersions.
  *
  * Owner and board views read it too. Today it holds settings' values and
@@ -11,6 +11,11 @@
  * what they read (ADR-0017).
  */
 import type { z } from "zod";
+import {
+  brandingStateSchema,
+  DEFAULT_BRANDING,
+  type BrandingState,
+} from "./branding";
 import {
   DEFAULT_FLIGHT_TYPES,
   flightTypeListSchema,
@@ -34,6 +39,8 @@ import {
  * field follows ADR-0017, "Adding a profile field".
  */
 export interface InstallProfile {
+  /** The accent and image versions; the defaults when never saved. */
+  branding: BrandingState;
   flightTypes: FlightTypeList;
   /** The organization's identity and postal lines; null when never saved. */
   organization: OrganizationIdentity | null;
@@ -44,6 +51,7 @@ export interface InstallProfile {
 
 /** Every field of {@link InstallProfile}, one per name. */
 export const INSTALL_PROFILE_FIELDS: readonly (keyof InstallProfile)[] = [
+  "branding",
   "flightTypes",
   "organization",
   "versions",
@@ -76,6 +84,9 @@ export function installProfileOf(
   _names: Readonly<Record<string, string>>,
 ): InstallProfile {
   return {
+    branding: newestValue(history, "branding", brandingStateSchema, () => ({
+      ...DEFAULT_BRANDING,
+    })),
     flightTypes: newestValue(history, "flightType", flightTypeListSchema, () =>
       structuredClone(DEFAULT_FLIGHT_TYPES),
     ),
