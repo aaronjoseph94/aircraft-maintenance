@@ -117,9 +117,16 @@ screen keep the standard ones; Settings says so.
 ### Uploads
 
 Uploads need a connection and are for system administrators only, checked
-on the server before any file is read. The browser checks the prepared
-images by the server's rules first, so a refusal comes before a slow
-upload. Each upload that changes the branding keeps a new version with one
+on the server before any file is checked or stored. The browser checks the
+prepared images by the server's rules first, so a refusal comes before a
+slow upload.
+
+Photos rarely fit. The browser stores each image as a lossless PNG, and a
+photo's detail makes that PNG larger than the limit (1 MiB for the logo,
+256 KiB for each icon), however small the photo's own file is. The Look
+block then says "This image has too much detail for a logo." (or "for an
+icon.") and asks for a simpler image, such as a logo on a plain
+background. Each upload that changes the branding keeps a new version with one
 change-history row naming each file's SHA-256, type, size and dimensions; an
 image already in place changes nothing. An administrator may upload 20
 times an hour.
@@ -130,4 +137,5 @@ If the stored branding cannot be read, everyone sees the standard look and
 the Look block says "The saved branding cannot be read. Reset it to the
 defaults." with **Reset to the defaults**, which keeps a new version with
 the standard look and one change-history row. The reset is offered only
-then.
+then. Until it is used, the accent and image forms are locked, because
+their saves would fail on the unreadable row.
