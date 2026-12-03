@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the branding rules: the accent presets and how an
  *   unknown id reads, the stored state's field rules, the accent command and
- *   its change-log action, the reset that repairs a damaged row, and the
- *   reader of the cached profile.
+ *   its change-log action, the reset that repairs a damaged row, the reader
+ *   of the cached profile, and what the page before sign-in may be told.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/branding.ts, ./settingVersions.
  */
@@ -18,6 +18,8 @@ import {
   changesBranding,
   DEFAULT_ACCENT,
   DEFAULT_BRANDING,
+  publicBrandingOf,
+  publicBrandingSchema,
   type BrandingState,
 } from "./branding";
 import { SettingPayloadError, type SettingVersion } from "./settingVersions";
@@ -173,4 +175,74 @@ it("reads the cached branding, or a fresh default when absent or invalid", () =>
     expect(read).toEqual(DEFAULT_BRANDING);
     expect(read).not.toBe(DEFAULT_BRANDING);
   }
+});
+
+const PUBLIC_KEYS = [
+  "schemaVersion",
+  "name",
+  "shortName",
+  "accent",
+  "logo",
+  "icons",
+  "aircraftPhoto",
+];
+
+it("tells the public the names, the accent and image versions only", () => {
+  const organization = {
+    name: "Skyline Aviation",
+    shortName: "Skyline",
+    website: "https://skyline.example",
+    certificateNumber: "SKY123",
+  };
+  const shown = publicBrandingOf(organization, STATE);
+  expect(shown).toEqual({
+    schemaVersion: 1,
+    name: "Skyline Aviation",
+    shortName: "Skyline",
+    accent: "navy",
+    logo: { version: LOGO },
+    icons: { version: "fedcba9876543210" },
+    aircraftPhoto: { version: "00112233445566ff" },
+  });
+  expect(Object.keys(shown).sort()).toEqual(PUBLIC_KEYS.sort());
+  expect(publicBrandingSchema.parse(shown)).toEqual(shown);
+});
+
+it("tells the public only the schema version and accent before any save", () => {
+  const shown = publicBrandingOf(null, DEFAULT_BRANDING);
+  expect(shown).toEqual({ schemaVersion: 1, accent: "cobalt" });
+  expect(Object.keys(shown).sort()).toEqual(["accent", "schemaVersion"]);
+  expect(publicBrandingOf({ name: "Skyline" }, DEFAULT_BRANDING)).toEqual({
+    schemaVersion: 1,
+    name: "Skyline",
+    accent: "cobalt",
+  });
+});
+
+// The Worker trusts nothing it fetches: a body with any field outside the
+// allow-list, or a value outside its rule, is refused whole.
+it("refuses a public branding with an extra field or a value off its rule", () => {
+  const good = { schemaVersion: 1, name: "Skyline", accent: "teal" };
+  expect(publicBrandingSchema.parse(good)).toEqual(good);
+  for (const bad of [
+    { ...good, certificateNumber: "SKY123" },
+    { ...good, logo: { version: LOGO, source: "accent" } },
+    { ...good, icons: { version: LOGO, source: "white" } },
+    { ...good, schemaVersion: 2 },
+    { ...good, accent: "Teal" },
+    { ...good, accent: "url(evil)" },
+    { ...good, name: "" },
+    { ...good, name: "x".repeat(61) },
+    { ...good, name: "Sky\nline" },
+    { ...good, shortName: "x".repeat(21) },
+    { ...good, shortName: "" },
+    { ...good, logo: { version: "javascript:x" } },
+    { ...good, aircraftPhoto: { version: "0123456789ABCDEF" } },
+    { name: "Skyline", accent: "teal" },
+    { schemaVersion: 1, name: "Skyline" },
+  ])
+    expect(
+      publicBrandingSchema.safeParse(bad).success,
+      JSON.stringify(bad),
+    ).toBe(false);
 });

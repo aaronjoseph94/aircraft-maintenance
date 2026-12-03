@@ -2,14 +2,17 @@
  * Responsibility: The install's public look: its accent presets, the stored
  *   branding state and its commands, shared by the server and the demo.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod, ./installProfile (type), ./settingVersions.
+ * Dependencies: zod, ./installConfig (name rules), ./installProfile (type),
+ *   ./organization (types, SHORT_NAME_MAX), ./settingVersions.
  *
- * Every view, and later the page before sign-in, shows the branding, so the
- * state holds a preset id and image versions only: nothing private, and no
- * URL or text a person typed.
+ * Every view, and the page before sign-in, shows the branding, so the state
+ * holds a preset id and image versions only: nothing private, and no URL or
+ * text a person typed.
  */
 import { z } from "zod";
+import { installNameSchema, isPrintableText } from "./installConfig";
 import type { ProfileHolder } from "./installProfile";
+import { SHORT_NAME_MAX, type Organization } from "./organization";
 import { readPayload, type SettingVersion } from "./settingVersions";
 
 /** The accent colors a system administrator may choose, the default first. */
@@ -189,6 +192,66 @@ export function changesBranding(change: BrandingChange): boolean {
   return (
     Object.keys(change.before).length + Object.keys(change.after).length > 0
   );
+}
+
+/** The version of the public branding's shape, so the Worker can tell. */
+export const PUBLIC_BRANDING_SCHEMA_VERSION = 1;
+
+/** A public image, named by its version only. */
+export const assetRefSchema = z.strictObject({ version: assetVersionSchema });
+
+/**
+ * What anyone may read of the install before sign-in: the organization's
+ * names, the accent id and the image versions. Strict, so a body with any
+ * other field is refused whole. The accent keeps an id this release lacks,
+ * for a page that knows it.
+ *
+ * @throws {z.ZodError} From `parse()`: an extra field, another schema
+ *   version, or a value off its rule.
+ */
+export const publicBrandingSchema = z.strictObject({
+  schemaVersion: z.literal(PUBLIC_BRANDING_SCHEMA_VERSION),
+  name: installNameSchema.optional(),
+  shortName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SHORT_NAME_MAX)
+    .refine(isPrintableText)
+    .optional(),
+  accent: z.string().regex(ACCENT_ID_PATTERN),
+  logo: assetRefSchema.optional(),
+  icons: assetRefSchema.optional(),
+  aircraftPhoto: assetRefSchema.optional(),
+});
+
+/** The install's public branding, as the page before sign-in reads it. */
+export type PublicBranding = z.infer<typeof publicBrandingSchema>;
+
+/**
+ * The public branding of an install, built field by field so nothing else
+ * of the organization or the stored branding can reach it: no address,
+ * website, certificate number or icon source.
+ *
+ * @param organization - The organization, or null before its first save.
+ * @param branding - The stored branding.
+ * @returns The allow-listed fields, absent ones left out.
+ */
+export function publicBrandingOf(
+  organization: Pick<Organization, "name" | "shortName"> | null,
+  branding: BrandingState,
+): PublicBranding {
+  const shown: PublicBranding = {
+    schemaVersion: PUBLIC_BRANDING_SCHEMA_VERSION,
+    accent: branding.accent,
+  };
+  if (organization?.name) shown.name = organization.name;
+  if (organization?.shortName) shown.shortName = organization.shortName;
+  if (branding.logo) shown.logo = { version: branding.logo };
+  if (branding.icons) shown.icons = { version: branding.icons.version };
+  if (branding.aircraftPhoto)
+    shown.aircraftPhoto = { version: branding.aircraftPhoto };
+  return shown;
 }
 
 function changedFields(before: BrandingState, after: BrandingState) {
