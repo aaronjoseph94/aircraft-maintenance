@@ -33,7 +33,10 @@ export const EDGE_SLACK_MM = 0.1;
 
 // Enough of a reason to tell one change from another, so a footer that
 // only just reaches the reason fails.
-const MIN_REASON_CHARS = 5;
+const MIN_REASON_CHARS = 6;
+const MIN_NAME_CHARS = 3;
+// A wrapped reason's line starts at least this far right of the others.
+const INDENT_MIN_MM = 1;
 
 /** The side margins of `paragraphPdf`'s A4 portrait pages. */
 export const PARAGRAPH_MARGIN_MM = 17;
@@ -182,34 +185,62 @@ export function expectInBand(run: PdfRun, pdf: jsPDF, band: number): void {
 }
 
 /**
- * Expects a page footer's change line to print the full line's date and
- * words whole, the saver's name whole or cut with `ellipsis`, and at least
- * the first few characters of the reason, cut with `ellipsis`.
+ * Groups a footer's zone note runs into one text per listed change: a
+ * change's own line, joined with "\n" to the indented line its reason wraps
+ * onto, if any.
  *
- * @param printed - The change line as the page prints it.
+ * @param noteRuns - A page's zone note runs, from {@link zoneNoteRuns}.
+ * @returns The changes' texts, newest first.
+ */
+export function footerChangeTexts(noteRuns: PdfRun[]): string[] {
+  const left = Math.min(...noteRuns.map((run) => run.x));
+  const changes: string[] = [];
+  for (const run of noteRuns) {
+    if (/^\d{4}-\d\d-\d\d /.test(run.text)) changes.push(run.text);
+    else if (run.x > left + INDENT_MIN_MM && changes.length)
+      changes[changes.length - 1] += `\n${run.text.trim()}`;
+  }
+  return changes;
+}
+
+/**
+ * Expects a page footer's change to print the full line's date and words
+ * whole, the saver's name whole or cut with "…" after at least 3 letters,
+ * and the reason's start,
+ * cut with "…", on the same line or on its own wrapped line: at least
+ * `minReason` characters of it, or all of a shorter reason.
+ *
+ * @param printed - The change as the page prints it, from
+ *   {@link footerChangeTexts} or one footer line.
  * @param full - The uncut line, in the same font mapping as `printed`.
- * @param ellipsis - What marks a cut in that font.
+ * @param minReason - The fewest reason characters that must show.
  */
 export function expectFooterChange(
   printed: string,
   full: string,
-  ellipsis = "…",
+  minReason = MIN_REASON_CHARS,
 ): void {
   const nameAt = full.indexOf(" by ") + " by ".length;
   const reasonAt = full.indexOf(": ", nameAt);
+  const name = full.slice(nameAt, reasonAt);
+  const reason = full.slice(reasonAt + ": ".length);
   expect(printed.slice(0, nameAt)).toBe(full.slice(0, nameAt));
-  const [name, reason] = splitOnce(printed.slice(nameAt), ": ");
-  expect(isCutFrom(name, full.slice(nameAt, reasonAt), ellipsis), name).toBe(
-    true,
-  );
-  expect(reason.endsWith(ellipsis), printed).toBe(true);
-  const shown = reason.slice(0, -ellipsis.length);
-  expect(full.slice(reasonAt + ": ".length).startsWith(shown), printed).toBe(
-    true,
-  );
-  expect(shown.length, `"${printed}" shows too little reason`).toBeGreaterThan(
-    MIN_REASON_CHARS,
-  );
+  const [shownName, shownReason] = printed.includes("\n")
+    ? splitOnce(printed.slice(nameAt), "\n")
+    : splitOnce(printed.slice(nameAt), ": ");
+  const nameEnd = printed.includes("\n") ? `${name}:` : name;
+  expect(isCutFrom(shownName, nameEnd), shownName).toBe(true);
+  // Under three letters a name says nothing; the reason wraps instead.
+  expect(
+    shownName.replace(/:?…?$/, "").length,
+    `"${printed}" leaves the name too few letters`,
+  ).toBeGreaterThanOrEqual(Math.min(MIN_NAME_CHARS, name.length));
+  expect(isCutFrom(shownReason, reason), printed).toBe(true);
+  const kept = shownReason.replace(/…$/, "");
+  expect(
+    kept.length,
+    `"${printed}" shows too little reason`,
+  ).toBeGreaterThanOrEqual(Math.min(minReason, reason.length));
 }
 
 function splitOnce(text: string, separator: string): [string, string] {
@@ -218,9 +249,9 @@ function splitOnce(text: string, separator: string): [string, string] {
   return [text.slice(0, at), text.slice(at + separator.length)];
 }
 
-function isCutFrom(text: string, whole: string, ellipsis: string): boolean {
+function isCutFrom(text: string, whole: string): boolean {
   if (text === whole) return true;
-  return text.endsWith(ellipsis) && whole.startsWith(text.slice(0, -1));
+  return text.endsWith("…") && whole.startsWith(text.slice(0, -"…".length));
 }
 
 /**
