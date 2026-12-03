@@ -30,7 +30,7 @@ test("an administrator adds, retires and restores a flight type, and the flight 
 }) => {
   await openDemo(page, SETTINGS);
   await addType(page, BANNER);
-  await expect(page.getByRole("status")).toHaveText("“Banner tow” added.");
+  await expect(typesStatus(page)).toHaveText("“Banner tow” added.");
   await expect(page.getByLabel("New flight type")).toBeFocused();
   await page.getByRole("button", { name: "Move up: Banner tow" }).click();
   await expect(page.locator("#flight-type-banner-tow")).toBeFocused();
@@ -44,7 +44,7 @@ test("an administrator adds, retires and restores a flight type, and the flight 
 
   await page.goto(SETTINGS);
   await retireType(page, BANNER, "Banner contract ended");
-  await expect(page.getByRole("status")).toHaveText("“Banner tow” retired.");
+  await expect(typesStatus(page)).toHaveText("“Banner tow” retired.");
   await expect(page.locator("#flight-type-banner-tow")).toBeFocused();
   await expect(page.getByRole("heading", { name: "Retired" })).toBeVisible();
   expect(await offeredTypes(page)).not.toContain(BANNER);
@@ -124,6 +124,11 @@ test("Flight types are read-only offline", async ({ page, context }) => {
     await expect(button).toBeDisabled();
   await expect(block.getByLabel("New flight type")).toBeDisabled();
 });
+
+// The block's own live region; the Details block above has one too.
+function typesStatus(page: Page): Locator {
+  return page.locator("#organization-flight-types").getByRole("status");
+}
 
 async function openDemo(page: Page, path: string) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
