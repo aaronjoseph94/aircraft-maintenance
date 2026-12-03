@@ -42,7 +42,8 @@ says "Not published yet".
 
 The pages always show the current version, so they need a connection: offline
 they ask the reader to connect, rather than show a copy that may be out of
-date. They never say who published a version.
+date. A page that cannot load the text says so and offers Try again; it never
+claims the text is unpublished. They never say who published a version.
 
 In the demo, each page shows the shipped outline under the notice "Demo: an
 install's administrator publishes its own."

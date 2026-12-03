@@ -329,7 +329,7 @@ A short-lived Convex deployment for testing a change or a restore rehearsal, del
 _Avoid_: staging server
 
 **Privacy notice**:
-The install's statement of what personal information it keeps and why, which a system administrator publishes as numbered versions, each with a note saying what changed. Anyone can read the current version at `/privacy`, before or after sign-in; until one is published the page says so, and only the demo shows the shipped draft. The fixed **Error reports** section follows it.
+The install's statement of what personal information it keeps and why, which a system administrator publishes as numbered versions, each with a note saying what changed. Anyone can read the current version at `/privacy`, before or after sign-in; until one is published the page says so, and only the demo shows the shipped draft. The fixed "Error reports" section follows it.
 _Avoid_: privacy policy
 
 **Product vendor**:
