@@ -87,10 +87,14 @@ test("maintenance users export a complete records package for one aircraft", asy
   );
   const zoneRows = strFromU8(files["records-time-zone.csv"]).split("\r\n");
   expect(zoneRows[0]).toBe('"When (UTC)","Change","From","To","By","Reason"');
-  expect(zoneRows.slice(1).map((row) => row.split(",")[1])).toEqual([
+  expect(zoneRows.slice(1, 3).map((row) => row.split(",")[1])).toEqual([
     '"Adopted"',
     '"Confirmed"',
   ]);
+  // The zone's notes follow the data as rows, as under the table on paper.
+  expect(zoneRows[3]).toBe(
+    '"Records time zone: Eastern Time (America/New_York)","","","","",""',
+  );
   expect(readme).toContain("14 CFR 91.417(c)");
   expect(readme).toContain(
     "status-inspections.csv - Inspection schedules (2 rows).",

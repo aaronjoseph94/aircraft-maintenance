@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins how text is cleaned before it prints in an embedded
  *   font, shared by the table, paragraph and logbook PDFs, and where the
- *   band's right-hand lines sit, whole, at the field maximums.
+ *   band's right-hand lines sit, whole, at the field maximums and with the
+ *   records package's zone text.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, pdfjs-dist, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
@@ -148,6 +149,28 @@ describe("tablePdf band", () => {
     expect(organization.x - title.right).toBeGreaterThanOrEqual(BAND_GAP_MM);
   });
 
+  it.each([
+    ["portrait", PORTRAIT_RECORDS_BAND_MM],
+    ["landscape", BAND_MM],
+  ] as const)(
+    "sizes a records package band on a %s page to %s mm",
+    async (orientation, height) => {
+      const pdf = bandPdf(
+        {
+          title: "N206DF | AIRCRAFT RECORDS PACKAGE",
+          subtitle:
+            "Cessna 206 Stationair | S/N DEMO-demo-206 | Demo Flight Operations",
+          right: RECORDS_RIGHT,
+          organization: "Skyline Aviation, certificate number SKY123",
+        },
+        orientation,
+      );
+      expect(bandHeight(pdf)).toBeCloseTo(height, 2);
+      const inBand = (await firstPageRuns(pdf)).filter((x) => x.top < height);
+      expect(linesOf(inBand, RECORDS_RIGHT)).toBe(RECORDS_RIGHT);
+    },
+  );
+
   it.each(["portrait", "landscape"] as const)(
     "keeps every header line whole, apart and inside the band on a %s page, at the extremes",
     async (orientation) => {
@@ -157,7 +180,7 @@ describe("tablePdf band", () => {
       const header = {
         title: LONG_TITLE,
         subtitle: LONG_SUBTITLE,
-        right: GENERATED,
+        right: LONG_RIGHT,
         organization: MAX_LINE,
       };
       const pdf = bandPdf(header, orientation);
@@ -189,6 +212,14 @@ const DESCENT = 0.24;
 const MAX_NAME = "Mission Aviation Fellowship of North America Flight Ops Wing";
 const MAX_CERTIFICATE = "MAFA-135-CERT-2026-WICHITA-KS-0000000042";
 const MAX_LINE = `${MAX_NAME}, certificate number ${MAX_CERTIFICATE}`;
+// The records package's band text with the zone it counts in; the longest
+// is the longest zone label Intl gives.
+const RECORDS_RIGHT =
+  "Generated 2026-06-15 09:30 UTC | Statuses as of 2026-06-15, Central Time (America/Chicago)";
+const LONG_RIGHT =
+  "Generated 2026-06-15 09:30 UTC | Statuses as of 2026-06-15, Australian Central Western Standard Time (Australia/Eucla)";
+// On a portrait page that text takes its own row below the subtitle.
+const PORTRAIT_RECORDS_BAND_MM = 23.25;
 // Wider than a portrait page at the title's size.
 const LONG_TITLE =
   "N12345678901234567890ABCDEF | AIRCRAFT RECORDS PACKAGE | SECOND COPY";
