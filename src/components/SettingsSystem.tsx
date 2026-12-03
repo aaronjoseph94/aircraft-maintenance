@@ -3,14 +3,15 @@
  *   features the deployment has turned on, and the off-site backup status.
  * Layer: UI. React components; system administrators only (Settings checks).
  * Dependencies: react, src/data (store, deviceManuals), src/domain (alerts,
- *   model, offsiteBackups, productIdentity), ./design, ./SettingsBlock,
- *   ./useDeploymentFeatures.
+ *   emailSettings, model, offsiteBackups, productIdentity), ./design,
+ *   ./SettingsBlock, ./useDeploymentFeatures.
  */
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../data/store";
 import { formatBytes } from "../data/deviceManuals";
 import type { Snapshot } from "../domain/model";
 import { wantsAlertEmails } from "../domain/alerts";
+import type { EmailSource } from "../domain/emailSettings";
 import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   offsiteFreshness,
@@ -60,6 +61,29 @@ export function DeploymentStatus({
       )}
     </Block>
   );
+}
+
+/**
+ * Words where alert email comes from, for Deployment status and the Email
+ * sending block.
+ *
+ * @param source - From the email settings; undefined until they load.
+ * @param keyUnreadable - The saved key cannot be opened, so email is skipped.
+ * @returns "On" for the key saved in the app; a warning to move the
+ *   deployment's variables into the app; "Not set up"; "Key cannot be read"
+ *   (danger) for an unreadable saved key; "Unknown" before loading.
+ */
+export function alertEmailStatus(
+  source: EmailSource | undefined,
+  keyUnreadable = false,
+): { text: string; tone: Tone } {
+  if (source === "app" && keyUnreadable)
+    return { text: "Key cannot be read", tone: "danger" };
+  if (source === "app") return { text: "On", tone: "good" };
+  if (source === "environment")
+    return { text: "On (deployment settings; move them here)", tone: "warn" };
+  if (source === "none") return { text: "Not set up", tone: "warn" };
+  return { text: "Unknown", tone: "neutral" };
 }
 
 /** The newest off-site backup (ADR-0008), which the backup job records
