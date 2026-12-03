@@ -112,10 +112,7 @@ it("writes the zone notes after a blank row below the totals record", () => {
   const s = withRecords(demoSnapshot(), MAX_RECORDS);
   const lines = paperCheckCsv(s, s.aircraft[0].uuid, "2026-03").split("\r\n");
   const totals = lines.findIndex((line) => line.startsWith('"Totals"'));
-  const notes = timeZoneNoteLines(
-    MAX_RECORDS,
-    MAX_RECORDS.timeZone.changes.length,
-  );
+  const notes = timeZoneCsvNoteLines(MAX_RECORDS);
   expect(lines[0]).toMatch(/^\uFEFF"Section","Date",.*"Flights"$/);
   expect(lines[totals + 1]).toBe(Array(14).fill('""').join(","));
   expect(lines.slice(totals + 2)).toEqual(
