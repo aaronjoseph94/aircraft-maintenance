@@ -54,6 +54,7 @@ import type { FaaSearchInput, FaaSearchResult } from "../domain/faaSearch";
 import type { FileLink, FileRef } from "../domain/fileLinks";
 import type { FleetCommand } from "../domain/fleet";
 import type { PlanCommand } from "../domain/flightPlans";
+import type { FlightTypeCommand } from "../domain/flightTypes";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import type {
   FlightRange,
@@ -817,6 +818,18 @@ export interface Backend {
    * null before the first one, and always in the demo.
    */
   latestOffsiteCopy(): Promise<OffsiteCopy | null>;
+  /**
+   * Changes the install's flight types; system administrators only. A
+   * command that leaves the list as it is writes nothing, and a retired type
+   * stays on the list, so flights keep the type they were logged with.
+   *
+   * @param input - The command and the `flightType` version the form was
+   *   opened on; a stale version is refused.
+   */
+  flightTypes(input: {
+    command: FlightTypeCommand;
+    version: number;
+  }): Promise<unknown>;
 }
 
 /**
@@ -1015,6 +1028,11 @@ function bindFlightCalls(client: ConvexReactClient) {
   return {
     submit: (operation) =>
       client.mutation(api.operations.submit, { operation }),
+    flightTypes: ({ command, version }) =>
+      client.mutation(api.flightTypes.change, {
+        command: JSON.stringify(command),
+        version,
+      }),
     resolve: (uuid, resolution) =>
       client.mutation(
         api.operations.resolveDiscrepancy,

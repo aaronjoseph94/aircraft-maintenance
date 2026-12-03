@@ -3,8 +3,8 @@
  *   domain rules on the full fictional snapshot kept on the device.
  * Layer: Data. Browser only; no Convex server, no React.
  * Dependencies: ./backend, ./store (types), ./local, ./demoAircraftFiles,
- *   ./demoFileLinks, ./demoHistory, ./errors, convex/values (ConvexError),
- *   and the src/domain modules it runs.
+ *   ./demoFileLinks, ./demoHistory, ./demoSettings, ./errors, convex/values
+ *   (ConvexError), and the src/domain modules it runs.
  */
 import {
   groupDeletionPlan,
@@ -77,8 +77,16 @@ import { deleteInspectionTemplates } from "../domain/deleteInspectionTemplates";
 import { submitOperation } from "../domain/flightSubmission";
 import { auditEntry } from "../domain/changeLog";
 import { reviewFlight } from "../domain/flightReview";
-import { flightTypeListFrom } from "../domain/flightTypes";
-import { newestVersion } from "../domain/settingVersions";
+import {
+  applyFlightTypeCommand,
+  changesList,
+  flightTypeCommandSchema,
+  flightTypeListFrom,
+  flightTypeListSchema,
+  type FlightTypeCommand,
+} from "../domain/flightTypes";
+import { newestVersion, nextVersion } from "../domain/settingVersions";
+import { appendDemoSetting } from "./demoSettings";
 import { saveChecklist } from "../domain/checklists";
 import {
   FILE_SIGNATURE_LENGTH,
@@ -1150,6 +1158,15 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           throw Error("Permission denied.");
         s.certificationFiles = s.certificationFiles?.filter((f) => f.id !== id);
       }),
+    flightTypes: ({ command, version }) =>
+      modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        changeDemoFlightTypes(
+          s,
+          flightTypeCommandSchema.parse(command),
+          version,
+        );
+      }),
     updateUser: (input) =>
       modify((s) => {
         if (!s.user.isAdmin) throw Error("Administrator permission required.");
@@ -1409,4 +1426,29 @@ function replaceReport(s: Snapshot, next: Discrepancy) {
 function withDemoFlightTypes(s: Snapshot): Snapshot {
   const row = newestVersion(s.settingVersions ?? {}, "flightType");
   return { ...s, installProfile: { flightTypes: flightTypeListFrom(row) } };
+}
+
+// The server's flightTypes.change on the demo's versions: the version first,
+// so a stale form is refused even for a command that changes nothing, and
+// no version or change-log row for such a command.
+function changeDemoFlightTypes(
+  s: Snapshot,
+  command: FlightTypeCommand,
+  version: number,
+) {
+  const row = newestVersion(s.settingVersions ?? {}, "flightType");
+  const current = flightTypeListFrom(row);
+  nextVersion("flightType", row?.version ?? 0, version);
+  const change = applyFlightTypeCommand(current, command);
+  if (!changesList(current, change)) return;
+  appendDemoSetting(s, "flightType", {
+    expectedVersion: version,
+    savedBy: s.user.id,
+    reason: change.reason,
+    schema: flightTypeListSchema,
+    payload: change.list,
+    action: change.action,
+    before: change.before,
+    after: change.after,
+  });
 }

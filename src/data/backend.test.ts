@@ -205,6 +205,17 @@ const CASES: Case[] = [
     args: {},
   },
   {
+    method: "flightTypes",
+    call: (b) =>
+      b.flightTypes({
+        command: { action: "add", label: "Banner tow" },
+        version: 3,
+      }),
+    kind: "mutation",
+    name: "flightTypes:change",
+    args: { command: '{"action":"add","label":"Banner tow"}', version: 3 },
+  },
+  {
     method: "partsRequest",
     call: (b) => b.partsRequest(opaque()),
     kind: "mutation",
