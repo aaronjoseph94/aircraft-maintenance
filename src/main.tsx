@@ -1044,12 +1044,13 @@ function Welcome({
   children: React.ReactNode;
 }) {
   useInstallTitle(title);
+  const name = useInstallAppName();
   const environment = useInstallEnvironment();
   return (
     <div className="welcome">
       <main className="welcome-card">
         <StagingLabel environment={environment} />
-        <Wordmark size="lg" />
+        <Wordmark size="lg" name={name} />
         {children}
       </main>
     </div>

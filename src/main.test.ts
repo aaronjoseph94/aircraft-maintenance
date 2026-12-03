@@ -78,6 +78,14 @@ const PUBLISHED_PRIVACY = {
   text: "Skyline keeps your name with each record you sign.",
   savedAt: SIGNED_IN_AT,
 };
+const INSTALL_NAME = "Skyline Charter Operations";
+// Each signed-out screen on the Welcome card, with the setup status it needs.
+const SIGNED_OUT_SCREENS = [
+  ["/", "ready"],
+  ["/setup", "open"],
+  ["/privacy", "ready"],
+  ["/terms", "ready"],
+] as const;
 // The router keeps its keys in history.state; replacing the address keeps them.
 const ROUTER_STATE = { __TSR_key: "entry-key", __TSR_index: 3 };
 
@@ -1369,6 +1377,34 @@ describe("setting up an install before sign-in", () => {
   });
 });
 
+describe("the name on the signed-out card", () => {
+  it("names the install from its config on sign-in, /setup, /privacy and /terms", async () => {
+    await startWith({ ...LIVE_CONFIG, appName: INSTALL_NAME });
+    await waitForApp();
+    const legal = { privacyNotice: PUBLISHED_PRIVACY, termsOfUse: null };
+    for (const [path, status] of SIGNED_OUT_SCREENS) {
+      const markup = signedOutAt(path, status, legal);
+      expect(markup).toContain(cardNamed(INSTALL_NAME));
+      expect(markup).not.toContain(PRODUCT_NAME);
+    }
+  });
+
+  it("shows the install's name without hidden characters", async () => {
+    const { applyInstallBranding } =
+      await import("./components/installBranding");
+    applyInstallBranding({
+      ...installConfigSchema.parse(LIVE_CONFIG),
+      appName: "Acme \u202Eriaper\u202C Air",
+    });
+    expect(opened()).toContain(cardNamed("Acme riaper Air"));
+  });
+
+  it("names the product while the install config cannot be read", async () => {
+    await startWith(null, () => Promise.reject(new TypeError("offline")));
+    expect(await setupScreen()).toContain(cardNamed(PRODUCT_NAME));
+  });
+});
+
 describe("privacy and terms before sign-in", () => {
   it("links the privacy notice and terms of use under sign-in and setup only once each is published", () => {
     for (const legal of [{}, { privacyNotice: null, termsOfUse: null }]) {
@@ -1555,6 +1591,10 @@ function signedOutAt(
     [LEGAL_PUBLISHED]: (args: { kind: string }) => legal[args.kind],
   };
   return screen({}, SIGNED_OUT);
+}
+
+function cardNamed(name: string) {
+  return `<span class="ds-wordmark ds-wordmark-lg">${name}</span>`;
 }
 
 function received(
