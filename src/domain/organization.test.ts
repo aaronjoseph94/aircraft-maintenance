@@ -1,15 +1,18 @@
 /**
  * Responsibility: Pins the organization record's rules: its field limits,
  *   the identity every role reads and its reader, the done rule, the change
- *   list and the administrators' read of a stored version.
+ *   list, the administrators' read of a stored version, and the identity
+ *   line and postal lines every view prints.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/organization.ts, ./settingVersions (type).
  */
 import { describe, expect, it } from "vitest";
 import {
+  organizationAddressLines,
   organizationChange,
   organizationDone,
   organizationIdentity,
+  organizationLine,
   organizationOf,
   organizationRecordOf,
   organizationSchema,
@@ -218,5 +221,52 @@ describe("organizationOf", () => {
   it("never hands on a contact person, even from a widened copy", () => {
     const widened = { installProfile: { organization: ORG } };
     expect(JSON.stringify(organizationOf(widened))).not.toContain("Pat Doe");
+  });
+});
+
+describe("organizationLine", () => {
+  it("names the organization with its certificate number when it has one", () => {
+    expect(
+      organizationLine({ name: "Skyline", certificateNumber: "SKY123" }),
+    ).toBe("Skyline, certificate number SKY123");
+    expect(organizationLine({ name: "Skyline" })).toBe("Skyline");
+  });
+});
+
+describe("organizationAddressLines", () => {
+  it("prints the postal lines in order, the city line joined by commas", () => {
+    expect(organizationAddressLines(organizationIdentity(ORG)!)).toEqual([
+      "1 Hangar Way",
+      "Wichita, KS, 67209",
+      "US",
+    ]);
+  });
+
+  it("keeps the address's company line only when it differs from the name", () => {
+    const other = organizationIdentity({
+      ...ORG,
+      address: { ...ORG.address!, organization: "Skyline Hangar 3" },
+    })!;
+    expect(organizationAddressLines(other)[0]).toBe("Skyline Hangar 3");
+    const repeated = organizationIdentity({
+      ...ORG,
+      address: { ...ORG.address!, organization: " skyline aviation " },
+    })!;
+    expect(organizationAddressLines(repeated)[0]).toBe("1 Hangar Way");
+  });
+
+  it("prints no lines without an address, and never the contact person", () => {
+    expect(
+      organizationAddressLines(
+        organizationIdentity({ ...ORG, address: undefined })!,
+      ),
+    ).toEqual([]);
+    // Characterizes current behaviour: a widened copy's contact is ignored.
+    const widened = { ...ORG } as unknown as Parameters<
+      typeof organizationAddressLines
+    >[0];
+    expect(organizationAddressLines(widened).join("\n")).not.toMatch(
+      /Pat Doe|pat@skyline|555/,
+    );
   });
 });

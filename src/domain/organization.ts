@@ -1,7 +1,7 @@
 /**
  * Responsibility: The organization an install serves: its stored record, the
- *   identity every role reads and its reader, the done rule and the change
- *   list of a save.
+ *   identity every role reads, its reader and how it prints, the done rule
+ *   and the change list of a save.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
  * Dependencies: zod, ./addresses, ./fleet (websiteSchema), ./installConfig,
  *   ./installProfile (type), ./settingVersions.
@@ -113,6 +113,52 @@ export function organizationOf(s: ProfileHolder): OrganizationIdentity | null {
   return cached.success ? organizationIdentity(cached.data) : null;
 }
 
+/** What an export or page prints to name the organization. */
+export interface ExportIdentity {
+  name: string;
+  certificateNumber?: string;
+}
+
+/**
+ * The organization named in one line, as every view reads it.
+ *
+ * @param identity - The name and, when the organization holds one, its
+ *   operator certificate number.
+ * @returns "Skyline, certificate number SKY123", or "Skyline" without one.
+ */
+export function organizationLine(identity: ExportIdentity): string {
+  const { name, certificateNumber } = identity;
+  return certificateNumber
+    ? `${name}, certificate number ${certificateNumber}`
+    : name;
+}
+
+/**
+ * The organization's postal address as printed lines, for pages and exports
+ * every view reads.
+ *
+ * @param identity - The organization's identity.
+ * @returns The company line (left out when it repeats the organization's
+ *   name, ignoring case and spaces), street, second street line, "city,
+ *   region, postal code" and country, skipping blank ones; none without an
+ *   address. Never a contact name, email or phone.
+ */
+export function organizationAddressLines(
+  identity: OrganizationIdentity,
+): string[] {
+  const address = identity.address;
+  if (!address) return [];
+  const company = sameName(address.organization, identity.name)
+    ? ""
+    : address.organization;
+  const place = [address.city, address.region, address.postalCode]
+    .filter(Boolean)
+    .join(", ");
+  return [company, address.street, address.street2, place, address.country]
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 /**
  * Whether the organization is set up: it has a name and a way to reach it.
  *
@@ -188,6 +234,10 @@ function postalLines(address: Address): PostalAddress {
     postalCode: address.postalCode,
     country: address.country,
   };
+}
+
+function sameName(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 function optionalLine(max: number) {
