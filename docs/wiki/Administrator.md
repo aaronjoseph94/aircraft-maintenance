@@ -28,6 +28,7 @@ has one: Demo Flight Operations.
 | See who changed what                       | [Read the change history](#read-the-change-history)                     |
 | Export data                                | [Export data](#export-data)                                             |
 | Set the FAA, address or parts supplier key | [Set integration keys](#set-integration-keys)                           |
+| Record the organization's details          | [Record the organization](#record-the-organization)                     |
 
 ## How permission groups work
 
@@ -151,6 +152,14 @@ A system administrator sets these in **Settings → System**:
 A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
 [Settings](Settings.md#system). The demo accepts no keys.
+
+## Record the organization
+
+A system administrator records who the install serves in **Settings →
+Organization → Details**: the name, short name, address with a contact,
+website and certificate number. Owners and board members see the name,
+certificate number and postal address on **About these records**, never the
+contact. The fields are in [Organization](../organization.md).
 
 ## You cannot remove your own administrator access
 
