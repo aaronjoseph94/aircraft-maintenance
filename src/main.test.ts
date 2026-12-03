@@ -1403,7 +1403,23 @@ describe("privacy and terms before sign-in", () => {
     const terms = signedOutAt("/terms", "ready", { termsOfUse: null });
     expect(terms).toContain("<h1>Terms of use</h1>");
     expect(terms).toContain("has not published its terms of use yet.");
-    expect(terms).toContain('<a href="/">Back to sign-in</a>');
+    expect(terms).toContain(
+      '<a href="/" class="legal-link">Back to sign-in</a>',
+    );
+  });
+
+  it("titles /privacy and /terms before sign-in with the page's name", () => {
+    signedOutAt("/terms", "ready", { termsOfUse: null });
+    for (const effect of live.effects) effect();
+    expect(document.title).toMatch(/^Terms of use · ./);
+  });
+
+  it("offers Try again, and links nothing, when a legal text cannot be read before sign-in", () => {
+    const failed = { privacyNotice: new Error("Server Error") };
+    const privacy = signedOutAt("/privacy", "ready", failed);
+    expect(privacy).toContain("The current version could not be loaded.");
+    expect(privacy).toMatch(/<button[^>]*>Try again<\/button>/);
+    expect(signedOutAt("/", "ready", failed)).not.toContain(PRIVACY_LINK);
   });
 
   it("asks for a connection on /privacy offline", () => {

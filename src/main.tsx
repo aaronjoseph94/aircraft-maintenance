@@ -63,6 +63,7 @@ import type { ClaimOutcome, SetupStatus } from "./domain/setupCode";
 import {
   LEGAL_KINDS,
   LEGAL_PATHS,
+  LEGAL_TITLES,
   type LegalKind,
   type PublishedLegalText,
 } from "./domain/legalTexts";
@@ -135,7 +136,7 @@ type ClaimMutation = (input: ClaimInput) => Promise<ClaimOutcome>;
 // The screens a signed-out visitor reaches by address.
 type PublicScreen = "setup" | LegalKind;
 type LegalAnswer = PublishedLegalText | null | undefined;
-type LegalAnswers = Record<LegalKind, LegalAnswer>;
+type LegalAnswers = Record<LegalKind, LegalAnswer | Error>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
 type SetupIssue = Exclude<StartResult["status"], "ready">;
 type ReadyStart = Extract<StartResult, { status: "ready" }>;
@@ -661,25 +662,39 @@ function SetupRoute({
 // Before sign-in the install's own name stands for the organization, which
 // only signed-in members can read. The back link reloads at "/", as the
 // footnote links reload here.
-function LegalRoute({ kind, text }: { kind: LegalKind; text: LegalAnswer }) {
+// A failed public query is not asked again by itself; a reload asks afresh.
+function LegalRoute({
+  kind,
+  text,
+}: {
+  kind: LegalKind;
+  text: LegalAnswer | Error;
+}) {
   const { online } = useWorkspace();
   const name = useInstallAppName();
+  const failed = text instanceof Error;
   return (
-    <Welcome>
+    <Welcome title={LEGAL_TITLES[kind]}>
       <LegalTextView
         kind={kind}
-        text={text}
+        text={failed ? undefined : text}
         organizationName={name}
         online={online}
+        failure={failed ? { retry: reloadPage } : undefined}
       />
       <p className="welcome-footnote">
-        <a href="/">Back to sign-in</a>
+        <a href="/" className="legal-link">
+          Back to sign-in
+        </a>
       </p>
     </Welcome>
   );
 }
+function reloadPage() {
+  window.location.reload();
+}
 // Both texts are asked for on every signed-out screen, so sign-in and setup
-// can link the published ones. A failed answer counts as not yet known.
+// can link the published ones. A failed answer links nothing.
 function usePublishedLegalTexts(): LegalAnswers {
   const request = useMemo(
     () =>
@@ -692,19 +707,17 @@ function usePublishedLegalTexts(): LegalAnswers {
     [],
   );
   const answers: Record<string, LegalAnswer | Error> = useQueries(request);
-  const answerOf = (kind: LegalKind) => {
-    const answer = answers[kind];
-    return answer instanceof Error ? undefined : answer;
-  };
   return {
-    privacyNotice: answerOf("privacyNotice"),
-    termsOfUse: answerOf("termsOfUse"),
+    privacyNotice: answers.privacyNotice,
+    termsOfUse: answers.termsOfUse,
   };
 }
 function publishedOf(legal: LegalAnswers): Record<LegalKind, boolean> {
+  const published = (answer: LegalAnswer | Error) =>
+    !!answer && !(answer instanceof Error);
   return {
-    privacyNotice: !!legal.privacyNotice,
-    termsOfUse: !!legal.termsOfUse,
+    privacyNotice: published(legal.privacyNotice),
+    termsOfUse: published(legal.termsOfUse),
   };
 }
 // The address changes only after sign-in, and never carries the code.
@@ -1023,8 +1036,14 @@ function PasswordField() {
 }
 // The staging label comes first, so a screen reader meets it before the
 // screen's heading.
-function Welcome({ children }: { children: React.ReactNode }) {
-  useInstallTitle();
+function Welcome({
+  title,
+  children,
+}: {
+  title?: string;
+  children: React.ReactNode;
+}) {
+  useInstallTitle(title);
   const environment = useInstallEnvironment();
   return (
     <div className="welcome">
