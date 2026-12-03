@@ -85,7 +85,7 @@ jobs:
         if: ${{ env.INSTALL_KIND == 'customer' }}
         run: |
           node scripts/legal-launch-gate.mjs || {
-            echo "::error::A customer install takes no release until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md), so nothing was deployed."
+            echo "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install."
             exit 1
           }
 

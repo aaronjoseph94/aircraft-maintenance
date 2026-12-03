@@ -78,6 +78,9 @@ const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [CONVEX_STEP]: `\${{ ${SUPERSEDED_SKIPS} && steps.overlay.outputs.convex-url != '' }}`,
   [SUMMARY_STEP]: `\${{ always() && ${SUPERSEDED_SKIPS} }}`,
 };
+// Shared with First-time setup, whose gate runs the same script.
+const GATE_REFUSAL =
+  "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install.";
 const REPOSITORY = "example-org/example-repo";
 const WORKFLOW_FILE = path.basename(WORKFLOW);
 
@@ -565,10 +568,7 @@ describe("Deploy an install: the legal launch gate", () => {
 
     expect(run.status).toBe(problems.length ? 1 : 0);
     for (const problem of problems) expect(run.output).toContain(problem);
-    if (problems.length)
-      expect(run.output).toContain(
-        "::error::A customer install takes no release until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md), so nothing was deployed.",
-      );
+    if (problems.length) expect(run.output).toContain(GATE_REFUSAL);
   });
 });
 

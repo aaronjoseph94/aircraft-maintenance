@@ -277,12 +277,13 @@ jobs:
       # Every customer's privacy notice shows the vendor's error-report
       # paragraph, so a customer install takes no release until a lawyer has
       # approved it and its facts are settled. The gate reads this commit's
-      # own facts; staging and demo are the vendor's, and never wait.
+      # own facts; staging and demo are the vendor's, and never wait. The same
+      # step guards First-time setup.
       - name: Require approved error-report wording
         if: ${{ env.INSTALL_KIND == 'customer' && steps.newest.outputs.superseded != 'true' }}
         run: |
           node scripts/legal-launch-gate.mjs || {
-            echo "::error::A customer install takes no release until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md), so nothing was deployed."
+            echo "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install."
             exit 1
           }
 
