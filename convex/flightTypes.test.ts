@@ -74,6 +74,17 @@ function damageList({ t, ids }: SampleRoles) {
   });
 }
 
+// The user sees a refusal only as a ConvexError: production shows any other
+// error as "Server Error", while convex-test passes it through.
+async function expectRefusal(call: Promise<unknown>, message: string) {
+  const error = await call.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(ConvexError);
+  expect(error).toMatchObject({ data: message });
+}
+
 // The stored versions and the list's change-log rows, newest first.
 function stored({ t }: SampleRoles) {
   return t.run(async (ctx) => ({
@@ -89,7 +100,8 @@ it("lets only system administrators change the list", async () => {
   const roles = await seedSampleRoles();
   const add: FlightTypeCommand = { action: "add", label: "Banner tow" };
   for (const caller of [roles.manager, roles.pilot, roles.owner])
-    await expect(send(caller, add, 0)).rejects.toThrow(
+    await expectRefusal(
+      send(caller, add, 0),
       "Administrator permission required.",
     );
   await expect(send(roles.t, add, 0)).rejects.toThrow(
@@ -139,29 +151,43 @@ it("adds, retires with a reason, restores, moves and makes default, one version 
     undefined,
   ]);
   expect(versions[1].reason).toBe(REASON);
-  expect(JSON.parse(audit[4].after!)).toEqual(BANNER_TOW);
+  const retiredTow = { ...BANNER_TOW, retired: true };
+  const parsed = (text?: string) => (text ? JSON.parse(text) : undefined);
+  expect(audit.map((row) => [parsed(row.before), parsed(row.after)])).toEqual([
+    [DEFAULT_FLIGHT_TYPES.types[0], BANNER_TOW],
+    [
+      { ...BANNER_TOW, position: 4 },
+      { ...BANNER_TOW, position: 0 },
+    ],
+    [retiredTow, BANNER_TOW],
+    [BANNER_TOW, retiredTow],
+    [undefined, BANNER_TOW],
+  ]);
 });
 
 it("refuses a stale version with the stale-save message", async () => {
   const roles = await seedSampleRoles();
   await send(roles.root, { action: "add", label: "Banner tow" }, 0);
   const before = await stored(roles);
-  await expect(
+  await expectRefusal(
     send(roles.root, { action: "add", label: "Glider tow" }, 0),
-  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+    STALE_RECORD_MESSAGE,
+  );
   // A form opened before the change is stale even when its command would
   // change nothing now.
-  await expect(
+  await expectRefusal(
     send(roles.root, { action: "restore", id: "private-91" }, 0),
-  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+    STALE_RECORD_MESSAGE,
+  );
   expect(await stored(roles)).toEqual(before);
 });
 
 it("shows a list rule's refusal and writes nothing", async () => {
   const roles = await seedSampleRoles();
-  await expect(
+  await expectRefusal(
     send(roles.root, { action: "retire", id: "private-91" }, 0),
-  ).rejects.toThrow("Make another type the default before retiring this one.");
+    "Make another type the default before retiring this one.",
+  );
   const unknownAction = JSON.stringify({ action: "delete", id: "private-91" });
   await expect(
     roles.root.mutation(api.flightTypes.change, {
@@ -234,17 +260,17 @@ it("refuses a repair without a reason, against a stale version, or with a list t
   await damageList(roles);
   const before = await stored(roles);
   for (const reason of ["", "   "])
-    await expect(repair(roles, CORRECTED, 1, reason)).rejects.toThrow(
+    await expectRefusal(
+      repair(roles, CORRECTED, 1, reason),
       "Give the reason for the repair.",
     );
-  await expect(repair(roles, CORRECTED, 0)).rejects.toThrow(
-    STALE_RECORD_MESSAGE,
-  );
+  await expectRefusal(repair(roles, CORRECTED, 0), STALE_RECORD_MESSAGE);
   const noneInUse = {
     ...CORRECTED,
     types: CORRECTED.types.map((type) => ({ ...type, retired: true })),
   };
-  await expect(repair(roles, noneInUse, 1)).rejects.toThrow(
+  await expectRefusal(
+    repair(roles, noneInUse, 1),
     "The default flight type must be listed and in use.",
   );
   expect(await stored(roles)).toEqual(before);
