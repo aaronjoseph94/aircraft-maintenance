@@ -191,6 +191,7 @@ function BehindNotice(props: NoticeProps) {
         comparing={comparing}
         onCompare={() => setComparing(!comparing)}
       />
+      {!edit.reachable && <p>{reconnectToCompare(latest)}</p>}
       {edit.error && (
         <p role="alert" className="error">
           {edit.error}
@@ -202,7 +203,8 @@ function BehindNotice(props: NoticeProps) {
 }
 
 // Starting again and keeping the draft both unmount the notice, so each
-// hands focus to the text box rather than drop it to the page.
+// hands focus to the text box rather than drop it to the page. Starting again
+// needs the server, so offline it is off, as comparing is.
 function NoticeActions(
   props: NoticeProps & { comparing: boolean; onCompare: () => void },
 ) {
@@ -229,10 +231,13 @@ function NoticeActions(
           Review the differences
         </button>
       )}{" "}
-      <button type="button" className="button small" onClick={restart}>
-        {latest
-          ? `Start from version ${latest}`
-          : "Start from the shipped text"}
+      <button
+        type="button"
+        className="button small"
+        disabled={!edit.reachable}
+        onClick={restart}
+      >
+        {startLabel(latest)}
       </button>{" "}
       <button type="button" className="button small" onClick={keep}>
         Keep my draft
@@ -270,6 +275,18 @@ function Differences({ kind, text }: { kind: LegalKind; text: string }) {
       </ol>
     </>
   );
+}
+
+function startLabel(latest: number): string {
+  return latest
+    ? `Start from version ${latest}`
+    : "Start from the shipped text";
+}
+
+function reconnectToCompare(latest: number): string {
+  return latest
+    ? `Reconnect to review the differences or start from version ${latest}.`
+    : "Reconnect to start from the shipped text.";
 }
 
 function DiffText({ line }: { line: DiffLine }) {
@@ -511,7 +528,7 @@ function useDraftKey(kind: LegalKind): string | undefined {
 // shipped template; every change is kept on the device at once. A current
 // version that cannot be read starts from the template, on top of `latest`,
 // so publishing replaces it. Starting again keeps the draft on screen until
-// the current version arrives.
+// the current version arrives; after a failed load, the next click retries.
 function useDraft(kind: LegalKind, latest: number) {
   const { backend, online, connected, demo } = useWorkspace();
   const key = useDraftKey(kind);
@@ -525,14 +542,13 @@ function useDraft(kind: LegalKind, latest: number) {
   useEffect(() => {
     if (!needed || !backend || !reachable) return;
     let active = true;
-    backend.legalText(kind).then(
-      (text) => {
-        if (!active) return;
-        setDraft(startingDraft(kind, text, latest));
-        setRestarting(false);
-      },
-      (e: unknown) => active && setError(errorText(e, LOAD_ERROR)),
-    );
+    backend
+      .legalText(kind)
+      .then(
+        (text) => active && setDraft(startingDraft(kind, text, latest)),
+        (e: unknown) => active && setError(errorText(e, LOAD_ERROR)),
+      )
+      .finally(() => active && setRestarting(false));
     return () => {
       active = false;
     };

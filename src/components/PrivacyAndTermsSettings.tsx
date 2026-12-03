@@ -66,7 +66,7 @@ export function PrivacyAndTermsSettings() {
           onPublished={(version) => {
             setStatus(`${LEGAL_TITLES[editing]} version ${version} published.`);
             setEditing(undefined);
-            versions.reload();
+            versions.reloadAfterPublish();
           }}
           onClose={() => setEditing(undefined)}
         />
@@ -143,7 +143,9 @@ function currentLine(versions: LegalVersionSummary[] | undefined) {
 }
 
 // Loads both lists again on each reconnect, after each publish and on Try
-// again; the demo's answer is [] at any time.
+// again; the demo's answer is [] at any time. A publish drops the lists it
+// made out of date, so Edit stays off until the new version is listed and the
+// editor never compares a fresh draft with the version before it.
 function useLegalVersions() {
   const { backend, online, connected, demo } = useWorkspace();
   const [lists, setLists] = useState<Versions>({});
@@ -165,12 +167,12 @@ function useLegalVersions() {
       active = false;
     };
   }, [backend, reachable, round]);
-  return {
-    lists,
-    error,
-    reachable,
-    reload: () => setRound((r) => r + 1),
+  const reload = () => setRound((r) => r + 1);
+  const reloadAfterPublish = () => {
+    setLists({});
+    reload();
   };
+  return { lists, error, reachable, reload, reloadAfterPublish };
 }
 
 async function loadVersions(backend: Backend): Promise<Versions> {

@@ -2,7 +2,8 @@
  * Responsibility: Pins Settings → Organization → Privacy and terms: the
  *   versions it lists, where the editor starts, each administrator's device
  *   draft, the checks that hold Publish back, filling in the organization,
- *   the preview, the demo and offline, and a draft from another version.
+ *   the preview, the demo and offline, a draft from another version, and
+ *   reopening the editor just after a publish.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/PrivacyAndTermsSettings.tsx, react-dom/server,
  *   src/domain (legalTemplates, legalTexts, rejection).
@@ -595,5 +596,74 @@ describe("the Privacy and terms block", () => {
     expect(control("text").value).toBe(NOTICE);
     expect(control("reason").value).toBe("");
     expect(storage.has(PRIVACY_DRAFT_KEY)).toBe(false);
+  });
+
+  it("disables Start from version N offline, and says why", async () => {
+    storage.set(
+      PRIVACY_DRAFT_KEY,
+      JSON.stringify({ version: 1, text: "Old draft", reason: "Old" }),
+    );
+    await openEditor("privacy notice");
+    ui.workspace.online = false;
+    const html = render();
+    expect(control("Start from version 2").disabled).toBe(true);
+    expect(html).toContain(
+      "Reconnect to review the differences or start from version 2.",
+    );
+    expect(storage.has(PRIVACY_DRAFT_KEY)).toBe(true);
+  });
+
+  it("starts again on a second try after the newer version failed to load", async () => {
+    storage.set(
+      PRIVACY_DRAFT_KEY,
+      JSON.stringify({ version: 1, text: "Old draft", reason: "Old" }),
+    );
+    let fails = true;
+    ui.workspace.backend = {
+      ...(ui.workspace.backend as object),
+      legalText: async (kind: LegalKind) => {
+        if (fails) throw new Error("Network down");
+        return published[kind];
+      },
+    };
+    await openEditor("privacy notice");
+    let html = await click("Start from version 2");
+    expect(html).toContain("Network down");
+    expect(control("text").value).toBe("Old draft");
+    fails = false;
+    html = await click("Start from version 2");
+    expect(html).not.toContain("Network down");
+    expect(control("text").value).toBe(NOTICE);
+  });
+
+  it("keeps Edit off after a publish until the new version is listed", async () => {
+    await openEditor("privacy notice");
+    await type("text", `${NOTICE}\nMore.`);
+    await type("reason", "Added a line");
+    let listed: (list: LegalVersionSummary[]) => void = () => undefined;
+    const backend = ui.workspace.backend as Props;
+    ui.workspace.backend = {
+      ...backend,
+      legalVersions: (kind: LegalKind) =>
+        kind === "privacyNotice"
+          ? new Promise((resolve) => (listed = resolve))
+          : Promise.resolve(versions[kind]),
+    };
+    published.privacyNotice = {
+      version: 3,
+      text: `${NOTICE}\nMore.`,
+      savedAt: 2,
+    };
+    let html = await click("Publish version 3");
+    // The publish closed the editor; only the block's own state stays.
+    for (const key of [...ui.states.keys()])
+      if (key !== "root") ui.states.delete(key);
+    expect(html).toContain("Privacy notice version 3 published.");
+    expect(control("Edit privacy notice").disabled).toBe(true);
+    listed([summary(3), ...versions.privacyNotice]);
+    html = await click("Edit privacy notice");
+    expect(html).not.toContain("This draft started from version");
+    expect(control("Publish version 4").disabled).toBe(true);
+    expect(control("text").value).toBe(`${NOTICE}\nMore.`);
   });
 });
