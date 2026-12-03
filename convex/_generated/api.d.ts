@@ -50,6 +50,7 @@ import type * as fleet from "../fleet.js";
 import type * as flightPlans from "../flightPlans.js";
 import type * as flightTotals from "../flightTotals.js";
 import type * as flightTypes from "../flightTypes.js";
+import type * as gettingStarted from "../gettingStarted.js";
 import type * as groupAudit from "../groupAudit.js";
 import type * as groupDeletion from "../groupDeletion.js";
 import type * as history from "../history.js";
@@ -154,6 +155,7 @@ declare const fullApi: ApiFromModules<{
   flightPlans: typeof flightPlans;
   flightTotals: typeof flightTotals;
   flightTypes: typeof flightTypes;
+  gettingStarted: typeof gettingStarted;
   groupAudit: typeof groupAudit;
   groupDeletion: typeof groupDeletion;
   history: typeof history;

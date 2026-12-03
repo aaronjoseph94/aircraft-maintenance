@@ -201,6 +201,10 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "legalTexts:versions":
     "Install-wide legal texts, system administrators only.",
   "legalTexts:publish": "Install-wide legal texts, system administrators only.",
+  "gettingStarted:facts":
+    "Install-wide setup progress, system administrators only.",
+  "gettingStarted:setHidden":
+    "Install-wide setup progress, system administrators only.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -856,6 +860,19 @@ const CASES: Case[] = [
     command: JSON.stringify({ kind: "accent", accent: "plum" }),
     version: 0,
   })).refuses(ADMIN),
+  callQuery(
+    api.gettingStarted.facts,
+    "the install's setup progress",
+    () => ({}),
+  ).refuses(ADMIN),
+  callMutation(
+    api.gettingStarted.setHidden,
+    "the Getting started list",
+    () => ({
+      hidden: true,
+      version: 0,
+    }),
+  ).refuses(ADMIN),
   callAction(api.branding.upload, "the install's logo", () => ({
     kind: "logo",
     files: [{ type: "image/png", bytes: pngOf(64, 64) }],
