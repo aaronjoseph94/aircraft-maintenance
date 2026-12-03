@@ -131,7 +131,7 @@ export function paperCheckPdf(
     "Maintenance sign-offs",
     [...PAPER_CHECK_WORK_COLUMNS],
     WORK_SHARES,
-    check.work.map((r) => Object.values(r)),
+    check.work.map((r) => [r.date, r.summary, r.signedBy, r.photo, r.checked]),
   );
   writeFooters(sheet);
   return pdf;
