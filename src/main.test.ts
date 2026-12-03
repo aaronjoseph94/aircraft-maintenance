@@ -1624,6 +1624,7 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
     ...recordedListeners(),
   });
   vi.stubGlobal("document", {
+    documentElement: { setAttribute: () => {} },
     getElementById: () => ({}),
     querySelectorAll: () => [],
     title: "",
