@@ -11,11 +11,11 @@
  *   src/domain/organization.ts (ExportIdentity),
  *   src/domain/hiddenCharacters.ts (fileNamePart).
  *
- * Follows the sample-status-report.docx worksheet. It prints recorded data only:
- * blank fields and signatures are left for a person to complete. Every page
- * is in the embedded DejaVu Sans, which has one face; the organization's
- * name, the AD number, its section and continuation lines print stroked, so
- * each record stands out.
+ * Follows the sample-status-report.docx worksheet. It prints recorded data
+ * only: blank fields and signatures are left for a person to complete.
+ * Every page is in the embedded DejaVu Sans, which has one face; the
+ * organization's name, the AD number, its section and continuation lines
+ * print stroked, so each record stands out.
  */
 import { jsPDF } from "jspdf";
 import { cutToWidth, drawText } from "./pdfDraw";

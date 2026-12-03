@@ -92,8 +92,9 @@ type Page = {
  * wrapped to the text width with a small gap after each paragraph. Lines
  * continue on a new page once a page is full, above the footer when there
  * is one. CRLF ends a line; every other control character except a newline
- * prints as a space, and a hidden character as nothing. A character the font lacks
- * prints as an empty box, and then the footer ends with a line saying so.
+ * prints as a space, and a hidden character as nothing. A character the
+ * font lacks prints as an empty box, and then the footer ends with a line
+ * saying so.
  *
  * @param paragraphs - The document's text, in order.
  * @param font - The Unicode font to embed, from `loadDejaVuFont()`.
