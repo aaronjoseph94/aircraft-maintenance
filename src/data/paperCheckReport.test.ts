@@ -13,6 +13,10 @@ import { expect, it } from "vitest";
 import { demoSnapshot } from "./demo";
 import type { Flight, Snapshot } from "../domain/model";
 import {
+  WORK_ORDER_TEXT_MAX_LENGTH,
+  type WorkOrder,
+} from "../domain/workOrders";
+import {
   PAGE_FOOTER_CHANGES,
   timeZoneCsvNoteLines,
   timeZoneNoteLines,
@@ -148,6 +152,44 @@ it("ends every PDF page with the zone notes, apart from the rows, at the maximum
     expect(text).toContain(notes.at(-1));
     expect(Math.max(...runs.map((run) => run.top))).toBeLessThan(height);
   }
+});
+
+it("splits a work order taller than a page, losing and overprinting nothing", async () => {
+  const s = withRecords(demoSnapshot(), MAX_RECORDS);
+  s.flights = Array.from({ length: 40 }, (_, i) => ({
+    ...marchFlight(s),
+    uuid: `march-${i}`,
+  }));
+  // Numbered words, so a lost or repeated piece of the scope shows.
+  const words = Array.from(
+    { length: WORK_ORDER_TEXT_MAX_LENGTH / 6 },
+    (_, i) => `s${String(i).padStart(4, "0")}`,
+  );
+  const scope = words.join(" ");
+  expect(scope.length).toBeLessThanOrEqual(WORK_ORDER_TEXT_MAX_LENGTH);
+  s.workOrders = [
+    {
+      uuid: "long",
+      aircraftUuid: s.aircraft[0].uuid,
+      number: "",
+      status: "completed",
+      completionDate: "2026-03-20",
+      scope,
+      supervisor: "Lee",
+    } as WorkOrder,
+  ];
+  const pdf = paperCheckPdf(s, s.aircraft[0].uuid, "2026-03", NOW);
+  const printed: string[] = [];
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+    expectApart(runs);
+    printed.push(
+      ...runs
+        .flatMap((run) => run.text.split(" "))
+        .filter((w) => /^s\d{4}$/.test(w)),
+    );
+  }
+  expect(printed).toEqual(words);
 });
 
 it("names the file after the aircraft and month", () => {

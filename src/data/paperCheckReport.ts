@@ -43,6 +43,10 @@ const FOOTER_MM = 204;
 const NOTES_GAP_MM = 4;
 const LINE_MM = 3.8;
 const CELL_PADDING_MM = 2;
+// Space above and below a row's or heading's lines.
+const ROW_PADDING_MM = 4;
+// The table title's line above its heading row.
+const TABLE_TITLE_MM = 7;
 const BODY_FONT_PT = 8;
 const CELL_FONT_PT = 8.5;
 // Start a table on a fresh page unless its heading and a few rows fit.
@@ -257,10 +261,9 @@ function writeTableHeading(sheet: Sheet, table: Table): void {
   pdf.setFontSize(10);
   pdf.setTextColor(...BRAND);
   pdf.text(table.title.toUpperCase(), LEFT_MM, sheet.y + 4);
-  sheet.y += 7;
-  pdf.setFontSize(BODY_FONT_PT);
-  const cells = wrapCells(pdf, table, table.labels);
-  const height = Math.max(...cells.map((c) => c.length)) * LINE_MM + 4;
+  sheet.y += TABLE_TITLE_MM;
+  const cells = wrapLabels(pdf, table);
+  const height = rowHeight(cells);
   let x = LEFT_MM;
   pdf.setFillColor(...HEADING_FILL);
   pdf.rect(LEFT_MM, sheet.y, WIDTH_MM, height, "F");
@@ -272,8 +275,19 @@ function writeTableHeading(sheet: Sheet, table: Table): void {
   sheet.y += height;
 }
 
+function wrapLabels(pdf: jsPDF, table: Table): string[][] {
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(BODY_FONT_PT);
+  return wrapCells(pdf, table, table.labels);
+}
+
+function rowHeight(cells: string[][]): number {
+  return Math.max(...cells.map((c) => c.length)) * LINE_MM + ROW_PADDING_MM;
+}
+
 // A row that does not fit moves whole to a new page, under the heading
-// again; the Checked cell stays empty for the pen.
+// again. One taller than a fresh page is split across pages instead, so no
+// line runs into the footer.
 function writeTableRow(
   sheet: Sheet,
   table: Table,
@@ -284,12 +298,39 @@ function writeTableRow(
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(CELL_FONT_PT);
   const cells = wrapCells(pdf, table, row);
-  const height = Math.max(...cells.map((c) => c.length)) * LINE_MM + 4;
-  if (sheet.y + height > sheet.bottom) {
-    startPage(sheet);
-    writeTableHeading(sheet, table);
+  const height = rowHeight(cells);
+  const page =
+    sheet.bottom - TOP_MM - TABLE_TITLE_MM - rowHeight(wrapLabels(pdf, table));
+  if (height <= page && sheet.y + height > sheet.bottom)
+    continueTable(sheet, table);
+  const lines = Math.max(...cells.map((c) => c.length));
+  for (let offset = 0; offset < lines;) {
+    if (countFreeLines(sheet) < 1) continueTable(sheet, table);
+    const count = Math.min(lines - offset, Math.max(1, countFreeLines(sheet)));
+    const part = cells.map((c) => c.slice(offset, offset + count));
+    drawTableRow(sheet, table, part, index);
+    offset += count;
   }
-  const { y } = sheet;
+}
+
+function continueTable(sheet: Sheet, table: Table): void {
+  startPage(sheet);
+  writeTableHeading(sheet, table);
+}
+
+function countFreeLines(sheet: Sheet): number {
+  return Math.floor((sheet.bottom - sheet.y - ROW_PADDING_MM) / LINE_MM);
+}
+
+// The Checked cell stays empty for the pen.
+function drawTableRow(
+  sheet: Sheet,
+  table: Table,
+  cells: string[][],
+  index: number,
+): void {
+  const { pdf, y } = sheet;
+  const height = rowHeight(cells);
   let x = LEFT_MM;
   pdf.setFillColor(...(index % 2 === 0 ? STRIPE : WHITE));
   pdf.rect(LEFT_MM, y, WIDTH_MM, height, "F");
@@ -297,7 +338,7 @@ function writeTableRow(
     pdf.setTextColor(...INK);
     pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
     pdf.setFontSize(CELL_FONT_PT);
-    if (table.labels[i] !== "Checked")
+    if (table.labels[i] !== "Checked" && lines.length)
       pdf.text(lines, x + CELL_PADDING_MM, y + 5);
     pdf.setDrawColor(...GRID);
     pdf.setLineWidth(0.15);
