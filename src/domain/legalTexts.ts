@@ -115,6 +115,13 @@ export const LEGAL_REFUSALS = {
   unchanged: (version: number) => `Nothing changed since version ${version}.`,
 } as const;
 
+/**
+ * Why publishing is unavailable without the server: in the demo, which has
+ * no administrator of its own, the texts stay the shipped drafts.
+ */
+export const LEGAL_PUBLISH_NEEDS_SERVER =
+  "Publishing needs the connected app. In the demo, an install's administrator publishes its own.";
+
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
 // The embedding, override and isolate controls (U+202A-U+202E,
 // U+2066-U+2069): invisible, yet they reorder the text around them.
