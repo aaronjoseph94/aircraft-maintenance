@@ -1,16 +1,21 @@
 /**
  * Responsibility: Pins the aircraft status sheet PDF, the organization it
- *   names, its records date and zone, and the Form 337 copies it lists: upload, owner view, archiving
- *   with a reason, and the audit.
+ *   names, its records date and zone (its file name's too), and the Form 337
+ *   copies it lists: upload, owner view, archiving with a reason, and the
+ *   audit.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
- *   node:path, tests/fixtures/demoOrganization.ts.
+ *   node:path, tests/fixtures (demoOrganization, browserClock).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { saveDemoOrganization } from "../fixtures/demoOrganization";
+import { pinBrowserClock } from "../fixtures/browserClock";
+
+// 02:00 UTC on 2 June is still 1 June in New York, the demo's records zone.
+const NEW_YORK_EVENING = Date.parse("2026-06-02T02:00:00Z");
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -60,6 +65,27 @@ test("aircraft details exports a readable PDF status sheet", async ({
   const first = await doc.getPage(1);
   const viewport = first.getViewport({ scale: 1 });
   expect(viewport.width).toBeGreaterThan(viewport.height);
+});
+
+test.describe("on a UTC device after midnight in the records zone", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("the file name uses the records date", async ({ page }) => {
+    await pinBrowserClock(page, NEW_YORK_EVENING);
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /View aircraft/i })
+      .first()
+      .click();
+    const downloading = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Export status sheet", exact: true })
+      .click();
+    expect((await downloading).suggestedFilename()).toMatch(
+      /-status-2026-06-01\.pdf$/,
+    );
+  });
 });
 
 test("the status sheet names the organization with its certificate number", async ({

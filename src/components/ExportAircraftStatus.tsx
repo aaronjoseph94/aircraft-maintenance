@@ -2,8 +2,9 @@
  * Responsibility: The "Export status sheet" button that saves an aircraft's
  *   status sheet as a PDF.
  * Layer: UI. Reads the snapshot it is given; the PDF is built in src/data.
- * Dependencies: src/domain/model.ts (localDate, Snapshot type),
+ * Dependencies: src/domain/model.ts (Snapshot type),
  *   src/domain/hiddenCharacters.ts (fileNamePart),
+ *   src/domain/recordsSettings.ts (recordsTodayOf),
  *   src/domain/organization.ts (ExportIdentity type),
  *   src/data/aircraftStatusReport.ts (loaded on first export), ./ui.tsx,
  *   ./useExportIdentity.
@@ -12,14 +13,16 @@
  */
 import { useState } from "react";
 import { fileNamePart } from "../domain/hiddenCharacters";
-import { localDate, type Snapshot } from "../domain/model";
+import type { Snapshot } from "../domain/model";
 import type { ExportIdentity } from "../domain/organization";
+import { recordsTodayOf } from "../domain/recordsSettings";
 import { errorText } from "./ui";
 import { useExportIdentity } from "./useExportIdentity";
 
 /**
  * Button that builds the aircraft's status sheet, naming the organization,
- * and saves it as `<registration>-status-<today>.pdf`.
+ * and saves it as `<registration>-status-<date>.pdf`, dated by the records
+ * date the sheet judges statuses on.
  *
  * @param props.state - Snapshot holding the aircraft and its records.
  * @param props.aircraftUuid - The aircraft to report on.
@@ -64,7 +67,9 @@ async function saveStatusSheet(
   const { aircraftStatusReport } = await import("../data/aircraftStatusReport");
   const registration =
     state.aircraft.find((a) => a.uuid === aircraftUuid)?.registration ?? "";
-  (await aircraftStatusReport(state, aircraftUuid, identity)).save(
-    `${fileNamePart(registration, "aircraft")}-status-${localDate()}.pdf`,
+  const now = new Date();
+  const date = recordsTodayOf(state, now.getTime());
+  (await aircraftStatusReport(state, aircraftUuid, identity, now)).save(
+    `${fileNamePart(registration, "aircraft")}-status-${date}.pdf`,
   );
 }
