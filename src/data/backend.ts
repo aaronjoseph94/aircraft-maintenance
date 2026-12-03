@@ -63,6 +63,7 @@ import type {
   EmailSettingsStatus,
   EmailTest,
 } from "../domain/emailSettings";
+import type { ServerGettingStartedFacts } from "../domain/gettingStarted";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import type {
   LegalKind,
@@ -985,6 +986,30 @@ export interface Backend {
    *   keys.
    */
   removeEmailSettings(version: number): Promise<unknown>;
+  /**
+   * The install's setup facts the Getting started list is judged from, for
+   * system administrators; never a key or a contact person. Read fresh each
+   * time: nothing here is kept on the device. The demo builds them from its
+   * own state, with email, legal texts and backups "unavailable".
+   *
+   * @throws "Administrator permission required."
+   */
+  gettingStartedFacts(): Promise<ServerGettingStartedFacts>;
+  /**
+   * Hides the Getting started list from the overview, or shows it again,
+   * for the whole install; one `gettingStarted.hidden` or
+   * `gettingStarted.shown` change-log row. Needs a connection; nothing is
+   * queued.
+   *
+   * @param input - The choice and the version the facts were loaded at.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for
+   *   a stale version; offline in the demo, "Reconnect to make this
+   *   change."
+   */
+  setGettingStartedHidden(input: {
+    hidden: boolean;
+    version: number;
+  }): Promise<unknown>;
 }
 
 /**
@@ -1375,6 +1400,9 @@ function bindSettingCalls(client: ConvexReactClient) {
     sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),
     removeEmailSettings: (version) =>
       client.mutation(api.emailSettings.remove, { version }),
+    gettingStartedFacts: () => client.query(api.gettingStarted.facts, {}),
+    setGettingStartedHidden: (input) =>
+      client.mutation(api.gettingStarted.setHidden, input),
   } satisfies Partial<Backend>;
 }
 

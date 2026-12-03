@@ -91,8 +91,13 @@ import {
 import {
   newestVersion,
   nextVersion,
+  readPayload,
   settingReason,
 } from "../domain/settingVersions";
+import {
+  gettingStartedPayloadSchema,
+  type ServerGettingStartedFacts,
+} from "../domain/gettingStarted";
 import {
   brandingChangeFor,
   brandingCommandSchema,
@@ -103,6 +108,7 @@ import {
 import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
 import {
   organizationChange,
+  organizationDone,
   organizationRecordOf,
   organizationSchema,
   type Organization,
@@ -1242,6 +1248,19 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     saveEmailSettings: refuseEmailSettings,
     sendTestEmail: refuseEmailSettings,
     removeEmailSettings: refuseEmailSettings,
+    gettingStartedFacts: async () => {
+      const current = workspace.getState();
+      const s =
+        (await local.readSnapshot(current.namespace + ":all")) ??
+        current.snapshot!;
+      if (!s.user.isAdmin) throw Error("Administrator permission required.");
+      return demoGettingStartedFacts(s);
+    },
+    setGettingStartedHidden: (input) =>
+      modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        setDemoGettingStartedHidden(s, input);
+      }),
     updateUser: (input) =>
       modify((s) => {
         if (!s.user.isAdmin) throw Error("Administrator permission required.");
@@ -1621,5 +1640,61 @@ function changeDemoZone(s: Snapshot, input: TimeZoneChangeInput) {
       ? undefined
       : { timeZone: state.zone, source: state.source },
     after: { timeZone: plan.payload.timeZone },
+  });
+}
+
+// The server's gettingStarted.facts on the demo's state. The demo sends no
+// email, publishes no legal text and makes no off-site copy, so those facts
+// are "unavailable" rather than a task it could never finish.
+function demoGettingStartedFacts(s: Snapshot): ServerGettingStartedFacts {
+  const profile = demoInstallProfile(s);
+  const row = newestVersion(s.settingVersions ?? {}, "organization");
+  const organization = organizationRecordOf(row, {}).organization;
+  const programGroups = new Set(
+    s.groups.filter((g) => g.programUuid).map((g) => g.id),
+  );
+  return {
+    organization: {
+      done: organizationDone(organization),
+      name: organization?.name ?? null,
+    },
+    recordsDefaults: {
+      timeZone: profile.records.timeZone.zone,
+      timeZoneConfirmed: profile.records.timeZone.confirmed,
+    },
+    email: "unavailable",
+    legal: "unavailable",
+    programCount: s.programs?.length ?? 0,
+    peopleAssigned: s.members.some(
+      (m) => m.active && m.groupIds.some((id) => programGroups.has(id)),
+    ),
+    latestOffsiteCopy: "unavailable",
+    hidden: profile.gettingStarted.hidden,
+    version: profile.versions.gettingStarted,
+  };
+}
+
+// The server's gettingStarted.setHidden on the demo's versions; a damaged
+// row has no value to record, and the save replaces it.
+function setDemoGettingStartedHidden(
+  s: Snapshot,
+  input: { hidden: boolean; version: number },
+) {
+  const before = readPayload(
+    "gettingStarted",
+    newestVersion(s.settingVersions ?? {}, "gettingStarted"),
+    gettingStartedPayloadSchema,
+  );
+  appendDemoSetting(s, "gettingStarted", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    schema: gettingStartedPayloadSchema,
+    payload: { hidden: input.hidden },
+    action: input.hidden ? "gettingStarted.hidden" : "gettingStarted.shown",
+    before:
+      before.state === "damaged"
+        ? undefined
+        : { hidden: before.state === "read" && before.value.hidden },
+    after: { hidden: input.hidden },
   });
 }
