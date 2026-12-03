@@ -32,7 +32,11 @@ const HMAC_SHA256 = { name: "HMAC", hash: "SHA-256" };
 
 /** The row and field a credential is stored in, which sealing binds it to. */
 export type SecretContext = {
-  table: "faaCredentials" | "addressVerificationSettings" | "spruceAccounts";
+  table:
+    | "faaCredentials"
+    | "addressVerificationSettings"
+    | "spruceAccounts"
+    | "emailSettings";
   /** "" for deployment-wide credentials. */
   programUuid: string;
   field: string;

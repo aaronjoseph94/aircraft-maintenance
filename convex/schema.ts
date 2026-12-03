@@ -413,6 +413,22 @@ export default defineSchema({
     version: v.number(),
     updatedAt: v.number(),
   }),
+  // The install's own Resend key (convex/emailSettings.ts), sealed, with its
+  // sender and latest test. One row at most; its history is in the audit. A
+  // row without a key turns email off, even with the deployment's variables.
+  emailSettings: defineTable({
+    key: v.optional(v.string()),
+    fromAddress: v.optional(v.string()),
+    version: v.number(),
+    updatedAt: v.number(),
+    lastTest: v.optional(
+      v.object({
+        at: v.number(),
+        accepted: v.boolean(),
+        problem: v.optional(v.string()),
+      }),
+    ),
+  }),
   // The one first-administrator setup code row (convex/setupCode.ts): its
   // hashes while it is pending, never the code. A claim deletes the hashes
   // and sets `claimedAt`, which closes setup for good, a restored backup

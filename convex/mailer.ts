@@ -2,11 +2,12 @@
  * Responsibility: The one email sender: Resend's API, its settings, the
  *   timeout, and counting what was sent and what failed.
  * Layer: Server. Used from actions only; it never reads the database.
- * Dependencies: none beyond the runtime's fetch.
+ * Dependencies: the runtime's fetch, src/domain/emailSettings (EmailRefusal).
  *
  * A failed email never stops the rest, and the log names the user id, never
  * the address or the content.
  */
+import type { EmailRefusal } from "../src/domain/emailSettings";
 
 const EMAIL_TIMEOUT_MS = 15000;
 const RESEND_URL = "https://api.resend.com/emails";
@@ -74,13 +75,62 @@ export function createMailer({ apiKey, from, siteUrl }: MailerSettings) {
   return { counts, send, siteUrl };
 }
 
+/** Whether Resend took one email, and why not when it did not. */
+export type SendOutcome =
+  { accepted: true } | { accepted: false; refusal: EmailRefusal };
+
+/**
+ * Sends one email and reports Resend's answer instead of throwing, so a
+ * settings test can word the refusal. Never logs the request or the answer.
+ *
+ * @param settings - The key and the From line.
+ * @param to - The one recipient.
+ * @returns `accepted` once Resend took it; else the HTTP status with
+ *   Resend's error `name` when the body has one, or `unreachable` after a
+ *   timeout or network failure.
+ */
+export async function sendOne(
+  settings: Pick<MailerSettings, "apiKey" | "from">,
+  to: string,
+  email: Email,
+): Promise<SendOutcome> {
+  let response: Response;
+  try {
+    response = await postEmail(settings.apiKey, settings.from, to, email);
+  } catch {
+    // fetch rejects only when no answer came: a timeout, a network failure
+    // or a redirect, which Resend never sends. All mean "not reached".
+    return { accepted: false, refusal: { kind: "unreachable" } };
+  }
+  if (response.ok) return { accepted: true };
+  const errorName = await readErrorName(response);
+  const refusal: EmailRefusal = { kind: "http", status: response.status };
+  return {
+    accepted: false,
+    refusal: errorName ? { ...refusal, errorName } : refusal,
+  };
+}
+
 async function sendEmail(
   apiKey: string,
   from: string,
   to: string,
   email: Email,
 ) {
-  const response = await fetch(RESEND_URL, {
+  const response = await postEmail(apiKey, from, to, email);
+  if (!response.ok)
+    throw new Error(
+      `Email provider rejected the request (${response.status}).`,
+    );
+}
+
+function postEmail(
+  apiKey: string,
+  from: string,
+  to: string,
+  email: Email,
+): Promise<Response> {
+  return fetch(RESEND_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -96,8 +146,15 @@ async function sendEmail(
     redirect: "error",
     signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
   });
-  if (!response.ok)
-    throw new Error(
-      `Email provider rejected the request (${response.status}).`,
-    );
+}
+
+async function readErrorName(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    const named = typeof body === "object" && body !== null && "name" in body;
+    return named && typeof body.name === "string" ? body.name : undefined;
+  } catch {
+    // A gateway's HTML error page is not JSON; the status alone words it.
+    return undefined;
+  }
 }
