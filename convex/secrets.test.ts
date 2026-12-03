@@ -21,6 +21,7 @@ import {
   openSecret,
   sealSecret,
   SEALED_V2,
+  sealedKeyConfigured,
   type SecretContext,
 } from "./secrets";
 const modules = import.meta.glob([
@@ -120,6 +121,16 @@ it("seals with the active key id and still opens values under retired-but-presen
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
   await expect(openSecret(old, faa)).rejects.toThrow(/key k1/);
   expect(await openSecret(fresh, faa)).toBe("rotated");
+});
+
+it("tells from the key id alone whether a value's key is configured", async () => {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", K1);
+  const sealed = await sealSecret("kept", faa);
+  expect(sealedKeyConfigured(sealed)).toBe(true);
+  expect(sealedKeyConfigured("plain")).toBe(false);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${K2}`);
+  expect(sealedKeyConfigured(sealed)).toBe(false);
 });
 
 it("tells which values a re-seal must replace", async () => {

@@ -87,6 +87,22 @@ export const SEALED_V2 =
   /^enc:v2:[a-z0-9]{1,16}:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}$/;
 
 /**
+ * Tells whether the key a stored credential was sealed under is configured,
+ * from the value's key id alone; nothing is decrypted, so a query may ask.
+ *
+ * @param stored - A stored credential.
+ * @returns False for a value that is not v2 or names a key id this
+ *   deployment lacks. True does not promise it opens: other key material
+ *   under the same id still fails in {@link openSecret}.
+ * @throws {ConvexError} A CREDENTIALS_ENCRYPTION_KEYS format error.
+ */
+export function sealedKeyConfigured(stored: string): boolean {
+  if (!stored.startsWith(V2)) return false;
+  const [keyId] = stored.slice(V2.length).split(":");
+  return readKeyring().has(keyId);
+}
+
+/**
  * Tells whether a key rotation must re-seal a stored credential.
  *
  * @param value - A stored credential.
