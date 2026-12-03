@@ -2,11 +2,13 @@
  * Responsibility: Characterizes serve-dist.mjs, the Cloudflare-like server the
  *   browser tests use: _headers rules, ignored assets, redirects, routing to
  *   the shell or the real Worker, the install from a config or a dotenv
- *   file, the install control endpoint, caching and CSP report collection.
+ *   file, the install control endpoint, the Worker's edge cache, caching and
+ *   CSP report collection.
  * Layer: Test. Starts the script on a fixture build and requests it over HTTP.
  * Dependencies: vitest, node built-ins, scripts/serve-dist.mjs,
  *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
- *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json.
+ *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json,
+ *   tests/fixtures/fakeConvexSite.ts.
  *
  * @vitest-environment node
  */
@@ -30,6 +32,7 @@ import {
 } from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
+import { startFakeConvexSite } from "../tests/fixtures/fakeConvexSite";
 import { workerVarsFor } from "../worker/installConfig";
 
 const SCRIPT = path.resolve(__dirname, "serve-dist.mjs");
@@ -453,6 +456,45 @@ describe("serve-dist.mjs --install control endpoint", () => {
     expect(refused.headers.get("x-install-control")).toBe("1");
     expect(await refused.text()).toBe(`convexUrl: ${BACKEND_URL_RULE}`);
     expect(kept).toEqual(startupVars);
+  });
+
+  it("keeps the Worker's edge copies of the branding until aged or reset", async () => {
+    const site = await startFakeConvexSite();
+    const branded = { ...startupVars, CONVEX_SITE_URL: site.url };
+    const appName = async () =>
+      (await (await fetch(`${installed}/config.json`)).json()).appName;
+    try {
+      site.set({ schemaVersion: 1, name: "Skyline Air Ops", accent: "plum" });
+      await control({ vars: branded });
+      expect(await appName()).toBe("Skyline Air Ops");
+
+      site.set({ schemaVersion: 1, name: "Hangar Ops", accent: "plum" });
+      expect(await appName()).toBe("Skyline Air Ops");
+      await control({ ageEdgeCache: 61 });
+      expect(await appName()).toBe("Hangar Ops");
+
+      // Past the fresh copy, a hanging site costs one fetch timeout, then the
+      // last good copy answers.
+      site.fail("slow");
+      expect((await control({ ageEdgeCache: 61 })).status).toBe(200);
+      const started = Date.now();
+      expect(await appName()).toBe("Hangar Ops");
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
+      expect(Date.now() - started).toBeLessThan(2_000);
+
+      site.fail("down");
+      await control({ reset: true });
+      await control({ vars: branded });
+      expect(await appName()).toBe(LIVE_CONFIG.appName);
+    } finally {
+      await site.close();
+    }
+  });
+
+  it("refuses an edge cache age that is not a whole number of seconds", async () => {
+    const refused = await control({ ageEdgeCache: -1 });
+
+    expect(refused.status).toBe(400);
   });
 
   it.each([
