@@ -59,7 +59,7 @@ export const save = mutation({
     );
     const row = await latestVersion(ctx, "organization");
     const change = organizationChange(readStored(row), after);
-    if (isUnchanged(change)) {
+    if (!change) {
       exposeRejections(() =>
         nextVersion("organization", row?.version ?? 0, args.version),
       );
@@ -112,13 +112,6 @@ export async function readOrganization(
 
 function readStored(row: SettingVersion | null): Organization | null {
   return organizationRecordOf(row, {}).organization;
-}
-
-function isUnchanged(change: ReturnType<typeof organizationChange>) {
-  return (
-    Object.keys(change.before).length === 0 &&
-    Object.keys(change.after).length === 0
-  );
 }
 
 async function saverNames(

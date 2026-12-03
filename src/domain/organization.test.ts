@@ -152,7 +152,7 @@ describe("organizationChange", () => {
       before: {},
       after: { name: "Skyline", website: "" },
     });
-    expect(organizationChange(ORG, ORG)).toEqual({ before: {}, after: {} });
+    expect(organizationChange(ORG, ORG)).toBeNull();
   });
 });
 

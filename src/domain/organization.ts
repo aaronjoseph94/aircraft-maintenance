@@ -131,18 +131,19 @@ export function organizationDone(
  *
  * @param before - The stored organization, or null for a first save.
  * @param after - The organization being saved.
- * @returns Only the fields whose values differ, each side as it was; both
- *   empty when nothing changed.
+ * @returns Only the fields whose values differ, each side as it was; null
+ *   when nothing changed, so the save writes nothing.
  */
 export function organizationChange(
   before: Organization | null,
   after: Organization,
-): { before: Partial<Organization>; after: Partial<Organization> } {
+): { before: Partial<Organization>; after: Partial<Organization> } | null {
   // Both sides come from organizationSchema, so their keys are in the same
   // order and JSON text compares their values.
   const changed = ORGANIZATION_FIELDS.filter(
     (field) => JSON.stringify(before?.[field]) !== JSON.stringify(after[field]),
   );
+  if (changed.length === 0) return null;
   const side = (o: Organization | null): Partial<Organization> =>
     Object.fromEntries(
       changed.filter((f) => o?.[f] !== undefined).map((f) => [f, o?.[f]]),
