@@ -1391,7 +1391,13 @@ function OrderActions(props: OrderActionsProps) {
         Save PO PDF
       </button>
       {repairRequests(po, s).map((r) => (
-        <RepairDocuments key={r.uuid} request={r} s={s} onError={onError} />
+        <RepairDocuments
+          key={r.uuid}
+          request={r}
+          s={s}
+          identity={buyer.identity}
+          onError={onError}
+        />
       ))}
       {po.phase === "draft" && <DraftActions {...props} />}
       {po.phase === "issued" && <IssuedActions {...props} />}
@@ -1411,29 +1417,33 @@ function OrderActions(props: OrderActionsProps) {
 type PartsRequest = NonNullable<Snapshot["partsRequests"]>[number];
 
 function RepairDocuments({
-  request: r,
+  request,
   s,
+  identity,
   onError,
 }: {
   request: PartsRequest;
   s: Snapshot;
+  identity: ExportIdentity;
   onError: (error: string) => void;
 }) {
+  const save = (kind: "request" | "packing", suffix: string) =>
+    saveRequestPdf({ request, s, kind, identity }, suffix, onError);
   return (
     <span>
       <button
         type="button"
         className="button"
-        onClick={() => saveRequestPdf(r, s, "request", "repair", onError)}
+        onClick={() => save("request", "repair")}
       >
-        Repair order / tag {r.number}
+        Repair order / tag {request.number}
       </button>
       <button
         type="button"
         className="button"
-        onClick={() => saveRequestPdf(r, s, "packing", "packing", onError)}
+        onClick={() => save("packing", "packing")}
       >
-        Packing slip {r.number}
+        Packing slip {request.number}
       </button>
     </span>
   );
@@ -2431,16 +2441,22 @@ function showPreview(preview: Window | null, pdf: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), PREVIEW_URL_LIFETIME_MS);
 }
 
+/** What a request document prints, and who it is from. */
+type RequestDocument = {
+  request: PartsRequest;
+  s: Snapshot;
+  kind: "request" | "packing";
+  identity: ExportIdentity;
+};
+
 async function saveRequestPdf(
-  request: PartsRequest,
-  s: Snapshot,
-  kind: "request" | "packing",
+  { request, s, kind, identity }: RequestDocument,
   suffix: string,
   onError: (error: string) => void,
 ) {
   try {
     const { requestPdf } = await import("../data/partsRequestPdf");
-    (await requestPdf(request, s, kind)).save(
+    (await requestPdf(request, s, kind, identity)).save(
       `${request.number}-${suffix}.pdf`,
     );
   } catch (e) {

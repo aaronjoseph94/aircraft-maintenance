@@ -49,15 +49,15 @@ export async function requestPdf(
   r: PartsRequest,
   s: Snapshot,
   kind: "request" | "packing",
-  identity?: ExportIdentity,
+  identity: ExportIdentity,
 ) {
   const purchases = (
     s.partsRequestPurchases ?? requestPurchases(s.purchaseOrders ?? [])
   ).filter((p) => p.requestUuid === r.uuid);
-  const out: Paragraph[] = identity
-    ? [{ text: identity.name, bold: true }]
-    : [];
-  out.push(...listDetails(r, kind, purchases));
+  const out: Paragraph[] = [
+    { text: identity.name, bold: true },
+    ...listDetails(r, kind, purchases),
+  ];
   for (const l of r.lines) out.push(...listLineParagraphs(s, r, l, purchases));
   out.push({ text: `Notes: ${r.notes}` });
   if (r.mode === "repair")
