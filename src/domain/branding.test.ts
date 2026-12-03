@@ -157,6 +157,31 @@ it("puts an uploaded logo or icon set in place by its version", () => {
   });
 });
 
+it("puts an uploaded default aircraft photo in place, and returns to the bundled one", () => {
+  const aircraftPhoto = "1111222233334444";
+  expect(
+    applyBrandingCommand(STATE, { kind: "aircraftPhoto", aircraftPhoto }),
+  ).toEqual({
+    next: { ...STATE, aircraftPhoto },
+    action: "branding.aircraft_photo_updated",
+    before: { aircraftPhoto: STATE.aircraftPhoto },
+    after: { aircraftPhoto },
+  });
+  expect(applyBrandingCommand(STATE, { kind: "defaultAircraftPhoto" })).toEqual(
+    {
+      next: { accent: "navy", logo: LOGO, icons: STATE.icons },
+      action: "branding.aircraft_photo_reset",
+      before: { aircraftPhoto: STATE.aircraftPhoto },
+      after: {},
+    },
+  );
+  const command = { kind: "defaultAircraftPhoto" } as const;
+  expect(brandingCommandSchema.parse(command)).toEqual(command);
+  expect(changesBranding(applyBrandingCommand(DEFAULT_BRANDING, command))).toBe(
+    false,
+  );
+});
+
 // Only the server's upload, after checking and storing the files, may name
 // an image version: a browser command naming one could point the public
 // branding at a file that was never checked.

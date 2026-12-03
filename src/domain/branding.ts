@@ -137,13 +137,15 @@ export function brandingRecordOf(
 /**
  * One administrator's change to the branding. A reset returns it to the
  * defaults, and is the only command that replaces a damaged stored value.
- * Removing the logo or returning to the standard icons keeps their files.
+ * Removing the logo or returning to the standard icons or the bundled
+ * aircraft photo keeps their files.
  */
 export type BrandingCommand =
   | { kind: "accent"; accent: AccentId }
   | { kind: "reset" }
   | { kind: "removeLogo" }
-  | { kind: "defaultIcons" };
+  | { kind: "defaultIcons" }
+  | { kind: "defaultAircraftPhoto" };
 
 /** How an icon set's background was made from its source image. */
 export type IconSource = (typeof ICON_SOURCES)[number];
@@ -154,7 +156,8 @@ export type IconSource = (typeof ICON_SOURCES)[number];
  */
 export type BrandingUpload =
   | { kind: "logo"; logo: string }
-  | { kind: "icons"; icons: { version: string; source: IconSource } };
+  | { kind: "icons"; icons: { version: string; source: IconSource } }
+  | { kind: "aircraftPhoto"; aircraftPhoto: string };
 
 /**
  * A branding command as the browser sends it.
@@ -171,6 +174,7 @@ export const brandingCommandSchema: z.ZodType<BrandingCommand> =
     z.object({ kind: z.literal("reset") }),
     z.object({ kind: z.literal("removeLogo") }),
     z.object({ kind: z.literal("defaultIcons") }),
+    z.object({ kind: z.literal("defaultAircraftPhoto") }),
   ]);
 
 /** A command's result: the next state and its change-log row. */
@@ -190,7 +194,8 @@ export interface BrandingChange {
  * @param command - A parsed command, or an upload the server stored.
  * @returns The next state, the change-log action
  *   (`branding.accent_updated`, `.reset`, `.logo_removed`, `.icons_reset`,
- *   `.logo_updated` or `.icons_updated`) and only the fields that differ,
+ *   `.aircraft_photo_reset`, `.logo_updated`, `.icons_updated` or
+ *   `.aircraft_photo_updated`) and only the fields that differ,
  *   each side as it was; both sides empty when nothing changes, which
  *   {@link changesBranding} tells apart.
  */
@@ -325,6 +330,11 @@ function nextBranding(
       return { next: without(state, "logo"), action: "branding.logo_removed" };
     case "defaultIcons":
       return { next: without(state, "icons"), action: "branding.icons_reset" };
+    case "defaultAircraftPhoto":
+      return {
+        next: without(state, "aircraftPhoto"),
+        action: "branding.aircraft_photo_reset",
+      };
     case "logo":
       return {
         next: { ...state, logo: command.logo },
@@ -335,10 +345,18 @@ function nextBranding(
         next: { ...state, icons: command.icons },
         action: "branding.icons_updated",
       };
+    case "aircraftPhoto":
+      return {
+        next: { ...state, aircraftPhoto: command.aircraftPhoto },
+        action: "branding.aircraft_photo_updated",
+      };
   }
 }
 
-function without(state: BrandingState, field: "logo" | "icons") {
+function without(
+  state: BrandingState,
+  field: "logo" | "icons" | "aircraftPhoto",
+) {
   const next = { ...state };
   delete next[field];
   return next;
