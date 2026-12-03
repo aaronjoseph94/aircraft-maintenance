@@ -49,6 +49,8 @@ const LINK_REL = "noopener noreferrer";
  *   readable offline.
  * @param props.failure - Set once loading failed: the page says so and offers
  *   Try again, never "not published", which could be false.
+ * @param props.headingLevel - The title's heading level: 1 on its own page,
+ *   3 inside a dialog titled at level 2. The text's headings sit below it.
  */
 export function LegalTextView(props: {
   kind: LegalKind;
@@ -57,14 +59,19 @@ export function LegalTextView(props: {
   online: boolean;
   demo?: boolean;
   failure?: { retry(): void };
+  headingLevel?: 1 | 3;
 }) {
+  const level = props.headingLevel ?? 1;
   return (
     <article className="legal-text">
-      <h1>{LEGAL_TITLES[props.kind]}</h1>
+      <Heading level={level}>{LEGAL_TITLES[props.kind]}</Heading>
       {props.demo && <p className="callout">{DEMO_NOTICE}</p>}
       <LegalBody {...props} />
       {props.kind === "privacyNotice" && (
-        <ErrorReports customerName={props.organizationName} />
+        <ErrorReports
+          customerName={props.organizationName}
+          titleLevel={level}
+        />
       )}
     </article>
   );
@@ -173,7 +180,10 @@ function LegalBody(props: Parameters<typeof LegalTextView>[0]) {
   return (
     <>
       {text.version > 0 && <p className="legal-stamp">{publishedLine(text)}</p>}
-      <LegalBlocks blocks={parseLegalText(text.text)} />
+      <LegalBlocks
+        blocks={parseLegalText(text.text)}
+        titleLevel={props.headingLevel ?? 1}
+      />
     </>
   );
 }
@@ -190,8 +200,9 @@ function LoadFailed({ retry }: { retry(): void }) {
 }
 
 // The section is a sibling of the notice's own sections, so its heading
-// takes their level (h2) rather than the "##" it is written with.
-function ErrorReports({ customerName }: { customerName: string }) {
+// takes their level rather than the "##" it is written with.
+function ErrorReports(props: { customerName: string; titleLevel: number }) {
+  const { customerName } = props;
   const appName = useInstallAppName();
   const section = errorReportsSection({ appName, customerName });
   const blocks = section.blocks.map((block) =>
@@ -200,19 +211,19 @@ function ErrorReports({ customerName }: { customerName: string }) {
   return (
     <section className="legal-error-reports">
       {section.draft && <p className="callout">{DRAFT_LABEL}</p>}
-      <LegalBlocks blocks={blocks} />
+      <LegalBlocks blocks={blocks} titleLevel={props.titleLevel} />
     </section>
   );
 }
 
-// The page's own title is the h1, so the text's headings sit below it.
-function LegalBlocks({ blocks }: { blocks: LegalBlock[] }) {
-  return blocks.map((block, n) => {
+// The text's "#" and "##" headings sit one and two levels below the title.
+function LegalBlocks(props: { blocks: LegalBlock[]; titleLevel: number }) {
+  return props.blocks.map((block, n) => {
     if (block.type === "heading")
-      return block.level === 1 ? (
-        <h2 key={n}>{block.text}</h2>
-      ) : (
-        <h3 key={n}>{block.text}</h3>
+      return (
+        <Heading key={n} level={props.titleLevel + block.level}>
+          {block.text}
+        </Heading>
       );
     if (block.type === "paragraph")
       return <p key={n}>{block.parts.map(renderInline)}</p>;
@@ -242,4 +253,11 @@ function renderInline(part: LegalInline, n: number) {
       {part.text}
     </a>
   );
+}
+
+const HEADING_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+
+function Heading(props: { level: number; children: string }) {
+  const Tag = HEADING_TAGS[props.level - 1];
+  return <Tag>{props.children}</Tag>;
 }

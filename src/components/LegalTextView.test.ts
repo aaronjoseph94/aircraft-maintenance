@@ -74,6 +74,22 @@ describe("LegalTextView", () => {
     expect(html).toContain("Use the records with care.");
   });
 
+  it("sets the title and the text's headings below a dialog's title on request", () => {
+    const html = renderToStaticMarkup(
+      createElement(LegalTextView, {
+        kind: "privacyNotice",
+        text: published("# Our notice\n\n## Contacts\n\nWrite to us."),
+        organizationName: "Skyline",
+        online: true,
+        headingLevel: 3,
+      }),
+    );
+    expect(html).toMatch(
+      /<h3>Privacy notice<\/h3>.*<h4>Our notice<\/h4>.*<h5>Contacts<\/h5>.*<h4>Error reports<\/h4>/s,
+    );
+    expect(html).not.toMatch(/<h[12]>/);
+  });
+
   it("renders stored HTML and javascript: links as text, never as markup", () => {
     const html = view({
       text: published(
