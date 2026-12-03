@@ -183,6 +183,15 @@ describe("FaaKeySettings", () => {
     expect(pill(undefined)).toBe("Not set up");
   });
 
+  it("keeps password managers from filling a saved password into the key field", () => {
+    renderPanel();
+    hooks.states[0] = true;
+    const key = renderAgain().match(/<input type="password"[^>]*>/)?.[0];
+    expect(key).toContain('autoComplete="new-password"');
+    for (const ignore of ["data-1p-ignore", "data-lpignore", "data-bwignore"])
+      expect(key).toContain(`${ignore}="true"`);
+  });
+
   it("disables the replacement offline and in demo mode", () => {
     for (const flags of [{ online: false }, { connected: false }])
       expect(renderPanel(2, true, flags)).toContain('disabled="">Update');

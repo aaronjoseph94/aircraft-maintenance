@@ -227,6 +227,9 @@ function ReplaceKeyDialog({
   );
 }
 
+// Chrome ignores autoComplete="off" on a password field; "new-password" and
+// the password managers' ignore attributes keep a saved sign-in password from
+// being filled in here and sent to the FAA registry as the key.
 function KeyFields({
   apiKey,
   expiresOn,
@@ -249,7 +252,10 @@ function KeyFields({
         <input
           type="password"
           required
-          autoComplete="off"
+          autoComplete="new-password"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
           spellCheck={false}
           value={apiKey}
           onChange={(e) => onKey(e.target.value)}
