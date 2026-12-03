@@ -184,18 +184,42 @@ it("writes neither the version nor the audit entry when the entry cannot be buil
 
 it("builds the demo's profile from its own versions", () => {
   const full = demoSnapshot();
-  expect(demoInstallProfile(full)).toEqual({
+  const seeded = demoInstallProfile(full);
+  expect(seeded).toEqual({
     ...NEVER_SAVED_PROFILE,
     flightTypes: DEFAULT_FLIGHT_TYPES,
-    versions: NEVER_SAVED,
+    records: seeded.records,
+    versions: { ...NEVER_SAVED, recordsTimeZone: 2 },
   });
   appendDemoSetting(full, "flightType", saveOf(ADDED, 0));
   appendDemoSetting(full, "flightType", saveOf(RETIRED, 1));
   expect(demoInstallProfile(full)).toEqual({
-    ...NEVER_SAVED_PROFILE,
+    ...seeded,
     flightTypes: RETIRED.list,
-    versions: { ...NEVER_SAVED, flightType: 2 },
+    versions: { ...seeded.versions, flightType: 2 },
   });
+});
+
+// The seed's two versions, the administrator's confirmation over the
+// system's adoption, named from the demo's members.
+it("seeds the records time zone as adopted, then confirmed by name", () => {
+  const { timeZone } = demoInstallProfile(demoSnapshot()).records;
+  expect(timeZone).toMatchObject({
+    zone: "America/New_York",
+    source: "stored",
+    confirmed: true,
+    damaged: false,
+    moreChanges: false,
+  });
+  expect(timeZone.changes).toMatchObject([
+    {
+      kind: "confirmed",
+      to: "America/New_York",
+      by: "Alex Morgan",
+      reason: "Our base keeps New York time.",
+    },
+    { kind: "adopted", to: "America/New_York", by: "the system" },
+  ]);
 });
 
 it("reads a damaged stored list as the defaults, for every view to open", () => {
@@ -219,13 +243,19 @@ it("reads each setting's history to the depth the server's profile reads", () =>
   const full = demoSnapshot();
   const rows = [3, 2, 1].map((version) => ({ ...HIDDEN_CARD, version }));
   full.settingVersions = { flightType: [], gettingStarted: rows };
-  // While every depth is 1 this expects one row; raising a depth must add a
-  // case that expects more.
   expect(demoSettingHistory(full)).toEqual({
     gettingStarted: rows.slice(0, SETTING_HISTORY_DEPTH.gettingStarted),
   });
   expect(SETTING_HISTORY_DEPTH.gettingStarted).toBeLessThan(rows.length);
-  expect(demoSettingHistory(demoSnapshot())).toEqual({});
+  // The records time zone's change list reads 101 versions of 102.
+  const zoneRows = Array.from({ length: 102 }, (_, i) => ({
+    ...HIDDEN_CARD,
+    version: 102 - i,
+  }));
+  full.settingVersions = { recordsTimeZone: zoneRows };
+  expect(demoSettingHistory(full)).toEqual({
+    recordsTimeZone: zoneRows.slice(0, 101),
+  });
 });
 
 // An applied flight-type command as the save a backend makes of it.
