@@ -2,14 +2,16 @@
  * Responsibility: Lays out document content as PDF pages, so writers decide
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/tablePdf.ts (EmbeddedFont, embedFont,
- *   MISSING_GLYPH_NOTE), src/data/brandingImages.ts (PdfImage type),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ *   src/data/tablePdf.ts (EmbeddedFont, embedFont, MISSING_GLYPH_NOTE),
+ *   src/data/brandingImages.ts (PdfImage type),
  *   src/domain/recordsSettings.ts (LineFit type).
  *
  * jsPDF's standard fonts encode Windows-1252 only and silently print another
  * character for anything else, so every document embeds a Unicode font.
  */
 import { jsPDF, type TextOptionsLight } from "jspdf";
+import { drawText } from "./pdfDraw";
 import {
   embedFont,
   MISSING_GLYPH_NOTE,
@@ -184,7 +186,7 @@ export function drawBoldText(
   doc.setDrawColor(doc.getTextColor());
   doc.setLineWidth(BOLD_STROKE_MM);
   doc.setLineDashPattern([], 0);
-  doc.text(text, x, y, { ...options, renderingMode: "fillThenStroke" });
+  drawText(doc, text, x, y, { ...options, renderingMode: "fillThenStroke" });
   doc.restoreGraphicsState();
   // The PDF restores its state at Q, but jsPDF's record of it does not.
   doc.setLineWidth(width);
@@ -220,7 +222,7 @@ function writeParagraph(page: Page, { text, bold }: Paragraph): void {
       doc.addPage();
       page.y = TOP_MM;
     }
-    doc.text(row, MARGIN_MM, page.y);
+    drawText(doc, row, MARGIN_MM, page.y);
     page.y += LINE_MM;
   }
   page.y += PARAGRAPH_GAP_MM;
@@ -271,7 +273,7 @@ function writeFooters(doc: jsPDF, lines: string[], top: number): void {
   for (let n = 1; n <= doc.getNumberOfPages(); n++) {
     doc.setPage(n);
     lines.forEach((line, i) =>
-      doc.text(line, MARGIN_MM, top + i * FOOTER_LINE_MM),
+      drawText(doc, line, MARGIN_MM, top + i * FOOTER_LINE_MM),
     );
   }
 }

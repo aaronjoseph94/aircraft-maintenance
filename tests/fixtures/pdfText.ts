@@ -1,7 +1,7 @@
 /**
  * Responsibility: Serves the bundled PDF font to code under test and reads a
- *   generated PDF back as the text lines a reader sees, as colored runs, or
- *   as the runs drawn bold.
+ *   generated PDF back as the text lines a reader sees, as colored runs, as
+ *   runs in drawing order, or as the runs drawn bold.
  * Layer: Test. Fixture for node-environment vitest suites.
  * Dependencies: vitest, pdfjs-dist, jspdf (types),
  *   public/fonts/DejaVuSans.ttf, src/data/tablePdf.ts (EmbeddedFont type).
@@ -18,6 +18,15 @@ import type { EmbeddedFont } from "../../src/data/tablePdf";
 // PDF text rendering mode 2: fill the glyphs, then stroke their outlines.
 const FILL_THEN_STROKE = 2;
 const FONT_URL = new URL("../../public/fonts/DejaVuSans.ttf", import.meta.url);
+
+/** Right-to-left text to lead or interrupt a printed line with. */
+export const RTL_SAMPLES = [
+  ["Hebrew", "\u05D0\u05D1\u05D2"],
+  [
+    "Arabic",
+    "\u0634\u0631\u0643\u0629 \u0627\u0644\u0637\u064A\u0631\u0627\u0646",
+  ],
+] as const;
 
 /**
  * The bundled DejaVu Sans as `loadDejaVuFont()` returns it.
@@ -109,6 +118,19 @@ function coloredRunsOf(
       runs.push({ text: glyphText(argsArray[i][0]), color });
   });
   return runs;
+}
+
+/**
+ * Reads every page's text runs as their glyphs are drawn, left to right, so
+ * a line printed in the wrong bidi order shows; PDF.js text extraction
+ * would reorder it. Zero-width left-to-right marks are left out.
+ *
+ * @param pdf - The generated document.
+ * @returns The runs' text, pages in order.
+ */
+export async function pdfDrawnRuns(pdf: jsPDF): Promise<string[]> {
+  const runs = await pdfColoredRuns(pdf);
+  return runs.map(({ text }) => text.replaceAll("\u200E", ""));
 }
 
 /**

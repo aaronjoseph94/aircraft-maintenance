@@ -2,8 +2,9 @@
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
  *   wrapping, the gap after each paragraph, when a new page starts, the
  *   footer every page carries below the text and its line explaining a
- *   box, cutting a line to a width, the logo on page 1, and bold text drawn
- *   in the one face.
+ *   box, cutting a line to a width, the logo on page 1, bold text drawn
+ *   in the one face, and right-to-left text drawn without reordering
+ *   numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pdfLayout.ts, src/data/tablePdf.ts,
  *   tests/fixtures (pdfText, pdfRuns, pdfImages, brandImages).
@@ -22,7 +23,9 @@ import {
   dejaVuFont,
   pdfBoldRuns,
   pdfColoredRuns,
+  pdfDrawnRuns,
   pdfLines,
+  RTL_SAMPLES,
 } from "../../tests/fixtures/pdfText";
 import {
   expectApart,
@@ -333,6 +336,28 @@ const FOOTER_FONT_PT = 8;
 const FOOTER_BASELINE_MM = 287;
 // The text's last baseline stays this far above the footer's first.
 const FOOTER_GAP_MM = 8;
+
+describe("paragraphPdf text direction", () => {
+  const record = "N55X due 2027-01-02 AD 2020-01-02";
+
+  it.each(RTL_SAMPLES)(
+    "keeps the registration, date and AD number in order on a line led by %s, and number groups after it",
+    async (_, letters) => {
+      const doc = paragraphPdf(
+        [
+          { text: `${letters} ${record}`, bold: true },
+          { text: `${letters} ${record}` },
+        ],
+        font,
+        { footer: [`Tail N55X ${letters} 1/2/2027 3/4/2028`] },
+      );
+      const [heading, body, footer] = await pdfDrawnRuns(doc);
+      expect(heading.endsWith(` ${record}`)).toBe(true);
+      expect(body.endsWith(` ${record}`)).toBe(true);
+      expect(footer.endsWith(" 1/2/2027 3/4/2028")).toBe(true);
+    },
+  );
+});
 
 describe("cutToWidth", () => {
   const doc = new jsPDF({ unit: "mm" });
