@@ -1,7 +1,8 @@
 /**
  * Responsibility: The install's own Resend key: saving it only after a test
  *   email to the saving administrator, test emails, turning email off, and
- *   the one loader alert senders read it through.
+ *   the one loader alert senders read it through, which alone reads the
+ *   deployment's Resend variables while no settings were saved.
  * Layer: Server. Public functions for system administrators over internal
  *   steps; the key is sealed in an action and never returned.
  * Dependencies: convex/values, zod, ./_generated, ./access, ./mailer,
@@ -27,12 +28,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { admin, audit } from "./access";
-import {
-  mailerSettings,
-  sendOne,
-  type Email,
-  type MailerSettings,
-} from "./mailer";
+import { sendOne, type Email, type MailerSettings } from "./mailer";
 import { readOrganization } from "./organization";
 import { consumeAll, DAY, HOUR } from "./rateLimits";
 import {
@@ -387,38 +383,34 @@ export const mailerRow = internalQuery({
 export async function emailSettingsStatusOf(
   ctx: QueryCtx,
 ): Promise<EmailSettingsStatus> {
-  const row = await currentRow(ctx);
-  const environment = mailerSettings();
   const name = (await readOrganization(ctx))?.name ?? null;
-  const choice = chooseMailer(row, environment ?? {}, name);
-  const envAddress =
-    choice.source === "environment" && environment
-      ? senderAddressOf(environment.from)
-      : null;
-  const unreadable =
-    choice.source === "app" && !sealedKeyConfigured(choice.sealedKey);
-  return {
-    source: choice.source,
-    fromAddress: row?.fromAddress ?? envAddress,
-    sender: choice.source === "none" ? null : choice.from,
-    version: row?.version ?? 0,
-    lastTest: row?.lastTest ?? null,
-    ...(unreadable ? { keyUnreadable: true as const } : {}),
-  };
+  return statusFrom(await currentRow(ctx), name);
 }
 
 /**
  * Whether alert email can go out, exactly as the Email sending panel tells
- * it. Checks no access.
+ * it. Checks no access. Misconfigured encryption keys read as not set up
+ * (the senders cannot open the key either), logged without their value.
  *
  * @returns True for saved settings with a key, unless that key is known to
  *   be unreadable (see {@link emailKeyUnreadable}); with no settings saved,
  *   true only when RESEND_API_KEY and RESEND_FROM are both set.
- * @throws {ConvexError} A CREDENTIALS_ENCRYPTION_KEYS format error.
  */
 export async function emailConfigured(ctx: QueryCtx): Promise<boolean> {
-  const status = await emailSettingsStatusOf(ctx);
-  return status.source !== "none" && !emailKeyUnreadable(status);
+  const row = await currentRow(ctx);
+  try {
+    // The organization only names the sender, so it is not read: every
+    // member asks this, and a damaged organization row would log each time.
+    const status = statusFrom(row, null);
+    return status.source !== "none" && !emailKeyUnreadable(status);
+  } catch (error) {
+    // Only readKeyring's format refusal is a ConvexError here.
+    if (!(error instanceof ConvexError)) throw error;
+    console.error("Email settings cannot be checked.", {
+      setting: "emailSettings",
+    });
+    return false;
+  }
 }
 
 /**
@@ -449,6 +441,38 @@ export async function loadMailerSettings(
   if (choice.source === "environment" && environment)
     return { apiKey: environment.apiKey, from: choice.from, siteUrl };
   return undefined;
+}
+
+function statusFrom(
+  row: Doc<"emailSettings"> | null,
+  name: string | null,
+): EmailSettingsStatus {
+  const environment = mailerSettings();
+  const choice = chooseMailer(row, environment ?? {}, name);
+  const envAddress =
+    choice.source === "environment" && environment
+      ? senderAddressOf(environment.from)
+      : null;
+  const unreadable =
+    choice.source === "app" && !sealedKeyConfigured(choice.sealedKey);
+  return {
+    source: choice.source,
+    fromAddress: row?.fromAddress ?? envAddress,
+    sender: choice.source === "none" ? null : choice.from,
+    version: row?.version ?? 0,
+    lastTest: row?.lastTest ?? null,
+    ...(unreadable ? { keyUnreadable: true as const } : {}),
+  };
+}
+
+// The deployment's Resend variables, the fallback for an install that never
+// saved settings. Private to this module so every sender goes through
+// loadMailerSettings, which ignores them once a row exists.
+function mailerSettings(): MailerSettings | undefined {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM;
+  if (!apiKey || !from) return undefined;
+  return { apiKey, from, siteUrl: process.env.SITE_URL };
 }
 
 // A restored backup without the old encryption key, or a rotation that

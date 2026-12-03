@@ -2,8 +2,8 @@
  * Responsibility: Pins the install's email settings: who may save, test and
  *   remove the key, the test email before every save, the sealed row, the
  *   audit that never holds the key, the test allowances, where email comes
- *   from, the mailer the senders get, and that nothing else reads the
- *   deployment's Resend variables.
+ *   from, the mailer the senders get, and that no other server module reads
+ *   the deployment's Resend variables.
  * Layer: Test. convex-test suite with a stubbed fetch; never shipped.
  * Dependencies: convex/emailSettings.ts, convex/secrets.ts, convex/schema,
  *   convex/*.ts (as raw text), src/domain (emailSettings, rejection),
@@ -59,11 +59,16 @@ const NOT_ADMINS = [
 
 type Caller = SampleRoles["root"];
 
-const SERVER_SOURCES = import.meta.glob<string>(["./*.ts", "!./*.test.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// Every server module, in any folder, read as raw text.
+const SERVER_SOURCES = import.meta.glob<string>(
+  [
+    "./**/*.{ts,tsx,js,mjs,cjs}",
+    "!./**/*.test.ts",
+    "!./**/*.d.ts",
+    "!./_generated/**",
+  ],
+  { query: "?raw", import: "default", eager: true },
+);
 
 pinClock("2026-12-03T00:30:00Z");
 
@@ -481,16 +486,34 @@ it("records a test that cannot open a key sealed with other material under the s
   expect((await status()).lastTest?.problem).toBe(EMAIL_KEY_UNREADABLE);
 });
 
-it("reads the deployment's Resend variables only through loadMailerSettings", () => {
+it("reads the deployment's Resend variables only inside the loader's module", () => {
   const where = (pattern: RegExp) =>
     Object.entries(SERVER_SOURCES)
       .filter(([, source]) => pattern.test(source))
-      .map(([path]) => path);
+      .map(([path]) => path)
+      .sort();
   expect(SERVER_SOURCES).toHaveProperty("./alerts.ts");
-  expect(where(/process\.env\.RESEND_/)).toEqual(["./mailer.ts"]);
-  expect(where(/(?<!function )\bmailerSettings\(\)/)).toEqual([
-    "./emailSettings.ts",
+  expect(SERVER_SOURCES).not.toHaveProperty("./_generated/api.js");
+  // The variable names in any form: process.env.X, env["X"], destructuring,
+  // a string built from "RESEND_", or a comment naming them.
+  expect(where(/RESEND_/)).toEqual(["./emailSettings.ts"]);
+  // The helper that reads them, under its own name or imported as another,
+  // never exported from the loader's module.
+  expect(where(/\bmailerSettings\b/)).toEqual(["./emailSettings.ts"]);
+  expect(SERVER_SOURCES["./emailSettings.ts"]).not.toMatch(
+    /export[^;(]*\bmailerSettings\b/,
+  );
+  // Only the mailer talks to Resend; only the loader's module sends the one
+  // test email; only the alert senders build a mailer.
+  expect(where(/api\.resend\.com/i)).toEqual(["./mailer.ts"]);
+  expect(where(/\bsendOne\b/)).toEqual(["./emailSettings.ts", "./mailer.ts"]);
+  expect(where(/\bcreateMailer\b/)).toEqual([
+    "./alerts.ts",
+    "./mailer.ts",
+    "./urgentAlerts.ts",
   ]);
+  for (const sender of ["./alerts.ts", "./urgentAlerts.ts"])
+    expect(SERVER_SOURCES[sender]).toMatch(/\bloadMailerSettings\(ctx\)/);
 });
 
 async function world(): Promise<SampleRoles> {

@@ -1,6 +1,7 @@
 /**
- * Responsibility: The one email sender: Resend's API, its settings, the
- *   timeout, and counting what was sent and what failed.
+ * Responsibility: The one email sender: Resend's API, the timeout, and
+ *   counting what was sent and what failed. The settings it sends with come
+ *   from convex/emailSettings.ts.
  * Layer: Server. Used from actions only; it never reads the database.
  * Dependencies: the runtime's fetch, src/domain/emailSettings (EmailRefusal).
  *
@@ -10,7 +11,7 @@
 import type { EmailRefusal } from "../src/domain/emailSettings";
 
 const EMAIL_TIMEOUT_MS = 15000;
-const RESEND_URL = "https://api.resend.com/emails";
+const EMAIL_API_URL = "https://api.resend.com/emails";
 
 /** An email ready to send. */
 export interface Email {
@@ -28,21 +29,6 @@ export interface MailerSettings {
 
 /** A sender bound to one set of settings; see {@link createMailer}. */
 export type Mailer = ReturnType<typeof createMailer>;
-
-/**
- * The deployment's Resend variables: the fallback for an install that never
- * saved Email sending settings, read only by convex/emailSettings.ts. Alert
- * senders call its `loadMailerSettings`, never this.
- *
- * @returns RESEND_API_KEY, RESEND_FROM and SITE_URL; undefined until both
- *   Resend variables are set.
- */
-export function mailerSettings(): MailerSettings | undefined {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM;
-  if (!apiKey || !from) return undefined;
-  return { apiKey, from, siteUrl: process.env.SITE_URL };
-}
 
 /**
  * A sender that counts its outcomes.
@@ -132,7 +118,7 @@ function postEmail(
   to: string,
   email: Email,
 ): Promise<Response> {
-  return fetch(RESEND_URL, {
+  return fetch(EMAIL_API_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
