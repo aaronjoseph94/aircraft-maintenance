@@ -1,12 +1,17 @@
 /**
  * Responsibility: Pins purchase orders from an inspection's required parts:
  *   the shortage split across two vendors, then one PO issued, shipped,
- *   received in two parts, given documents and closed, with its history kept.
+ *   received in two parts, given documents and closed, with its history kept;
+ *   and the PO PDF's buyer block and logo.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, tests/fixtures (requiredParts,
- *   savedAddress), src/domain (model, requiredParts types).
+ * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
+ *   node:url, tests/fixtures (requiredParts, savedAddress), src/domain
+ *   (model, requiredParts types).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { addSavedAddress } from "../fixtures/savedAddress";
 import { partsFixture } from "../fixtures/requiredParts";
 import type { Snapshot } from "../../src/domain/model";
@@ -135,6 +140,111 @@ test("inspection vendor POs ship, receive once, attach documents and retain hist
   const row = page.getByRole("row").filter({ hasText: "FILTER-1" });
   await expect(row.locator("td").nth(3)).toContainText("4");
 });
+
+// An existing PNG in the repository stands in for a customer's logo.
+const LOGO_FILE = fileURLToPath(
+  new URL("../../public/default-icons/icon-512.png", import.meta.url),
+);
+const CONTACT = ["Pat Doe", "pat@skyline.example", "316 555 0100"];
+
+// The demo keeps the logo as a data: URL, which the pinned CSP's connect-src
+// refuses to fetch; the run's CSP check fails if the PDF tries.
+test("the PO PDF names the buyer by its postal details, never its contact, and draws the demo's logo", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await saveSkyline(page);
+  await uploadLogo(page);
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  await page.getByLabel("Location name").fill("Hangar shelf");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await saveDraftOrder(page);
+  await vendorRow(page, "Skyline vendor").getByRole("button").click();
+  const downloading = page.waitForEvent("download");
+  await page
+    .getByRole("dialog")
+    .first()
+    .getByRole("button", { name: "Save PO PDF", exact: true })
+    .click();
+  const file = await (await downloading).path();
+  const pdf = await getDocument({ data: new Uint8Array(await readFile(file)) })
+    .promise;
+  const first = await pdf.getPage(1);
+  const lines = (await first.getTextContent()).items
+    .map((item) => ("str" in item ? item.str : ""))
+    .filter(Boolean);
+  const buyer = lines.indexOf("Buyer: Skyline Aviation");
+  expect(lines.slice(buyer, lines.indexOf("Vendor: Skyline vendor"))).toEqual([
+    "Buyer: Skyline Aviation",
+    "1 Hangar Way",
+    "Wichita, KS, 67209",
+    "US",
+    "https://skyline.example",
+  ]);
+  for (const hidden of [...CONTACT, "SKY123"])
+    expect(lines.join("\n")).not.toContain(hidden);
+  const { fnArray } = await first.getOperatorList();
+  expect(fnArray).toContain(OPS.paintImageXObject);
+});
+
+async function saveSkyline(page: Page) {
+  await page.goto("/settings#organization-details");
+  const block = page.locator("#organization-details");
+  await block.getByLabel("Name", { exact: true }).fill("Skyline Aviation");
+  await block.getByLabel("Certificate number").fill("SKY123");
+  await block.getByLabel("Website").fill("skyline.example");
+  for (const [field, text] of [
+    ["Street address", "1 Hangar Way"],
+    ["City", "Wichita"],
+    ["State / province", "KS"],
+    ["ZIP / postal code", "67209"],
+    ["Country", "US"],
+    ["Contact name", CONTACT[0]],
+    ["Email", CONTACT[1]],
+    ["Phone", CONTACT[2]],
+  ])
+    await block.getByLabel(`Address — ${field}`).fill(text);
+  await block.getByRole("button", { name: "Save details" }).click();
+  await expect(block.locator(".set-live:not(.set-look-status)")).toHaveText(
+    "Organization details saved.",
+  );
+}
+
+async function uploadLogo(page: Page) {
+  const block = page.locator("#organization-look");
+  await block.getByLabel("Logo image").setInputFiles(LOGO_FILE);
+  await block.getByRole("button", { name: "Upload logo" }).click();
+  await expect(
+    block.locator(".set-look-status:not(.set-look-repair *)"),
+  ).toHaveText("Logo saved.");
+}
+
+async function saveDraftOrder(page: Page) {
+  await page.goto("/purchase-orders");
+  await page.getByRole("button", { name: "New PO", exact: true }).click();
+  const dialog = page.getByRole("dialog").last();
+  await dialog
+    .getByLabel("Part 1 inventory location")
+    .selectOption({ label: "Hangar shelf" });
+  await dialog.getByLabel("Part 1 number", { exact: true }).fill("AN3-5A");
+  await dialog.getByLabel("Part 1 description", { exact: true }).fill("Bolt");
+  await dialog.getByLabel("Part 1 unit cost", { exact: true }).fill("2");
+  await dialog.getByLabel("Vendor", { exact: true }).fill("Skyline vendor");
+  await dialog.getByRole("button", { name: "Quick add", exact: true }).click();
+  await addSavedAddress(
+    page,
+    dialog,
+    "Shipping address",
+    "Main receiving",
+    "Main hangar delivery",
+  );
+  await dialog
+    .getByRole("button", { name: "Save draft PO", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+}
 
 /**
  * Replaces the management records in every snapshot on the device and puts
