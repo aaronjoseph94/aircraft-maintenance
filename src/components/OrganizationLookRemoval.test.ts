@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the Look block's replaced images: the list with its
- *   warning copy, removal with a reason against the profile's branding
- *   version, the removed and unreadable versions, and offline behavior.
+ *   warning copy, removal with a reason against the version the list was
+ *   read at, the note on rows held back, the removed and unreadable
+ *   versions, and offline behavior.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/OrganizationLookRemoval.tsx,
  *   src/domain/brandingRemoval.ts (type), react-dom/server.
@@ -26,6 +27,8 @@ type FormProps = {
 
 const WARNING =
   "Removing deletes the file here. Copies already on devices or in saved PDFs stay where they are.";
+const HELD_BACK =
+  "Only images among the newest 400 uploaded files are listed. Older ones appear here as newer ones are removed.";
 const AT = Date.UTC(2026, 11, 3, 15, 30);
 
 const hooks = vi.hoisted(() => ({
@@ -78,7 +81,7 @@ beforeEach(() => {
   hooks.states = [];
   hooks.forms = {};
   images = {
-    version: 4,
+    version: 3,
     current: { accent: "cobalt", logo: "bbbbbbbbbbbbbbbb" },
     replaced: [
       {
@@ -142,15 +145,23 @@ it("lists replaced and removed images under the warning", async () => {
 
 // The mock runs every effect on every render, so the reload after a removal
 // is pinned in the browser spec instead.
-it("removes an image with its reason against the profile's branding version", async () => {
+// The profile here is at version 4, newer than the list: the removal sends
+// the list's version, so the server refuses it as stale.
+it("removes an image with its reason against the version the list was read at", async () => {
   await loaded();
   await hooks.forms["Remove image"].onSubmit(reason("Old mark"));
   expect(backend.removeBrandingImage).toHaveBeenCalledWith({
     assetId: "asset-1",
     reason: "Old mark",
-    version: 4,
+    version: 3,
   });
   expect(render()).toContain("Image removed.");
+});
+
+it("says when older images were held back from the list, and only then", async () => {
+  expect(await loaded()).not.toContain(HELD_BACK);
+  images.truncated = true;
+  expect(render()).toContain(HELD_BACK);
 });
 
 it("says when nothing has been replaced", async () => {
