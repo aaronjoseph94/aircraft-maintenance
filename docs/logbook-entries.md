@@ -10,7 +10,7 @@ A **Performed by** line above the certifying person names each technician who si
 
 Completion records preserve aircraft and component readings separately from the opening header. Future aircraft flights, component service, template edits and profile changes do not rewrite the completed work summary or compliance snapshot. A component moved to another aircraft, or with tracking movements after a backdated completion, requires review before closeout. Removed components that remain scoped to the aircraft use their recorded stored totals.
 
-PDFs use an embedded DejaVu Sans font with pagination; its license is included in `public/fonts/DejaVu-LICENSE.txt`. PDF and clipboard export contain the same reviewed text. Editing or exporting an entry does not update compliance again. Older completed work orders are supported as reviewable drafts from their opening snapshots without retroactive compliance changes.
+PDFs use an embedded DejaVu Sans font with pagination; its license is included in `public/fonts/DejaVu-LICENSE.txt`. A character the font lacks prints as □, and every page then adds a footer line saying so. PDF and clipboard export contain the same reviewed text. Editing or exporting an entry does not update compliance again. Older completed work orders are supported as reviewable drafts from their opening snapshots without retroactive compliance changes.
 
 ## Annual / 100-Hour template
 
