@@ -49,6 +49,7 @@ import {
   EMAIL_KEY_UNREADABLE,
   EMAIL_TESTS_PER_DAY,
   EMAIL_TESTS_PER_HOUR,
+  emailKeyUnreadable,
   emailSettingsInput,
   formatSender,
   SAVE_REFUSAL_SUFFIX,
@@ -407,18 +408,17 @@ export async function emailSettingsStatusOf(
 }
 
 /**
- * Whether alert email can go out. Checks no access.
+ * Whether alert email can go out, exactly as the Email sending panel tells
+ * it. Checks no access.
  *
- * @returns True for saved settings with a key; with no settings saved,
+ * @returns True for saved settings with a key, unless that key is known to
+ *   be unreadable (see {@link emailKeyUnreadable}); with no settings saved,
  *   true only when RESEND_API_KEY and RESEND_FROM are both set.
+ * @throws {ConvexError} A CREDENTIALS_ENCRYPTION_KEYS format error.
  */
 export async function emailConfigured(ctx: QueryCtx): Promise<boolean> {
-  const choice = chooseMailer(
-    await currentRow(ctx),
-    mailerSettings() ?? {},
-    null,
-  );
-  return choice.source !== "none";
+  const status = await emailSettingsStatusOf(ctx);
+  return status.source !== "none" && !emailKeyUnreadable(status);
 }
 
 /**
