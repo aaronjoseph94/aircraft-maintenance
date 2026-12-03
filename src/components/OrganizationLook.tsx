@@ -1,13 +1,14 @@
 /**
  * Responsibility: Settings → Organization's Look block: the accent color,
  *   chosen from the presets with a preview, saved for the whole install,
- *   with the logo and icon rows and the repair of a damaged branding.
+ *   with the image rows, the replaced images and the repair of a damaged
+ *   branding.
  * Layer: UI. React component; system administrators only (the server refuses
  *   everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data/backend.ts (type),
  *   src/data/store.ts, src/domain (branding, model, settingVersions),
- *   ./OrganizationLookImages, ./SettingsBlock, ./StaleSave, ./ui,
- *   src/styles/screens/settings.css.
+ *   ./OrganizationLookImages, ./OrganizationLookRemoval, ./SettingsBlock,
+ *   ./StaleSave, ./ui, src/styles/screens/settings.css.
  *
  * The form reads the profile, which every view caches, so it opens offline
  * too; saves are online only and never queued.
@@ -24,6 +25,7 @@ import {
   LookImages,
   useBrandingRecord,
 } from "./OrganizationLookImages";
+import { ReplacedImages } from "./OrganizationLookRemoval";
 import { Block } from "./SettingsBlock";
 import { useStaleSave, type StaleSaveOptions } from "./StaleSave";
 import { AsyncForm, value } from "./ui";
@@ -99,6 +101,7 @@ export function OrganizationLook() {
       </p>
       {save.dialog}
       <LookImages damaged={damaged} />
+      <ReplacedImages />
     </Block>
   );
 }
