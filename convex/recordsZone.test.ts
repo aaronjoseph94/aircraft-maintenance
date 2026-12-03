@@ -32,7 +32,6 @@ const modules = import.meta.glob([
 
 // 20:00 on 10 Nov in New York, 14:00 on 11 Nov in Auckland, 01:00 UTC.
 const EVENING = Date.parse("2026-11-11T01:00:00Z");
-// The key and version alone: the payload may hold a contact person.
 const DAMAGE_LOGGED = [
   "Stored setting cannot be read.",
   { key: "recordsTimeZone", version: 1 },

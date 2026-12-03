@@ -91,7 +91,10 @@ version exists.
 ## A damaged version
 
 If the newest stored version cannot be read, the server logs the setting and
-version, never its contents, and uses the deployment's zone as above. A
+version, never its contents, once per server instance
+(`Stored setting cannot be read.` with
+`{ key: "recordsTimeZone", version }`), and uses the deployment's zone as
+above. A
 system administrator's next save replaces it. That change-log row has no
 "before", so the damaged contents are never copied into the log.
 
