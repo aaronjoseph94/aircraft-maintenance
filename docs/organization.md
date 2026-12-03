@@ -174,16 +174,19 @@ devices or in saved PDFs stay where they are." Enter a reason and choose
 - **What it refuses.** An image in use ("This image is in use. Replace it
   or return to the standard one first."), a removal with no reason ("Enter
   a reason."), an image already removed ("This image was already
-  removed."), and a removal sent against an older branding version, which
-  is refused as changed by someone else. Each writes nothing. It is for
-  system administrators only and needs a connection.
-- **When it is gone.** Convex answers 404 for the image at once. Cloudflare's
-  edge may keep its bytes for up to five minutes (`max-age=300`), and the
-  app's own address serves only the image in use, so the removed one is
-  never served there. A device drops its copy the next time the app asks for
-  that image and gets a 404.
+  removed."), and a removal sent from a list read before another branding
+  change, which is refused as changed by someone else. Each writes nothing.
+  It is for system administrators only and needs a connection.
+- **When it is gone.** Convex answers 404 for the image at once. Any browser
+  or proxy that fetched it, Cloudflare's edge among them, may keep its bytes
+  for up to five minutes (`max-age=300`). The app's own address serves only the
+  image in use, so the removed one is never served there. A device drops
+  its copy the next time the app asks for that image and gets a 404.
 - **The list** covers the newest 100 branding versions; older removals stay
   in the change history. A version that cannot be read is listed as such.
+  It shows images among the newest 400 uploaded files (an icon set is four)
+  and says so when there are older ones; those appear as newer ones are
+  removed.
 - **In the demo** a replaced image keeps only its record, not its bytes, so
   removal works the same and nothing more is stored.
 
