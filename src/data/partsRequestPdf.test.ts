@@ -17,8 +17,16 @@ import {
   PAGE_FOOTER_CHANGES,
   timeZoneNoteLines,
 } from "../domain/recordsSettings";
-import { expectApart, pageRuns } from "../../tests/fixtures/pdfRuns";
+import {
+  expectApart,
+  pageRuns,
+  zoneNoteRuns,
+} from "../../tests/fixtures/pdfRuns";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+
+const MARGIN_MM = 17;
+// Rounding when a run ends exactly at the margin.
+const EDGE_MM = 0.1;
 
 beforeEach(serveDejaVuFont);
 afterEach(() => vi.unstubAllGlobals());
@@ -125,12 +133,15 @@ describe("the records time zone", () => {
     const pdf = await requestPdf(longRequest(), s, "request");
     const notes = timeZoneNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES);
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    const width = pdf.internal.pageSize.getWidth();
     for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
       const runs = await pageRuns(pdf, page);
       expectApart(runs);
-      const bottom = runs.sort((a, b) => a.top - b.top).map((run) => run.text);
-      expect(bottom.at(-1)).toBe(notes.at(-1));
-      expect(bottom).toContain(notes[0]);
+      // The newest reason is one unbroken word, split wherever it wraps.
+      const footer = zoneNoteRuns(runs).map((run) => run.text);
+      expect(unspaced(footer.join(""))).toBe(unspaced(notes.join("")));
+      for (const run of runs)
+        expect(run.right).toBeLessThanOrEqual(width - MARGIN_MM + EDGE_MM);
     }
   });
 
@@ -143,3 +154,7 @@ describe("the records time zone", () => {
     );
   });
 });
+
+function unspaced(text: string): string {
+  return text.replace(/\s/g, "");
+}

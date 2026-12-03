@@ -20,7 +20,7 @@ import {
 } from "../../src/domain/recordsSettings";
 import { SETTING_REASON_MAX_LENGTH } from "../../src/domain/settingVersions";
 import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
-import { MAX_NAME } from "./organizationMaximums";
+import { MAX_NAME, WIDE_NAME } from "./organizationMaximums";
 
 /** Who saved a version and what it records, beyond the zone itself. */
 export interface ZoneRowOptions {
@@ -87,7 +87,9 @@ export function withRecords(s: Snapshot, records: RecordsSettings): Snapshot {
  * The longest zone notes a profile can make: the widest zone label
  * (Australia/Eucla), unconfirmed, with a full list of changes, each by a
  * 60-character name with a reason at the length limit, and more in the change
- * log. Exports pin that their notes print whole and apart at this maximum.
+ * log. The newest change has no spaces to wrap at: the widest name and a
+ * reason of one 500-letter word. Exports pin that their notes print whole and
+ * apart at this maximum.
  */
 export const MAX_RECORDS: RecordsSettings = {
   timeZone: {
@@ -100,8 +102,11 @@ export const MAX_RECORDS: RecordsSettings = {
       from: "America/Argentina/Rio_Gallegos",
       to: "Australia/Eucla",
       at: Date.UTC(2026, 10, 30) - i * 60_000,
-      by: MAX_NAME,
-      reason: `Change ${i + 1} `.padEnd(SETTING_REASON_MAX_LENGTH, "wide W "),
+      by: i === 0 ? WIDE_NAME : MAX_NAME,
+      reason:
+        i === 0
+          ? "W".repeat(SETTING_REASON_MAX_LENGTH)
+          : `Change ${i + 1} `.padEnd(SETTING_REASON_MAX_LENGTH, "wide W "),
     })),
     moreChanges: true,
   },
