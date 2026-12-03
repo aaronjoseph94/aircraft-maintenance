@@ -3,7 +3,7 @@
  *   letter-size PDF to save or print.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth, drawBoldText),
+ *   src/data/pdfLayout.ts (lineFit, drawBoldText),
  *   src/data/tablePdf.ts (embedFont),
  *   src/domain/airworthiness.ts, src/domain/components.ts,
  *   src/domain/model.ts, src/domain/recordsSettings.ts.
@@ -42,7 +42,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth, drawBoldText } from "./pdfLayout";
+import { drawBoldText, lineFit } from "./pdfLayout";
 import { embedFont } from "./tablePdf";
 
 const LEFT_MM = 12.7;
@@ -593,7 +593,7 @@ function footerNotes(
   const lines = pageFooterNoteLines(
     records,
     PAGE_FOOTER_CHANGES,
-    (text, share = 1) => cutToWidth(pdf, printable(text), WIDTH_MM * share),
+    lineFit(pdf, printable, WIDTH_MM),
   );
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],

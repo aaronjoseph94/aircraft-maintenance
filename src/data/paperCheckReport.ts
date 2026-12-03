@@ -3,7 +3,7 @@
  *   PDF, or as a CSV, from the domain's rows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfFont.ts (loadDejaVuFont),
- *   src/data/pdfLayout.ts (cutToWidth, drawBoldText),
+ *   src/data/pdfLayout.ts (lineFit, drawBoldText),
  *   src/data/tablePdf.ts (embedFont),
  *   src/domain/reconciliation.ts (content),
  *   src/domain/csv.ts (CSV), src/domain/flights.ts (formatUtcMinute),
@@ -35,7 +35,7 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { loadDejaVuFont } from "./pdfFont";
-import { cutToWidth, drawBoldText } from "./pdfLayout";
+import { drawBoldText, lineFit } from "./pdfLayout";
 import { embedFont } from "./tablePdf";
 
 type Rgb = [number, number, number];
@@ -428,7 +428,7 @@ function footerNotes(
   const lines = pageFooterNoteLines(
     records,
     PAGE_FOOTER_CHANGES,
-    (text, share = 1) => cutToWidth(pdf, printable(text), WIDTH_MM * share),
+    lineFit(pdf, printable, WIDTH_MM),
   );
   return lines.flatMap(
     (line) => pdf.splitTextToSize(printable(line), WIDTH_MM) as string[],
