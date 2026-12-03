@@ -3,7 +3,8 @@
  *   table, paragraph and logbook PDFs, and where the band's lines sit,
  *   whole, at the field maximums: the common layout's positions, the 6 pt
  *   floor, the dated line, the table's start below a grown band on every
- *   page, and right-to-left text drawn without reordering numbers.
+ *   page, the footer's line explaining a box, and right-to-left text drawn
+ *   without reordering numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
@@ -13,6 +14,7 @@ import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import {
   embedFont,
+  MISSING_GLYPH_NOTE,
   stripControls,
   tablePdf,
   type PageOrientation,
@@ -125,6 +127,49 @@ describe("tablePdf in an embedded font", () => {
       },
     );
     expect(await pdfLines(pdf)).toContain("Acme Air rep air");
+  });
+});
+
+describe("tablePdf box line", () => {
+  const documentWith = (cell: string, helvetica = false) =>
+    tablePdf(
+      [
+        {
+          title: "Parts",
+          columns: ["Part", "Note"],
+          rows: Array.from({ length: 80 }, (_, i) => [`P-${i}`, cell]),
+          notes: [],
+        },
+      ],
+      {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note: "N", label: "L" },
+        font: helvetica ? undefined : dejaVuFont(),
+      },
+    );
+
+  it("explains a box on every page, above the footer and clear of the rows", async () => {
+    const pdf = documentWith("Seal \u{1F6E9}");
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+      const runs = (await pageRuns(pdf, page)).filter((run) => run.text.trim());
+      expectApart(runs);
+      const note = runs.filter((run) => run.text === MISSING_GLYPH_NOTE);
+      expect(note).toHaveLength(1);
+      const footerTop = runOf(runs, "N").top;
+      expect(note[0].top).toBeLessThan(footerTop);
+      for (const run of runs.filter((r) => r.top !== footerTop))
+        expect(run.top).toBeLessThanOrEqual(note[0].top);
+    }
+  });
+
+  it("adds no line for a box typed as text, or in Helvetica", async () => {
+    for (const pdf of [
+      documentWith("Seal \u25A1"),
+      documentWith("Seal \u{1F6E9}", true),
+    ])
+      expect(await pdfLines(pdf)).not.toContain(MISSING_GLYPH_NOTE);
   });
 });
 

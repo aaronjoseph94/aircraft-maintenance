@@ -88,6 +88,9 @@ const RIGHT_MARGIN_MM = 10.4;
 const TOP_MM = 26;
 const BOTTOM_MARGIN_MM = 21.9;
 const FOOTER_MARGIN_MM = 11.9;
+// The box line sits one 8 pt line above the footer, inside the bottom margin
+// the rows already keep clear, so the table's layout is unchanged.
+const BOX_LINE_LEAD_MM = 3.5;
 const HEADER_BAND_MM = 20;
 const BAND_FIRST_LINE_MM = 10;
 // From one band row's last baseline to the next row's first.
@@ -164,7 +167,7 @@ export interface Printable {
 type Face = {
   name: string;
   boldStyle: "bold" | "normal";
-  printable: (value: string) => string;
+  printable: Printable;
 };
 
 /** Layout state while one document is written. */
@@ -195,7 +198,7 @@ type Table = {
  * and bold; the first column is bold. Hidden characters print as nothing
  * and control characters as spaces. With Helvetica, dashes print as "-" and
  * other non-ASCII characters as spaces; with an embedded font, a character it
- * lacks prints as a box.
+ * lacks prints as a box, and every page then says so above its footer.
  *
  * @param tables - The tables in reading order.
  * @param options - The orientation, header, footer and optional font.
@@ -225,7 +228,7 @@ export function tablePdf(tables: PdfTable[], options: TablePdfOptions): jsPDF {
 
 function installFont(pdf: jsPDF, font: EmbeddedFont | undefined): Face {
   if (!font)
-    return { name: "helvetica", boldStyle: "bold", printable: toPrintable };
+    return { name: "helvetica", boldStyle: "bold", printable: HELVETICA };
   // jsPDF falls back to Times for a style the font lacks.
   return {
     name: font.name,
@@ -258,6 +261,11 @@ function toPrintable(value: string): string {
     .replace(/[–—]/g, "-")
     .replace(/[^\x20-\x7e\n]/g, " ");
 }
+
+// Helvetica prints a space, never a box, for a character it lacks.
+const HELVETICA: Printable = Object.assign(toPrintable, {
+  hadMissingGlyph: () => false,
+});
 
 /**
  * Makes text safe to print: jsPDF leaves out the rest of a line after a tab,
@@ -615,11 +623,15 @@ function cellTone(
   return NEGATIVE_NUMBER.test(value) ? "danger" : undefined;
 }
 
-// Runs after layout, once the page count is known; each page keeps its own
-// orientation, so the footer's place is read from the page.
+// Runs after layout, once the page count is known and every cell has been
+// made printable, so the box line follows a box anywhere, the footer's own
+// included. Each page keeps its own orientation, so the footer's place is
+// read from the page.
 function writeFooters(layout: Layout): void {
   const { pdf, face } = layout;
-  const { footer } = layout.options;
+  const note = face.printable(layout.options.footer.note);
+  const label = face.printable(layout.options.footer.label);
+  const boxed = face.printable.hadMissingGlyph();
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
@@ -629,13 +641,10 @@ function writeFooters(layout: Layout): void {
     setFont(layout, false);
     pdf.setFontSize(BODY_FONT_PT);
     pdf.setTextColor(75);
-    drawText(pdf, face.printable(footer.note), LEFT_MM, y);
-    drawText(
-      pdf,
-      face.printable(`${footer.label} | Page ${page} of ${pages}`),
-      right,
-      y,
-      { align: "right" },
-    );
+    if (boxed) drawText(pdf, MISSING_GLYPH_NOTE, LEFT_MM, y - BOX_LINE_LEAD_MM);
+    drawText(pdf, note, LEFT_MM, y);
+    drawText(pdf, `${label} | Page ${page} of ${pages}`, right, y, {
+      align: "right",
+    });
   }
 }
