@@ -1399,10 +1399,10 @@ describe("the name on the signed-out card", () => {
     expect(opened()).toContain(cardNamed("Acme riaper Air"));
   });
 
-  // The name a page starts with is the product's (installBranding.test.ts);
-  // the mocked module keeps its state between starts here, so this pins only
-  // that a failed start applies no install's branding over it.
-  it("names the product while the install config cannot be read", async () => {
+  // The mocked module keeps its state between starts, so the card's name here
+  // is the default appName the beforeEach start applied; the pre-load
+  // fallback itself is pinned in installBranding.test.ts.
+  it("applies no install's branding when the install config cannot be read", async () => {
     await startWith(null, () => Promise.reject(new TypeError("offline")));
     expect(await setupScreen()).toContain(cardNamed(PRODUCT_NAME));
     expect(live.brandings).toEqual([]);
