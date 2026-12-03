@@ -5,13 +5,14 @@
  *   records, never scrolls the page sideways and keeps its navigation on
  *   screen; and a dialog on a short screen keeps the focused field visible.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  *
  * A long part number, name or reference used to make a page wider than a
  * phone and push the bottom tab bar off-screen. Wide tables must scroll
  * inside their own container instead.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { resizeTo } from "../fixtures/viewport";
 
 const LONG_WORD = "W".repeat(60);
 // Free-text fields people fill in: names, models, references, notes. Ids,
@@ -98,7 +99,7 @@ for (const { theme, largeText } of LOOKS)
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".ds-skeleton")).toHaveCount(0);
       for (const viewport of VIEWPORTS) {
-        await page.setViewportSize(viewport);
+        await resizeTo(page, viewport);
         await settle(page);
         problems.push(
           ...(await layoutProblems(page)).map(
