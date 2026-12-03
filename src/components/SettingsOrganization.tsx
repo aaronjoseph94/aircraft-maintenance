@@ -151,7 +151,7 @@ function TypeRows({
   const retired = list.types.filter((t) => t.retired);
   return (
     <>
-      <h4>In use</h4>
+      <h4 className="set-types-heading">In use</h4>
       <ol className="set-types">
         {active.map((type, n) => (
           <ActiveRow
@@ -239,7 +239,7 @@ function RetiredRows({
 }) {
   return (
     <>
-      <h4>Retired</h4>
+      <h4 className="set-types-heading">Retired</h4>
       <ul className="set-types">
         {retired.map((type) => (
           <li key={type.id}>

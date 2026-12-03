@@ -198,7 +198,7 @@ describe("the Flight types block", () => {
     const html = render();
     expect(html).toContain('id="organization-flight-types"');
     expect(html).toMatch(/Private \(Part 91\)<\/span><span[^>]*>Default</);
-    expect(html).toContain("<h4>Retired</h4>");
+    expect(html).toContain('<h4 class="set-types-heading">Retired</h4>');
     const names = [...ui.buttons.keys()];
     expect(names).not.toContain("Make default: Private (Part 91)");
     expect(names).not.toContain("Retire: Private (Part 91)");

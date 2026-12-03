@@ -80,9 +80,11 @@
 
 /* ---------- Blocks ---------- */
 .set-block {
+  /* The space between a block's rows, which an empty row can cancel. */
+  --set-block-row-gap: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px var(--space-6);
+  gap: var(--set-block-row-gap) var(--space-6);
   align-items: center;
   min-width: 0;
   padding: 20px var(--card-pad);
@@ -218,7 +220,7 @@
 
 /* Flight types: one row per type, its label and its buttons, which wrap
    under the label on a phone. */
-.set-block h4 {
+.set-types-heading {
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
   color: var(--muted);
@@ -258,9 +260,10 @@
   gap: var(--space-2);
 }
 /* The live region stays in the page while empty, so its first message is
-   announced, but takes no row of its own. */
+   announced (display: none would drop it from the accessibility tree); a
+   negative margin of one row gap keeps it from adding a gap of its own. */
 .set-live:empty {
-  margin-top: -14px;
+  margin-top: calc(-1 * var(--set-block-row-gap));
 }
 
 /* Theme chips. The chip row's own scroll padding would clip the last chip
