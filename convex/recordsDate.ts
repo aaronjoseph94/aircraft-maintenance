@@ -24,8 +24,7 @@ const DEFAULT_RECORDS_TIME_ZONE = "America/New_York";
  *   zone is logged and the default zone used, so alerts keep going out.
  */
 export function recordsDate(now = Date.now()): string {
-  const parts = zoneParts(recordsZone(), now);
-  return `${parts.year}-${parts.month}-${parts.day}`;
+  return dateAt(recordsZone(), now);
 }
 
 /**
@@ -43,7 +42,17 @@ export function recordsMidnight(date: string): number {
   // a daylight-saving day, so the guess is corrected once with the offset at
   // the guess itself.
   const guess = utcMidnight - zoneOffset(zone, utcMidnight);
-  return utcMidnight - zoneOffset(zone, guess);
+  const midnight = utcMidnight - zoneOffset(zone, guess);
+  if (dateAt(zone, midnight) === date) return midnight;
+  // Clocks that jump over midnight (Cuba, Chile, Paraguay) leave no 00:00,
+  // and the guess lands in the previous date's last hour. The date then
+  // begins at the jump, which is midnight at the offset in force before it.
+  return utcMidnight - zoneOffset(zone, midnight);
+}
+
+function dateAt(timeZone: string, at: number): string {
+  const parts = zoneParts(timeZone, at);
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 function recordsZone(): string {

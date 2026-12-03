@@ -67,3 +67,17 @@ it("starts a records day in RECORDS_TIME_ZONE", () => {
     Date.parse("2026-11-10T11:00:00Z"),
   );
 });
+
+it("starts a day whose midnight is skipped at its first moment", () => {
+  // Cuba springs forward at 00:00 on 14 Mar 2027 straight to 01:00, so the
+  // date begins at 05:00 UTC, never 23:00 on the 13th.
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Havana");
+  expect(recordsMidnight("2027-03-14")).toBe(
+    Date.parse("2027-03-14T05:00:00Z"),
+  );
+  expect(recordsDate(Date.parse("2027-03-14T05:00:00Z"))).toBe("2027-03-14");
+  // Falling back at 01:00 on 1 Nov 2026 repeats midnight; the first counts.
+  expect(recordsMidnight("2026-11-01")).toBe(
+    Date.parse("2026-11-01T04:00:00Z"),
+  );
+});
