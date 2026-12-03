@@ -1,6 +1,6 @@
 /**
- * Responsibility: The Look block's logo and icon rows, and the reset that
- *   repairs a stored branding that cannot be read.
+ * Responsibility: The Look block's logo, icon and default aircraft photo
+ *   rows, and the reset that repairs a stored branding that cannot be read.
  * Layer: UI. React components; system administrators only (the server
  *   refuses everyone else).
  * Dependencies: react, src/data (backend type, brandingImages, errors,
@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 import type { Backend } from "../data/backend";
 import {
+  prepareAircraftPhoto,
   prepareIcons,
   prepareLogo,
   type IconMode,
@@ -27,13 +28,15 @@ import {
   type BrandingRecord,
 } from "../domain/branding";
 import {
+  AIRCRAFT_PHOTO_MAX_BYTES,
   assertBrandImages,
   ICON_MAX_BYTES,
   LOGO_MAX_BYTES,
+  type BrandImageKind,
 } from "../domain/brandingImages";
 import type { Snapshot } from "../domain/model";
 import { useBrandingImageSrc } from "./brandingImages";
-import { Wordmark } from "./design";
+import { AircraftArt, Wordmark } from "./design";
 import { useInstallAppName } from "./installBranding";
 import { AsyncForm, value } from "./ui";
 
@@ -47,18 +50,22 @@ const PREVIEW_ICON_FILE = "192.png";
 const SIMPLER_IMAGE =
   "Choose a simpler image, such as a logo on a plain background.";
 const ICON_PREVIEW_SIZE = 48;
-
-type ImageKind = "logo" | "icons";
+const PHOTO_PREVIEW_WIDTH = 256;
 
 // A photo re-encoded as a lossless PNG outgrows these limits; the user chose
-// neither the format nor the size, so only a simpler image helps.
-const TOO_DETAILED: Readonly<Record<ImageKind, string>> = {
+// neither the format nor the size, so only a simpler image helps. The
+// default aircraft photo is WebP, which fits, except from a browser that
+// cannot encode WebP (Safari) and makes a PNG instead.
+const TOO_DETAILED: Readonly<Record<BrandImageKind, string>> = {
   logo: `This image has too much detail for a logo. ${SIMPLER_IMAGE}`,
   icons: `This image has too much detail for an icon. ${SIMPLER_IMAGE}`,
+  aircraftPhoto:
+    "This photo has too much detail to upload from this browser. Choose a simpler photo, or use Chrome, Edge or Firefox.",
 };
-const MAX_BYTES: Readonly<Record<ImageKind, number>> = {
+const MAX_BYTES: Readonly<Record<BrandImageKind, number>> = {
   logo: LOGO_MAX_BYTES,
   icons: ICON_MAX_BYTES,
+  aircraftPhoto: AIRCRAFT_PHOTO_MAX_BYTES,
 };
 
 const BACKGROUNDS: Readonly<Record<IconMode, string>> = {
@@ -137,8 +144,9 @@ export function BrandingRepair({ record }: { record?: BrandingRecord }) {
 }
 
 /**
- * The logo and icon rows: each shows the uploaded image, takes a new one
- * prepared in the browser, and returns to the standard look by command.
+ * The logo, icon and default aircraft photo rows: each shows the current
+ * image, takes a new one prepared in the browser, and returns to the
+ * standard look by command.
  *
  * @param props.damaged - Whether the stored branding cannot be read: every
  *   form is then locked until the reset.
@@ -146,7 +154,8 @@ export function BrandingRepair({ record }: { record?: BrandingRecord }) {
  *   change-log row and says so, or says "No changes to save."; offline,
  *   every form is read-only.
  * @throws {Error} To the form: "This image has too much detail for a logo.
- *   …" or "… for an icon. …" when the prepared PNG is over its byte limit.
+ *   …", "… for an icon. …" or "This photo has too much detail to upload
+ *   from this browser. …" when the prepared file is over its byte limit.
  */
 export function LookImages({ damaged = false }: { damaged?: boolean }) {
   const { backend, online, connected, demo } = useWorkspace();
@@ -163,6 +172,7 @@ export function LookImages({ damaged = false }: { damaged?: boolean }) {
         iconSrc={currentIconSrc(s, demo)}
         accentFill={ACCENT_PALETTES[branding.accent].light.blueFill}
       />
+      <PhotoRow disabled={!live} actions={actions} />
       {demo && (
         <p className="set-hint">
           The demo keeps the standard icons and sign-in screen.
@@ -272,6 +282,50 @@ function IconsRow(props: {
   );
 }
 
+function PhotoRow({
+  disabled,
+  actions,
+}: {
+  disabled: boolean;
+  actions: LookActions;
+}) {
+  const photo = useBrandingImageSrc("aircraftPhoto");
+  return (
+    <section className="set-look-image" aria-labelledby="look-photo">
+      <h3 id="look-photo">Default aircraft photo</h3>
+      <p className="set-hint">
+        Shown for aircraft without their own photo. Anyone who opens the
+        app&apos;s address can see it.
+      </p>
+      <AircraftArt width={PHOTO_PREVIEW_WIDTH} />
+      <AsyncForm
+        submitLabel="Upload photo"
+        disabled={disabled}
+        onSubmit={actions.uploadPhoto}
+      >
+        <label>
+          Photo image
+          <input type="file" name="photo" accept={IMAGE_TYPES} required />
+        </label>
+      </AsyncForm>
+      {photo && (
+        <AsyncForm
+          submitLabel="Use the original"
+          disabled={disabled}
+          onSubmit={() =>
+            actions.command(
+              { kind: "defaultAircraftPhoto" },
+              "Original photo restored.",
+            )
+          }
+        >
+          {null}
+        </AsyncForm>
+      )}
+    </section>
+  );
+}
+
 function IconBackgrounds() {
   return (
     <fieldset className="set-look-backgrounds">
@@ -304,39 +358,55 @@ function useLookActions(backend: Backend | null, version: number) {
     const saved = await save(backend);
     setStatus(saved.version === version ? NO_CHANGES : done);
   }
-  async function uploadLogo(data: FormData) {
-    setStatus("");
-    const logo = await prepareLogo(fileOf(data, "logo"));
-    await assertUploadable("logo", [logo]);
-    await send(
-      (b) => b.uploadBrandingImages({ kind: "logo", files: [logo], version }),
-      "Logo saved.",
-    );
-  }
-  async function uploadIcons(data: FormData, accentFill: string) {
-    setStatus("");
+  // Prepared and checked inside the save, after the last result is cleared.
+  const upload = (
+    kind: BrandImageKind,
+    prepare: () => Promise<File[]>,
+    done: string,
+    source?: IconMode,
+  ) =>
+    send(async (b) => {
+      const files = await assertUploadable(kind, await prepare());
+      return b.uploadBrandingImages({ kind, files, version, source });
+    }, done);
+  const uploadLogo = (data: FormData) =>
+    upload("logo", () => prepareOne(prepareLogo, data, "logo"), "Logo saved.");
+  function uploadIcons(data: FormData, accentFill: string) {
     const mode = backgroundOf(data);
-    const files = await prepareIcons(fileOf(data, "icon"), mode, accentFill);
-    await assertUploadable("icons", files);
-    await send(
-      (b) =>
-        b.uploadBrandingImages({ kind: "icons", files, version, source: mode }),
-      "Icons saved.",
-    );
+    const prepare = () => prepareIcons(fileOf(data, "icon"), mode, accentFill);
+    return upload("icons", prepare, "Icons saved.", mode);
   }
+  const uploadPhoto = (data: FormData) =>
+    upload(
+      "aircraftPhoto",
+      () => prepareOne(prepareAircraftPhoto, data, "photo"),
+      "Photo saved.",
+    );
   const command = (c: BrandingCommand, done: string) =>
     send((b) => b.branding({ command: c, version }), done);
-  return { status, uploadLogo, uploadIcons, command };
+  return { status, uploadLogo, uploadIcons, uploadPhoto, command };
 }
 
 // The same rules the server applies, so a refusal comes before the upload.
-async function assertUploadable(kind: ImageKind, files: File[]) {
+async function assertUploadable(
+  kind: BrandImageKind,
+  files: File[],
+): Promise<File[]> {
   if (files.some((f) => f.size > MAX_BYTES[kind]))
     throw new Error(TOO_DETAILED[kind]);
   const read = await Promise.all(
     files.map(async (f) => ({ type: f.type, bytes: await f.arrayBuffer() })),
   );
   assertBrandImages(kind, read);
+  return files;
+}
+
+async function prepareOne(
+  prepare: (file: File) => Promise<File>,
+  data: FormData,
+  name: string,
+): Promise<File[]> {
+  return [await prepare(fileOf(data, name))];
 }
 
 function fileOf(data: FormData, name: string): File {

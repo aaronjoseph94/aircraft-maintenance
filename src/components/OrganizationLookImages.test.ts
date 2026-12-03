@@ -1,8 +1,10 @@
 /**
- * Responsibility: Pins the Look block's images and repair: the logo and
- *   icon rows with their copy and the uploaded images as previews, uploads
+ * Responsibility: Pins the Look block's images and repair: the logo, icon
+ *   and default aircraft photo rows with their copy and the uploaded images
+ *   as previews, uploads
  *   prepared in the browser and checked by the server's rules before they
- *   are sent, removal and the standard icons, and the reset offered only
+ *   are sent, removal, the standard icons and the original photo, and the
+ *   reset offered only
  *   when the stored branding cannot be read.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/OrganizationLookImages.tsx,
@@ -24,8 +26,12 @@ import {
   useBrandingRecord,
 } from "./OrganizationLookImages";
 import type { BrandingRecord } from "../domain/branding";
-import { ICON_MAX_BYTES, LOGO_MAX_BYTES } from "../domain/brandingImages";
-import { pngOf } from "../../tests/fixtures/brandImages";
+import {
+  AIRCRAFT_PHOTO_MAX_BYTES,
+  ICON_MAX_BYTES,
+  LOGO_MAX_BYTES,
+} from "../domain/brandingImages";
+import { pngOf, webpFileOf } from "../../tests/fixtures/brandImages";
 
 type FormProps = {
   onSubmit: (data: FormData) => Promise<void>;
@@ -36,6 +42,8 @@ type FormProps = {
 
 const LOGO_SRC = "/brand/logo?v=0123456789abcdef";
 const ICONS = { version: "fedcba9876543210", source: "white" };
+const PHOTO_SRC = "/brand/aircraft?v=00112233445566ff";
+const BUNDLED_PHOTO = "/branding/aircraft.webp";
 
 const hooks = vi.hoisted(() => ({
   states: [] as unknown[],
@@ -43,9 +51,11 @@ const hooks = vi.hoisted(() => ({
   forms: {} as Record<string, FormProps>,
   workspace: {} as Record<string, unknown>,
   logoSrc: undefined as string | undefined,
+  photoSrc: undefined as string | undefined,
   prepared: {
     logo: vi.fn(),
     icons: vi.fn(),
+    photo: vi.fn(),
   },
 }));
 vi.mock("react", async (importOriginal) => {
@@ -85,7 +95,8 @@ vi.mock("../data/store", () => ({
     select ? select(hooks.workspace) : hooks.workspace,
 }));
 vi.mock("./brandingImages", () => ({
-  useBrandingImageSrc: () => hooks.logoSrc,
+  useBrandingImageSrc: (kind: string) =>
+    kind === "logo" ? hooks.logoSrc : hooks.photoSrc,
 }));
 vi.mock("./installBranding", () => ({
   useInstallAppName: () => "Skyline Aviation",
@@ -93,6 +104,7 @@ vi.mock("./installBranding", () => ({
 vi.mock("../data/brandingImages", () => ({
   prepareLogo: hooks.prepared.logo,
   prepareIcons: hooks.prepared.icons,
+  prepareAircraftPhoto: hooks.prepared.photo,
 }));
 
 let backend: Record<string, ReturnType<typeof vi.fn>>;
@@ -113,8 +125,15 @@ beforeEach(() => {
   hooks.states = [];
   hooks.forms = {};
   hooks.logoSrc = LOGO_SRC;
+  hooks.photoSrc = PHOTO_SRC;
   hooks.prepared.logo.mockReset();
   hooks.prepared.icons.mockReset();
+  hooks.prepared.photo.mockReset();
+  hooks.prepared.photo.mockResolvedValue(
+    new File([webpFileOf("VP8 ", 1280, 500)], "aircraft.webp", {
+      type: "image/webp",
+    }),
+  );
   hooks.prepared.logo.mockResolvedValue(png(pngOf(300, 100), "logo.png"));
   hooks.prepared.icons.mockResolvedValue(iconFiles());
   backend = {
@@ -129,7 +148,12 @@ beforeEach(() => {
   hooks.workspace = {
     snapshot: {
       installProfile: {
-        branding: { accent: "plum", logo: "0123456789abcdef", icons: ICONS },
+        branding: {
+          accent: "plum",
+          logo: "0123456789abcdef",
+          icons: ICONS,
+          aircraftPhoto: "00112233445566ff",
+        },
         versions: { branding: 4 },
       },
     },
@@ -168,12 +192,15 @@ describe("LookImages", () => {
       "Remove logo",
       "Upload icons",
       "Use the standard icons",
+      "Upload photo",
+      "Use the original",
     ]);
     expect(html).not.toContain("The demo keeps");
   });
 
-  it("offers no removal without a logo or icons, and shows the standard icon", () => {
+  it("offers no removal without a logo, icons or photo, and shows the standard ones", () => {
     hooks.logoSrc = undefined;
+    hooks.photoSrc = undefined;
     hooks.workspace.snapshot = {
       installProfile: {
         branding: { accent: "plum" },
@@ -185,7 +212,12 @@ describe("LookImages", () => {
       "No logo: the app shows the organization&#x27;s name.",
     );
     expect(html).toContain('src="/icons/192.png" alt="The current icon"');
-    expect(Object.keys(hooks.forms)).toEqual(["Upload logo", "Upload icons"]);
+    expect(html).toContain(`src="${BUNDLED_PHOTO}"`);
+    expect(Object.keys(hooks.forms)).toEqual([
+      "Upload logo",
+      "Upload icons",
+      "Upload photo",
+    ]);
   });
 
   it("shows the demo's uploaded icon and says the demo keeps the standard ones", () => {
@@ -321,6 +353,51 @@ describe("LookImages", () => {
       command: { kind: "defaultIcons" },
       version: 4,
     });
+  });
+
+  it("shows the default aircraft photo with its row's copy", () => {
+    const html = render();
+    expect(html).toContain(
+      "Shown for aircraft without their own photo. Anyone who opens the app&#x27;s address can see it.",
+    );
+    expect(html).toContain(`src="${PHOTO_SRC}"`);
+  });
+
+  it("prepares the photo, then uploads it against the profile's branding version", async () => {
+    render();
+    const file = source();
+    await hooks.forms["Upload photo"].onSubmit(chosen("photo", file));
+    expect(hooks.prepared.photo).toHaveBeenCalledWith(file);
+    expect(backend.uploadBrandingImages).toHaveBeenCalledWith({
+      kind: "aircraftPhoto",
+      files: [await hooks.prepared.photo.mock.results[0].value],
+      version: 4,
+    });
+    expect(render()).toContain("Photo saved.");
+  });
+
+  // A browser that cannot encode WebP makes a PNG, which a photo outgrows.
+  it("asks for a simpler photo or another browser when the prepared photo is too large", async () => {
+    hooks.prepared.photo.mockResolvedValue(
+      png(pngOf(1280, 500, AIRCRAFT_PHOTO_MAX_BYTES + 1), "aircraft.png"),
+    );
+    render();
+    await expect(
+      hooks.forms["Upload photo"].onSubmit(chosen("photo", source())),
+    ).rejects.toThrow(
+      "This photo has too much detail to upload from this browser. Choose a simpler photo, or use Chrome, Edge or Firefox.",
+    );
+    expect(backend.uploadBrandingImages).not.toHaveBeenCalled();
+  });
+
+  it("returns to the bundled photo by command", async () => {
+    render();
+    await hooks.forms["Use the original"].onSubmit(new FormData());
+    expect(backend.branding).toHaveBeenCalledWith({
+      command: { kind: "defaultAircraftPhoto" },
+      version: 4,
+    });
+    expect(render()).toContain("Original photo restored.");
   });
 
   it("says when an upload changed nothing", async () => {
