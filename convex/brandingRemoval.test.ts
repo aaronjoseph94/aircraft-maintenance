@@ -20,7 +20,7 @@ import {
   iconSetVersion,
   sha256Hex,
 } from "../src/domain/brandingImages";
-import { IMAGE_IN_USE } from "../src/domain/brandingRemoval";
+import { ASSET_ROWS_LISTED, IMAGE_IN_USE } from "../src/domain/brandingRemoval";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import { settingTable } from "../src/domain/settingVersions";
 import { pngOf } from "../tests/fixtures/brandImages";
@@ -182,6 +182,23 @@ it("refuses a stale form, writing nothing", async () => {
   const { oldId } = await replacedLogo(roles);
   const before = await written(roles);
   await expectRefusal(remove(roles.root, oldId, 1), STALE_RECORD_MESSAGE);
+  expect(await written(roles)).toEqual(before);
+});
+
+it("refuses a removal sent with the version of a list read before another change", async () => {
+  const roles = await seedSampleRoles();
+  const { oldId } = await replacedLogo(roles);
+  const listed = await roles.root.query(api.branding.images, {});
+  expect(listed.version).toBe(2);
+  await roles.root.mutation(api.branding.command, {
+    command: JSON.stringify({ kind: "accent", accent: "navy" }),
+    version: listed.version,
+  });
+  const before = await written(roles);
+  await expectRefusal(
+    remove(roles.root, oldId, listed.version),
+    STALE_RECORD_MESSAGE,
+  );
   expect(await written(roles)).toEqual(before);
 });
 
@@ -361,10 +378,12 @@ it("images() lists replaced and removed images, with names from users", async ()
   const roles = await seedSampleRoles();
   const empty = await roles.root.query(api.branding.images, {});
   expect(empty).toEqual({
+    version: 0,
     current: { accent: "cobalt" },
     replaced: [],
     removed: [],
     damaged: [],
+    truncated: false,
   });
   const { old, current, oldId } = await replacedLogo(roles);
   const listed = await roles.root.query(api.branding.images, {});
@@ -412,6 +431,25 @@ it("images() shows a version that cannot be read as damaged, and still lists the
   expect(listed.removed).toHaveLength(1);
   expect(listed.replaced).toEqual([]);
   expect(JSON.stringify(listed)).not.toContain("RAW-SENTINEL");
+});
+
+it("images() says when it held back rows older than the newest ASSET_ROWS_LISTED", async () => {
+  const roles = await seedSampleRoles();
+  const { oldId } = await replacedLogo(roles);
+  const listed = () => roles.root.query(api.branding.images, {});
+  expect((await listed()).truncated).toBe(false);
+  await roles.t.run(async (ctx) => {
+    const row = await ctx.db.get(oldId);
+    const { _id, _creationTime, ...facts } = row!;
+    for (let i = 0; i < ASSET_ROWS_LISTED - 1; i++)
+      await ctx.db.insert("brandingAssets", {
+        ...facts,
+        assetVersion: i.toString(16).padStart(16, "0"),
+      });
+  });
+  const held = await listed();
+  expect(held.truncated).toBe(true);
+  expect(held.replaced).toHaveLength(ASSET_ROWS_LISTED - 1);
 });
 
 it("lets only system administrators list the images", async () => {

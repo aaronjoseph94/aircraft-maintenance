@@ -60,6 +60,7 @@ import {
   type BrandImageKind,
 } from "../src/domain/brandingImages";
 import {
+  ASSET_ROWS_LISTED,
   brandingImagesOf,
   brandingRemovalFor,
   brandingVersionSchema,
@@ -200,9 +201,6 @@ const UPLOADS_PER_HOUR = 20;
 const UPLOAD_ALLOWANCE =
   "Branding uploads are limited to 20 an hour. Try again later.";
 const NO_ICON_SOURCE = "Choose a background for the icons.";
-// A hundred icon sets' rows: a year of monthly changes many times over.
-// Older images stay on file and are listed once newer ones are removed.
-const ASSET_ROWS_LISTED = 400;
 const UNKNOWN_USER = "Unknown user";
 const literals = <T extends string>(values: readonly T[]) =>
   v.union(...values.map((value) => v.literal(value)));
@@ -457,12 +455,14 @@ export const removeImage = mutation({
 
 /**
  * The install's branding images for the administrators' Look block: the
- * current branding, the replaced images that may be removed, and the
+ * current branding and the version it was read at, the replaced images
+ * among the newest ASSET_ROWS_LISTED rows that may be removed, and the
  * removals among the newest SETTING_VERSION_LIST_MAX versions (older ones
  * stay in the change log).
  *
  * @returns As `brandingImagesOf`: names, never user ids; a version that
- *   cannot be read listed as damaged, never failing the list.
+ *   cannot be read listed as damaged, never failing the list; `truncated`
+ *   when older rows were held back.
  * @throws {Error} "An active account and session are required."
  * @throws {ConvexError} "Administrator permission required."
  */
@@ -478,7 +478,7 @@ export const images = query({
     const assets = await ctx.db
       .query("brandingAssets")
       .order("desc")
-      .take(ASSET_ROWS_LISTED);
+      .take(ASSET_ROWS_LISTED + 1);
     const names = await userNames(ctx, [
       ...versions.map((row) => row.savedBy),
       ...assets.map((row) => row.uploadedBy),

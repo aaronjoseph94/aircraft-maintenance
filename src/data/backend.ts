@@ -945,11 +945,13 @@ export interface Backend {
   }): Promise<{ version: number }>;
   /**
    * The install's branding images for the administrators' Look block: the
-   * current branding, replaced images that may be removed, and removals
-   * among the newest 100 branding versions; system administrators only.
+   * current branding and the version it was read at, replaced images among
+   * the newest 400 image rows that may be removed, and removals among the
+   * newest 100 branding versions; system administrators only.
    *
    * @returns As `BrandingImages`: people by name; a version that cannot be
-   *   read listed as damaged, never failing the list.
+   *   read listed as damaged, never failing the list; `truncated` when
+   *   older rows were held back.
    * @throws "Administrator permission required."
    */
   brandingImages(): Promise<BrandingImages>;
