@@ -45,8 +45,9 @@ const MEMBERSHIP_SCAN_LIMIT = 100;
  * @returns Each fact as stored now: the organization's name and whether it
  *   has a name and a contact; the records time zone in force and whether it
  *   was confirmed (one adopted from the deployment is not); the email source
- *   and whether its last test was accepted (false for a key that cannot be
- *   read; `email` absent while the encryption keys are misconfigured);
+ *   and whether its last test was accepted (false, with `keyUnreadable`,
+ *   for a saved key that cannot be read; `email` absent while the
+ *   encryption keys are misconfigured);
  *   whether each legal text is published; the Flight Program count; whether
  *   an active account holds a group in a program; the newest off-site
  *   copy's time; and whether the list is hidden, with its version. No key
@@ -131,10 +132,13 @@ async function emailFact(
   try {
     const status = await emailSettingsStatusOf(ctx);
     const accepted = status.lastTest?.accepted === true;
-    return {
-      source: status.source,
-      lastTestAccepted: accepted && !emailKeyUnreadable(status),
-    };
+    if (emailKeyUnreadable(status))
+      return {
+        source: status.source,
+        lastTestAccepted: false,
+        keyUnreadable: true,
+      };
+    return { source: status.source, lastTestAccepted: accepted };
   } catch (error) {
     // Only readKeyring's format refusal is a ConvexError here.
     if (!(error instanceof ConvexError)) throw error;

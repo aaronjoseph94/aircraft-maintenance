@@ -184,7 +184,13 @@ it("does not count a saved key that cannot be read", async () => {
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${OTHER_ENCRYPTION_KEY}`);
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
   const facts = await system.query(api.gettingStarted.facts, {});
-  expect(facts.email).toEqual({ source: "app", lastTestAccepted: false });
+  // The save's own test was accepted; the key still cannot be used.
+  expect(facts.email).toEqual({
+    source: "app",
+    lastTestAccepted: false,
+    keyUnreadable: true,
+  });
+  expect(JSON.stringify(facts)).not.toContain("sentinel");
 });
 
 it("reports email as not known, never done, while the encryption keys are misconfigured", async () => {
