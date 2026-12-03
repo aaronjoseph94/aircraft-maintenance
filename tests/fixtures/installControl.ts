@@ -1,6 +1,7 @@
 /**
  * Responsibility: Changes what /config.json answers on the browser tests'
- *   server, through serve-dist's /__install control endpoint.
+ *   server, and ages the Worker's edge cache, through serve-dist's /__install
+ *   control endpoint.
  * Layer: Test. Playwright fixture; never shipped.
  * Dependencies: @playwright/test, zod (types), src/domain/installConfig.ts,
  *   worker/installConfig.ts.
@@ -51,9 +52,24 @@ export async function resetInstall(request: APIRequestContext): Promise<void> {
   await control(request, { reset: true });
 }
 
+/**
+ * Ages every copy in the Worker's edge cache by `seconds`, standing in for
+ * time a spec cannot wait, such as the branding's fresh copy expiring.
+ *
+ * @param request - The test's request context, on the server's base URL.
+ * @param seconds - A whole number of seconds, above 0.
+ * @throws Error as {@link setInstall} does.
+ */
+export async function ageEdgeCache(
+  request: APIRequestContext,
+  seconds: number,
+): Promise<void> {
+  await control(request, { ageEdgeCache: seconds });
+}
+
 async function control(
   request: APIRequestContext,
-  body: InstallChange | { reset: true },
+  body: InstallChange | { reset: true } | { ageEdgeCache: number },
 ): Promise<void> {
   const response = await request.post(CONTROL_PATH, { data: body });
   if (response.ok() && response.headers()[CONTROL_HEADER] === "1") return;
