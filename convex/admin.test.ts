@@ -1,11 +1,12 @@
 /**
  * Responsibility: Pins administration's refusals, their messages and class,
  *   account emails, account names and group names trimmed as stored, group
- *   names unique within a Flight Program, and that only the setup-code claim
- *   writes a literal administrator grant.
+ *   names unique within a Flight Program, where the administrator flag is
+ *   written and that only the setup-code claim grants it literally, and the
+ *   list of administrators no change-log row granted.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/admin.ts, convex/setupCode.ts, convex/schema.ts, the
- *   server's own sources (read as text),
+ * Dependencies: convex/admin.ts, convex/setupCode.ts, convex/audit.ts,
+ *   convex/access.ts, convex/schema.ts, the server's own sources (as text),
  *   src/domain/accountRules, src/domain/setupCode,
  *   src/data/demo.ts and tests/fixtures/setupClaim.ts (fixtures).
  */
@@ -13,7 +14,8 @@ import { convexTest } from "convex-test";
 import { expect, it } from "vitest";
 import schema from "./schema";
 import * as adminModule from "./admin";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import { audit } from "./access";
 import { demoSnapshot } from "../src/data/demo";
 import { GROUP_NAME_TAKEN } from "../src/domain/accountRules";
 import { generateSetupCode, SETUP_HAS_ACCOUNTS } from "../src/domain/setupCode";
@@ -448,20 +450,124 @@ it("refuses a group name already used in its Flight Program, in any case", async
   expect((await t.run((ctx) => ctx.db.get(ids.crew)))?.name).toBe("Crew");
 });
 
-// Granting administration is audited: the setup-code claim writes the flag
-// with its change-log row, and updateUser writes an administrator's choice as
-// "user.permissions_changed". The auth library's store refuses the flag.
+// Every file that writes the administrator flag as an object key or
+// shorthand (a validator, a patch, an audit row, a view), with how many times
+// and why it may. A new file or a new key fails until someone checks the
+// grant is audited. A spread of validated args needs an `isAdmin` validator,
+// so it is caught too; only a `v.any()` argument copied into a user is not.
+const ADMIN_FLAG_KEYS: Record<string, { keys: number; reason: string }> = {
+  "./setupCode.ts": {
+    keys: 3,
+    reason: "The claim grants the new account and audits user.created.",
+  },
+  "./admin.ts": {
+    keys: 6,
+    reason:
+      "updateUser writes the administrator's choice and audits " +
+      "user.permissions_changed; createUser stores false; the rest read it.",
+  },
+  "./programUsers.ts": {
+    keys: 3,
+    reason: "Flight Program accounts are always stored false.",
+  },
+  "./costLedger.ts": { keys: 1, reason: "A member that is never stored." },
+  "./access.ts": { keys: 1, reason: "The member view of the stored flag." },
+  "./schema.ts": { keys: 1, reason: "The column's type." },
+};
+const ADMIN_FLAG_KEY = /(?<![.\w])["']?isAdmin["']?\s*(?=[:,}])/;
+const ADMIN_FLAG_TRUE = /(?<![.\w])["']?isAdmin["']?\s*[:=]\s*true\b/;
+
+const codeLines = (source: string) =>
+  source.split("\n").filter((line) => !isComment(line));
+
+it("writes the administrator flag only in the files that audit or never grant it", () => {
+  const keys = Object.fromEntries(
+    Object.entries(SERVER_SOURCES)
+      .map(([file, source]) => [
+        file,
+        codeLines(source).filter((line) => ADMIN_FLAG_KEY.test(line)).length,
+      ])
+      .filter(([, count]) => count !== 0),
+  );
+
+  expect(keys).toEqual(
+    Object.fromEntries(
+      Object.entries(ADMIN_FLAG_KEYS).map(([file, { keys }]) => [file, keys]),
+    ),
+  );
+});
+
 it("writes a literal administrator grant only in the setup-code claim", () => {
   const granting = Object.entries(SERVER_SOURCES)
     .filter(([, source]) =>
-      source
-        .split("\n")
-        .some((line) => !isComment(line) && /isAdmin:\s*true/.test(line)),
+      codeLines(source).some((line) => ADMIN_FLAG_TRUE.test(line)),
     )
     .map(([file]) => file);
 
   expect(granting).toEqual(["./setupCode.ts"]);
   expect(Object.keys(adminModule)).not.toContain("bootstrap");
+});
+
+it("lists active administrators whose grant has no change-log row", async () => {
+  const t = convexTest(schema, modules);
+  const { code } = await openSetup(t);
+  await t.mutation(api.setupCode.claim, claimArgs(code));
+  const ids = await t.run(async (ctx) => {
+    const claimed = await ctx.db
+      .query("users")
+      .withIndex("email", (q) => q.eq("email", FIRST_ADMIN.email))
+      .unique();
+    const session = await ctx.db.insert("authSessions", {
+      userId: claimed!._id,
+      expirationTime: Date.now() + 86_400_000,
+    });
+    const user = (name: string, isAdmin: boolean, active = true) =>
+      ctx.db.insert("users", {
+        name,
+        email: `${name}@example.test`,
+        active,
+        isAdmin,
+        groupIds: [],
+      });
+    const legacy = await user("legacy", true);
+    // The removed bootstrap audited its administrator as creating itself,
+    // with no fields.
+    await audit(ctx, legacy, "user.created", legacy);
+    const edited = await user("edited", true);
+    await audit(ctx, claimed!._id, "user.permissions_changed", edited, {
+      before: { active: true, isAdmin: true, groupIds: [] },
+      after: { active: true, isAdmin: true, groupIds: [] },
+    });
+    return {
+      recorded: await user("recorded", true),
+      claimer: { subject: `${claimed!._id}|${session}` },
+      granted: await user("granted", false),
+      hand: await user("hand", true),
+      edited,
+      inactive: await user("inactive", true, false),
+    };
+  });
+  await t.withIdentity(ids.claimer).mutation(api.admin.updateUser, {
+    id: ids.granted,
+    active: true,
+    isAdmin: true,
+    groupIds: [],
+  });
+
+  // As the break-glass runbook records a dashboard repair.
+  await t.mutation(internal.audit.recordManualEntry, {
+    actorEmail: FIRST_ADMIN.email,
+    reason: "Break-glass repair",
+    description: "Set isAdmin to true in the Convex dashboard.",
+    entityUuid: ids.recorded,
+    before: { isAdmin: false },
+    after: { isAdmin: true },
+  });
+
+  expect(await t.query(internal.admin.unauditedAdministrators, {})).toEqual([
+    { id: ids.edited, email: "edited@example.test" },
+    { id: ids.hand, email: "hand@example.test" },
+  ]);
 });
 
 // An install set up before the setup code has administrators and no setupCode

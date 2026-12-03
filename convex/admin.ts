@@ -21,6 +21,7 @@ import {
   internalQuery,
   internalMutation,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -306,6 +307,27 @@ export const updateUser = mutation({
 });
 
 /**
+ * Active system administrators whose grant no change-log row records, as a
+ * direct edit or a deploy-key import leaves them. A grant is the claim's or
+ * the removed bootstrap's "user.created", a "user.permissions_changed" that
+ * turned the flag on, or a hand-written "audit.manual_entry" that did.
+ *
+ * @returns Each such account's id and email (null when unset), oldest first.
+ */
+export const unauditedAdministrators = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const unaudited: { id: Id<"users">; email: string | null }[] = [];
+    for (const user of await ctx.db.query("users").collect()) {
+      if (user.isAdmin !== true || user.active !== true) continue;
+      if (!(await hasAuditedGrant(ctx, user._id)))
+        unaudited.push({ id: user._id, email: user.email ?? null });
+    }
+    return unaudited;
+  },
+});
+
+/**
  * Creates or updates a permission group. A system administrator manages any
  * group; a Flight Program administrator, those of their active program.
  * Audits "group.saved".
@@ -564,4 +586,47 @@ async function assertGroupScope(
         "Group aircraft must belong to its Flight Program.",
       );
   }
+}
+
+const GRANTING_ACTIONS: ReadonlySet<string> = new Set([
+  "user.created",
+  "user.permissions_changed",
+  "audit.manual_entry",
+]);
+
+// Reads the account's rows oldest first and stops at the grant, usually among
+// the first; only an unaudited account has all of its rows read.
+async function hasAuditedGrant(ctx: QueryCtx, userId: Id<"users">) {
+  const rows = ctx.db
+    .query("audit")
+    .withIndex("entity", (q) => q.eq("entityUuid", userId));
+  for await (const row of rows) if (grantsAdministration(row)) return true;
+  return false;
+}
+
+// The removed bootstrap audited its administrator creating itself, with no
+// fields; every other grant stores the flag turning on.
+function grantsAdministration(row: Doc<"audit">): boolean {
+  const bootstrapped =
+    row.action === "user.created" &&
+    row.actorId === row.entityUuid &&
+    row.after === undefined;
+  if (bootstrapped) return true;
+  if (!GRANTING_ACTIONS.has(row.action)) return false;
+  return adminFlag(row.after) === true && adminFlag(row.before) !== true;
+}
+
+type AuditFlags = { isAdmin?: unknown; values?: unknown };
+
+// A manual entry keeps the values it was given under `values`, and its
+// `before` may be any JSON.
+function adminFlag(json: string | undefined): unknown {
+  const fields = asFlags(json === undefined ? undefined : JSON.parse(json));
+  return fields?.isAdmin ?? asFlags(fields?.values)?.isAdmin;
+}
+
+function asFlags(value: unknown): AuditFlags | undefined {
+  return typeof value === "object" && value !== null
+    ? (value as AuditFlags)
+    : undefined;
 }
