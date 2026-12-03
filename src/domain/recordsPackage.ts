@@ -190,6 +190,11 @@ export interface RecordsPackage {
   files: PackageFile[];
   /** The records date (`YYYY-MM-DD`) due dates and statuses count from. */
   countedFrom: string;
+  /**
+   * The records settings the package was built with; the README states the
+   * zone from these, so it always matches records-time-zone.csv.
+   */
+  records: RecordsSettings | undefined;
 }
 
 /**
@@ -258,6 +263,7 @@ export function buildRecordsPackage(
       ...logbookPhotoFiles(s, a, orders),
     ],
     countedFrom: today,
+    records,
   };
 }
 
@@ -334,7 +340,6 @@ export const RECORDS_COPY_LINE = `Records copy from ${PRODUCT_NAME}. The signed 
  * @param generated - When it was generated, as text, and the user's name.
  * @param skipped - Files left out, with why; "None." when empty.
  * @param identity - The organization the package is from.
- * @param records - The records settings the package was built with.
  * @returns Plain text: `<NAME>: RECORDS PACKAGE`, the "Organization:" line
  *   (with the certificate number when set), the aircraft, the Generated line
  *   with the date and calendar due dates were counted from, the legal
@@ -348,7 +353,6 @@ export function recordsReadme(
   generated: { at: string; by: string },
   skipped: SkippedFile[],
   identity: ExportIdentity,
-  records: RecordsSettings | undefined,
 ): string {
   const { aircraft } = pkg;
   const warnings = pkg.sections.flatMap((x) => (x.warning ? [x.warning] : []));
@@ -357,14 +361,14 @@ export function recordsReadme(
     `Organization: ${organizationLine(identity)}`,
     `Aircraft: ${aircraft.registration} - ${aircraft.makeModel}, S/N ${aircraft.serial}`,
     `Flight Program: ${aircraft.program}`,
-    `Generated: ${generated.at} by ${generated.by}. ${countedFromSentence(pkg.countedFrom, records)}`,
+    `Generated: ${generated.at} by ${generated.by}. ${countedFromSentence(pkg.countedFrom, pkg.records)}`,
     "",
     `The records held in ${THIS_SYSTEM} for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. ${THIS_SYSTEM_OPENING} is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${THIS_SYSTEM} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
     "",
     RECORDS_COPY_LINE,
     "",
     "RECORDS TIME ZONE",
-    ...timeZoneNoteLines(records, MAX_LISTED_SETTING_CHANGES),
+    ...timeZoneNoteLines(pkg.records, MAX_LISTED_SETTING_CHANGES),
     ZONE_RULE,
     "",
     ...(warnings.length ? ["WARNINGS", ...warnings, ""] : []),

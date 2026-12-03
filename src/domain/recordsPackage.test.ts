@@ -94,8 +94,8 @@ function build(
   return buildRecordsPackage(s, uuid, TODAY, log, FULL, undefined);
 }
 
-function readmeOf(pkg: RecordsPackage, records?: RecordsSettings) {
-  return recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE, records);
+function readmeOf(pkg: RecordsPackage) {
+  return recordsReadme(pkg, { at: "x", by: "y" }, [], SKYLINE);
 }
 
 function changeLogOf(pkg: RecordsPackage) {
@@ -791,7 +791,6 @@ describe("buildRecordsPackage", () => {
       { at: "x", by: "y" },
       [],
       SKYLINE,
-      undefined,
     );
     expect(readme).toContain(
       "the change log lists every change; this package's copy of the records is partial (see WARNINGS).",
@@ -805,7 +804,7 @@ describe("buildRecordsPackage", () => {
   it("opens with SKYLINE: RECORDS PACKAGE and 'Organization: Skyline, certificate number SKY123', before Aircraft", () => {
     const pkg = build(demoSnapshot());
     const head = (identity: ExportIdentity) =>
-      recordsReadme(pkg, { at: "x", by: "y" }, [], identity, undefined)
+      recordsReadme(pkg, { at: "x", by: "y" }, [], identity)
         .split("\n")
         .slice(0, 3);
     expect(head(SKYLINE)).toEqual([
@@ -921,7 +920,6 @@ describe("recordsReadme and recordsPackageName", () => {
       { at: "2026-06-15 09:30 UTC", by: "Alex Morgan" },
       [],
       SKYLINE,
-      undefined,
     );
     expect(text).toContain(
       "Aircraft: N206DF - Cessna 206 Stationair, S/N DEMO-demo-206\nFlight Program: Demo Flight Operations\nGenerated: 2026-06-15 09:30 UTC by Alex Morgan. Due dates and statuses were counted from 2026-06-15 on this device's calendar.\n",
@@ -949,7 +947,6 @@ describe("recordsReadme and recordsPackageName", () => {
         },
       ],
       SKYLINE,
-      undefined,
     );
     expect(skipped).toMatch(
       /SKIPPED FILES\nfiles\/a\.pdf - Work order WO-1 attachment: Could not be downloaded\.\n$/,
@@ -1074,7 +1071,6 @@ describe("the records time zone in the package", () => {
     const generated = (records?: RecordsSettings) =>
       readmeOf(
         buildRecordsPackage(s, uuid, "2026-12-01", EMPTY_LOG, FULL, records),
-        records,
       )
         .split("\n")
         .find((line) => line.startsWith("Generated: "));
@@ -1088,7 +1084,7 @@ describe("the records time zone in the package", () => {
 
   it("puts RECORDS TIME ZONE after the records-copy line, newest change first", () => {
     const pkg = withZone(CHICAGO);
-    const paragraphs = readmeOf(pkg, CHICAGO).split("\n\n");
+    const paragraphs = readmeOf(pkg).split("\n\n");
     const copy = paragraphs.indexOf(RECORDS_COPY_LINE);
     expect(paragraphs[copy + 1]).toBe(
       [
@@ -1100,7 +1096,7 @@ describe("the records time zone in the package", () => {
       ].join("\n"),
     );
     expect(paragraphs[copy + 2].startsWith("FILES\n")).toBe(true);
-    expect(readmeOf(pkg, CHICAGO)).toContain(
+    expect(readmeOf(pkg)).toContain(
       "\nrecords-time-zone.csv - Records time zone changes (2 rows).\n",
     );
   });
@@ -1109,7 +1105,7 @@ describe("the records time zone in the package", () => {
     const records: RecordsSettings = {
       timeZone: { ...CHICAGO.timeZone, moreChanges: true },
     };
-    const text = readmeOf(withZone(records), records);
+    const text = readmeOf(withZone(records));
     expect(text).toContain(
       "by the system: Adopted from the deployment's RECORDS_TIME_ZONE setting.\nEarlier changes are in the change log.\n",
     );

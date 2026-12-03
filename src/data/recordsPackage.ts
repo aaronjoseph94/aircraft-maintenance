@@ -163,21 +163,9 @@ export async function exportRecordsPackage(
   const { snapshot, aircraftUuid, now = new Date() } = request;
   assertRecordsExporter(snapshot, aircraftUuid);
   const progress = request.onProgress ?? (() => {});
-  const records = recordsOf(snapshot);
-  const today = recordsTodayOf(snapshot, now.getTime());
-  progress("Loading the change log…");
-  const changeLog = await loadChangeLog(request, progress);
-  const history = await loadHistory(request, progress);
-  const pkg = buildRecordsPackage(
-    history.snapshot,
-    aircraftUuid,
-    today,
-    changeLog,
-    history.coverage,
-    records,
-  );
+  const pkg = await loadPackage(request, now, progress);
   progress("Printing records.pdf…");
-  const pdf = await printTables(pkg, request.identity, now, records);
+  const pdf = await printTables(pkg, request.identity, now);
   const plan = planPackageFiles(pkg.files);
   const { copied, skipped } = await copyFiles(
     plan.included,
@@ -192,8 +180,41 @@ export async function exportRecordsPackage(
     { at: `${formatUtcMinute(now.toISOString())} UTC`, by: snapshot.user.name },
     skipped,
     request.identity,
-    records,
   );
+  return {
+    name: recordsPackageName(pkg.aircraft.registration, pkg.countedFrom),
+    blob: zipPackage(pkg, readme, pdf, copied),
+    skipped,
+  };
+}
+
+// The zone and the records date come from the exporter's snapshot: the
+// history snapshot joins older records but carries no profile.
+async function loadPackage(
+  request: RecordsPackageRequest,
+  now: Date,
+  progress: (message: string) => void,
+): Promise<RecordsPackage> {
+  const { snapshot, aircraftUuid } = request;
+  progress("Loading the change log…");
+  const changeLog = await loadChangeLog(request, progress);
+  const history = await loadHistory(request, progress);
+  return buildRecordsPackage(
+    history.snapshot,
+    aircraftUuid,
+    recordsTodayOf(snapshot, now.getTime()),
+    changeLog,
+    history.coverage,
+    recordsOf(snapshot),
+  );
+}
+
+function zipPackage(
+  pkg: RecordsPackage,
+  readme: string,
+  pdf: Uint8Array,
+  copied: Zippable,
+): Blob {
   const zip = zipSync({
     "README.txt": strToU8(readme),
     "records.pdf": [pdf, STORED],
@@ -202,11 +223,7 @@ export async function exportRecordsPackage(
     ),
     ...copied,
   });
-  return {
-    name: recordsPackageName(pkg.aircraft.registration, today),
-    blob: new Blob([zip], { type: "application/zip" }),
-    skipped,
-  };
+  return new Blob([zip], { type: "application/zip" });
 }
 
 // zipSync holds the main thread, so the progress line is painted first.
@@ -257,7 +274,6 @@ async function printTables(
   pkg: RecordsPackage,
   identity: ExportIdentity,
   now: Date,
-  records: RecordsSettings | undefined,
 ): Promise<Uint8Array> {
   const { aircraft } = pkg;
   const font = await loadDejaVuFont();
@@ -266,7 +282,7 @@ async function printTables(
     header: {
       title: `${aircraft.registration} | AIRCRAFT RECORDS PACKAGE`,
       subtitle: `${aircraft.makeModel} | S/N ${aircraft.serial} | ${aircraft.program}`,
-      right: `Generated ${formatUtcMinute(now.toISOString())} UTC | ${statusesAsOf(pkg.countedFrom, records)}`,
+      right: `Generated ${formatUtcMinute(now.toISOString())} UTC | ${statusesAsOf(pkg.countedFrom, pkg.records)}`,
       organization: organizationLine(identity),
     },
     footer: { note: RECORDS_COPY_LINE, label: aircraft.registration },
