@@ -30,29 +30,41 @@ export function toCsv(rows: Record<string, unknown>[]): string {
 }
 
 /**
- * Adds an export's notes after its data, where someone who opens the CSV
- * alone still reads them.
+ * Adds an export's notes after its data and one blank row, the layout every
+ * CSV export's notes take, where someone who opens the CSV alone reads them.
  *
  * @param rows - The export's records, as {@link toCsv} takes them.
- * @param firstColumn - The column the note text goes under; one of the
- *   rows' keys, so the header stays as it was.
+ * @param firstColumn - The header's first column, where the notes go: a key
+ *   of the rows' type, so a misspelt column fails to compile.
  * @param lines - The notes, in order.
- * @returns New rows: `rows`, one blank row, then one row per line holding
- *   only `firstColumn`. Without lines, a copy of `rows` with nothing added.
- * @throws {RangeError} "Note rows need a column the rows have: "<column>"."
- *   when `rows` has data but no row has `firstColumn`.
+ * @returns A new array: the caller's `rows`, one blank row, then one row per
+ *   line holding only `firstColumn`, so the header is unchanged. Without
+ *   lines, a copy of the array with nothing added.
+ * @throws {RangeError} 'Note rows go under the first column, "<first>", not
+ *   "<firstColumn>".' when `rows` has data and its header starts with another
+ *   column.
  */
-export function appendNoteRows(
-  rows: readonly Record<string, unknown>[],
-  firstColumn: string,
+export function appendNoteRows<T extends Record<string, unknown>>(
+  rows: readonly T[],
+  firstColumn: keyof T & string,
   lines: readonly string[],
 ): Record<string, unknown>[] {
+  assertFirstColumn(rows, firstColumn);
   if (!lines.length) return [...rows];
-  if (rows.length && !rows.some((row) => Object.hasOwn(row, firstColumn)))
-    throw new RangeError(
-      `Note rows need a column the rows have: "${firstColumn}".`,
-    );
   return [...rows, {}, ...lines.map((line) => ({ [firstColumn]: line }))];
+}
+
+// toCsv's header lists keys in first-seen order, so its first column is the
+// first key of the first row that has any.
+function assertFirstColumn(
+  rows: readonly Record<string, unknown>[],
+  column: string,
+): void {
+  const first = rows.flatMap(Object.keys)[0];
+  if (first !== undefined && first !== column)
+    throw new RangeError(
+      `Note rows go under the first column, "${first}", not "${column}".`,
+    );
 }
 
 function formatCell(value: unknown): string {

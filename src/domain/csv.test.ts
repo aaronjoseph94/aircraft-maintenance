@@ -62,9 +62,21 @@ describe("appendNoteRows", () => {
     expect(rows).toEqual(before);
   });
 
-  it("refuses a first column the rows do not have, which would add a column", () => {
-    expect(() => appendNoteRows(rows, "Work Order", ["a"])).toThrow(
-      new RangeError('Note rows need a column the rows have: "Work Order".'),
+  it("refuses any column but the header's first, which would move the notes", () => {
+    expect(() => appendNoteRows(rows, "Total", ["a"])).toThrow(
+      new RangeError(
+        'Note rows go under the first column, "Work order", not "Total".',
+      ),
+    );
+  });
+
+  it("refuses a column the rows do not have, which would add a column", () => {
+    // Loosely typed rows: the compiler cannot catch the misspelling.
+    const loose: Record<string, unknown>[] = rows;
+    expect(() => appendNoteRows(loose, "Work Order", ["a"])).toThrow(
+      new RangeError(
+        'Note rows go under the first column, "Work order", not "Work Order".',
+      ),
     );
   });
 
