@@ -1070,7 +1070,7 @@ describe("the records time zone in the package", () => {
     ]);
   });
 
-  it("writes its notes as rows after the data, under the same header", () => {
+  it("writes its notes as rows after the data and a blank row, under the same header", () => {
     const x = zoneSection(CHICAGO);
     const lines = recordsSectionCsv(x).split("\r\n");
     expect(lines[0]).toBe(
@@ -1080,7 +1080,8 @@ describe("the records time zone in the package", () => {
       '"Adopted"',
       '"Changed"',
     ]);
-    expect(lines.slice(3)).toEqual(
+    expect(lines[3]).toBe('"","","","","",""');
+    expect(lines.slice(4)).toEqual(
       x.notes.map((note) => `"${note.replaceAll('"', '""')}","","","","",""`),
     );
     // Other tables keep their CSVs as they were: data rows only.

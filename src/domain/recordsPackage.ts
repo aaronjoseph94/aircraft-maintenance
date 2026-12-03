@@ -49,7 +49,7 @@ import { organizationLine, type ExportIdentity } from "./organization";
 import { PRODUCT_NAME, THIS_SYSTEM } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
-import { toCsv } from "./csv";
+import { appendNoteRows, toCsv } from "./csv";
 import {
   MAX_LISTED_SETTING_CHANGES,
   timeZoneNoteLines,
@@ -122,8 +122,8 @@ export interface RecordsSection {
    */
   warning?: string;
   /**
-   * The notes are also the CSV's last rows, after the data, one per row in
-   * the first column, for a table read without the README.
+   * The notes are also the CSV's last rows, after the data and a blank row,
+   * one per row in the first column, for a table read without the README.
    */
   notesInCsv?: boolean;
   /** As {@link StatusSection}: the status column of a status sheet table. */
@@ -1096,8 +1096,8 @@ function zoneChangeRow(change: SettingChange): string[] {
  *
  * @param section - The table.
  * @returns UTF-8 CSV with a byte-order mark: the columns, a warning first
- *   when the table has one, the rows, then the notes as rows when
- *   `notesInCsv`. A printed "-" is an empty cell.
+ *   when the table has one, the rows, then, when `notesInCsv`, a blank row
+ *   and the notes as rows. A printed "-" is an empty cell.
  */
 export function recordsSectionCsv(section: RecordsSection): string {
   // toCsv would otherwise quote the dash as text, since it can start a
@@ -1108,11 +1108,14 @@ export function recordsSectionCsv(section: RecordsSection): string {
   const rows = [
     ...(section.warning ? [[section.warning]] : []),
     ...section.rows,
-    ...(section.notesInCsv ? section.notes.map((note) => [note]) : []),
-  ];
+  ].map((row) =>
+    Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
+  );
   return toCsv(
-    rows.map((row) =>
-      Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
+    appendNoteRows(
+      rows,
+      section.columns[0],
+      section.notesInCsv ? section.notes : [],
     ),
   );
 }

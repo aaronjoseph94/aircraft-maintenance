@@ -515,6 +515,7 @@ describe("exportRecordsPackage", () => {
       '"When (UTC)","Change","From","To","By","Reason"',
       '"2026-11-20 09:02","Adopted","","America/New_York","the system","Adopted from the deployment\'s RECORDS_TIME_ZONE setting."',
       '"2026-12-01 14:05","Changed","America/New_York","America/Chicago","Jordan Lee","Base moved to Texas"',
+      '"","","","","",""',
       '"Records time zone: Central Time (America/Chicago)","","","","",""',
       `"${ZONE_RULE}","","","","",""`,
     ]);
@@ -540,6 +541,7 @@ describe("exportRecordsPackage", () => {
     expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
       '"When (UTC)","Change","From","To","By","Reason"',
       '"No time zone changes known on this device","","","","",""',
+      '"","","","","",""',
       '"Records time zone: not yet known on this device","","","","",""',
       `"${ZONE_RULE}","","","","",""`,
     ]);
