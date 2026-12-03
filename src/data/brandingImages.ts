@@ -1,12 +1,12 @@
 /**
  * Responsibility: Prepares branding images in the browser (the logo fitted
- *   and re-encoded as a PNG, the four icons drawn from one source) and reads
- *   the logo's bytes for PDFs.
+ *   and re-encoded as a PNG, the four icons drawn from one source, the
+ *   default aircraft photo fitted to its size as a WebP) and reads the
+ *   logo's bytes for PDFs.
  * Layer: Data. Browser canvas, fetch, base64 decoding and inflating; no
  *   React.
  * Dependencies: fflate (Unzlib), src/domain/brandingImages.ts (sizes and the
- *   PNG reader),
- *   src/domain/brandingImageSizes.ts (LOGO_MAX_PIXELS).
+ *   PNG reader), src/domain/brandingImageSizes.ts (LOGO_MAX_PIXELS).
  *
  * Drawing every image again through a canvas leaves only pixels: no text
  * chunks or other payloads travel with it. The server checks every upload
@@ -14,6 +14,7 @@
  */
 import { Unzlib } from "fflate";
 import {
+  AIRCRAFT_PHOTO_SIZE,
   ICON_SET,
   imageDimensions,
   LOGO_MAX_EDGE,
@@ -32,6 +33,10 @@ export interface PdfImage {
 export type IconMode = "white" | "accent" | "square";
 
 const PNG = "image/png";
+const WEBP = "image/webp";
+// Lossy WebP at this quality keeps a 1280 × 500 photo far under its 1 MiB
+// limit; a lossless PNG of the same photo is usually over it.
+const PHOTO_QUALITY = 0.85;
 const DATA_URL = "data:";
 const BASE64_MARK = ";base64";
 // SVG can carry script and is refused everywhere; these the canvas decodes.
@@ -153,6 +158,27 @@ export async function prepareIcons(
   );
   image.close();
   return icons;
+}
+
+/**
+ * The default aircraft photo as uploaded: the whole photo fitted inside
+ * `AIRCRAFT_PHOTO_SIZE` and centred, the rest left transparent, encoded as
+ * WebP.
+ *
+ * @param file - The chosen image: PNG, JPEG or WebP.
+ * @returns "aircraft.webp"; "aircraft.png" from a browser that cannot encode
+ *   WebP (Safari), which is often too large to upload.
+ * @throws {Error} As {@link prepareLogo}.
+ */
+export async function prepareAircraftPhoto(file: File): Promise<File> {
+  const image = await openImage(file);
+  const { width, height } = AIRCRAFT_PHOTO_SIZE;
+  const canvas = canvasOf(width, height);
+  drawFitted(context2d(canvas), image, { x: 0, y: 0, width, height }, false);
+  image.close();
+  const blob = await encode(canvas, WEBP, PHOTO_QUALITY);
+  const name = blob.type === WEBP ? "aircraft.webp" : "aircraft.png";
+  return new File([blob], name, { type: blob.type });
 }
 
 /**
@@ -317,11 +343,25 @@ function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   return context;
 }
 
-function encodePng(canvas: HTMLCanvasElement, name: string): Promise<File> {
+async function encodePng(
+  canvas: HTMLCanvasElement,
+  name: string,
+): Promise<File> {
+  return new File([await encode(canvas, PNG)], name, { type: PNG });
+}
+
+// The blob's type is what the browser made, which may differ from the type
+// asked for: a browser that cannot encode one makes a PNG.
+function encode(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality?: number,
+): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => {
-      if (!blob) return reject(new Error(UNPREPARED));
-      resolve(new File([blob], name, { type: PNG }));
-    }, PNG),
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error(UNPREPARED))),
+      type,
+      quality,
+    ),
   );
 }

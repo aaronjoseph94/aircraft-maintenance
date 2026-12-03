@@ -12,8 +12,18 @@
  */
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { brandImageForPdf, prepareIcons, prepareLogo } from "./brandingImages";
-import { ICON_SET, imageDimensions } from "../domain/brandingImages";
+import {
+  brandImageForPdf,
+  prepareAircraftPhoto,
+  prepareIcons,
+  prepareLogo,
+} from "./brandingImages";
+import {
+  AIRCRAFT_PHOTO_SIZE,
+  assertBrandImages,
+  ICON_SET,
+  imageDimensions,
+} from "../domain/brandingImages";
 import { pngOf } from "../../tests/fixtures/brandImages";
 import {
   drawablePngOf,
@@ -147,6 +157,52 @@ it("paints the background white, in the accent, or fills the square with the sou
   expect(await pixel(square, 2, 2)).toBe(RED);
 });
 
+// The pixel at (x, y) as [red, green, blue, alpha].
+async function rgba(file: File, x: number, y: number): Promise<number[]> {
+  const image = await decoded(file);
+  const canvas = createCanvas(image.width, image.height);
+  canvas.getContext("2d").drawImage(image, 0, 0);
+  return [...canvas.getContext("2d").getImageData(x, y, 1, 1).data];
+}
+
+it("makes a 1280×500 WebP of the whole photo on a transparent ground", async () => {
+  const photo = await prepareAircraftPhoto(await solidPng(1000, 1000));
+  const bytes = await photo.arrayBuffer();
+  expect(photo.type).toBe("image/webp");
+  expect(photo.name).toBe("aircraft.webp");
+  expect(imageDimensions(photo.type, bytes)).toEqual(AIRCRAFT_PHOTO_SIZE);
+  expect(
+    assertBrandImages("aircraftPhoto", [{ type: photo.type, bytes }]),
+  ).toHaveLength(1);
+  // A square photo fits the height: 500 px across the middle, clear beside.
+  expect((await rgba(photo, 20, 250))[3]).toBe(0);
+  expect((await rgba(photo, 1260, 250))[3]).toBe(0);
+  const [red, green, , alpha] = await rgba(photo, 640, 250);
+  expect(red).toBeGreaterThan(200);
+  expect(green).toBeLessThan(50);
+  expect(alpha).toBe(255);
+});
+
+// Safari's canvas makes a PNG when asked for WebP.
+it("keeps the PNG a browser makes when it cannot make WebP", async () => {
+  vi.stubGlobal("document", {
+    createElement: () => {
+      const canvas = createCanvas(1, 1);
+      const toBlob = canvas.toBlob.bind(canvas);
+      return Object.assign(canvas, {
+        toBlob: (done: (blob: Blob | null) => void) =>
+          toBlob(done, "image/png"),
+      });
+    },
+  });
+  const photo = await prepareAircraftPhoto(await solidPng(300, 100));
+  expect(photo.type).toBe("image/png");
+  expect(photo.name).toBe("aircraft.png");
+  expect(imageDimensions(photo.type, await photo.arrayBuffer())).toEqual(
+    AIRCRAFT_PHOTO_SIZE,
+  );
+});
+
 it("refuses an SVG file, for the logo and the icons", async () => {
   const svg = new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "x.svg", {
     type: "image/svg+xml",
@@ -154,6 +210,7 @@ it("refuses an SVG file, for the logo and the icons", async () => {
   const refusal = "Choose a PNG, JPEG or WebP image.";
   await expect(prepareLogo(svg)).rejects.toThrow(refusal);
   await expect(prepareIcons(svg, "white", ACCENT)).rejects.toThrow(refusal);
+  await expect(prepareAircraftPhoto(svg)).rejects.toThrow(refusal);
 });
 
 it("says so when the browser cannot read the image", async () => {
