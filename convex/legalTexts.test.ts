@@ -158,6 +158,11 @@ it.each([
     "The text is longer than 40,000 characters.",
   ],
   [
+    "a hidden reading-direction character in a link",
+    { text: "Write to mailto:dpo@x.example\u202E" },
+    "Remove the hidden characters that change the reading direction, on line 1.",
+  ],
+  [
     "a missing reason",
     { reason: "" },
     "Say what changed, in up to 500 characters.",

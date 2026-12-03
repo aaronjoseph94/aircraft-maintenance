@@ -88,7 +88,8 @@ export const versions = query({
  * @throws {ConvexError} "Administrator permission required.";
  *   STALE_RECORD_MESSAGE for a stale `version`, checked first; then a
  *   LEGAL_REFUSALS message: empty or over-long text, the reason, placeholders
- *   left, or "Nothing changed since version N.". A refusal writes nothing.
+ *   left, hidden reading-direction characters, or "Nothing changed since
+ *   version N.". A refusal writes nothing.
  */
 export const publish = mutation({
   args: {
