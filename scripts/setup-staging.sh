@@ -235,6 +235,7 @@ STAGE_FUNCTIONS=(
   stage_first_time_setup
   stage_first_deploy
   stage_claim_staging
+  stage_email_sending
   stage_sample_program
   stage_retire_production
   stage_enable_staging
@@ -487,6 +488,32 @@ stage_claim_staging() {
   note "again with its fingerprint: the old code stops working."
   pause "Press Enter once you are signed in."
   verify "staging is set up" setup_claimed
+}
+
+# The key goes from Resend straight into the app, as for a customer's
+# install: the app seals it, and the deployment's RESEND_* variables are read
+# only until a key is saved, for one release.
+stage_email_sending() {
+  stage "Email sending for staging"
+  say "Staging sends alert email with the vendor's own Resend key, saved in"
+  say "the app like a customer's."
+  open_url "https://resend.com"
+  step "In the vendor's Resend account, add a sending domain the vendor owns,"
+  say "  add the DNS records Resend shows, and wait until it is verified."
+  step "Create an API key with sending access. Don't paste it here: it goes"
+  say "  into the app."
+  open_url "$(site_url)"
+  step "Sign in as staging's first administrator, then open"
+  say "  Settings → System → Email sending. Choose Update…, enter the key and"
+  say "  a sender address at the verified domain, then Save and send a test"
+  say "  to me."
+  verify "Email sending shows On with an accepted test" \
+    confirm "Does Email sending show On, and Last test: accepted?"
+  warn "Remove RESEND_API_KEY and RESEND_FROM from staging's Convex"
+  say "  deployment if they are set (Settings, Environment Variables): once a"
+  say "  key is saved in the app they are ignored, and they stop working after"
+  say "  the next release."
+  open_url "https://dashboard.convex.dev"
 }
 
 stage_sample_program() {

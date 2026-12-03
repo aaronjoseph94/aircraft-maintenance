@@ -115,8 +115,28 @@ describe("the staging wizard's first administrator", () => {
     expect(bodyOf("staging_ready")).toContain("setup_claimed");
   });
 
-  it("never reads the setup code or a password at the terminal", () => {
-    for (const stage of ["stage_first_time_setup", "stage_claim_staging"]) {
+  it("has the vendor enter staging's Resend key in the app straight after the claim", () => {
+    const stages = linesOf(
+      runWizard(`printf '%s\\n' "\${STAGE_FUNCTIONS[@]}"`),
+    );
+    expect(stages[stages.indexOf("stage_claim_staging") + 1]).toBe(
+      "stage_email_sending",
+    );
+    const body = bodyOf("stage_email_sending");
+    expect(body).toContain('open_url "$(site_url)"');
+    expect(body).toContain("Settings → System → Email sending");
+    expect(body).toMatch(
+      /verify "Email sending shows On with an accepted test"\s+confirm/,
+    );
+    expect(body).toContain("RESEND_");
+  });
+
+  it("never reads the setup code, a password or a key at the terminal", () => {
+    for (const stage of [
+      "stage_first_time_setup",
+      "stage_claim_staging",
+      "stage_email_sending",
+    ]) {
       expect(bodyOf(stage)).not.toMatch(
         /^\s*(ask|ask_secret|ask_valid|read)\b/m,
       );
