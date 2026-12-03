@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the product name, the words exports use in its place,
  *   and which modules may name the product, so each is a deliberate change.
- * Layer: Test. Reads src, convex, worker and scripts from disk; never writes.
+ * Layer: Test. Reads src, convex, worker, scripts and vite.config.ts from
+ *   disk; never writes.
  * Dependencies: vitest, node:fs, node:path, src/domain/productIdentity.ts.
  *
  * Each customer runs its own install under its own name, so the product's
@@ -16,6 +17,8 @@ import { PRODUCT_NAME, THIS_SYSTEM } from "./productIdentity";
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const SCANNED_ROOTS = ["src", "convex", "worker", "scripts"];
+// Root files that run in the build, which the folders above do not cover.
+const SCANNED_ROOT_FILES = ["vite.config.ts"];
 const SOURCE_FILE = /\.(?:[cm]?js|tsx?)$/;
 const TEST_FILE = /\.test\.tsx?$/;
 const GENERATED_DIR = "convex/_generated/";
@@ -34,6 +37,8 @@ const MAY_NAME_THE_PRODUCT: Record<string, string> = {
     "the shell's and sign-in card's name before the install config loads or when it cannot be read, or when a name is all hidden characters",
   "src/domain/recordsPackage.ts":
     "the records-copy line names the system that made the copy",
+  "vite.config.ts":
+    "index.html's title and description before the install's branding applies",
   "scripts/backup/recordsWorkbook.ts":
     "'What this file is' names the system, and the title falls back to it without an organization",
 };
@@ -57,7 +62,8 @@ describe("THIS_SYSTEM", () => {
 });
 
 // Matching the identifier, not just the import line, also catches a namespace
-// import (`identity.PRODUCT_NAME`) and a re-export.
+// import (`identity.PRODUCT_NAME`) and a named re-export; a star re-export
+// hands the name on without spelling it, so it counts too.
 function modulesNamingTheProduct(): string[] {
   return SCANNED_ROOTS.flatMap((root) =>
     readdirSync(path.join(REPO_ROOT, root), {
@@ -65,10 +71,17 @@ function modulesNamingTheProduct(): string[] {
       encoding: "utf8",
     }).map((file) => `${root}/${file.split(path.sep).join("/")}`),
   )
+    .concat(SCANNED_ROOT_FILES)
     .filter((file) => SOURCE_FILE.test(file) && !TEST_FILE.test(file))
     .filter((file) => !file.startsWith(GENERATED_DIR))
-    .filter((file) =>
-      /\bPRODUCT_NAME\b/.test(readFileSync(path.join(REPO_ROOT, file), "utf8")),
-    )
+    .filter((file) => namesTheProduct(path.join(REPO_ROOT, file)))
     .sort();
+}
+
+function namesTheProduct(file: string): boolean {
+  const source = readFileSync(file, "utf8");
+  return (
+    /\bPRODUCT_NAME\b/.test(source) ||
+    /export\s*\*\s*from\s*["'][^"']*productIdentity["']/.test(source)
+  );
 }
