@@ -28,6 +28,7 @@ const hooks = vi.hoisted(() => ({
   states: [] as unknown[],
   next: 0,
   form: undefined as undefined | FormProps,
+  damaged: false,
   workspace: {} as Record<string, unknown>,
 }));
 vi.mock("react", async (importOriginal) => {
@@ -63,6 +64,11 @@ vi.mock("./ui", async (importOriginal) => {
 vi.mock("./OrganizationLookImages", () => ({
   BrandingRepair: () => null,
   LookImages: () => null,
+  useBrandingRecord: () => ({
+    value: { accent: "cobalt" },
+    version: 4,
+    damaged: hooks.damaged,
+  }),
 }));
 vi.mock("../data/store", () => ({
   useWorkspace: (select?: (state: unknown) => unknown) =>
@@ -74,6 +80,7 @@ let backend: { branding: ReturnType<typeof vi.fn> };
 beforeEach(() => {
   hooks.states = [];
   hooks.form = undefined;
+  hooks.damaged = false;
   backend = { branding: vi.fn(async () => ({ version: 5 })) };
   hooks.workspace = {
     snapshot: profiled("navy", 4),
@@ -138,6 +145,16 @@ describe("OrganizationLook", () => {
     hooks.workspace.online = false;
     const html = render();
     expect(html).toContain("Reconnect to change.");
+    expect(hooks.form?.disabled).toBe(true);
+  });
+
+  // Its save would fail on the unreadable row; the repair note above says
+  // to reset first.
+  it("locks the accent while the stored branding cannot be read", () => {
+    render();
+    expect(hooks.form?.disabled).toBe(false);
+    hooks.damaged = true;
+    render();
     expect(hooks.form?.disabled).toBe(true);
   });
 

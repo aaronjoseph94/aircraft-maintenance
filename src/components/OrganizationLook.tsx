@@ -19,7 +19,11 @@ import { useWorkspace } from "../data/store";
 import { ACCENT_PRESETS, brandingOf, type AccentId } from "../domain/branding";
 import type { Snapshot } from "../domain/model";
 import { settingEntity } from "../domain/settingVersions";
-import { BrandingRepair, LookImages } from "./OrganizationLookImages";
+import {
+  BrandingRepair,
+  LookImages,
+  useBrandingRecord,
+} from "./OrganizationLookImages";
 import { Block } from "./SettingsBlock";
 import { useStaleSave, type StaleSaveOptions } from "./StaleSave";
 import { AsyncForm, value } from "./ui";
@@ -58,8 +62,8 @@ const STALE_SAVE: StaleSaveOptions<AccentDraft> = {
  *
  * @returns The Look block at the `organization-look` anchor. A save appends
  *   a branding version with one change-log row, or says "No changes to
- *   save."; a save refused as stale opens the review. Offline, the choices
- *   are read-only.
+ *   save."; a save refused as stale opens the review. Offline, and while
+ *   the stored branding cannot be read, the choices are read-only.
  */
 export function OrganizationLook() {
   const { backend, online, connected } = useWorkspace();
@@ -67,17 +71,20 @@ export function OrganizationLook() {
   const live = online && connected;
   const current = accentDraftOf(s);
   const save = useAccentSave(backend, current);
+  const record = useBrandingRecord();
+  // A save would fail on the unreadable row; the repair says to reset first.
+  const damaged = record?.damaged === true;
   return (
     <Block
       id="organization-look"
       title="Look"
       description="The accent color marks buttons, links and charts for everyone, and the sign-in screen. Status keeps green, amber and red, and PDFs and email keep the standard look."
     >
-      <BrandingRepair />
+      <BrandingRepair record={record} />
       <AsyncForm
         key={`${current.version}-${current.accent}-${save.formKey}-${save.count}`}
         submitLabel="Save accent color"
-        disabled={!live}
+        disabled={!live || damaged}
         onSubmit={save.submit}
       >
         <AccentChoices current={current.accent} choices={save.choices} />
@@ -91,7 +98,7 @@ export function OrganizationLook() {
         {save.status}
       </p>
       {save.dialog}
-      <LookImages />
+      <LookImages damaged={damaged} />
     </Block>
   );
 }

@@ -26,7 +26,11 @@ import {
   type BrandingCommand,
   type BrandingRecord,
 } from "../domain/branding";
-import { assertBrandImages } from "../domain/brandingImages";
+import {
+  assertBrandImages,
+  ICON_MAX_BYTES,
+  LOGO_MAX_BYTES,
+} from "../domain/brandingImages";
 import type { Snapshot } from "../domain/model";
 import { useBrandingImageSrc } from "./brandingImages";
 import { Wordmark } from "./design";
@@ -40,7 +44,22 @@ const DAMAGED = "The saved branding cannot be read. Reset it to the defaults.";
 const IMAGE_TYPES = "image/png,image/jpeg,image/webp";
 const STANDARD_ICON = "/icons/192.png";
 const PREVIEW_ICON_FILE = "192.png";
+const SIMPLER_IMAGE =
+  "Choose a simpler image, such as a logo on a plain background.";
 const ICON_PREVIEW_SIZE = 48;
+
+type ImageKind = "logo" | "icons";
+
+// A photo re-encoded as a lossless PNG outgrows these limits; the user chose
+// neither the format nor the size, so only a simpler image helps.
+const TOO_DETAILED: Readonly<Record<ImageKind, string>> = {
+  logo: `This image has too much detail for a logo. ${SIMPLER_IMAGE}`,
+  icons: `This image has too much detail for an icon. ${SIMPLER_IMAGE}`,
+};
+const MAX_BYTES: Readonly<Record<ImageKind, number>> = {
+  logo: LOGO_MAX_BYTES,
+  icons: ICON_MAX_BYTES,
+};
 
 const BACKGROUNDS: Readonly<Record<IconMode, string>> = {
   white: "White",
@@ -49,38 +68,67 @@ const BACKGROUNDS: Readonly<Record<IconMode, string>> = {
 };
 
 /**
- * The repair for a stored branding that cannot be read: a note and a reset
- * to the defaults, sent against the damaged version. Shows nothing while
- * the branding reads, offline, or when the record cannot be loaded.
+ * The administrators' record of the stored branding, loaded again on each
+ * reconnect and each new branding version, so a reset clears its damage
+ * once the profile moves on.
  *
- * @returns The note and its reset, or nothing.
+ * @returns The record; undefined until it loads, when it cannot be loaded,
+ *   and offline before the first load. An earlier record stays offline.
  */
-export function BrandingRepair() {
+export function useBrandingRecord(): BrandingRecord | undefined {
   const { backend, online, connected } = useWorkspace();
   const version = useWorkspace((x) => profileVersion(x.snapshot));
   const live = online && connected;
-  const record = useBrandingRecord(backend, live, version);
+  const [record, setRecord] = useState<BrandingRecord>();
+  useEffect(() => {
+    if (!live || !backend) return;
+    let cancelled = false;
+    backend.brandingRecord().then(
+      (next) => !cancelled && setRecord(next),
+      // Not an administrator, or the connection dropped: the note waits for
+      // the next load, and the accent form shows any refusal itself.
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, live, version]);
+  return record;
+}
+
+/**
+ * The repair for a stored branding that cannot be read: a note and a reset
+ * to the defaults, sent against the damaged version. Its status stays
+ * mounted, so the result is announced after the note goes.
+ *
+ * @param props.record - From {@link useBrandingRecord}; the note shows only
+ *   when it is damaged, offline too, with the reset locked.
+ * @returns The note and its reset, when damaged, and the status.
+ */
+export function BrandingRepair({ record }: { record?: BrandingRecord }) {
+  const { backend, online, connected } = useWorkspace();
   const [status, setStatus] = useState("");
-  if (!record?.damaged) return null;
-  const damagedVersion = record.version;
-  async function reset() {
+  const damaged = record?.damaged ? record : undefined;
+  async function reset(version: number) {
+    setStatus("");
     if (!backend) throw new Error(RECONNECT);
-    await backend.branding({
-      command: { kind: "reset" },
-      version: damagedVersion,
-    });
+    await backend.branding({ command: { kind: "reset" }, version });
     setStatus("Branding reset to the defaults.");
   }
   return (
     <div className="set-look-repair">
-      <p role="alert">{DAMAGED}</p>
-      <AsyncForm
-        submitLabel="Reset to the defaults"
-        disabled={!live}
-        onSubmit={reset}
-      >
-        {null}
-      </AsyncForm>
+      {damaged && (
+        <>
+          <p role="alert">{DAMAGED}</p>
+          <AsyncForm
+            submitLabel="Reset to the defaults"
+            disabled={!(online && connected)}
+            onSubmit={() => reset(damaged.version)}
+          >
+            {null}
+          </AsyncForm>
+        </>
+      )}
       <p role="status" className="set-hint set-live set-look-status">
         {status}
       </p>
@@ -92,14 +140,18 @@ export function BrandingRepair() {
  * The logo and icon rows: each shows the uploaded image, takes a new one
  * prepared in the browser, and returns to the standard look by command.
  *
+ * @param props.damaged - Whether the stored branding cannot be read: every
+ *   form is then locked until the reset.
  * @returns The rows. An upload appends a branding version with one
  *   change-log row and says so, or says "No changes to save."; offline,
  *   every form is read-only.
+ * @throws {Error} To the form: "This image has too much detail for a logo.
+ *   …" or "… for an icon. …" when the prepared PNG is over its byte limit.
  */
-export function LookImages() {
+export function LookImages({ damaged = false }: { damaged?: boolean }) {
   const { backend, online, connected, demo } = useWorkspace();
   const s = useWorkspace((x) => x.snapshot);
-  const live = online && connected;
+  const live = online && connected && !damaged;
   const actions = useLookActions(backend, profileVersion(s));
   const branding = brandingOf(s ?? {});
   return (
@@ -253,6 +305,7 @@ function useLookActions(backend: Backend | null, version: number) {
     setStatus(saved.version === version ? NO_CHANGES : done);
   }
   async function uploadLogo(data: FormData) {
+    setStatus("");
     const logo = await prepareLogo(fileOf(data, "logo"));
     await assertUploadable("logo", [logo]);
     await send(
@@ -261,6 +314,7 @@ function useLookActions(backend: Backend | null, version: number) {
     );
   }
   async function uploadIcons(data: FormData, accentFill: string) {
+    setStatus("");
     const mode = backgroundOf(data);
     const files = await prepareIcons(fileOf(data, "icon"), mode, accentFill);
     await assertUploadable("icons", files);
@@ -275,32 +329,10 @@ function useLookActions(backend: Backend | null, version: number) {
   return { status, uploadLogo, uploadIcons, command };
 }
 
-// Loads again on each reconnect and each new branding version, so a reset
-// clears the note once the profile moves on.
-function useBrandingRecord(
-  backend: Backend | null,
-  live: boolean,
-  version: number,
-) {
-  const [record, setRecord] = useState<BrandingRecord>();
-  useEffect(() => {
-    if (!live || !backend) return;
-    let cancelled = false;
-    backend.brandingRecord().then(
-      (next) => !cancelled && setRecord(next),
-      // Not an administrator, or the connection dropped: the note waits for
-      // the next load, and the accent form shows any refusal itself.
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [backend, live, version]);
-  return record;
-}
-
 // The same rules the server applies, so a refusal comes before the upload.
-async function assertUploadable(kind: "logo" | "icons", files: File[]) {
+async function assertUploadable(kind: ImageKind, files: File[]) {
+  if (files.some((f) => f.size > MAX_BYTES[kind]))
+    throw new Error(TOO_DETAILED[kind]);
   const read = await Promise.all(
     files.map(async (f) => ({ type: f.type, bytes: await f.arrayBuffer() })),
   );
