@@ -1,11 +1,14 @@
 /**
  * Responsibility: Keeps public/theme-init.js, which cannot import, reading the
- *   same storage keys the app writes, and titling the page from the stored
- *   install config only when the schema would accept its name.
+ *   same storage keys the app writes, titling the page from the stored
+ *   install config only when the schema would accept its name, and setting
+ *   the accent the app last painted, else the stored config's.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/design.tsx, LargeText.tsx and
- *   src/data/installConfig.ts (read as text), src/domain/installConfig.ts
- *   (APP_NAME_MAX), public/theme-init.js (run in a node:vm context).
+ * Dependencies: src/components/design.tsx, LargeText.tsx,
+ *   installBranding.ts and src/data/installConfig.ts (read as text),
+ *   src/domain/installConfig.ts (APP_NAME_MAX, ACCENT_ID_PATTERN),
+ *   public/theme-init.js (run
+ *   in a node:vm context).
  *
  * A key renamed on one side only would flash the wrong theme or text size on
  * every reload, and no other test would notice.
@@ -14,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { APP_NAME_MAX } from "../domain/installConfig";
+import { ACCENT_ID_PATTERN, APP_NAME_MAX } from "../domain/installConfig";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const BUILT_IN_TITLE = "Built-in title";
@@ -40,6 +43,14 @@ describe("public/theme-init.js", () => {
     const key = declaredKey(
       read("src/components/LargeText.tsx"),
       "LARGE_TEXT_KEY",
+    );
+    expect(script).toContain(`localStorage.getItem("${key}")`);
+  });
+
+  it("reads the accent key the app saves", () => {
+    const key = declaredKey(
+      read("src/components/installBranding.ts"),
+      "ACCENT_KEY",
     );
     expect(script).toContain(`localStorage.getItem("${key}")`);
   });
@@ -82,21 +93,77 @@ describe("the page title before the app loads", () => {
   });
 });
 
+describe("the accent before the app loads", () => {
+  it("checks ids with the schema's pattern", () => {
+    expect(read("public/theme-init.js")).toContain(
+      `/${ACCENT_ID_PATTERN.source}/`,
+    );
+  });
+
+  it.each([
+    ["the accent the app last painted", "plum", '{"accent":"navy"}', "plum"],
+    [
+      "the stored config's accent with none painted yet",
+      null,
+      '{"accent":"navy"}',
+      "navy",
+    ],
+    // No CSS block matches an id this release lacks, so cobalt shows.
+    ["a well-formed id this release lacks", "teal", null, "teal"],
+    [
+      "a painted id off the pattern, then the config's",
+      "Plum!",
+      '{"accent":"slate"}',
+      "slate",
+    ],
+  ])("is %s", (_, painted, config, accent) => {
+    expect(
+      pageAfterInit({ "mr-accent": painted, "mr-install-config": config })
+        .accent,
+    ).toBe(accent);
+  });
+
+  it.each([
+    ["nothing stored", {}],
+    ["a corrupt config", { "mr-install-config": "{" }],
+    ["an accent that is not text", { "mr-install-config": '{"accent":7}' }],
+    ["an id over 32 characters", { "mr-accent": "a".repeat(33) }],
+    ["blocked storage", "blocked"],
+  ] as const)("is left unset with %s", (_, stored) => {
+    expect(pageAfterInit(stored).accent).toBeUndefined();
+  });
+});
+
 function titleAfterInit(stored: string | null): string {
+  return pageAfterInit(
+    stored === "blocked" ? stored : { "mr-install-config": stored },
+  ).title;
+}
+
+// Runs the script over fake storage holding these keys.
+function pageAfterInit(
+  stored: Readonly<Record<string, string | null>> | "blocked",
+): { title: string; accent?: string } {
+  const attributes: Record<string, string> = {};
   const page = {
     localStorage: {
       getItem: (key: string) => {
         if (stored === "blocked")
           throw new DOMException("Access is denied", "SecurityError");
-        return key === "mr-install-config" ? stored : null;
+        return stored[key] ?? null;
       },
     },
     window: { matchMedia: () => ({ matches: false }) },
     document: {
       title: BUILT_IN_TITLE,
-      documentElement: { classList: { add: () => {} } },
+      documentElement: {
+        classList: { add: () => {} },
+        setAttribute: (name: string, value: string) => {
+          attributes[name] = value;
+        },
+      },
     },
   };
   runInNewContext(read("public/theme-init.js"), page);
-  return page.document.title;
+  return { title: page.document.title, accent: attributes["data-accent"] };
 }

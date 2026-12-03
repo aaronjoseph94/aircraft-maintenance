@@ -1,7 +1,7 @@
 /**
  * Responsibility: Applies the saved theme and text size before the first
- *   paint, so a reload never shows a frame in the wrong theme or size, and
- *   titles the page with the install's stored name.
+ *   paint, so a reload never shows a frame in the wrong theme, size or
+ *   accent, and titles the page with the install's stored name.
  * Layer: UI. Classic blocking script in index.html's <head>, before the app.
  * Dependencies: none.
  *
@@ -50,5 +50,23 @@
     if (length >= 1 && length <= APP_NAME_MAX) document.title = name;
   } catch {
     // Storage blocked or a corrupt copy: the page keeps its built-in title.
+  }
+  // The accent src/components/installBranding.ts last painted, which is the
+  // profile's once signed in, else the stored config's. Only the id's pattern
+  // is checked: an id with no block in tokens.css shows the default.
+  var ACCENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
+  function isAccent(id) {
+    return typeof id === "string" && ACCENT_ID.test(id);
+  }
+  try {
+    var accent = localStorage.getItem("mr-accent");
+    if (!isAccent(accent)) {
+      var stored = JSON.parse(localStorage.getItem("mr-install-config"));
+      accent = stored && stored.accent;
+    }
+    if (isAccent(accent))
+      document.documentElement.setAttribute("data-accent", accent);
+  } catch {
+    // Storage blocked or a corrupt copy: the page keeps the default accent.
   }
 })();
