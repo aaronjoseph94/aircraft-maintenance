@@ -4,9 +4,9 @@
  *   refusals, replayed request ids, and the records time zone's year in new
  *   card numbers.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/taskImports, convex/schema, convex/recordsDate,
- *   src/domain/inspectionTemplates, src/data/demo and
- *   tests/fixtures/derivedColumns (fixtures).
+ * Dependencies: convex/taskImports, convex/schema,
+ *   src/domain/inspectionTemplates, src/domain/recordsTimeZone, src/data/demo
+ *   and tests/fixtures (derivedColumns, recordsSettings).
  */
 import { convexTest } from "convex-test";
 import { afterEach, expect, it, vi } from "vitest";
@@ -14,7 +14,8 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { emptyTemplate } from "../src/domain/inspectionTemplates";
-import { recordsMidnight } from "./recordsDate";
+import { midnightInZone } from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import {
   expectDerivedColumns,
   expectRecordNumbers,
@@ -190,10 +191,10 @@ it("imports once per request id: a replay returns nothing and writes nothing", a
 // 23:30 on 31 Dec in Chicago is already 2027 in UTC; the cards take the
 // records time zone's year (decision of 23 Nov 2026).
 it("numbers imported job cards with the year of the records time zone", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
-  const newYear = recordsMidnight("2027-01-01");
+  const newYear = midnightInZone("America/Chicago", "2027-01-01");
   vi.useFakeTimers({ now: newYear - HALF_HOUR_MS, toFake: ["Date"] });
   const { t, ids, input, args } = await setup();
+  await insertZoneRow(t, "America/Chicago");
   const inspection = {
     ...input,
     targetKind: "inspection",

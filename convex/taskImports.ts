@@ -4,14 +4,14 @@
  * Layer: Server. One public mutation through runCommand; the rules are the
  *   domain's importTaskCsv.
  * Dependencies: convex/runCommand, convex/collections, convex/recordNumbers,
- *   convex/recordsDate, src/domain/taskCsv.
+ *   convex/recordsZone, src/domain/taskCsv.
  */
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { runCommand, hydrate, requestOf } from "./runCommand";
 import { encode } from "./collections";
 import { syncRecordNumber } from "./recordNumbers";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import { importTaskCsv } from "../src/domain/taskCsv";
 
 /**
@@ -33,8 +33,10 @@ export const save = mutation({
     programUuid: v.optional(v.string()),
     requestUuid: v.optional(v.string()),
   },
-  handler: (ctx, { payload, programUuid, requestUuid }) =>
-    runCommand(ctx, {
+  handler: async (ctx, { payload, programUuid, requestUuid }) => {
+    // Read before the command: `apply` is synchronous and cannot await it.
+    const today = await recordsDate(ctx, Date.now());
+    return runCommand(ctx, {
       programUuid,
       parse: () => JSON.parse(payload),
       request: () => requestOf(requestUuid, payload),
@@ -45,8 +47,7 @@ export const save = mutation({
           "taskCards",
           "management",
         ]),
-      apply: ({ snapshot }, command) =>
-        importTaskCsv(snapshot, command, recordsDate()),
+      apply: ({ snapshot }, command) => importTaskCsv(snapshot, command, today),
       persist: async ({ ctx }, { docs }, result) => {
         if (result.template) {
           const doc = docs.inspectionTemplates.find(
@@ -64,5 +65,6 @@ export const save = mutation({
       },
       audit: (log, { snapshot }) => log.replay(snapshot.audit),
       returns: (result) => result.count,
-    }),
+    });
+  },
 });
