@@ -2,8 +2,10 @@
  * Responsibility: Prepares branding images in the browser (the logo fitted
  *   and re-encoded as a PNG, the four icons drawn from one source) and reads
  *   the logo's bytes for PDFs.
- * Layer: Data. Browser canvas, fetch and base64 decoding; no React.
- * Dependencies: src/domain/brandingImages.ts (sizes and the PNG reader).
+ * Layer: Data. Browser canvas, fetch, base64 decoding and inflating; no
+ *   React.
+ * Dependencies: src/domain/brandingImages.ts (sizes and the PNG reader),
+ *   src/domain/brandingImageSizes.ts (LOGO_MAX_PIXELS).
  *
  * Drawing every image again through a canvas leaves only pixels: no text
  * chunks or other payloads travel with it. The server checks every upload
@@ -14,6 +16,7 @@ import {
   imageDimensions,
   LOGO_MAX_EDGE,
 } from "../domain/brandingImages";
+import { LOGO_MAX_PIXELS } from "../domain/brandingImageSizes";
 
 /** A PNG ready to embed in a PDF. */
 export interface PdfImage {
@@ -39,6 +42,28 @@ const WHITE = "#ffffff";
 // (the W3C manifest's safe zone), so the source stays within it.
 const SAFE_ZONE_INSET = 0.1;
 const MASKABLE_FILE = "maskable-512.png";
+// A print waits this long for the logo, then goes on without it.
+const LOGO_READ_TIMEOUT_MS = 5_000;
+const PNG_SIGNATURE_BYTES = 8;
+// A chunk's length and type before its data, and its CRC after.
+const CHUNK_LENGTH_BYTES = 4;
+const CHUNK_HEAD_BYTES = 8;
+const CHUNK_CRC_BYTES = 4;
+const IHDR_BIT_DEPTH = 24;
+const IHDR_COLOR_TYPE = 25;
+const BITS_PER_BYTE = 8;
+// Samples per pixel by PNG colour type: grey, RGB, palette, grey with alpha,
+// RGBA.
+const CHANNELS = new Map([
+  [0, 1],
+  [2, 3],
+  [3, 1],
+  [4, 2],
+  [6, 4],
+]);
+// An interlaced image adds a filter byte per row of each of its 7 passes;
+// twice the plain size covers that with room to spare.
+const INTERLACE_ALLOWANCE = 2;
 
 /** A rectangle on the canvas, in pixels. */
 interface Box {
@@ -120,28 +145,91 @@ export async function prepareIcons(
  *
  * @param src - The image's address: `/brand/logo?v=…` live, a data URL in
  *   the demo.
- * @returns Its bytes and size; null for any failed read or an answer that
- *   is not a PNG, so the PDF prints without the logo.
+ * @returns Its bytes and size; null, so the PDF prints without the logo,
+ *   for a failed read or one still unanswered after 5 s, an answer that is
+ *   not a PNG, one declaring more than `LOGO_MAX_PIXELS`, or one whose image
+ *   data inflates to more than its size needs or not at all.
  */
 export async function brandImageForPdf(src: string): Promise<PdfImage | null> {
   const bytes = src.startsWith(DATA_URL)
     ? decodeDataUrl(src)
     : await fetchBytes(src);
   const size = bytes && imageDimensions(PNG, bytes.buffer);
-  return size ? { data: bytes, ...size } : null;
+  if (!size || size.width * size.height > LOGO_MAX_PIXELS) return null;
+  return (await inflatesWithin(bytes, size)) ? { data: bytes, ...size } : null;
 }
 
 async function fetchBytes(
   src: string,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), LOGO_READ_TIMEOUT_MS);
   try {
-    const answer = await fetch(src);
+    const answer = await fetch(src, { signal: stop.signal });
     if (!answer.ok) return null;
     return new Uint8Array(await answer.arrayBuffer());
   } catch {
-    // Offline or the network failed: the export still works, without logo.
+    // Offline, the network failed or the read stalled: the export still
+    // works, without the logo.
     return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+// The PDF writer inflates the whole image data with no limit, so a small
+// file can hold gigabytes. Inflate it here first, stopping once it passes
+// what an image of the declared size can need.
+async function inflatesWithin(
+  bytes: Uint8Array<ArrayBuffer>,
+  size: { width: number; height: number },
+): Promise<boolean> {
+  const channels = CHANNELS.get(bytes[IHDR_COLOR_TYPE]) ?? 0;
+  const rowBytes = Math.ceil(
+    (size.width * channels * bytes[IHDR_BIT_DEPTH]) / BITS_PER_BYTE,
+  );
+  const limit = INTERLACE_ALLOWANCE * size.height * (1 + rowBytes);
+  const inflated = new Blob(imageData(bytes))
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate"));
+  try {
+    return (await streamedBytes(inflated, limit)) <= limit;
+  } catch {
+    // Not a deflate stream: the PDF writer would refuse it too.
+    return false;
+  }
+}
+
+// Reads until the end or just past `limit`, whichever comes first.
+async function streamedBytes(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+): Promise<number> {
+  const reader = stream.getReader();
+  let total = 0;
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    total += part.value.length;
+    if (total > limit) break;
+  }
+  await reader.cancel();
+  return total;
+}
+
+// The IDAT chunks' data, in order; a chunk running past the file ends it.
+function imageData(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let at = PNG_SIGNATURE_BYTES;
+  while (at + CHUNK_HEAD_BYTES <= bytes.length) {
+    const length = view.getUint32(at);
+    const start = at + CHUNK_HEAD_BYTES;
+    const type = String.fromCharCode(
+      ...bytes.subarray(at + CHUNK_LENGTH_BYTES, start),
+    );
+    if (type === "IDAT") parts.push(bytes.subarray(start, start + length));
+    at = start + length + CHUNK_CRC_BYTES;
+  }
+  return parts;
 }
 
 // The pinned CSP's connect-src has no data:, so fetch() refuses the demo's

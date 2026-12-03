@@ -2,11 +2,11 @@
  * Responsibility: Pins how the browser prepares branding images: the logo
  *   fitted to 1024 px as a PNG, the four icons at their sizes with the
  *   maskable one inside its safe zone, SVG refused, and the logo bytes a PDF
- *   gets, or none.
+ *   gets, or none: never a decompression bomb, never after a stalled read.
  * Layer: Test. Vitest suite under Node; @napi-rs/canvas stands in for the
  *   browser's canvas and image decoder.
  * Dependencies: @napi-rs/canvas, src/data/brandingImages.ts,
- *   src/domain/brandingImages.ts, tests/fixtures/brandImages.ts.
+ *   src/domain/brandingImages.ts, tests/fixtures (brandImages, pdfImages).
  *
  * @vitest-environment node
  */
@@ -15,6 +15,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { brandImageForPdf, prepareIcons, prepareLogo } from "./brandingImages";
 import { ICON_SET, imageDimensions } from "../domain/brandingImages";
 import { pngOf } from "../../tests/fixtures/brandImages";
+import { drawablePngOf, pngBombOf } from "../../tests/fixtures/pdfImages";
+
+const MIB = 1_048_576;
 
 const RED = "#ff0000";
 const ACCENT = "#7c3aed";
@@ -32,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function solidPng(width: number, height: number): Promise<File> {
@@ -142,7 +146,7 @@ it("says so when the browser cannot read the image", async () => {
 });
 
 it("gives a PDF the logo's bytes and size from a PNG answer", async () => {
-  const bytes = pngOf(300, 100);
+  const bytes = drawablePngOf(300, 100);
   vi.stubGlobal("fetch", async () => new Response(bytes));
   expect(await brandImageForPdf("/brand/logo?v=0123456789abcdef")).toEqual({
     data: new Uint8Array(bytes),
@@ -168,7 +172,7 @@ it("brandImageForPdf gives null for a 404, a non-PNG answer or no network", asyn
 // The pinned CSP's connect-src has no data:, so fetching the demo's logo
 // fails in the production build; the bytes are in the address itself.
 it("reads the demo's data URL logo without fetching it", async () => {
-  const bytes = pngOf(300, 100);
+  const bytes = drawablePngOf(300, 100);
   const fetched = vi.fn();
   vi.stubGlobal("fetch", fetched);
   const src = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
@@ -181,3 +185,46 @@ it("reads the demo's data URL logo without fetching it", async () => {
   expect(await brandImageForPdf("data:text/plain,hello")).toBeNull();
   expect(fetched).not.toHaveBeenCalled();
 });
+
+// The upload check reads only the header and the file's size, so a stored
+// 1 MiB logo can still inflate to a gigabyte inside the PDF writer.
+it("gives no logo for a 1 MiB PNG declaring more pixels than a logo has", async () => {
+  const bomb = pngBombOf(20_000, 20_000, 16 * MIB);
+  expect(bomb.length).toBe(MIB);
+  vi.stubGlobal("fetch", async () => new Response(bomb));
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+});
+
+it("gives no logo when the image data inflates past what its size needs", async () => {
+  const bomb = pngBombOf(1024, 1024, 64 * MIB, 16);
+  vi.stubGlobal("fetch", async () => new Response(bomb));
+  expect(await brandImageForPdf("/brand/logo")).toBeNull();
+});
+
+it("gives a PDF the largest logo the browser prepares", async () => {
+  vi.stubGlobal("fetch", async () => new Response(drawablePngOf(1024, 1024)));
+  expect(await brandImageForPdf("/brand/logo")).toMatchObject({
+    width: 1024,
+    height: 1024,
+  });
+});
+
+it("gives up on a logo read that stalls, so the PDF prints without it", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    (_: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("Aborted", "AbortError")),
+        ),
+      ),
+  );
+  const logo = brandImageForPdf("/brand/logo");
+  await vi.advanceTimersByTimeAsync(LOGO_READ_TIMEOUT_MS);
+  const waiting = Promise.resolve("still waiting");
+  expect(await Promise.race([logo, waiting])).toBeNull();
+});
+
+// A print waits this long for the logo before going on without it.
+const LOGO_READ_TIMEOUT_MS = 5_000;
