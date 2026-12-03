@@ -13,7 +13,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestPdf } from "./partsRequestPdf";
 import { demoSnapshot } from "./demo";
-import { pdfLines, serveDejaVuFont } from "../../tests/fixtures/pdfText";
+import {
+  pdfBoldRuns,
+  pdfLines,
+  serveDejaVuFont,
+} from "../../tests/fixtures/pdfText";
 import type { PartsRequest, RequestPurchase } from "../domain/partsRequests";
 import {
   PAGE_FOOTER_CHANGES,
@@ -146,6 +150,7 @@ describe("the organization's name", () => {
       const pdf = await requestPdf(request(), demoSnapshot(), kind, SKYLINE);
       const [first] = await pageRuns(pdf);
       expect(first).toMatchObject({ text: SKYLINE.name, size: HEADING_PT });
+      expect((await pdfBoldRuns(pdf))[0]).toBe(SKYLINE.name);
       const output = await printed(pdf);
       expect(output).not.toContain("SKY123");
       expect(output).not.toContain(PRODUCT_NAME);

@@ -48,7 +48,7 @@ const BELOW_LOGO_MM = LOGO_TOP_MM + LOGO_HEIGHT_MM + LINE_MM;
 // 700 KB to fetch and 300 KB to every PDF.
 const BOLD_STROKE_MM = 0.18;
 
-/** One paragraph of a text document; bold paragraphs print larger. */
+/** One paragraph of a text document; bold paragraphs print larger, bold. */
 export interface Paragraph {
   text: string;
   bold?: boolean;
@@ -87,12 +87,12 @@ type Page = {
 };
 
 /**
- * Flows paragraphs down A4 portrait pages in the embedded font, 12 pt for
- * bold paragraphs and 10 pt for others (the font has one style), wrapped to
- * the text width with a small gap after each paragraph. Lines continue on a
- * new page once a page is full, above the footer when there is one. CRLF
- * ends a line; every other control character except a newline prints as a
- * space, and a hidden character as nothing. A character the font lacks
+ * Flows paragraphs down A4 portrait pages in the embedded font, 12 pt and
+ * stroked (see `drawBoldText`) for bold paragraphs and 10 pt for others,
+ * wrapped to the text width with a small gap after each paragraph. Lines
+ * continue on a new page once a page is full, above the footer when there
+ * is one. CRLF ends a line; every other control character except a newline
+ * prints as a space, and a hidden character as nothing. A character the font lacks
  * prints as an empty box, and then the footer ends with a line saying so.
  *
  * @param paragraphs - The document's text, in order.
@@ -239,7 +239,8 @@ function writeParagraph(page: Page, { text, bold }: Paragraph): void {
       doc.addPage();
       page.y = TOP_MM;
     }
-    drawText(doc, row, MARGIN_MM, page.y);
+    if (bold) drawBoldText(doc, row, MARGIN_MM, page.y);
+    else drawText(doc, row, MARGIN_MM, page.y);
     page.y += LINE_MM;
   }
   page.y += PARAGRAPH_GAP_MM;

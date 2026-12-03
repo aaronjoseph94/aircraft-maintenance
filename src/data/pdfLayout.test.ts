@@ -70,6 +70,11 @@ it("prints in one embedded font, bold paragraphs at 12 pt and others at 10 pt", 
   expect(new Set(used.map((m) => m[1])).size).toBe(1);
 });
 
+it("draws bold paragraphs bold, and others regular", async () => {
+  const doc = pdf([{ text: "Title", bold: true }, { text: "Body" }]);
+  expect(await pdfBoldRuns(doc)).toEqual(["Title"]);
+});
+
 it("prints text outside Latin-1 as entered and control characters as spaces", async () => {
   const doc = pdf([{ text: "Łódź ⅜ ≥ 10 kΩ №5\u0001end" }]);
   expect(await pdfLines(doc)).toEqual(["Łódź ⅜ ≥ 10 kΩ №5 end"]);
