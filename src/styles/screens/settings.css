@@ -311,6 +311,32 @@
 .set-accent-preview .button.primary {
   box-shadow: none;
 }
+/* The Look block's logo and icon rows, each under its own heading. */
+.set-look-image {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.set-look-image > h3 {
+  margin: 0;
+}
+.set-look-preview {
+  max-width: 280px;
+}
+.set-look-icon {
+  border-radius: var(--radius-tile);
+  border: 1px solid var(--border);
+}
+.set-look-backgrounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.set-look-repair {
+  margin-bottom: var(--space-4);
+}
 .set-accent-link {
   color: var(--blue-ink);
   text-decoration: underline;

@@ -1,11 +1,13 @@
 /**
  * Responsibility: Settings → Organization's Look block: the accent color,
- *   chosen from the presets with a preview, saved for the whole install.
+ *   chosen from the presets with a preview, saved for the whole install,
+ *   with the logo and icon rows and the repair of a damaged branding.
  * Layer: UI. React component; system administrators only (the server refuses
  *   everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data/backend.ts (type),
  *   src/data/store.ts, src/domain (branding, model, settingVersions),
- *   ./SettingsBlock, ./StaleSave, ./ui, src/styles/screens/settings.css.
+ *   ./OrganizationLookImages, ./SettingsBlock, ./StaleSave, ./ui,
+ *   src/styles/screens/settings.css.
  *
  * The form reads the profile, which every view caches, so it opens offline
  * too; saves are online only and never queued.
@@ -17,6 +19,7 @@ import { useWorkspace } from "../data/store";
 import { ACCENT_PRESETS, brandingOf, type AccentId } from "../domain/branding";
 import type { Snapshot } from "../domain/model";
 import { settingEntity } from "../domain/settingVersions";
+import { BrandingRepair, LookImages } from "./OrganizationLookImages";
 import { Block } from "./SettingsBlock";
 import { useStaleSave, type StaleSaveOptions } from "./StaleSave";
 import { AsyncForm, value } from "./ui";
@@ -70,6 +73,7 @@ export function OrganizationLook() {
       title="Look"
       description="The accent color marks buttons, links and charts for everyone, and the sign-in screen. Status keeps green, amber and red, and PDFs and email keep the standard look."
     >
+      <BrandingRepair />
       <AsyncForm
         key={`${current.version}-${current.accent}-${save.formKey}-${save.count}`}
         submitLabel="Save accent color"
@@ -87,6 +91,7 @@ export function OrganizationLook() {
         {save.status}
       </p>
       {save.dialog}
+      <LookImages />
     </Block>
   );
 }

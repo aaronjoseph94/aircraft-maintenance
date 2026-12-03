@@ -4,8 +4,8 @@
  *   lacks), the preview in the chosen accent, offline read-only, and a save
  *   against the profile's branding version that says what it did.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/OrganizationLook.tsx, react-dom/server,
- *   src/domain/rejection.ts.
+ * Dependencies: src/components/OrganizationLook.tsx (its image rows
+ *   mocked), react-dom/server, src/domain/rejection.ts.
  *
  * Server rendering keeps no state and runs no handlers, so a react mock
  * keeps useState values in call order and the form's props are captured. The
@@ -59,6 +59,11 @@ vi.mock("./ui", async (importOriginal) => {
     },
   };
 });
+// The image rows and the repair have their own suite.
+vi.mock("./OrganizationLookImages", () => ({
+  BrandingRepair: () => null,
+  LookImages: () => null,
+}));
 vi.mock("../data/store", () => ({
   useWorkspace: (select?: (state: unknown) => unknown) =>
     select ? select(hooks.workspace) : hooks.workspace,
