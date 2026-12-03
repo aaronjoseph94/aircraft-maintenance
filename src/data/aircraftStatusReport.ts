@@ -3,7 +3,8 @@
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: src/data/tablePdf.ts (layout), src/data/pdfFont.ts (the
  *   embedded font), src/domain/statusSheet.ts (content), src/domain/flights.ts
- *   (formatUtcMinute), src/domain/model.ts (localDate).
+ *   (formatUtcMinute), src/domain/model.ts (localDate),
+ *   src/domain/organization.ts (the organization line).
  *
  * A summary of recorded status for the 14 CFR 91.417(a)(2) records, not a
  * maintenance release: the footer of every page says so.
@@ -11,6 +12,7 @@
 import type { jsPDF } from "jspdf";
 import { formatUtcMinute } from "../domain/flights";
 import { localDate, type Snapshot } from "../domain/model";
+import { organizationLine, type ExportIdentity } from "../domain/organization";
 import { statusSheet, type StatusSectionId } from "../domain/statusSheet";
 import { loadDejaVuFont } from "./pdfFont";
 import { tablePdf } from "./tablePdf";
@@ -37,6 +39,8 @@ const STATUS_SHEET_FOOTER =
  *
  * @param state - Snapshot holding the aircraft and its records.
  * @param aircraftUuid - The aircraft to report on.
+ * @param identity - Who the sheet names at the band's right, with the
+ *   certificate number when the organization holds one.
  * @param now - When the sheet is generated; it sets "today" for due dates.
  * @returns The document, ready for `save()`.
  * @throws {Rejection} "Aircraft not found." when the snapshot lacks the
@@ -48,6 +52,7 @@ const STATUS_SHEET_FOOTER =
 export async function aircraftStatusReport(
   state: Snapshot,
   aircraftUuid: string,
+  identity: ExportIdentity,
   now = new Date(),
 ): Promise<jsPDF> {
   const { header, sections } = statusSheet(
@@ -67,6 +72,7 @@ export async function aircraftStatusReport(
         title: `${header.registration} | AIRCRAFT STATUS SHEET`,
         subtitle: `${header.makeModel} | S/N ${header.serial}`,
         right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
+        organization: organizationLine(identity),
       },
       footer: { note: STATUS_SHEET_FOOTER, label: header.registration },
       font,

@@ -1,10 +1,11 @@
 /**
- * Responsibility: Pins the aircraft status sheet: header and footer, warning
- *   colors, printable text, component fallbacks and the Form 337 notes.
+ * Responsibility: Pins the aircraft status sheet: header (the organization
+ *   whole at the field maximums) and footer, warning colors, printable text,
+ *   component fallbacks and the Form 337 notes.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/aircraftStatusReport.ts, src/data/demo.ts,
  *   src/domain/airworthiness.ts, src/domain/components.ts,
- *   tests/fixtures/pdfText.ts (PDF readers).
+ *   tests/fixtures (pdfText, pdfRuns: PDF readers).
  */
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -18,11 +19,23 @@ import {
   pdfLines,
   serveDejaVuFont,
 } from "../../tests/fixtures/pdfText";
+import {
+  bandHeight,
+  expectApart,
+  expectInBand,
+  linesOf,
+  MAX_ORGANIZATION_LINE,
+  MAX_CERTIFICATE,
+  MAX_NAME,
+  pageRuns,
+  runOf,
+} from "../../tests/fixtures/pdfRuns";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const RED = "#a52323";
 const AMBER = "#865300";
 const INK = "#1c2430";
+const IDENTITY = { name: "Skyline", certificateNumber: "SKY123" };
 
 beforeEach(serveDejaVuFont);
 afterEach(() => {
@@ -30,7 +43,7 @@ afterEach(() => {
 });
 
 function report(s: Snapshot) {
-  return aircraftStatusReport(s, s.aircraft[0].uuid, NOW);
+  return aircraftStatusReport(s, s.aircraft[0].uuid, IDENTITY, NOW);
 }
 
 async function colorsOf(s: Snapshot) {
@@ -70,7 +83,7 @@ it("prints the generated time to the minute in UTC, dropping seconds", async () 
   const s = demoSnapshot();
   const late = new Date("2026-06-15T23:59:59.999Z");
   const lines = await pdfLines(
-    await aircraftStatusReport(s, s.aircraft[0].uuid, late),
+    await aircraftStatusReport(s, s.aircraft[0].uuid, IDENTITY, late),
   );
   expect(lines).toContain("Generated 2026-06-15 23:59 UTC");
 });
@@ -84,9 +97,46 @@ it("heads and footers every page and refuses an unknown aircraft", async () => {
   expect(
     lines.some((line) => line.endsWith("not a maintenance release.")),
   ).toBe(true);
-  await expect(aircraftStatusReport(demoSnapshot(), "x")).rejects.toThrow(
-    "Aircraft not found.",
+  await expect(
+    aircraftStatusReport(demoSnapshot(), "x", IDENTITY),
+  ).rejects.toThrow("Aircraft not found.");
+});
+
+it("names the organization with its certificate number on the band", async () => {
+  const runs = await pageRuns(await report(demoSnapshot()));
+  const organization = runOf(runs, "Skyline, certificate number SKY123");
+  expect(organization.top).toBe(
+    runOf(runs, "N206DF | AIRCRAFT STATUS SHEET").top,
   );
+  expect(runOf(runs, "Generated 2026-06-15 09:30 UTC").top).toBeGreaterThan(
+    organization.top,
+  );
+});
+
+it("keeps every band line whole, apart and inside the band at the field maximums", async () => {
+  const s = demoSnapshot();
+  const a = s.aircraft[0];
+  a.make = "de Havilland Canada";
+  a.model = "DHC-6-300 Twin Otter Series 400 Guardian";
+  a.serial = "1234567890-ABCDEFG";
+  const pdf = await aircraftStatusReport(
+    s,
+    a.uuid,
+    { name: MAX_NAME, certificateNumber: MAX_CERTIFICATE },
+    NOW,
+  );
+  const runs = await pageRuns(pdf);
+  const band = bandHeight(pdf);
+  const inBand = runs.filter((run) => run.top < band);
+  for (const text of [
+    `${a.registration} | AIRCRAFT STATUS SHEET`,
+    `${a.make} ${a.model} | S/N ${a.serial}`,
+    "Generated 2026-06-15 09:30 UTC",
+    MAX_ORGANIZATION_LINE,
+  ])
+    expect(linesOf(inBand, text)).toBe(text);
+  for (const run of inBand) expectInBand(run, pdf, band);
+  expectApart(inBand);
 });
 
 it("prints negative remaining values red and reviews amber", async () => {
