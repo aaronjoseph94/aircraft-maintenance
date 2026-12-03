@@ -61,6 +61,7 @@ import type {
   IconSource,
 } from "../domain/branding";
 import type { BrandImageKind } from "../domain/brandingImages";
+import type { BrandingImages } from "../domain/brandingRemoval";
 import type { Organization, OrganizationRecord } from "../domain/organization";
 import type { TimeZoneChangeInput } from "../domain/recordsSettings";
 import type {
@@ -943,6 +944,35 @@ export interface Backend {
     source?: IconSource;
   }): Promise<{ version: number }>;
   /**
+   * The install's branding images for the administrators' Look block: the
+   * current branding, replaced images that may be removed, and removals
+   * among the newest 100 branding versions; system administrators only.
+   *
+   * @returns As `BrandingImages`: people by name; a version that cannot be
+   *   read listed as damaged, never failing the list.
+   * @throws "Administrator permission required."
+   */
+  brandingImages(): Promise<BrandingImages>;
+  /**
+   * Removes a replaced image for good: its file (all four of an icon set)
+   * goes, and one `branding` version keeps a marker naming it, with its
+   * `branding.image_removed` change-log row; system administrators only.
+   * Needs a connection; nothing is queued. Copies already on devices or in
+   * saved PDFs stay where they are.
+   *
+   * @param input - The image's `assetId` from {@link brandingImages}, why,
+   *   and the `branding` version the list was read at.
+   * @returns The new branding version.
+   * @throws "Administrator permission required."; "Enter a reason."; "This
+   *   image was already removed."; "This image is in use. Replace it or
+   *   return to the standard one first."; STALE_RECORD_MESSAGE.
+   */
+  removeBrandingImage(input: {
+    assetId: string;
+    reason: string;
+    version: number;
+  }): Promise<{ version: number }>;
+  /**
    * Changes or confirms the records time zone, the calendar the server's
    * dates and exports count in, from now on: a system administrator's save,
    * appended as a new version with its change-log row. The live server then
@@ -1433,6 +1463,13 @@ function bindSettingCalls(client: ConvexReactClient) {
         reason,
       }),
     brandingRecord: () => client.query(api.branding.get, {}),
+    brandingImages: () => client.query(api.branding.images, {}),
+    removeBrandingImage: ({ assetId, reason, version }) =>
+      client.mutation(api.branding.removeImage, {
+        assetId: assetId as Id<"brandingAssets">,
+        reason,
+        version,
+      }),
     uploadBrandingImages: async ({ kind, files, version, source }) =>
       client.action(api.branding.upload, {
         kind,
