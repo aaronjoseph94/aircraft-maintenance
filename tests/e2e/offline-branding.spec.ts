@@ -2,9 +2,10 @@
  * Responsibility: Pins the install's manifest, icons and logo in the service
  *   worker: an offline start after one online visit has the manifest and
  *   icons, each icon and the logo keep one copy whatever their version, a
- *   copy never answers for another logo version, a page answered at an icon
- *   path is never kept, and the cached manifest stands in for a failing
- *   Worker.
+ *   copy never answers for another logo version, the default aircraft photo
+ *   stays for an offline reload beside the bundled one, a page answered at
+ *   an icon path is never kept, and the cached manifest stands in for a
+ *   failing Worker.
  * Layer: Test. Playwright spec against the demo in a production build,
  *   served through the install's Worker (scripts/serve-dist.mjs).
  * Dependencies: @playwright/test, src/domain/productIdentity.ts,
@@ -41,6 +42,9 @@ const SETTLE_MS = 300;
 const LOGO = "/brand/logo";
 const OLD_LOGO = "aaaaaaaaaaaaaaaa";
 const NEW_LOGO = "bbbbbbbbbbbbbbbb";
+const PHOTO = "/brand/aircraft";
+const PHOTO_VERSION = "cccccccccccccccc";
+const BUNDLED_PHOTO = "/branding/aircraft.webp";
 // Past the Worker's 60 s fresh copy of the branding.
 const PAST_FRESH_SECONDS = 61;
 
@@ -134,7 +138,7 @@ test("the cached manifest answers when the Worker fails", async ({
   ).toBe(PRODUCT_NAME);
 });
 
-test.describe("the install's logo", () => {
+test.describe("the install's logo and default aircraft photo", () => {
   let site: FakeConvexSite;
 
   test.beforeAll(async () => {
@@ -168,6 +172,33 @@ test.describe("the install's logo", () => {
     expect(await logoBytes(page, OLD_LOGO)).toBeNull();
     await context.setOffline(false);
   });
+
+  // A version the device never fetched answers nothing offline, so the page
+  // shows the bundled photo, which every install keeps.
+  test("an offline reload keeps the default aircraft photo, and the bundled one is there for a version never fetched", async ({
+    page,
+    context,
+    request,
+  }) => {
+    site.set({
+      schemaVersion: 1,
+      accent: "cobalt",
+      aircraftPhoto: { version: PHOTO_VERSION },
+    });
+    site.setImage(`aircraft-photo/${PHOTO_VERSION}`, pngOf(1280, 500, 300));
+    await setInstall(request, {
+      vars: { DEMO: "offered", CONVEX_SITE_URL: site.url },
+    });
+    await openControlled(page);
+    expect(await imageBytes(page, `${PHOTO}?v=${PHOTO_VERSION}`)).toBe(300);
+
+    await context.setOffline(true);
+    await page.reload();
+    expect(await imageBytes(page, `${PHOTO}?v=${PHOTO_VERSION}`)).toBe(300);
+    expect(await imageBytes(page, `${PHOTO}?v=${NEW_LOGO}`)).toBeNull();
+    expect(await imageBytes(page, BUNDLED_PHOTO)).toBeGreaterThan(0);
+    await context.setOffline(false);
+  });
 });
 
 // The fixture's pixels never decode, so each version is told by its size.
@@ -178,6 +209,11 @@ async function showLogo(site: FakeConvexSite, version: string, bytes: number) {
 
 /** The size of the logo the page gets at `version`, or null for none. */
 function logoBytes(page: Page, version: string): Promise<number | null> {
+  return imageBytes(page, `${LOGO}?v=${version}`);
+}
+
+/** The size of the image the page gets at `address`, or null for none. */
+function imageBytes(page: Page, address: string): Promise<number | null> {
   return page.evaluate(async (at) => {
     try {
       const answer = await fetch(at);
@@ -186,7 +222,7 @@ function logoBytes(page: Page, version: string): Promise<number | null> {
       // Offline with no copy of this version: the fetch fails, as intended.
       return null;
     }
-  }, `${LOGO}?v=${version}`);
+  }, address);
 }
 
 /** The ETag of each copy of the logo the worker keeps. */

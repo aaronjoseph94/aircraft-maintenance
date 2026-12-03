@@ -9,7 +9,9 @@
  *   other accent in between; its stale save opens the review; focus returns
  *   to the saved choice; an uploaded logo shows in the sidebar at once and
  *   on reload, Remove returns to the name, and a logo that fails to load
- *   shows the name, never a broken image.
+ *   shows the name, never a broken image; a replaced default aircraft photo
+ *   shows on the dashboard and the owner portal, Use the original returns
+ *   the bundled one, and a photo that fails to load shows the bundled one.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -25,6 +27,9 @@ const LOOK = "/settings#organization-look";
 const LOGO_FILE = fileURLToPath(
   new URL("../../public/default-icons/icon-512.png", import.meta.url),
 );
+const BUNDLED_PHOTO = "/branding/aircraft.webp";
+// The demo keeps an uploaded photo as a data URL; Chromium encodes WebP.
+const DEMO_PHOTO = /^data:image\/webp;base64,/;
 // The demo's install name: no organization is saved in these tests.
 const DEMO_NAME = "Maintenance Records";
 // #a21caf, the plum preset's light fill (src/domain/accentPalettes.ts).
@@ -280,9 +285,9 @@ async function expectSidebarName(page: Page) {
   await expect(brand.locator("img")).toHaveCount(0);
 }
 
-// Replaces the demo's stored logo with bytes no browser can draw, in both
+// Replaces the demo's stored images with bytes no browser can draw, in both
 // the full snapshot and the view the next load starts from.
-async function breakStoredLogo(page: Page) {
+async function breakStoredImages(page: Page) {
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open("mr-v1");
@@ -357,7 +362,7 @@ test("a logo that fails to load shows the install's name, never a broken image",
   await openDemo(page, LOOK);
   await uploadLogo(page);
   await expectSidebarLogo(page);
-  await breakStoredLogo(page);
+  await breakStoredImages(page);
   await page.reload();
   await expect(
     lookBlock(page).getByRole("button", { name: "Remove logo" }),
@@ -382,4 +387,73 @@ test("icons upload on the chosen background, and the demo says it keeps the stan
   await block.getByRole("button", { name: "Use the standard icons" }).click();
   await expect(imageStatus(block)).toHaveText("Standard icons restored.");
   await expect(icon).toHaveAttribute("src", "/icons/192.png");
+});
+
+function photoPreview(page: Page): Locator {
+  return lookBlock(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Default aircraft photo" }),
+    })
+    .locator("img");
+}
+
+async function uploadPhoto(page: Page) {
+  const block = lookBlock(page);
+  await block.getByLabel("Photo image").setInputFiles(LOGO_FILE);
+  await block.getByRole("button", { name: "Upload photo" }).click();
+  await expect(imageStatus(block)).toHaveText("Photo saved.");
+}
+
+// The first aircraft picture on the page, checked to have loaded: a broken
+// image has no width.
+async function expectAircraftArt(page: Page, src: string | RegExp) {
+  const art = page.locator("img.ds-aircraft-art").first();
+  await expect(art).toHaveAttribute("src", src);
+  await art.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+}
+
+test("replacing the default aircraft photo shows it on the dashboard and the owner portal; Use the original returns the bundled photo", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  await expect(photoPreview(page)).toHaveAttribute("src", BUNDLED_PHOTO);
+  await uploadPhoto(page);
+  await expect(photoPreview(page)).toHaveAttribute("src", DEMO_PHOTO);
+
+  await page.goto("/");
+  await expectAircraftArt(page, DEMO_PHOTO);
+  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your aircraft", exact: true }),
+  ).toBeVisible();
+  await expectAircraftArt(page, DEMO_PHOTO);
+  await page.getByRole("button", { name: "Exit owner preview" }).click();
+
+  await page.goto(LOOK);
+  const block = lookBlock(page);
+  await block.getByRole("button", { name: "Use the original" }).click();
+  await expect(imageStatus(block)).toHaveText("Original photo restored.");
+  await expect(photoPreview(page)).toHaveAttribute("src", BUNDLED_PHOTO);
+  await expect(
+    block.getByRole("button", { name: "Use the original" }),
+  ).toHaveCount(0);
+});
+
+test("a default aircraft photo that fails to load shows the bundled photo, never a broken image", async ({
+  page,
+}) => {
+  await openDemo(page, LOOK);
+  await uploadPhoto(page);
+  await breakStoredImages(page);
+  await page.reload();
+  await expect(
+    lookBlock(page).getByRole("button", { name: "Use the original" }),
+  ).toBeVisible();
+  await expect(photoPreview(page)).toHaveAttribute("src", BUNDLED_PHOTO);
+  await page.goto("/");
+  await expectAircraftArt(page, BUNDLED_PHOTO);
 });
