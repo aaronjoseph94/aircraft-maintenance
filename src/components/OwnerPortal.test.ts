@@ -51,7 +51,11 @@ const workspace = {
   } as Snapshot,
 };
 vi.mock("../data/store", () => ({
-  useWorkspace: Object.assign(() => workspace, { getState: () => workspace }),
+  useWorkspace: Object.assign(
+    (select?: (state: typeof workspace) => unknown) =>
+      select ? select(workspace) : workspace,
+    { getState: () => workspace },
+  ),
   previewDemoOwner: async () => {},
 }));
 const render = () => renderToStaticMarkup(createElement(OwnerPortal));

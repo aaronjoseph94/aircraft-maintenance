@@ -82,7 +82,11 @@ const workspace = {
   backend: { fleet },
 };
 vi.mock("../data/store", () => ({
-  useWorkspace: Object.assign(() => workspace, { setState: () => {} }),
+  useWorkspace: Object.assign(
+    (select?: (state: typeof workspace) => unknown) =>
+      select ? select(workspace) : workspace,
+    { setState: () => {} },
+  ),
 }));
 
 const HOUR = 3600;
