@@ -6,8 +6,9 @@
  * Dependencies: convex/server, ./_generated (api, server), src/domain
  *   (branding, brandingImages).
  *
- * The Worker reads these to brand the page before sign-in and caches them at
- * the edge, so Convex sends no-store and stays the only source of truth.
+ * The Worker reads these to brand the page before sign-in. The branding JSON
+ * is sent no-store, so the Worker's edge copy is its only cache; images are
+ * named by their content's version, so they may be cached five minutes.
  */
 import type { HttpRouter } from "convex/server";
 import { internal } from "./_generated/api";

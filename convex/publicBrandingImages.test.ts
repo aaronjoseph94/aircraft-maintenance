@@ -102,6 +102,8 @@ it("answers 404 for an unknown version or a mismatched kind or file", async () =
     `icons/${icons.version}`,
     `icons/${icons.version}/`,
     `icons/${icons.version}/favicon.png`,
+    `icons/${icons.version}/192.png/x`,
+    `logo/${logo}/x/y`,
     `icons/${icons.version}/..%2f192.png`,
     `aircraft-photo/${logo}`,
     `aircraftPhoto/${logo}`,
