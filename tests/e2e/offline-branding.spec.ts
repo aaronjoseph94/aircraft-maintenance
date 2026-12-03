@@ -3,9 +3,10 @@
  *   worker: an offline start after one online visit has the manifest and
  *   icons, each icon and the logo keep one copy whatever their version, a
  *   copy never answers for another logo version, the default aircraft photo
- *   stays for an offline reload beside the bundled one, a page answered at
- *   an icon path is never kept, and the cached manifest stands in for a
- *   failing Worker.
+ *   stays for an offline reload beside the bundled one, a live install
+ *   offline shows the bundled photo for a version it never fetched, a page
+ *   answered at an icon path is never kept, and the cached manifest stands
+ *   in for a failing Worker.
  * Layer: Test. Playwright spec against the demo in a production build,
  *   served through the install's Worker (scripts/serve-dist.mjs).
  * Dependencies: @playwright/test, src/domain/productIdentity.ts,
@@ -47,6 +48,14 @@ const PHOTO_VERSION = "cccccccccccccccc";
 const BUNDLED_PHOTO = "/branding/aircraft.webp";
 // Past the Worker's 60 s fresh copy of the branding.
 const PAST_FRESH_SECONDS = 61;
+// A live install whose backend is never reached: the test runs offline.
+const LIVE_INSTALL = {
+  schemaVersion: 1,
+  demo: "offered",
+  convexUrl: "http://127.0.0.1:3210",
+} as const;
+// What signing in on LIVE_INSTALL keeps on the device (outboxNamespaceOf).
+const LIVE_NAMESPACE = `live:${LIVE_INSTALL.convexUrl}`;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -199,7 +208,61 @@ test.describe("the install's logo and default aircraft photo", () => {
     expect(await imageBytes(page, BUNDLED_PHOTO)).toBeGreaterThan(0);
     await context.setOffline(false);
   });
+
+  // A live install opens its kept copy offline; the photo that copy names
+  // was never fetched on this device, so its address fails and the page
+  // shows the bundled photo, never a broken image.
+  test("a live install opened offline shows the bundled photo for a version never fetched", async ({
+    page,
+    context,
+    request,
+  }) => {
+    await setInstall(request, { config: LIVE_INSTALL });
+    await openControlled(page);
+    await keepLiveCopyNaming(page, PHOTO_VERSION);
+    await context.setOffline(true);
+
+    const live = await context.newPage();
+    const asked = live.waitForRequest(`**${PHOTO}?v=${PHOTO_VERSION}`);
+    await live.goto("/");
+    await asked;
+    const art = live.locator("img.ds-aircraft-art").first();
+    await expect(art).toHaveAttribute("src", BUNDLED_PHOTO);
+    await art.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    await context.setOffline(false);
+  });
 });
+
+/**
+ * Leaves on the device what signing in on LIVE_INSTALL would: a copy of the
+ * records (the demo's), signed in now, whose branding names `photo`.
+ */
+async function keepLiveCopyNaming(page: Page, photo: string) {
+  await page.evaluate(
+    async ({ to, version }) => {
+      const settled = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const cache = await settled(indexedDB.open("mr-v1"));
+      const snapshots = cache
+        .transaction("snapshots", "readwrite")
+        .objectStore("snapshots");
+      const copy = await settled(snapshots.get("demo"));
+      if (copy === undefined) throw new Error("The demo has no cached copy.");
+      const branding = { accent: "cobalt", aircraftPhoto: version };
+      copy.authenticatedAt = Date.now();
+      copy.installProfile = { ...copy.installProfile, branding };
+      await settled(snapshots.put(copy, to));
+      cache.close();
+    },
+    { to: LIVE_NAMESPACE, version: photo },
+  );
+}
 
 // The fixture's pixels never decode, so each version is told by its size.
 async function showLogo(site: FakeConvexSite, version: string, bytes: number) {
