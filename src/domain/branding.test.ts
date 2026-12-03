@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the branding rules: the accent presets and how an
  *   unknown id reads, the stored state's field rules, the accent command and
- *   its change-log action.
+ *   its change-log action, and the reader of the cached profile.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/branding.ts.
  */
@@ -11,6 +11,7 @@ import {
   ACCENT_PRESETS,
   applyBrandingCommand,
   brandingCommandSchema,
+  brandingOf,
   brandingStateSchema,
   changesBranding,
   DEFAULT_ACCENT,
@@ -106,4 +107,17 @@ it("reports a command that keeps the accent as no change", () => {
   });
   expect(change.next).toEqual(STATE);
   expect(changesBranding(change)).toBe(false);
+});
+
+it("reads the cached branding, or a fresh default when absent or invalid", () => {
+  expect(brandingOf({ installProfile: { branding: STATE } })).toEqual(STATE);
+  for (const holder of [
+    {},
+    { installProfile: {} },
+    { installProfile: { branding: { accent: "cobalt", logo: "nope" } } },
+  ] as const) {
+    const read = brandingOf(holder);
+    expect(read).toEqual(DEFAULT_BRANDING);
+    expect(read).not.toBe(DEFAULT_BRANDING);
+  }
 });

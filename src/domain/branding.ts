@@ -2,13 +2,14 @@
  * Responsibility: The install's public look: its accent presets, the stored
  *   branding state and its commands, shared by the server and the demo.
  * Layer: Domain. Pure zod schemas and functions; no I/O, no React.
- * Dependencies: zod.
+ * Dependencies: zod, ./installProfile (type).
  *
  * Every view, and later the page before sign-in, shows the branding, so the
  * state holds a preset id and image versions only: nothing private, and no
  * URL or text a person typed.
  */
 import { z } from "zod";
+import type { ProfileHolder } from "./installProfile";
 
 /** The accent colors a system administrator may choose, the default first. */
 export const ACCENT_PRESETS = [
@@ -75,6 +76,20 @@ export type BrandingState = z.infer<typeof brandingStateSchema>;
 export const DEFAULT_BRANDING: Readonly<BrandingState> = {
   accent: DEFAULT_ACCENT,
 };
+
+/**
+ * The branding as the device's cached profile holds it, for screens in every
+ * view.
+ *
+ * @param s - A snapshot or anything else that carries the cached profile.
+ * @returns The branding; a fresh copy of {@link DEFAULT_BRANDING} when the
+ *   copy lacks the field (cached by an older release) or no longer fits the
+ *   rules.
+ */
+export function brandingOf(s: ProfileHolder): BrandingState {
+  const cached = brandingStateSchema.safeParse(s.installProfile?.branding);
+  return cached.success ? cached.data : { ...DEFAULT_BRANDING };
+}
 
 /** One administrator's change to the branding. */
 export type BrandingCommand = { kind: "accent"; accent: AccentId };
