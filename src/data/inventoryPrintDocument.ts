@@ -20,6 +20,34 @@ const QR_INCHES = 0.95;
 // The sheet's top and bottom padding (.06in each), which a label's QR must
 // fit inside.
 const SHEET_PADDING_INCHES = 0.12;
+const SHEET_WIDTH_INCHES = 2;
+const POINTS_PER_INCH = 72;
+// The tag's company prints in a box whose height is reserved, so a 60
+// character organization name never pushes the tag onto a second label. It
+// shrinks in half points from 8 pt to a 6 pt floor, still legible on a hang
+// tag, and wraps; it is never cut. The box holds two lines at 8 pt or three
+// at the floor, and grows only for longer text typed into Tag details.
+const COMPANY_MAX_PT = 8;
+const COMPANY_MIN_PT = 6;
+const COMPANY_STEP_PT = 0.5;
+const COMPANY_LINE_HEIGHT = 1.1;
+const COMPANY_LINES_AT_FLOOR = 3;
+const COMPANY_BOX_PT = Number(
+  (COMPANY_LINES_AT_FLOOR * COMPANY_MIN_PT * COMPANY_LINE_HEIGHT).toFixed(1),
+);
+const COMPANY_WIDTH_PT =
+  (SHEET_WIDTH_INCHES - SHEET_PADDING_INCHES) * POINTS_PER_INCH;
+// A wrapped line rarely fills its width, so the estimate keeps this share.
+const COMPANY_WRAP_SHARE = 0.9;
+// Arial Bold advance widths in ems, each the widest of its class rounded up,
+// so the estimate never runs short.
+const SPACE_EM = 0.28;
+const WIDE_EM = 0.95;
+const CAPITAL_EM = 0.78;
+const NARROW_EM = 0.62;
+const FULL_WIDTH_EM = 1;
+// Characters from here on (CJK and beyond) print about one em wide.
+const FULL_WIDTH_FROM = 0x2e80;
 
 /**
  * Escapes text for use in HTML content and attribute values.
@@ -82,6 +110,37 @@ export async function inventoryPrintDocument({
   </style></head><body><main class="sheet ${kind}">${body}</main></body></html>`;
 }
 
+/**
+ * The font size a removal tag prints its company in: the largest, from 8 pt
+ * down to 6 pt in half points, at which the text's estimated width fits the
+ * lines the company's box holds at that size.
+ *
+ * @param company - The company as it will print.
+ * @returns The size in points; 6 when even the floor would not fit, in which
+ *   case the box grows rather than cut the text.
+ */
+export function tagCompanyFontPt(company: string): number {
+  const ems = estimatedEms(company);
+  for (let pt = COMPANY_MAX_PT; pt > COMPANY_MIN_PT; pt -= COMPANY_STEP_PT) {
+    const lines = Math.floor(COMPANY_BOX_PT / (pt * COMPANY_LINE_HEIGHT));
+    if (ems * pt <= lines * COMPANY_WIDTH_PT * COMPANY_WRAP_SHARE) return pt;
+  }
+  return COMPANY_MIN_PT;
+}
+
+function estimatedEms(text: string): number {
+  let ems = 0;
+  for (const char of text) ems += charEms(char);
+  return ems;
+}
+
+function charEms(char: string): number {
+  if (char.codePointAt(0)! >= FULL_WIDTH_FROM) return FULL_WIDTH_EM;
+  if (char === " ") return SPACE_EM;
+  if (/[MWmw@]/.test(char)) return WIDE_EM;
+  return /\p{Lu}/u.test(char) ? CAPITAL_EM : NARROW_EM;
+}
+
 function assertPrintable(
   item: PrintableItem,
   kind: InventoryPrintKind,
@@ -142,10 +201,11 @@ function tagHtml(item: PrintableItem, tag: TagFields, qr: string): string {
     ["Signature", ""],
   ];
   const rows = fields.map(([label, text]) => fieldHtml(label, text)).join("");
-  return `<header><strong>${e(tag.company) || "AIRCRAFT COMPONENT"}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small></div></footer>`;
+  const company = tag.company || "AIRCRAFT COMPONENT";
+  return `<header><strong style="font-size:${tagCompanyFontPt(company)}pt">${e(company)}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small></div></footer>`;
 }
 
 function printStyles(height: number): string {
   const labelQr = Math.min(QR_INCHES, height - SHEET_PADDING_INCHES);
-  return `@page {size:2in ${height}in;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:white;color:black;font-family:Arial,sans-serif} .sheet{width:2in;height:${height}in;padding:.06in;break-after:avoid;overflow:visible} .label{display:flex;align-items:center;gap:.04in}.identity{flex:1;min-width:0;overflow-wrap:anywhere}.identity small{display:block;font-size:6.5pt;margin-top:4px}.identity strong{display:block;font-size:10pt;line-height:1.12}.qr{width:.95in;height:.95in;flex:0 0 .95in}.label .qr{width:${labelQr}in;height:${labelQr}in;flex-basis:${labelQr}in}.qr svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}.qr-placeholder{border:1px dashed #555;height:100%;display:flex;align-items:center;text-align:center;font-size:9px;padding:8px}.tag{font-size:7pt;line-height:1.12}.tag header{text-align:center;margin-bottom:.045in}.tag header strong{font-size:8pt;overflow-wrap:anywhere}.tag h1{font-size:8pt;margin:.035in 0}.field{display:flex;gap:3px;align-items:baseline;min-height:.155in;border-bottom:.5px solid black;padding:2px 0;overflow-wrap:anywhere}.field b{flex-shrink:0;font-size:6.5pt}.field span{min-width:0;flex:1}.tag footer{display:flex;align-items:center;gap:.025in;margin-top:.035in}.tag footer>div:last-child{min-width:0;overflow-wrap:anywhere;flex:1}.tag footer small{display:block;font-size:6.5pt;margin-top:5px}`;
+  return `@page {size:2in ${height}in;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:white;color:black;font-family:Arial,sans-serif} .sheet{width:2in;height:${height}in;padding:.06in;break-after:avoid;overflow:visible} .label{display:flex;align-items:center;gap:.04in}.identity{flex:1;min-width:0;overflow-wrap:anywhere}.identity small{display:block;font-size:6.5pt;margin-top:4px}.identity strong{display:block;font-size:10pt;line-height:1.12}.qr{width:.95in;height:.95in;flex:0 0 .95in}.label .qr{width:${labelQr}in;height:${labelQr}in;flex-basis:${labelQr}in}.qr svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}.qr-placeholder{border:1px dashed #555;height:100%;display:flex;align-items:center;text-align:center;font-size:9px;padding:8px}.tag{font-size:7pt;line-height:1.12}.tag header{text-align:center;margin-bottom:.02in}.tag header strong{display:block;min-height:${COMPANY_BOX_PT}pt;line-height:${COMPANY_LINE_HEIGHT};overflow-wrap:anywhere}.tag h1{font-size:8pt;margin:.015in 0}.field{display:flex;gap:3px;align-items:baseline;min-height:.15in;border-bottom:.5px solid black;padding:1.5px 0;overflow-wrap:anywhere}.field b{flex-shrink:0;font-size:6.5pt}.field span{min-width:0;flex:1}.tag footer{display:flex;align-items:center;gap:.025in;margin-top:.02in}.tag footer>div:last-child{min-width:0;overflow-wrap:anywhere;flex:1}.tag footer small{display:block;font-size:6.5pt;margin-top:5px}`;
 }
