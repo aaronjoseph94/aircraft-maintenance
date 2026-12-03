@@ -143,7 +143,13 @@ describe("describeEmailRefusal", () => {
     ],
     [{ kind: "http", status: 500 }, EMAIL_REFUSALS.unreachable],
     [{ kind: "http", status: 503 }, EMAIL_REFUSALS.unreachable],
-    [{ kind: "http", status: 418 }, EMAIL_REFUSALS.unreachable],
+    [{ kind: "http", status: 418 }, EMAIL_REFUSALS.refusedRequest],
+    [{ kind: "http", status: 403 }, EMAIL_REFUSALS.invalidKey],
+    [{ kind: "http", status: 400 }, EMAIL_REFUSALS.refusedRequest],
+    [
+      { kind: "http", status: 400, errorName: "invalid_idempotency_key" },
+      EMAIL_REFUSALS.refusedRequest,
+    ],
     [{ kind: "unreachable" }, EMAIL_REFUSALS.unreachable],
   ];
   it.each(cases)("words Resend's answer %j as a fixed message", (r, text) =>
@@ -162,6 +168,8 @@ describe("describeEmailRefusal", () => {
         "Resend is limiting requests from this key. Try again in a minute.",
       quotaReached:
         "Resend's sending quota for this account is used up. Try again after it resets, or raise it in Resend.",
+      refusedRequest:
+        "Resend refused the test email. Check the key and the sender address.",
       unreachable: "Resend could not be reached. Try again later.",
     });
   });

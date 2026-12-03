@@ -89,6 +89,8 @@ export const EMAIL_REFUSALS = {
     "Resend is limiting requests from this key. Try again in a minute.",
   quotaReached:
     "Resend's sending quota for this account is used up. Try again after it resets, or raise it in Resend.",
+  refusedRequest:
+    "Resend refused the test email. Check the key and the sender address.",
   unreachable: "Resend could not be reached. Try again later.",
 } as const;
 
@@ -100,6 +102,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_TOO_MANY = 429;
+const HTTP_SERVER_ERRORS = 500;
 const QUOTA_ERRORS = ["daily_quota_exceeded", "monthly_quota_exceeded"];
 
 /**
@@ -109,8 +112,8 @@ const QUOTA_ERRORS = ["daily_quota_exceeded", "monthly_quota_exceeded"];
  * @returns One of {@link EMAIL_REFUSALS}: any 401, or a 403 other than
  *   `validation_error`, is the key; a 403 `validation_error` the domain; a
  *   422 or 400 `validation_error` the sender; a 429 the rate, or the quota
- *   for `daily_`/`monthly_quota_exceeded`; anything else, 5xx and no answer
- *   included, unreachable.
+ *   for `daily_`/`monthly_quota_exceeded`; any other 4xx refusedRequest;
+ *   5xx, any other status and no answer unreachable.
  */
 export function describeEmailRefusal(refusal: EmailRefusal): string {
   if (refusal.kind === "unreachable") return EMAIL_REFUSALS.unreachable;
@@ -128,6 +131,8 @@ export function describeEmailRefusal(refusal: EmailRefusal): string {
     return QUOTA_ERRORS.includes(errorName ?? "")
       ? EMAIL_REFUSALS.quotaReached
       : EMAIL_REFUSALS.rateLimited;
+  if (status >= HTTP_BAD_REQUEST && status < HTTP_SERVER_ERRORS)
+    return EMAIL_REFUSALS.refusedRequest;
   return EMAIL_REFUSALS.unreachable;
 }
 
