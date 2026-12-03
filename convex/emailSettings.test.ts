@@ -503,6 +503,14 @@ it("reads the deployment's Resend variables only inside the loader's module", ()
   expect(SERVER_SOURCES["./emailSettings.ts"]).not.toMatch(
     /export[^;(]*\bmailerSettings\b/,
   );
+  // Nor returned or passed on by another function there: only the loader,
+  // and the private status it builds (which holds no key), call it.
+  expect(
+    declarationsNaming(SERVER_SOURCES["./emailSettings.ts"], "mailerSettings"),
+  ).toEqual(["loadMailerSettings", "mailerSettings", "statusFrom"]);
+  expect(SERVER_SOURCES["./emailSettings.ts"]).not.toMatch(
+    /export[^;(]*\bstatusFrom\b/,
+  );
   // Only the mailer talks to Resend; only the loader's module sends the one
   // test email; only the alert senders build a mailer.
   expect(where(/api\.resend\.com/i)).toEqual(["./mailer.ts"]);
@@ -515,6 +523,27 @@ it("reads the deployment's Resend variables only inside the loader's module", ()
   for (const sender of ["./alerts.ts", "./urgentAlerts.ts"])
     expect(SERVER_SOURCES[sender]).toMatch(/\bloadMailerSettings\(ctx\)/);
 });
+
+const DECLARED_NAME =
+  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+(\w+)/;
+
+// The names of a module's top-level declarations whose code names an
+// identifier, A to Z; comments are left out. Prettier starts each top-level
+// declaration at the start of a line and indents its body.
+function declarationsNaming(source: string, identifier: string): string[] {
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+  const named = new RegExp(`\\b${identifier}\\b`);
+  return code
+    .split(/^(?=(?:export|async|function|const|let|var|class)\b)/m)
+    .filter((declaration) => named.test(declaration))
+    .map(
+      (declaration) =>
+        DECLARED_NAME.exec(declaration)?.[1] ?? declaration.split("\n")[0],
+    )
+    .sort();
+}
 
 async function world(): Promise<SampleRoles> {
   const roles = await seedSampleRoles();
