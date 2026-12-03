@@ -5,11 +5,11 @@
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, memberRole, model, programs, taskCards, productIdentity,
- *   settingsAnchors), the panels it embeds (./AddressVerificationSettings,
- *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./ExpiringDates,
- *   ./FaaKeySettings, ./Fleet, ./LargeText, ./SettingsExtracts,
- *   ./SettingsOrganization, ./SettingsSystem, ./UserProfile),
+ *   costs, memberRole, model, programs, taskCards, settingsAnchors), the
+ *   panels it embeds (./AddressVerificationSettings, ./AircraftSpruce,
+ *   ./DemoBackup, ./DeviceAlerts, ./ExpiringDates, ./FaaKeySettings, ./Fleet,
+ *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
+ *   ./SettingsSystem, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -78,7 +78,6 @@ import {
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 import {
   ABOUT_PATH,
   ORGANIZATION_ANCHORS,
@@ -136,7 +135,7 @@ const SECTION_META: Record<
   device: {
     label: "This device",
     icon: DeviceMobile,
-    description: `How ${PRODUCT_NAME} looks and what it keeps on this device.`,
+    description: "How the app looks and what it keeps on this device.",
   },
   program: {
     label: "Flight Program",
@@ -410,7 +409,7 @@ function AlertEmailBlock({ email }: { email?: boolean }) {
         <p className="set-empty">
           Email alerts are not turned on for this deployment. Alerts still
           appear under the bell; a system administrator can ask whoever deploys
-          {PRODUCT_NAME} to set up email.
+          the app to set up email.
         </p>
       ) : (
         <AlertEmailSwitches />

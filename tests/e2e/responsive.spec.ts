@@ -78,6 +78,7 @@ const ROUTES = [
   "/settings",
   "/board",
   "/glossary",
+  "/about",
   "/no-such-page",
 ];
 
