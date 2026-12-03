@@ -88,17 +88,17 @@
   "1": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   },
   "2": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   },
   "3": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   }
  },
  "taskCard.evidence": {

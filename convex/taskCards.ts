@@ -4,7 +4,7 @@
  * Layer: Server. Convex mutations, an action and internal functions; the
  *   rules live in src/domain (taskCards, attachments).
  * Dependencies: convex/values, ./_generated, ./programContext, ./access,
- *   ./runCommand, ./collections, ./recordNumbers, ./recordsDate, ./costLedger,
+ *   ./runCommand, ./collections, ./recordNumbers, ./recordsZone, ./costLedger,
  *   ./fileColumns, ./workingSet, ./attachments, ./userErrors, src/domain
  *   (taskCards, workOrders, attachments, inventoryAttachments, model).
  */
@@ -39,7 +39,7 @@ import {
 } from "./runCommand";
 import { decode, encode } from "./collections";
 import { readRecordNumbers } from "./recordNumbers";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import { syncWorkOrderLedger } from "./costLedger";
 import { moveCardEvidence } from "./fileColumns";
 import {
@@ -392,7 +392,7 @@ async function cardNumbering(
   prior: TaskCard | undefined,
   now: number,
 ): Promise<Numbering> {
-  const today = recordsDate(now);
+  const today = await recordsDate(ctx, now);
   const named = command.action === "save" ? command.fields.cardNumber : "";
   const keys = [named, prior?.cardNumber ?? ""]
     .filter(Boolean)
