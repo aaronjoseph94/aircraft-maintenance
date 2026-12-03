@@ -268,6 +268,13 @@ const CASES: Case[] = [
     args: {},
   },
   {
+    method: "legalText",
+    call: (b) => b.legalText("termsOfUse"),
+    kind: "query",
+    name: "legalTexts:published",
+    args: { kind: "termsOfUse" },
+  },
+  {
     method: "emailSettings",
     call: (b) => b.emailSettings(),
     kind: "query",

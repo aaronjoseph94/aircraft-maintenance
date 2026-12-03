@@ -7,12 +7,13 @@
  *   and approval, purchase-order receipts, and the flight-type list checks
  *   and changes, the organization's save and full read, the branding's
  *   changes, and the records time zone's changes and the numbering year it
- *   gives, against the server's rules: the same refusals, stored records
- *   and change-log rows.
+ *   gives, and the legal drafts it reads, against the server's rules: the
+ *   same refusals, stored records and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
  *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
  *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
+ *   legalTemplates,
  *   airworthiness,
  *   rejection,
  *   attachments, checklists, taskCards, flightPlans,
@@ -57,6 +58,7 @@ import type {
   Snapshot,
 } from "../domain/model";
 import { localDate } from "../domain/model";
+import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { applyFlight } from "../domain/flights";
 import {
   adAuditRecord,
@@ -796,6 +798,18 @@ it("keeps email sending off in the demo and refuses every change, storing nothin
   await expect(backend.sendTestEmail()).rejects.toThrow(refusal);
   await expect(backend.removeEmailSettings(0)).rejects.toThrow(refusal);
   expect(await stored()).toEqual(before);
+});
+
+// The demo has no administrator of its own to publish, so it reads the
+// shipped drafts, as version 0, which the page labels the demo's.
+it("reads each shipped legal draft as version 0 in the demo", async () => {
+  const { backend } = await demo("demo-legal");
+  expect(await backend.legalText("privacyNotice")).toEqual({
+    version: 0,
+    text: PRIVACY_TEMPLATE,
+    savedAt: 0,
+  });
+  expect((await backend.legalText("termsOfUse"))?.text).toBe(TERMS_TEMPLATE);
 });
 
 it("appends nothing for a demo command that changes nothing", async () => {
