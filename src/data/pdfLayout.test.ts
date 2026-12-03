@@ -1,13 +1,14 @@
 /**
  * Responsibility: Pins the paragraph layout: page size, the embedded font,
- *   wrapping, the gap after each paragraph, when a new page starts, and the
- *   footer every page carries below the text.
+ *   wrapping, the gap after each paragraph, when a new page starts, the
+ *   footer every page carries below the text, and cutting a line to a width.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pdfLayout.ts, tests/fixtures (pdfText, pdfRuns).
  */
 // @vitest-environment node
+import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
-import { paragraphPdf, type Paragraph } from "./pdfLayout";
+import { cutToWidth, paragraphPdf, type Paragraph } from "./pdfLayout";
 import { dejaVuFont, pdfLines } from "../../tests/fixtures/pdfText";
 import { expectApart, linesOf, pageRuns } from "../../tests/fixtures/pdfRuns";
 
@@ -133,3 +134,26 @@ const FOOTER_FONT_PT = 8;
 const FOOTER_BASELINE_MM = 287;
 // The text's last baseline stays this far above the footer's first.
 const FOOTER_GAP_MM = 8;
+
+describe("cutToWidth", () => {
+  const doc = new jsPDF({ unit: "mm" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+
+  it("keeps a line that fits", () => {
+    expect(cutToWidth(doc, "Short reason", 50)).toBe("Short reason");
+  });
+
+  it("cuts a longer line, spaces or none, to the width, ending in the ellipsis", () => {
+    for (const text of ["word ".repeat(100), "W".repeat(500)]) {
+      const cut = cutToWidth(doc, text, 50);
+      expect(cut.endsWith("…")).toBe(true);
+      expect(doc.getTextWidth(cut)).toBeLessThanOrEqual(50);
+      expect(doc.getTextWidth(`${text.slice(0, cut.length)}…`)).toBeGreaterThan(
+        50,
+      );
+      expect(text.startsWith(cut.slice(0, -1))).toBe(true);
+    }
+    expect(cutToWidth(doc, "W".repeat(500), 50, "...")).toMatch(/W\.\.\.$/);
+  });
+});
