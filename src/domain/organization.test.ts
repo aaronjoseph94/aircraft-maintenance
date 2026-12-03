@@ -76,10 +76,15 @@ describe("organizationSchema", () => {
       organizationSchema.parse({ ...ORG, website: "skyline.example" }).website,
     ).toBe("https://skyline.example");
     expect(organizationSchema.parse({ name: "Skyline" }).website).toBe("");
-    expect(
-      organizationSchema.safeParse({ ...ORG, website: "ftp://x.example" })
-        .success,
-    ).toBe(false);
+    for (const website of [
+      "ftp://x.example",
+      "javascript:alert(1)",
+      "data:text/html,<b>x</b>",
+      "https://user:pw@skyline.example",
+    ])
+      expect(organizationSchema.safeParse({ ...ORG, website }).success).toBe(
+        false,
+      );
   });
 });
 

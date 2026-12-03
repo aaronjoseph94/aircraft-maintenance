@@ -13,6 +13,7 @@ import {
   applyFleet,
   aircraftInputSchema,
   normalizeWebsite,
+  websiteSchema,
   parseAdjustment,
   programSchema,
   type AircraftInput,
@@ -310,6 +311,21 @@ describe("aircraft and programs", () => {
     // so it is kept as typed and then refused.
     expect(normalizeWebsite("example.org:8080")).toBe("example.org:8080");
     expect(website("example.org:8080").success).toBe(false);
+  });
+  // A link with a user name or password reads as the host before the "@" on
+  // printed records, so "https://trusted.example@evil.example" would spoof.
+  it("refuses a website that carries a user name or password", () => {
+    const refusal = (value: string) =>
+      websiteSchema.safeParse(value).error?.issues[0].message;
+    for (const value of [
+      "https://user:pw@example.org",
+      "https://trusted.example@evil.example",
+      "user:pw@example.org",
+    ])
+      expect(refusal(value)).toBe("Enter a valid website address.");
+    expect(websiteSchema.parse("https://example.org/@team")).toBe(
+      "https://example.org/@team",
+    );
   });
   it("refuses adjustments with a Rejection", () => {
     expect(() => parseAdjustment("1.23")).toThrow(Rejection);
