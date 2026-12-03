@@ -16,6 +16,7 @@ import {
   midnightInZone,
   recordsTimeZonePayloadSchema,
   recordsTimeZoneSchema,
+  resolvedZone,
   timeZoneChoices,
   zoneLabel,
 } from "./recordsTimeZone";
@@ -189,6 +190,15 @@ describe("the zone rule", () => {
       "",
     ];
     expect(refused.filter((name) => isTimeZone(name))).toEqual([]);
+  });
+
+  it("resolves any name Intl accepts, and nothing else", () => {
+    // Characterizes current behaviour: aliases and case resolve to a
+    // listed id, offsets stay as given.
+    expect(resolvedZone("US/Central")).toBe("America/Chicago");
+    expect(resolvedZone("america/chicago")).toBe("America/Chicago");
+    expect(resolvedZone("+05:30")).toBe("+05:30");
+    expect(resolvedZone("Nowhere/Special")).toBeUndefined();
   });
 
   it("offers the recommended zones first, then every other zone A to Z", () => {

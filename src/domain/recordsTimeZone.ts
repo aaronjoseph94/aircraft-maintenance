@@ -210,7 +210,16 @@ export function dateShift(
   return before === after ? undefined : { from: before, to: after };
 }
 
-function resolvedZone(name: string): string | undefined {
+/**
+ * The id Intl resolves a zone name to: an alias or a wrong-case name gives
+ * the id this runtime lists ("US/Central" gives America/Chicago), an offset
+ * stays as given. Which id an IANA name resolves to depends on the runtime's
+ * ICU (Node 22 resolves Asia/Kolkata to Asia/Calcutta).
+ *
+ * @param name - Any string.
+ * @returns The resolved id, or undefined when Intl does not know the name.
+ */
+export function resolvedZone(name: string): string | undefined {
   try {
     return new Intl.DateTimeFormat("en-US", {
       timeZone: name,
