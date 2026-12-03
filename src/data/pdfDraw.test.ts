@@ -1,20 +1,24 @@
 /**
  * Responsibility: Pins the order text is drawn in on a PDF page for lines
- *   led by, or holding, Hebrew and Arabic.
+ *   led by, or holding, Hebrew and Arabic, and that every PDF text draw in
+ *   the app goes through the one helper that fixes it.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/pdfDraw.ts, src/data/tablePdf.ts (embedFont),
- *   tests/fixtures/pdfText.ts.
+ *   tests/fixtures/pdfText.ts, node:fs (the app's source).
  *
  * Glyphs are read in drawing order: PDF.js text extraction applies its own
  * bidi pass and would hide a line drawn backwards.
  */
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import { drawText } from "./pdfDraw";
 import { embedFont } from "./tablePdf";
 import { dejaVuFont, pdfColoredRuns } from "../../tests/fixtures/pdfText";
 
+const SOURCE_DIR = "src";
 const HEBREW = "\u05D0\u05D1\u05D2";
 const ARABIC =
   "\u0634\u0631\u0643\u0629 \u0627\u0644\u0637\u064A\u0631\u0627\u0646";
@@ -26,7 +30,7 @@ describe("drawText", () => {
     ["Hebrew", HEBREW],
     ["Arabic", ARABIC],
   ])(
-    "keeps a %s-led line's registration, date and AD number in order",
+    "keeps the registration, date and AD number in order on a line led by %s",
     async (_, letters) => {
       const drawn = await drawnLines([`${letters} ${RECORD}`]);
       expect(drawn[0]).toContain(RECORD);
@@ -61,6 +65,15 @@ describe("drawText", () => {
   });
 });
 
+describe("PDF source", () => {
+  it("draws text only through drawText", () => {
+    const direct = pdfSources().filter(({ text }) => /\.text\(/.test(text));
+    expect(direct.map(({ file }) => file)).toEqual([
+      join(SOURCE_DIR, "data", "pdfDraw.ts"),
+    ]);
+  });
+});
+
 // The left-to-right mark drawText adds has no width; it is left out so the
 // assertions read as the printed line.
 async function drawnLines(lines: string[]): Promise<string[]> {
@@ -69,4 +82,13 @@ async function drawnLines(lines: string[]): Promise<string[]> {
   drawText(doc, lines, 10, 10);
   const runs = await pdfColoredRuns(doc);
   return runs.map(({ text }) => text.replaceAll("\u200E", ""));
+}
+
+// Every non-test module that uses jsPDF, the type-only importers included.
+function pdfSources(): { file: string; text: string }[] {
+  return readdirSync(SOURCE_DIR, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    .map((file) => join(SOURCE_DIR, file))
+    .map((file) => ({ file, text: readFileSync(file, "utf8") }))
+    .filter(({ text }) => text.includes('from "jspdf"'));
 }
