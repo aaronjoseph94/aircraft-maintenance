@@ -37,6 +37,11 @@ const target = v.union(
     field: v.literal("key"),
   }),
   v.object({
+    table: v.literal("emailSettings"),
+    id: v.id("emailSettings"),
+    field: v.literal("key"),
+  }),
+  v.object({
     table: v.literal("spruceAccounts"),
     id: v.id("spruceAccounts"),
     field: v.union(
@@ -75,8 +80,9 @@ export function openStoredSecret(
 /**
  * Lists every saved credential with the row and field it is stored in.
  *
- * @returns FAA keys, Geoapify keys, then each Aircraft Spruce account's userid,
- *   password and apikey; unset keys and accounts without credentials skipped.
+ * @returns FAA keys, Geoapify keys, Resend keys, then each Aircraft Spruce
+ *   account's userid, password and apikey; unset keys and accounts without
+ *   credentials skipped.
  */
 export const stored = internalQuery({
   args: {},
@@ -97,6 +103,13 @@ export const stored = internalQuery({
             id: r._id,
             field: "key",
           },
+          programUuid: "",
+          value: r.key,
+        });
+    for (const r of await ctx.db.query("emailSettings").collect())
+      if (r.key)
+        rows.push({
+          target: { table: "emailSettings", id: r._id, field: "key" },
           programUuid: "",
           value: r.key,
         });
