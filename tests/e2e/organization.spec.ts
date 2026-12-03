@@ -432,6 +432,11 @@ test("replacing the default aircraft photo shows it on the dashboard and the own
   ).toBeVisible();
   await expectAircraftArt(page, DEMO_PHOTO);
   await page.getByRole("button", { name: "Exit owner preview" }).click();
+  // Leaving the preview restores the administrator asynchronously; reloading
+  // first can land on the owner's view, which has no Organization look.
+  await expect(
+    page.getByRole("button", { name: "Preview owner portal" }),
+  ).toBeVisible();
 
   await page.goto(LOOK);
   const block = lookBlock(page);
