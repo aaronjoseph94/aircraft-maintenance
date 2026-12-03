@@ -78,7 +78,7 @@ Each report carries its install's `installId`, so the vendor can list and delete
 
 ### Draft for legal review: not for use until a lawyer has approved it
 
-The paragraph a customer adds to its privacy notice. Fill in the placeholders.
+The app shows this paragraph, as an "Error reports" section, after the privacy notice on its privacy page, published or not, labelled "Draft wording, pending legal review" until it is approved ([Privacy notice and terms of use](privacy-and-terms.md)). The customer does not add it. The vendor fills in the placeholders.
 
 > **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. The app sends nothing else to `<vendor name>`: no record of your visits, no performance data and no recordings of your screen. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report, and Sentry is set not to store it.
 
