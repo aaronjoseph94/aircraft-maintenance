@@ -18,6 +18,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { DAY } from "./rateLimits";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
 import { computeAlerts } from "../src/domain/alerts";
@@ -62,6 +63,37 @@ const deliveries = (t: AlertWorld["t"]) =>
   t.run((ctx) => ctx.db.query("alertDeliveries").collect());
 const sendImmediate = (t: AlertWorld["t"]) =>
   t.action(internal.urgentAlerts.sendImmediate, inProgram);
+const scheduledNames = async (t: AlertWorld["t"]) =>
+  (
+    await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())
+  ).map((job) => job.name);
+
+// A deployment restored without the key the settings were sealed under: k1
+// is gone and only k2 is configured.
+function useOnlyOtherEncryptionKey() {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${"A".repeat(43)}=`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+}
+
+// Push counts as set up once all three VAPID variables are present.
+function stubPushKeys() {
+  vi.stubEnv("VAPID_PUBLIC_KEY", "B".repeat(87));
+  vi.stubEnv("VAPID_PRIVATE_KEY", "k".repeat(43));
+  vi.stubEnv("VAPID_SUBJECT", "mailto:alerts@example.test");
+}
+
+function addDevice(t: AlertWorld["t"], userId: Id<"users">) {
+  return t.run((ctx) =>
+    ctx.db.insert("pushSubscriptions", {
+      userId,
+      endpoint: "https://fcm.googleapis.com/fcm/send/admin-phone",
+      keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+      createdAt: 0,
+      lastSeenAt: 0,
+    }),
+  );
+}
 
 it("emails new urgent alerts at once to opted-in members, and never the same alert twice", async () => {
   const { t } = await seedAlertProgram();
@@ -254,21 +286,9 @@ it("still pushes urgent alerts while the saved key cannot be read, and sends no 
   const { t, ids } = await seedAlertProgram();
   const request = stubResend();
   await saveEmailSettings(t, APP_SETTINGS);
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${"A".repeat(43)}=`);
-  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
-  vi.stubEnv("VAPID_PUBLIC_KEY", "B".repeat(87));
-  vi.stubEnv("VAPID_PRIVATE_KEY", "k".repeat(43));
-  vi.stubEnv("VAPID_SUBJECT", "mailto:alerts@example.test");
-  await t.run((ctx) =>
-    ctx.db.insert("pushSubscriptions", {
-      userId: ids.a.userId,
-      endpoint: "https://fcm.googleapis.com/fcm/send/admin-phone",
-      keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
-      createdAt: 0,
-      lastSeenAt: 0,
-    }),
-  );
+  useOnlyOtherEncryptionKey();
+  stubPushKeys();
+  await addDevice(t, ids.a.userId);
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await sendImmediate(t)).toEqual({
     sent: 0,
@@ -278,14 +298,42 @@ it("still pushes urgent alerts while the saved key cannot be read, and sends no 
     skipped: false,
   });
   expect(request).not.toHaveBeenCalled();
-  const scheduled = await t.run((ctx) =>
-    ctx.db.system.query("_scheduled_functions").collect(),
-  );
-  expect(scheduled.map((job) => job.name)).toEqual(["push:sendUrgent"]);
+  expect(await scheduledNames(t)).toEqual(["push:sendUrgent"]);
   expect(logged).toHaveBeenCalledWith("Saved setting cannot be opened.", {
     setting: "emailSettings",
     keyId: "k1",
   });
+});
+
+it("sends no share warning while the saved key cannot be read, never falling back to the variables", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  await saveEmailSettings(t, APP_SETTINGS);
+  useOnlyOtherEncryptionKey();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(
+    await t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    }),
+  ).toEqual({ sent: 0, failed: 0, capped: 0 });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("queues urgent push before loading the email settings, so a loader that fails cannot hold it back", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  stubPushKeys();
+  await addDevice(t, ids.a.userId);
+  // Two settings rows: reading them throws, as any fault in the loader would.
+  await saveEmailSettings(t, APP_SETTINGS);
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  await expect(sendImmediate(t)).rejects.toThrow(
+    "Alert email settings could not be loaded.",
+  );
+  expect(request).not.toHaveBeenCalled();
+  expect(await scheduledNames(t)).toEqual(["push:sendUrgent"]);
 });
 
 it("honours the urgent email choice", async () => {

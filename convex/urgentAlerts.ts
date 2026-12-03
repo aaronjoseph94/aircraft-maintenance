@@ -41,7 +41,7 @@ import {
   type AlertSources,
 } from "./alerts";
 import { loadMailerSettings } from "./emailSettings";
-import { createMailer } from "./mailer";
+import { createMailer, type MailerSettings } from "./mailer";
 import { programUsers } from "./memberships";
 import { readVapidKeys } from "./pushSubscriptions";
 import { consume, DAY, HOUR, MINUTE, refund } from "./rateLimits";
@@ -347,6 +347,8 @@ export const releaseWarning = internalMutation({
  *   how many members get a push message, and `skipped` when neither email
  *   ({@link loadMailerSettings}: off, or an unreadable saved key) nor Web
  *   Push (the VAPID variables) can send.
+ * @throws {Error} "Alert email settings could not be loaded." when the
+ *   loader fails, after push has been queued.
  */
 export const sendImmediate = internalAction({
   args: { programUuid: v.string(), attempt: v.optional(v.number()) },
@@ -354,13 +356,13 @@ export const sendImmediate = internalAction({
     ctx,
     { programUuid, attempt = 0 },
   ): Promise<SendImmediateResult> => {
-    const loaded = await loadMailerSettings(ctx);
-    // An unreadable saved key skips only the email part (loadMailerSettings
-    // logged why): push alerts still go out.
-    const settings = loaded && !("state" in loaded) ? loaded : undefined;
     const pushReady = readVapidKeys() !== undefined;
-    const counts = { sent: 0, failed: 0, capped: 0, pushed: 0 };
-    if (!settings && !pushReady) return { ...counts, skipped: true };
+    // Push never waits for the email settings, nor fails with them: they
+    // load beside the recipients, and a fault in them surfaces only once
+    // push is queued.
+    const loading = settle(loadMailerSettings(ctx));
+    if (!pushReady && !usableMailer(await loading))
+      return { sent: 0, failed: 0, capped: 0, pushed: 0, skipped: true };
     const { today } = await ctx.runMutation(internal.alerts.forgetCleared, {
       programUuid,
     });
@@ -368,26 +370,19 @@ export const sendImmediate = internalAction({
       internal.urgentAlerts.urgentRecipients,
       { programUuid, today },
     );
-    const mail = settings && createMailer(settings);
-    const pushes: PushJob[] = [];
-    for (const r of recipients) {
-      if (mail && r.email && r.emailAlerts.length)
-        await emailRecipient(ctx, mail, programUuid, programName, r, counts);
-      if (pushReady && r.pushAlerts.length)
-        pushes.push(pushJobOf(r, programUuid, programName));
-    }
-    if (pushes.length)
-      await ctx.scheduler.runAfter(0, internal.push.sendUrgent, {
-        notifications: pushes,
-        attempt,
-      });
+    const scope = { programUuid, programName };
+    const pushed = pushReady
+      ? await queuePushes(ctx, recipients, scope, attempt)
+      : 0;
+    const settings = usableMailer(await loading);
+    const counts = await emailRecipients(ctx, settings, recipients, scope);
     if (counts.failed && attempt < RETRY_DELAYS_MS.length)
       await ctx.scheduler.runAfter(
         RETRY_DELAYS_MS[attempt],
         internal.urgentAlerts.sendImmediate,
         { programUuid, attempt: attempt + 1 },
       );
-    return { ...counts, pushed: pushes.length, skipped: false };
+    return { ...counts, pushed, skipped: false };
   },
 });
 
@@ -573,6 +568,66 @@ function trimAlert({ key, title, detail, severity, link }: Alert): UrgentAlert {
 }
 
 // Claim, send, and release the claim when the provider refuses.
+type Settled<T> = { value: T } | { error: unknown };
+
+// Holds a rejection until it is awaited, so a loader that fails while push
+// is being queued is reported afterwards, never as an unhandled rejection.
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+}
+
+// An unreadable saved key sends no email; loadMailerSettings logged why.
+function usableMailer(
+  loaded: Settled<Awaited<ReturnType<typeof loadMailerSettings>>>,
+): MailerSettings | undefined {
+  if ("error" in loaded)
+    throw new Error("Alert email settings could not be loaded.", {
+      cause: loaded.error,
+    });
+  const settings = loaded.value;
+  return settings && !("state" in settings) ? settings : undefined;
+}
+
+interface Scope {
+  programUuid: string;
+  programName: string;
+}
+
+async function queuePushes(
+  ctx: Pick<ActionCtx, "scheduler">,
+  recipients: Recipient[],
+  { programUuid, programName }: Scope,
+  attempt: number,
+): Promise<number> {
+  const pushes = recipients
+    .filter((r) => r.pushAlerts.length)
+    .map((r) => pushJobOf(r, programUuid, programName));
+  if (pushes.length)
+    await ctx.scheduler.runAfter(0, internal.push.sendUrgent, {
+      notifications: pushes,
+      attempt,
+    });
+  return pushes.length;
+}
+
+async function emailRecipients(
+  ctx: Pick<ActionCtx, "runMutation">,
+  settings: MailerSettings | undefined,
+  recipients: Recipient[],
+  { programUuid, programName }: Scope,
+) {
+  const counts = { sent: 0, failed: 0, capped: 0 };
+  if (!settings) return counts;
+  const mail = createMailer(settings);
+  for (const r of recipients)
+    if (r.email && r.emailAlerts.length)
+      await emailRecipient(ctx, mail, programUuid, programName, r, counts);
+  return counts;
+}
+
 async function emailRecipient(
   ctx: Pick<ActionCtx, "runMutation">,
   mail: ReturnType<typeof createMailer>,
