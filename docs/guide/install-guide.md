@@ -13,7 +13,7 @@ You need:
 - a password manager;
 - about two hours, spread over a few days while DNS records and your vendor's steps complete.
 
-You own every account. Your vendor holds only what it needs to deploy: a Convex deploy key and a Cloudflare token.
+You own every account. Your vendor holds only what it needs to deploy: a Convex deploy key, a Cloudflare token and, if they run your backups, an R2 token.
 
 Your vendor never receives your Resend key, your setup code or your password. Nobody from your vendor will ask for them. If someone does, do not send them, and tell your vendor.
 
@@ -46,10 +46,10 @@ Resend sends the app's alert emails from your own domain.
 
 ## 4. Cloudflare R2
 
-Off-site backups go to an R2 bucket. Your vendor tells you whether you need one yet, and whether to send its values. If they ask:
+Off-site backups go to an R2 bucket. Your vendor tells you whether you need one yet, and exactly what to send. If they ask:
 
 1. In Cloudflare, under **R2**, create the bucket `<install>-backups`.
-2. Create an R2 API token with object read and write on that bucket only.
+2. Create an R2 API token with object read and write on that bucket only. Cloudflare shows its **access key ID** and **secret access key** once: keep both in your password manager until step 7. The secret access key is a secret.
 
 ## 5. Your address
 
@@ -82,18 +82,19 @@ Then disconnect from the internet and open the saved file in a private browser w
 
 Send these values to your vendor through `<the secure channel your vendor names>`, never by email, chat, a shared document or a support ticket:
 
-| Value                         | Example                        | From   |
-| ----------------------------- | ------------------------------ | ------ |
-| Convex production deploy key  | `prod:<...>`                   | Step 1 |
-| Convex deployment address     | `https://<name>.convex.cloud`  | Step 1 |
-| Cloudflare API token          | `<token>`                      | Step 2 |
-| Cloudflare account ID         | `<account id>`                 | Step 2 |
-| Your address                  | `records.example.com`          | Step 5 |
-| Security contact (optional)   | `mailto:security@example.com`  | Step 5 |
-| Setup-code fingerprint        | `sc1.<...>`                    | Step 6 |
-| R2 bucket and token, if asked | `<install>-backups`, `<token>` | Step 4 |
+| Value                                            | Example                                  | From   |
+| ------------------------------------------------ | ---------------------------------------- | ------ |
+| Convex production deploy key                     | `prod:<...>`                             | Step 1 |
+| Convex deployment address                        | `https://<name>.convex.cloud`            | Step 1 |
+| Cloudflare API token                             | `<token>`                                | Step 2 |
+| Cloudflare account ID                            | `<account id>`                           | Step 2 |
+| Your address                                     | `records.example.com`                    | Step 5 |
+| Security contact (optional)                      | `mailto:security@example.com`            | Step 5 |
+| Setup-code fingerprint                           | `sc1.<...>`                              | Step 6 |
+| R2 bucket name, if asked                         | `<install>-backups`                      | Step 4 |
+| R2 access key ID and secret access key, if asked | `<access key id>`, `<secret access key>` | Step 4 |
 
-Your vendor keeps them in a deployment environment set aside for your install, which only the vendor's main branch can deploy to.
+Your vendor keeps them in a deployment environment set aside for your install, which only the vendor's main branch can deploy to. Once your vendor confirms they are stored, delete them from the channel.
 
 ## 8. First-time setup
 
@@ -148,17 +149,18 @@ When you no longer need the list, choose **Hide**. It hides the list for every a
 
 Keep this list in your password manager while you work, with the secrets in separate entries.
 
-| What                         | Your value                     |
-| ---------------------------- | ------------------------------ |
-| Domain                       | `example.com`                  |
-| Convex deployment address    | `https://<name>.convex.cloud`  |
-| Convex production deploy key | Password manager only          |
-| Cloudflare account ID        | `<account id>`                 |
-| Cloudflare API token         | Password manager only          |
-| Resend sending domain        | `mail.example.com`             |
-| Resend API key               | Password manager only; step 11 |
-| R2 bucket, if asked          | `<install>-backups`            |
-| Your address                 | `records.example.com`          |
-| Security contact             | `mailto:security@example.com`  |
-| Setup code                   | Password manager only; step 10 |
-| Setup-code fingerprint       | `sc1.<...>`                    |
+| What                                             | Your value                     |
+| ------------------------------------------------ | ------------------------------ |
+| Domain                                           | `example.com`                  |
+| Convex deployment address                        | `https://<name>.convex.cloud`  |
+| Convex production deploy key                     | Password manager only          |
+| Cloudflare account ID                            | `<account id>`                 |
+| Cloudflare API token                             | Password manager only          |
+| Resend sending domain                            | `mail.example.com`             |
+| Resend API key                                   | Password manager only; step 11 |
+| R2 bucket, if asked                              | `<install>-backups`            |
+| R2 access key ID and secret access key, if asked | Password manager only          |
+| Your address                                     | `records.example.com`          |
+| Security contact                                 | `mailto:security@example.com`  |
+| Setup code                                       | Password manager only; step 10 |
+| Setup-code fingerprint                           | `sc1.<...>`                    |
