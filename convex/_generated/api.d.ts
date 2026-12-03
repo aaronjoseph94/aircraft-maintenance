@@ -62,6 +62,7 @@ import type * as manuals from "../manuals.js";
 import type * as memberships from "../memberships.js";
 import type * as migrations from "../migrations.js";
 import type * as operations from "../operations.js";
+import type * as organization from "../organization.js";
 import type * as partsRequests from "../partsRequests.js";
 import type * as poFiles from "../poFiles.js";
 import type * as programContext from "../programContext.js";
@@ -158,6 +159,7 @@ declare const fullApi: ApiFromModules<{
   memberships: typeof memberships;
   migrations: typeof migrations;
   operations: typeof operations;
+  organization: typeof organization;
   partsRequests: typeof partsRequests;
   poFiles: typeof poFiles;
   programContext: typeof programContext;

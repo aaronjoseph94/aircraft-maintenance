@@ -181,6 +181,9 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
     "Says whether the install is open for its first administrator, the same for everyone; the caller has no session yet.",
   "setupCode:claim":
     "Creates the first administrator with the one-time setup code, and answers closed once any account exists, so no Flight Program record can exist yet.",
+  "organization:save": "Install-wide setting; system administrators only.",
+  "organization:get":
+    "The install's one organization, contact included; system administrators only.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -804,6 +807,15 @@ const CASES: Case[] = [
     command: JSON.stringify({ action: "add", label: "Banner tow" }),
     version: 0,
   })).refuses(ADMIN),
+  callMutation(api.organization.save, "the install's organization", () => ({
+    organization: JSON.stringify({ name: "Hijacked" }),
+    version: 0,
+  })).refuses(ADMIN),
+  callQuery(
+    api.organization.get,
+    "the organization's contact",
+    () => ({}),
+  ).refuses(ADMIN),
 ];
 
 const ATTACKERS = [
