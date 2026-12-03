@@ -9,6 +9,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import { PUBLIC_BRANDING_PATH } from "./publicHttp";
+import { publicBrandingSchema } from "../src/domain/branding";
 import { settingTable } from "../src/domain/settingVersions";
 import {
   seedSampleRoles,
@@ -28,20 +29,36 @@ const LOGO = "0123456789abcdef";
 const ICONS = "fedcba9876543210";
 const PHOTO = "00112233445566ff";
 const REASON = "Rebrand REASON-SENTINEL";
+// Every stored field but the names carries text the body must never hold.
+const ADDRESS = {
+  addressName: "Main ADDRESSNAME-SENTINEL",
+  organization: "Skyline COMPANY-SENTINEL LLC",
+  street: "1 STREET-SENTINEL Way",
+  street2: "Hangar STREET2-SENTINEL",
+  city: "CITY-SENTINEL",
+  region: "REGION-SENTINEL",
+  postalCode: "POSTCODE-SENTINEL",
+  country: "COUNTRY-SENTINEL",
+  contactName: "Pat CONTACT-SENTINEL",
+  email: "pat@email-sentinel.example",
+  phone: "+1 316 555 0199",
+};
 const ORGANIZATION = {
   name: "Skyline Aviation",
   shortName: "Skyline",
-  website: "https://skyline.example",
-  certificateNumber: "SKY123",
-  address: {
-    street: "1 Hangar Way",
-    city: "Wichita",
-    country: "US",
-    contactName: "Pat Doe",
-    email: "pat@skyline.example",
-    phone: "+1 316 555 0100",
-  },
+  website: "https://website-sentinel.example",
+  certificateNumber: "CERT-SENTINEL",
+  address: ADDRESS,
 };
+const PRIVATE_TEXT = [
+  ...Object.values(ADDRESS),
+  ORGANIZATION.website,
+  "website-sentinel",
+  ORGANIZATION.certificateNumber,
+  REASON,
+  "REASON-SENTINEL",
+  "0199",
+];
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -98,15 +115,16 @@ it("GET /public/v1/branding answers only the allow-list", async () => {
     aircraftPhoto: { version: PHOTO },
   });
   expect(ALLOW_LIST).toEqual(expect.arrayContaining(Object.keys(body!)));
+  const savedAt = await roles.t.run(async (ctx) =>
+    (await ctx.db.query(settingTable("organization")).collect()).map((row) =>
+      String(row.savedAt),
+    ),
+  );
   for (const secret of [
-    "SKY123",
-    "skyline.example",
-    "Pat Doe",
-    "555",
-    "Hangar",
-    "Wichita",
+    ...PRIVATE_TEXT,
+    ...savedAt,
     "source",
-    "REASON-SENTINEL",
+    "savedAt",
     roles.ids.root,
   ])
     expect(text, secret).not.toContain(secret);
@@ -182,4 +200,30 @@ it("ignores a query string and request headers", async () => {
   );
   expect(probed.status).toBe(200);
   expect(await probed.text()).toBe(plain.text);
+});
+
+// A broken allow-list fails the route rather than answering: whatever the
+// failure says about stored values stays in the server's log.
+it("fails with a body that holds nothing stored when the allow-list breaks", async () => {
+  const roles = await seedSampleRoles();
+  await roles.root.mutation(api.organization.save, {
+    organization: JSON.stringify(ORGANIZATION),
+    version: 0,
+    reason: REASON,
+  });
+  vi.spyOn(publicBrandingSchema, "parse").mockImplementation(() => {
+    throw new Error(`Unexpected field: ${JSON.stringify(ORGANIZATION)}`);
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { response, text } = await readPublic(roles.t);
+  expect(response.status).toBe(500);
+  expect(JSON.parse(text)).toEqual({ error: "Branding is unavailable." });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(log).toHaveBeenCalledWith("Public branding could not be built.");
+  const logged = JSON.stringify(log.mock.calls);
+  for (const secret of PRIVATE_TEXT) {
+    expect(text, secret).not.toContain(secret);
+    expect(logged, secret).not.toContain(secret);
+  }
 });
