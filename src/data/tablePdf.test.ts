@@ -1,16 +1,18 @@
 /**
  * Responsibility: Pins how text is cleaned before it prints in an embedded
  *   font, shared by the table, paragraph and logbook PDFs, and where the
- *   band's right-hand lines sit, whole, at the field maximums and with the
- *   records package's zone text.
+ *   band's lines sit, whole, at the field maximums: the common layout's
+ *   positions, the 6 pt floor, the dated line, and the table's start below
+ *   a grown band on every page.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, src/data/tablePdf.ts,
  *   src/domain (installConfig, organization: the field maximums),
  *   tests/fixtures (pdfText, pdfRuns).
  */
-import type { jsPDF } from "jspdf";
+import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import {
+  embedFont,
   stripControls,
   tablePdf,
   type PageOrientation,
@@ -159,27 +161,74 @@ describe("tablePdf band", () => {
     expect(organization.x - title.right).toBeGreaterThanOrEqual(BAND_GAP_MM);
   });
 
-  it.each([
-    ["portrait", PORTRAIT_RECORDS_BAND_MM],
-    ["landscape", BAND_MM],
-  ] as const)(
-    "sizes a records package band on a %s page to %s mm",
-    async (orientation, height) => {
+  it("keeps the common layout's positions: 20 mm band, table at 26 mm", async () => {
+    const runs = await pageRuns(
+      bandPdf({ title: "N206DF", subtitle: "Cessna", right: GENERATED }),
+    );
+    expect(runOf(runs, "N206DF").top).toBeCloseTo(TITLE_BASELINE_MM, 1);
+    expect(runOf(runs, "Cessna").top).toBeCloseTo(SUBTITLE_BASELINE_MM, 1);
+    expect(runOf(runs, "PARTS").top).toBeCloseTo(TABLE_TITLE_BASELINE_MM, 1);
+  });
+
+  it("moves right-hand text below rather than shrink it past 6 pt", async () => {
+    const line = fitsOnlyBelowFloor(TITLE);
+    const runs = await pageRuns(
+      bandPdf({
+        title: TITLE,
+        subtitle: "C208",
+        right: GENERATED,
+        organization: line,
+      }),
+    );
+    const organization = runOf(runs, line);
+    expect(organization.size).toBeCloseTo(BODY_FONT_PT, 2);
+    expect(organization.top).toBeGreaterThan(runOf(runs, TITLE).top);
+  });
+
+  it.each(["portrait", "landscape"] as const)(
+    "prints the dated line at the left under the subtitle on a %s page, growing the band",
+    async (orientation) => {
       const pdf = bandPdf(
         {
           title: "N206DF | AIRCRAFT RECORDS PACKAGE",
-          subtitle:
-            "Cessna 206 Stationair | S/N DEMO-demo-206 | Demo Flight Operations",
-          right: RECORDS_RIGHT,
+          subtitle: RECORDS_SUBTITLE,
+          right: GENERATED,
           organization: "Skyline Aviation, certificate number SKY123",
+          dated: DATED,
         },
         orientation,
       );
-      expect(bandHeight(pdf)).toBeCloseTo(height, 2);
-      const inBand = (await pageRuns(pdf)).filter((x) => x.top < height);
-      expect(linesOf(inBand, RECORDS_RIGHT)).toBe(RECORDS_RIGHT);
+      const runs = await pageRuns(pdf);
+      const dated = runOf(runs, DATED);
+      const subtitle = runOf(runs, RECORDS_SUBTITLE);
+      expect(runOf(runs, GENERATED).top).toBe(subtitle.top);
+      expect(dated.x).toBeCloseTo(subtitle.x, 2);
+      expect(dated.top - subtitle.top).toBeCloseTo(BODY_LINE_MM, 2);
+      expect(dated.size).toBe(BODY_FONT_PT);
+      expect(bandHeight(pdf)).toBeCloseTo(DATED_BAND_MM, 2);
+      expect(runOf(runs, "PARTS").top - bandHeight(pdf)).toBeCloseTo(
+        TABLE_TITLE_BASELINE_MM - BAND_MM,
+        1,
+      );
     },
   );
+
+  it("starts the table below a grown band on later pages too", async () => {
+    const pdf = tablePdf(
+      [{ ...TABLE, rows: Array.from({ length: 120 }, (_, i) => [`R${i}`]) }],
+      {
+        orientation: "portrait",
+        header: EXTREME_HEADER,
+        footer: { note: "N", label: "L" },
+        font: dejaVuFont(),
+      },
+    );
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    const band = bandHeight(pdf);
+    expect(band).toBeGreaterThan(BAND_MM);
+    const heading = runOf(await pageRuns(pdf, 2), "PARTS");
+    expect(heading.top - band).toBeGreaterThan(TABLE_GAP_MM);
+  });
 
   it.each(["portrait", "landscape"] as const)(
     "keeps every header line whole, apart and inside the band on a %s page, at the extremes",
@@ -187,20 +236,19 @@ describe("tablePdf band", () => {
       expect(MAX_NAME).toHaveLength(APP_NAME_MAX);
       expect(MAX_CERTIFICATE).toHaveLength(CERTIFICATE_NUMBER_MAX);
       expect(LONG_SUBTITLE).toHaveLength(120);
-      const header = {
-        title: LONG_TITLE,
-        subtitle: LONG_SUBTITLE,
-        right: LONG_RIGHT,
-        organization: MAX_ORGANIZATION_LINE,
-      };
-      const pdf = bandPdf(header, orientation);
+      const pdf = bandPdf(EXTREME_HEADER, orientation);
       const runs = await pageRuns(pdf);
       const band = bandHeight(pdf);
       const inBand = runs.filter((x) => x.top < band);
-      for (const text of Object.values(header))
+      for (const text of Object.values(EXTREME_HEADER))
         expect(linesOf(inBand, text)).toBe(text);
       for (const run of inBand) expectInBand(run, pdf, band);
       expectApart(inBand);
+      const dated = inBand.filter((x) => LONG_DATED.includes(x.text));
+      const above = inBand.filter((x) => !dated.includes(x));
+      expect(Math.min(...dated.map((x) => x.top))).toBeGreaterThan(
+        Math.max(...above.map((x) => x.top)),
+      );
       expect(runOf(runs, "Part").top - band).toBeGreaterThan(TABLE_GAP_MM);
     },
   );
@@ -210,18 +258,65 @@ const BAND_MM = 20;
 const MIN_BAND_FONT_PT = 6;
 const BODY_FONT_PT = 8;
 const BAND_GAP_MM = 4;
+// The common layout's baselines, and the first table title's: the table
+// starts at 26 mm and its title sits 4 mm into it.
+const TITLE_BASELINE_MM = 10;
+const SUBTITLE_BASELINE_MM = 16;
+const TABLE_TITLE_BASELINE_MM = 30;
+// One 8 pt line at the band's 1.15 line spacing.
+const BODY_LINE_MM = BODY_FONT_PT * (25.4 / 72) * 1.15;
+// The subtitle's baseline, one 8 pt line, then the band's 4 mm below it.
+const DATED_BAND_MM = SUBTITLE_BASELINE_MM + BODY_LINE_MM + 4;
 // The table's first text sits at least this far below the band.
 const TABLE_GAP_MM = 6;
-// The records package's band text with the zone it counts in; the longest
+const RECORDS_SUBTITLE =
+  "Cessna 206 Stationair | S/N DEMO-demo-206 | Demo Flight Operations";
+// What records.pdf and the status sheet date their statuses by; the longest
 // is the longest zone label Intl gives.
-const RECORDS_RIGHT =
-  "Generated 2026-06-15 09:30 UTC | Statuses as of 2026-06-15, Central Time (America/Chicago)";
+const DATED = "Statuses as of 2026-06-15, Central Time (America/Chicago)";
+const LONG_DATED =
+  "Statuses as of 2026-06-15, Australian Central Western Standard Time (Australia/Eucla)";
+// A right-hand text too long to sit beside a portrait subtitle.
 const LONG_RIGHT =
-  "Generated 2026-06-15 09:30 UTC | Statuses as of 2026-06-15, Australian Central Western Standard Time (Australia/Eucla)";
-// On a portrait page that text takes its own row below the subtitle.
-const PORTRAIT_RECORDS_BAND_MM = 23.25;
+  "Generated 2026-06-15 09:30 UTC | Copy for the Alaska Regional Flight Operations Program office";
 // Wider than a portrait page at the title's size.
 const LONG_TITLE =
   "N12345678901234567890ABCDEF | AIRCRAFT RECORDS PACKAGE | SECOND COPY";
 const LONG_SUBTITLE =
   "de Havilland Canada DHC-6-300 Twin Otter Series 400 | S/N 1234567890-ABCDEFG | Alaska Regional Flight Operations Program";
+const EXTREME_HEADER = {
+  title: LONG_TITLE,
+  subtitle: LONG_SUBTITLE,
+  right: LONG_RIGHT,
+  organization: MAX_ORGANIZATION_LINE,
+  dated: LONG_DATED,
+};
+
+// A right-hand line that fits beside this title (portrait) at 5.5 pt but
+// not at the 6 pt floor.
+function fitsOnlyBelowFloor(title: string): string {
+  const pdf = new jsPDF({ unit: "mm", format: "letter" });
+  embedFont(pdf, dejaVuFont());
+  const width = (text: string, size: number) => {
+    pdf.setFontSize(size);
+    return pdf.getTextWidth(text);
+  };
+  const room =
+    PORTRAIT_RIGHT_MM - LEFT_MM - width(title, TITLE_FONT_PT) - BAND_GAP_MM;
+  const words = "Skyline Aviation Services Regional certificate number";
+  const source = Array.from({ length: 4 }, () => words).join(" ");
+  for (let n = 1; n <= source.length; n++) {
+    const text = source.slice(0, n).trimEnd();
+    if (
+      width(text, MIN_BAND_FONT_PT) > room &&
+      width(text, BELOW_FLOOR_PT) <= room
+    )
+      return text;
+  }
+  throw new Error("No line fits only below the floor");
+}
+
+const LEFT_MM = 10;
+const PORTRAIT_RIGHT_MM = 205.5;
+const TITLE_FONT_PT = 15;
+const BELOW_FLOOR_PT = 5.5;

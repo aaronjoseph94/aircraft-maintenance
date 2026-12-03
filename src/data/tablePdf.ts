@@ -50,9 +50,10 @@ export interface EmbeddedFont {
  * - Right-hand text goes beside its row's single left line, shrinking from
  *   8 pt in half-point steps to no less than 6 pt and keeping 4 mm from it;
  *   when it still does not fit, it goes on its own lines below, at 8 pt.
+ * - `dated` goes on its own left-hand lines under everything else, one
+ *   8 pt line below the subtitle's row.
  * - The band is at least 20 mm and grows to hold its rows, and the tables
- *   start below it. A further row (a dating line under the subtitle) adds
- *   its height the same way.
+ *   start below it on every page.
  */
 export interface TablePdfHeader {
   title: string;
@@ -61,6 +62,8 @@ export interface TablePdfHeader {
   right: string;
   /** Who the document is from, at the right of the band's first line. */
   organization?: string;
+  /** The date and calendar the document's statuses are judged on. */
+  dated?: string;
 }
 
 /** What every page shows besides the tables. */
@@ -313,10 +316,11 @@ type BandLine = {
 type BandRow = { left: string; size: number; bold: boolean; right?: string };
 
 // The title's row, then the subtitle's; the organization, when set, sits
-// beside the title and pushes `right` beside the subtitle. Left lines come
-// first, so the text reads title, subtitle, then the right-hand column.
+// beside the title and pushes `right` beside the subtitle. The dated line
+// follows one line below the lowest. Left lines come first, so the text
+// reads title, subtitle, dated, then the right-hand column.
 function layoutBand(layout: Layout): { lines: BandLine[]; bottom: number } {
-  const { title, subtitle, right, organization } = layout.options.header;
+  const { title, subtitle, right, organization, dated } = layout.options.header;
   const rows: BandRow[] = [
     {
       left: title,
@@ -334,10 +338,12 @@ function layoutBand(layout: Layout): { lines: BandLine[]; bottom: number } {
     lines.push(...placed);
     y = Math.max(...placed.map((line) => line.y)) + BAND_ROW_LEAD_MM;
   }
-  const bottom = y - BAND_ROW_LEAD_MM;
+  const datedY = y - BAND_ROW_LEAD_MM + lineStep(BODY_FONT_PT);
+  if (dated !== undefined)
+    lines.push(...wrapBand(layout, dated, BODY_FONT_PT, false, datedY));
   return {
     lines: [...lines.filter((l) => !l.right), ...lines.filter((l) => l.right)],
-    bottom,
+    bottom: Math.max(...lines.map((line) => line.y)),
   };
 }
 
