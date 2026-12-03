@@ -16,6 +16,14 @@ The **Details** block (`/settings#organization-details`) holds:
 | Website            | Optional. `https://` is added when left out; a user name or password in the address is refused. |
 | Certificate number | Optional. The operator certificate number, if the organization holds one. Up to 40 characters.  |
 
+**Hidden characters.** The name and short name refuse invisible
+characters that reorder or hide text (reading-direction overrides and
+marks, zero-width spaces, control characters), so the app never shows a name
+that reads differently from its letters. The joiners that some scripts and
+emoji need are allowed. A name saved before this rule still reads, and the
+app shows it without those characters. The deploy refuses them in the
+install's app name in the same way.
+
 **Who may edit.** Only system administrators. The server refuses everyone
 else, and the form loads the full record from an administrators-only read.
 
