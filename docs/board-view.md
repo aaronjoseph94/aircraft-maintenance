@@ -32,7 +32,7 @@ Of the records, a board member reads only the board view and the install profile
 - **Aircraft**: each aircraft's status, overdue and due-soon counts, open discrepancies (with how many are grounding), and spend: this quarter's total, this year's total against the year's budget, and "over budget" when it is.
 - **Due in the next 30 days**: every inspection, component limit and AD that is overdue, due soon, or has a calendar limit within 30 days, worst first and then soonest first.
 - **Off-site backup**: the freshness sentence from the off-site backup (ADR-0008). The demo has no backups and says so; a program administrator who opens the view is pointed to Settings → System, where the status is reported to system administrators.
-- **Download board summary (PDF)**: the same summary as paragraphs, in DejaVu Sans, named `board-summary-<date>.pdf`. It opens with the organization's name (never its certificate number), or the install's name until an organization is saved.
+- **Download board summary (PDF)**: the same summary as paragraphs, in DejaVu Sans, named `board-summary-<date>.pdf`. It opens with the organization's name (never its certificate number), or the install's name until an organization is saved. The summary, on screen and in the PDF, judges statuses on the date in the records time zone; the PDF's Prepared line names that date and zone ("Prepared 1 Dec 2026, Central Time (America/Chicago)"), and every page ends with the zone and its newest 3 changes. Without the install's settings on the device it says the zone is not yet known and uses the device's date.
 
 ## Demo
 

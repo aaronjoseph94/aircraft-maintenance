@@ -25,7 +25,9 @@ None of these is the signed maintenance record. The signed paper logbook is.
 status and reasons, totals, installed components and their limits,
 inspections, ADs with their next due, Form 337 copies and open problems. The
 band at the top of each page names the organization, with its certificate
-number when one is saved. Use it for a quick, readable summary.
+number when one is saved, and the date and records time zone its statuses
+were judged on. A last table lists the zone and its newest 10 changes. Use
+it for a quick, readable summary.
 
 ## Records package
 

@@ -12,12 +12,18 @@ kept.
 - The year in new work order and job card numbers (`WO-2026-0001`,
   `TC-2026-0001`).
 - The quarters on the board view.
+- The date exports count due dates from: the records package, the status
+  sheet, and the board view with its summary PDF. Each names that date and
+  zone ("Statuses as of 2026-12-01, Central Time (America/Chicago)",
+  "Prepared 1 Dec 2026, Central Time (America/Chicago)") and lists the zone's
+  changes: the status sheet the newest 10, the board summary the newest 3 at
+  the foot of every page.
 - The FAA key's renewal date: a key cannot be used on that date.
 - The days of the change-log summary when an older app sends no period.
 - When the daily jobs run: the FAA AD check from about 05:00 and the alert
   digest from about 08:00 on this zone's clock ([Alerts](alerts.md)).
 
-Screens and forms keep the device's own date. Records-package times stay in
+Other screens and forms keep the device's own date. Records-package times stay in
 UTC.
 
 ## Changing it
