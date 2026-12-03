@@ -45,6 +45,7 @@ const STORED_CONFIG: InstallConfig = {
   environment: "production",
   appName: "Hangar Records",
   iconsVersion: "default",
+  accent: "cobalt",
 };
 const STORED_TEXT = JSON.stringify(STORED_CONFIG);
 const STORED_NAMESPACE = "live:https://stored-otter-123.convex.cloud";
@@ -57,6 +58,7 @@ const SERVER_CONFIG: InstallConfig = {
   environment: "production",
   appName: PRODUCT_NAME,
   iconsVersion: "default",
+  accent: "cobalt",
 };
 const OTHER_BACKEND_TEXT =
   '{"schemaVersion":1,"convexUrl":"https://other-heron-456.convex.cloud"}';
@@ -67,6 +69,7 @@ const OTHER_BACKEND_CONFIG: InstallConfig = {
   environment: "production",
   appName: PRODUCT_NAME,
   iconsVersion: "default",
+  accent: "cobalt",
 };
 const OTHER_NAMESPACE = "live:https://other-heron-456.convex.cloud";
 const THIRD_BACKEND_CONFIG: InstallConfig = {
@@ -973,7 +976,7 @@ describe("requestAdoption", () => {
       JSON.parse(deps.session().items.get(ADOPT_REQUEST_KEY) ?? "null"),
     ).toEqual({
       fingerprint:
-        `{"appName":"${PRODUCT_NAME}",` +
+        `{"accent":"cobalt","appName":"${PRODUCT_NAME}",` +
         '"convexUrl":"https://other-heron-456.convex.cloud","demo":"off",' +
         '"environment":"production","iconsVersion":"default",' +
         '"schemaVersion":1}',
@@ -1001,14 +1004,16 @@ describe("classifyChange", () => {
     expect(classifyChange(STORED_CONFIG, { ...STORED_CONFIG })).toBe("same");
   });
 
-  it.each([{ appName: "Ramp Records" }, { iconsVersion: "a1b2" }])(
-    "applies %j live",
-    (fields) => {
-      expect(
-        classifyChange(STORED_CONFIG, { ...STORED_CONFIG, ...fields }),
-      ).toBe("live");
-    },
-  );
+  it.each([
+    { appName: "Ramp Records" },
+    { iconsVersion: "a1b2" },
+    { accent: "plum" },
+    { logoVersion: "0123456789abcdef" },
+  ])("applies %j live", (fields) => {
+    expect(classifyChange(STORED_CONFIG, { ...STORED_CONFIG, ...fields })).toBe(
+      "live",
+    );
+  });
 
   it.each([
     { convexUrl: "https://other-heron-456.convex.cloud" },

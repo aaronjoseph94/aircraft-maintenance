@@ -54,6 +54,8 @@ const DEMO_NAMESPACE = "demo";
 const LIVE_FIELDS: ReadonlySet<keyof InstallConfig> = new Set([
   "appName",
   "iconsVersion",
+  "accent",
+  "logoVersion",
 ]);
 const CONFIG_FIELDS = Object.keys(
   installConfigSchema.shape,

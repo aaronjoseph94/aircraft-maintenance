@@ -26,6 +26,7 @@ const LIVE_DEFAULTS = {
   environment: "production",
   appName: PRODUCT_NAME,
   iconsVersion: "default",
+  accent: "cobalt",
 };
 const SHIPPED_SHAPES = import.meta.glob<object>(
   "../tests/fixtures/install-config/*.json",
@@ -54,6 +55,7 @@ describe("configFromVars", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 
@@ -116,8 +118,8 @@ describe("configFromVars", () => {
   it("round-trips every shipped shape through workerVarsFor", async () => {
     expect(Object.keys(SHIPPED_SHAPES).length).toBeGreaterThanOrEqual(4);
     for (const shape of Object.values(SHIPPED_SHAPES)) {
-      const vars = workerVarsFor(installConfigSchema.parse(shape));
-      expect(await configOf(vars)).toStrictEqual(shape);
+      const config = installConfigSchema.parse(shape);
+      expect(await configOf(workerVarsFor(config))).toStrictEqual(config);
     }
   });
 });

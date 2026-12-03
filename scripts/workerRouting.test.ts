@@ -48,7 +48,10 @@ describe("/config.json", () => {
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(workerHeadersOf(response)).toEqual(WORKER_HEADERS);
-    expect(await response.json()).toStrictEqual(LIVE_CONFIG);
+    expect(await response.json()).toStrictEqual({
+      ...LIVE_CONFIG,
+      accent: "cobalt",
+    });
     expect(assets.fetch).not.toHaveBeenCalled();
   });
 

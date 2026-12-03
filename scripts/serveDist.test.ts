@@ -366,7 +366,10 @@ describe("serve-dist.mjs routing", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toStrictEqual(LIVE_CONFIG);
+    expect(await response.json()).toStrictEqual({
+      ...LIVE_CONFIG,
+      accent: "cobalt",
+    });
   });
 
   it("answers /config.json with the Worker's 500 without --install", async () => {
@@ -428,7 +431,7 @@ describe("serve-dist.mjs --install control endpoint", () => {
     expect(swapped.headers.get("x-install-control")).toBe("1");
     expect(served).toMatchObject(localConfig);
     expect(await reset.json()).toEqual(startupVars);
-    expect(after).toStrictEqual(LIVE_CONFIG);
+    expect(after).toStrictEqual({ ...LIVE_CONFIG, accent: "cobalt" });
   });
 
   it("sets raw variables, so invalid ones reach the Worker", async () => {
@@ -486,6 +489,7 @@ describe("serve-dist.mjs --install-from-env", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 

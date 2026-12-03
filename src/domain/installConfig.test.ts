@@ -83,6 +83,7 @@ describe("installConfigSchema", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 
@@ -200,6 +201,28 @@ describe("installConfigSchema", () => {
     for (const iconsVersion of ["a b", "a".repeat(65), ""])
       expect(pathsOf(installConfigSchema, versioned(iconsVersion))).toEqual([
         "iconsVersion",
+      ]);
+  });
+
+  it("keeps any well-formed accent id, a preset this release lacks included", () => {
+    const accented = (accent: string) => ({ ...LIVE_CONFIG, accent });
+    for (const accent of ["plum", "teal-2", "a".repeat(32)])
+      expect(installConfigSchema.parse(accented(accent)).accent).toBe(accent);
+    for (const accent of ["Plum", "2tone", "a".repeat(33), "", "a b"])
+      expect(pathsOf(installConfigSchema, accented(accent))).toEqual([
+        "accent",
+      ]);
+  });
+
+  it("takes a logo version only as 16 lowercase hex digits, absent by default", () => {
+    const logo = (logoVersion: string) => ({ ...LIVE_CONFIG, logoVersion });
+    expect(installConfigSchema.parse(LIVE_CONFIG)).not.toHaveProperty(
+      "logoVersion",
+    );
+    expect(pathsOf(installConfigSchema, logo("0123456789abcdef"))).toEqual([]);
+    for (const logoVersion of ["0123456789ABCDEF", "0123456789abcde", ""])
+      expect(pathsOf(installConfigSchema, logo(logoVersion))).toEqual([
+        "logoVersion",
       ]);
   });
 

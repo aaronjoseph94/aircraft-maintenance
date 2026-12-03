@@ -24,6 +24,15 @@ export const INSTALL_CONFIG_SCHEMA_VERSION = 1;
 export const APP_NAME_MAX = 60;
 /** The icons version of the bundled default icons. */
 export const DEFAULT_ICONS_VERSION = "default";
+/** Today's colors, so an install that never chose an accent looks as before. */
+export const DEFAULT_ACCENT = "cobalt";
+/**
+ * The shape of any accent id, known to this release or not. It is safe as an
+ * HTML attribute value and a CSS selector part.
+ */
+export const ACCENT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+/** An image's version: the first 16 hex digits of its SHA-256. */
+export const ASSET_VERSION_PATTERN = /^[a-f0-9]{16}$/;
 
 /** Whether the in-browser demo is never shown, offered, or the only mode. */
 export const DEMO_MODES = ["off", "offered", "only"] as const;
@@ -151,6 +160,9 @@ export const installConfigSchema = z
       .regex(/^[A-Za-z0-9-]{1,64}$/)
       .default(DEFAULT_ICONS_VERSION),
     installId: dnsLabel.optional(),
+    // Any well-formed id, so a page that knows a newer preset can show it.
+    accent: z.string().regex(ACCENT_ID_PATTERN).default(DEFAULT_ACCENT),
+    logoVersion: z.string().regex(ASSET_VERSION_PATTERN).optional(),
   })
   .superRefine(checkBackendForDemo);
 

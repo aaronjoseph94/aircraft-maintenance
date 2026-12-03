@@ -578,6 +578,7 @@ describe("installConfigFor", () => {
       environment: "production",
       appName: "Acme Maintenance",
       iconsVersion: "default",
+      accent: "cobalt",
       sentryDsn: SENTRY_DSN,
       installId: "acme-records",
     });
@@ -590,6 +591,7 @@ describe("installConfigFor", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
       installId: "records-demo",
     });
   });
