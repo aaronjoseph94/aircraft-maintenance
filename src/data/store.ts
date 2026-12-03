@@ -266,13 +266,14 @@ let arriving: Snapshot | null | undefined;
 // copy written back would open offline for the next person on the device.
 let signedOut = false;
 // Unsent form drafts, kept per namespace under these localStorage prefixes by
-// the guided-flight, flight-session, checklist and aircraft-setup screens;
-// cleared on sign-out.
+// the guided-flight, flight-session, checklist, aircraft-setup and legal text
+// screens; cleared on sign-out.
 const DRAFT_PREFIXES = [
   "mr-guided:",
   "mr-flight-sessions:",
   "mr-checks:",
   "mr-setup:",
+  "mr-legal:",
 ];
 function clearDeviceDrafts(namespace: string) {
   let keys: string[];

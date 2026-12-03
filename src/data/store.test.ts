@@ -1080,6 +1080,7 @@ it("clears what the device keeps for the user on sign-out, except other people's
   const storage: Record<string, string> = {
     [`mr-guided:${namespace}:user`]: "{}",
     [`mr-checks:${namespace}:user:list`]: "{}",
+    [`mr-legal:${namespace}:privacyNotice`]: "{}",
     "mr-guided:other:user": "{}",
     "mr-theme": "dark",
   };
