@@ -8,6 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  AIRCRAFT_PHOTO_MAX_BYTES,
+  AIRCRAFT_PHOTO_SIZE,
   assertBrandImages,
   assetVersionOf,
   ICON_MAX_BYTES,
@@ -27,6 +29,7 @@ import {
   pngHtmlPolyglot,
   pngOf,
   textFile,
+  webpFileOf,
   webpOf,
 } from "../../tests/fixtures/brandImages";
 
@@ -245,6 +248,117 @@ describe("assertBrandImages", () => {
       { file: "maskable-512.png", size: 512 },
       { file: "apple-touch.png", size: 180 },
     ]);
+  });
+});
+
+describe("assertBrandImages for the default aircraft photo", () => {
+  const WEBP = "image/webp";
+  const { width, height } = AIRCRAFT_PHOTO_SIZE;
+  const NOT_PHOTO =
+    "This file's contents do not match its type. Choose a WebP or PNG file.";
+  const WRONG_SIZE = "The photo must be 1280 × 500 pixels.";
+  const webp = (
+    format: "VP8 " | "VP8L" | "VP8X",
+    w: number = width,
+    h: number = height,
+    size?: number,
+  ) => ({ type: WEBP, bytes: webpFileOf(format, w, h, size) });
+  const photo = (file: { type: string; bytes: ArrayBuffer }) =>
+    refusal(() => assertBrandImages("aircraftPhoto", [file]));
+
+  it("accepts a WebP or PNG of exactly 1280×500 and 1 MiB or less", () => {
+    expect(AIRCRAFT_PHOTO_SIZE).toEqual({ width: 1280, height: 500 });
+    for (const file of [
+      webp("VP8 "),
+      webp("VP8L"),
+      webp("VP8X", width, height, AIRCRAFT_PHOTO_MAX_BYTES),
+      png(width, height, AIRCRAFT_PHOTO_MAX_BYTES),
+    ])
+      expect(assertBrandImages("aircraftPhoto", [file])).toEqual([
+        { contentType: file.type, width, height },
+      ]);
+  });
+
+  it("refuses 1280×501 with 'The photo must be 1280 × 500 pixels.'", () => {
+    expect(photo(webp("VP8L", width, height + 1))).toBe(WRONG_SIZE);
+    expect(photo(png(width - 1, height))).toBe(WRONG_SIZE);
+  });
+
+  it("refuses a photo over 1 MiB, and anything but one file", () => {
+    expect(
+      photo(webp("VP8 ", width, height, AIRCRAFT_PHOTO_MAX_BYTES + 2)),
+    ).toBe("Choose a photo of 1 MiB or less.");
+    for (const files of [[], [webp("VP8L"), webp("VP8L")]])
+      expect(refusal(() => assertBrandImages("aircraftPhoto", files))).toBe(
+        "Choose one photo file.",
+      );
+  });
+
+  it("refuses SVG, JPEG and a file whose bytes are not its declared type", () => {
+    for (const file of [
+      { type: "image/svg+xml", bytes: SVG },
+      { type: WEBP, bytes: SVG },
+      { type: "image/jpeg", bytes: jpegOf(width, height) },
+      { type: PNG, bytes: webpFileOf("VP8L", width, height) },
+      { type: WEBP, bytes: pngOf(width, height) },
+    ])
+      expect(photo(file)).toBe(NOT_PHOTO);
+  });
+
+  // The same rule as a PNG's IDAT and IEND: a header alone promises an image
+  // it does not carry, and nothing may follow the image.
+  it("refuses a WebP with no image data, or with bytes past its RIFF size", () => {
+    const vp8x = new Uint8Array(webpFileOf("VP8X", width, height));
+    vp8x.set(new TextEncoder().encode("EXIF"), 30);
+    // An extended header, then a lossless chunk that holds no data.
+    const empty = new Uint8Array(webpFileOf("VP8X", width, height, 40));
+    new DataView(empty.buffer).setUint32(4, 30, true);
+    new DataView(empty.buffer).setUint32(34, 0, true);
+    const trailing = new Uint8Array(66);
+    trailing.set(new Uint8Array(webpFileOf("VP8 ", width, height)));
+    // A whole chunk past the size the RIFF header gives.
+    const outside = new Uint8Array(72);
+    outside.set(new Uint8Array(webpFileOf("VP8 ", width, height)));
+    outside.set(new TextEncoder().encode("JUNK"), 64);
+    const overrun = new Uint8Array(webpFileOf("VP8 ", width, height));
+    new DataView(overrun.buffer).setUint32(16, 0xffffffff, true);
+    for (const bytes of [
+      webpOf("VP8L", width, height),
+      vp8x.buffer,
+      empty.buffer.slice(0, 38),
+      trailing.buffer,
+      outside.buffer,
+      webpFileOf("VP8 ", width, height).slice(0, -2),
+      overrun.buffer,
+    ])
+      expect(photo({ type: WEBP, bytes })).toBe(NOT_PHOTO);
+    expect(photo({ type: PNG, bytes: pngHeaderOnly(width, height) })).toBe(
+      NOT_PHOTO,
+    );
+  });
+
+  it("skips a chunk's pad byte when its size is odd", () => {
+    const bytes = new Uint8Array(webpFileOf("VP8X", width, height, 64));
+    const view = new DataView(bytes.buffer);
+    view.setUint32(34, view.getUint32(34, true) - 1, true);
+    expect(() =>
+      assertBrandImages("aircraftPhoto", [{ type: WEBP, bytes: bytes.buffer }]),
+    ).not.toThrow();
+  });
+});
+
+describe("assertBrandImages' result", () => {
+  it("gives each checked file's type and size, in order", () => {
+    expect(assertBrandImages("logo", [png(300, 100)])).toEqual([
+      { contentType: PNG, width: 300, height: 100 },
+    ]);
+    expect(assertBrandImages("icons", icons())).toEqual(
+      ICON_SET.map(({ size }) => ({
+        contentType: PNG,
+        width: size,
+        height: size,
+      })),
+    );
   });
 });
 

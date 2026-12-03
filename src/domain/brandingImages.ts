@@ -11,7 +11,11 @@
  * come from the header alone, never by decoding, so a file whose header lies
  * is refused before anything decodes it.
  */
-import { ICON_MAX_BYTES, LOGO_MAX_BYTES } from "./brandingImageSizes";
+import {
+  AIRCRAFT_PHOTO_MAX_BYTES,
+  ICON_MAX_BYTES,
+  LOGO_MAX_BYTES,
+} from "./brandingImageSizes";
 import { matchesFileType } from "./inventoryAttachments";
 import { Rejection } from "./rejection";
 
@@ -20,6 +24,11 @@ export {
   ICON_MAX_BYTES,
   LOGO_MAX_BYTES,
 } from "./brandingImageSizes";
+/**
+ * The default aircraft photo's exact size: twice the bundled photo's
+ * 640 × 250, so every screen lays it out in the same proportions.
+ */
+export const AIRCRAFT_PHOTO_SIZE = { width: 1280, height: 500 } as const;
 /** The logo's longest side, in pixels: twice the largest place it shows. */
 export const LOGO_MAX_EDGE = 1024;
 
@@ -46,9 +55,22 @@ export interface BrandImageFile {
   bytes: ArrayBuffer;
 }
 
+/** The types a branding image may be stored and served as. */
+export type BrandImageType = "image/png" | "image/webp";
+
+/** A file the rules accepted: the type its bytes proved, and its size. */
+export interface CheckedBrandImage {
+  contentType: BrandImageType;
+  width: number;
+  height: number;
+}
+
 const PNG = "image/png";
+const WEBP = "image/webp";
 const NOT_PNG =
   "This file's contents do not match its type. Choose a PNG file.";
+const NOT_PHOTO =
+  "This file's contents do not match its type. Choose a WebP or PNG file.";
 const ICONS_REFUSAL =
   "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each 256 KiB or less.";
 const IHDR_DATA_LENGTH = 13;
@@ -64,6 +86,11 @@ const JPEG_FRAME_MARKERS = new Set([
 ]);
 // PNG caps each side at 2^31 - 1 (PNG specification, section 11.2.2).
 const PNG_MAX_SIDE = 0x7fffffff;
+// "RIFF", its size and "WEBP", then chunks: a FourCC and a little-endian
+// size before the data (RFC 9649, section 2).
+const RIFF_HEADER_BYTES = 12;
+const RIFF_CHUNK_HEADER = 8;
+const WEBP_IMAGE_CHUNKS = ["VP8 ", "VP8L"];
 const VP8_START_CODE = [0x9d, 0x01, 0x2a];
 const VP8L_SIGNATURE = 0x2f;
 const FOURTEEN_BITS = 0x3fff;
@@ -72,7 +99,7 @@ type Size = { width: number; height: number } | null;
 // One reader per type, so no format is ever read with another's layout.
 const SIZE_READERS = new Map<string, (view: DataView) => Size>([
   [PNG, pngSize],
-  ["image/webp", webpSize],
+  [WEBP, webpSize],
   ["image/jpeg", jpegSize],
 ]);
 const SHA256_HEX = /^[a-f0-9]{64}$/;
@@ -99,26 +126,30 @@ export function imageDimensions(
 
 /**
  * Refuses an upload that breaks its kind's rule, reading types and sizes
- * from the bytes. Each file is checked to be a PNG first.
+ * from the bytes. Each file's type is checked first: a PNG for a logo or an
+ * icon, a WebP or PNG for the photo, with image data either way.
  *
  * @param kind - The image being replaced.
  * @param files - The upload, in order.
+ * @returns Each file's proven type and size, in upload order.
  * @throws {Rejection} "This file's contents do not match its type. Choose a
- *   PNG file." for a file that is not a readable PNG with image data,
+ *   PNG file." (for the photo, "… Choose a WebP or PNG file.") for a file
+ *   that is not a readable image of an accepted type with image data,
  *   whatever its declared type (SVG and a bare header included); for a
  *   logo, "Choose one logo file.", "Choose a logo of 1 MiB or less." and
  *   "The logo must be at most 1024 pixels on its longest side."; for
  *   icons, "Icons must be PNGs of 192, 512, 512 and 180 pixels square, each
- *   256 KiB or less." for the wrong count, order, sizes or bytes.
- * @throws {Error} For the aircraft photo, whose rule is not built yet.
+ *   256 KiB or less." for the wrong count, order, sizes or bytes; for the
+ *   photo, "Choose one photo file.", "Choose a photo of 1 MiB or less." and
+ *   "The photo must be 1280 × 500 pixels."
  */
 export function assertBrandImages(
   kind: BrandImageKind,
   files: BrandImageFile[],
-): void {
+): CheckedBrandImage[] {
   if (kind === "logo") return assertLogo(files);
   if (kind === "icons") return assertIcons(files);
-  throw new Error(`No upload rule for ${kind} images.`);
+  return assertAircraftPhoto(files);
 }
 
 /**
@@ -158,7 +189,7 @@ export async function iconSetVersion(sha256s: string[]): Promise<string> {
   return assetVersionOf(await sha256Hex(joined.buffer as ArrayBuffer));
 }
 
-function assertLogo(files: BrandImageFile[]): void {
+function assertLogo(files: BrandImageFile[]): CheckedBrandImage[] {
   if (files.length !== 1) throw new Rejection("Choose one logo file.");
   const size = assertPng(files[0]);
   if (files[0].bytes.byteLength > LOGO_MAX_BYTES)
@@ -167,9 +198,10 @@ function assertLogo(files: BrandImageFile[]): void {
     throw new Rejection(
       "The logo must be at most 1024 pixels on its longest side.",
     );
+  return [size];
 }
 
-function assertIcons(files: BrandImageFile[]): void {
+function assertIcons(files: BrandImageFile[]): CheckedBrandImage[] {
   const sizes = files.map(assertPng);
   if (files.length !== ICON_SET.length) throw new Rejection(ICONS_REFUSAL);
   const fits = ICON_SET.every(
@@ -179,16 +211,37 @@ function assertIcons(files: BrandImageFile[]): void {
       files[i].bytes.byteLength <= ICON_MAX_BYTES,
   );
   if (!fits) throw new Rejection(ICONS_REFUSAL);
+  return sizes;
+}
+
+function assertAircraftPhoto(files: BrandImageFile[]): CheckedBrandImage[] {
+  if (files.length !== 1) throw new Rejection("Choose one photo file.");
+  const photo = assertPhotoType(files[0]);
+  if (files[0].bytes.byteLength > AIRCRAFT_PHOTO_MAX_BYTES)
+    throw new Rejection("Choose a photo of 1 MiB or less.");
+  const { width, height } = AIRCRAFT_PHOTO_SIZE;
+  if (photo.width !== width || photo.height !== height)
+    throw new Rejection("The photo must be 1280 × 500 pixels.");
+  return [photo];
 }
 
 // Every upload words a first-bytes mismatch this way (assertFileContents).
 // A header alone promises an image it does not carry, so a PNG must also
 // hold its image data.
-function assertPng(file: BrandImageFile) {
+function assertPng(file: BrandImageFile): CheckedBrandImage {
   const size = file.type === PNG ? imageDimensions(PNG, file.bytes) : null;
   if (!size || !hasPngImageData(new DataView(file.bytes)))
     throw new Rejection(NOT_PNG);
-  return size;
+  return { contentType: PNG, ...size };
+}
+
+function assertPhotoType(file: BrandImageFile): CheckedBrandImage {
+  const type = file.type === PNG || file.type === WEBP ? file.type : null;
+  const size = type && imageDimensions(type, file.bytes);
+  const view = new DataView(file.bytes);
+  const hasData = type === PNG ? hasPngImageData : hasWebpImageData;
+  if (!type || !size || !hasData(view)) throw new Rejection(NOT_PHOTO);
+  return { contentType: type, ...size };
 }
 
 // After the signature come chunks: a 4-byte length, a 4-byte type, the data
@@ -208,6 +261,24 @@ function hasPngImageData(view: DataView): boolean {
     at = next;
   }
   return false;
+}
+
+// Each chunk's data is padded to an even length (RFC 9649, section 2).
+// As for a PNG, image data must be present and the container must end the
+// file: the RIFF size names the file's length, and the chunks fill it
+// exactly. Image data is a non-empty VP8 or VP8L chunk at the top level; an
+// animation keeps its frames inside ANMF chunks, so it is refused.
+function hasWebpImageData(view: DataView): boolean {
+  const riffSize = view.getUint32(4, true);
+  if (riffSize !== view.byteLength - RIFF_CHUNK_HEADER) return false;
+  let at = RIFF_HEADER_BYTES;
+  let imageData = false;
+  while (at + RIFF_CHUNK_HEADER <= view.byteLength) {
+    const length = view.getUint32(at + 4, true);
+    imageData ||= WEBP_IMAGE_CHUNKS.includes(fourCc(view, at)) && length > 0;
+    at += RIFF_CHUNK_HEADER + length + (length % 2);
+  }
+  return imageData && at === view.byteLength;
 }
 
 // The IHDR chunk comes first: its length, "IHDR", then width and height as

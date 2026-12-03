@@ -16,6 +16,10 @@ const PNG_HEADER_BYTES = 33;
 // A chunk's length, type and CRC around its data.
 const CHUNK_OVERHEAD = 12;
 const WEBP_HEADER_BYTES = 30;
+// "RIFF" and its size, then "WEBP": what a chunk's offsets count from.
+const RIFF_HEADER_BYTES = 12;
+// A RIFF chunk's FourCC and little-endian size before its data.
+const RIFF_CHUNK_HEADER = 8;
 
 /**
  * A PNG whose IHDR names `width` × `height`, followed by one IDAT chunk
@@ -120,6 +124,46 @@ export function webpOf(
     setUint24(view, 24, width - 1);
     setUint24(view, 27, height - 1);
   }
+  return bytes.buffer;
+}
+
+/**
+ * A whole WebP file: the header {@link webpOf} gives, with its first chunk's
+ * size set and the RIFF size matching the file. A lossy or lossless file's
+ * first chunk is its image data; an extended one (`VP8X`) is followed by a
+ * lossless image data chunk, as an image with a canvas size and flags is.
+ *
+ * @param format - Lossy (`VP8 `), lossless (`VP8L`) or extended (`VP8X`).
+ * @param width - Pixels across, as the header claims them.
+ * @param height - Pixels down, as the header claims them.
+ * @param size - The file's length in bytes: even, and at least 40.
+ * @returns The file's bytes.
+ */
+export function webpFileOf(
+  format: "VP8 " | "VP8L" | "VP8X",
+  width: number,
+  height: number,
+  size = 64,
+): ArrayBuffer {
+  if (size % 2 !== 0 || size < WEBP_HEADER_BYTES + 10)
+    throw new RangeError(`A WebP fixture needs an even size from 40.`);
+  const bytes = new Uint8Array(size);
+  bytes.set(new Uint8Array(webpOf(format, width, height)));
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, size - RIFF_CHUNK_HEADER, true);
+  const first = RIFF_HEADER_BYTES;
+  if (format !== "VP8X") {
+    view.setUint32(first + 4, size - first - RIFF_CHUNK_HEADER, true);
+    return bytes.buffer;
+  }
+  view.setUint32(
+    first + 4,
+    WEBP_HEADER_BYTES - first - RIFF_CHUNK_HEADER,
+    true,
+  );
+  bytes.set(ascii("VP8L"), WEBP_HEADER_BYTES);
+  const data = size - WEBP_HEADER_BYTES - RIFF_CHUNK_HEADER;
+  view.setUint32(WEBP_HEADER_BYTES + 4, data, true);
   return bytes.buffer;
 }
 
