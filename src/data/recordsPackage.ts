@@ -6,7 +6,7 @@
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
  *   aircraftStatusReport, historyLoads), src/domain (recordsPackage,
- *   recordsSettings, recordsTimeZone, organization, auditHistory, flights,
+ *   recordsSettings, organization, auditHistory, flights,
  *   and model, statusSheet and fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
@@ -43,9 +43,8 @@ import {
 import {
   recordsOf,
   recordsTodayOf,
-  type RecordsSettings,
+  statusesAsOfLine,
 } from "../domain/recordsSettings";
-import { zoneLabel } from "../domain/recordsTimeZone";
 
 /**
  * The most change-log pages read for one package: 400 pages of 100 entries.
@@ -282,22 +281,14 @@ async function printTables(
     header: {
       title: `${aircraft.registration} | AIRCRAFT RECORDS PACKAGE`,
       subtitle: `${aircraft.makeModel} | S/N ${aircraft.serial} | ${aircraft.program}`,
-      right: `Generated ${formatUtcMinute(now.toISOString())} UTC | ${statusesAsOf(pkg.countedFrom, pkg.records)}`,
+      right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
       organization: organizationLine(identity),
+      dated: statusesAsOfLine(pkg.countedFrom, pkg.records),
     },
     footer: { note: RECORDS_COPY_LINE, label: aircraft.registration },
     font,
   });
   return new Uint8Array(pdf.output("arraybuffer"));
-}
-
-function statusesAsOf(
-  date: string,
-  records: RecordsSettings | undefined,
-): string {
-  return records
-    ? `Statuses as of ${date}, ${zoneLabel(records.timeZone.zone)}`
-    : `Statuses as of ${date} on this device's calendar`;
 }
 
 function toTable(section: RecordsSection): PdfTable {

@@ -522,6 +522,8 @@ describe("exportRecordsPackage", () => {
     expect(firstPage).toContain(
       "Statuses as of 2026-12-01, Central Time (America/Chicago)",
     );
+    // The dated line is the band's own line, not part of "Generated".
+    expect(firstPage).not.toContain("UTC | Statuses");
   });
 
   it("says the zone is not yet known without a profile", async () => {
