@@ -7,6 +7,7 @@
  *   logged by a replay, and a stored list that cannot be read.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations.ts (submit, reviewFlight),
+ *   convex/flightTypes.ts (repair),
  *   convex/settingVersions.ts, convex/schema.ts, convex/values,
  *   convex/server (types), src/domain (flightTypes, settingVersions, model),
  *   src/data/demo.ts (fixture).
@@ -15,7 +16,7 @@ import { convexTest, type TestConvex } from "convex-test";
 import type { FunctionArgs } from "convex/server";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
@@ -240,19 +241,13 @@ function damageList({ t, admin }: Fixture) {
   });
 }
 
-// Saves a whole list over the current version, as a repair does.
-function replaceList({ t }: Fixture, list: FlightTypeList) {
-  return t.run(async (ctx) => {
-    const current = await latestVersion(ctx, "flightType");
-    await appendVersion(ctx, "flightType", {
-      expectedVersion: current?.version ?? 0,
-      savedBy: "system",
-      reason: "Restored from the change log",
-      schema: flightTypeListSchema,
-      payload: list,
-      action: "flightType.repaired",
-      after: list,
-    });
+// Saves a whole list over the current version through the operator's repair.
+async function replaceList({ t }: Fixture, list: FlightTypeList) {
+  const current = await t.run((ctx) => latestVersion(ctx, "flightType"));
+  await t.mutation(internal.flightTypes.repair, {
+    list: JSON.stringify(list),
+    version: current?.version ?? 0,
+    reason: "Restored from the change log",
   });
 }
 
@@ -444,7 +439,7 @@ it("refuses an unknown label as a ConvexError, storing nothing", async () => {
 
 it("fails a new flight as a fault, storing nothing, until the stored list is repaired", async () => {
   const f = await fixture();
-  const queued = await nextEntry(f, PRIVATE);
+  const queued = await nextEntry(f, FERRY);
   await damageList(f);
   const before = await records(f);
   const error = await errorOf(submit(f, f.pilot, queued));

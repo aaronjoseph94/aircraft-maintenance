@@ -2,7 +2,8 @@
  * Responsibility: Pins how system administrators change the install's flight
  *   types: who may, one version and one change-log row per real change,
  *   none for a command that changes nothing, stale and list-rule refusals
- *   that write nothing.
+ *   that write nothing; and the internal repair that saves a whole corrected
+ *   list over one that cannot be read.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/values, convex/flightTypes.ts, convex/settingVersions.ts,
  *   convex/_generated, src/domain (flightTypes, rejection, settingVersions),
@@ -10,15 +11,20 @@
  */
 import { ConvexError } from "convex/values";
 import { expect, it } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import * as flightTypesModule from "./flightTypes";
 import { latestVersion } from "./settingVersions";
 import {
   DEFAULT_FLIGHT_TYPES,
   flightTypeListFrom,
   type FlightTypeCommand,
+  type FlightTypeList,
 } from "../src/domain/flightTypes";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
-import { settingTable } from "../src/domain/settingVersions";
+import {
+  SettingPayloadError,
+  settingTable,
+} from "../src/domain/settingVersions";
 import {
   seedSampleRoles,
   type SampleRoles,
@@ -27,6 +33,11 @@ import {
 const ENTITY = "flight-type";
 const BANNER_TOW = { id: "banner-tow", label: "Banner tow", retired: false };
 const REASON = "Banner towing ended with the 2026 season";
+const REPAIR_REASON = "Restored from the change log";
+const CORRECTED: FlightTypeList = {
+  types: [...DEFAULT_FLIGHT_TYPES.types, BANNER_TOW],
+  defaultId: "private-91",
+};
 
 type Caller = SampleRoles["root"];
 
@@ -34,6 +45,32 @@ function send(caller: Caller, command: FlightTypeCommand, version: number) {
   return caller.mutation(api.flightTypes.change, {
     command: JSON.stringify(command),
     version,
+  });
+}
+
+function repair(
+  { t }: SampleRoles,
+  list: unknown,
+  version: number,
+  reason = REPAIR_REASON,
+) {
+  return t.mutation(internal.flightTypes.repair, {
+    list: JSON.stringify(list),
+    version,
+    reason,
+  });
+}
+
+// Stores a row no save could write: appendVersion parses every payload.
+function damageList({ t, ids }: SampleRoles) {
+  return t.run(async (ctx) => {
+    const current = await latestVersion(ctx, "flightType");
+    await ctx.db.insert(settingTable("flightType"), {
+      version: (current?.version ?? 0) + 1,
+      savedAt: Date.now(),
+      savedBy: ids.root,
+      payload: "not json",
+    });
   });
 }
 
@@ -151,4 +188,70 @@ it("appends no version and no audit row for a command that changes nothing", asy
   ];
   for (const command of quiet) await send(roles.root, command, 1);
   expect(await stored(roles)).toEqual(before);
+});
+
+it("repairs a damaged list with a whole corrected list, as the system, with a reason", async () => {
+  const roles = await seedSampleRoles();
+  await damageList(roles);
+  await expect(
+    send(roles.root, { action: "add", label: "Glider tow" }, 1),
+  ).rejects.toThrow(SettingPayloadError);
+  await repair(roles, CORRECTED, 1, `  ${REPAIR_REASON} `);
+  const { versions, audit, latest } = await stored(roles);
+  expect(latest).toMatchObject({
+    version: 2,
+    savedBy: "system",
+    reason: REPAIR_REASON,
+  });
+  expect(flightTypeListFrom(latest)).toEqual(CORRECTED);
+  expect(versions).toHaveLength(2);
+  expect(audit).toHaveLength(1);
+  expect(audit[0]).toMatchObject({
+    action: "flightType.repaired",
+    actorId: "system",
+    reason: REPAIR_REASON,
+  });
+  expect(audit[0].programUuid).toBeUndefined();
+  expect(audit[0].before).toBeUndefined();
+  expect(JSON.parse(audit[0].after!)).toEqual(CORRECTED);
+  await send(roles.root, { action: "add", label: "Glider tow" }, 2);
+  expect((await stored(roles)).latest?.version).toBe(3);
+});
+
+it("takes the old list as before when it can still be read", async () => {
+  const roles = await seedSampleRoles();
+  await send(roles.root, { action: "retire", id: "maintenance-ferry" }, 0);
+  const old = flightTypeListFrom((await stored(roles)).latest);
+  await repair(roles, CORRECTED, 1);
+  const [row] = (await stored(roles)).audit;
+  expect(row.action).toBe("flightType.repaired");
+  expect(JSON.parse(row.before!)).toEqual(old);
+  expect(JSON.parse(row.after!)).toEqual(CORRECTED);
+});
+
+it("refuses a repair without a reason, against a stale version, or with a list that breaks the list rules, writing nothing", async () => {
+  const roles = await seedSampleRoles();
+  await damageList(roles);
+  const before = await stored(roles);
+  for (const reason of ["", "   "])
+    await expect(repair(roles, CORRECTED, 1, reason)).rejects.toThrow(
+      "Give the reason for the repair.",
+    );
+  await expect(repair(roles, CORRECTED, 0)).rejects.toThrow(
+    STALE_RECORD_MESSAGE,
+  );
+  const noneInUse = {
+    ...CORRECTED,
+    types: CORRECTED.types.map((type) => ({ ...type, retired: true })),
+  };
+  await expect(repair(roles, noneInUse, 1)).rejects.toThrow(
+    "The default flight type must be listed and in use.",
+  );
+  expect(await stored(roles)).toEqual(before);
+});
+
+it("is not callable from the app", () => {
+  const { change, repair: repairFn } = flightTypesModule;
+  expect(Object.keys(flightTypesModule).sort()).toEqual(["change", "repair"]);
+  expect([change.isPublic, repairFn.isInternal]).toEqual([true, true]);
 });

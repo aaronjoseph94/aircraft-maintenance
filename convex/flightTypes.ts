@@ -1,6 +1,8 @@
 /**
- * Responsibility: System administrators change the install's flight types.
- * Layer: Server. One Convex mutation; the list rules are src/domain's.
+ * Responsibility: System administrators change the install's flight types,
+ *   and an operator repairs a stored list that cannot be read.
+ * Layer: Server. One public mutation and one internal one; the list rules
+ *   are src/domain's.
  * Dependencies: convex/values, ./_generated/server, ./access (admin),
  *   ./settingVersions, ./userErrors, src/domain (flightTypes,
  *   settingVersions).
@@ -8,8 +10,8 @@
  * The list is install-wide: every Flight Program logs flights against it, so
  * only a system administrator edits it, and each change is a new version.
  */
-import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { internalMutation, mutation } from "./_generated/server";
 import { admin } from "./access";
 import { appendVersion, latestVersion } from "./settingVersions";
 import { exposeRejections } from "./userErrors";
@@ -20,7 +22,7 @@ import {
   flightTypeListFrom,
   flightTypeListSchema,
 } from "../src/domain/flightTypes";
-import { nextVersion } from "../src/domain/settingVersions";
+import { nextVersion, readPayload } from "../src/domain/settingVersions";
 
 /**
  * Applies one administrator's command to the install's flight types. Writes
@@ -35,7 +37,7 @@ import { nextVersion } from "../src/domain/settingVersions";
  *   command that would change nothing; a list rule's refusal from
  *   `applyFlightTypeCommand`.
  * @throws {SettingPayloadError} When the stored list cannot be read: a fault,
- *   not a refusal, until the stored list is repaired.
+ *   not a refusal, until {@link repair} saves a corrected list.
  */
 export const change = mutation({
   args: { command: v.string(), version: v.number() },
@@ -60,6 +62,43 @@ export const change = mutation({
       action: applied.action,
       before: applied.before,
       after: applied.after,
+    });
+  },
+});
+
+/**
+ * Saves a whole corrected list over the stored one, which `change`, flight
+ * submission and review refuse to guess at while it cannot be read. Run by
+ * an operator (`npx convex run flightTypes:repair`), never by the app; the
+ * incident runbook says how to rebuild the list from the change log.
+ * Appends the version as `"system"` with a `flightType.repaired` row whose
+ * `before` is the old list, left out when it cannot be read.
+ *
+ * @param list - The corrected `FlightTypeList` as JSON.
+ * @param version - The stored version it replaces, usually the damaged one.
+ * @param reason - Why, kept on the version and its change-log row.
+ * @throws {ConvexError} "Give the reason for the repair."; the list rules'
+ *   refusal; STALE_RECORD_MESSAGE for a stale `version`.
+ */
+export const repair = internalMutation({
+  args: { list: v.string(), version: v.number(), reason: v.string() },
+  handler: async (ctx, args): Promise<void> => {
+    const reason = args.reason.trim();
+    if (!reason) throw new ConvexError("Give the reason for the repair.");
+    const list = exposeRejections(() =>
+      flightTypeListSchema.parse(JSON.parse(args.list)),
+    );
+    const row = await latestVersion(ctx, "flightType");
+    const old = readPayload("flightType", row, flightTypeListSchema);
+    await appendVersion(ctx, "flightType", {
+      expectedVersion: args.version,
+      savedBy: "system",
+      reason,
+      schema: flightTypeListSchema,
+      payload: list,
+      action: "flightType.repaired",
+      before: old.state === "read" ? old.value : undefined,
+      after: list,
     });
   },
 });
