@@ -2,8 +2,9 @@
  * Responsibility: Lays out document content as PDF pages, so writers decide
  *   what a document says and not how it flows.
  * Layer: Data. Browser-side jsPDF rendering; no React.
- * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText),
- *   src/data/tablePdf.ts (EmbeddedFont, embedFont, MISSING_GLYPH_NOTE),
+ * Dependencies: jspdf, src/data/pdfDraw.ts (drawText),
+ *   src/data/tablePdf.ts (EmbeddedFont, embedFont, lineFit,
+ *   MISSING_GLYPH_NOTE),
  *   src/data/brandingImages.ts (PdfImage type),
  *   src/domain/recordsSettings.ts (LineFit type).
  *
@@ -11,15 +12,19 @@
  * character for anything else, so every document embeds a Unicode font.
  */
 import { jsPDF, type TextOptionsLight } from "jspdf";
-import { cutToWidth, drawText } from "./pdfDraw";
+import { drawText } from "./pdfDraw";
 import {
   embedFont,
+  lineFit,
   MISSING_GLYPH_NOTE,
   type EmbeddedFont,
   type Printable,
 } from "./tablePdf";
 import type { PdfImage } from "./brandingImages";
 import type { LineFit } from "../domain/recordsSettings";
+
+// Moved to tablePdf, so table rows can be fitted too; importers move next.
+export { lineFit } from "./tablePdf";
 
 const MARGIN_MM = 17;
 const TOP_MM = 18;
@@ -161,44 +166,6 @@ export function drawBoldText(
   // The PDF restores its state at Q, but jsPDF's record of it does not.
   doc.setLineWidth(width);
   doc.setDrawColor(draw);
-}
-
-/**
- * Measures and cuts footer text in the document's current font and size,
- * for footer builders that must keep a line to one printed line.
- *
- * @param doc - The document, set to the footer's font and size.
- * @param printable - The document's character mapping, applied first.
- * @param width - One footer line's width, in the document's units.
- * @returns A fit whose `cut` uses {@link cutToWidth}. A box counts towards
- *   the box line only where `cut` keeps it; `measure` never counts one.
- */
-export function lineFit(
-  doc: jsPDF,
-  printable: Printable,
-  width: number,
-): LineFit {
-  return {
-    width,
-    measure: (text) => measureUncounted(doc, printable, text),
-    cut: (text, room = width) =>
-      printable.fitted(text, (printed) => cutToWidth(doc, printed, room)),
-  };
-}
-
-// Measuring is not printing: keeping nothing of the measured text means a
-// box in it is never counted.
-function measureUncounted(
-  doc: jsPDF,
-  printable: Printable,
-  text: string,
-): number {
-  let width = 0;
-  printable.fitted(text, (printed) => {
-    width = doc.getTextWidth(printed);
-    return "";
-  });
-  return width;
 }
 
 function writeParagraph(page: Page, { text, bold }: Paragraph): void {

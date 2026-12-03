@@ -3,8 +3,8 @@
  *   pages with a brand header and numbered footers.
  * Layer: Data. Browser-side jsPDF rendering; no React.
  * Dependencies: jspdf, src/data/pdfDraw.ts (cutToWidth, drawText,
- *   lineHeightMm),
- *   src/domain/hiddenCharacters.ts.
+ *   lineHeightMm), src/domain/hiddenCharacters.ts,
+ *   src/domain/recordsSettings.ts (LineFit type).
  *
  * Shared by the status sheet and the records package so both print alike.
  * The built-in Helvetica encodes printable ASCII only; a caller that needs
@@ -13,6 +13,7 @@
 import { jsPDF } from "jspdf";
 import { cutToWidth, drawText, lineHeightMm } from "./pdfDraw";
 import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
+import type { LineFit } from "../domain/recordsSettings";
 
 type Rgb = [number, number, number];
 
@@ -344,6 +345,44 @@ export function embedFont(pdf: jsPDF, font: EmbeddedFont): Printable {
     return line;
   };
   return Object.assign(printable, { hadMissingGlyph: () => missed, fitted });
+}
+
+/**
+ * Measures and cuts text in the document's current font and size, for
+ * footer and row builders that must keep a line to one printed line.
+ *
+ * @param doc - The document, set to the footer's font and size.
+ * @param printable - The document's character mapping, applied first.
+ * @param width - One line's width, in the document's units.
+ * @returns A fit whose `cut` uses {@link cutToWidth}. A box counts towards
+ *   the box line only where `cut` keeps it; `measure` never counts one.
+ */
+export function lineFit(
+  doc: jsPDF,
+  printable: Printable,
+  width: number,
+): LineFit {
+  return {
+    width,
+    measure: (text) => measureUncounted(doc, printable, text),
+    cut: (text, room = width) =>
+      printable.fitted(text, (printed) => cutToWidth(doc, printed, room)),
+  };
+}
+
+// Measuring is not printing: keeping nothing of the measured text means a
+// box in it is never counted.
+function measureUncounted(
+  doc: jsPDF,
+  printable: Printable,
+  text: string,
+): number {
+  let width = 0;
+  printable.fitted(text, (printed) => {
+    width = doc.getTextWidth(printed);
+    return "";
+  });
+  return width;
 }
 
 // How many characters two texts share from the start: the part of a line a
