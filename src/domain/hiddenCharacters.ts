@@ -16,7 +16,12 @@
 // pair, such as an emoji, whole). ZWNJ and ZWJ stay: Persian, Indic and
 // other scripts and emoji sequences need them, and they reorder nothing.
 // Tab and LF stay for multi-line texts; one-line rules refuse them apart.
-const HIDDEN_CHARACTER_SOURCE =
+/**
+ * The hidden characters as a RegExp source of one character per match, for
+ * a reader that replaces them rather than drops them; compile it with the
+ * "u" flag, or a lone surrogate splits an emoji.
+ */
+export const HIDDEN_CHARACTER_SOURCE =
   "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
 const HIDDEN_CHARACTER = new RegExp(HIDDEN_CHARACTER_SOURCE, "u");
 

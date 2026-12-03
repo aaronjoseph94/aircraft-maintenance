@@ -2,8 +2,8 @@
  * Responsibility: The rules for the privacy notice and terms of use: their
  *   plain-text format, limits, publish refusals and the profile's stamps.
  * Layer: Domain. Pure functions shared by the browser and Convex; no I/O.
- * Dependencies: zod, ./installProfile (type), ./rejection,
- *   ./settingVersions.
+ * Dependencies: zod, ./hiddenCharacters, ./installProfile (type),
+ *   ./rejection, ./settingVersions.
  *
  * The customer is the data controller and publishes its own texts. A text is
  * rendered from these blocks as text nodes only, so stored text can never
@@ -14,6 +14,10 @@
  * an emoji counts as one.
  */
 import { z } from "zod";
+import {
+  hasHiddenCharacter,
+  withoutHiddenCharacters,
+} from "./hiddenCharacters";
 import type { ProfileHolder } from "./installProfile";
 import { Rejection } from "./rejection";
 import {
@@ -129,16 +133,6 @@ export const LEGAL_PUBLISH_NEEDS_SERVER =
   "Publishing needs the connected app. In the demo, an install's administrator publishes its own.";
 
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "mailto:"]);
-// Invisible characters that reorder or hide text: the embedding, override
-// and isolate controls, the direction marks (LRM, RLM, ALM), the zero-width
-// space, word joiner and byte-order mark, the line and paragraph separators,
-// C0 and C1 controls and DEL, a CR that is not part of a CRLF line break, and
-// lone surrogates (the "u" flag keeps a valid pair, such as an emoji, whole).
-// ZWNJ and ZWJ stay: Persian, Indic and other scripts and emoji sequences
-// need them, and they reorder nothing.
-const HIDDEN_CHARACTER_SOURCE =
-  "[\\u202A-\\u202E\\u2066-\\u2069\\u200E\\u200F\\u061C\\u200B\\u2060\\uFEFF\\u2028\\u2029\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]|\\r(?!\\n)";
-const HIDDEN_CHARACTER = new RegExp(HIDDEN_CHARACTER_SOURCE, "u");
 
 /**
  * Splits a legal text into the blocks a reader sees. Only `# ` and `## `
@@ -180,21 +174,16 @@ export function unfilledPlaceholders(text: string): string[] {
  */
 export function hiddenCharacterLines(text: string): number[] {
   return linesOf(text).flatMap((line, n) =>
-    HIDDEN_CHARACTER.test(line) ? [n + 1] : [],
+    hasHiddenCharacter(line) ? [n + 1] : [],
   );
 }
 
 /**
  * A text without its hidden and control characters, for display and for the
- * editor's Remove hidden characters; tab and line breaks stay.
- *
- * @param text - Any text.
- * @returns The text with every character {@link hiddenCharacterLines} finds
- *   removed.
+ * editor's Remove hidden characters; the shared rule of ./hiddenCharacters,
+ * where {@link hiddenCharacterLines} finds them too.
  */
-export function withoutHiddenCharacters(text: string): string {
-  return text.replace(new RegExp(HIDDEN_CHARACTER_SOURCE, "gu"), "");
-}
+export { withoutHiddenCharacters };
 
 /**
  * A text's length as the limits count it.
@@ -234,7 +223,7 @@ export function checkPublication(
   if (left.length) throw new Rejection(LEGAL_REFUSALS.placeholders(left));
   const hidden = hiddenCharacterLines(input.text);
   if (hidden.length) throw new Rejection(LEGAL_REFUSALS.hidden(hidden));
-  if (HIDDEN_CHARACTER.test(input.reason))
+  if (hasHiddenCharacter(input.reason))
     throw new Rejection(LEGAL_REFUSALS.hiddenReason);
   if (current?.text === text)
     throw new Rejection(LEGAL_REFUSALS.unchanged(current.version));
