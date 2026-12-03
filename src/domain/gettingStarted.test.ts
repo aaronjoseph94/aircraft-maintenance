@@ -297,6 +297,19 @@ describe("gettingStartedItems", () => {
     ).toBe("No aircraft yet in Flight School");
   });
 
+  it("asks for a Flight Program first when there is none to hold an aircraft", () => {
+    const none = { ...ALL_DONE, programCount: 0, firstAircraft: undefined };
+    expect(item(none, "firstAircraft")).toMatchObject({
+      state: "todo",
+      detail: "Create a Flight Program first",
+    });
+    // With programs but no active one (the unassigned records), the
+    // aircraft is still not known.
+    expect(item({ ...none, programCount: 2 }, "firstAircraft").detail).toBe(
+      "Not known yet",
+    );
+  });
+
   it("shows backups as waiting, never as a task, until a fresh copy exists", () => {
     const backups = (fact: GettingStartedFacts["latestOffsiteCopy"]) =>
       item({ ...ALL_DONE, latestOffsiteCopy: fact }, "offsiteBackups");

@@ -163,7 +163,10 @@ const ITEMS: Record<
   firstAircraft: {
     label: "First aircraft",
     href: "/aircraft/setup",
-    judge: (f) => known(f.firstAircraft, aircraftState),
+    judge: (f) =>
+      f.firstAircraft === undefined && f.programCount === 0
+        ? { state: "todo", detail: "Create a Flight Program first" }
+        : known(f.firstAircraft, aircraftState),
   },
   offsiteBackups: {
     label: "Off-site backups",
@@ -181,7 +184,8 @@ const ITEMS: Record<
  * @returns The eight items in {@link GETTING_STARTED_KEYS} order. An
  *   undefined fact gives todo "Not known yet", an "unavailable" one gives
  *   unavailable "Not part of the demo", and only a fact that passes its
- *   check gives done.
+ *   check gives done. With no Flight Program, the first aircraft says
+ *   "Create a Flight Program first".
  */
 export function gettingStartedItems(
   facts: GettingStartedFacts,
