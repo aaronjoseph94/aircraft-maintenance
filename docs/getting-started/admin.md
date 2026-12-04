@@ -6,18 +6,18 @@
 
 <img src="../images/getting-started.png" alt="The overview of the demo with the Getting started list: Organization details to do, Records time zone done, Email sending and Privacy notice not part of the demo, First Flight Program done" width="720">
 
-The demo shows five of the steps; a real install shows all eight, in this order ([install setup](../install-setup.md#getting-started)):
+A real install lists eight steps, in this order ([install setup](../install-setup.md#getting-started)). The demo lists all eight too, but marks email sending, privacy and terms, and off-site backups as not part of the demo, so its count is out of five:
 
-| Step                            | Where                                       | Done when                                                |
-| ------------------------------- | ------------------------------------------- | -------------------------------------------------------- |
-| Organization details            | Settings → Organization → Details           | The name and a contact (email or phone) are saved        |
-| Records time zone               | Settings → Organization → Records time zone | Kept or changed                                          |
-| Email sending                   | Settings → System → Email sending           | A Resend key is saved and its test email accepted        |
-| Privacy notice and terms of use | Settings → Organization → Privacy and terms | Both are published                                       |
-| First Flight Program            | Flight Programs                             | One exists, with its default permission groups           |
-| People and permission groups    | Administration                              | An active account holds a group in a Flight Program      |
-| First aircraft                  | Aircraft → **Set up an aircraft**           | An aircraft in the open Flight Program has no setup gaps |
-| Off-site backups                | Nothing to do: the vendor runs them         | The first off-site copy has arrived                      |
+| Step                            | Where                                                             | Done when                                                |
+| ------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| Organization details            | Settings → Organization → Details                                 | The name and a contact (email or phone) are saved        |
+| Records time zone               | Settings → Organization → Records time zone                       | Kept or changed                                          |
+| Email sending                   | Settings → System → Email sending                                 | A Resend key is saved and its test email accepted        |
+| Privacy notice and terms of use | Settings → Organization → Privacy and terms                       | Both are published                                       |
+| First Flight Program            | Flight Programs                                                   | One exists, with its default permission groups           |
+| People and permission groups    | Administration                                                    | An active account holds a group in a Flight Program      |
+| First aircraft                  | Aircraft → **Set up an aircraft**                                 | An aircraft in the open Flight Program has no setup gaps |
+| Off-site backups                | Nothing to do: the vendor runs the backup workflow, by hand today | The first off-site copy has arrived                      |
 
 **Hide** takes the list off the overview for every administrator; Settings → Organization → Getting started shows it again. Offline there is no list.
 
