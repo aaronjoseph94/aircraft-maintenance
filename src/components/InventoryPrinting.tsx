@@ -48,6 +48,14 @@ interface Settings {
   labelHeight: number;
   tagHeight: number;
 }
+interface PreviewInputs {
+  item: PrintableItem;
+  kind: InventoryPrintKind;
+  height: number;
+  url: string;
+  tag: TagFields | undefined;
+  zoneNote: string;
+}
 type PrintJob = ReturnType<typeof usePrintJob>;
 type PrintPreview = ReturnType<typeof usePrintPreview>;
 
@@ -208,16 +216,30 @@ function usePrintPreview(
   tag: TagFields | undefined,
   zoneNote: string,
 ) {
-  const [html, setHtml] = useState("");
-  const [error, setError] = useState("");
-  // Undefined while the preview is still trying densities.
-  const [fits, setFits] = useState<boolean>();
   const frame = useRef<HTMLIFrameElement>(null);
   const inputs = useMemo(
     () => ({ item, kind, height, url, tag, zoneNote }),
     [item, kind, height, url, tag, zoneNote],
   );
-  const [density, setDensity] = useDensity(inputs);
+  const [density, retryDenser] = useDensity(inputs);
+  const { html, error, setError, fits, setFits } = usePreviewDocument(
+    inputs,
+    density,
+  );
+  const measure = () => {
+    const fit = contentFits(frame.current);
+    if (fit !== undefined && !retryDenser(fit)) setFits(fit);
+  };
+  const overflows = fits === false;
+  return { frame, html, error, setError, fits: !!fits, overflows, measure };
+}
+
+// Rebuilds the preview at each change of inputs or density; `fits` stays
+// undefined until the new sheet is measured.
+function usePreviewDocument(inputs: PreviewInputs, density: number) {
+  const [html, setHtml] = useState("");
+  const [error, setError] = useState("");
+  const [fits, setFits] = useState<boolean>();
   useEffect(() => {
     // A document that finishes after the inputs changed again is dropped.
     let active = true;
@@ -240,26 +262,23 @@ function usePrintPreview(
       active = false;
     };
   }, [inputs, density]);
-  // A tag that overflows retries one density more compact, so it prints at
-  // the roomiest density that really fits.
-  const measure = () => {
-    const fit = contentFits(frame.current);
-    if (fit === undefined) return;
-    if (!fit && kind === "tag" && density < TAG_DENSITY_COUNT - 1)
-      setDensity(density + 1);
-    else setFits(fit);
-  };
-  const overflows = fits === false;
-  return { frame, html, error, setError, fits: !!fits, overflows, measure };
+  return { html, error, setError, fits, setFits };
 }
 
 // Restarts at the roomiest density whenever what the preview prints changes.
-function useDensity(inputs: object) {
+// A tag that overflows retries one density more compact, so it prints at the
+// roomiest density that really fits; the retry returns true when it moved on.
+function useDensity(inputs: { kind: InventoryPrintKind }) {
   const [tried, setTried] = useState({ inputs, density: 0 });
   if (tried.inputs !== inputs) setTried({ inputs, density: 0 });
   const density = tried.inputs === inputs ? tried.density : 0;
-  const setDensity = (next: number) => setTried({ inputs, density: next });
-  return [density, setDensity] as const;
+  const last = inputs.kind === "tag" ? TAG_DENSITY_COUNT - 1 : 0;
+  const retryDenser = (fit: boolean) => {
+    if (fit || density >= last) return false;
+    setTried({ inputs, density: density + 1 });
+    return true;
+  };
+  return [density, retryDenser] as const;
 }
 
 function savedSettings(key: string): Settings {
