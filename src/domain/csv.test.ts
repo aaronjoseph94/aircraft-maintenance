@@ -19,6 +19,12 @@ describe("toCsv", () => {
     ).toBe(`${BOM}"a","b","c"\r\n"1","2",""\r\n"4","","3"`);
     expect(toCsv([])).toBe(BOM);
   });
+  it("leads the header with the columns given, so no rows still show them", () => {
+    expect(toCsv([], ["a", "b"])).toBe(`${BOM}"a","b"`);
+    expect(toCsv([{ c: 1, a: 2 }], ["a", "b"])).toBe(
+      `${BOM}"a","b","c"\r\n"2","","1"`,
+    );
+  });
   it("writes null and undefined as empty, objects as JSON, and doubles quotes", () => {
     expect(
       toCsv([{ none: null, missing: undefined, list: [1, "x"], quote: 'a"b' }]),

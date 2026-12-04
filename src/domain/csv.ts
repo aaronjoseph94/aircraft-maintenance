@@ -15,13 +15,19 @@ const FORMULA_START = /^[=+\-@\t\r]/;
  * Renders records as a CSV file for download.
  *
  * @param rows - Records to export; a key a record lacks leaves its cell empty.
- * @returns A UTF-8 byte-order mark, a header row of every key in first-seen
- *   order, then one line per record, joined with CRLF. Every cell is
- *   double-quoted: null and undefined become "", objects become JSON, and text
- *   starting with = + - @, tab or CR gets a leading "'" so it stays text.
+ * @param columns - Columns the header starts with, so an export with no
+ *   rows still shows its shape.
+ * @returns A UTF-8 byte-order mark, a header row of `columns` then every
+ *   other key in first-seen order, then one line per record, joined with
+ *   CRLF. Every cell is double-quoted: null and undefined become "", objects
+ *   become JSON, and text starting with = + - @, tab or CR gets a leading "'"
+ *   so it stays text.
  */
-export function toCsv(rows: Record<string, unknown>[]): string {
-  const keys = [...new Set(rows.flatMap(Object.keys))];
+export function toCsv(
+  rows: Record<string, unknown>[],
+  columns: readonly string[] = [],
+): string {
+  const keys = [...new Set([...columns, ...rows.flatMap(Object.keys)])];
   const lines = [
     keys.map(formatCell),
     ...rows.map((row) => keys.map((key) => formatCell(row[key]))),
