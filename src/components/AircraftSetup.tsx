@@ -120,8 +120,11 @@ export function AircraftSetupPage({
     );
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
   if (aircraftUuid && !aircraft) return <AircraftNotFound />;
-  // Keyed by the draft, so another user signing in remounts the wizard with
-  // only their own draft.
+  // Keyed by the draft: the guard for a user change in place, such as the
+  // demo's owner and board previews, which swap the user without leaving the
+  // workspace. The remount drops the wizard's form state and binds only the
+  // new user's draft. The live app leaves the workspace between users
+  // (liveScreen.test.ts); no DOM test covers this key.
   const draftKey = setupDraftKey(namespace, s.user.id, aircraftUuid);
   return (
     <SetupWizard
