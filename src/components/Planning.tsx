@@ -157,7 +157,7 @@ function usePlanning() {
   const [horizon, setHorizon] = useState(HORIZONS[0]);
   const [aircraftFilter, setAircraftFilter] = useState("");
   const [kindFilter, setKindFilter] = useState("");
-  const today = recordsTodayOf(s!, Date.now());
+  const today = recordsToday(s!);
   const readable = readableAircraft(s!);
   const items = useMemo(() => readableForecast(s!, today), [s, today]).filter(
     (i) =>
@@ -183,6 +183,12 @@ function usePlanning() {
       s!.aircraft.find((a) => a.uuid === i.aircraftUuid)?.registration ??
       "Inventory",
   };
+}
+
+// Read on every render, as the device date was, so an open screen moves to
+// the next records day on its next update.
+function recordsToday(s: Snapshot): string {
+  return recordsTodayOf(s, Date.now());
 }
 
 function PlanningActions({ plan }: PlanProps) {
