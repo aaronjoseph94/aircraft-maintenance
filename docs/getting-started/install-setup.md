@@ -10,7 +10,7 @@ sequenceDiagram
   participant V as Vendor
   participant I as The install
   C->>C: open Convex, Cloudflare, Resend and R2 accounts
-  C->>C: make a setup code; keep the code, copy its fingerprint
+  C->>C: make a setup code, keep it, copy its fingerprint
   C->>V: deploy key, Cloudflare token, address, fingerprint<br/>(never the Resend key, the code or a password)
   V->>I: First-time setup: checks, sign-in keys,<br/>functions and schema, setup open 7 days
   V->>I: first deploy of the site
@@ -19,7 +19,7 @@ sequenceDiagram
   C->>I: work through Getting started
 ```
 
-1. **Open the accounts** (install guide steps 1–5): a Convex project, a Cloudflare account with the domain, a Resend account with a verified sending domain and, for off-site backups, an R2 bucket. The customer owns every account.
+1. **Open the accounts** (install guide steps 1–5): choose the install's address, and open a Convex project, a Cloudflare account with the domain, a Resend account with a verified sending domain and, for off-site backups, an R2 bucket. The customer owns every account.
 2. **Make the setup code** (step 6) on the setup-code page, offline. The code stays in the customer's password manager; only its **fingerprint** (`sc1.…`) goes to the vendor. The page can be checked against its published SHA-256 first ([the first administrator](../install-setup.md#the-published-hash)).
 3. **Hand over** (step 7) the deploy values through the secure channel the vendor names. The vendor keeps them in a deployment environment set aside for the install.
 4. **First-time setup** (step 8) is a GitHub Actions workflow the vendor runs. It refuses a deployment that already has users, configures the sign-in keys and site address, deploys the Convex functions and schema, and opens setup with the fingerprint for 7 days.
