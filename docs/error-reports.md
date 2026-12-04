@@ -1,5 +1,7 @@
 # Error reports
 
+> **In short:** when the app meets an error, the device sends a scrubbed report to the vendor's error reporting so the vendor can fix the fault. Personal data and record text are removed before it leaves the device, and the customer sets nothing up.
+
 When the app meets an error on a device, it sends a report to the product vendor (the vendor below), so the vendor can find and fix the fault. Every install reports to the vendor's one Sentry project, and the customer sets nothing up. Before a report leaves the device, the app removes personal data and record text from it.
 
 This page says what a report holds, what is removed, who receives it, how long it is kept and how one install's reports are deleted, and it carries two drafts for a lawyer. The vendor's set-up and operating steps are in the [monitoring runbook](runbooks/monitoring.md#sentry-browser-errors). A system administrator sees whether reporting is on under Settings → System → **Deployment status** ([Settings](wiki/Settings.md#system)).

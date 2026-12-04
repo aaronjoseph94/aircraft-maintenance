@@ -1,5 +1,7 @@
 # Addresses and external lookup
 
+> **In short:** inventory locations, Flight Programs, purchase orders and parts requests share one set of address fields, and the formatted address, contact included, prints on purchase order and shipping PDFs.
+
 Inventory locations, Flight Programs, purchase orders, and parts/repair requests use the same fields: company, street, apartment/suite, city, state/province, ZIP/postal code, country, contact name, email, and phone. The formatted address, including contact information, flows into PO and shipping PDFs. Existing free-text addresses remain available for manual separation; no attempt is made to guess their city or postal code.
 
 Selecting an inventory location autofills the PO shipping address and its separate contact fields. A manually edited shipping address is preserved. Changes clear the user's confirmation; newly structured PO shipping addresses must pass format/completeness checks and be confirmed before the PO is issued. Existing legacy POs remain readable and usable.

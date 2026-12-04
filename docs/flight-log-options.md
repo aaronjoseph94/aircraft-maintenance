@@ -1,5 +1,7 @@
 # Aircraft options in the flight log
 
+> **In short:** options on an aircraft's profile add fields to its flight form, flights opened from a flight plan included.
+
 Aircraft profile options control additional fields in the flight form, including flights opened from a flight plan:
 
 | Aircraft options                          | Additional fields                                                      |

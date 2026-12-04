@@ -1,5 +1,7 @@
 # Aircraft checklists
 
+> **In short:** pilots import ForeFlight `.fmd` checklists or build new ones with Normal, Abnormal and Emergency categories; an import always creates a new set and overwrites nothing.
+
 Open **Checklists** in the navigation. Use **Import .fmd** to select a ForeFlight checklist, review its name, aircraft assignment and contents, then **Save checklist**. Imports create a new set; they do not overwrite the original file or an existing set. **New checklist** creates a blank set with Normal, Abnormal and Emergency categories.
 
 The reader has category tabs, a group/checklist sidebar, challenge/response rows and preserved headings and notes. Tap an item or use **Check next item**. **Skip next item** leaves an item explicitly incomplete. Reset applies to the current checklist or the whole set after confirmation. Progress counts only checkable entries, never headings or notes. Checkmarks and skips are saved per user, browser and checklist revision and work offline after the app has been cached. They are not a shared flight log or a sign-off. Editing/importing the shared definition requires a connection. A saved revision starts fresh personal progress.

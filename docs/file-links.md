@@ -1,5 +1,7 @@
 # File links that expire
 
+> **In short:** no stored file reaches the browser by a lasting address: a file opens only for someone who may see its record, through a link that stops working five minutes after it is issued.
+
 Status: built for every stored file; see [What is left](#what-is-left).
 
 ## The problem

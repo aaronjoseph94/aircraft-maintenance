@@ -1,5 +1,7 @@
 # Component templates
 
+> **In short:** a component template lists component types and their requirements for one aircraft make and model, entered by hand or from a UTF-8 CSV, and is reused for matching aircraft in the same Flight Program.
+
 Open Components → Imported components → Component templates → New template / import CSV. Enter a name and aircraft make/model matching an aircraft profile. Import a UTF-8 CSV or edit the CSV text. Templates belong to the current Flight Program and can be reused for matching aircraft.
 
 Required CSV headers: `Component type,ATA chapter,Part number,Component Name`. ATA and part-number cells can be blank. Optional headers: `Manufacturer,Position,ID,Parent ID`.

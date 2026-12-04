@@ -1,5 +1,7 @@
 # Aircraft Spruce connection
 
+> **In short:** a Flight Program can link its own Aircraft Spruce account under Settings → Flight Program; the credentials are checked against Aircraft Spruce before they are saved, and only Flight Program administrators manage them.
+
 Under **Settings → Flight Program → Aircraft Spruce account** (Vendors links there), choose **Update…**; the row's status pill says **Linked** or **Not linked**. Enter the API user ID, password and API key, and confirm the account catalog currency. The app validates the credentials against the documented orders download endpoint before saving them. Flight Program administrators (the app's messages say "inventory administrator") manage the connection for their active Flight Program. Each program has its own account and catalog; there is no global fallback.
 
 Credentials are stored in a dedicated server table, not in vendor notes, user snapshots, offline storage, or audit details. Settings queries return only connection status, version, currency and catalog refresh metadata. Replacing/disconnecting an account invalidates previous catalog and order snapshots. Linking and disconnecting are recorded in the change log with the actor, never the credentials. Requests that finish after replacement cannot save results against the new account. Configure credentials in the connected app, not demo mode; local research credentials are not imported automatically.
