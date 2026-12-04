@@ -1,5 +1,7 @@
 # Logbook page photos
 
+> **In short:** a logbook page photo ties an app record to the paper logbook: a photo of the handwritten flight line, or of a work order's signed page. The signed paper logbook stays the maintenance record.
+
 While an organisation keeps the paper aircraft logbooks beside the app, A **logbook page photo** ties an app record to the paper: a photo of the handwritten line attached to the flight, or of the signed page attached to a work order's logbook entry. The signed paper logbook stays the maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)); the photo only shows which paper line an app row answers to, and the monthly [paper check](reconciliation.md) lists which rows have one.
 
 ## Flights

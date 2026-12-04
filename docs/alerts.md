@@ -1,5 +1,9 @@
 # Alerts, urgent alerts and expiring dates
 
+> **In short:** alerts list what needs attention (limits coming due or passed, ADs to review, grounded aircraft, certificates and expiring dates) under the bell and on the Alerts page, offline too. Once email is set up, members can get a daily digest at about 08:00 in the records time zone, and urgent alerts by email and on their devices right after the change that caused them.
+
+<img src="wiki/images/alerts.png" alt="The demo Alerts page, What needs attention, with two Coming due alerts: the annual inspection on N182DF and the 100-hour inspection on N206DF with 8.8 hours remaining" width="720">
+
 Alerts tell a member what needs attention in their Flight Program: inspections, ADs and component limits coming due or passed, ADs to review, grounded aircraft, their own certificates, FAA documents to review, expiring dates, and for administrators, one member's open problem reports piling up. They appear under the bell in the header and on the **Alerts** page for everyone who can read the aircraft concerned, including in demo mode. The rules live in `src/domain/alerts.ts`; the bell and the page compute alerts from the workspace snapshot, so they work offline from the last snapshot. The page's search narrows the list by alert title, detail or aircraft registration; **Mark all read** still marks every current alert.
 
 Each alert has a key that changes when its substance changes (the record, the due point). Read marks and sent emails are kept by key, so a changed alert is unread again and is emailed again.

@@ -1,5 +1,7 @@
 # Aircraft dashboard photos
 
+> **In short:** each aircraft can have one photo on its card, uploaded, replaced or removed under Aircraft → Edit aircraft → Dashboard photo; a photo change saves at once.
+
 Open **Aircraft → Edit aircraft → Dashboard photo** to upload, replace or remove a photo. For a new aircraft, save the aircraft first and then open Edit aircraft. Photo changes save immediately, independently of the aircraft details form.
 
 JPEG, PNG and WebP images up to 5 MiB are accepted. The browser decodes the image and converts it to a JPEG no larger than 1024 pixels on its longest edge. Dashboard cards display a cropped thumbnail; aircraft without a photo show the install's default aircraft photo ([below](#default-aircraft-photo)).

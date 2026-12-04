@@ -1,5 +1,7 @@
 # History paging
 
+> **In short:** the workspace holds a retention window of history and loads older flights, problem reports, work orders, parts requests, purchase orders and flight plans page by page ([ADR-0013](adr/0013-history-retention-window.md)). This page is for developers.
+
 The workspace keeps a retention window of history; older flights, problem reports, work orders, parts requests, purchase orders and flight plans load page by page ([ADR-0013](adr/0013-history-retention-window.md)). This page holds the window's rule, the derived columns and tables its reads use, the saves, queries and screens built on it, the release steps, and what it reads.
 
 Status: the window is on, and since H5 it covers parts requests, purchase orders and flight plans too. At 20 fleet-years every snapshot succeeds: the administrator's reads 7.27 MiB at one year and 8.84 at twenty. It misses the plan's 4 MiB bar and grows about 0.08 MiB a year, from the ADs' compliance history and component movements ADR-0013 keeps complete ([what still grows](#measured-at-20-fleet-years-s8-h5-release)).
@@ -252,7 +254,7 @@ The client's change-log visibility rule for cost rows (`src/domain/programs.ts:4
 
 ### Before deploying S7
 
-These are the release steps for any release that adds derived columns or lookup keys, and after every restore. In this order, each until it reports 0 (see the README's [one-off steps](../README.md#one-off-steps-for-deployments-with-older-data)):
+These are the release steps for any release that adds derived columns or lookup keys, and after every restore. In this order, each until it reports 0 (see [one-off steps](deployment.md#one-off-steps-for-deployments-with-older-data)):
 
 1. `migrations:backfillHistoryColumns` ([above](#running-the-backfill)), which fills every derived column and lookup key;
 2. `migrations:rebuildRecordNumbers` ([above](#rebuilding-the-number-rows));

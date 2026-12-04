@@ -1,5 +1,9 @@
 # Records package
 
+> **In short:** **Export records package** gives one aircraft's complete records as a ZIP (a `records.pdf`, one CSV per table, Form 337 copies, work order attachments and logbook page photos) for an FAA inspector, a buyer or an insurer. It is on the aircraft dialog and on Change history, and works in demo mode.
+
+<img src="images/aircraft-status.png" alt="The demo aircraft dialog for N206DF with its status, readings and inspection schedules, and the Export status sheet and Export records package buttons" width="720">
+
 **Export records package** gives a mechanic or administrator the complete record set the app holds for one aircraft, as one ZIP file, for an FAA inspector (14 CFR 91.417(c)), a buyer at transfer of the aircraft (91.419) or an insurer. It is the on-demand per-aircraft export that [ADR-0004](adr/0004-logbook-generator-and-status-record-system.md) decided on. The button is in the aircraft dialog on the Dashboard (**View aircraft**, beside **Export status sheet**) and on the **Change history** screen once an aircraft is chosen in the filter. It works in demo mode.
 
 ## Who can export

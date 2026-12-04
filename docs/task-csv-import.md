@@ -1,5 +1,7 @@
 # Import a task file to one destination
 
+> **In short:** a task file is imported from CSV into one destination for the whole file, an inspection template or an existing inspection, after a preview of every row.
+
 Choose **Import tasks CSV** from **Inspection templates**, **Inspections**, or **Job cards**. The existing manual CSV import window also provides **Import task file to one template or inspection**.
 
 1. Select **Inspection template** or **Existing inspection** and choose the destination for the whole file.

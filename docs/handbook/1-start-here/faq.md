@@ -32,15 +32,15 @@ It only moves an install forward: it deploys only the newest commit on `main`. A
 Screens: roll the website back in Cloudflare, instantly. Data or functions: Convex can't roll back, so revert the commit on `main` and run **Deploy an install** from `main` for each install to release the revert ([bad deploy](../../runbooks/incident-response.md#bad-deploy)).
 
 **Do I need to run anything after a deploy?**
-Normally no. A release that needs a one-off command names it in its pull request and in the README ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)). After a release that adds derived columns or keys, and after any restore, run the three history migrations until each returns `missing: 0`, then `reconcileCostLedger` until it returns `differing: 0`, as the same README section lists. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first.
+Normally no. A release that needs a one-off command names it in its pull request and in the deployment guide ([deployment](../../deployment.md#one-off-steps-for-deployments-with-older-data)). After a release that adds derived columns or keys, and after any restore, run the three history migrations until each returns `missing: 0`, then `reconcileCostLedger` until it returns `differing: 0`, as the same section of the deployment guide lists. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first.
 
 **Deploy an install refused the settings or the Content-Security-Policy. Why?**
-Its step **Write the install's files** checks `INSTALL_SETTINGS` and pins the policy from `public/_headers` to the install's own hosts. It stops before anything is deployed when a Convex or Sentry address cannot be named exactly in the policy (plain http, a port, a wildcard or an IP address), or when the release's policy has lost a wildcard it pins. The message names the field or the source. Check settings before a deploy as the README's [Deployment](../../../README.md#deployment) shows.
+Its step **Write the install's files** checks `INSTALL_SETTINGS` and pins the policy from `public/_headers` to the install's own hosts. It stops before anything is deployed when a Convex or Sentry address cannot be named exactly in the policy (plain http, a port, a wildcard or an IP address), or when the release's policy has lost a wildcard it pins. The message names the field or the source. Check settings before a deploy as the deployment guide's [Deployment](../../deployment.md#deployment) shows.
 
 ## Outages
 
 **What if Convex is down?**
-Nobody can sign in, load data or sync. Installed apps still open their copy: pilots keep logging flights and problem reports, which wait in the Sync center and send themselves later. Everything else waits. Check [Convex status](https://status.convex.dev) and Better Stack. If Convex lost the data, restore from a backup ([backup runbook](../../runbooks/backup-restore.md#real-restore-production)). Convex's own backups go back 7 days; the off-site copies in R2 go back further.
+Nobody can sign in, load data or sync. Installed apps still open their copy: pilots keep logging flights and problem reports, which wait in the Sync center and send themselves later. Everything else waits. Check [Convex status](https://status.convex.dev) and the install's own uptime monitor, if one is set up ([monitoring](../../runbooks/monitoring.md)). If Convex lost the data, restore from a backup ([backup runbook](../../runbooks/backup-restore.md#real-restore-production)). Convex's own backups go back 7 days; the off-site copies in R2 go back further.
 
 **What if Cloudflare is down?**
 The website doesn't load for new visits. Installed apps open from their cache and still reach Convex, so they keep working.
@@ -49,7 +49,7 @@ The website doesn't load for new visits. Installed apps open from their cache an
 No CI, no deploys and no backups while it is down. Production keeps running.
 
 **What if a backup fails?**
-When a run fails, GitHub emails whoever started it, Better Stack alerts on the missed heartbeat, and system administrators with the daily digest on get "Off-site backups" in the next one. Running it again is always safe ([backup runbook](../../runbooks/backup-restore.md#when-a-backup-run-fails)).
+When a run fails, GitHub emails whoever started it, the install's uptime monitor alerts on the missed heartbeat if one is set up, and system administrators with the daily digest on get "Off-site backups" in the next one. Running it again is always safe ([backup runbook](../../runbooks/backup-restore.md#when-a-backup-run-fails)).
 
 ## People and access
 

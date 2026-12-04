@@ -1,0 +1,68 @@
+# Features by who uses them
+
+> **In short.** Every feature, grouped by the people who use it: pilots, mechanics and inspectors, program administrators, and owners and board members, with a link to the page that holds its rules. The [handbook's feature table](handbook/2-how-it-works/features.md) lists the same features one line each.
+
+<p align="center">
+  <img src="previews/mobile.png" alt="The Overview on a phone, with the fleet counts and the bottom tab bar around the Log flight button" width="260">
+  &nbsp;&nbsp;&nbsp;
+  <img src="previews/flight-entry.png" alt="The Log a flight form on a phone" width="260">
+</p>
+
+## Pilots
+
+- **Log a flight** on a phone, online or offline. The form shows the starting Hobbs and tach for the pilot to verify, and pending entries sync by themselves ([offline entries](offline.md)).
+- **Report a discrepancy** from the same place, also offline. The **Discrepancies** screen has its own place under Fly: counts of open, grounding, deferred and resolved-this-month reports, search with Open and All filters, and one **Record resolution** button per report, with a link to the work order that covers it.
+- **See whether the aircraft may fly**: aircraft status, a dispatch gate and MEL deferrals (terms in the [glossary](../GLOSSARY.md)).
+- **Checklists and flight plans**: imported ForeFlight checklists and ICAO flight plan PDFs read in the browser ([checklists](checklists.md), [flight plans](flight-plans.md), [flight log options](flight-log-options.md)).
+- **Photograph the paper logbook line** for a flight ([logbook page photos](logbook-photos.md)).
+- **Open manuals offline** with **Keep on this device** ([reference library](reference-library.md)).
+
+## Mechanics and inspectors
+
+- **Inspections** by hours, calendar, cycles or landings, built from templates ([inspection templates](inspection-templates.md), [landing schedules](landing-schedules.md), [maintenance workflows](maintenance-workflows.md)).
+- **Work orders, task templates and job cards** with signoffs, and generated logbook entry wording ([work orders](work-orders.md), [task cards](task-cards.md), [logbook entries](logbook-entries.md)).
+- **Component life tracking** with templates and printed tags ([component templates](component-templates.md), [tracked components in inventory](component-inventory.md)).
+- **Airworthiness directives** with FAA DRS monitoring ([airworthiness directives](airworthiness.md)).
+- **Inventory** with QR labels, shelf life and core returns ([tags and labels](inventory-printing.md), [attachments](inventory-attachments.md)).
+- **Parts and purchasing**: parts and repair requests, purchase orders, vendors and Aircraft Spruce ordering ([requests](parts-and-repair-requests.md), [parts availability](maintenance-parts.md), [purchase orders](purchase-orders.md), [vendors](vendors.md), [Aircraft Spruce](aircraft-spruce.md)).
+- **Certificates**: pilot and mechanic certificates with license copies ([user certifications](user-certifications.md)).
+- **CSV imports** for maintenance records and task files ([maintenance CSV import](maintenance-csv-import.md), [task file import](task-csv-import.md)).
+- **Engine trends and cost tracking.**
+
+## Program administrators
+
+- **Set up an aircraft**: a wizard that loads an aircraft's history from CSV templates after a dry run ([aircraft setup](aircraft-setup.md)).
+- **Flight Programs, permission groups and users** ([Flight Program access](flight-program-access.md), [aircraft and programs](aircraft-programs.md)).
+- **Alerts** under the bell, a daily email digest, urgent alerts by email and on devices, and expiring dates such as insurance or a service key ([alerts](alerts.md)).
+- **Forecasting and planning** of what falls due across the fleet.
+- **Conflict review** for flights that collide or run longer than 24 hours, and a review step when two people change the same record: **Keep mine** applies only the fields you changed on top of the other person's save ([offline entries and colliding changes](offline.md)).
+- **Change history**: an append-only change log with a weekly summary ([change history](change-history.md)).
+- **Paper check**: a monthly list to tick against the paper logbooks ([paper check](reconciliation.md)).
+- **Records package**: the complete record set for one aircraft as one ZIP file ([records package](records-export.md)).
+- **Organization**: the organization the install serves, its name, address, website and certificate number, shown on About these records ([organization](organization.md)).
+- **Records time zone**: the calendar the server's alerts, work order numbers and renewal dates are judged on, changed by system administrators with a reason and kept as an audited history ([records time zone](records-time-zone.md)).
+- **Addresses**: saved shipping addresses and address lookup ([saved addresses](saved-addresses.md), [addresses](address-verification.md)).
+
+## Owners and board members
+
+- **Owner portal**: a reduced, read-only view of the aircraft an owner group names ([Flight Program access](flight-program-access.md)).
+- **Board view**: a read-only fleet summary with a PDF to take to the meeting ([board view](board-view.md)).
+- A member who holds both an owner group and a board group sees those two views side by side, never the full workspace.
+
+## The look
+
+- **One design across the app**: white pages and cards, the Outfit font, one accent colour (Cobalt, #2563EB, unless a system administrator picks another of the six presets under [Settings → Organization → Look](organization.md#look)), and status colours kept for status only (green for airworthy, amber for due soon, red for grounded or overdue), always with a word and an icon.
+- **Navigation**: a white sidebar on desktops grouped under Fly, Maintain and Manage, an icon rail on tablets, and a bottom tab bar with **Log flight** and a **More** sheet on phones. Lists restack on phones instead of scrolling sideways.
+- **Charts** for fleet readiness and hours flown, inspections, the flight log, work orders, stock levels, costs and more, each with a text alternative.
+- **A stock Cessna picture** on every aircraft card until an aircraft photo is uploaded, and icons from Phosphor. Motion is subtle and stops when the device asks for reduced motion.
+
+## Details worth knowing before you enter data
+
+- There is no legacy operational data to import. Create aircraft with verified opening Hobbs and tach readings, total-time adjustments, cycles and landings, then create users and permission groups.
+- The flight form shows read-only **Starting Hobbs** and **Starting tach** for pilot verification, with separate ending-reading inputs. Starting readings stay paired with the aircraft version when the form opens. Historical flights display their recorded starting readings, not today's counters. The flight log includes all four start and end values. Offline starting readings use the cached record; conflicts still require review.
+- Aircraft total time uses the selected Hobbs or tach meter plus **Total time adjustment**.
+- Number and money fields refuse a decimal comma ("2342,5" or "45,50") with a message beside the field, so a slip cannot be saved as a value ten or a hundred times too large.
+- Flight Programs have an editable directory with name, address, email, contact name and website.
+- While paper logbooks run beside the app, the monthly [paper check](reconciliation.md) lists each aircraft's flights and completed work orders to tick against the paper.
+
+The vocabulary is in [GLOSSARY.md](../GLOSSARY.md).

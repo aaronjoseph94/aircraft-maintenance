@@ -1,5 +1,9 @@
 # Records time zone
 
+> **In short:** the server keeps the install's dates (overdue, record numbers' years, board quarters, export dates) on one records time zone, adopted from the deployment (US Eastern, `America/New_York`, by default) until a system administrator saves one. A change needs a reason, is kept in the change log and applies from then on; nothing already recorded is re-dated.
+
+<img src="images/records-time-zone.png" alt="Settings, Records time zone in the demo: Eastern Time (America/New_York) set by Alex Morgan, a time zone select, a Reason for the change field and a Change time zone button" width="720">
+
 The records time zone is the calendar the server keeps the install's dates
 on. The server runs in UTC, where the date turns in the evening across the
 Americas, so it needs a zone to know which day it is where the records are

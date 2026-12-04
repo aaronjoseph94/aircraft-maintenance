@@ -27,45 +27,7 @@ App users cost nothing; only whoever administers Convex needs a Convex seat ([AD
 
 ## The parts
 
-```mermaid
-flowchart LR
-  People["Pilots, mechanics, administrators,<br/>owners, board<br/>phones, tablets, desktops"]
-  subgraph CF["Cloudflare"]
-    Site["Website: app.example.com<br/>static files + the install's Worker"]
-    R2[("R2 bucket<br/>backups")]
-  end
-  subgraph CX["Convex (Pro)"]
-    Fns["Functions and<br/>permission checks"]
-    DB[("Records and<br/>change log")]
-    Files[("Files: manuals, photos,<br/>attachments, Form 337s")]
-    Jobs["Scheduled jobs"]
-  end
-  subgraph Out["Outside services, called only by Convex"]
-    Ext["FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
-  end
-  subgraph GH["GitHub Actions"]
-    CI["CI"] -->|green push on main| Staging["Deploy staging"]
-    Staging -->|staging install| Deploy["Deploy an install<br/>by hand for other installs"]
-    Nightly["Nightly backup<br/>by hand"]
-  end
-  BS["Better Stack<br/>uptime + heartbeat"]
-  DBX[("Dropbox, optional<br/>readable Excel copy")]
-
-  People -->|"app shell (HTTPS)"| Site
-  People -->|"live data (WebSocket)"| Fns
-  Fns --> DB
-  Fns --> Files
-  Jobs --> Fns
-  Fns --> Ext
-  Deploy -->|publishes| Site
-  Deploy -->|deploys| Fns
-  Nightly -->|export| CX
-  Nightly --> R2
-  Nightly -.-> DBX
-  Nightly -.->|ping| BS
-  BS -.->|checks| Site
-  BS -.->|checks| Fns
-```
+The diagram of how the parts connect is in [architecture](../../architecture.md#the-parts-of-an-install).
 
 | Part            | What it is                                                                                                             | Where it is set up                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |

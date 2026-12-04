@@ -1,0 +1,448 @@
+[
+  {
+    "file": "docs/images/overview.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "scroll",
+        "role": "heading",
+        "name": "Aircraft 03"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/getting-started.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/aircraft-status.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "View aircraft",
+        "nth": 0
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "N206DF",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/work-order.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "in": "dialog",
+        "value": "Alex Morgan"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "in": "dialog",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Details",
+        "nth": 0
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "WO-2026-0001",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/logbook-entry.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "goto",
+        "route": "/work-orders"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "fill",
+        "label": "Assigned supervisor",
+        "in": "dialog",
+        "value": "Alex Morgan"
+      },
+      {
+        "do": "select",
+        "label": "Existing work item",
+        "in": "dialog",
+        "option": "Inspection \u00b7 100-hour inspection: Airframe and engine inspection"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Add selected work",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Open work order",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "WO-2026-0001",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Details",
+        "nth": 0
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "WO-2026-0001",
+        "in": "dialog"
+      },
+      {
+        "do": "click",
+        "text": "100-hour inspection: Airframe and engine inspection",
+        "in": "dialog",
+        "nth": 0
+      },
+      {
+        "do": "check",
+        "label": "Include in log book entry",
+        "in": "dialog"
+      },
+      {
+        "do": "scroll",
+        "text": "Sample log book entry",
+        "in": "dialog"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/inventory.png",
+    "route": "/inventory",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New location"
+      },
+      {
+        "do": "fill",
+        "label": "Location name",
+        "in": "dialog",
+        "value": "Main hangar"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Main hangar",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "New stock item"
+      },
+      {
+        "do": "fill",
+        "label": "Part number",
+        "in": "dialog",
+        "value": "DEMO-1001"
+      },
+      {
+        "do": "fill",
+        "label": "Description",
+        "in": "dialog",
+        "value": "Oil filter"
+      },
+      {
+        "do": "select",
+        "label": "Location",
+        "in": "dialog",
+        "option": "Main hangar"
+      },
+      {
+        "do": "fill",
+        "label": "Qty",
+        "in": "dialog",
+        "value": "6"
+      },
+      {
+        "do": "fill",
+        "label": "Reorder at or below",
+        "in": "dialog",
+        "value": "2"
+      },
+      {
+        "do": "fill",
+        "label": "Cost",
+        "in": "dialog",
+        "value": "18.50"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Save",
+        "in": "dialog"
+      },
+      {
+        "do": "wait",
+        "text": "Oil filter",
+        "nth": 0
+      },
+      {
+        "do": "scroll",
+        "role": "heading",
+        "name": "Stock levels"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/settings-look.png",
+    "route": "/settings",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "My account"
+      },
+      {
+        "do": "scroll",
+        "role": "heading",
+        "name": "Look"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/records-time-zone.png",
+    "route": "/settings",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "My account"
+      },
+      {
+        "do": "scroll",
+        "role": "heading",
+        "name": "Records time zone"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/sign-in.png",
+    "route": "/",
+    "viewport": {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 2
+    },
+    "install": "scripts/screenshots/install-sign-in.json",
+    "actions": [
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Welcome back."
+      }
+    ]
+  },
+  {
+    "file": "docs/images/phone-log-flight.png",
+    "route": "/",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "wait",
+        "role": "article",
+        "name": "N182DF"
+      },
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Log flight",
+        "in": "navigation"
+      },
+      {
+        "do": "wait",
+        "role": "heading",
+        "name": "Log a flight"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "option": "N206DF \u00b7 206 Stationair"
+      },
+      {
+        "do": "select",
+        "label": "Pilot",
+        "option": "Jordan Lee"
+      },
+      {
+        "do": "fill",
+        "label": "Ending Hobbs *",
+        "value": "2342.6"
+      },
+      {
+        "do": "fill",
+        "label": "Origin",
+        "value": "KFDK"
+      },
+      {
+        "do": "fill",
+        "label": "Destination",
+        "value": "KFDK"
+      }
+    ]
+  },
+  {
+    "file": "docs/images/phone-report-problem.png",
+    "route": "/discrepancies",
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "isMobile": true
+    },
+    "actions": [
+      {
+        "do": "click",
+        "role": "button",
+        "name": "Report a problem"
+      },
+      {
+        "do": "select",
+        "label": "Aircraft",
+        "in": "dialog",
+        "option": "N206DF"
+      },
+      {
+        "do": "fill",
+        "label": "What did you observe?",
+        "in": "dialog",
+        "value": "Crack in the left wingtip fairing, about two inches long. Found on the ramp after landing."
+      },
+      {
+        "do": "check",
+        "label": "Aircraft not airworthy until resolved",
+        "in": "dialog"
+      }
+    ]
+  }
+]

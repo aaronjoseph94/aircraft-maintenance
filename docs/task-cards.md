@@ -1,5 +1,7 @@
 # Job cards
 
+> **In short:** job card templates keep reusable instructions on an inspection, component requirement or discrepancy; adding that item to a work order copies them into independent job cards, where work and signoffs are recorded.
+
 Use **Job card templates → Create job card template** on an inspection, installed component service requirement, or discrepancy to keep reusable instructions as a job card template. Adding that source to a work order copies each of its job card templates into the order as an independent job card. Open **Job cards** in the order details to record work and signoffs. Standalone cards can also be created from **Job cards → New job card** (under **Maintain** in the navigation).
 
 Job card templates contain instructions, notes and required parts, and are never worked or signed; results and signoffs belong to the job cards in work orders. Each job card copied from a template retains its template origin, starts in draft, and has no execution results. Later template edits apply to future copies only. For existing orders, use **Add missing job card templates**. Repeating this action does not duplicate existing job cards.

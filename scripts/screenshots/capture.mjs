@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 /**
- * Responsibility: Retakes the user-guide screenshots listed in shots.json
- *   from the demo app, each at its own viewport and pixel size.
+ * Responsibility: Retakes the documentation screenshots listed in a shot
+ *   list from the demo app, each at its own viewport and pixel size.
  * Layer: Script. Documentation tooling, run by hand; nothing imports it.
- * Dependencies: playwright, vite, scripts/serve-dist.mjs,
+ * Dependencies: playwright, sharp, vite, scripts/serve-dist.mjs,
  *   scripts/screenshots/install-demo.json, node built-ins.
  *
- *   node scripts/screenshots/capture.mjs [--only overview.png,...] \
- *     [--port 4174]
+ *   node scripts/screenshots/capture.mjs [--shots <file>] \
+ *     [--only overview.png,...] [--port 4174]
  *   node scripts/screenshots/capture.mjs --check [--shots <file>]
  *
  * The build is served as a demo-only install (install-demo.json), which opens
  * the demo with no sign-in and no browser-storage flag. The build goes to a
  * temporary folder, so dist/ is left alone. Each shot gets a fresh browser
  * context, so it starts from the demo's fictional seed; whatever else a
- * picture needs, its actions enter through the app's screens. CHROMIUM_PATH
- * names the browser when Playwright cannot find its own.
+ * picture needs, its actions enter through the app's screens. A shot's
+ * "install" swaps the served install config for that shot alone, for the
+ * screens a demo-only install never shows (the sign-in card). CHROMIUM_PATH,
+ * when set, names the browser; otherwise Playwright's own is used.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,9 +34,16 @@ const DEMO_INSTALL = fileURLToPath(
   new URL("./install-demo.json", import.meta.url),
 );
 const DEFAULT_PORT = "4174";
-// Pictures land only in the user guide's image folders.
-const OUTPUT_DIRS = ["docs/wiki/images/", "docs/previews/"];
-const SHOT_KEYS = ["file", "route", "viewport", "actions"];
+// Pictures land only in the documentation's image folders.
+const OUTPUT_DIRS = ["docs/wiki/images/", "docs/previews/", "docs/images/"];
+const SHOT_KEYS = ["file", "route", "viewport", "actions", "install"];
+// Install configs a shot may switch to live beside this script.
+const INSTALL_DIR = "scripts/screenshots/";
+// serve-dist's control path for swapping the served install config.
+const INSTALL_CONTROL_PATH = "/__install";
+// Above this a picture is re-encoded with a palette, so the docs stay light
+// to clone and to load on GitHub.
+const MAX_PNG_BYTES = 400 * 1024;
 const VIEWPORT_KEYS = ["width", "height", "deviceScaleFactor", "isMobile"];
 // A target names one element by role and accessible name, label or text.
 // "in" looks inside the last element with that role (the topmost dialog, the
@@ -146,8 +155,10 @@ function validateShot(shot, where) {
   assertObject(shot, where);
   assertKnownKeys(shot, where, SHOT_KEYS);
   if (!isPicturePath(shot.file))
-    fail(where, `"file" must be a .png path under ${OUTPUT_DIRS.join(" or ")}`);
+    fail(where, `"file" must be a .png path under ${OUTPUT_DIRS.join(", ")}`);
   if (!isRoute(shot.route)) fail(where, `"route" must start with "/"`);
+  if (shot.install !== undefined && !isInstallPath(shot.install))
+    fail(where, `"install" must be a .json path under ${INSTALL_DIR}`);
   validateViewport(shot.viewport, `${where}.viewport`);
   if (shot.actions !== undefined && !Array.isArray(shot.actions))
     fail(where, `"actions" must be an array`);
@@ -199,6 +210,11 @@ function validateTarget(action, where) {
 
 function isRoute(route) {
   return typeof route === "string" && route.startsWith("/");
+}
+
+function isInstallPath(file) {
+  if (typeof file !== "string" || file.includes("..")) return false;
+  return file.startsWith(INSTALL_DIR) && file.endsWith(".json");
 }
 
 function isPicturePath(file) {
@@ -306,6 +322,38 @@ async function captureAll(shots, baseUrl) {
 }
 
 async function captureShot(browser, baseUrl, shot) {
+  if (!shot.install) return captureInContext(browser, baseUrl, shot);
+  await switchInstall(baseUrl, { config: readInstall(shot) });
+  try {
+    await captureInContext(browser, baseUrl, shot);
+  } finally {
+    await switchInstall(baseUrl, { reset: true });
+  }
+}
+
+function readInstall(shot) {
+  try {
+    return JSON.parse(readFileSync(path.join(REPO, shot.install), "utf8"));
+  } catch (error) {
+    throw new Error(
+      `${shotLabel(shot, shot.index)} cannot read ${shot.install}: ${firstLine(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+async function switchInstall(baseUrl, change) {
+  const response = await fetch(new URL(INSTALL_CONTROL_PATH, baseUrl), {
+    method: "POST",
+    body: JSON.stringify(change),
+  });
+  if (!response.ok)
+    throw new Error(
+      `The demo server refused the install change: ${await response.text()}`,
+    );
+}
+
+async function captureInContext(browser, baseUrl, shot) {
   const where = shotLabel(shot, shot.index);
   const {
     width,
@@ -384,7 +432,15 @@ async function savePicture(page, shot, where) {
   const actual = `${png.readUInt32BE(PNG_WIDTH_OFFSET)}x${png.readUInt32BE(PNG_HEIGHT_OFFSET)}`;
   if (actual !== expected)
     throw new Error(`${where} came out ${actual} pixels, not ${expected}.`);
-  writeFileSync(path.join(REPO, shot.file), png);
+  writeFileSync(path.join(REPO, shot.file), await compress(png));
+}
+
+// A palette of 256 colours keeps UI text sharp; the size check above has
+// already passed, and re-encoding keeps the dimensions.
+async function compress(png) {
+  if (png.length <= MAX_PNG_BYTES) return png;
+  const { default: sharp } = await import("sharp");
+  return sharp(png).png({ palette: true, compressionLevel: 9 }).toBuffer();
 }
 
 function firstLine(error) {
