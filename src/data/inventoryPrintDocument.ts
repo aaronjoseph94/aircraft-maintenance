@@ -2,7 +2,8 @@
  * Responsibility: Builds the printable HTML for an inventory label or a
  *   component removal tag, sized for a 2-inch-wide label printer.
  * Layer: Data. Browser-side HTML rendering; no React.
- * Dependencies: qrcode (loaded on demand), src/domain/inventoryPrinting.ts.
+ * Dependencies: qrcode (loaded on demand), src/domain/inventoryPrinting.ts,
+ *   src/domain/hiddenCharacters.ts.
  *
  * A printed tag identifies a removed part; it is not a certification, so its
  * signature line is left blank. Its removal date is a records date, so its
@@ -13,6 +14,7 @@ import type {
   InventoryPrintKind,
   TagFields,
 } from "../domain/inventoryPrinting";
+import { withoutHiddenCharacters } from "../domain/hiddenCharacters";
 
 const TAG_MIN_INCHES = 3.5;
 const LABEL_MIN_INCHES = 1;
@@ -86,7 +88,8 @@ export interface InventoryPrintDocument {
  * Renders a complete HTML page for one label or tag, with an @page size of
  * 2in by `height`. A label shows the part number (and serial for a
  * component) beside the QR code; a tag lists the removal fields and ends
- * with the zone line. All text is escaped.
+ * with the zone line. All text is escaped, and record text drops hidden
+ * characters.
  *
  * @param document - What to print.
  * @returns The HTML document.
@@ -111,7 +114,7 @@ export async function inventoryPrintDocument({
   const qr = url
     ? await renderQrSvg(url)
     : '<div class="qr-placeholder">Set QR website address</div>';
-  const e = htmlEscape;
+  const e = printed;
   const body =
     kind === "tag" && tag
       ? tagHtml(item, tag, qr, zoneNote)
@@ -180,7 +183,7 @@ async function renderQrSvg(url: string): Promise<string> {
 }
 
 function identityHtml(item: PrintableItem): string {
-  const e = htmlEscape;
+  const e = printed;
   const serial =
     item.kind === "component"
       ? `<small>SERIAL NO.</small><strong>${e(item.serial || "Not recorded")}</strong>`
@@ -188,8 +191,14 @@ function identityHtml(item: PrintableItem): string {
   return `<div class="identity"><small>PART NO.</small><strong>${e(item.partNumber || "Not recorded")}</strong>${serial}</div>`;
 }
 
+// A direction override in a part or serial number would print its digits
+// reversed on the physical tag, so record text drops hidden characters.
+function printed(text: string): string {
+  return htmlEscape(withoutHiddenCharacters(text));
+}
+
 function fieldHtml(label: string, text: string): string {
-  return `<div class="field"><b>${label}:</b> <span>${htmlEscape(text) || "&nbsp;"}</span></div>`;
+  return `<div class="field"><b>${label}:</b> <span>${printed(text) || "&nbsp;"}</span></div>`;
 }
 
 function tagHtml(
@@ -198,7 +207,7 @@ function tagHtml(
   qr: string,
   zoneNote: string,
 ): string {
-  const e = htmlEscape;
+  const e = printed;
   const fields: [string, string][] = [
     ["Part No.", item.partNumber],
     ["Description", tag.description],
@@ -218,7 +227,7 @@ function tagHtml(
   ];
   const rows = fields.map(([label, text]) => fieldHtml(label, text)).join("");
   const company = tag.company || "AIRCRAFT COMPONENT";
-  return `<header><strong style="font-size:${tagCompanyFontPt(company)}pt">${e(company)}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small><small class="zone-note">${e(zoneNote)}</small></div></footer>`;
+  return `<header><strong style="font-size:${tagCompanyFontPt(withoutHiddenCharacters(company))}pt">${e(company)}</strong><h1>PARTS REMOVAL<br>IDENTIFICATION TAG</h1></header>${rows}<footer><div class="qr">${qr}</div><div><b>Tag No.</b><div>${e(tag.tagNumber) || "____________"}</div><small>Scan for inventory record</small><small class="zone-note">${e(zoneNote)}</small></div></footer>`;
 }
 
 function printStyles(height: number): string {

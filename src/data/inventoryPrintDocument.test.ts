@@ -70,6 +70,28 @@ it("accepts labels of 1 to 6 inches and tags of 3.5 to 6", async () => {
   ).rejects.toThrow("Tags are available only for tracked components.");
 });
 
+it("prints record text on a tag and label without hidden characters", async () => {
+  const item = { ...component, partNumber: "PN\u202E12", serial: "S\u2066N" };
+  const fields = { ...tag, company: "Sky\u202Eline", reason: "Worn\u200F" };
+  const tagHtml = await inventoryPrintDocument({
+    item,
+    kind: "tag",
+    height: 4,
+    tag: fields,
+    zoneNote,
+  });
+  const labelHtml = await inventoryPrintDocument({
+    item,
+    kind: "label",
+    height: 1.25,
+    zoneNote,
+  });
+  for (const html of [tagHtml, labelHtml])
+    expect(html).not.toMatch(/[\u202E\u2066\u200F]/);
+  expect(tagHtml).toContain(">Skyline</strong>");
+  expect(labelHtml).toContain("<strong>PN12</strong>");
+});
+
 it("refuses a tag without its records time zone line", async () => {
   for (const blank of ["", "  "])
     await expect(
