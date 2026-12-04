@@ -1,5 +1,18 @@
 # Airworthiness directives
 
+> **In short:** each aircraft has an AD register: import or add ADs, review applicability with a reason, set required actions and their limits, and record compliance. Recorded compliance is never edited; a Flight Program administrator appends a correction with a reason that keeps the original. An overdue AD action grounds the aircraft, and the FAA DRS check can flag new ADs daily.
+
+```mermaid
+flowchart LR
+  A["Import or add an AD"] --> B{"Applicable?"}
+  B -->|"no, with a reason"| N["Not applicable"]
+  B -->|"yes"| C["Required actions<br/>and due limits"]
+  C --> W["Work order<br/>(optional)"]
+  C --> R["Record compliance"]
+  W --> R
+  R -->|"mistake found"| X["Correct entry:<br/>appended, original kept"]
+```
+
 Open **Airworthiness directives** from the navigation and select an aircraft. The search beside it narrows the register by AD number, subject, section, make, model, amendment, superseding AD or required action, and opens every group so the matches are in view; the counts above still cover all of the aircraft's ADs.
 
 ## Import and review

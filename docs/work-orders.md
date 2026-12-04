@@ -1,5 +1,19 @@
 # Work orders
 
+> **In short:** a work order (`WO-YYYY-NNNN`) records the aircraft's readings when it opens, gathers the requested work and its job cards, and at close-out records inspection compliance in one transaction. Completed and cancelled orders are read-only; a later mistake is fixed with **Revise work order**, which keeps the earlier wording. Closing an order never resolves a discrepancy or changes the aircraft's status.
+
+<img src="images/work-order.png" alt="Work order WO-2026-0001 for demo aircraft N206DF: supervisor, priority and status, the requested 100-hour inspection, and the aircraft readings captured when the order opened" width="720">
+
+```mermaid
+stateDiagram-v2
+  state "Open, In progress,<br/>Awaiting approval, Parts delay" as Working
+  [*] --> Working: Open work order (starts open)
+  Working --> Completed: every task and job card closed,<br/>completion date, release outcome,<br/>logbook wording
+  Working --> Cancelled
+  Completed --> Completed: Revise work order (appended)
+  Cancelled --> Cancelled: Revise work order (appended)
+```
+
 Open **Work orders → Open work order**, select an aircraft, and enter the scope, supervisor and priority. Leave the number blank to assign the next available `WO-YYYY-NNNN` number within the aircraft’s current Flight Program, or enter your own unique number. `YYYY` is the year in the [records time zone](records-time-zone.md), not UTC's, so an order opened late on 31 December still takes that year; demo mode uses the device's own date. A change of zone near New Year can move new numbers to the other year: an install moved from Chicago to Auckland on the morning of 31 December numbers its next order `WO-2027-0001`, and moved back, `WO-2026-0008` after `WO-2026-0007`. Numbers never repeat: a blank number takes the first number of that year not yet used. A number, once saved, never changes: the field is read-only on a saved order, and saving a different number (even in another case) is refused with "A work order number cannot change after the order is saved."
 
 Opening an order captures its recording timestamp, aircraft registration, make/model, serial, Hobbs, tach, total time and cycles from the current aircraft record. Select installed components to include their TSN, TSO, TSR and cycles in the header. Unknown overhaul/repair readings remain unrecorded. Aircraft readings and retained component readings remain unchanged when subsequent flights update the aircraft. Components added to the header later capture their current readings with a separate recording timestamp.
