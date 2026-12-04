@@ -5,8 +5,9 @@
  *   files within the size limit and writes the README.
  * Layer: Data. Browser-only: fetches files and the font; no React.
  * Dependencies: fflate, src/data (backend types, tablePdf, pdfFont,
- *   aircraftStatusReport, historyLoads), src/domain (recordsPackage, auditHistory, csv,
- *   flights, model, statusSheet, productIdentity, fileLinks types).
+ *   aircraftStatusReport, historyLoads), src/domain (recordsPackage,
+ *   recordsSettings, organization, auditHistory, flights,
+ *   and model, statusSheet and fileLinks types).
  *
  * The signed logbook entries remain the maintenance record (ADR-0004); this
  * is the on-demand copy for an inspector, buyer or insurer.
@@ -17,19 +18,20 @@ import { STATUS_COLUMN_SHARES } from "./aircraftStatusReport";
 import { loadDejaVuFont } from "./pdfFont";
 import { loadAircraftHistory } from "./historyLoads";
 import { tablePdf, type PageOrientation, type PdfTable } from "./tablePdf";
-import { toCsv } from "../domain/csv";
 import { MAX_AUDIT_PAGE_SIZE } from "../domain/auditHistory";
 import { formatUtcMinute } from "../domain/flights";
-import { localDate, type AuditEntry, type Snapshot } from "../domain/model";
+import type { AuditEntry, Snapshot } from "../domain/model";
 import type { StatusSectionId } from "../domain/statusSheet";
 import type { FileRef } from "../domain/fileLinks";
-import { PRODUCT_NAME } from "../domain/productIdentity";
+import { organizationLine, type ExportIdentity } from "../domain/organization";
 import {
   assertRecordsExporter,
   buildRecordsPackage,
   planPackageFiles,
+  RECORDS_COPY_LINE,
   recordsPackageName,
   recordsReadme,
+  recordsSectionCsv,
   type ChangeLogRows,
   type HistoryCoverage,
   type PackageFile,
@@ -38,15 +40,17 @@ import {
   type RecordsSectionId,
   type SkippedFile,
 } from "../domain/recordsPackage";
+import {
+  recordsOf,
+  recordsTodayOf,
+  statusesAsOfLine,
+} from "../domain/recordsSettings";
 
 /**
  * The most change-log pages read for one package: 400 pages of 100 entries.
  * A log longer than that is copied in part, and the README says so.
  */
 const MAX_CHANGE_LOG_PAGES = 400;
-
-/** Printed in the footer of every page of records.pdf. */
-const RECORDS_PDF_FOOTER = `Records copy from ${PRODUCT_NAME}. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).`;
 
 const COULD_NOT_DOWNLOAD = "Could not be downloaded";
 // Already compressed by their own formats; deflating them again only costs time.
@@ -90,11 +94,24 @@ const SECTION_LAYOUT: Record<RecordsSectionId, Layout> = {
   },
   form337Copies: { shares: [60, 30, 16, 60, 70], orientation: "portrait" },
   changeLog: { shares: [28, 36, 30, 40, 40, 60, 60], orientation: "landscape" },
+  recordsTimeZone: {
+    shares: [28, 18, 34, 34, 30, 70],
+    orientation: "portrait",
+  },
 };
 
 /** What the export needs and how it reports progress. */
 export interface RecordsPackageRequest {
+  /**
+   * The exporter's workspace; its cached profile gives the records time zone
+   * the package counts dates in.
+   */
   snapshot: Snapshot;
+  /**
+   * The organization the package is from, named in the README and on every
+   * page of records.pdf.
+   */
+  identity: ExportIdentity;
   aircraftUuid: string;
   /**
    * The backend to page the change log and older history from; null reads
@@ -127,7 +144,9 @@ export interface RecordsPackageResult {
  * with older work orders' attachments (H4); without a backend the
  * snapshot's records stand in and the README says the log and the history
  * are partial. Files are fetched one at a time; one that fails to download is
- * skipped and listed in README.txt rather than failing the package.
+ * skipped and listed in README.txt rather than failing the package. Due
+ * dates, the file name's date and the band count from the records date in
+ * the profile's zone, or this device's date without a profile.
  *
  * @param request - The snapshot, aircraft, backend and progress callback.
  * @returns The ZIP as a Blob, its name, and the skipped files.
@@ -143,19 +162,9 @@ export async function exportRecordsPackage(
   const { snapshot, aircraftUuid, now = new Date() } = request;
   assertRecordsExporter(snapshot, aircraftUuid);
   const progress = request.onProgress ?? (() => {});
-  const today = localDate(now.getTime());
-  progress("Loading the change log…");
-  const changeLog = await loadChangeLog(request, progress);
-  const history = await loadHistory(request, progress);
-  const pkg = buildRecordsPackage(
-    history.snapshot,
-    aircraftUuid,
-    today,
-    changeLog,
-    history.coverage,
-  );
+  const pkg = await loadPackage(request, now, progress);
   progress("Printing records.pdf…");
-  const pdf = await printTables(pkg, now);
+  const pdf = await printTables(pkg, request.identity, now);
   const plan = planPackageFiles(pkg.files);
   const { copied, skipped } = await copyFiles(
     plan.included,
@@ -169,18 +178,51 @@ export async function exportRecordsPackage(
     pkg,
     { at: `${formatUtcMinute(now.toISOString())} UTC`, by: snapshot.user.name },
     skipped,
+    request.identity,
   );
+  return {
+    name: recordsPackageName(pkg.aircraft.registration, pkg.countedFrom),
+    blob: zipPackage(pkg, readme, pdf, copied),
+    skipped,
+  };
+}
+
+// The zone and the records date come from the exporter's snapshot: the
+// history snapshot joins older records but carries no profile.
+async function loadPackage(
+  request: RecordsPackageRequest,
+  now: Date,
+  progress: (message: string) => void,
+): Promise<RecordsPackage> {
+  const { snapshot, aircraftUuid } = request;
+  progress("Loading the change log…");
+  const changeLog = await loadChangeLog(request, progress);
+  const history = await loadHistory(request, progress);
+  return buildRecordsPackage(
+    history.snapshot,
+    aircraftUuid,
+    recordsTodayOf(snapshot, now.getTime()),
+    changeLog,
+    history.coverage,
+    recordsOf(snapshot),
+  );
+}
+
+function zipPackage(
+  pkg: RecordsPackage,
+  readme: string,
+  pdf: Uint8Array,
+  copied: Zippable,
+): Blob {
   const zip = zipSync({
     "README.txt": strToU8(readme),
     "records.pdf": [pdf, STORED],
-    ...Object.fromEntries(pkg.sections.map((x) => [x.file, strToU8(csv(x))])),
+    ...Object.fromEntries(
+      pkg.sections.map((x) => [x.file, strToU8(recordsSectionCsv(x))]),
+    ),
     ...copied,
   });
-  return {
-    name: recordsPackageName(pkg.aircraft.registration, today),
-    blob: new Blob([zip], { type: "application/zip" }),
-    skipped,
-  };
+  return new Blob([zip], { type: "application/zip" });
 }
 
 // zipSync holds the main thread, so the progress line is painted first.
@@ -229,6 +271,7 @@ async function loadHistory(
 
 async function printTables(
   pkg: RecordsPackage,
+  identity: ExportIdentity,
   now: Date,
 ): Promise<Uint8Array> {
   const { aircraft } = pkg;
@@ -239,8 +282,10 @@ async function printTables(
       title: `${aircraft.registration} | AIRCRAFT RECORDS PACKAGE`,
       subtitle: `${aircraft.makeModel} | S/N ${aircraft.serial} | ${aircraft.program}`,
       right: `Generated ${formatUtcMinute(now.toISOString())} UTC`,
+      organization: organizationLine(identity),
+      dated: statusesAsOfLine(pkg.countedFrom, pkg.records),
     },
-    footer: { note: RECORDS_PDF_FOOTER, label: aircraft.registration },
+    footer: { note: RECORDS_COPY_LINE, label: aircraft.registration },
     font,
   });
   return new Uint8Array(pdf.output("arraybuffer"));
@@ -248,22 +293,6 @@ async function printTables(
 
 function toTable(section: RecordsSection): PdfTable {
   return { ...section, ...SECTION_LAYOUT[section.id] };
-}
-
-// A printed "-" stands for an empty cell; in a CSV the cell is empty (toCsv
-// would otherwise quote the dash as text, since it can start a formula). A
-// warning is the first row, where someone opening the CSV alone sees it.
-function csv(section: RecordsSection): string {
-  const cell = (value: string | undefined) =>
-    value === undefined || value === "-" ? "" : value;
-  const rows = section.warning
-    ? [[section.warning], ...section.rows]
-    : section.rows;
-  return toCsv(
-    rows.map((row) =>
-      Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
-    ),
-  );
 }
 
 async function copyFiles(

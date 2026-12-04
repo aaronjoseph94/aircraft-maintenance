@@ -4,11 +4,18 @@
  *   component templates, flight review, AD changes, attachments, manual
  *   edits, saved addresses, FAA monitor commands, program selection,
  *   membership and group saves, recurring parts lists, certificate filing
- *   and approval, and purchase-order receipts against the server's rules:
- *   the same refusals, stored records and change-log rows.
+ *   and approval, purchase-order receipts, and the flight-type list checks
+ *   and changes, the organization's save and full read, the branding's
+ *   changes, and the records time zone's changes and the numbering year it
+ *   gives, and the legal drafts it reads, against the server's rules: the
+ *   same refusals, stored records and change-log rows.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
  * Dependencies: src/data/store.ts (the demo workspace), ./local, ./demo
- *   (seed), ./errors, src/domain (model, flights, airworthiness, rejection,
+ *   (seed), ./demoSettings, ./errors, src/domain (model, flights,
+ *   flightTypes, organization, branding, settingVersions, recordsTimeZone,
+ *   legalTemplates,
+ *   airworthiness,
+ *   rejection,
  *   attachments, checklists, taskCards, flightPlans,
  *   deleteInspectionTemplates, workOrders, purchaseOrders, manuals,
  *   addresses, faa, reportBacklog, accountRules), convex/values
@@ -42,7 +49,7 @@
 import "fake-indexeddb/auto";
 import { expect, it, vi } from "vitest";
 import { readSnapshot, saveSnapshot } from "./local";
-import { demoSnapshot } from "./demo";
+import { demoSnapshot, withDemoRole } from "./demo";
 import type {
   Aircraft,
   Flight,
@@ -51,6 +58,7 @@ import type {
   Snapshot,
 } from "../domain/model";
 import { localDate } from "../domain/model";
+import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { applyFlight } from "../domain/flights";
 import {
   adAuditRecord,
@@ -59,7 +67,16 @@ import {
   type AD,
 } from "../domain/airworthiness";
 import { ConvexError } from "convex/values";
-import { Rejection } from "../domain/rejection";
+import {
+  applyFlightTypeCommand,
+  flightTypeListFrom,
+  flightTypeListSchema,
+  type FlightTypeCommand,
+} from "../domain/flightTypes";
+import { newestVersion, SettingPayloadError } from "../domain/settingVersions";
+import { recordsTimeZonePayloadSchema } from "../domain/recordsTimeZone";
+import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
+import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
 import { ACCOUNT_NAME_MAX_LENGTH } from "../domain/accountRules";
 import { MAX_ATTACHMENTS } from "../domain/attachments";
 import {
@@ -76,6 +93,11 @@ import { poDraftSchema, poSchema } from "../domain/purchaseOrders";
 import type { Manual } from "../domain/manuals";
 import type { Group } from "../domain/model";
 import { addressSchema } from "../domain/addresses";
+import {
+  organizationIdentity,
+  organizationSchema,
+} from "../domain/organization";
+import { DEFAULT_BRANDING, type BrandingCommand } from "../domain/branding";
 import { MAX_ENABLED_FAA_MONITORS, type FaaMonitor } from "../domain/faa";
 import type { Backend } from "./backend";
 import { errorText } from "./errors";
@@ -429,6 +451,11 @@ it.each([
 );
 
 const REASON = "Checked against the paper log";
+const BANNER_TOW = "Banner tow";
+const FERRY = "Maintenance/ferry";
+const SEASON_ENDED = "Banner towing ended with the 2026 season";
+const HOUR_MS = 3_600_000;
+const HOUR_SECONDS = 3600;
 
 // Over a year old, so a hand-logged copy would be held for review.
 function importedFlight(s: Snapshot): Operation {
@@ -450,6 +477,55 @@ function importedFlight(s: Snapshot): Operation {
       origin: "AAA",
       destination: "BBB",
       operation: "Private (Part 91)",
+      flightRules: "VFR",
+      remarks: "",
+      discrepancy: "",
+    },
+  };
+}
+
+// Saves one demo version of the list per command, as the demo's saves do.
+function changeDemoList(s: Snapshot, commands: FlightTypeCommand[]) {
+  for (const command of commands) {
+    const row = newestVersion(s.settingVersions ?? {}, "flightType");
+    const change = applyFlightTypeCommand(flightTypeListFrom(row), command);
+    appendDemoSetting(s, "flightType", {
+      expectedVersion: row?.version ?? 0,
+      savedBy: s.user.id,
+      reason: change.reason,
+      schema: flightTypeListSchema,
+      payload: change.list,
+      action: change.action,
+      before: change.before,
+      after: change.after,
+    });
+  }
+}
+
+// A flight `hoursAgo` hours back, an hour past the stored Hobbs reading.
+async function nextDemoFlight(
+  stored: () => Promise<Snapshot>,
+  operation: string,
+  hoursAgo: number,
+): Promise<Operation> {
+  const { user, aircraft } = await stored();
+  const a = aircraft[0];
+  return {
+    programUuid: "demo-program",
+    uuid: crypto.randomUUID(),
+    authorId: user.id,
+    kind: "flight",
+    baseVersion: a.version,
+    input: {
+      aircraftUuid: a.uuid,
+      pilotId: user.id,
+      startTime: new Date(Date.now() - hoursAgo * HOUR_MS).toISOString(),
+      hobbsOn: a.currentHobbs + HOUR_SECONDS,
+      landings: 1,
+      cycles: 0,
+      origin: "AAA",
+      destination: "BBB",
+      operation,
       flightRules: "VFR",
       remarks: "",
       discrepancy: "",
@@ -583,6 +659,222 @@ it("logs a submitted flight and problem report under the aircraft's program, as 
   const logged = { programUuid: "demo-program", aircraftUuid: a.uuid };
   expect(flight).toMatchObject({ ...logged, action: "flight.created" });
   expect(report).toMatchObject({ ...logged, action: "discrepancy.created" });
+});
+
+it("checks a demo flight's type against the demo's own list, as the server does", async () => {
+  const { backend, stored } = await demo("demo-flight-types", (seed) =>
+    changeDemoList(seed, [
+      { action: "add", label: BANNER_TOW },
+      { action: "retire", id: "maintenance-ferry" },
+    ]),
+  );
+  await backend.submit(await nextDemoFlight(stored, BANNER_TOW, 3));
+  // Retired after the entry was queued: it syncs as logged.
+  await backend.submit(await nextDemoFlight(stored, FERRY, 2));
+  const refused = await backend
+    .submit(await nextDemoFlight(stored, "Glider tow", 1))
+    .catch((e) => e);
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({
+    data: "“Glider tow” is not a type of operation on this install. Edit the entry and choose one from the list.",
+  });
+  const operations = (await stored()).flights.map((f) => f.operation);
+  expect(operations.slice(-2)).toEqual([BANNER_TOW, FERRY]);
+});
+
+it("refuses a demo review that changes a flight to a retired type, and keeps a held flight's own", async () => {
+  let input!: FlightInput;
+  const { backend, stored } = await demo("demo-review-types", (seed) => {
+    input = { ...heldFlight(seed), operation: FERRY };
+    seed.flights[1].operation = FERRY;
+    changeDemoList(seed, [
+      { action: "add", label: BANNER_TOW },
+      { action: "retire", id: "banner-tow" },
+      { action: "retire", id: "maintenance-ferry" },
+    ]);
+  });
+  const before = await stored();
+  const retyped = { ...input, operation: BANNER_TOW };
+  await expect(
+    backend.review("demo-held", "accept", REASON, retyped),
+  ).rejects.toThrow(
+    "“Banner tow” is retired. Choose a current type of operation.",
+  );
+  expect((await stored()).flights).toEqual(before.flights);
+  await backend.review("demo-held", "accept", REASON, input);
+  const held = (await stored()).flights.find((f) => f.uuid === "demo-held");
+  expect(held).toMatchObject({ status: "accepted", operation: FERRY });
+});
+
+it("changes the demo's list through the same rules and shows it in every view", async () => {
+  const { backend, stored } = await demo("demo-change-types");
+  const { useWorkspace } = await import("./store");
+  const retire: FlightTypeCommand = {
+    action: "retire",
+    id: "banner-tow",
+    reason: SEASON_ENDED,
+  };
+  await backend.flightTypes({
+    command: { action: "add", label: BANNER_TOW },
+    version: 0,
+  });
+  await backend.flightTypes({ command: retire, version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.flightType?.map((row) => row.version)).toEqual([
+    2, 1,
+  ]);
+  const [retired, added] = s.audit;
+  expect(retired).toMatchObject({
+    action: "flightType.retired",
+    entityUuid: "flight-type",
+    actorId: s.user.id,
+    reason: SEASON_ENDED,
+  });
+  expect(added).toMatchObject({ action: "flightType.added" });
+  expect(retired.programUuid).toBeUndefined();
+  const tow = { id: "banner-tow", label: BANNER_TOW, retired: false };
+  expect(JSON.parse(retired.before!)).toEqual(tow);
+  expect(JSON.parse(retired.after!)).toEqual({ ...tow, retired: true });
+  const banner = { id: "banner-tow", label: BANNER_TOW, retired: true };
+  // Every demo role's view carries demoInstallProfile of the full snapshot.
+  const profile = useWorkspace.getState().snapshot?.installProfile;
+  expect(profile).toEqual(demoInstallProfile(s));
+  expect(profile?.flightTypes?.types).toContainEqual(banner);
+  await expect(
+    backend.flightTypes({
+      command: { action: "add", label: "Glider tow" },
+      version: 1,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  // Stale even when the command would change nothing now, as on the server.
+  await expect(
+    backend.flightTypes({
+      command: { action: "restore", id: "private-91" },
+      version: 1,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await expect(
+    backend.flightTypes({
+      command: { action: "retire", id: "private-91" },
+      version: 2,
+    }),
+  ).rejects.toThrow("Make another type the default before retiring this one.");
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+it("refuses a demo list change from anyone but a system administrator", async () => {
+  const { backend, stored } = await demo("demo-types-refused", (seed) => {
+    seed.user = { ...seed.user, isAdmin: false };
+  });
+  const before = (await stored()).settingVersions;
+  await expect(
+    backend.flightTypes({
+      command: { action: "add", label: BANNER_TOW },
+      version: 0,
+    }),
+  ).rejects.toThrow("Administrator permission required.");
+  expect((await stored()).settingVersions).toEqual(before);
+});
+
+it("keeps email sending off in the demo and refuses every change, storing nothing", async () => {
+  const { backend, stored } = await demo("demo-email");
+  const before = await stored();
+  expect(await backend.emailSettings()).toEqual({
+    source: "none",
+    fromAddress: null,
+    sender: null,
+    version: 0,
+    lastTest: null,
+  });
+  const refusal =
+    "Email settings need the connected app. Demo mode never stores API keys.";
+  await expect(
+    backend.saveEmailSettings({
+      apiKey: "re_demo",
+      fromAddress: "alerts@example.com",
+      version: 0,
+    }),
+  ).rejects.toThrow(refusal);
+  await expect(backend.sendTestEmail()).rejects.toThrow(refusal);
+  await expect(backend.removeEmailSettings(0)).rejects.toThrow(refusal);
+  expect(await stored()).toEqual(before);
+});
+
+// The demo has no administrator of its own to publish, so it reads the
+// shipped drafts, as version 0, which the page labels the demo's.
+it("reads each shipped legal draft as version 0 in the demo", async () => {
+  const { backend } = await demo("demo-legal");
+  expect(await backend.legalText("privacyNotice")).toEqual({
+    version: 0,
+    text: PRIVACY_TEMPLATE,
+    savedAt: 0,
+  });
+  expect((await backend.legalText("termsOfUse"))?.text).toBe(TERMS_TEMPLATE);
+});
+
+it("lists no legal text versions and refuses to publish one in the demo", async () => {
+  const { backend, stored } = await demo("demo-legal-publish");
+  const before = await stored();
+  expect(await backend.legalVersions("termsOfUse")).toEqual([]);
+  await expect(
+    backend.publishLegalText({
+      kind: "termsOfUse",
+      text: "Our terms.",
+      reason: "First version",
+      version: 0,
+    }),
+  ).rejects.toThrow(
+    "Publishing needs the connected app. In the demo, an install's administrator publishes its own.",
+  );
+  expect(await stored()).toEqual(before);
+});
+
+it("appends nothing for a demo command that changes nothing", async () => {
+  const { backend, stored } = await demo("demo-quiet-types");
+  const retireFerry: FlightTypeCommand = {
+    action: "retire",
+    id: "maintenance-ferry",
+  };
+  await backend.flightTypes({ command: retireFerry, version: 0 });
+  const before = await stored();
+  const quiet: FlightTypeCommand[] = [
+    retireFerry,
+    { action: "restore", id: "private-91" },
+    { action: "makeDefault", id: "private-91" },
+    { action: "move", id: "commercial-135", to: 2 },
+  ];
+  for (const command of quiet)
+    await backend.flightTypes({ command, version: 1 });
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.audit).toEqual(before.audit);
+});
+
+it("fails a demo flight and review on a damaged list, as the server does, never reading the defaults", async () => {
+  const { backend, stored } = await demo("demo-damaged-types", (seed) => {
+    heldFlight(seed);
+    seed.settingVersions = {
+      flightType: [
+        { version: 1, savedAt: 1, savedBy: "system", payload: "not json" },
+      ],
+    };
+  });
+  const before = await stored();
+  const refused = await backend
+    .submit(await nextDemoFlight(stored, "Private (Part 91)", 1))
+    .catch((e) => e);
+  // Held in the Sync center for a retry once the list is repaired.
+  expect(refused).toBeInstanceOf(ConvexError);
+  expect(refused).toMatchObject({
+    data: "The stored flightType setting, version 1, cannot be read.",
+  });
+  const held = before.flights.find((f) => f.uuid === "demo-held")!;
+  await expect(
+    backend.review("demo-held", "accept", REASON, held),
+  ).rejects.toBeInstanceOf(SettingPayloadError);
+  const after = await stored();
+  expect(after.flights).toEqual(before.flights);
+  expect(after.audit).toEqual(before.audit);
 });
 
 // The Import logbook button needs flight permission on the aircraft, so an
@@ -1833,5 +2125,512 @@ it("refuses a received component's usage past the cap as the server does, saving
       "Enter TSN, TSO and TSR of at most 1,000,000 hours, and cycles since new of at most 1,000,000.",
     );
     expect(await stored()).toEqual(before);
+  }
+});
+
+const SKYLINE = organizationSchema.parse({
+  name: "Skyline Aviation",
+  address: {
+    street: "1 Hangar Way",
+    contactName: "Pat Doe",
+    phone: "3165550100",
+  },
+});
+
+it("saves the organization in the demo by the same rules", async () => {
+  const { backend, stored } = await demo("demo-organization");
+  const { useWorkspace } = await import("./store");
+  expect(await backend.organizationRecord()).toEqual({
+    organization: null,
+    version: 0,
+    damaged: false,
+  });
+  expect(
+    await backend.saveOrganization({ organization: SKYLINE, version: 0 }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.organization?.map((row) => row.version)).toEqual([
+    1,
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "organization.updated",
+    entityUuid: "organization",
+    actorId: s.user.id,
+    before: "{}",
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  const profile = useWorkspace.getState().snapshot?.installProfile;
+  expect(profile).toEqual(demoInstallProfile(s));
+  expect(profile?.organization).toEqual(organizationIdentity(SKYLINE));
+  expect(JSON.stringify(profile)).not.toContain("Pat Doe");
+  expect(await backend.organizationRecord()).toEqual({
+    organization: SKYLINE,
+    version: 1,
+    savedAt: s.settingVersions!.organization![0].savedAt,
+    savedBy: s.user.name,
+    damaged: false,
+  });
+  await expect(
+    backend.saveOrganization({
+      organization: { ...SKYLINE, name: "Other" },
+      version: 0,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(
+    await backend.saveOrganization({ organization: SKYLINE, version: 1 }),
+  ).toEqual({ version: 1 });
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+it("refuses a demo organization that breaks a field rule, or an over-long reason, and stores nothing", async () => {
+  const { backend, stored } = await demo("demo-organization-rules");
+  const before = await stored();
+  await expect(
+    backend.saveOrganization({
+      organization: { ...SKYLINE, website: "javascript:alert(1)" },
+      version: 0,
+    }),
+  ).rejects.toThrow("Enter a valid website address.");
+  await expect(
+    backend.saveOrganization({
+      organization: { ...SKYLINE, name: "\u2067Skyline" },
+      version: 0,
+    }),
+  ).rejects.toThrow(
+    "Remove the hidden characters, such as reading-direction marks.",
+  );
+  await expect(
+    backend.saveOrganization({
+      organization: SKYLINE,
+      version: 0,
+      reason: "x".repeat(501),
+    }),
+  ).rejects.toThrow("Keep the reason to 500 characters.");
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.audit).toEqual(before.audit);
+});
+
+const NOT_ADMINS: [string, (seed: Snapshot) => void][] = [
+  [
+    "a member who is not an administrator",
+    (seed) => {
+      seed.user = { ...seed.user, isAdmin: false };
+    },
+  ],
+  [
+    "the owner view",
+    (seed) => Object.assign(seed, withDemoRole(seed, "owner")),
+  ],
+  [
+    "the board view",
+    (seed) => Object.assign(seed, withDemoRole(seed, "board")),
+  ],
+];
+
+it.each(NOT_ADMINS)(
+  "refuses the demo organization's save and full read to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-org-${label}`, edit);
+    const before = (await stored()).settingVersions;
+    await expect(
+      backend.saveOrganization({ organization: SKYLINE, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    await expect(backend.organizationRecord()).rejects.toThrow(
+      "Administrator permission required.",
+    );
+    expect((await stored()).settingVersions).toEqual(before);
+  },
+);
+
+it("reports the demo's setup facts from demo state, with email, legal texts and backups unavailable", async () => {
+  const { backend, stored } = await demo("demo-getting-started-facts");
+  const zone = demoInstallProfile(await stored()).records.timeZone;
+  expect(await backend.gettingStartedFacts()).toEqual({
+    organization: { done: false, name: null },
+    recordsDefaults: {
+      timeZone: zone.zone,
+      timeZoneConfirmed: zone.confirmed,
+    },
+    email: "unavailable",
+    legal: "unavailable",
+    programCount: 1,
+    peopleAssigned: true,
+    latestOffsiteCopy: "unavailable",
+    hidden: false,
+    version: 0,
+  });
+  await backend.saveOrganization({ organization: SKYLINE, version: 0 });
+  expect((await backend.gettingStartedFacts()).organization).toEqual({
+    done: true,
+    name: "Skyline Aviation",
+  });
+});
+
+it("counts no people while only inactive accounts hold a Flight Program's group", async () => {
+  const { backend } = await demo("demo-getting-started-people", (seed) => {
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? m : { ...m, active: false },
+    );
+    seed.user = { ...seed.user, groupIds: [] };
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? { ...m, groupIds: [] } : m,
+    );
+  });
+  expect((await backend.gettingStartedFacts()).peopleAssigned).toBe(false);
+});
+
+it("counts no people while active accounts hold only groups with no Flight Program", async () => {
+  const { backend } = await demo("demo-getting-started-unassigned", (seed) => {
+    seed.groups.push({
+      id: "unassigned-group",
+      name: "Unassigned",
+      aircraftIds: [],
+      permissions: ["read"],
+    });
+    seed.user = { ...seed.user, groupIds: ["unassigned-group"] };
+    seed.members = seed.members.map((m) =>
+      m.id === seed.user.id ? seed.user : { ...m, active: false },
+    );
+  });
+  expect((await backend.gettingStartedFacts()).peopleAssigned).toBe(false);
+});
+
+it("hides and shows Getting started for the whole demo, audited, against its version", async () => {
+  const { backend, stored } = await demo("demo-getting-started-hide");
+  const { useWorkspace } = await import("./store");
+  await backend.setGettingStartedHidden({ hidden: true, version: 0 });
+  let s = await stored();
+  expect(s.audit[0]).toMatchObject({
+    action: "gettingStarted.hidden",
+    entityUuid: "getting-started",
+    actorId: s.user.id,
+    before: JSON.stringify({ hidden: false }),
+    after: JSON.stringify({ hidden: true }),
+  });
+  expect(
+    useWorkspace.getState().snapshot?.installProfile?.gettingStarted,
+  ).toEqual({ hidden: true });
+  expect(await backend.gettingStartedFacts()).toMatchObject({
+    hidden: true,
+    version: 1,
+  });
+  await expect(
+    backend.setGettingStartedHidden({ hidden: false, version: 0 }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  await backend.setGettingStartedHidden({ hidden: false, version: 1 });
+  s = await stored();
+  expect(s.audit[0].action).toBe("gettingStarted.shown");
+  expect(demoInstallProfile(s).gettingStarted).toEqual({ hidden: false });
+});
+
+it.each(NOT_ADMINS)(
+  "refuses the demo's setup facts and hiding to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-gs-${label}`, edit);
+    const before = (await stored()).settingVersions;
+    await expect(backend.gettingStartedFacts()).rejects.toThrow(
+      "Administrator permission required.",
+    );
+    await expect(
+      backend.setGettingStartedHidden({ hidden: true, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    expect((await stored()).settingVersions).toEqual(before);
+  },
+);
+
+const PLUM: BrandingCommand = { kind: "accent", accent: "plum" };
+
+it("changes the accent in the demo by the same rules", async () => {
+  const { backend, stored } = await demo("demo-branding");
+  const { useWorkspace } = await import("./store");
+  const profile = () => useWorkspace.getState().snapshot?.installProfile;
+  expect(profile()?.branding).toEqual(DEFAULT_BRANDING);
+  expect(
+    await backend.branding({ command: PLUM, version: 0, reason: " Signs " }),
+  ).toEqual({ version: 1 });
+  const s = await stored();
+  expect(s.settingVersions?.branding).toMatchObject([
+    {
+      version: 1,
+      reason: "Signs",
+      payload: JSON.stringify({ accent: "plum" }),
+    },
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.accent_updated",
+    entityUuid: "branding",
+    actorId: s.user.id,
+    before: JSON.stringify({ accent: "cobalt" }),
+    after: JSON.stringify({ accent: "plum" }),
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  expect(profile()).toEqual(demoInstallProfile(s));
+  expect(profile()?.branding).toEqual({ accent: "plum" });
+  await expect(
+    backend.branding({
+      command: { kind: "accent", accent: "slate" },
+      version: 0,
+    }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  // A form opened before a change is stale even when it would change nothing.
+  await expect(backend.branding({ command: PLUM, version: 0 })).rejects.toThrow(
+    STALE_RECORD_MESSAGE,
+  );
+  expect(await backend.branding({ command: PLUM, version: 1 })).toEqual({
+    version: 1,
+  });
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+});
+
+it("refuses a demo accent outside the presets, or an over-long reason, and stores nothing", async () => {
+  const { backend, stored } = await demo("demo-branding-rules");
+  const before = await stored();
+  await expect(
+    backend.branding({
+      command: { kind: "accent", accent: "teal" } as unknown as BrandingCommand,
+      version: 0,
+    }),
+  ).rejects.toThrow("Choose one of the accent colors.");
+  await expect(
+    backend.branding({ command: PLUM, version: 0, reason: "x".repeat(501) }),
+  ).rejects.toThrow("Keep the reason to 500 characters.");
+  const after = await stored();
+  expect(after.settingVersions).toEqual(before.settingVersions);
+  expect(after.audit).toEqual(before.audit);
+});
+
+it.each(NOT_ADMINS)(
+  "refuses the demo branding change and reset to %s",
+  async (label, edit) => {
+    const { backend, stored } = await demo(`demo-branding-${label}`, edit);
+    const before = (await stored()).settingVersions;
+    await expect(
+      backend.branding({ command: PLUM, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    await expect(
+      backend.branding({ command: { kind: "reset" }, version: 0 }),
+    ).rejects.toThrow("Administrator permission required.");
+    expect((await stored()).settingVersions).toEqual(before);
+  },
+);
+
+it("refuses a demo branding change over a damaged stored value", async () => {
+  const damaged = { version: 1, savedAt: 1, savedBy: "x", payload: "{" };
+  const { backend, stored } = await demo("demo-branding-damaged", (seed) => {
+    seed.settingVersions = { branding: [damaged] };
+  });
+  await expect(backend.branding({ command: PLUM, version: 1 })).rejects.toThrow(
+    "The stored branding setting, version 1, cannot be read.",
+  );
+  expect((await stored()).settingVersions).toEqual({ branding: [damaged] });
+});
+
+it("repairs a damaged demo branding row by a reset, as the server does", async () => {
+  const damaged = {
+    version: 1,
+    savedAt: 1,
+    savedBy: "x",
+    payload: '{"accent":"RAW-SENTINEL"',
+  };
+  const { backend, stored } = await demo("demo-branding-reset", (seed) => {
+    seed.settingVersions = { branding: [damaged] };
+  });
+  await expect(
+    backend.branding({ command: { kind: "reset" }, version: 0 }),
+  ).rejects.toThrow(STALE_RECORD_MESSAGE);
+  expect(
+    await backend.branding({
+      command: { kind: "reset" },
+      version: 1,
+      reason: " Unreadable ",
+    }),
+  ).toEqual({ version: 2 });
+  const s = await stored();
+  expect(s.settingVersions?.branding?.map((row) => row.payload)).toEqual([
+    JSON.stringify(DEFAULT_BRANDING),
+    damaged.payload,
+  ]);
+  expect(s.audit[0]).toMatchObject({
+    action: "branding.reset",
+    entityUuid: "branding",
+    actorId: s.user.id,
+    reason: "Unreadable",
+  });
+  expect(JSON.parse(s.audit[0].before!)).toEqual({ damaged: true });
+  expect(JSON.parse(s.audit[0].after!)).toEqual({ accent: "cobalt" });
+  expect(JSON.stringify(s.audit)).not.toContain("RAW-SENTINEL");
+});
+
+// Seeds the demo's records time zone as one administrator's save, in place
+// of whatever the seed holds.
+function withDemoZone(timeZone: string) {
+  return (seed: Snapshot) => {
+    delete seed.settingVersions;
+    appendDemoSetting(seed, "recordsTimeZone", {
+      expectedVersion: 0,
+      savedBy: seed.user.id,
+      reason: "Seeded",
+      schema: recordsTimeZonePayloadSchema,
+      payload: { timeZone, confirmed: true, previousTimeZone: timeZone },
+      action: "recordsTimeZone.confirmed",
+    });
+  };
+}
+
+it("changes the demo zone by the same rules, and the profile follows", async () => {
+  const { backend, stored } = await demo("demo-zone", (seed) => {
+    delete seed.settingVersions;
+  });
+  const { useWorkspace } = await import("./store");
+  const zone = () =>
+    useWorkspace.getState().snapshot?.installProfile?.records?.timeZone;
+  expect(zone()).toMatchObject({
+    zone: "America/New_York",
+    source: "default",
+    confirmed: false,
+  });
+  const keep = { timeZone: "America/New_York", reason: " Keep ", version: 0 };
+  expect(await backend.setRecordsTimeZone(keep)).toBeNull();
+  let s = await stored();
+  expect(s.audit[0]).toMatchObject({
+    action: "recordsTimeZone.confirmed",
+    entityUuid: "records-time-zone",
+    actorId: s.user.id,
+    reason: "Keep",
+    before: JSON.stringify({ timeZone: "America/New_York", source: "default" }),
+    after: JSON.stringify({ timeZone: "America/New_York" }),
+  });
+  expect(s.audit[0].programUuid).toBeUndefined();
+  await expect(
+    backend.setRecordsTimeZone({ ...keep, version: 1 }),
+  ).rejects.toThrow("The records time zone is already America/New_York.");
+  const chicago = { timeZone: "America/Chicago", reason: "Moved", version: 0 };
+  await expect(backend.setRecordsTimeZone(chicago)).rejects.toThrow(
+    STALE_RECORD_MESSAGE,
+  );
+  await expect(
+    backend.setRecordsTimeZone({ ...chicago, version: 1, reason: " " }),
+  ).rejects.toThrow("Enter the reason for the change.");
+  await expect(
+    backend.setRecordsTimeZone({ ...chicago, version: 1, timeZone: "+05:30" }),
+  ).rejects.toThrow("Choose a time zone from the list.");
+  expect((await stored()).settingVersions).toEqual(s.settingVersions);
+  await backend.setRecordsTimeZone({ ...chicago, version: 1 });
+  s = await stored();
+  expect(useWorkspace.getState().snapshot?.installProfile).toEqual(
+    demoInstallProfile(s),
+  );
+  expect(zone()).toMatchObject({
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: true,
+    changes: [
+      { kind: "changed", from: "America/New_York", by: "Alex Morgan" },
+      { kind: "confirmed", to: "America/New_York", by: "Alex Morgan" },
+    ],
+  });
+  // Exactly what the server's profile may show for the zone and each change.
+  expect(Object.keys(zone()!).sort()).toEqual([
+    "changes",
+    "confirmed",
+    "damaged",
+    "moreChanges",
+    "source",
+    "zone",
+  ]);
+  expect(zone()!.changes.map((change) => Object.keys(change).sort())).toEqual([
+    ["at", "by", "from", "kind", "reason", "to"],
+    ["at", "by", "kind", "reason", "to"],
+  ]);
+});
+
+it.each(NOT_ADMINS)("refuses a demo zone change to %s", async (label, edit) => {
+  const { backend, stored } = await demo(`demo-zone-${label}`, edit);
+  const before = (await stored()).settingVersions;
+  await expect(
+    backend.setRecordsTimeZone({
+      timeZone: "America/Chicago",
+      reason: "Moved",
+      version: before?.recordsTimeZone?.[0].version ?? 0,
+    }),
+  ).rejects.toThrow("Administrator permission required.");
+  expect((await stored()).settingVersions).toEqual(before);
+});
+
+it("replaces a damaged demo zone, logging no before", async () => {
+  const { backend, stored } = await demo("demo-zone-damaged", (seed) => {
+    seed.settingVersions = {
+      recordsTimeZone: [
+        { version: 1, savedAt: 1, savedBy: "system", payload: "{SECRET" },
+      ],
+    };
+  });
+  const { useWorkspace } = await import("./store");
+  expect(
+    useWorkspace.getState().snapshot?.installProfile?.records?.timeZone,
+  ).toMatchObject({ zone: "America/New_York", damaged: true });
+  await backend.setRecordsTimeZone({
+    timeZone: "America/New_York",
+    reason: "Repair",
+    version: 1,
+  });
+  const [entry] = (await stored()).audit;
+  expect(entry).toMatchObject({ action: "recordsTimeZone.confirmed" });
+  expect(entry.before).toBeUndefined();
+  expect(JSON.stringify(entry)).not.toContain("SECRET");
+});
+
+it.each([
+  // 00:30 on 1 January 2027 in Kiritimati; still 2026 on almost any device.
+  ["Pacific/Kiritimati", "2026-12-31T10:30:00Z", "2027"],
+  // 23:30 on 31 December 2026 in New York; already 2027 in UTC.
+  ["America/New_York", "2027-01-01T04:30:00Z", "2026"],
+])(
+  "numbers demo work orders and job cards in the year of %s",
+  async (zone, at, year) => {
+    const { backend, stored } = await demo(
+      `demo-zone-year-${zone}`,
+      withDemoZone(zone),
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(at));
+    try {
+      const order = workOrderCommand();
+      await backend.workOrder(order);
+      const card = taskCardCommand();
+      await backend.taskCard(card);
+      const s = await stored();
+      const saved = s.workOrders!.find((w) => w.uuid === order.uuid)!;
+      expect(saved.number).toBe(`WO-${year}-0001`);
+      const savedCard = s.taskCards!.find((t) => t.uuid === card.uuid)!;
+      expect(savedCard.cardNumber).toMatch(new RegExp(`^TC-${year}-`));
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("numbers job cards a demo task CSV import adds in the records zone's year", async () => {
+  const { backend, stored } = await demo(
+    "demo-zone-year-csv",
+    withDemoZone("Pacific/Kiritimati"),
+  );
+  const inspection = (await stored()).inspections[0];
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // 00:30 on 1 January 2027 in Kiritimati; still 2026 on almost any device.
+  vi.setSystemTime(Date.parse("2026-12-31T10:30:00Z"));
+  try {
+    await backend.importTaskCsv({
+      csv: "Item code,Task,Zone,Manual reference,PDF page\r\nA1,Check it,,,\r\n",
+      targetKind: "inspection",
+      targetUuid: inspection.uuid,
+      targetVersion: 0,
+      reviewed: true,
+    });
+    const cards = (await stored()).taskCards ?? [];
+    expect(cards.map((card) => card.cardNumber)).toEqual(["TC-2027-0001"]);
+  } finally {
+    vi.useRealTimers();
   }
 });

@@ -4,14 +4,16 @@
  *   monitoring) and the dashboard's AD alerts.
  * Layer: UI. React components; AD rules live in src/domain.
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
- *   demand), src/domain (airworthiness, faa, listSearch and the AD helpers),
- *   ./design, ./ui, ./TermTip, ./WorkOrderNumber and the AD, FAA, parts and
- *   ops components.
+ *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
+ *   recordsSettings and the AD helpers), ./design, ./ui, ./TermTip,
+ *   ./WorkOrderNumber, ./useExportIdentity and the AD, FAA, parts and ops
+ *   components.
  */
 import { ADTrackingFields } from "./ADTrackingFields";
 import { localDate, type Snapshot } from "../domain/model";
 import { ADWorkOrderButton } from "./ADWorkOrderButton";
 import { WorkOrderNumber } from "./WorkOrderNumber";
+import { useExportIdentity } from "./useExportIdentity";
 import { isPilotView } from "../domain/pilotView";
 import { adRemaining } from "../domain/adRemaining";
 import { memberLicense } from "../domain/certifications";
@@ -24,9 +26,10 @@ import { adMatches } from "../domain/listSearch";
 import { FaaSearchImport } from "./FaaSearchImport";
 import { FaaKeyStatus } from "./FaaKeySettings";
 import { FAA_DRS_KEY_URL } from "../domain/faaCredential";
+import { jobTimeText } from "../domain/recordsDay";
+import { recordsZoneOf } from "../domain/recordsSettings";
 import {
   emptyMonitor,
-  FAA_CHECK_HOUR_UTC,
   faaCheckWaitMs,
   faaSearchTerms,
   type FaaCandidate,
@@ -312,8 +315,10 @@ function useADScreen() {
   const editable =
     can(state, aircraft, "maintenance") && (demo || (online && connected));
   const aircraftRecord = state.aircraft.find((a) => a.uuid === aircraft);
+  const identity = useExportIdentity();
   return {
     ...screen,
+    identity,
     ...screenActions(screen),
     search,
     setSearch,
@@ -549,7 +554,11 @@ async function saveReport(ad: ADScreen) {
   try {
     // Loaded on demand so the PDF library stays out of startup.
     const report = await import("../data/adReport");
-    report.saveADReport(await reportRecords(ad, report), ad.aircraft);
+    await report.saveADReport(
+      await reportRecords(ad, report),
+      ad.aircraft,
+      ad.identity,
+    );
   } catch (e) {
     ad.setError(errorText(e));
   }
@@ -561,7 +570,12 @@ async function printReport(ad: ADScreen) {
   try {
     if (!tab) throw Error("Allow pop-ups to print the report.");
     const report = await import("../data/adReport");
-    report.printADReport(await reportRecords(ad, report), ad.aircraft, tab);
+    await report.printADReport(
+      await reportRecords(ad, report),
+      ad.aircraft,
+      ad.identity,
+      tab,
+    );
   } catch (e) {
     tab?.close();
     ad.setError(errorText(e));
@@ -2080,6 +2094,8 @@ function MonitorSettings({ monitor: m }: { monitor: FaaMonitor }) {
 }
 
 function KeySetupHelp() {
+  const s = useWorkspace((x) => x.snapshot);
+  const zone = s ? recordsZoneOf(s) : undefined;
   return (
     <p>
       Checks use the shared FAA API key (status above; a system administrator
@@ -2088,8 +2104,7 @@ function KeySetupHelp() {
         the FAA DRS API page
       </a>{" "}
       and saves it in Settings → System). Daily checks run at{" "}
-      {String(FAA_CHECK_HOUR_UTC).padStart(2, "0")}:00 UTC while the backend is
-      running.
+      {jobTimeText("faaCheck", zone)} while the backend is running.
     </p>
   );
 }

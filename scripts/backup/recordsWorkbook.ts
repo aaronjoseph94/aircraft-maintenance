@@ -3,16 +3,20 @@
  *   Excel workbook, from the backup job's Convex export.
  * Layer: Script. Node only: reads the export ZIP, writes one .xlsx file.
  * Dependencies: ./exportSnapshot, ./xlsxWriter, src/domain (statuses,
- *   labels, rules and productIdentity).
+ *   labels, rules, organization, productIdentity, recordsSettings,
+ *   recordsTimeZone and settingVersions).
  *
  * A copy for reading; the logbooks and the off-site R2 backup (ADR-0008) are
  * the records. Every status and label comes from src/domain, so the workbook
  * says what the app says.
  */
+import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
+  readExportRecordsSettings,
   readExportSnapshot,
   type DamagedRecord,
+  type DamagedSetting,
   type ExportSnapshot,
   type RecordCollection,
   type StoredPayload,
@@ -63,6 +67,14 @@ import {
   type Deferral,
 } from "../../src/domain/deferrals";
 import { flightStatusLabels } from "../../src/domain/flights";
+import { organizationOf } from "../../src/domain/organization";
+import {
+  timeZoneCsvNoteLines,
+  type RecordsSettings,
+  type ZoneSource,
+} from "../../src/domain/recordsSettings";
+import { DEFAULT_RECORDS_TIME_ZONE } from "../../src/domain/recordsTimeZone";
+import type { SettingKey } from "../../src/domain/settingVersions";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { listsAllAircraft } from "../../src/domain/groupAircraft";
 import {
@@ -112,6 +124,11 @@ export interface WorkbookOptions {
   timeZone: string;
   /** Which deployment the export came from, as shown on Read me. */
   deployment: string;
+  /** The app's records time zone setting as {@link copyZone} gives it; Read
+   * me states it. Undefined for an export without the setting. */
+  records?: RecordsSettings;
+  /** The --tz zone the app's setting overrides, noted on Read me. */
+  ignoredZone?: string;
   /** When the copy is made; defaults to now. */
   now?: number;
   /** Data rows per Change history sheet; tests lower it. */
@@ -124,6 +141,47 @@ export interface WorkbookSummary {
 }
 
 // ------------------------------------------------------------------ time --
+
+/** The zone a records copy is built in, and what Read me says of it. */
+export interface CopyZone {
+  /** The IANA zone of every date, time and "today". */
+  timeZone: string;
+  /** The app's setting, naming `timeZone` as its zone; undefined for an
+   * export without the setting. */
+  records?: RecordsSettings;
+  /** The --tz zone the app's stored setting overrides. */
+  ignoredZone?: string;
+}
+
+/**
+ * Chooses the zone a records copy is built in as the server chooses its
+ * records zone, so the copy's "today" is the app's: the stored setting,
+ * else the backups variable (--tz), else the default.
+ *
+ * @param records - The app's setting, from readExportRecordsSettings.
+ * @param variable - The --tz zone, if given; one Intl knows.
+ * @returns The zone. Without a readable stored version, the setting reads
+ *   as `deployment` (from --tz) or `default`, unconfirmed.
+ */
+export function copyZone(
+  records: RecordsSettings | undefined,
+  variable: string | undefined,
+): CopyZone {
+  const fallback = variable ?? DEFAULT_RECORDS_TIME_ZONE;
+  if (!records) return { timeZone: fallback };
+  const view = records.timeZone;
+  if (view.source === "stored") {
+    const ignored = variable !== undefined && variable !== view.zone;
+    return {
+      timeZone: view.zone,
+      records,
+      ...(ignored ? { ignoredZone: variable } : {}),
+    };
+  }
+  const source: ZoneSource = variable ? "deployment" : "default";
+  const timeZone = { ...view, zone: fallback, source, confirmed: false };
+  return { timeZone: fallback, records: { timeZone } };
+}
 
 /**
  * Dates and times in one IANA time zone, as the workbook shows them.
@@ -1966,6 +2024,30 @@ const INTRO_FACTS: [string, string][] = [
     "This copy is for reading only. The official records are the aircraft logbooks and the off-site backup kept in Cloudflare R2. If this file disagrees with them, they are right. Changes made here are not saved anywhere else.",
   ],
 ];
+// How a damaged setting's note names it, and what the copy used instead.
+const SETTING_NOTES: Partial<
+  Record<SettingKey, { name: string; fallback: string }>
+> = {
+  organization: {
+    name: "organization's settings",
+    fallback: "the product name is used",
+  },
+  recordsTimeZone: {
+    name: "records time zone setting",
+    fallback: "the backups variable RECORDS_TIME_ZONE, or the default, is used",
+  },
+};
+const ZONE_SOURCES: Record<ZoneSource, string> = {
+  stored: "the app's records time zone",
+  deployment:
+    "from the backups variable RECORDS_TIME_ZONE, as the app has no readable records time zone",
+  default:
+    "the default, as neither the app nor the backups variable RECORDS_TIME_ZONE sets a readable one",
+};
+const DEFAULT_SETTING_NOTE = {
+  name: "install's settings",
+  fallback: "they are left out",
+};
 const TABLES_FACT: [string, string] = [
   "Using the tables",
   "Every sheet has filter buttons on its header row. Hours are shown to one decimal place; negative numbers in the 'left' columns are overdue.",
@@ -1990,7 +2072,8 @@ export async function buildRecordsWorkbook(
   const today = clock.today(now);
   const decoded = await readExportSnapshot(zipPath, now);
   const { damaged } = decoded;
-  const warnings = damageWarnings(damaged);
+  const organization = organizationOf(decoded.snapshot)?.name ?? PRODUCT_NAME;
+  const warnings = [...copyWarnings(decoded), ...zoneWarnings(options)];
   const { ctx, writer } = recordsContext(decoded, clock, today);
   const history = historySheets(ctx, writer, options.maxRowsPerSheet);
   const sheets: SheetSpec[] = [
@@ -1999,7 +2082,7 @@ export async function buildRecordsWorkbook(
     ...(damaged.length ? [damagedSheet(damaged, writer)] : []),
   ];
   const made = clock.dateTimeText(now);
-  const facts = readMeFacts(ctx, options.deployment, made, {
+  const facts = readMeFacts(ctx, options, made, {
     storageFiles: decoded.storageFiles,
     parts: history.length,
     warnings,
@@ -2008,15 +2091,34 @@ export async function buildRecordsWorkbook(
     out: options.out,
     now,
     made,
+    organization,
     subtitle: `Times in ${clock.name} · status as of ${clock.dateText(today)} · copy for reading; the logbooks and off-site backup are the records`,
     readMe: {
-      title: `${PRODUCT_NAME}: readable copy`,
+      title: `${organization}: readable copy`,
       facts,
       legend: COLOUR_LEGEND,
     },
     sheets,
   });
   return { sheets: written, warnings };
+}
+
+// Damaged records first, then one note per damaged setting naming only its
+// key and version, never its payload.
+function copyWarnings({ damaged, damagedSettings }: ExportSnapshot) {
+  return [...damageWarnings(damaged), ...damagedSettings.map(settingWarning)];
+}
+
+function zoneWarnings({ records, ignoredZone }: WorkbookOptions) {
+  if (!ignoredZone || !records) return [];
+  return [
+    `The backups variable RECORDS_TIME_ZONE (${ignoredZone}) is ignored; the app's setting (${records.timeZone.zone}) is used.`,
+  ];
+}
+
+function settingWarning({ key, version }: DamagedSetting) {
+  const { name, fallback } = SETTING_NOTES[key] ?? DEFAULT_SETTING_NOTE;
+  return `The ${name} (version ${version}) could not be read; ${fallback}.`;
 }
 
 // What every sheet reads: the snapshot with names, the due list, and the
@@ -2078,20 +2180,16 @@ function historySheets(
 
 function readMeFacts(
   { clock, today, audit }: Context,
-  deployment: string,
+  { deployment, records }: WorkbookOptions,
   made: string,
   copy: { storageFiles: number; parts: number; warnings: string[] },
 ): [string, string][] {
-  const zone = `${clock.name} (${clock.zone})`;
   const newest = audit[0]?.at;
   return [
     ...INTRO_FACTS,
     ["Made", `${made} ${clock.name}`],
     ["From deployment", deployment],
-    [
-      "Time zone",
-      `All dates and times are ${zone}. Statuses (overdue, due soon) were worked out on ${clock.dateText(today)} with the app's own rules.`,
-    ],
+    ...zoneFacts(clock, today, records),
     [
       "Newest change recorded",
       newest
@@ -2102,6 +2200,28 @@ function readMeFacts(
     TABLES_FACT,
     ...(copy.parts > 1 ? [historySplitFact(copy.parts)] : []),
     ...copy.warnings.map((w): [string, string] => ["Note", w]),
+  ];
+}
+
+function zoneFacts(
+  clock: Clock,
+  today: string,
+  records: RecordsSettings | undefined,
+): [string, string][] {
+  const statuses = `Statuses (overdue, due soon) were worked out on ${clock.dateText(today)} with the app's own rules.`;
+  const zone = `${clock.name} (${clock.zone})`;
+  if (!records)
+    return [["Time zone", `All dates and times are ${zone}. ${statuses}`]];
+  const { source, confirmed } = records.timeZone;
+  const unconfirmed = confirmed ? "" : " (unconfirmed)";
+  // The first note line names the zone, as the Time zone fact does.
+  const [, ...changes] = timeZoneCsvNoteLines(records);
+  return [
+    [
+      "Time zone",
+      `All dates and times are ${zone}, ${ZONE_SOURCES[source]}${unconfirmed}. ${statuses}`,
+    ],
+    ["Time zone changes", changes.join("\n") || "None saved in the app."],
   ];
 }
 
@@ -2122,8 +2242,10 @@ function historySplitFact(parts: number): [string, string] {
 
 /**
  * The command line: `--zip <export> --out <file.xlsx> [--tz <IANA zone>]
- * [--deployment <name>]`. Sets the process time zone to `--tz`, then prints
- * the sheets written and any notes.
+ * [--deployment <name>] [--zone-out <file>]`. Builds the copy in
+ * {@link copyZone}'s zone, with `--tz` as the fallback, and sets the process
+ * time zone to it. Then it prints the sheets written and any notes, and
+ * writes the zone used, with a newline, to `--zone-out`.
  *
  * @param argv - The arguments after the script name.
  * @throws {Error} The usage line when --zip or --out is missing; 'Unknown
@@ -2135,30 +2257,41 @@ export async function main(argv: string[]) {
     options: {
       zip: { type: "string" },
       out: { type: "string" },
-      tz: { type: "string", default: "America/New_York" },
+      tz: { type: "string" },
       deployment: { type: "string", default: "production" },
+      "zone-out": { type: "string" },
     },
   });
   if (!values.zip || !values.out)
     throw new Error(
-      "Usage: node scripts/backup/records-workbook.mjs --zip <convex export zip> --out <file.xlsx> [--tz America/New_York] [--deployment <name>]",
+      "Usage: node scripts/backup/records-workbook.mjs --zip <convex export zip> --out <file.xlsx> [--tz America/New_York] [--deployment <name>] [--zone-out <file>]",
     );
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: values.tz });
-  } catch {
-    throw new Error(
-      `Unknown time zone "${values.tz}". Use an IANA name such as America/New_York.`,
-    );
-  }
+  if (values.tz !== undefined) assertKnownZone(values.tz);
+  const zone = copyZone(await readExportRecordsSettings(values.zip), values.tz);
   // The domain's "today" is the local date; make local mean the chosen zone.
-  process.env.TZ = values.tz;
+  process.env.TZ = zone.timeZone;
   const summary = await buildRecordsWorkbook(values.zip, {
     out: values.out,
-    timeZone: values.tz!,
+    ...zone,
     deployment: values.deployment!,
   });
   console.log(
     `Wrote ${values.out}: ${summary.sheets.map((s) => `${s.name} ${s.rows}`).join(", ")}.`,
   );
   for (const w of summary.warnings) console.log(`Note: ${w}`);
+  if (values["zone-out"])
+    await writeFile(values["zone-out"], `${zone.timeZone}\n`);
+}
+
+function assertKnownZone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch (error) {
+    // Intl throws RangeError only for a zone it does not know.
+    if (!(error instanceof RangeError)) throw error;
+    throw new Error(
+      `Unknown time zone "${timeZone}". Use an IANA name such as America/New_York.`,
+      { cause: error },
+    );
+  }
 }

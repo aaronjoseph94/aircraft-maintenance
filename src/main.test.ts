@@ -5,14 +5,19 @@
  *   while open (branding, refreshes, other windows), what a move to a new
  *   backend address removes from the device, the staging label on the
  *   screens outside the workspace, which screen a cached snapshot opens,
- *   when a sign-out clears the device, the sign-in failure message, signing
- *   out offline or with unsynced work, the service worker's notices, and
- *   where error reporting and the number field guard are wired.
+ *   when a sign-out clears the device, which install profiles reach the
+ *   workspace, the sign-in failure message, the setup screen and its offer
+ *   on sign-in before an install has an administrator, the privacy and
+ *   terms pages before sign-in and their links, signing out offline,
+ *   with unsynced work or when storage refuses a removal, the service
+ *   worker's notices, and where error
+ *   reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
  *   src/data/flightSessionDrafts.ts, src/domain/installConfig.ts,
- *   src/components/installBranding.ts, scripts/devInstallConfig.ts,
- *   react-dom/server, convex/server.
+ *   src/domain/installProfile.ts, src/domain/setupCode.ts,
+ *   src/components/installBranding.ts,
+ *   scripts/devInstallConfig.ts, react-dom/server, convex/server.
  *
  * CI never reaches a live backend (tests/e2e/live.spec.ts skips itself), so
  * the Convex and auth hooks are mocked; tests/e2e covers the demo screens.
@@ -30,12 +35,20 @@ import {
   installConfigSchema,
   type InstallConfig,
 } from "./domain/installConfig";
+import { installProfileOf, type InstallProfile } from "./domain/installProfile";
 import { PRODUCT_NAME } from "./domain/productIdentity";
+import { SETUP_WAITING } from "./domain/setupCode";
 import { devInstallConfig } from "../scripts/devInstallConfig";
 
 const CONVEX_URL = "https://test.convex.cloud";
 const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
 const OTHER_BACKEND_TOKEN_KEY = "mr-auth:https://other.convex.cloud:token";
+const SIGN_IN_ALERT = expect.stringMatching(
+  /^This browser would not let the app remove your sign-in/,
+);
+const RECORDS_ALERT = expect.stringMatching(
+  /^This browser would not let the app remove all of your records/,
+);
 const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
@@ -55,6 +68,33 @@ const CHANGED_ELSEWHERE = "Settings changed in another window.";
 const STAGING_CONFIG = { ...LIVE_CONFIG, environment: "staging" };
 const STAGING_LABEL = "Staging · test data only";
 const LEFT_NAMESPACE = `live:${CONVEX_URL}`;
+const SETUP_CODE = "01234-56789-ABCDE-FGHJK-MNPQR";
+const FIRST_ADMIN = {
+  code: SETUP_CODE,
+  name: "First Administrator",
+  email: "first@example.test",
+  password: "Tarmac-sunrise gauge 4417",
+};
+const SETUP_STATUS = "setupCode:status";
+const PASSWORD_INPUT = 'name="password"';
+const LEGAL_PUBLISHED = "legalTexts:published";
+const PRIVACY_LINK = 'href="/privacy"';
+const TERMS_LINK = 'href="/terms"';
+const PUBLISHED_PRIVACY = {
+  version: 3,
+  text: "Skyline keeps your name with each record you sign.",
+  savedAt: SIGNED_IN_AT,
+};
+const INSTALL_NAME = "Skyline Charter Operations";
+// Each signed-out screen on the Welcome card, with the setup status it needs.
+const SIGNED_OUT_SCREENS = [
+  ["/", "ready"],
+  ["/setup", "open"],
+  ["/privacy", "ready"],
+  ["/terms", "ready"],
+] as const;
+// The router keeps its keys in history.state; replacing the address keeps them.
+const ROUTER_STATE = { __TSR_key: "entry-key", __TSR_index: 3 };
 
 const ROOT_HOOKS = vi.hoisted(() => ({
   onUncaughtError() {},
@@ -65,6 +105,13 @@ const live = vi.hoisted(() => ({
   auth: { isLoading: false, isAuthenticated: false },
   socket: true,
   result: undefined as unknown,
+  profile: undefined as unknown,
+  // Answers to the queries a signed-out screen makes, by function name.
+  publicAnswers: {} as Record<string, unknown>,
+  claim: vi.fn(),
+  onClaim: undefined as ((input: object) => Promise<unknown>) | undefined,
+  onSetUp: undefined as (() => void) | undefined,
+  onSignIn: undefined as ((email: string) => void) | undefined,
   effects: [] as (() => unknown)[],
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -214,19 +261,29 @@ vi.mock("convex/react", () => ({
     if (getFunctionName(query) !== "operations:snapshot") return [];
     return args === "skip" ? undefined : live.result;
   },
-  // The app reads the snapshot through useQueries, which hands a failure back
-  // instead of throwing; a disabled query is left out of the request.
+  // The app reads the snapshot and the install profile through useQueries,
+  // which hands a failure back instead of throwing; a disabled query is left
+  // out of the request.
+  // A public answer given as a function answers by the query's arguments.
   useQueries: (
-    request: Record<string, { query: FunctionReference<"query"> }>,
-  ) =>
-    Object.fromEntries(
-      Object.entries(request).map(([key, { query }]) => [
-        key,
-        getFunctionName(query) === "operations:snapshot"
-          ? live.result
-          : undefined,
-      ]),
-    ),
+    request: Record<
+      string,
+      { query: FunctionReference<"query">; args: Record<string, unknown> }
+    >,
+  ) => {
+    const answers: Record<string, unknown> = {
+      "operations:snapshot": live.result,
+      "installProfile:get": live.profile,
+      ...live.publicAnswers,
+    };
+    return Object.fromEntries(
+      Object.entries(request).map(([key, { query, args }]) => {
+        const answer = answers[getFunctionName(query)];
+        return [key, typeof answer === "function" ? answer(args) : answer];
+      }),
+    );
+  },
+  useMutation: () => live.claim,
 }));
 vi.mock("@convex-dev/auth/react", () => ({
   ConvexAuthProvider: (props: { children: unknown; storage: TokenStorage }) => {
@@ -279,6 +336,9 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       onDemo?: never;
       onRetry?: never;
       onReload?: never;
+      onClaim?: never;
+      onSetUp?: never;
+      onSignIn?: never;
     };
     // The form footer gets the label too, without the handler.
     if (form.submitLabel === "Sign in" && form.onSubmit)
@@ -286,6 +346,9 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
     if (form.onDemo) live.onDemo = form.onDemo;
     if (form.onRetry) live.onRetry = form.onRetry;
     if (form.onReload) live.onReload = form.onReload;
+    if (form.onClaim) live.onClaim = form.onClaim;
+    if (form.onSetUp) live.onSetUp = form.onSetUp;
+    if (form.onSignIn) live.onSignIn = form.onSignIn;
     return runtime.jsxDEV(type, props, ...rest);
   };
   return { ...runtime, jsxDEV };
@@ -302,6 +365,7 @@ afterEach(() => {
   live.startFailure = undefined;
   live.clientFailure = undefined;
   live.appRootFailure = undefined;
+  live.publicAnswers = {};
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -1130,6 +1194,51 @@ describe("handing the server's snapshot to the workspace", () => {
     expect(received({}, SIGNED_IN, null)).toEqual([[null]]);
     expect(received({}, SIGNED_IN, undefined)).toEqual([]);
   });
+
+  it("reports a session end the device could not fully clear", async () => {
+    const consoleError = spyOnConsoleError();
+    const failure = new Error(
+      "Browser storage refused to remove 1 form draft(s) from this device.",
+    );
+    const receive = vi.fn(async () => {
+      throw failure;
+    });
+    expect(received({ receive }, SIGNED_OUT)).toEqual([[null]]);
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        "The server's latest answer could not be applied on this device.",
+        failure,
+      ),
+    );
+  });
+});
+
+describe("handing the install profile to the workspace", () => {
+  it("hands each signed-in profile to the workspace, and ignores null, loading and failures", () => {
+    const [first, second] = [profileAt(1), profileAt(2)];
+    expect(profilesReceived(first)).toEqual([[first]]);
+    expect(profilesReceived(second)).toEqual([[second]]);
+    expect(profilesReceived(null)).toEqual([]);
+    expect(profilesReceived(undefined)).toEqual([]);
+    expect(profilesReceived(new Error("Server Error"))).toEqual([]);
+    // The profile is kept in the device copy, which is not open yet.
+    expect(profilesReceived(first, { ready: false })).toEqual([]);
+    // Signed out, the server is not asked.
+    expect(profilesReceived(first, {}, SIGNED_OUT)).toEqual([]);
+  });
+
+  // The session's end forgets the profile while the query can keep its
+  // answer, so the same object has to be handed over again.
+  it("hands the profile over again unless the snapshot shown already holds that very one", () => {
+    const [first, second] = [profileAt(1), profileAt(1)];
+    const showing = (installProfile?: InstallProfile) => ({
+      snapshot: { ...snapshot("pilot"), installProfile },
+    });
+    expect(profilesReceived(first, showing(first))).toEqual([]);
+    expect(profilesReceived(first, showing())).toEqual([[first]]);
+    expect(profilesReceived(first, showing(second))).toEqual([[first]]);
+    expect(profilesReceived(first, { snapshot: null })).toEqual([[first]]);
+  });
 });
 
 describe("signing in and out", () => {
@@ -1174,6 +1283,76 @@ describe("signing in and out", () => {
     expect(live.signOut).toHaveBeenCalled();
   });
 
+  // Offline, the reload opens the kept copy for whoever is next, so a device
+  // that could not be cleared must say so.
+  it("removes the sign-in, reloads and warns about the records when the device cannot be fully cleared offline", async () => {
+    const consoleError = spyOnConsoleError();
+    vi.stubGlobal("navigator", { onLine: false });
+    const refusal = new Error("The device cache could not be cleared.");
+    const signOutLocal = vi.fn(async () => {
+      throw refusal;
+    });
+    screen({ signOutLocal, online: false }, SIGNED_IN, snapshot("pilot"));
+    live.onExit!();
+    await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(window.alert).toHaveBeenCalledOnce();
+    expect(window.alert).toHaveBeenCalledWith(RECORDS_ALERT);
+    expect(consoleError).toHaveBeenCalledWith(
+      "This device could not be fully cleared on sign-out.",
+      refusal,
+    );
+  });
+
+  it.each([
+    ["the device is cleared", false],
+    ["the device cannot be cleared either", true],
+  ])(
+    "gives one alert, that the user may still be signed in, when the sign-in cannot be removed and %s",
+    async (_device, deviceFails) => {
+      spyOnConsoleError();
+      const refuseRemoving = `mr-auth:${CONVEX_URL}:`;
+      vi.stubGlobal(
+        "localStorage",
+        deviceStorage(LIVE_CONFIG, { refuseRemoving }),
+      );
+      const signOutLocal = vi.fn(async () => {
+        if (deviceFails) throw new Error("The cache could not be cleared.");
+      });
+      screen({ signOutLocal }, SIGNED_IN, snapshot("pilot"));
+      live.onExit!();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+      expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+      expect(live.signOut).toHaveBeenCalled();
+      expect(window.alert).toHaveBeenCalledOnce();
+      expect(window.alert).toHaveBeenCalledWith(SIGN_IN_ALERT);
+    },
+  );
+
+  it.each([
+    ["removed", undefined, 0],
+    ["left behind", `mr-auth:${CONVEX_URL}:`, 1],
+  ])(
+    "reloads when the server sign-out fails and the sign-in was %s",
+    async (_signIn, refuseRemoving, alerts) => {
+      const consoleError = spyOnConsoleError();
+      vi.stubGlobal(
+        "localStorage",
+        deviceStorage(LIVE_CONFIG, { refuseRemoving }),
+      );
+      const failure = new Error("Network error");
+      live.signOut.mockRejectedValueOnce(failure);
+      screen({}, SIGNED_IN, snapshot("pilot"));
+      live.onExit!();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+      expect(window.alert).toHaveBeenCalledTimes(alerts);
+      expect(consoleError).toHaveBeenCalledWith(
+        "The server session could not be ended.",
+        failure,
+      );
+    },
+  );
+
   it("asks first, clearing nothing, while the user has unsynced work", async () => {
     const entry = { operation: { authorId: "pilot" }, queuedAt: 1 };
     screen({ queue: [entry] }, SIGNED_IN, snapshot("pilot"));
@@ -1182,6 +1361,222 @@ describe("signing in and out", () => {
     expect(live.workspace.signOutLocal).not.toHaveBeenCalled();
     expect(live.signOut).not.toHaveBeenCalled();
     expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+  });
+});
+
+describe("setting up an install before sign-in", () => {
+  it("offers Set up this install in place of the sign-in form while setup is open", () => {
+    const markup = signedOutAt("/", "open");
+    expect(markup).toMatch(/<button[^>]*>Set up this install<\/button>/);
+    expect(markup).not.toContain(PASSWORD_INPUT);
+    live.onSetUp!();
+    expect(window.history.pushState).toHaveBeenCalledWith(null, "", "/setup");
+  });
+
+  it("tells a visitor to ask whoever deployed it while setup is waiting", () => {
+    const markup = signedOutAt("/", "waiting");
+    expect(markup).toContain(SETUP_WAITING);
+    expect(markup).not.toContain(PASSWORD_INPUT);
+    expect(markup).not.toContain("Set up this install");
+  });
+
+  it("keeps the sign-in form while the setup status is unknown, failed or ready", () => {
+    for (const status of [undefined, new Error("Server Error"), "ready"]) {
+      const markup = signedOutAt("/", status);
+      expect(markup).toContain(PASSWORD_INPUT);
+      expect(markup).not.toContain("Set up this install");
+    }
+  });
+
+  it("opens the setup screen at /setup before sign-in", () => {
+    const markup = signedOutAt("/setup", "open");
+    expect(markup).toMatch(/<h1[^>]*>Set up this install<\/h1>/);
+    expect(markup).toContain("Create administrator");
+    expect(markup).not.toContain("Welcome back.");
+  });
+
+  it("after a claim, signs in with the same email and password and replaces /setup with /", async () => {
+    signedOutAt("/setup", "open");
+    live.claim.mockResolvedValueOnce({ ok: true });
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual({ ok: true });
+    expect(live.claim).toHaveBeenCalledWith(FIRST_ADMIN);
+    expect(live.signIn).toHaveBeenCalledWith("password", {
+      email: FIRST_ADMIN.email,
+      password: FIRST_ADMIN.password,
+      flow: "signIn",
+    });
+    const replaced = vi.mocked(window.history.replaceState);
+    expect(replaced).toHaveBeenLastCalledWith(ROUTER_STATE, "", "/");
+    expect(JSON.stringify(replaced.mock.calls)).not.toContain("01234");
+  });
+
+  it("hands back a refused claim without signing in", async () => {
+    signedOutAt("/setup", "open");
+    const refused = { ok: false, reason: "invalid" };
+    live.claim.mockResolvedValueOnce(refused);
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual(refused);
+    expect(live.signIn).not.toHaveBeenCalled();
+  });
+
+  // The install is claimed by then, so a retry would only answer closed.
+  it("answers closed when sign-in fails right after a claim, so the screen offers sign-in", async () => {
+    signedOutAt("/setup", "open");
+    live.claim.mockResolvedValueOnce({ ok: true });
+    live.signIn.mockRejectedValueOnce(new Error("Server Error"));
+    expect(await live.onClaim!(FIRST_ADMIN)).toEqual({
+      ok: false,
+      reason: "closed",
+    });
+  });
+
+  it("leaves /setup for sign-in at /", () => {
+    signedOutAt("/setup", "ready");
+    live.onSignIn!(FIRST_ADMIN.email);
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(
+      ROUTER_STATE,
+      "",
+      "/",
+    );
+  });
+
+  it("replaces /setup with / for a member already signed in", () => {
+    location.pathname = "/setup";
+    expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+      "Workspace open",
+    );
+    for (const effect of live.effects) effect();
+    expect(window.history.replaceState).toHaveBeenCalledWith(
+      ROUTER_STATE,
+      "",
+      "/",
+    );
+  });
+
+  it("keeps a signed-in member's address outside /setup", () => {
+    location.pathname = "/aircraft/x";
+    expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+      "Workspace open",
+    );
+    for (const effect of live.effects) effect();
+    expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it("follows the Back button on the signed-out screens until they close", () => {
+    signedOutAt("/setup", "open");
+    const cleanups = live.effects.map((effect) => effect());
+    expect(listenersOf("popstate").size).toBe(1);
+    for (const cleanup of cleanups)
+      if (typeof cleanup === "function") cleanup();
+    expect(listenersOf("popstate").size).toBe(0);
+  });
+});
+
+describe("the name on the signed-out card", () => {
+  it("names the install from its config on sign-in, /setup, /privacy and /terms", async () => {
+    await startWith({ ...LIVE_CONFIG, appName: INSTALL_NAME });
+    await waitForApp();
+    const legal = { privacyNotice: PUBLISHED_PRIVACY, termsOfUse: null };
+    for (const [path, status] of SIGNED_OUT_SCREENS) {
+      const markup = signedOutAt(path, status, legal);
+      expect(markup).toContain(cardNamed(INSTALL_NAME));
+      expect(markup).not.toContain(PRODUCT_NAME);
+    }
+  });
+
+  it("shows the install's name without hidden characters", async () => {
+    const { applyInstallBranding } =
+      await import("./components/installBranding");
+    applyInstallBranding({
+      ...installConfigSchema.parse(LIVE_CONFIG),
+      appName: "Acme \u202Eriaper\u202C Air",
+    });
+    expect(opened()).toContain(cardNamed("Acme riaper Air"));
+  });
+
+  // The mocked module keeps its state between starts, so the card's name here
+  // is the default appName the beforeEach start applied; the pre-load
+  // fallback itself is pinned in installBranding.test.ts.
+  it("applies no install's branding when the install config cannot be read", async () => {
+    await startWith(null, () => Promise.reject(new TypeError("offline")));
+    expect(await setupScreen()).toContain(cardNamed(PRODUCT_NAME));
+    expect(live.brandings).toEqual([]);
+  });
+});
+
+describe("privacy and terms before sign-in", () => {
+  it("links the privacy notice and terms of use under sign-in and setup only once each is published", () => {
+    for (const legal of [{}, { privacyNotice: null, termsOfUse: null }]) {
+      const markup = signedOutAt("/", "ready", legal);
+      expect(markup).not.toContain(PRIVACY_LINK);
+      expect(markup).not.toContain(TERMS_LINK);
+      expect(signedOutAt("/setup", "open", legal)).not.toContain(PRIVACY_LINK);
+    }
+    const privacyOnly = { privacyNotice: PUBLISHED_PRIVACY, termsOfUse: null };
+    const signIn = signedOutAt("/", "ready", privacyOnly);
+    expect(signIn).toContain(PRIVACY_LINK);
+    expect(signIn).not.toContain(TERMS_LINK);
+    expect(signIn).toContain(
+      "Accounts are created by your administrator. No public signup.",
+    );
+    const both = {
+      privacyNotice: PUBLISHED_PRIVACY,
+      termsOfUse: PUBLISHED_PRIVACY,
+    };
+    const setup = signedOutAt("/setup", "open", both);
+    expect(setup).toContain(PRIVACY_LINK);
+    expect(setup).toContain(TERMS_LINK);
+  });
+
+  it("shows /privacy and /terms before sign-in from the public query", () => {
+    const privacy = signedOutAt("/privacy", "ready", {
+      privacyNotice: PUBLISHED_PRIVACY,
+    });
+    expect(privacy).toContain("<h1>Privacy notice</h1>");
+    expect(privacy).toContain(PUBLISHED_PRIVACY.text);
+    expect(privacy).not.toContain("Welcome back.");
+    const terms = signedOutAt("/terms", "ready", { termsOfUse: null });
+    expect(terms).toContain("<h1>Terms of use</h1>");
+    expect(terms).toContain("has not published its terms of use yet.");
+    expect(terms).toContain(
+      '<a href="/" class="legal-link">Back to sign-in</a>',
+    );
+  });
+
+  it("titles /privacy and /terms before sign-in with the page's name", () => {
+    signedOutAt("/terms", "ready", { termsOfUse: null });
+    for (const effect of live.effects) effect();
+    expect(document.title).toMatch(/^Terms of use · ./);
+  });
+
+  it("offers Try again, and links nothing, when a legal text cannot be read before sign-in", () => {
+    const failed = { privacyNotice: new Error("Server Error") };
+    const privacy = signedOutAt("/privacy", "ready", failed);
+    expect(privacy).toContain("The current version could not be loaded.");
+    expect(privacy).toMatch(/<button[^>]*>Try again<\/button>/);
+    expect(signedOutAt("/", "ready", failed)).not.toContain(PRIVACY_LINK);
+  });
+
+  it("asks for a connection on /privacy offline", () => {
+    location.pathname = "/privacy";
+    live.publicAnswers = {
+      [LEGAL_PUBLISHED]: () => PUBLISHED_PRIVACY,
+    };
+    const markup = screen({ online: false, snapshot: null }, SIGNED_OUT);
+    expect(markup).toContain(
+      "Connect to the internet to read the current version.",
+    );
+    expect(markup).not.toContain(PUBLISHED_PRIVACY.text);
+  });
+
+  it("keeps a signed-in member at /privacy and /terms, which the app shows", () => {
+    for (const pathname of ["/privacy", "/terms"]) {
+      location.pathname = pathname;
+      expect(screen({}, SIGNED_IN, snapshot("pilot"))).toContain(
+        "Workspace open",
+      );
+      for (const effect of live.effects) effect();
+    }
+    expect(window.history.replaceState).not.toHaveBeenCalled();
   });
 });
 
@@ -1273,11 +1668,31 @@ function screen(
     namespace: `live:${CONVEX_URL}`,
     initialize: vi.fn(async () => {}),
     receive: vi.fn(async () => {}),
+    receiveProfile: vi.fn(async () => {}),
     setConnection: vi.fn(),
     signOutLocal: vi.fn(async () => {}),
     ...workspace,
   };
   return renderToStaticMarkup(appRoot()!.element!);
+}
+
+// The signed-out screen at `pathname` while setup's status answers `status`
+// and the public legal query answers from `legal` by kind (none: loading).
+function signedOutAt(
+  pathname: string,
+  status: unknown,
+  legal: Record<string, unknown> = {},
+) {
+  location.pathname = pathname;
+  live.publicAnswers = {
+    [SETUP_STATUS]: status,
+    [LEGAL_PUBLISHED]: (args: { kind: string }) => legal[args.kind],
+  };
+  return screen({}, SIGNED_OUT);
+}
+
+function cardNamed(name: string) {
+  return `<span class="ds-wordmark ds-wordmark-lg">${name}</span>`;
 }
 
 function received(
@@ -1290,6 +1705,29 @@ function received(
   for (const effect of live.effects) effect();
   const receive = live.workspace.receive as ReturnType<typeof vi.fn>;
   return receive.mock.calls;
+}
+
+// The profiles the workspace was handed when the profile query answers
+// `profile` beside a signed-in user's snapshot.
+function profilesReceived(
+  profile: unknown,
+  workspace: Record<string, unknown> = {},
+  auth: typeof live.auth = SIGNED_IN,
+) {
+  live.profile = profile;
+  screen(workspace, auth, snapshot("pilot"));
+  for (const effect of live.effects) effect();
+  live.profile = undefined;
+  const receiveProfile = live.workspace.receiveProfile as ReturnType<
+    typeof vi.fn
+  >;
+  return receiveProfile.mock.calls;
+}
+
+// Profiles told apart by the version of the flight-type list they report.
+function profileAt(version: number): InstallProfile {
+  const profile = installProfileOf({}, {});
+  return { ...profile, versions: { ...profile.versions, flightType: version } };
 }
 
 // A signed-out start on a working connection, after every effect has run: the
@@ -1405,15 +1843,25 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
   );
   vi.stubGlobal("sessionStorage", new MemoryStorage());
   vi.stubGlobal("navigator", { onLine: true });
-  vi.stubGlobal("location", { href: "https://app.test/", reload: vi.fn() });
+  vi.stubGlobal("location", {
+    href: "https://app.test/",
+    pathname: "/",
+    reload: vi.fn(),
+  });
   live.listeners = new Map();
   live.added = [];
   vi.stubGlobal("window", {
     location,
-    history: { replaceState() {} },
+    alert: vi.fn(),
+    history: {
+      state: ROUTER_STATE,
+      replaceState: vi.fn(),
+      pushState: vi.fn(),
+    },
     ...recordedListeners(),
   });
   vi.stubGlobal("document", {
+    documentElement: { setAttribute: () => {} },
     getElementById: () => ({}),
     querySelectorAll: () => [],
     title: "",

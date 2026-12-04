@@ -3,13 +3,14 @@
  *   administrators only, the period checks and the caller's own day bounds,
  *   counts over the visible entries of the active program only, each once
  *   whichever index reaches it, records read by uuid to decide them,
- *   older refused sign-ins left out of the count, and the flag set when
- *   the scan or lookup budget cuts the period short.
+ *   older refused sign-ins left out of the count, the records time zone's
+ *   days for a caller without bounds, and the flag set when the scan or
+ *   lookup budget cuts the period short.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/access (audit), convex/auditHistory,
  *   convex/collections, src/data/demo,
  *   src/domain (auditSummary, purchaseOrders, partsRequests, costs,
- *   management).
+ *   management), tests/fixtures/recordsSettings.
  */
 import { convexTest } from "convex-test";
 import { afterEach, it, expect, vi } from "vitest";
@@ -29,6 +30,7 @@ import {
 } from "../src/domain/partsRequests";
 import { costRecordSchema, type CostRecord } from "../src/domain/costs";
 import { recordSchema } from "../src/domain/management";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -247,6 +249,25 @@ it("counts a change made this evening west of UTC in that reviewer's today", asy
     to: NEW_YORK_DATE,
   });
   expect(records.summary.total).toBe(1);
+});
+
+// 23:30 on 10 Nov 2026 in Chicago is already the 11th in New York and UTC.
+const CHICAGO_LATE_EVENING = Date.parse("2026-11-11T05:30:00Z");
+
+it("counts an older app's week in the records zone's days", async () => {
+  vi.useFakeTimers({ now: CHICAGO_LATE_EVENING, toFake: ["Date"] });
+  const { t, admin } = await fixture([
+    { action: "flight.created", daysAgo: 0, at: CHICAGO_LATE_EVENING },
+  ]);
+  await insertZoneRow(t, "America/Chicago");
+  const day = (date: string) =>
+    admin.query(api.auditHistory.summary, {
+      programUuid: PROGRAM,
+      from: date,
+      to: date,
+    });
+  expect((await day("2026-11-10")).summary.total).toBe(1);
+  expect((await day("2026-11-11")).summary.total).toBe(0);
 });
 
 it("refuses day bounds that are not the dates' midnights in some time zone", async () => {
@@ -472,6 +493,7 @@ it("counts each row of the program once, whichever index reaches it, and none of
     parts: 1,
     access: 0,
     faa: 0,
+    settings: 0,
     other: 1,
   });
   expect(summary.notable.map((n) => [n.kind, n.entityUuid])).toEqual([

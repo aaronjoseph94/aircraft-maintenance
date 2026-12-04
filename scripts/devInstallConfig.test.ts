@@ -42,6 +42,7 @@ const DEFAULTS = {
   environment: "production",
   appName: PRODUCT_NAME,
   iconsVersion: "default",
+  accent: "cobalt",
 };
 const OFFERED = { ...DEFAULTS, demo: "offered" };
 // The build vite preview serves: its shell answers any unknown path.

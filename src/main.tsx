@@ -11,11 +11,12 @@
  * permitting, nothing is queued for a backend whose config the device never
  * stored.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ConvexReactClient,
   useConvexAuth,
+  useMutation,
   useQueries,
   useConvexConnectionState,
 } from "convex/react";
@@ -57,6 +58,15 @@ import {
   OFFLINE_WINDOW,
 } from "./domain/model";
 import type { InstallConfig } from "./domain/installConfig";
+import type { InstallProfile } from "./domain/installProfile";
+import type { ClaimOutcome, SetupStatus } from "./domain/setupCode";
+import {
+  LEGAL_KINDS,
+  LEGAL_PATHS,
+  LEGAL_TITLES,
+  type LegalKind,
+  type PublishedLegalText,
+} from "./domain/legalTexts";
 import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
@@ -69,14 +79,21 @@ import {
   type LiveSession,
 } from "./components/liveScreen";
 import { WorkspaceUnavailable } from "./components/WorkspaceUnavailable";
+import {
+  InstallSetupScreen,
+  NoAdministratorNotice,
+  type ClaimInput,
+} from "./components/InstallSetupScreen";
 import { ErrorBoundary, RenderFailure } from "./components/ErrorBoundary";
 import { offerAppUpdate } from "./components/appUpdate";
 import { useConfirmedSignOut } from "./components/SignOutConfirm";
 import {
   applyInstallBranding,
+  useInstallAppName,
   useInstallEnvironment,
   useInstallTitle,
 } from "./components/installBranding";
+import { LegalFootnoteLinks, LegalTextView } from "./components/LegalTextView";
 import { StagingLabel } from "./components/StagingLabel";
 import {
   offerInstallRestart,
@@ -90,6 +107,14 @@ initTheme();
 const SIGN_IN_FAILED =
   "Email or password is incorrect. After too many wrong tries, sign-in pauses for a while; your administrator can reset your password.";
 const DEMO_SESSION_KEY = "mr-demo";
+const DEVICE_NOT_CLEARED =
+  "This device could not be fully cleared on sign-out.";
+const ANSWER_NOT_APPLIED =
+  "The server's latest answer could not be applied on this device.";
+const SIGN_IN_NOT_REMOVED =
+  "This browser would not let the app remove your sign-in, so you may still be signed in on this device. Close every window of this browser, or clear this site's data in the browser settings, before anyone else uses it.";
+const RECORDS_NOT_REMOVED =
+  "This browser would not let the app remove all of your records from this device, so the next person may see them. Close every window of this browser, or clear this site's data in the browser settings, before anyone else uses it.";
 // Re-render on this beat so seven-day offline access also ends in an app left
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
@@ -97,7 +122,13 @@ const DAY_MS = 86_400_000;
 // A backend's namespace is this and its address (outboxNamespaceOf), the
 // address its sign-in is kept under (authStorageFor).
 const LIVE_NAMESPACE_PREFIX = "live:";
-const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
+// Where a customer claims its install before sign-in; the generator page and
+// docs/install-setup.md send customers here.
+const SETUP_PATH = "/setup";
+// After a claim, sign-in may still fail (a dropped connection). The install
+// is claimed by then, so the screen turns to sign-in, as a closed answer does.
+const CLAIMED_SIGN_IN_FAILED: ClaimOutcome = { ok: false, reason: "closed" };
+const SETUP_PROBLEMS: Record<SetupIssue, { heading: string; text: string }> = {
   offline: {
     heading: "Time to connect.",
     text: "Connect to the internet to finish setting up this device.",
@@ -109,8 +140,13 @@ const SETUP_PROBLEMS: Record<SetupStatus, { heading: string; text: string }> = {
 };
 
 type AuthActions = ReturnType<typeof useAuthActions>;
+type ClaimMutation = (input: ClaimInput) => Promise<ClaimOutcome>;
+// The screens a signed-out visitor reaches by address.
+type PublicScreen = "setup" | LegalKind;
+type LegalAnswer = PublishedLegalText | null | undefined;
+type LegalAnswers = Record<LegalKind, LegalAnswer | Error>;
 type ArglessQuery = FunctionReference<"query", "public", Record<string, never>>;
-type SetupStatus = Exclude<StartResult["status"], "ready">;
+type SetupIssue = Exclude<StartResult["status"], "ready">;
 type ReadyStart = Extract<StartResult, { status: "ready" }>;
 type AppRoot = ReturnType<typeof createRoot>;
 interface LiveConnection {
@@ -396,13 +432,14 @@ function exitDemo() {
   void useWorkspace
     .getState()
     .signOutLocal()
+    .catch((error: unknown) => reportProblem(DEVICE_NOT_CLEARED, error))
     .finally(() => window.location.assign("/"));
 }
 function SetupProblem({
   status,
   onRetry,
 }: {
-  status: SetupStatus;
+  status: SetupIssue;
   onRetry: () => void;
 }) {
   const { heading, text } = SETUP_PROBLEMS[status];
@@ -519,6 +556,7 @@ function LiveRoot({
   const session = useLiveSession(live.client, live.namespace);
   const screen = chooseLiveScreen(session, openKeptCopy);
   const exit = useConfirmedSignOut(() => void signOutOfLive(signOut, live));
+  useLeavePublicPath(screen === "workspace");
   if (screen === "loading") return <Loading />;
   if (screen === "unavailable")
     return (
@@ -544,7 +582,170 @@ function LiveRoot({
         {exit.dialog}
       </>
     );
-  return <SignIn onDemo={onDemo} />;
+  return <SignedOutRoute onDemo={onDemo} />;
+}
+// A member signed in at /setup (a bookmark, or a claim that just signed in)
+// works at "/", so a reload does not reopen that screen; /privacy and /terms
+// are the app's pages too, so they stay. Each replace here keeps
+// history.state, where the router keeps its entry keys.
+function useLeavePublicPath(signedIn: boolean) {
+  useEffect(() => {
+    if (signedIn && publicScreenOf(window.location.pathname) === "setup")
+      window.history.replaceState(window.history.state, "", "/");
+  }, [signedIn]);
+}
+function publicScreenOf(pathname: string): PublicScreen | null {
+  if (pathname === SETUP_PATH) return "setup";
+  return LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname) ?? null;
+}
+// The address picks the screen at first; after that, component state does,
+// with the address kept in step for a reload and the Back button.
+function SignedOutRoute({ onDemo }: { onDemo?: () => void }) {
+  const [screen, setScreen] = useState(() =>
+    publicScreenOf(window.location.pathname),
+  );
+  const [email, setEmail] = useState("");
+  const outcome = useQueryOutcome(api.setupCode.status, true);
+  const status = outcome instanceof Error ? undefined : outcome;
+  const legal = usePublishedLegalTexts();
+  const legalLinks = <LegalFootnoteLinks published={publishedOf(legal)} />;
+  useFollowBackButton(setScreen);
+  if (screen === "privacyNotice" || screen === "termsOfUse")
+    return <LegalRoute kind={screen} text={legal[screen]} />;
+  if (screen === "setup")
+    return (
+      <SetupRoute
+        status={status}
+        footnote={legalLinks}
+        onSignIn={(typed) => {
+          window.history.replaceState(window.history.state, "", "/");
+          setEmail(typed);
+          setScreen(null);
+        }}
+      />
+    );
+  return (
+    <SignIn
+      onDemo={onDemo}
+      defaultEmail={email}
+      setupStatus={status}
+      legalLinks={legalLinks}
+      onSetUp={() => {
+        window.history.pushState(null, "", SETUP_PATH);
+        setScreen("setup");
+      }}
+    />
+  );
+}
+function useFollowBackButton(show: (screen: PublicScreen | null) => void) {
+  useEffect(() => {
+    const follow = () => show(publicScreenOf(window.location.pathname));
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, [show]);
+}
+function SetupRoute({
+  status,
+  footnote,
+  onSignIn,
+}: {
+  status: SetupStatus | undefined;
+  footnote: ReactNode;
+  onSignIn: (email: string) => void;
+}) {
+  const { signIn } = useAuthActions();
+  const claim = useMutation(api.setupCode.claim);
+  const { online } = useWorkspace();
+  return (
+    <Welcome>
+      <InstallSetupScreen
+        status={status}
+        online={online}
+        onClaim={(input) => claimAndSignIn(claim, signIn, input)}
+        onSignIn={onSignIn}
+        footnote={footnote}
+      />
+    </Welcome>
+  );
+}
+// Before sign-in the install's own name stands for the organization, which
+// only signed-in members can read. The back link reloads at "/", as the
+// footnote links reload here.
+// A failed public query is not asked again by itself; a reload asks afresh.
+function LegalRoute({
+  kind,
+  text,
+}: {
+  kind: LegalKind;
+  text: LegalAnswer | Error;
+}) {
+  const { online } = useWorkspace();
+  const name = useInstallAppName();
+  const failed = text instanceof Error;
+  return (
+    <Welcome title={LEGAL_TITLES[kind]}>
+      <LegalTextView
+        kind={kind}
+        text={failed ? undefined : text}
+        organizationName={name}
+        online={online}
+        failure={failed ? { retry: reloadPage } : undefined}
+      />
+      <p className="welcome-footnote">
+        <a href="/" className="legal-link">
+          Back to sign-in
+        </a>
+      </p>
+    </Welcome>
+  );
+}
+function reloadPage() {
+  window.location.reload();
+}
+// Both texts are asked for on every signed-out screen, so sign-in and setup
+// can link the published ones. A failed answer links nothing.
+function usePublishedLegalTexts(): LegalAnswers {
+  const request = useMemo(
+    () =>
+      Object.fromEntries(
+        LEGAL_KINDS.map((kind) => [
+          kind,
+          { query: api.legalTexts.published, args: { kind } },
+        ]),
+      ),
+    [],
+  );
+  const answers: Record<string, LegalAnswer | Error> = useQueries(request);
+  return {
+    privacyNotice: answers.privacyNotice,
+    termsOfUse: answers.termsOfUse,
+  };
+}
+function publishedOf(legal: LegalAnswers): Record<LegalKind, boolean> {
+  const published = (answer: LegalAnswer | Error) =>
+    !!answer && !(answer instanceof Error);
+  return {
+    privacyNotice: published(legal.privacyNotice),
+    termsOfUse: published(legal.termsOfUse),
+  };
+}
+// The address changes only after sign-in, and never carries the code.
+async function claimAndSignIn(
+  claim: ClaimMutation,
+  signIn: AuthActions["signIn"],
+  input: ClaimInput,
+): Promise<ClaimOutcome> {
+  const result = await claim(input);
+  if (!result.ok) return result;
+  try {
+    const { email, password } = input;
+    await signIn("password", { email, password, flow: "signIn" });
+  } catch (error) {
+    captureError(error);
+    return CLAIMED_SIGN_IN_FAILED;
+  }
+  window.history.replaceState(window.history.state, "", "/");
+  return result;
 }
 function useLiveSession(
   client: ConvexReactClient,
@@ -552,8 +753,10 @@ function useLiveSession(
 ): LiveSession {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const connection = useConvexConnectionState();
-  const { ready, snapshot, initialize, receive, online } = useWorkspace();
+  const { ready, snapshot, initialize, receive, receiveProfile, online } =
+    useWorkspace();
   const outcome = useQueryOutcome(api.operations.snapshot, isAuthenticated);
+  const profile = useQueryOutcome(api.installProfile.get, isAuthenticated);
   const failure = outcome instanceof Error ? outcome : undefined;
   const result = outcome instanceof Error ? undefined : outcome;
   const signedIn = useQueryOutcome(api.operations.signedInUser, !!failure);
@@ -574,6 +777,8 @@ function useLiveSession(
   };
   useReportConnection(session);
   useReceiveSnapshot(session, receive);
+  const kept = snapshot?.installProfile;
+  useReceiveProfile(profile, ready && kept !== profile, receiveProfile);
   useConnection(false);
   return session;
 }
@@ -610,11 +815,32 @@ function useReceiveSnapshot(
 ) {
   const { result, isAuthenticated, isLoading, online, socket, ready } = session;
   useEffect(() => {
+    const handOver = (snapshot: Parameters<Workspace["receive"]>[0]) =>
+      void receive(snapshot).catch((error: unknown) =>
+        reportProblem(ANSWER_NOT_APPLIED, error),
+      );
     if (!ready) return;
-    if (result !== undefined && isAuthenticated) void receive(result);
-    else if (!isLoading && !isAuthenticated && online && socket)
-      void receive(null);
+    if (result !== undefined && isAuthenticated) handOver(result);
+    else if (!isLoading && !isAuthenticated && online && socket) handOver(null);
   }, [result, isAuthenticated, isLoading, online, socket, ready, receive]);
+}
+// The profile is kept in the snapshot's device copy, so it is handed over
+// once that copy is open, and again whenever the snapshot shown does not
+// hold that very answer: a session's end forgets the profile while the query
+// may keep its answer, and the next session's snapshot must not fall back to
+// the defaults. Without an answer (still loading, no active session, a
+// failed read) the device keeps the profile it has: the app must open
+// without it, as it does offline, and each setting's reader falls back to
+// its default.
+function useReceiveProfile(
+  profile: InstallProfile | Error | null | undefined,
+  wanted: boolean,
+  receiveProfile: Workspace["receiveProfile"],
+) {
+  useEffect(() => {
+    if (!wanted || !profile || profile instanceof Error) return;
+    void receiveProfile(profile);
+  }, [profile, wanted, receiveProfile]);
 }
 async function signOutOfLive(
   signOut: AuthActions["signOut"],
@@ -625,34 +851,74 @@ async function signOutOfLive(
   // the previous member's alerts (ADR-0012). A browser that cannot
   // unsubscribe must not keep anyone signed in; the failure is reported.
   if (backend) await releasePushDevice(backend).catch(captureError);
-  await useWorkspace.getState().signOutLocal();
+  // Whatever the device fails to clear, the sign-in below must still go.
+  const deviceCleared = await clearDevice();
   // Offline the server can't be told; removing the stored tokens is what
   // signs this device out.
-  live.authStorage.removeAll();
-  if (navigator.onLine) await signOut();
+  const signInRemoved = removeSignIn(live);
+  // Ending the server session also stops a token left behind from
+  // refreshing; tokens already gone sign the device out without it.
+  if (navigator.onLine) await endServerSession(signOut);
+  // One alert: the sign-in left behind is the worse case, and the same
+  // remedy clears the records too.
+  if (!signInRemoved) window.alert(SIGN_IN_NOT_REMOVED);
+  else if (!deviceCleared) window.alert(RECORDS_NOT_REMOVED);
   window.location.reload();
 }
-function SignIn({ onDemo }: { onDemo?: () => void }) {
-  const { signIn } = useAuthActions();
-  const { online } = useWorkspace();
+// False, reported, when part of the device could not be cleared: offline,
+// the reload would open the kept copy for the next person, so the user must
+// be told.
+async function clearDevice(): Promise<boolean> {
+  try {
+    await useWorkspace.getState().signOutLocal();
+    return true;
+  } catch (error) {
+    reportProblem(DEVICE_NOT_CLEARED, error);
+    return false;
+  }
+}
+async function endServerSession(signOut: AuthActions["signOut"]) {
+  try {
+    await signOut();
+  } catch (error) {
+    reportProblem("The server session could not be ended.", error);
+  }
+}
+// False, reported, when storage refuses: the caller must then tell the user,
+// since a reload alone would open the workspace for them again.
+function removeSignIn(live: LiveConnection): boolean {
+  try {
+    live.authStorage.removeAll();
+    return true;
+  } catch (error) {
+    reportProblem("This device's sign-in could not be removed.", error);
+    return false;
+  }
+}
+// While the install has no administrator, nobody can sign in yet: the notice
+// replaces the form.
+function SignIn({
+  onDemo,
+  defaultEmail,
+  setupStatus,
+  legalLinks,
+  onSetUp,
+}: {
+  onDemo?: () => void;
+  defaultEmail: string;
+  setupStatus: SetupStatus | undefined;
+  legalLinks: ReactNode;
+  onSetUp: () => void;
+}) {
+  const noAdministrator = setupStatus === "open" || setupStatus === "waiting";
   return (
     <Welcome>
       <h1>Welcome back.</h1>
       <p>Sign in to your aircraft operations workspace.</p>
-      <AsyncForm
-        submitLabel="Sign in"
-        disabled={!online}
-        onSubmit={(data) => signInWithPassword(signIn, data)}
-      >
-        <Field label="Email">
-          <input name="email" type="email" autoComplete="username" required />
-        </Field>
-        <PasswordField />
-      </AsyncForm>
-      {!online && (
-        <p className="callout">
-          Connect to sign in for the first time on this device.
-        </p>
+      {noAdministrator ? (
+        <NoAdministratorNotice status={setupStatus} onSetUp={onSetUp} />
+      ) : (
+        <SignInForm defaultEmail={defaultEmail} />
       )}
       {onDemo && (
         <>
@@ -665,7 +931,37 @@ function SignIn({ onDemo }: { onDemo?: () => void }) {
       <p className="welcome-footnote">
         Accounts are created by your administrator. No public signup.
       </p>
+      {legalLinks}
     </Welcome>
+  );
+}
+function SignInForm({ defaultEmail }: { defaultEmail: string }) {
+  const { signIn } = useAuthActions();
+  const { online } = useWorkspace();
+  return (
+    <>
+      <AsyncForm
+        submitLabel="Sign in"
+        disabled={!online}
+        onSubmit={(data) => signInWithPassword(signIn, data)}
+      >
+        <Field label="Email">
+          <input
+            name="email"
+            type="email"
+            autoComplete="username"
+            defaultValue={defaultEmail}
+            required
+          />
+        </Field>
+        <PasswordField />
+      </AsyncForm>
+      {!online && (
+        <p className="callout">
+          Connect to sign in for the first time on this device.
+        </p>
+      )}
+    </>
   );
 }
 async function signInWithPassword(
@@ -789,14 +1085,21 @@ function PasswordField() {
 }
 // The staging label comes first, so a screen reader meets it before the
 // screen's heading.
-function Welcome({ children }: { children: React.ReactNode }) {
-  useInstallTitle();
+function Welcome({
+  title,
+  children,
+}: {
+  title?: string;
+  children: React.ReactNode;
+}) {
+  useInstallTitle(title);
+  const name = useInstallAppName();
   const environment = useInstallEnvironment();
   return (
     <div className="welcome">
       <main className="welcome-card">
         <StagingLabel environment={environment} />
-        <Wordmark size="lg" />
+        <Wordmark size="lg" name={name} />
         {children}
       </main>
     </div>

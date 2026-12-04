@@ -1,5 +1,7 @@
 # Larger text, term tips, the Glossary and keyboard shortcuts
 
+> **In short:** larger text, term tips, the Glossary page and keyboard shortcuts make the app easier to read and quicker to use; none of them changes a record.
+
 Features that make the app easier to read and quicker to use. None of them changes a record.
 
 ## Larger text

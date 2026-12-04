@@ -29,6 +29,11 @@
     align-items: center;
     min-height: 44px;
   }
+  /* The address fields' preview toggle, wherever an address is entered. It
+     stays a list item, so it keeps its disclosure triangle. */
+  .app-layout .address-fields summary {
+    line-height: 44px;
+  }
   /* The 20 px box stays; the label around it is what a finger hits. */
   .app-layout label:has(> input[type="checkbox"], > input[type="radio"]) {
     min-height: 44px;

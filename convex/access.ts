@@ -148,6 +148,12 @@ export async function aircraftByUuid(ctx: Ctx, uuid: string) {
   return aircraft;
 }
 
+/**
+ * The change-log actor of a deploy-key command, which no signed-in account
+ * runs: opening setup and the break-glass password reset.
+ */
+export const DEPLOY_ACTOR = "deploy";
+
 /** A change-log row as stored. */
 export type AuditRow = WithoutSystemFields<Doc<"audit">>;
 

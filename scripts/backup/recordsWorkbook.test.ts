@@ -1,10 +1,12 @@
 /**
  * Responsibility: Pins the records workbook built from the fixture export:
  *   sheets, labels, dates, statuses, layout, what it never shows, the change
- *   history split, damaged records and the command line.
+ *   history split, damaged records, the organization's name, the records
+ *   time zone it is built in and the command line.
  * Layer: Test. Vitest suite (Node); never shipped in the build.
- * Dependencies: scripts/backup/recordsWorkbook.ts, ./exportFixture, exceljs,
- *   fflate, src/domain/auditHistory.
+ * Dependencies: scripts/backup/recordsWorkbook.ts, ./exportFixture,
+ *   ./exportSnapshot, exceljs, fflate, src/data/demo, src/domain/auditHistory,
+ *   src/domain/productIdentity.
  */
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
@@ -14,9 +16,17 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { demoSnapshot } from "../../src/data/demo";
 import { auditActionLabel } from "../../src/domain/auditHistory";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { fixtureExport } from "./exportFixture";
-import { buildRecordsWorkbook, main, zoneClock } from "./recordsWorkbook";
+import { readExportRecordsSettings } from "./exportSnapshot";
+import {
+  buildRecordsWorkbook,
+  copyZone,
+  main,
+  zoneClock,
+} from "./recordsWorkbook";
 
 const TZ = "America/New_York";
 process.env.TZ = TZ;
@@ -260,6 +270,16 @@ async function buildFrom(
   return { summary, read, out };
 }
 
+// Read me's facts: each label with its texts, in order.
+function readMeFacts(book = wb) {
+  const facts = new Map<string, string[]>();
+  sheet("Read me", book).eachRow((row) => {
+    const label = text(row.getCell(1).value);
+    facts.set(label, [...(facts.get(label) ?? []), text(row.getCell(2).value)]);
+  });
+  return facts;
+}
+
 function allCells() {
   const cells: { sheet: string; column: string; value: string }[] = [];
   wb.eachSheet((ws) => {
@@ -284,7 +304,7 @@ beforeAll(async () => {
   await writeFile(zipPath, fixture.zip);
   await buildRecordsWorkbook(zipPath, {
     out: outPath,
-    timeZone: TZ,
+    ...copyZone(await readExportRecordsSettings(zipPath), TZ),
     deployment: "fixture deployment",
     now,
   });
@@ -870,5 +890,215 @@ describe("records workbook", () => {
     const { summary } = await buildFrom(closed, "closed");
     const listed = summary.sheets.find((x) => x.name === "Due list");
     expect(listed?.rows).toBe(rows("Due list").length - 2);
+  });
+
+  describe("the organization's name", () => {
+    const CONTACT = [
+      "Dana Contact-Sentinel",
+      "contact-sentinel@example.com",
+      "+1 555 010 9999",
+    ];
+    const withOrganization = (payload: string) => {
+      const files = unzipSync(fixture.zip);
+      files["organizationVersions/documents.jsonl"] = strToU8(
+        JSON.stringify({ version: 1, savedAt: 1, savedBy: "u", payload }) +
+          "\n",
+      );
+      return files;
+    };
+    const readMeTitle = (book: ExcelJS.Workbook) =>
+      text(sheet("Read me", book).getCell("A1").value);
+
+    const OMITTED =
+      "Contact details omitted; kept in the app's change history.";
+    const address = (street: string) => ({
+      street,
+      contactName: CONTACT[0],
+      email: CONTACT[1],
+      phone: CONTACT[2],
+    });
+
+    it("titles Read me, sets the creator and signs every footer with it, and never shows the contact", async () => {
+      const files = withOrganization(
+        JSON.stringify({ name: "Skyline", address: address("1 Hangar Way") }),
+      );
+      editFirst(files, "audit", (d) => {
+        d.action = "organization.updated";
+        d.entityUuid = "organization";
+        d.reason = "reason-sentinel";
+        d.before = JSON.stringify({ address: address("9 Old Road") });
+        d.after = JSON.stringify({ address: address("1 Hangar Way") });
+      });
+      const { read, out } = await buildFrom(files, "organization");
+      const change = rows("Change history", read).find(
+        (r) => text(r.cells.Reason.value) === OMITTED,
+      )!;
+      expect(text(change.cells["Full before and after"].value)).toContain(
+        "1 Hangar Way",
+      );
+      expect(text(change.cells["Full before and after"].value)).toContain(
+        OMITTED,
+      );
+      expect(readMeTitle(read)).toBe("Skyline: readable copy");
+      expect(read.creator).toBe("Skyline");
+      for (const ws of read.worksheets)
+        expect(ws.headerFooter.oddFooter).toMatch(/^&L&8Skyline, /);
+      // The raw XML, not only cell values: nothing may hide in the file.
+      const xml = Object.values(unzipSync(await readFile(out)))
+        .map((bytes) => strFromU8(bytes))
+        .join("\n");
+      for (const secret of [...CONTACT, "reason-sentinel"])
+        expect(xml).not.toContain(secret);
+    });
+
+    it("falls back to the product name with no organization saved", () => {
+      expect(readMeTitle(wb)).toBe(`${PRODUCT_NAME}: readable copy`);
+      expect(wb.creator).toBe(PRODUCT_NAME);
+    });
+
+    it("notes a damaged organization by version and uses the product name", async () => {
+      const { read, summary } = await buildFrom(
+        withOrganization("{"),
+        "organization-damaged",
+      );
+      const note =
+        "The organization's settings (version 1) could not be read; the product name is used.";
+      expect(readMeTitle(read)).toBe(`${PRODUCT_NAME}: readable copy`);
+      expect(summary.warnings).toContain(note);
+      const notes: string[] = [];
+      sheet("Read me", read).eachRow((row) => {
+        if (text(row.getCell(1).value) === "Note")
+          notes.push(text(row.getCell(2).value));
+      });
+      expect(notes).toContain(note);
+    });
+  });
+
+  describe("the records time zone", () => {
+    const CHICAGO_ROW = {
+      version: 3,
+      savedAt: Date.UTC(2026, 11, 1, 14, 5),
+      savedBy: "system",
+      reason: "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+      payload: JSON.stringify({
+        timeZone: "America/Chicago",
+        confirmed: false,
+        previousTimeZone: "America/New_York",
+      }),
+    };
+    const withZoneRows = (...docs: Record<string, unknown>[]) => {
+      const files = unzipSync(fixture.zip);
+      files["recordsTimeZoneVersions/documents.jsonl"] = strToU8(
+        docs.map((d) => JSON.stringify(d)).join("\n") + "\n",
+      );
+      return files;
+    };
+    // main sets the process time zone, which the other tests rely on.
+    async function run(files: Record<string, Uint8Array>, args: string[]) {
+      const name = crypto.randomUUID();
+      const zip = path.join(dir, `${name}.zip`);
+      const out = path.join(dir, `${name}.xlsx`);
+      const zoneOut = path.join(dir, `${name}.zone`);
+      await writeFile(zip, zipSync(files));
+      try {
+        await main([
+          "--zip",
+          zip,
+          "--out",
+          out,
+          "--zone-out",
+          zoneOut,
+          ...args,
+        ]);
+      } finally {
+        process.env.TZ = TZ;
+      }
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.readFile(out);
+      return { book, zone: await readFile(zoneOut, "utf8") };
+    }
+    const title = (book: ExcelJS.Workbook) =>
+      text(sheet("Aircraft", book).getCell("A1").value);
+
+    it("uses the export's zone over --tz, and notes the ignored variable", async () => {
+      const { book, zone } = await run(withZoneRows(CHICAGO_ROW), [
+        "--tz",
+        "America/New_York",
+      ]);
+      expect(zone).toBe("America/Chicago\n");
+      expect(title(book)).toContain("Central Time");
+      const facts = readMeFacts(book);
+      expect(facts.get("Time zone")?.[0]).toMatch(
+        /^All dates and times are Central Time \(America\/Chicago\), the app's records time zone \(unconfirmed\)\./,
+      );
+      expect(facts.get("Note")).toContain(
+        "The backups variable RECORDS_TIME_ZONE (America/New_York) is ignored; the app's setting (America/Chicago) is used.",
+      );
+    });
+
+    it("uses --tz when the export has no zone row, and says nothing of the setting", async () => {
+      const { book, zone } = await run(withZoneRows(), [
+        "--tz",
+        "America/Denver",
+      ]);
+      expect(zone).toBe("America/Denver\n");
+      expect(title(book)).toContain("Mountain Time");
+      const facts = readMeFacts(book);
+      expect(facts.get("Time zone")?.[0]).toMatch(
+        /^All dates and times are Mountain Time \(America\/Denver\)\. Statuses/,
+      );
+      expect(facts.has("Time zone changes")).toBe(false);
+      expect(facts.get("Note") ?? []).toEqual([]);
+    });
+
+    it("uses --tz, unconfirmed, when the newest zone row is damaged, and notes it", async () => {
+      const damaged = { ...CHICAGO_ROW, version: 4, payload: "{zone-sentinel" };
+      const { book, zone } = await run(withZoneRows(CHICAGO_ROW, damaged), [
+        "--tz",
+        "America/Denver",
+      ]);
+      expect(zone).toBe("America/Denver\n");
+      const facts = readMeFacts(book);
+      expect(facts.get("Time zone")?.[0]).toContain(
+        "Mountain Time (America/Denver), from the backups variable RECORDS_TIME_ZONE, as the app has no readable records time zone (unconfirmed).",
+      );
+      expect(facts.get("Note")).toContain(
+        "The records time zone setting (version 4) could not be read; the backups variable RECORDS_TIME_ZONE, or the default, is used.",
+      );
+      expect(facts.get("Time zone changes")?.[0]).toContain(
+        "adopted America/Chicago by the system",
+      );
+      expect(JSON.stringify([...facts])).not.toContain("zone-sentinel");
+    });
+
+    it("uses the default without --tz or a readable setting", async () => {
+      const { zone } = await run(withZoneRows(), []);
+      expect(zone).toBe("America/New_York\n");
+    });
+
+    it("says the default is used, unconfirmed, for a damaged zone row without --tz", async () => {
+      const damaged = { ...CHICAGO_ROW, version: 4, payload: "{" };
+      const { book, zone } = await run(withZoneRows(CHICAGO_ROW, damaged), []);
+      expect(zone).toBe("America/New_York\n");
+      expect(readMeFacts(book).get("Time zone")?.[0]).toContain(
+        "Eastern Time (America/New_York), the default, as neither the app nor the backups variable RECORDS_TIME_ZONE sets a readable one (unconfirmed).",
+      );
+    });
+
+    it("lists the zone's changes, newest first, and whether it is confirmed on Read me", () => {
+      const facts = readMeFacts();
+      expect(facts.get("Time zone")?.[0]).toMatch(
+        /^All dates and times are Eastern Time \(America\/New_York\), the app's records time zone\. /,
+      );
+      const changes = facts.get("Time zone changes")?.[0].split("\n");
+      expect(changes).toEqual([
+        expect.stringMatching(
+          `UTC confirmed America/New_York by ${demoSnapshot().user.name}; reason: Our base keeps New York time\\.$`,
+        ),
+        expect.stringMatching(
+          /UTC adopted America\/New_York by the system; reason: Adopted the default; RECORDS_TIME_ZONE was not set\.$/,
+        ),
+      ]);
+    });
   });
 });

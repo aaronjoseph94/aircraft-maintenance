@@ -4,8 +4,7 @@
  *   the update message, how it caches each kind of request it takes, and
  *   the install's manifest and icons it fetches when it installs.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/sw.ts (workbox modules mocked),
- *   src/domain/productIdentity.ts.
+ * Dependencies: src/sw.ts (workbox modules mocked).
  *
  * The worker registers its handlers and routes when it loads, so the suite
  * loads it once against a fake `self`, calls the handlers it registered, and
@@ -19,7 +18,6 @@ import {
   NetworkFirst,
   StaleWhileRevalidate,
 } from "workbox-strategies";
-import { PRODUCT_NAME } from "./domain/productIdentity";
 
 const ORIGIN = "https://app.example";
 const PROGRAM_TAG = "urgent:11111111-1111-4111-8111-111111111111";
@@ -30,7 +28,11 @@ const BRANDING_PATHS = [
   "/icons/512.png",
   "/icons/maskable-512.png",
   "/icons/apple-touch.png",
+  "/brand/logo",
+  "/brand/aircraft",
 ];
+const LOGO = "0123456789abcdef";
+const OLD_LOGO = "aaaaaaaaaaaaaaaa";
 
 type Handler = (event: unknown) => void;
 type Matcher = (request: { url: URL; sameOrigin: boolean }) => boolean;
@@ -52,6 +54,11 @@ interface Plugin {
     request: Request;
     response: Response;
   }) => Promise<Response>;
+  cachedResponseWillBeUsed?: (param: {
+    request: Request;
+    cachedResponse?: Response;
+    event?: unknown;
+  }) => Promise<Response | null>;
 }
 
 const worker = vi.hoisted(() => ({
@@ -105,6 +112,8 @@ const openWindow = vi.fn(async () => null);
 const HTML = { "Content-Type": "text/html; charset=utf-8" };
 const PNG = { "Content-Type": "image/png" };
 const network = vi.fn(brandingAnswer);
+// The logo version the fake Worker serves, whatever version a request names.
+let workerVersion = LOGO;
 
 // A Cache keyed by URL: a put reads the whole answer first, and fails with
 // it, as the Cache API's does, then replaces the entry for the same URL.
@@ -126,8 +135,16 @@ class FakeCache {
       response: new Response(body, { status, headers }),
     });
   }
+  // A new copy each time, as the Cache API gives.
   async match(request: RequestInfo) {
-    return this.entries.find((entry) => entry.url === urlOf(request))?.response;
+    const found = this.entries.find((entry) => entry.url === urlOf(request));
+    return found?.response.clone();
+  }
+  async delete(request: RequestInfo): Promise<boolean> {
+    const url = urlOf(request);
+    const before = this.entries.length;
+    this.entries = this.entries.filter((entry) => entry.url !== url);
+    return this.entries.length < before;
   }
 }
 const cacheStorage = new Map<string, FakeCache>();
@@ -162,6 +179,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   network.mockImplementation(brandingAnswer);
+  workerVersion = LOGO;
   cacheStorage.clear();
 });
 
@@ -197,7 +215,7 @@ describe("an urgent push message", () => {
       },
     });
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({ body: "", data: { url: "/alerts" } }),
     );
   });
@@ -205,7 +223,7 @@ describe("an urgent push message", () => {
   it("falls back field by field when a message has the wrong types", async () => {
     await push({ json: () => ({ title: 7, body: "kept", url: null, tag: 1 }) });
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({
         body: "kept",
         data: { url: "/alerts" },
@@ -217,7 +235,7 @@ describe("an urgent push message", () => {
   it("shows the fallback card for a message with no data", async () => {
     await push(null);
     expect(showNotification).toHaveBeenCalledWith(
-      `${PRODUCT_NAME} alerts`,
+      "Maintenance alerts",
       expect.objectContaining({ tag: "urgent" }),
     );
   });
@@ -266,7 +284,9 @@ it("caches only the PDF viewer, PDF export, print font and error reporting on fi
     );
   };
   expect(cached("/pdfjs/pdf.worker.mjs")).toBe(true);
-  expect(cached("/fonts/print.ttf")).toBe(true);
+  // Every PDF that prints user text embeds it; one online export keeps it
+  // for offline ones.
+  expect(cached("/fonts/DejaVuSans.ttf")).toBe(true);
   expect(cached("/assets/pdfRuntime-abc.js")).toBe(true);
   expect(cached("/assets/jspdf.es.min-abc.js")).toBe(true);
   expect(cached("/assets/html2canvas-abc.js")).toBe(true);
@@ -330,11 +350,7 @@ describe("the install's manifest and icons, which its Worker answers", () => {
           expect.any(ExpirationPlugin),
         ],
       });
-      const plugins = handler?.options.plugins as Built[] | undefined;
-      const expiration = plugins?.filter((p) => p instanceof ExpirationPlugin);
-      expect(expiration?.map((plugin) => plugin.options)).toEqual([
-        { maxEntries: 8 },
-      ]);
+      expect(expirationOf(path)).toEqual([{ maxEntries: 10 }]);
     },
   );
 
@@ -379,8 +395,164 @@ describe("the install's manifest and icons, which its Worker answers", () => {
   });
 });
 
+describe("the install's logo and default aircraft photo, which its Worker answers", () => {
+  it.each([
+    `/brand/logo?v=${LOGO}`,
+    "/brand/logo",
+    `/brand/aircraft?v=${LOGO}`,
+  ])(
+    "answers %s from the cache, refreshing it, in the branding cache",
+    (path) => {
+      const handler = handlerFor(path);
+
+      expect(handler).toBeInstanceOf(StaleWhileRevalidate);
+      expect(handler?.options).toEqual({
+        cacheName: "install-branding",
+        plugins: [
+          {
+            cacheKeyWillBeUsed: expect.any(Function),
+            cacheWillUpdate: expect.any(Function),
+            cachedResponseWillBeUsed: expect.any(Function),
+            fetchDidSucceed: expect.any(Function),
+          },
+          expect.any(ExpirationPlugin),
+        ],
+      });
+      expect(expirationOf(path)).toEqual([{ maxEntries: 10 }]);
+    },
+  );
+
+  it("shares one cap of 10 entries with the icons", () => {
+    const [logo] = expirationsOf("/brand/logo");
+    const [icon] = expirationsOf("/icons/192.png");
+
+    expect(logo).toBe(icon);
+  });
+
+  it.each([
+    "/brand/",
+    "/brand/logo/x",
+    "/brand/other",
+    "/branding/aircraft.webp",
+  ])("leaves %s to the network", (path) => {
+    expect(handlerFor(path)).toBeNull();
+  });
+
+  it("keeps each image under its path alone, the version fetched last", async () => {
+    workerVersion = OLD_LOGO;
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+    workerVersion = LOGO;
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
+      `/brand/logo?v=${LOGO}`,
+    );
+  });
+
+  it.each([
+    ["a 404 while no logo is set", new Response("Not found", { status: 404 })],
+    ["a page", new Response("<!doctype html>", { headers: HTML })],
+    ["a Worker refusal", new Response("Bad gateway", { status: 502 })],
+    ["a status-0 (opaque) answer", Response.error()],
+  ])("never stores %s at an image path", async (_, answer) => {
+    network.mockResolvedValueOnce(answer);
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([]);
+  });
+
+  it("never answers a request for one version with another version's copy", async () => {
+    workerVersion = OLD_LOGO;
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBeUndefined();
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBe(
+      `/brand/logo?v=${OLD_LOGO}`,
+    );
+    expect(await readIcon("/brand/logo")).toBe(`/brand/logo?v=${OLD_LOGO}`);
+  });
+
+  it("answers a versioned request from the copy cached at install, when it is that version", async () => {
+    await install();
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe("/brand/logo");
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBeUndefined();
+  });
+
+  it("never stores, in a refresh, a version other than the one asked for", async () => {
+    workerVersion = OLD_LOGO;
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+    workerVersion = LOGO;
+
+    await cacheIcon(`/brand/logo?v=${OLD_LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${OLD_LOGO}`)).toBe(
+      `/brand/logo?v=${OLD_LOGO}`,
+    );
+  });
+
+  it("stores and answers a copy the Worker tagged with a weak ETag", async () => {
+    network.mockResolvedValueOnce(
+      new Response("weak", { headers: { ...PNG, ETag: `W/"${LOGO}"` } }),
+    );
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe("weak");
+  });
+
+  it("forgets the cached image when the Worker answers that it was removed", async () => {
+    await cacheIcon(`/brand/aircraft?v=${LOGO}`);
+    network.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+
+    await cacheIcon(`/brand/aircraft?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([]);
+  });
+
+  it("keeps the cached image when the Worker fails, as in a Convex outage", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }));
+
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+
+    expect(await cachedUrls()).toEqual([`${ORIGIN}/brand/logo`]);
+  });
+
+  it("keeps the cached image when the Worker fails while installing, as in a Convex outage", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockImplementation(async (url) =>
+      url.endsWith("/brand/logo")
+        ? new Response("Bad gateway", { status: 502 })
+        : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await readIcon(`/brand/logo?v=${LOGO}`)).toBe(
+      `/brand/logo?v=${LOGO}`,
+    );
+  });
+
+  it("forgets the cached image when the Worker answers 404 while installing", async () => {
+    await cacheIcon(`/brand/logo?v=${LOGO}`);
+    network.mockImplementation(async (url) =>
+      url.endsWith("/brand/logo")
+        ? new Response("Not found", { status: 404 })
+        : brandingAnswer(url),
+    );
+
+    await install();
+
+    expect(await cachedUrls()).not.toContain(`${ORIGIN}/brand/logo`);
+    expect(await cachedUrls()).toHaveLength(BRANDING_PATHS.length - 1);
+  });
+});
+
 describe("installing the worker", () => {
-  it("caches the install's manifest and icons, unversioned, for the first offline start", async () => {
+  it("caches the install's manifest, icons, logo and photo, unversioned, for the first offline start", async () => {
     await install();
 
     const cached = (await caches.open(BRANDING)).entries;
@@ -454,11 +626,15 @@ function handlerFor(href: string): Built | null {
   return (taking[0]?.handler as Built | undefined) ?? null;
 }
 
-// The icon route's write, as Workbox runs it: each plugin's cacheWillUpdate
-// may refuse the answer, and cacheKeyWillBeUsed names its entry.
+// The icon route's write, as Workbox runs it: each plugin's fetchDidSucceed
+// sees the network's answer, cacheWillUpdate may refuse it, and
+// cacheKeyWillBeUsed names its entry.
 async function cacheIcon(path: string): Promise<void> {
   const request = new Request(ORIGIN + path);
   let answer: Response | null = await network(request.url);
+  for (const plugin of pluginsOf(path))
+    if (plugin.fetchDidSucceed)
+      answer = await plugin.fetchDidSucceed({ request, response: answer });
   for (const plugin of pluginsOf(path))
     if (answer && plugin.cacheWillUpdate)
       answer = await plugin.cacheWillUpdate({ request, response: answer });
@@ -467,10 +643,21 @@ async function cacheIcon(path: string): Promise<void> {
   await (await caches.open(BRANDING)).put(key, answer);
 }
 
-// The icon route's read: the body of the entry it would answer with.
+// The image route's read, as Workbox runs it: the body of the entry it would
+// answer with, once each plugin's cachedResponseWillBeUsed has passed it.
 async function readIcon(path: string): Promise<string | undefined> {
-  const key = await keyFor(new Request(ORIGIN + path), "read");
-  return (await (await caches.open(BRANDING)).match(key))?.text();
+  const request = new Request(ORIGIN + path);
+  const key = await keyFor(request, "read");
+  let cached = await (await caches.open(BRANDING)).match(key);
+  for (const plugin of pluginsOf(path))
+    if (cached && plugin.cachedResponseWillBeUsed)
+      cached =
+        (await plugin.cachedResponseWillBeUsed({
+          request: new Request(key),
+          cachedResponse: cached,
+          event: { request },
+        })) ?? undefined;
+  return cached?.text();
 }
 
 async function keyFor(
@@ -515,7 +702,20 @@ async function brandingAnswer(url: string): Promise<Response> {
     pathname === "/manifest.webmanifest"
       ? "application/manifest+json"
       : "image/png";
-  return new Response(pathname + search, { headers: { "Content-Type": type } });
+  const headers = new Headers({ "Content-Type": type });
+  // As the Worker tags the install's images: by the version it serves now,
+  // which a request's ?v= does not choose.
+  if (type === "image/png") headers.set("ETag", `"${workerVersion}"`);
+  return new Response(pathname + search, { headers });
+}
+
+function expirationsOf(href: string): Built[] {
+  const plugins = (handlerFor(href)?.options.plugins ?? []) as Built[];
+  return plugins.filter((plugin) => plugin instanceof ExpirationPlugin);
+}
+
+function expirationOf(href: string): Record<string, unknown>[] {
+  return expirationsOf(href).map((plugin) => plugin.options);
 }
 
 function pluginsOf(href: string): Plugin[] {

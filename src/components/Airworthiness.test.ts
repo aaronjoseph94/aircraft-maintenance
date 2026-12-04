@@ -5,15 +5,18 @@
  *   timing and where errors show.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Airworthiness.tsx, src/domain/airworthiness.ts,
- *   src/data/demo.ts, react-dom/server.
+ *   src/domain/recordsTimeZone.ts, src/data/demo.ts, react-dom/server,
+ *   tests/fixtures/recordsSettings.ts.
  */
 // @vitest-environment node
 import { createElement as h, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 import { demoSnapshot } from "../data/demo";
 import { blankAD, blankADTask, type AD } from "../domain/airworthiness";
 import type { Snapshot } from "../domain/model";
+import { zoneLabel } from "../domain/recordsTimeZone";
 import { ADAlerts, Airworthiness } from "./Airworthiness";
 
 type Props = Record<string, unknown> & { children?: ReactNode };
@@ -297,6 +300,30 @@ describe("FAA monitoring", () => {
     expect(html(NOW, NOW - 59_000, "run")).toMatch(blocked);
     expect(html(NOW, NOW - 60_000)).not.toMatch(blocked);
     expect(html(NOW, NOW - 60_000, "run")).not.toMatch(blocked);
+  });
+});
+
+describe("FAA monitoring hours", () => {
+  it("says when daily checks run in the records time zone", () => {
+    const zone = "America/Chicago";
+    const records = {
+      timeZone: {
+        zone,
+        source: "stored" as const,
+        confirmed: true,
+        damaged: false,
+        changes: [],
+        moreChanges: false,
+      },
+    };
+    setWorkspace(withRecords(withADs([]), records));
+    expect(render(Airworthiness)).toContain(
+      `Daily checks run at about 05:00 ${zoneLabel(zone)} while the backend is running.`,
+    );
+    setWorkspace(withADs([]));
+    expect(render(Airworthiness)).toContain(
+      "Daily checks run at about 05:00 in the records time zone while",
+    );
   });
 });
 

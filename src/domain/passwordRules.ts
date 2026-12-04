@@ -39,6 +39,9 @@ export function passwordProblem(
   password: string,
   email?: string,
 ): string | undefined {
+  // A code point is at most two UTF-16 units, so a longer string is over the
+  // limit, and a huge one from the public setup claim is never counted.
+  if (password.length > 2 * PASSWORD_MAX_LENGTH) return PASSWORD_LENGTH_MESSAGE;
   const length = Array.from(password).length;
   if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH)
     return PASSWORD_LENGTH_MESSAGE;

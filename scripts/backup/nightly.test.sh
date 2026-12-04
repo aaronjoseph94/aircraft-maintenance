@@ -683,7 +683,14 @@ echo "$1 key=${DROPBOX_APP_KEY:+set} secret=${DROPBOX_APP_SECRET:+set} token=${D
 case "$1" in
   scripts/backup/records-workbook.mjs)
     [[ "${FAKE_WORKBOOK:-ok}" == fail ]] && { echo "workbook failed" >&2; exit 1; }
-    while (($#)); do [[ "$1" == --out ]] && { : >"$2"; break; }; shift; done ;;
+    # Writes the workbook and the zone it was built in (the app's setting).
+    while (($#)); do
+      case "$1" in
+        --out) : >"$2" ;;
+        --zone-out) printf '%s\n' "${FAKE_WORKBOOK_ZONE-America/Chicago}" >"$2" ;;
+      esac
+      shift
+    done ;;
   scripts/backup/dropbox-upload.mjs)
     [[ "${FAKE_DROPBOX:-ok}" == fail ]] && { echo "Dropbox refused the upload" >&2; exit 1; } ;;
 esac
@@ -712,6 +719,24 @@ check "the copy was recorded in the app before the Dropbox step" test "$(records
 check "no plaintext left after exit" no_plaintext_left dropbox-ok
 check "no Dropbox secret in the output" no_dropbox_secrets_in "$out" "$tmp/summary-dropbox-ok.md"
 check "no Dropbox secret on any Convex or R2 command line" no_dropbox_secrets_in "$state/npx-calls.log" "$state/aws-calls.log"
+
+fresh_bucket dropbox-zone
+: >"$state/node-calls.log"
+run_backup dropbox-zone PATH="$nodebin:$bin:$PATH" DROPBOX_APP_KEY=dbx-app DROPBOX_APP_SECRET="$dropbox_secret" DROPBOX_REFRESH_TOKEN="$dropbox_token" RECORDS_TIME_ZONE=America/New_York
+check "the app's zone over the variable: succeeds" exited_ok
+check "the workbook gets the variable's zone as its fallback and a zone file" grep -qE '^scripts/backup/records-workbook\.mjs .*--tz America/New_York .*--zone-out ' "$state/node-calls.log"
+check "the upload is dated in the zone the workbook used" grep -qE '^scripts/backup/dropbox-upload\.mjs .*--tz America/Chicago( |$)' "$state/node-calls.log"
+
+fresh_bucket dropbox-no-zone
+: >"$state/node-calls.log"
+before=$(records)
+run_backup dropbox-no-zone PATH="$nodebin:$bin:$PATH" DROPBOX_APP_KEY=dbx-app DROPBOX_APP_SECRET="$dropbox_secret" DROPBOX_REFRESH_TOKEN="$dropbox_token" FAKE_WORKBOOK_ZONE=
+check "a workbook that names no zone fails the run" exited_failed
+check "and says the R2 backup succeeded and is recorded" output_says "R2 backup succeeded and is recorded"
+check "and the R2 copy was still recorded" test "$(records)" -gt "$before"
+check "without RECORDS_TIME_ZONE the workbook gets no --tz" fails grep -qE '^scripts/backup/records-workbook\.mjs .*--tz' "$state/node-calls.log"
+check "and nothing is uploaded" fails grep -q '^scripts/backup/dropbox-upload\.mjs' "$state/node-calls.log"
+check "no plaintext left after exit" no_plaintext_left dropbox-no-zone
 
 fresh_bucket dropbox-fails
 before=$(records)

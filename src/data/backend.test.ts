@@ -4,13 +4,15 @@
  *   request ids included.
  * Layer: Test. Vitest suite over a recording fake client; never shipped.
  * Dependencies: src/data/backend.ts, src/data/store.ts, src/data/demo.ts,
- *   src/domain/checklists.ts (types), convex/react, convex/server.
+ *   src/domain (checklists, organization: types), convex/react,
+ *   convex/server.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { convexBackend, type Backend } from "./backend";
 import type { ChecklistCommand } from "../domain/checklists";
+import type { Organization } from "../domain/organization";
 import { useWorkspace } from "./store";
 import { demoSnapshot } from "./demo";
 
@@ -41,6 +43,11 @@ const UPLOAD_URL = "https://upload.example/manual";
 // The adapter only serializes commands, so one opaque value stands in for
 // every command type.
 const COMMAND = { kind: "test-command" };
+const EMAIL_INPUT = {
+  apiKey: "re_" + "x".repeat(20),
+  fromAddress: "alerts@example.com",
+  version: 2,
+};
 const PAYLOAD = JSON.stringify(COMMAND);
 const opaque = <T>(): T => COMMAND as unknown as T;
 const CHOSEN_REQUEST_UUID = "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b";
@@ -111,6 +118,14 @@ afterEach(() => {
   vi.restoreAllMocks();
   useWorkspace.setState({ snapshot: null });
 });
+
+const SKYLINE: Organization = { name: "Skyline", website: "" };
+const LEGAL_INPUT = {
+  kind: "termsOfUse" as const,
+  text: "Our terms.",
+  reason: "First version",
+  version: 0,
+};
 
 const CASES: Case[] = [
   {
@@ -203,6 +218,163 @@ const CASES: Case[] = [
     kind: "query",
     name: "backups:latestOffsiteCopy",
     args: {},
+  },
+  {
+    method: "flightTypes",
+    call: (b) =>
+      b.flightTypes({
+        command: { action: "add", label: "Banner tow" },
+        version: 3,
+      }),
+    kind: "mutation",
+    name: "flightTypes:change",
+    args: { command: '{"action":"add","label":"Banner tow"}', version: 3 },
+  },
+  {
+    method: "saveOrganization",
+    call: (b) =>
+      b.saveOrganization({ organization: SKYLINE, version: 2, reason: "Why" }),
+    kind: "mutation",
+    name: "organization:save",
+    args: { organization: JSON.stringify(SKYLINE), version: 2, reason: "Why" },
+  },
+  {
+    method: "setRecordsTimeZone",
+    call: (b) =>
+      b.setRecordsTimeZone({
+        timeZone: "America/Chicago",
+        reason: "Why",
+        version: 3,
+      }),
+    kind: "mutation",
+    name: "recordsTimeZone:set",
+    args: { timeZone: "America/Chicago", reason: "Why", version: 3 },
+  },
+  {
+    method: "branding",
+    call: (b) =>
+      b.branding({
+        command: { kind: "accent", accent: "plum" },
+        version: 4,
+        reason: "Why",
+      }),
+    kind: "mutation",
+    name: "branding:command",
+    args: {
+      command: '{"kind":"accent","accent":"plum"}',
+      version: 4,
+      reason: "Why",
+    },
+  },
+  {
+    method: "brandingRecord",
+    call: (b) => b.brandingRecord(),
+    kind: "query",
+    name: "branding:get",
+    args: {},
+  },
+  {
+    method: "uploadBrandingImages",
+    call: (b) =>
+      b.uploadBrandingImages({
+        kind: "icons",
+        files: [new File([FILE_TEXT], "192.png", { type: "image/png" })],
+        version: 4,
+        source: "white",
+      }),
+    kind: "action",
+    name: "branding:upload",
+    args: {
+      kind: "icons",
+      files: [{ type: "image/png", bytes: FILE_TEXT }],
+      version: 4,
+      source: "white",
+    },
+  },
+  {
+    method: "brandingImages",
+    call: (b) => b.brandingImages(),
+    kind: "query",
+    name: "branding:images",
+    args: {},
+  },
+  {
+    method: "removeBrandingImage",
+    call: (b) =>
+      b.removeBrandingImage({ assetId: "asset-1", reason: "Why", version: 3 }),
+    kind: "mutation",
+    name: "branding:removeImage",
+    args: { assetId: "asset-1", reason: "Why", version: 3 },
+  },
+  {
+    method: "organizationRecord",
+    call: (b) => b.organizationRecord(),
+    kind: "query",
+    name: "organization:get",
+    args: {},
+  },
+  {
+    method: "legalText",
+    call: (b) => b.legalText("termsOfUse"),
+    kind: "query",
+    name: "legalTexts:published",
+    args: { kind: "termsOfUse" },
+  },
+  {
+    method: "legalVersions",
+    call: (b) => b.legalVersions("privacyNotice"),
+    kind: "query",
+    name: "legalTexts:versions",
+    args: { kind: "privacyNotice" },
+  },
+  {
+    method: "publishLegalText",
+    call: (b) => b.publishLegalText(LEGAL_INPUT),
+    kind: "mutation",
+    name: "legalTexts:publish",
+    args: LEGAL_INPUT,
+  },
+  {
+    method: "emailSettings",
+    call: (b) => b.emailSettings(),
+    kind: "query",
+    name: "emailSettings:status",
+    args: {},
+  },
+  {
+    method: "saveEmailSettings",
+    call: (b) => b.saveEmailSettings(EMAIL_INPUT),
+    kind: "action",
+    name: "emailSettings:save",
+    args: EMAIL_INPUT,
+  },
+  {
+    method: "sendTestEmail",
+    call: (b) => b.sendTestEmail(),
+    kind: "action",
+    name: "emailSettings:sendTest",
+    args: {},
+  },
+  {
+    method: "removeEmailSettings",
+    call: (b) => b.removeEmailSettings(3),
+    kind: "mutation",
+    name: "emailSettings:remove",
+    args: { version: 3 },
+  },
+  {
+    method: "gettingStartedFacts",
+    call: (b) => b.gettingStartedFacts(),
+    kind: "query",
+    name: "gettingStarted:facts",
+    args: {},
+  },
+  {
+    method: "setGettingStartedHidden",
+    call: (b) => b.setGettingStartedHidden({ hidden: true, version: 2 }),
+    kind: "mutation",
+    name: "gettingStarted:setHidden",
+    args: { hidden: true, version: 2 },
   },
   {
     method: "partsRequest",
@@ -1114,10 +1286,14 @@ function recordingBackend(replies: Record<string, unknown> = {}) {
   return { backend, calls };
 }
 
-// Any two ArrayBuffers are equal to toEqual, so uploaded bytes are compared
-// as text.
-function readBytesAsText(args: Record<string, unknown>) {
-  const { bytes } = args;
+// Any two ArrayBuffers are equal to toEqual, so uploaded bytes, alone or in
+// a list of files, are compared as text.
+function readBytesAsText(
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const { bytes, files } = args;
+  if (Array.isArray(files))
+    return { ...args, files: files.map((f) => readBytesAsText(f)) };
   if (!(bytes instanceof ArrayBuffer)) return args;
   return { ...args, bytes: new TextDecoder().decode(bytes) };
 }

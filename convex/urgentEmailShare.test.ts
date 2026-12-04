@@ -121,6 +121,7 @@ it("keeps the deployment's total as the cap, and gives the share back when the t
 it("warns system administrators once a day when a program's share holds an email back", async () => {
   const { t } = await seedAlertProgram();
   vi.useFakeTimers();
+  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
   await addRoot(t);
   const request = stubResend();
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -131,6 +132,9 @@ it("warns system administrators once a day when a program's share holds an email
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   const warnings = sentEmails(request).filter((e) => e.subject === WARNING);
   expect(warnings.map((e) => e.to)).toEqual([["root@example.test"]]);
+  expect(warnings[0].text).toContain(
+    "wait for the daily digest at about 08:00 Central Time (America/Chicago);",
+  );
   expect(warn).toHaveBeenCalledWith(
     "A Flight Program reached its share of immediate alert emails",
     DEMO_PROGRAM,

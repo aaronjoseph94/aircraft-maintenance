@@ -4,13 +4,14 @@
  *   searchable library, and the guided flight's checklist and aircraft choice.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs, node:path, src/data/fmd,
- *   src/domain/checklists.
+ *   src/domain/checklists, tests/fixtures/viewport.ts.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { importFmd } from "../../src/data/fmd";
 import { checklistCounts } from "../../src/domain/checklists";
+import { resizeTo } from "../fixtures/viewport";
 
 const SAMPLE_FMD = path.resolve("tests/fixtures/sample-checklist.fmd");
 
@@ -128,7 +129,7 @@ test("imports N441DF, checks and skips offline, edits, exports and retains all o
     exported.payload.groups[0].items[0].items[0].items.at(-1)!,
   );
   expect(exported).toEqual(expected);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeTo(page, { width: 390, height: 844 });
   await page.screenshot({
     path: testInfo.outputPath("checklist-mobile.png"),
     fullPage: true,
@@ -209,7 +210,7 @@ test("meters the whole set's progress without loading the chart library", async 
     .click();
   await expect(meter).toHaveAttribute("aria-valuetext", "1 of 401 done");
   await expect(reader.locator(".checklist-meter")).toContainText("1 skipped");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeTo(page, { width: 390, height: 844 });
   await expect(meter).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(chartRequests).toEqual([]);

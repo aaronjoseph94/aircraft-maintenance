@@ -5,8 +5,9 @@
  *   search and merge rules are the domain's, and each run is charged to the
  *   FAA allowance.
  * Dependencies: convex (access, faaSearch, faaCredentials, faaDrs,
- *   programContext, recordsDate, urgentAlerts, userErrors), src/domain (faa,
- *   faaMonitoringSearch, airworthiness, management), zod.
+ *   programContext, recordsTimeZone, urgentAlerts, userErrors), src/domain
+ *   (faa, faaMonitoringSearch, airworthiness, management, recordsTimeZone),
+ *   zod.
  */
 import {
   monitoringQueries,
@@ -28,7 +29,6 @@ import { writeAudit } from "./access";
 import { chargeFaaAllowance } from "./faaSearch";
 import { faaSecret } from "./faaCredentials";
 import { fetchMonitoringCandidates } from "./faaDrs";
-import { recordsDate } from "./recordsDate";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
 import { exposeRejections } from "./userErrors";
 import {
@@ -49,6 +49,7 @@ import {
   startFaaRun,
   type FaaMonitor,
 } from "../src/domain/faa";
+import { dateInZone } from "../src/domain/recordsTimeZone";
 import { z } from "zod";
 
 // A monitor attempted within the last hour (a manual check) skips the daily
@@ -266,10 +267,13 @@ async function scheduleRun(
 
 async function currentFaaKey(ctx: ActionCtx) {
   const credential = await faaSecret(ctx);
-  if (credential.expiresOn && credential.expiresOn <= recordsDate())
-    throw Error(
-      "FAA API key has reached its renewal date. Ask an administrator to update it in FAA key settings.",
-    );
+  if (credential.expiresOn) {
+    const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
+    if (credential.expiresOn <= dateInZone(zone, Date.now()))
+      throw Error(
+        "FAA API key has reached its renewal date. Ask an administrator to update it in FAA key settings.",
+      );
+  }
   if (!credential.key)
     throw Error(
       "FAA DRS is not configured. Set FAA_DRS_API_KEY in the backend environment.",

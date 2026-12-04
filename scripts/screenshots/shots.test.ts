@@ -1,11 +1,12 @@
 /**
- * Responsibility: Pins the screenshot shot list: the committed list passes
- *   and covers every user-guide image, and capture.mjs --check refuses a bad
- *   entry, naming the shot (and action) by its index. Also pins the install
- *   the pictures are taken on.
+ * Responsibility: Pins the screenshot shot lists: each committed list passes
+ *   and covers every image in its folders, and capture.mjs --check refuses a
+ *   bad entry, naming the shot (and action) by its index. Also pins the
+ *   installs the pictures are taken on.
  * Layer: Test. Runs capture.mjs --check on temporary shot lists; no browser.
  * Dependencies: vitest, scripts/screenshots/capture.mjs, shots.json,
- *   install-demo.json, src/domain/installConfig.ts.
+ *   docs-shots.json, install-demo.json, install-sign-in.json,
+ *   src/domain/installConfig.ts.
  *
  * @vitest-environment node
  */
@@ -23,10 +24,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installConfigSchema } from "../../src/domain/installConfig";
 
 const CAPTURE = path.resolve(__dirname, "capture.mjs");
-const SHOTS = path.resolve(__dirname, "shots.json");
 const INSTALL = path.resolve(__dirname, "install-demo.json");
+const SIGN_IN_INSTALL = path.resolve(__dirname, "install-sign-in.json");
 const REPO = path.resolve(__dirname, "../..");
-const IMAGE_DIRS = ["docs/wiki/images", "docs/previews"];
+// Each committed list and the folders whose pictures it alone retakes.
+const SHOT_LISTS = [
+  { list: "shots.json", folders: ["docs/wiki/images", "docs/previews"] },
+  { list: "docs-shots.json", folders: ["docs/images"] },
+];
 const VIEWPORT = { width: 1280, height: 800 };
 
 let dir: string;
@@ -39,16 +44,18 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe("the committed shot list", () => {
+describe.each(SHOT_LISTS)("the committed $list", ({ list, folders }) => {
+  const file = path.resolve(__dirname, list);
+
   it("passes the check", () => {
-    const result = checkFile(SHOTS);
+    const result = checkFile(file);
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
   });
 
-  it("has exactly one shot for every user-guide image", () => {
-    const listed: { file: string }[] = JSON.parse(readFileSync(SHOTS, "utf8"));
-    const images = IMAGE_DIRS.flatMap((folder) =>
+  it("has exactly one shot for every image in its folders", () => {
+    const listed: { file: string }[] = JSON.parse(readFileSync(file, "utf8"));
+    const images = folders.flatMap((folder) =>
       readdirSync(path.join(REPO, folder))
         .filter((name) => name.endsWith(".png"))
         .map((name) => `${folder}/${name}`),
@@ -63,6 +70,17 @@ describe("the screenshot install", () => {
     const install = JSON.parse(readFileSync(INSTALL, "utf8"));
 
     expect(installConfigSchema.parse(install).demo).toBe("only");
+  });
+
+  // The sign-in card shows only on an install that names a backend; a
+  // loopback port with nothing listening means no real backend is reached.
+  it("switches to a valid install with a backend for the sign-in card", () => {
+    const install = installConfigSchema.parse(
+      JSON.parse(readFileSync(SIGN_IN_INSTALL, "utf8")),
+    );
+
+    expect(new URL(install.convexUrl ?? "").hostname).toBe("127.0.0.1");
+    expect(install.demo).toBe("offered");
   });
 });
 
@@ -84,14 +102,14 @@ describe("capture.mjs --check", () => {
     const { route, viewport } = shot("a.png");
     expectRefusal(
       [shot("a.png"), { route, viewport }],
-      'shots[1]: "file" must be a .png path under docs/wiki/images/ or docs/previews/.',
+      'shots[1]: "file" must be a .png path under docs/wiki/images/, docs/previews/, docs/images/.',
     );
   });
 
-  it("rejects a file outside the user-guide image folders", () => {
+  it("rejects a file outside the documentation image folders", () => {
     expectRefusal(
       [{ ...shot("a.png"), file: "public/a.png" }],
-      'shots[0] (public/a.png): "file" must be a .png path under docs/wiki/images/ or docs/previews/.',
+      'shots[0] (public/a.png): "file" must be a .png path under docs/wiki/images/, docs/previews/, docs/images/.',
     );
   });
 
@@ -126,6 +144,13 @@ describe("capture.mjs --check", () => {
     expectRefusal(
       [shot("a.png", { viewport })],
       'shots[0] (docs/wiki/images/a.png).viewport: "deviceScaleFactor" must give whole image pixels.',
+    );
+  });
+
+  it("rejects an install config outside the screenshot folder", () => {
+    expectRefusal(
+      [shot("a.png", { install: "tests/fixtures/install-e2e.json" })],
+      'shots[0] (docs/wiki/images/a.png): "install" must be a .json path under scripts/screenshots/.',
     );
   });
 

@@ -52,7 +52,7 @@ In the repository: **Settings > Environments > `backups` > Environment secrets**
 | `DROPBOX_APP_SECRET`    | App secret from step 1    |
 | `DROPBOX_REFRESH_TOKEN` | Refresh token from step 2 |
 
-Optional: an environment **variable** `RECORDS_TIME_ZONE` (an IANA name such as `America/Chicago`) changes the time zone the workbook uses. The default is `America/New_York`. The Convex deployment reads a variable of the same name for the date its alert emails and push messages are judged on ([monitoring](monitoring.md#alerts-by-email-and-on-devices)); keep the two the same.
+The workbook's dates and times, and the date in the uploaded file's name, are in the app's **records time zone** (**Settings**), read from the export, so the copy's "today" is the app's. Optional: an environment **variable** `RECORDS_TIME_ZONE` (an IANA name such as `America/Chicago`) is used only when the export has no readable records time zone: one made before the setting existed, or one whose saved setting cannot be read. Without it the default is `America/New_York`. When the variable names another zone than the app's setting, the app's setting wins and Read me says the variable was ignored; set it to the same zone, or remove it.
 
 ## 4. Check it works
 
@@ -65,6 +65,10 @@ No daily copies older than 90 days.
 ```
 
 Then open the file from the Dropbox folder and read its **Read me** sheet.
+
+Read me's **Time zone** line names the zone every date is in and where it comes from: the app's records time zone (marked "unconfirmed" until an administrator confirms it), or, when the app has none it can read, the variable or the default. For a backup made before the setting existed, it names only the zone, and there is no **Time zone changes** line. **Time zone changes** lists each saved change, newest first, in UTC, with who saved it and why, as **About these records** does in the app. If the saved setting cannot be read, a **Note** gives its version, and nothing of its contents.
+
+Read me's title, the file's author (creator) and every page footer carry the organization's name from **Settings**, or the product name until one is saved. If the saved organization cannot be read, Read me says so in a **Note** and the product name is used. The organization's contact person is never in the file: on **Change history**, the organization's saves show the address without the contact's name, email and phone, and without the reason given, and say "Contact details omitted; kept in the app's change history." The app's own change history keeps them in full.
 
 ## Who may have access to the folder
 
@@ -97,7 +101,7 @@ npm ci
 npm run backup:workbook -- --zip snapshot.zip --out "Maintenance records 2026-11-04.xlsx"
 ```
 
-Delete the decrypted ZIP afterwards. Add `--tz America/Chicago` for another time zone.
+Delete the decrypted ZIP afterwards. The workbook uses the records time zone saved in that backup; add `--tz America/Chicago` for an older backup made before the app had the setting.
 
 ## Turning it off
 

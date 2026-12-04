@@ -14,12 +14,13 @@
  * Mirrors _headers, .assetsignore, the /index.html -> / redirect and
  * Cloudflare's routing. --install gives the Worker an install config's
  * variables (loopback http allowed) and opens /__install, where browser specs
- * swap them. --install-from-env does the same with the config the dev server
- * builds from a dotenv file's values alone, such as the .env.local that names
- * a local backend. Without either flag /config.json answers 500. --report-csp
- * adds a report-uri, collects reports at GET /__csp-report and allows the
- * local Convex backend (npm run dev:local); the published policy is
- * unchanged.
+ * swap them and age or clear the Worker's edge cache, an in-memory stand-in
+ * for Cloudflare's (Node has none). --install-from-env does the same with the
+ * config the dev server builds from a dotenv file's values alone, such as the
+ * .env.local that names a local backend. Without either flag /config.json
+ * answers 500. --report-csp adds a report-uri, collects reports at GET
+ * /__csp-report and allows the local Convex backend (npm run dev:local); the
+ * published policy is unchanged.
  */
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
@@ -34,8 +35,8 @@ const LISTEN_HOST = "127.0.0.1";
 const REPORT_PATH = "/__csp-report";
 const CONTROL_PATH = "/__install";
 const CONTROL_USAGE =
-  'Send {"config": <install config>}, {"vars": <text variables>} or ' +
-  '{"reset": true}.';
+  'Send {"config": <install config>}, {"vars": <text variables>}, ' +
+  '{"ageEdgeCache": <seconds>} or {"reset": true}.';
 const LOCAL_BACKEND =
   "http://127.0.0.1:3210 ws://127.0.0.1:3210 http://127.0.0.1:3211";
 // Cloudflare's default for static assets that _headers does not override.
@@ -95,6 +96,7 @@ const {
 } = await loadWorker();
 const startupVars = readStartupVars();
 let vars = startupVars;
+const edgeCache = installEdgeCache();
 const assets = { fetch: async (request) => answerAsset(request) };
 
 createServer(serve).listen(port, LISTEN_HOST, () => {
@@ -295,17 +297,55 @@ async function answerControl(request) {
   if (request.method !== "POST") return respondControl(200, vars);
   const change = resolveChange(parseJson(await readText(request)));
   if (change.refusal) return respondControl(400, change.refusal);
+  if (change.reset) edgeCache.clear();
+  if (change.ageSeconds) edgeCache.age(change.ageSeconds);
   vars = change.vars;
   return respondControl(200, vars);
 }
 
+// A reset also empties the edge cache, so no spec sees another's branding.
 function resolveChange(body) {
-  if (body?.reset === true) return { vars: startupVars };
+  if (body?.reset === true) return { vars: startupVars, reset: true };
+  if (Number.isInteger(body?.ageEdgeCache) && body.ageEdgeCache > 0)
+    return { vars, ageSeconds: body.ageEdgeCache };
   if (isTextRecord(body?.vars)) return { vars: body.vars };
   if (body?.config === undefined) return { refusal: CONTROL_USAGE };
   const parsed = installConfigSchema.safeParse(body.config);
   if (!parsed.success) return { refusal: describeIssues(parsed.error) };
   return { vars: workerVarsFor(parsed.data) };
+}
+
+// Cloudflare's caches.default, as the Worker uses it: match and put by URL,
+// each entry kept for its Cache-Control max-age. Aging moves every entry
+// toward expiry, standing in for the time a spec cannot wait.
+function installEdgeCache() {
+  const entries = new Map();
+  const keyOf = (key) => (typeof key === "string" ? key : key.url);
+  const cache = {
+    async match(key) {
+      const entry = entries.get(keyOf(key));
+      if (!entry || entry.expiresAt <= Date.now()) return undefined;
+      return new Response(entry.body, { headers: entry.headers });
+    },
+    async put(key, response) {
+      const maxAge = /max-age=(\d+)/.exec(
+        response.headers.get("Cache-Control") ?? "",
+      );
+      const seconds = maxAge ? Number(maxAge[1]) : 0;
+      entries.set(keyOf(key), {
+        // Bytes, not text: an image is not UTF-8 and would come back altered.
+        body: await response.arrayBuffer(),
+        headers: [...response.headers],
+        expiresAt: Date.now() + seconds * 1000,
+      });
+    },
+    clear: () => entries.clear(),
+    age(seconds) {
+      for (const entry of entries.values()) entry.expiresAt -= seconds * 1000;
+    },
+  };
+  globalThis.caches = { default: cache };
+  return cache;
 }
 
 function isTextRecord(value) {

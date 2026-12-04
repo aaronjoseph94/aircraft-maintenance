@@ -4,7 +4,8 @@
  *   run the monitor no longer expects.
  * Layer: Test. convex-test suite with a stubbed FAA DRS; never shipped.
  * Dependencies: convex/faa.ts, convex/faaCredentials.ts, convex/secrets.ts,
- *   convex/schema.ts, src/domain/faa.ts, src/data/demo.ts (fixture).
+ *   convex/schema.ts, src/domain/faa.ts, src/data/demo.ts and
+ *   tests/fixtures/recordsSettings.ts (fixtures).
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ import { demoSnapshot } from "../src/data/demo";
 import { emptyMonitor, type FaaMonitor } from "../src/domain/faa";
 import { FAA_SECRET } from "./faaCredentials";
 import { sealSecret } from "./secrets";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -73,6 +75,15 @@ it("still searches on the evening before the renewal date, though UTC has reache
   expect(m.error).toBe("");
   expect(m.lastSuccess).toBeGreaterThan(LAST_SUCCESS);
   expect(request).toHaveBeenCalled();
+});
+
+it("judges the renewal date in the stored records time zone", async () => {
+  // 15:00 on 4 November in Auckland at EVENING.
+  const w = await world({ expiresOn: "2026-11-04" });
+  await insertZoneRow(w.t, "Pacific/Auckland");
+  await w.check();
+  expect(await w.monitor()).toMatchObject({ error: RENEWAL_REACHED });
+  expect(request).not.toHaveBeenCalled();
 });
 
 it("ends the check as not configured when no key is saved or set", async () => {

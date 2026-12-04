@@ -19,7 +19,7 @@ They are banned, with two exceptions:
 
 Never edit or delete a change-log (`audit`) row, for any reason. A wrong entry is answered with a new entry, not by changing the old one.
 
-The commands documented in the README's Deployment checklist and in these runbooks (for example `secretsMigration:reseal` and `setup:admin`) are reviewed code, not direct edits. Run them as documented.
+The commands documented in the [deployment guide](../deployment.md) and in these runbooks (for example `secretsMigration:reseal` and `setup:code`) are reviewed code, not direct edits. Run them as documented.
 
 ## Doing a sanctioned edit
 

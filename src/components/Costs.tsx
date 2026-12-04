@@ -3,7 +3,8 @@
  *   period report, budgets and CSV export, and an aircraft's cost summary.
  * Layer: UI. React components; cost rules live in src/domain/costs.ts.
  * Dependencies: @tanstack/react-router, src/data (store, costReports),
- *   src/domain (model, programs, csv, costs, costs/costReport, workOrders),
+ *   src/domain (model, programs, csv, costs, costs/costReport,
+ *   recordsSettings, workOrders),
  *   ./ui.tsx, ./design.tsx, ./ShopList.tsx, ./CostCharts.tsx,
  *   ./WorkOrderList.tsx, ./NumberInput.tsx.
  *
@@ -47,6 +48,7 @@ import {
   ledgerReportCsvRows,
   type CostReportView,
 } from "../domain/costs/costReport";
+import { recordsOf, timeZoneCsvNoteLines } from "../domain/recordsSettings";
 import { AsyncForm, Field, download, errorText, value } from "./ui";
 import { NumberInput } from "./NumberInput";
 import {
@@ -102,7 +104,11 @@ export function CostsPage() {
   const { report } = loaded;
   return (
     <>
-      <CostsHeader aircraft={aircraft} report={report} />
+      <CostsHeader
+        aircraft={aircraft}
+        report={report}
+        noteLines={timeZoneCsvNoteLines(recordsOf(s))}
+      />
       <Toolbar className="shop-toolbar">
         <AircraftPicker s={s} aircraft={aircraft} onChange={setAircraftUuid} />
         <PeriodPicker
@@ -276,16 +282,26 @@ function AdministratorsOnly() {
 function CostsHeader({
   aircraft,
   report,
+  noteLines,
 }: {
   aircraft?: Aircraft;
   report?: CostReportView;
+  noteLines: readonly string[];
 }) {
   return (
     <PageHeader
       eyebrow="FINANCE"
       title="Costs"
       description="Labor, parts and other work-order costs per aircraft, against flight hours and the annual budget."
-      actions={report && <ExportButton aircraft={aircraft!} report={report} />}
+      actions={
+        report && (
+          <ExportButton
+            aircraft={aircraft!}
+            report={report}
+            noteLines={noteLines}
+          />
+        )
+      }
     />
   );
 }
@@ -293,9 +309,11 @@ function CostsHeader({
 function ExportButton({
   aircraft,
   report,
+  noteLines,
 }: {
   aircraft: Aircraft;
   report: CostReportView;
+  noteLines: readonly string[];
 }) {
   const { from, to } = report.period;
   return (
@@ -305,7 +323,7 @@ function ExportButton({
       onClick={() =>
         download(
           `${aircraft.registration}-costs-${from}-${to}.csv`,
-          toCsv(ledgerReportCsvRows(report)),
+          toCsv(ledgerReportCsvRows(report, noteLines)),
           "text/csv",
         )
       }

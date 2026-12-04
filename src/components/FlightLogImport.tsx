@@ -4,7 +4,7 @@
  * Layer: UI. React component; parsing and planning live in src/domain.
  * Dependencies: react, @phosphor-icons/react, src/data (store,
  *   historyPages, historyLoads), src/domain (model, flightLogImport,
- *   retention), ./ui, ./design, ./engineTrends.css.
+ *   flightTypes, retention), ./ui, ./design, ./engineTrends.css.
  */
 import "./engineTrends.css";
 import { useState } from "react";
@@ -15,8 +15,6 @@ import { loadFlightsBetween } from "../data/historyLoads";
 import { FLIGHT_RETENTION_DAYS, retentionCutoff } from "../domain/retention";
 import {
   can,
-  DEFAULT_FLIGHT_OPERATION,
-  flightInputSchema,
   hours,
   type FlightInput,
   type Operation,
@@ -32,10 +30,14 @@ import {
   type LogbookFormat,
   type PlannedRow,
 } from "../domain/flightLogImport";
+import {
+  defaultFlightLabel,
+  flightTypeChoices,
+  flightTypesOf,
+} from "../domain/flightTypes";
 import { AsyncForm, Field, errorText, value } from "./ui";
 import { Dialog, StatusPill } from "./design";
 
-const OPERATIONS = flightInputSchema.shape.operation.options;
 const PAGE_SIZE = 200;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -106,7 +108,7 @@ function FlightLogImportForm() {
           draft.show(await planLogbookFile(data, s!, queue));
         }}
       >
-        <ImportOptions />
+        <ImportOptions s={s!} />
       </AsyncForm>
       {result && <ImportOutcome result={result} />}
       {draft.preview && (
@@ -171,7 +173,7 @@ async function planLogbookFile(
   );
   const options = {
     pilotId: s.user.id,
-    operation: value(data, "operation") as FlightInput["operation"],
+    operation: value(data, "operation"),
     flightRules: value(data, "rules") as FlightInput["flightRules"],
   };
   const plan = (on: Snapshot) =>
@@ -266,16 +268,21 @@ function ImportHelp() {
   );
 }
 
-function ImportOptions() {
+// The list the dialog opened with: a type retired meanwhile would drop out
+// of the select, which would then show and use the first type instead.
+function ImportOptions({ s }: { s: Snapshot }) {
+  const [types] = useState(() => flightTypesOf(s));
   return (
     <div className="form-grid">
       <Field label="Logbook CSV">
         <input name="logbook" type="file" accept=".csv,text/csv" required />
       </Field>
       <Field label="Operation for imported flights">
-        <select name="operation" defaultValue={DEFAULT_FLIGHT_OPERATION}>
-          {OPERATIONS.map((o) => (
-            <option key={o}>{o}</option>
+        <select name="operation" defaultValue={defaultFlightLabel(types)}>
+          {flightTypeChoices(types).map(({ label }) => (
+            <option key={label} value={label}>
+              {label}
+            </option>
           ))}
         </select>
       </Field>

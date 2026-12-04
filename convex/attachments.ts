@@ -1,7 +1,8 @@
 /**
  * Responsibility: Applies the domain's attachment cap to stored rows, stores
- *   an upload until its record is filed, deletes a shared upload once no
- *   record refers to it, and backfills the aircraft on older file rows.
+ *   an upload's files until its record is filed, deletes a shared upload
+ *   once no record refers to it, and backfills the aircraft on older file
+ *   rows.
  * Layer: Server. Action and mutation helpers, and one internal mutation run
  *   by hand; callers check access and write the audit.
  * Dependencies: convex/values, convex/server, convex/_generated (server,
@@ -64,20 +65,61 @@ export async function deleteBlobIfUnused(
  * @returns What `finish` returns.
  * @throws Whatever `finish` throws, unchanged, after the blob is deleted.
  */
-export async function storeThenFinish<T>(
+export function storeThenFinish<T>(
   ctx: Pick<ActionCtx, "storage">,
   file: { bytes: ArrayBuffer; type: string },
   finish: (storageId: Id<"_storage">) => Promise<T>,
 ): Promise<T> {
-  const storageId = await ctx.storage.store(
-    new Blob([file.bytes], { type: file.type }),
-  );
+  return storeEachThenFinish(ctx, [file], ([storageId]) => finish(storageId));
+}
+
+/**
+ * Stores several files, then files them together with `finish`, so an
+ * upload is kept whole or not at all: if storing any file or the filing
+ * fails, every file already stored is deleted again.
+ *
+ * @param ctx - Action context; writes to file storage.
+ * @param files - The bytes and MIME type of each, stored as the blob's type.
+ * @param finish - Files the stored blobs, given in the order of `files`.
+ * @returns What `finish` returns.
+ * @throws Whatever storing or `finish` throws, unchanged, after every
+ *   stored file's delete is tried; a delete that fails is logged by count,
+ *   never thrown in its place.
+ */
+export async function storeEachThenFinish<T>(
+  ctx: Pick<ActionCtx, "storage">,
+  files: { bytes: ArrayBuffer; type: string }[],
+  finish: (storageIds: Id<"_storage">[]) => Promise<T>,
+): Promise<T> {
+  const stored: Id<"_storage">[] = [];
   try {
-    return await finish(storageId);
+    for (const file of files)
+      stored.push(
+        await ctx.storage.store(new Blob([file.bytes], { type: file.type })),
+      );
+    return await finish(stored);
   } catch (error) {
-    await ctx.storage.delete(storageId);
+    await deleteStored(ctx, stored);
     throw error;
   }
+}
+
+// The upload's own error is what the caller must see (a stale version, a
+// refusal), so a failed delete is only logged, by count: the sweep removes
+// any file left behind after a day.
+async function deleteStored(
+  ctx: Pick<ActionCtx, "storage">,
+  stored: Id<"_storage">[],
+): Promise<void> {
+  const deletes = await Promise.allSettled(
+    stored.map((id) => ctx.storage.delete(id)),
+  );
+  const failed = deletes.filter((d) => d.status === "rejected").length;
+  if (failed > 0)
+    console.error("An upload's clean-up left stored files behind.", {
+      failed,
+      of: stored.length,
+    });
 }
 
 // Rows patched per transaction, well inside Convex's per-mutation limits.

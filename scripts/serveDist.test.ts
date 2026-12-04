@@ -2,11 +2,13 @@
  * Responsibility: Characterizes serve-dist.mjs, the Cloudflare-like server the
  *   browser tests use: _headers rules, ignored assets, redirects, routing to
  *   the shell or the real Worker, the install from a config or a dotenv
- *   file, the install control endpoint, caching and CSP report collection.
+ *   file, the install control endpoint, the Worker's edge cache, caching and
+ *   CSP report collection.
  * Layer: Test. Starts the script on a fixture build and requests it over HTTP.
  * Dependencies: vitest, node built-ins, scripts/serve-dist.mjs,
  *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
- *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json.
+ *   worker/installConfig.ts, tests/fixtures/install-config/v1-live.json,
+ *   tests/fixtures/brandImages.ts, tests/fixtures/fakeConvexSite.ts.
  *
  * @vitest-environment node
  */
@@ -30,6 +32,8 @@ import {
 } from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
 import LIVE_CONFIG from "../tests/fixtures/install-config/v1-live.json";
+import { pngOf } from "../tests/fixtures/brandImages";
+import { startFakeConvexSite } from "../tests/fixtures/fakeConvexSite";
 import { workerVarsFor } from "../worker/installConfig";
 
 const SCRIPT = path.resolve(__dirname, "serve-dist.mjs");
@@ -366,7 +370,10 @@ describe("serve-dist.mjs routing", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toStrictEqual(LIVE_CONFIG);
+    expect(await response.json()).toStrictEqual({
+      ...LIVE_CONFIG,
+      accent: "cobalt",
+    });
   });
 
   it("answers /config.json with the Worker's 500 without --install", async () => {
@@ -428,7 +435,7 @@ describe("serve-dist.mjs --install control endpoint", () => {
     expect(swapped.headers.get("x-install-control")).toBe("1");
     expect(served).toMatchObject(localConfig);
     expect(await reset.json()).toEqual(startupVars);
-    expect(after).toStrictEqual(LIVE_CONFIG);
+    expect(after).toStrictEqual({ ...LIVE_CONFIG, accent: "cobalt" });
   });
 
   it("sets raw variables, so invalid ones reach the Worker", async () => {
@@ -450,6 +457,71 @@ describe("serve-dist.mjs --install control endpoint", () => {
     expect(refused.headers.get("x-install-control")).toBe("1");
     expect(await refused.text()).toBe(`convexUrl: ${BACKEND_URL_RULE}`);
     expect(kept).toEqual(startupVars);
+  });
+
+  it("keeps the Worker's edge copies of the branding until aged or reset", async () => {
+    const site = await startFakeConvexSite();
+    const branded = { ...startupVars, CONVEX_SITE_URL: site.url };
+    const appName = async () =>
+      (await (await fetch(`${installed}/config.json`)).json()).appName;
+    try {
+      site.set({ schemaVersion: 1, name: "Skyline Air Ops", accent: "plum" });
+      await control({ vars: branded });
+      expect(await appName()).toBe("Skyline Air Ops");
+
+      site.set({ schemaVersion: 1, name: "Hangar Ops", accent: "plum" });
+      expect(await appName()).toBe("Skyline Air Ops");
+      await control({ ageEdgeCache: 61 });
+      expect(await appName()).toBe("Hangar Ops");
+
+      // Past the fresh copy, an answer off the schema leaves the last good
+      // copy; the timeout on a hanging site is pinned with fake timers in
+      // workerBranding.test.ts.
+      site.fail("invalid");
+      expect((await control({ ageEdgeCache: 61 })).status).toBe(200);
+      expect(await appName()).toBe("Hangar Ops");
+
+      site.fail("down");
+      await control({ reset: true });
+      await control({ vars: branded });
+      expect(await appName()).toBe(LIVE_CONFIG.appName);
+    } finally {
+      await site.close();
+    }
+  });
+
+  // Images hold bytes that are not UTF-8 text, such as a PNG's signature.
+  it("keeps an image the Worker kept at the edge byte for byte", async () => {
+    const site = await startFakeConvexSite();
+    const version = "0123456789abcdef";
+    const photo = new Uint8Array(pngOf(1280, 500, 300));
+    const read = async () =>
+      new Uint8Array(
+        await (
+          await fetch(`${installed}/brand/aircraft?v=${version}`)
+        ).arrayBuffer(),
+      );
+    try {
+      site.set({
+        schemaVersion: 1,
+        accent: "cobalt",
+        aircraftPhoto: { version },
+      });
+      site.setImage(`aircraft-photo/${version}`, photo.buffer);
+      await control({ vars: { ...startupVars, CONVEX_SITE_URL: site.url } });
+      expect(await read()).toEqual(photo);
+
+      site.setImage(`aircraft-photo/${version}`, null);
+      expect(await read()).toEqual(photo);
+    } finally {
+      await site.close();
+    }
+  });
+
+  it("refuses an edge cache age that is not a whole number of seconds", async () => {
+    const refused = await control({ ageEdgeCache: -1 });
+
+    expect(refused.status).toBe(400);
   });
 
   it.each([
@@ -486,6 +558,7 @@ describe("serve-dist.mjs --install-from-env", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 

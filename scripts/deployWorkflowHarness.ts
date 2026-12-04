@@ -39,6 +39,7 @@ export const STEP_NAMES = {
   FIND_STEP: "Find the release build",
   MAPS_STEP: "Download the release build's source maps",
   CHECK_STEP: "Check the release build",
+  LEGAL_GATE_STEP: "Require approved error-report wording",
   OVERLAY_STEP: "Write the install's files",
   CONVEX_STEP: "Deploy Convex",
   UPLOAD_STEP: "Upload source maps to the vendor's Sentry",

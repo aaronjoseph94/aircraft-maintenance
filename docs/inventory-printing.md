@@ -1,8 +1,10 @@
 # Inventory tags and labels
 
+> **In short:** **Print Label** prints a QR label for any inventory row, and **Print Tag** a tag for a tracked aircraft component, installed or in storage.
+
 **Print Label** appears on inventory rows and saved item details. **Print Tag** appears for tracked aircraft components only, including component details while installed.
 
-Both outputs use a **2-inch-wide continuous sticker roll**. Print Label defaults to 1.25 inches long and includes only the part number, QR code, and serial number for tracked components. Print Tag defaults to 4 inches long and uses a parts-removal identification layout with company/program, part and serial numbers, description, manufacturer, removal details, condition, mechanic and signature fields, tag number, and QR code. It is a sticker to attach to a generic hang tag.
+Both outputs use a **2-inch-wide continuous sticker roll**. Print Label defaults to 1.25 inches long and includes only the part number, QR code, and serial number for tracked components. Print Tag defaults to 4 inches long and uses a parts-removal identification layout with company/program, part and serial numbers, description, manufacturer, removal details, condition, mechanic and signature fields, tag number, and QR code. Company is the organization's name from Settings, or the active Flight Program's name until one is saved. A long company prints smaller, down to 6 pt, and wraps to up to three lines; it is never shortened. It is a sticker to attach to a generic hang tag.
 
 The reference blank hang tags are 2⅜ × 4¾ inches: [blank tags](https://www.amazon.com/dp/B09X214TSM). The detailed tag layout follows the fields in the [parts-removal tag example](https://www.stlouistag.com/faa-inspection-tags.html). No serviceability status or signature is filled in automatically. Review **Tag details** before printing; edits there affect the printout, not the component’s saved maintenance record.
 

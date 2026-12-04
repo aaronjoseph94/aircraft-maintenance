@@ -10,7 +10,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DeploymentStatus } from "./SettingsSystem";
+import { alertEmailStatus, DeploymentStatus } from "./SettingsSystem";
 import type { DeploymentFeatures } from "./useDeploymentFeatures";
 
 const workspace = { demo: false };
@@ -24,8 +24,14 @@ beforeEach(() => {
   workspace.demo = false;
 });
 
-const render = (features: DeploymentFeatures) =>
-  renderToStaticMarkup(createElement(DeploymentStatus, { features }));
+const render = (
+  features: DeploymentFeatures,
+  email: Pick<
+    Parameters<typeof DeploymentStatus>[0],
+    "emailSource" | "keyUnreadable"
+  > = {},
+) =>
+  renderToStaticMarkup(createElement(DeploymentStatus, { features, ...email }));
 
 describe("DeploymentStatus in the demo", () => {
   beforeEach(() => {
@@ -57,5 +63,49 @@ describe("DeploymentStatus outside the demo", () => {
     expect(render({ errorReporting: false })).toMatch(
       /Browser error reporting \(Sentry\)<\/span>.*?>Not set up</,
     );
+  });
+});
+
+describe("alert email in Deployment status", () => {
+  it("words alert email as On, On (deployment settings; move them here) or Not set up", () => {
+    expect(alertEmailStatus("app")).toEqual({ text: "On", tone: "good" });
+    expect(alertEmailStatus("environment")).toEqual({
+      text: "On (deployment settings; move them here)",
+      tone: "warn",
+    });
+    expect(alertEmailStatus("none")).toEqual({
+      text: "Not set up",
+      tone: "warn",
+    });
+    expect(alertEmailStatus(undefined)).toEqual({
+      text: "Unknown",
+      tone: "neutral",
+    });
+  });
+
+  it("warns when the saved key cannot be read", () => {
+    expect(alertEmailStatus("app", true)).toEqual({
+      text: "Key cannot be read",
+      tone: "danger",
+    });
+  });
+
+  it("points alert email to Email sending and the rest to the vendor", () => {
+    expect(render({ errorReporting: false })).toContain(
+      "Alert email is set under Email sending below. Alerts on devices and error reporting are set when your install is deployed; ask your vendor.",
+    );
+  });
+
+  it("shows where alert email comes from, not the deployment's variables", () => {
+    const features = { errorReporting: false, email: true };
+    expect(render(features)).toMatch(
+      /Alert email \(Resend\)<\/span>.*?>Unknown</,
+    );
+    expect(render(features, { emailSource: "none" })).toMatch(
+      /Alert email \(Resend\)<\/span>.*?>Not set up</,
+    );
+    expect(
+      render(features, { emailSource: "app", keyUnreadable: true }),
+    ).toMatch(/Alert email \(Resend\)<\/span>.*?>Key cannot be read</);
   });
 });

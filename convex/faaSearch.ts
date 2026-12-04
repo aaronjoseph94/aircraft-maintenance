@@ -4,8 +4,9 @@
  * Layer: Server. A public action over internal steps; maintenance permission
  *   on the aircraft searches.
  * Dependencies: convex/rateLimits, convex/faaCredentials, convex/faaDrs,
- *   convex/programContext, convex/recordsDate, convex/userErrors, src/domain
- *   (model, management, programShare, faaSearch).
+ *   convex/programContext, convex/recordsTimeZone, convex/userErrors,
+ *   src/domain (model, management, programShare, faaSearch,
+ *   recordsTimeZone).
  */
 import {
   action,
@@ -19,7 +20,6 @@ import { searchFAA } from "./faaDrs";
 import { internal } from "./_generated/api";
 import { v, ConvexError } from "convex/values";
 import { checkContext, managementDocs } from "./programContext";
-import { recordsDate } from "./recordsDate";
 import { exposeRejections } from "./userErrors";
 import { can } from "../src/domain/model";
 import { recordSchema } from "../src/domain/management";
@@ -29,6 +29,7 @@ import {
   searchAssets,
   type FaaSearchResult,
 } from "../src/domain/faaSearch";
+import { dateInZone } from "../src/domain/recordsTimeZone";
 
 /** FAA requests all Flight Programs together may make per UTC day. */
 export const FAA_GLOBAL_DAILY = 5000;
@@ -153,8 +154,11 @@ export const search = action({
       throw new ConvexError(
         "Configure the FAA API key in FAA connection and renewal settings before searching.",
       );
-    if (credential.expiresOn && credential.expiresOn <= recordsDate())
-      throw new ConvexError("Renew the FAA API key before searching.");
+    if (credential.expiresOn) {
+      const zone = await ctx.runQuery(internal.recordsTimeZone.zone, {});
+      if (credential.expiresOn <= dateInZone(zone, Date.now()))
+        throw new ConvexError("Renew the FAA API key before searching.");
+    }
     await ctx.runMutation(internal.faaSearch.reserve, {
       programUuid: args.programUuid,
     });

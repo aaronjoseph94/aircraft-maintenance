@@ -1,5 +1,7 @@
 # Landing-based maintenance schedules
 
+> **In short:** inspections, component service requirements and AD actions can be limited by landings as well as hours, calendar and cycles; with several limits selected, the first one reached makes the item due.
+
 Inspection templates and aircraft inspection schedules offer Hours, Calendar, Cycles, and Landings checkboxes. Component service requirements and AD actions also support Landings. Only selected dimensions are saved; multiple selected limits are due when the first is reached.
 
 Landings use the aircraft's cumulative **total landings**, independently of its cycle count and Turbine option. Flight entries increase this total; queued flights include estimated landings in maintenance projections.

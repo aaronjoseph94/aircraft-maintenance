@@ -608,6 +608,13 @@ main {
   color: var(--muted);
   border-top: 1px solid var(--border);
 }
+/* The footer's links sit in muted text beside plain labels, and are the only
+ * way owner and board views reach About these records, so they need a cue
+ * beyond colour. */
+.app-footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* Bottom tab bar (<760px) */
 .tabbar {

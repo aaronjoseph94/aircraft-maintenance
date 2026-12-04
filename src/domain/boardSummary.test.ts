@@ -1,10 +1,10 @@
 /**
  * Responsibility: Pins the board's fleet summary: status counts, each
  *   aircraft's line, the 30-day due list's contents and order, the cost
- *   source and the backup line.
+ *   source, the backup line, and the records date it is prepared on.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: ./boardSummary, ./boardView, ./offsiteBackups, ./model,
- *   tests/fixtures/dueFleet.ts.
+ *   ./recordsSettings, tests/fixtures (dueFleet, recordsSettings).
  */
 import { describe, expect, it } from "vitest";
 import { dueFleet } from "../../tests/fixtures/dueFleet";
@@ -13,6 +13,8 @@ import type { BoardAircraftCosts } from "./boardView";
 import { requirementSchema } from "./components";
 import type { Discrepancy } from "./model";
 import { offsiteFreshness } from "./offsiteBackups";
+import { recordsSettingsOf } from "./recordsSettings";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 
 // Local noon on dueFleet's day, so localDate() gives 2026-10-30 in any zone.
 const NOW = new Date(2026, 9, 30, 12).getTime();
@@ -204,3 +206,53 @@ function calendarLimit(uuid: string, dueDate: string) {
     dueDate,
   });
 }
+
+describe("the records date", () => {
+  // 2026-12-01 in Chicago, already 2026-12-02 in UTC.
+  const CHICAGO_EVENING = Date.parse("2026-12-02T04:00:00Z");
+  const chicago = recordsSettingsOf(
+    {
+      recordsTimeZone: [
+        {
+          version: 1,
+          savedAt: 0,
+          savedBy: "system",
+          payload: JSON.stringify({
+            timeZone: "America/Chicago",
+            confirmed: true,
+          }),
+        },
+      ],
+    },
+    {},
+  );
+
+  it("is prepared on the records zone's date, and says which zone", () => {
+    const { s } = fleet();
+    const summary = boardSummary(withRecords(s, chicago), CHICAGO_EVENING);
+    expect(summary.today).toBe("2026-12-01");
+    expect(summary.prepared).toBe(
+      "Prepared 1 Dec 2026, Central Time (America/Chicago)",
+    );
+    expect(summary.records).toEqual(chicago);
+  });
+
+  it("marks a zone no one has confirmed, as the zone line does", () => {
+    const unset = withRecords(fleet().s, recordsSettingsOf({}, {}));
+    expect(boardSummary(unset, NOW).prepared).toMatch(
+      /^Prepared \d+ \w+ 2026, Eastern Time \(America\/New_York\) \(unconfirmed\)$/,
+    );
+  });
+
+  it("is prepared on this device's calendar without a profile", () => {
+    const summary = boardSummary(fleet().s, NOW);
+    expect(summary.prepared).toBe(
+      "Prepared 30 Oct 2026 on this device's calendar",
+    );
+    expect(summary.records).toBeUndefined();
+    const september = new Date(2026, 8, 5, 12).getTime();
+    expect(boardSummary(fleet().s, september).prepared).toBe(
+      "Prepared 5 Sep 2026 on this device's calendar",
+    );
+  });
+});

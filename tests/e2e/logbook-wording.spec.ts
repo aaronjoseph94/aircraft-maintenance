@@ -1,15 +1,21 @@
 /**
  * Responsibility: Pins logbook wording on a work order: the sample entry with
  *   the AC 43.13 fallback, saved phrases and release statements kept through a
- *   reload, and the generated entry for the closed order.
+ *   reload, and the generated entry for the closed order, whose PDF names the
+ *   records time zone in its footer and never in the entry text.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, src/domain/model (localDate),
- *   tests/fixtures/workOrderTasks.
+ * Dependencies: @playwright/test, node:fs, pdfjs-dist (legacy Node build),
+ *   src/domain/model (localDate), tests/fixtures/workOrderTasks.
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Download } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { localDate } from "../../src/domain/model";
 import { expandTask } from "../fixtures/workOrderTasks";
 
+// The demo's zone has two changes, which records-time-zone.csv lists.
+const ZONE_NOTE =
+  "Records time zone: Eastern Time (America/New_York) 2 changes are listed in records-time-zone.csv in the records package.";
 const OPERATIONALLY_CHECKED_LINE =
   /Task #1 Cabin fittings: Operationally checked IAW Standard Practice found in AC43.13/;
 
@@ -110,4 +116,27 @@ test("saves custom wording and generates selected work with the reference fallba
   await expect(page.getByLabel("Logbook entry text")).toHaveValue(
     OPERATIONALLY_CHECKED_LINE,
   );
+  await page.getByLabel("License / certificate number").fill("CERT-12345");
+  await page.getByLabel("Certificate type", { exact: true }).fill("A&P");
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save as PDF", exact: true }).click();
+  const pdf = await pdfText(await downloading);
+  expect(pdf).toContain(`${ZONE_NOTE} Page 1 of 1`);
+  expect(pdf).toContain("Completed and reviewed for this order.");
+  await expect(page.getByLabel("Logbook entry text")).not.toHaveValue(
+    /Records time zone/,
+  );
 });
+
+// Text runs joined with single spaces, pages in order.
+async function pdfText(download: Download): Promise<string> {
+  const data = new Uint8Array(await readFile((await download.path())!));
+  const task = getDocument({ data });
+  const doc = await task.promise;
+  const runs: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++)
+    for (const item of (await (await doc.getPage(n)).getTextContent()).items)
+      if ("str" in item && item.str.trim()) runs.push(item.str);
+  await task.destroy();
+  return runs.join(" ");
+}

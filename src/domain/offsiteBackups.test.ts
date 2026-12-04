@@ -1,11 +1,15 @@
 /**
- * Responsibility: Pins the off-site backup freshness rule and its wording, and
- *   the backup warning in the daily alert email.
+ * Responsibility: Pins the off-site backup freshness rule and its wording, a
+ *   missed daily copy, and the backup warning in the daily alert email.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/offsiteBackups.ts, src/domain/alertDigest.ts.
  */
 import { describe, expect, it } from "vitest";
-import { offsiteFreshness, OFFSITE_STALE_AFTER_MS } from "./offsiteBackups";
+import {
+  OFFSITE_BACKUP_GRACE_MS,
+  offsiteFreshness,
+  OFFSITE_STALE_AFTER_MS,
+} from "./offsiteBackups";
 import { backupWarningEmail, digestEmail } from "./alertDigest";
 
 const now = Date.UTC(2026, 10, 4, 13, 0);
@@ -48,22 +52,6 @@ describe("off-site backup freshness", () => {
     );
   });
 
-  // The 26-hour limit is sized for a daily run (ADR-0008): with one finishing
-  // about 08:45 UTC and the digest at 13:00 UTC, a missed day must show at
-  // the next digest.
-  it("warns at the first digest after a missed daily run", () => {
-    const digest = Date.UTC(2026, 10, 10, 13, 0);
-    const finished = (day: number) => ({
-      completedAt: Date.UTC(2026, 10, day, 8, 45),
-    });
-    expect(offsiteFreshness(finished(10), digest).status).toBe("ok");
-    expect(offsiteFreshness(finished(9), digest)).toEqual({
-      status: "stale",
-      message:
-        "No off-site backup for 28 hours. Check the Nightly backup job in GitHub Actions.",
-    });
-  });
-
   it("words ages in hours under two days, then in whole days", () => {
     expect(at(37 * hour).message).toMatch(/^No .* for 37 hours\./);
     expect(at(2 * 24 * hour).message).toMatch(/^No .* for 2 days\./);
@@ -86,6 +74,27 @@ describe("off-site backup freshness", () => {
   });
 });
 
+describe("a missed daily copy", () => {
+  it("allows a day plus 2 hours of grace for a late copy", () => {
+    expect(OFFSITE_BACKUP_GRACE_MS).toBe(2 * hour);
+    expect(OFFSITE_STALE_AFTER_MS).toBe(24 * hour + OFFSITE_BACKUP_GRACE_MS);
+  });
+
+  // Copies made by hand each day at 15:00 UTC; Chicago's digest at 14:02.
+  it("never warns of daily copies, and warns once a day is missed", () => {
+    const digest = Date.UTC(2026, 11, 1, 14, 2);
+    const copy = (day: number) => ({
+      completedAt: Date.UTC(2026, 10, day, 15),
+    });
+    expect(offsiteFreshness(copy(30), digest).status).toBe("ok");
+    expect(offsiteFreshness(copy(29), digest)).toEqual({
+      status: "stale",
+      message:
+        "No off-site backup for 47 hours. Check the Nightly backup job in GitHub Actions.",
+    });
+  });
+});
+
 describe("off-site backup warning in the alert email", () => {
   const alert = {
     key: "k",
@@ -100,6 +109,7 @@ describe("off-site backup warning in the alert email", () => {
       programName: "Ops",
       siteUrl: "https://app.example.test/",
       backupWarning: 'No <b>backup</b> & "more"\r\nBcc: x',
+      judged: { date: "2026-12-01", zone: "UTC" },
     });
     expect(email.subject).toBe("Ops: 1 maintenance alert");
     expect(
@@ -123,7 +133,11 @@ describe("off-site backup warning in the alert email", () => {
   });
 
   it("leaves the digest unchanged without a warning", () => {
-    const options = { programName: "Ops", siteUrl: "https://app.example.test" };
+    const options = {
+      programName: "Ops",
+      siteUrl: "https://app.example.test",
+      judged: { date: "2026-12-01", zone: "UTC" },
+    };
     const plain = digestEmail([alert], options);
     expect(digestEmail([alert], { ...options, backupWarning: "" })).toEqual(
       plain,

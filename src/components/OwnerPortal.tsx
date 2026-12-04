@@ -7,9 +7,10 @@
  *   src/data/adReport.ts (on demand), src/domain/model.ts,
  *   src/domain/ownerDue.ts, src/domain/ownerView.ts, src/domain/retention.ts,
  *   ./AircraftFiles, ./AircraftStatus, ./ExportAircraftStatus, ./design,
- *   ./ui.
+ *   ./ui, ./useExportIdentity.
  */
 import { useState } from "react";
+import { useExportIdentity } from "./useExportIdentity";
 import {
   CalendarCheck,
   Question,
@@ -237,6 +238,7 @@ function RecentWork({ state, aircraft }: AircraftProps) {
 }
 
 function ADReportButton({ state, aircraft }: AircraftProps) {
+  const identity = useExportIdentity();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async () => {
@@ -245,7 +247,7 @@ function ADReportButton({ state, aircraft }: AircraftProps) {
     try {
       // Loaded on demand, so jsPDF stays out of the portal until it is used.
       const { saveADReport } = await import("../data/adReport");
-      saveADReport(state, aircraft.uuid);
+      await saveADReport(state, aircraft.uuid, identity);
     } catch (e) {
       setError(errorText(e, "Unable to export AD report."));
     } finally {

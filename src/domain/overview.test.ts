@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import type { Permission } from "./model";
+import type { Permission, Snapshot } from "./model";
 import { overviewSections } from "./overview";
 
 const SAFETY_SECTIONS = ["fleet", "adAlerts", "kpis"];
@@ -56,6 +56,28 @@ describe("overviewSections", () => {
     );
   });
 
+  it("puts Getting started first for a system administrator while the profile says it is not hidden", () => {
+    const s = shown(demoSnapshot(), false);
+    expect(overviewSections(s)).toEqual([
+      "gettingStarted",
+      ...overviewSections(demoSnapshot()),
+    ]);
+  });
+
+  it("leaves Getting started out with no install profile, once hidden, and for everyone else", () => {
+    expect(overviewSections(demoSnapshot())).not.toContain("gettingStarted");
+    expect(overviewSections(shown(demoSnapshot(), true))).not.toContain(
+      "gettingStarted",
+    );
+    for (const permissions of [
+      ["read", "maintenance", "flight"],
+      ["read", "flight", "discrepancy"],
+    ] as Permission[][])
+      expect(
+        overviewSections(shown(member(permissions, true), false)),
+      ).not.toContain("gettingStarted");
+  });
+
   it("never hides aircraft status, AD alerts or the due counts from any role", () => {
     for (const permissions of [
       ["read", "flight"],
@@ -88,4 +110,9 @@ function member(permissions: Permission[], programAdmin = false) {
     },
   ];
   return s;
+}
+
+/** The snapshot with a profile that hides or shows Getting started. */
+function shown(s: Snapshot, hidden: boolean): Snapshot {
+  return { ...s, installProfile: { gettingStarted: { hidden } } };
 }

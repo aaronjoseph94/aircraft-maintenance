@@ -1,0 +1,224 @@
+<!doctype html>
+<!--
+  Responsibility: The customer's setup-code page: makes the one-time code
+    that claims a new install, shown once with the fingerprint they send on.
+  Layer: UI. One self-contained file outside the app, saved or hosted alone
+    on its own origin (docs/install-setup.md); its policy blocks sub-resource
+    and connection requests, scripts a host injects included.
+  Dependencies: the browser's Web Crypto and clipboard only.
+
+  It must make the code and fingerprint src/domain/setupCode.ts makes from
+  the same bytes: scripts/setupCodeGenerator.test.ts runs this script against
+  it. After any edit, put the script's and style's new hashes in the policy
+  and the file's new SHA-256 in docs/install-setup.md; the test shows them.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zwOHA3a1ywDnC52g93XyAo1Enu2DQmXaFR2yKCDASik='; style-src 'sha256-UiY7nqrvafx0zrIvOXh2oE9Yuqv+Yho/5gaLWZcFQmw='; base-uri 'none'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Make your setup code</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem 3rem;
+      }
+      h2 {
+        margin-top: 2rem;
+        font-size: 1.15rem;
+      }
+      button {
+        font: inherit;
+        padding: 0.5rem 1rem;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+      }
+      .value {
+        display: block;
+        margin: 0.5rem 0;
+        padding: 0.75rem;
+        border: 1px solid;
+        border-radius: 0.375rem;
+        overflow-wrap: anywhere;
+        -webkit-user-select: all;
+        user-select: all;
+      }
+      #code {
+        font-size: 1.5rem;
+        letter-spacing: 0.05em;
+      }
+      .problem {
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Make your setup code</h1>
+      <p>
+        Your install's first system administrator is created with a one-time
+        setup code that only you see. Make it here, keep it secret, and send
+        only its fingerprint to your vendor.
+      </p>
+      <p>
+        <strong>Nothing leaves this page.</strong> It works with no
+        connection and keeps no copy of the code. Make the code in a private
+        browser window, where nobody can see your screen.
+      </p>
+      <p>
+        To check this page first, save it to your computer before you make a
+        code. Compare the saved file's SHA-256 with the value your vendor
+        publishes, then disconnect from the internet and open the saved file.
+      </p>
+      <p id="problem" class="problem" role="alert">
+        This page cannot make a code here. Open the page exactly as your
+        vendor published it, on its own in a current browser, from an
+        https:// address or as a file saved on your computer.
+      </p>
+      <button id="make" type="button" hidden>Make a setup code</button>
+      <p id="gone" hidden>
+        This page no longer shows the code. Reload it to make a new code.
+      </p>
+
+      <section id="result" hidden>
+        <h2>1. Your setup code: keep it secret</h2>
+        <code id="code" class="value" translate="no"></code>
+        <button id="copy-code" type="button">Copy the code</button>
+        <span id="code-status" role="status"></span>
+        <p>
+          Save it in your password manager now. Once you leave or reload this
+          page, the code cannot be shown again. Never send it, or any part of
+          it, to anyone, your vendor included.
+        </p>
+
+        <h2>2. Its fingerprint: send it to your vendor</h2>
+        <code id="fingerprint" class="value" translate="no"></code>
+        <button id="copy-fingerprint" type="button">Copy the fingerprint</button>
+        <span id="fingerprint-status" role="status"></span>
+        <p>
+          Send only the fingerprint, which starts with <code>sc1.</code>, to
+          your vendor. It cannot set up your install on its own.
+        </p>
+
+        <h2>3. Claim your install</h2>
+        <p>
+          When your vendor tells you setup is open, go to your install's own
+          address followed by <code>/setup</code>, such as
+          <code>https://records.example.com/setup</code>. Enter the code there
+          and create your administrator account. Enter the code nowhere else.
+          Setup stays open for 7 days from when your vendor opens it.
+        </p>
+        <p>
+          Lost the code, or setup closed before you used it? Reload this page,
+          make a new code and send its fingerprint. Once your vendor opens setup
+          with the new fingerprint, the old code stops working.
+        </p>
+      </section>
+    </main>
+    <script>
+      "use strict";
+      // The code and fingerprint src/domain/setupCode.ts makes from the same
+      // 16 bytes: Crockford base32 of the leading 125 bits, and two SHA-256
+      // digests in unpadded base64url.
+      const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+      const RANDOM_BYTES = 16;
+      const CODE_LENGTH = 25;
+      const SELECTOR_LENGTH = 15;
+      const BITS_PER_CHARACTER = 5;
+
+      const make = element("make");
+      // Web Crypto's digest exists only in a secure context (https or a
+      // file), and a page framed by another can be overlaid or misled.
+      if (crypto.subtle && self === top) {
+        element("problem").hidden = true;
+        make.hidden = false;
+      }
+      make.addEventListener("click", () => showNewCode().catch(showProblem));
+      element("copy-code").addEventListener("click", () =>
+        copy(element("code"), element("code-status")),
+      );
+      element("copy-fingerprint").addEventListener("click", () =>
+        copy(element("fingerprint"), element("fingerprint-status")),
+      );
+      // The back-forward cache would show the same code again after Back.
+      addEventListener("pagehide", forgetCode);
+
+      // One code per visit: once shown, its fingerprint may be on its way.
+      async function showNewCode() {
+        make.disabled = true;
+        const code = newCode();
+        const fingerprint = await fingerprintOf(code);
+        element("code").textContent = code.replace(/(.{5})(?=.)/g, "$1-");
+        element("fingerprint").textContent = fingerprint;
+        make.hidden = true;
+        element("result").hidden = false;
+      }
+
+      function newCode() {
+        const bytes = crypto.getRandomValues(new Uint8Array(RANDOM_BYTES));
+        let value = 0n;
+        for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+        value >>= BigInt(RANDOM_BYTES * 8 - CODE_LENGTH * BITS_PER_CHARACTER);
+        let code = "";
+        for (let index = CODE_LENGTH - 1; index >= 0; index--) {
+          const shift = BigInt(index * BITS_PER_CHARACTER);
+          code += ALPHABET[Number((value >> shift) & 31n)];
+        }
+        return code;
+      }
+
+      async function fingerprintOf(code) {
+        const [selectorHash, codeHash] = await Promise.all([
+          digest("selector|" + code.slice(0, SELECTOR_LENGTH)),
+          digest("code|" + code),
+        ]);
+        return "sc1." + selectorHash + "." + codeHash;
+      }
+
+      async function digest(text) {
+        const data = new TextEncoder().encode(text);
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+        return btoa(String.fromCharCode(...hash))
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+      }
+
+      async function copy(source, status) {
+        try {
+          await navigator.clipboard.writeText(source.textContent);
+          status.textContent = "Copied.";
+        } catch {
+          // No clipboard here, or permission refused: one click selects the
+          // whole value, so the customer copies it by hand.
+          status.textContent =
+            "This browser blocked copying. Select the text and copy it yourself.";
+        }
+      }
+
+      function forgetCode() {
+        element("code").textContent = "";
+        element("fingerprint").textContent = "";
+        element("result").hidden = true;
+        element("gone").hidden = false;
+      }
+
+      function showProblem() {
+        make.disabled = true;
+        make.hidden = true;
+        element("problem").hidden = false;
+      }
+
+      function element(id) {
+        return document.getElementById(id);
+      }
+    </script>
+  </body>
+</html>

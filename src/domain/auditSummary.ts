@@ -4,14 +4,17 @@
  *   notable events worth a second look, the CSV rows of the table, the
  *   families as parts of a whole for the summary's bar, and the period check.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./model (types, localDate), ./rejection.
+ * Dependencies: ./model (types, localDate), ./recordsTimeZone
+ *   (midnightInZone), ./rejection, ./settingVersions.
  *
  * Older `user.sign_in_refused` entries, from the sign-in ADR-0015 removed,
  * are left out: they carry the email a stranger typed, and the count of them
  * was dropped on 23 Nov 2026. The change log still lists them (ADR-0005).
  */
 import { localDate, type AuditEntry } from "./model";
+import { midnightInZone } from "./recordsTimeZone";
 import { Rejection } from "./rejection";
+import { SETTING_KEYS } from "./settingVersions";
 
 /** The kinds of work the summary groups actions into. */
 export type ActionFamily =
@@ -22,6 +25,7 @@ export type ActionFamily =
   | "parts"
   | "access"
   | "faa"
+  | "settings"
   | "other";
 
 /**
@@ -47,6 +51,11 @@ const ACTION_FAMILIES: Readonly<Record<string, ActionFamily>> = {
   group: "access",
   program: "access",
   faa: "faa",
+  // Install-wide rows name no Flight Program, so only a system administrator
+  // in Unassigned records counts them (readsAccountWideAudit).
+  ...Object.fromEntries(SETTING_KEYS.map((key) => [key, "settings" as const])),
+  setupCode: "settings",
+  emailSettings: "settings",
 };
 
 /** The families in table order, with their column labels. */
@@ -58,6 +67,7 @@ export const FAMILY_LABELS: Readonly<Record<ActionFamily, string>> = {
   parts: "Parts and purchasing",
   access: "Users and access",
   faa: "FAA",
+  settings: "Organization and system settings",
   other: "Other",
 };
 
@@ -65,9 +75,9 @@ export const FAMILY_LABELS: Readonly<Record<ActionFamily, string>> = {
 export const FAMILY_ORDER = Object.keys(FAMILY_LABELS) as ActionFamily[];
 
 /**
- * A range of local dates, inclusive. `fromMs` and `toMs`, when set, are the
- * reviewer's own midnights at its start and just after its end, so the days
- * are theirs and not the server's.
+ * A range of dates, inclusive. `fromMs` and `toMs`, when set, are the
+ * midnights at its start and just after its end, in the records zone (or
+ * this device's when that is unknown), so the days are not the server's.
  */
 export interface SummaryPeriod {
   from: string;
@@ -199,6 +209,28 @@ export function withLocalBounds({ from, to }: SummaryPeriod): SummaryPeriod {
 }
 
 /**
+ * The period with the records zone's midnights at its start and just after
+ * its end, so the summary counts the same days the records zone note names
+ * (R12), whatever this device's zone.
+ *
+ * @param period - The first and last records date.
+ * @param zone - The records time zone, or undefined when the profile does
+ *   not say it.
+ * @returns The period with `fromMs` and `toMs` set; on 2026-12-01 in
+ *   Chicago, `fromMs` 2026-12-01T06:00:00Z and `toMs` 2026-12-02T06:00:00Z.
+ *   Without `zone`, {@link withLocalBounds}.
+ */
+export function withZoneBounds(
+  period: SummaryPeriod,
+  zone: string | undefined,
+): SummaryPeriod {
+  if (!zone) return withLocalBounds(period);
+  const { from, to } = period;
+  const fromMs = midnightInZone(zone, from);
+  return { from, to, fromMs, toMs: midnightInZone(zone, dayAfter(to)) };
+}
+
+/**
  * Summarizes the change-log entries that fall in a period: within its
  * `fromMs` and `toMs` when set, else by the local date of each entry's `at`.
  *
@@ -231,6 +263,13 @@ export function summarizeAudit(
       .sort((x, y) => y.at - x.at),
   };
 }
+
+/** The summary CSV's columns, in order: the actor, each family, the total. */
+export const AUDIT_SUMMARY_CSV_COLUMNS: readonly string[] = [
+  "Actor",
+  ...FAMILY_ORDER.map((f) => FAMILY_LABELS[f]),
+  "Total",
+];
 
 /**
  * The summary table as CSV rows: one per actor, most active first, with a
@@ -293,6 +332,10 @@ function isInPeriod(at: number, period: SummaryPeriod): boolean {
     return at >= period.fromMs && at < period.toMs;
   const day = localDate(at);
   return day >= period.from && day <= period.to;
+}
+
+function dayAfter(date: string): string {
+  return new Date(Date.parse(date) + DAY_MS).toISOString().slice(0, 10);
 }
 
 // The device's midnight at the start of a date, `days` later.

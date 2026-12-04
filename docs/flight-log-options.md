@@ -1,5 +1,7 @@
 # Aircraft options in the flight log
 
+> **In short:** options on an aircraft's profile add fields to its flight form, flights opened from a flight plan included.
+
 Aircraft profile options control additional fields in the flight form, including flights opened from a flight plan:
 
 | Aircraft options                          | Additional fields                                                      |
@@ -26,6 +28,17 @@ The new input and source option are hidden when the aircraft option is off. Prev
 On a new flight (not one from a plan, a flight session, a retry or a review), **Same as last flight** fills the pilot, copilot, origin and destination from the most recent flight of the chosen aircraft that you can see; rejected flights are skipped. It never fills meter readings, times, fuel, oil, remarks or the date: starting readings still come from the aircraft's totals. The button appears only when the aircraft has a previous flight. A pilot or copilot who can no longer be chosen is not filled in.
 
 The Origin and Destination fields suggest the Flight Program's eight most-used places from its own flight records, origins and destinations counted together, most used first and then most recent. Spellings that differ only in letter case or spaces count as one place. Any other place can still be typed. No outside lookup is made.
+
+## Flight types
+
+The flight form's **Type of operation** offers the install's flight types: one list for every Flight Program, which system administrators keep under **Settings → Organization → Flight types**. A new install starts with Private (Part 91), Training (Part 61/141), Commercial (Part 135) and Maintenance/ferry, with Private the default; a new flight starts with the default.
+
+- **Add a flight type** takes a name of 1–40 characters. Names that differ only in letter case or runs of spaces count as one type. An install lists at most 40 types, retired ones included.
+- **Retire** takes an optional reason, kept in the change log. A type is retired, never deleted: flights logged with it keep it, and so does a flight queued on a device, or started at **Start flight**, before it was retired; it syncs as logged. New flights no longer offer it. **Restore** brings it back.
+- **Make default** and the move buttons set the default and the order the form lists the types in. The default cannot be retired until another type is the default.
+- To fix a spelling, add the corrected type and retire the old one. Renaming would change the type stored on flights already logged.
+
+A form opened before a type was retired keeps it chosen, and saving a new flight with it is refused with "“<type>” is retired. Choose a current type of operation." Changes need a connection; offline the block reads "Reconnect to change." A change made against a list another administrator has changed since is refused with "This record was changed by someone else. Review the differences.", and the block then shows their list. Each change is one entry in Change history, under "Organization and system settings". When the stored list cannot be read, follow the [incident runbook](runbooks/incident-response.md#stored-flight-type-list-cannot-be-read).
 
 ## Finding flights
 

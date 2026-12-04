@@ -1,6 +1,8 @@
 # Unreferenced file sweep
 
-An hourly job, `fileSweep:sweepFiles` (cron "Unreferenced file sweep", at 45 minutes past the hour), looks for stored files that no record refers to: an upload whose bytes matched no manual ticket, or an upload that stopped between storing the file and filing it. It checks 100 files a run, oldest first, and only files more than a day old, so an upload in progress is never touched. It never deletes a file that a record, attachment, manual, photo, Form 337 copy or upload ticket refers to (`convex/storageReferences.ts`).
+An hourly job, `fileSweep:sweepFiles` (cron "Unreferenced file sweep", at 45 minutes past the hour), looks for stored files that no record refers to: an upload whose bytes matched no manual ticket, or an upload that stopped between storing the file and filing it. It checks 100 files a run, oldest first, and only files more than a day old, so an upload in progress is never touched. It never deletes a file that a record, attachment, manual, photo, Form 337 copy, branding image or upload ticket refers to (`convex/storageReferences.ts`).
+
+Branding images (the logo, the four icons and the default aircraft photo) are referenced files while their `brandingAssets` row exists: the current ones, and every replaced one until a system administrator removes it in Settings. Removing an image deletes its file with its row, in the same transaction, so the sweep never finds it. The sweep reads the image rows, never the saved branding, so a branding version that cannot be read takes no image with it.
 
 It starts safe. Until someone has read its report and chosen otherwise, it deletes nothing.
 
@@ -27,7 +29,7 @@ Follow it for any new deployment.
 
 1. Leave `FILE_SWEEP` unset after the release that adds the sweep. Each hour it reports up to 100 files.
 2. Read the report in the Convex dashboard: **Logs**, filtered on `fileSweep`. Copy the lines you need at once: the log is not kept for long ([incident response](incident-response.md)).
-3. Check a few reported storage ids in the dashboard's **Data** view: none should appear in `aircraftFiles`, `aircraftPhotos`, `certificationFiles`, `inventoryFiles`, `manualUploads`, `manuals`, `poFiles`, `spruceAccounts` (`catalogId`), `taskEvidence` or `workOrderFiles`. A reported file that a record does refer to is a bug: set `FILE_SWEEP=off` and report it before going on.
+3. Check a few reported storage ids in the dashboard's **Data** view: none should appear in `aircraftFiles`, `aircraftPhotos`, `brandingAssets`, `certificationFiles`, `inventoryFiles`, `manualUploads`, `manuals`, `poFiles`, `spruceAccounts` (`catalogId`), `taskEvidence` or `workOrderFiles`. A reported file that a record does refer to is a bug: set `FILE_SWEEP=off` and report it before going on.
 4. When the report looks right, switch to delete:
    ```sh
    npx convex env set FILE_SWEEP delete --prod

@@ -5,9 +5,9 @@
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (pilotView, ownerView,
- *   boardView, memberRole, programs, model, productIdentity), ./Alerts,
- *   ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
- *   ./KeyboardShortcuts, ./ui, ./design.
+ *   boardView, legalTexts, memberRole, programs, model, settingsAnchors),
+ *   ./Alerts, ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
+ *   ./brandingImages, ./KeyboardShortcuts, ./ui, ./design.
  */
 import { useState, type ReactNode } from "react";
 import { Link, rootRouteId, useRouterState } from "@tanstack/react-router";
@@ -59,13 +59,19 @@ import { memberRoleLabel } from "../domain/memberRole";
 import { isOwnerView } from "../domain/ownerView";
 import { isBoardView } from "../domain/boardView";
 import { programPermission } from "../domain/programs";
-import { PRODUCT_NAME } from "../domain/productIdentity";
+import { ABOUT_PATH } from "../domain/settingsAnchors";
+import { LEGAL_KINDS, LEGAL_PATHS, LEGAL_TITLES } from "../domain/legalTexts";
 import { can, type Snapshot } from "../domain/model";
 import { AlertBell, useUnreadAlertCount } from "./Alerts";
 import { MyCertifications } from "./UserProfile";
 import { FlightForm } from "./FlightForm";
 import { OutboxLine } from "./OutboxLine";
-import { useInstallTitle } from "./installBranding";
+import { useBrandingImageSrc } from "./brandingImages";
+import {
+  useInstallAppName,
+  useInstallTitle,
+  useProfileBranding,
+} from "./installBranding";
 import {
   ShortcutsHelp,
   hasKeyboardPointer,
@@ -265,6 +271,7 @@ const GLOSSARY_LINK: NavItem = {
   icon: BookOpenText,
   group: "manage",
 };
+const ABOUT_TITLE = "About these records";
 // Owners and board members have no Settings page; their More
 // sheet says where the little they can change lives instead.
 const REDUCED_VIEW_NOTE =
@@ -340,7 +347,8 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
  *   everyone but owners and board members, who keep their one view and
  *   whose "All sections" sheet says where the theme and their account are
  *   changed instead. Phones offer Log flight to anyone who may log one; on
- *   computers, N opens it too.
+ *   computers, N opens it too. While mounted, the page takes the profile's
+ *   name and accent.
  */
 export function AppShell({
   exit,
@@ -349,6 +357,7 @@ export function AppShell({
   exit: () => void;
   children: ReactNode;
 }) {
+  useProfileBranding();
   const items = useNavigation();
   const breakpoint = useBreakpoint();
   const [more, setMore] = useMoreSheet(breakpoint);
@@ -596,10 +605,12 @@ function SignOutButton(props: {
 function Sidebar({ items, exit }: { items: NavItem[]; exit: () => void }) {
   const { closed, toggle } = useClosedGroups();
   const count = useCounts();
+  const appName = useInstallAppName();
+  const logo = useBrandingImageSrc("logo");
   return (
     <aside className="sidebar">
-      <Link to="/" className="brand" aria-label={`${PRODUCT_NAME}: overview`}>
-        <Wordmark />
+      <Link to="/" className="brand" aria-label={`${appName}: overview`}>
+        <Wordmark name={appName} logo={logo} />
         <small>AIRCRAFT OPERATIONS</small>
       </Link>
       <ProgramSwitcher />
@@ -662,14 +673,11 @@ function Rail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
   const railItems = RAIL_PATHS.map((p) =>
     items.find((i) => i.path === p),
   ).filter((i): i is NavItem => !!i);
+  const appName = useInstallAppName();
   return (
     <aside className="rail">
-      <Link
-        to="/"
-        className="rail-brand"
-        aria-label={`${PRODUCT_NAME} overview`}
-      >
-        {PRODUCT_NAME.charAt(0)}
+      <Link to="/" className="rail-brand" aria-label={`${appName} overview`}>
+        {Array.from(appName)[0]}
       </Link>
       <nav aria-label="Main">
         {railItems.map((item) => (
@@ -840,12 +848,14 @@ function TopBar({ items, phone }: { items: NavItem[]; phone: boolean }) {
   });
   const title = unknown ? "Page not found" : shellTitle(s, items, pathname);
   useInstallTitle(title);
+  const appName = useInstallAppName();
+  const logo = useBrandingImageSrc("logo");
   return (
     <header className="topbar">
       <div className="topbar-title">
         {phone ? (
-          <Link to="/" aria-label={`${PRODUCT_NAME} overview`}>
-            <Wordmark size="sm" />
+          <Link to="/" aria-label={`${appName} overview`}>
+            <Wordmark size="sm" name={appName} logo={logo} />
           </Link>
         ) : (
           <span>{title}</span>
@@ -910,9 +920,13 @@ function ConnectionStatus() {
 }
 
 function AppFooter() {
+  const appName = useInstallAppName();
   return (
     <footer className="app-footer">
-      <span>{PRODUCT_NAME.toUpperCase()}</span>
+      <span>{appName.toUpperCase()}</span>
+      <Link to={ABOUT_PATH} className="standalone-link">
+        {ABOUT_TITLE}
+      </Link>
       {hasKeyboardPointer() && (
         <span className="shortcut-hint">
           Press <kbd>?</kbd> for keyboard shortcuts
@@ -943,8 +957,14 @@ function isReducedView(s: Snapshot) {
   return isOwnerView(s) || isBoardView(s);
 }
 
+// The Glossary, About these records and the privacy and terms pages open
+// for every view, so their title names the page, never the owner's or board
+// member's one view.
 function shellTitle(s: Snapshot, items: NavItem[], pathname: string) {
   if (pathname === GLOSSARY_LINK.path) return GLOSSARY_LINK.label;
+  if (pathname === ABOUT_PATH) return ABOUT_TITLE;
+  const legal = LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname);
+  if (legal) return LEGAL_TITLES[legal];
   return reducedViewTitle(s) ?? topBarTitle(items, pathname);
 }
 

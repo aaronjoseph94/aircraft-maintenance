@@ -3,9 +3,10 @@
  *   PDF.
  * Layer: Data. Browser-side PDF document; no React.
  * Dependencies: src/data/pdfLayout.ts, src/data/pdfFont.ts,
- *   src/domain/partsRequests.ts, src/domain/model.ts.
+ *   src/domain/partsRequests.ts, src/domain/recordsSettings.ts,
+ *   src/domain/model.ts, src/domain/organization.ts (ExportIdentity).
  */
-import { paragraphPdf, type Paragraph } from "./pdfLayout";
+import { paragraphPdf, type FooterBuilder, type Paragraph } from "./pdfLayout";
 import { loadDejaVuFont } from "./pdfFont";
 import {
   requestPurchases,
@@ -13,35 +14,50 @@ import {
   type RequestLine,
   type RequestPurchase,
 } from "../domain/partsRequests";
+import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
+  recordsOf,
+} from "../domain/recordsSettings";
 import type { Snapshot } from "../domain/model";
+import type { ExportIdentity } from "../domain/organization";
 
 const SECONDS_PER_HOUR = 3600;
 const CENTS_PER_UNIT = 100;
 
 /**
- * Lays out a parts request for the vendor: its details, each line with the
- * purchases made against it, notes and a sign-off line. Repair requests also
- * print a tag, the component's times and the work for each line.
+ * Lays out a parts request for the vendor: the organization's name, the
+ * request's details, each line with the purchases made against it, notes and
+ * a sign-off line. Repair requests also print a tag, the component's times
+ * and the work for each line. Every page's footer names the records time
+ * zone and its newest changes, one line each.
  *
  * @param r - The request.
- * @param s - Snapshot holding its purchases and the members who made them.
+ * @param s - Snapshot holding its purchases, the members who made them and
+ *   the cached install profile.
  * @param kind - "request" for the order; "packing" for a packing slip, which
  *   adds the ship-from and bill-to addresses.
+ * @param identity - Who the request is from. Only the name prints, first and
+ *   in bold: the certificate number belongs on the records package and
+ *   status sheet.
  * @returns The document, ready for `save()`, in DejaVu Sans so any
  *   character the request holds prints as entered.
  * @throws {Error} "Unable to load the PDF font. Reconnect and try again." when
- *   the font request fails with an HTTP error; a network failure rejects with
- *   fetch's own error.
+ *   the font cannot be fetched, offline included.
  */
 export async function requestPdf(
   r: PartsRequest,
   s: Snapshot,
   kind: "request" | "packing",
+  identity: ExportIdentity,
 ) {
   const purchases = (
     s.partsRequestPurchases ?? requestPurchases(s.purchaseOrders ?? [])
   ).filter((p) => p.requestUuid === r.uuid);
-  const out = listDetails(r, kind, purchases);
+  const out: Paragraph[] = [
+    { text: identity.name, bold: true },
+    ...listDetails(r, kind, purchases),
+  ];
   for (const l of r.lines) out.push(...listLineParagraphs(s, r, l, purchases));
   out.push({ text: `Notes: ${r.notes}` });
   if (r.mode === "repair")
@@ -52,7 +68,9 @@ export async function requestPdf(
   out.push({
     text: "Prepared / checked by: ____________________    Date: ______________",
   });
-  return paragraphPdf(out, await loadDejaVuFont());
+  const footer: FooterBuilder = (fit) =>
+    pageFooterNoteLines(recordsOf(s), PAGE_FOOTER_CHANGES, fit);
+  return paragraphPdf(out, await loadDejaVuFont(), { footer });
 }
 
 function documentTitle(r: PartsRequest, kind: "request" | "packing"): string {

@@ -6,6 +6,9 @@ The words the app uses, and the words it avoids. This page is a copy of [GLOSSAR
 
 ## Access
 
+**Accent color**:
+One of six preset colors a system administrator chooses for buttons, links and charts in the app; never used for status, in PDFs or in email.
+
 **Administration**:
 The screen that decides who can do what: users, permission groups and aircraft access.
 
@@ -19,16 +22,23 @@ _Avoid_: tenant, organization, customer (the install's one organization contains
 **Flight Program administrator**:
 A member whose group grants management of an entire Flight Program, its people included: they create its accounts, change members' access to it and edit its permission groups. The inventory and purchasing screens and their messages call the same role an "inventory administrator"; there is no separate inventory permission.
 
+**Getting started**:
+The list on a system administrator's overview, and in Settings → Organization, of the steps a new install still needs: organization details, the records time zone, email sending, the privacy notice and terms of use, the first Flight Program, people in permission groups, the first aircraft and off-site backups. Each step is checked from the server's facts when the list opens, never ticked off and stored, and offline there is no list. Hiding it hides it for every administrator of the install; Settings → Organization shows it again.
+_Avoid_: onboarding, checklist, first-run checklist (a **Checklist** is an aircraft's)
+
 **Membership**:
 A user's belonging to a Flight Program through at least one permission group.
 _Avoid_: account (for the belonging), seat
+
+**Organization**:
+The customer an install serves, as Settings → Organization records it: name, short name, address and contact, website, and an optional operator certificate number. One per install; its Flight Programs are divisions of it.
 
 **Permission group**:
 A named bundle of permissions (read, flight, discrepancy, resolve, maintenance) over all or selected aircraft of one Flight Program.
 _Avoid_: role
 
 **Settings**:
-The screen that changes how the app behaves, from your own account, your alerts and this device to a Flight Program's details and the system's integration keys, each section shown only to those allowed to change it.
+The screen that changes how the app behaves, from your own account, your alerts and this device to a Flight Program's details, the organization's install-wide settings and the system's integration keys, each section shown only to those allowed to change it.
 
 **System administrator**:
 The account kind that manages every Flight Program, user and group, and the only one that sees unassigned records, creates programs, resets passwords and disables accounts.
@@ -67,6 +77,10 @@ A recorded, reasoned decision to fly despite the dispatch gate; the reason is ke
 
 **Flight**:
 A logged flight with starting and ending meter readings; the unit of usage that advances aircraft counters.
+
+**Flight type**:
+One entry in the install's list of types of operation, which the flight form calls **Type of operation** and system administrators keep under **Settings → Organization**. A flight stores its type's name, so a type is retired, never deleted or renamed: flights logged or queued with it keep it, and new flights no longer offer it. To fix a spelling, add the corrected type and retire the old one.
+_Avoid_: operation type, category
 
 **Held flight**:
 A synced flight the server stored with the status **Needs review** instead of applying it, because the aircraft moved on after the entry was started, a reading is lower than the current counter or more than 24 hours past it, the start is more than a year before the clock (a logbook import is exempt), or the aircraft was grounded during the flight. A start before 17 December 1903 is refused instead. Its hours, landings and cycles wait for conflict review.
@@ -167,6 +181,10 @@ _Avoid_: counter, sequence
 **Records package**:
 The on-demand ZIP of everything the app holds for one aircraft: the status sheet, flights, discrepancies, work orders with their frozen logbook entries, AD compliance history, components, Form 337 copies and the change log, as a printable PDF, one CSV per table and the stored files. For an FAA inspector (14 CFR 91.417(c)), a buyer (91.419) or an insurer; the signed logbooks remain the maintenance record.
 _Avoid_: export bundle, dump, records dump
+
+**Records time zone**:
+The calendar the server keeps the install's dates on: when a calendar limit is overdue in alert emails, the year in new work order and job card numbers, the board view's quarters and the FAA key's renewal date. An audited setting that system administrators change with a reason; a change applies from then on and never re-dates or renumbers a record. Until one is saved, the deployment's `RECORDS_TIME_ZONE` (else US Eastern) applies; the hourly records-day tick adopts it as the first, unconfirmed version, and stores nothing for a zone with no IANA name. Screens keep the device's own date.
+_Avoid_: server time, time zone (bare)
 
 **Release statement**:
 The return-to-service wording attached to completed work.
@@ -297,6 +315,10 @@ One deployed copy of the product, for one customer or for the vendor's own use (
 **Install config**:
 What an install's Worker answers at `/config.json` and each device stores: the browser's part of the install settings, plus the deploy's Sentry DSN and install id, and the icons version (`installConfigSchema`).
 
+**Install profile**:
+The install-wide settings every signed-in member reads (`installProfile.get`), kept on the device with the snapshot.
+_Avoid_: install settings (the deploy-time object)
+
 **Install settings**:
 The one validated description of an install (`src/domain/installConfig.ts`): its Convex address, any extra Convex deployments kept reachable during a change, the demo mode, environment, name, Worker name, address and security contacts. It is generated into Worker variables and deploy files, and never holds a secret.
 
@@ -309,6 +331,10 @@ A backup stored outside Convex, in the program's R2 bucket, locked against delet
 **Preview deployment**:
 A short-lived Convex deployment for testing a change or a restore rehearsal, deleted afterwards. Previews for each change are not set up yet.
 _Avoid_: staging server
+
+**Privacy notice**:
+The install's statement of what personal information it keeps and why, which a system administrator publishes as numbered versions, each with a note saying what changed. Anyone can read the current version at `/privacy`, before or after sign-in; until one is published the page says so, and only the demo shows the shipped draft. The fixed "Error reports" section follows it.
+_Avoid_: privacy policy
 
 **Product vendor**:
 The party that supplies the product and deploys its releases to each install. Not a **Vendor** in the purchasing sense.
@@ -324,12 +350,20 @@ The quarterly practice restore of a monthly archive into a scratch deployment, w
 The part of a Flight Program's history the workspace holds: open items, three months of closed records, six months of flights and the five latest completed work orders per aircraft. Inspections, ADs, components' records, checklists and templates stay complete (ADR-0013); older records load as history pages.
 _Avoid_: archive, cutoff (bare)
 
+**Setup code**:
+The one-time code that creates an install's first system administrator: 25 characters the customer makes in their own browser and enters on the install's setup page within 7 days of the deploy step opening setup. Whoever deploys the install receives only its fingerprint, which cannot claim it. Once claimed, setup closes for good (ADR-0018).
+_Avoid_: invite code, bootstrap password
+
 **Sign-in lockout**:
 An account refusing sign-in after 10 failed password attempts within an hour, regaining one attempt every 6 minutes; a system administrator's password reset clears it at once.
 
 **Staging install**:
 The vendor's own install, deployed after every green push to `main` once switched on (`STAGING_ENABLED`), holding fictional data only.
 _Avoid_: staging server
+
+**Terms of use**:
+The install's rules for using it, which a system administrator publishes as numbered versions, as with the **Privacy notice**. Anyone can read the current version at `/terms`, before or after sign-in. "Terms" alone means the terms of use.
+_Avoid_: terms of service, EULA
 
 **Unencrypted backup**:
 An off-site copy made without a backup key: stored without encryption and named `.unencrypted.zip` (ADR-0014). Its sign-in session and token rows are emptied.

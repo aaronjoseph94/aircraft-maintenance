@@ -5,7 +5,7 @@
  *   reviews save online.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
  *   (model, flights, flightPlans, flightReview, flightSession,
- *   flightSubmission, readings, aircraftStatus), ./FlightFluids,
+ *   flightSubmission, flightTypes, readings, aircraftStatus), ./FlightFluids,
  *   ./FlightParts, ./FlightSuggestions, ./AircraftStatus, ./StaleSave,
  *   ./TermTip, ./design, ./ui.
  */
@@ -30,6 +30,12 @@ import {
   REVIEW_REASON_MIN_LENGTH,
 } from "../domain/flightReview";
 import { plannedFlightRules } from "../domain/flightSession";
+import {
+  defaultFlightLabel,
+  flightTypeChoices,
+  flightTypesOf,
+  type FlightTypeChoice,
+} from "../domain/flightTypes";
 import { aircraftAfterPendingFlights } from "../domain/flightSubmission";
 import { SECONDS_PER_HOUR } from "../domain/readings";
 import {
@@ -37,7 +43,6 @@ import {
   FLIGHT_COUNT_MAX,
   FLIGHT_PLACE_MAX_LENGTH,
   flightInputSchema,
-  DEFAULT_FLIGHT_OPERATION,
   isAvailablePilot,
   logsEngineStartsAsCycles,
   NOTE_MAX_LENGTH,
@@ -69,7 +74,6 @@ import { DifferenceTable } from "./StaleSave";
 import { TermTip } from "./TermTip";
 
 const MINUTE_MS = 60_000;
-const OPERATIONS = flightInputSchema.shape.operation.options;
 const FLIGHT_RULES = flightInputSchema.shape.flightRules.options;
 const METER_INPUTS = ["hobbs", "tach", "cyclic", "flightTimeLog"] as const;
 /** The FlightInput field each ending meter reading fills. */
@@ -122,6 +126,8 @@ type FlightFormProps = {
   onSavePreflight?: (input: FlightInput) => Promise<void>;
   /** An administrator override already entered, e.g. at guided flight start. */
   dispatchOverrideReason?: string;
+  /** A started flight's type (End flight), kept even if retired since. */
+  keptType?: string;
 };
 
 /**
@@ -140,6 +146,8 @@ type FlightFormProps = {
  * @param props.onSaved - Receives a new flight's uuid and aircraft once it is
  *   queued, so the caller can offer a logbook page photo.
  * @param props.replaces - A failed outbox entry to replace with this one.
+ * @param props.keptType - The type a started flight was flown under (End
+ *   flight), which it may keep if retired since.
  * @returns The form. A new flight queues in the outbox against the readings
  *   it opened with; a grounded aircraft needs an administrator's override.
  *   A review needs a connection and shows the held entry beside the
@@ -635,19 +643,37 @@ function RouteSection({ m, rulesId }: { m: Model; rulesId: string }) {
         <PlaceSuggestions id={placesId} flights={m.s.flights} />
         <CountFields m={m} />
         <RulesField m={m} rulesId={rulesId} />
-        <FlightField label="Type of operation" wide={fieldsBefore % 2 === 0}>
-          <select
-            name="operation"
-            defaultValue={defaults?.operation ?? DEFAULT_FLIGHT_OPERATION}
-          >
-            {OPERATIONS.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-        </FlightField>
+        <OperationField m={m} wide={fieldsBefore % 2 === 0} />
       </div>
     </FlightSection>
   );
+}
+
+// An uncontrolled select whose chosen option disappears shows, and saves,
+// the first type instead. So the held type (the entry's own, or the one
+// carried over) stays on offer, and the list is the one the form opened
+// with: a type retired meanwhile stays chosen, and saving is refused.
+function OperationField({ m, wide }: { m: Model; wide: boolean }) {
+  const [list] = useState(() => flightTypesOf(m.s));
+  const held = m.defaults?.operation;
+  return (
+    <FlightField label="Type of operation" wide={wide}>
+      <select name="operation" defaultValue={held || defaultFlightLabel(list)}>
+        {flightTypeChoices(list, held).map((choice) => (
+          <option key={choice.label} value={choice.label}>
+            {choiceText(choice)}
+          </option>
+        ))}
+      </select>
+    </FlightField>
+  );
+}
+
+// A label this device's list lacks may have been added on another device
+// since, so it is never called retired.
+function choiceText({ label, retired, listed }: FlightTypeChoice) {
+  if (!listed) return `${label} (not on this device's list yet)`;
+  return retired ? `${label} (retired)` : label;
 }
 
 function CountFields({ m }: { m: Model }) {
@@ -852,7 +878,7 @@ async function queueFlight(m: Model, input: FlightInput) {
   };
   await (m.props.replaces
     ? m.replace(m.props.replaces, operation)
-    : m.enqueue(operation));
+    : m.enqueue(operation, m.props.keptType));
   m.props.onSaved?.({
     uuid: operation.uuid,
     aircraftUuid: input.aircraftUuid,
@@ -886,7 +912,7 @@ function flightInput(m: Model, data: FormData): FlightInput {
       : (initial?.cycles ?? 0),
     origin: value(data, "origin"),
     destination: value(data, "destination"),
-    operation: value(data, "operation") as FlightInput["operation"],
+    operation: value(data, "operation"),
     flightRules: value(data, "rules") as FlightInput["flightRules"],
     remarks: value(data, "remarks"),
     discrepancy: initial?.discrepancy ?? value(data, "discrepancy"),

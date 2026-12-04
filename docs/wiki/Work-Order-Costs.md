@@ -64,7 +64,8 @@ Flight Program administrators only.
    hour.
 4. Under **Annual budget**, enter the year's budget and choose **Save
    budget**.
-5. Choose **Export CSV** to save the figures.
+5. Choose **Export CSV** to save the figures. Below the Total row, after a
+   blank row, the file names the records time zone and lists its changes.
 
 ![The Costs report for N206DF](images/office-costs-report.png)
 

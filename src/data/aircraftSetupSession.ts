@@ -1,6 +1,6 @@
 /**
- * Responsibility: One aircraft's setup session in this browser: the draft
- *   kept in localStorage and the single commit that saves its rows.
+ * Responsibility: One user's setup session for one aircraft in this browser:
+ *   the draft kept in localStorage and the single commit that saves its rows.
  * Layer: Data. Module state and localStorage; no React, no network of its
  *   own (the caller supplies how a row is sent).
  * Dependencies: src/domain/aircraftSetup.ts, ./errors.
@@ -46,6 +46,13 @@ export interface SetupCommitPorts {
   onRecord: (action: SetupAction) => boolean;
 }
 
+/** The workspace notice shown once drafts from before user scoping are gone. */
+export const UNSCOPED_SETUP_DRAFT_NOTICE =
+  "An unsaved aircraft setup draft from before this update was cleared. Saved records are not affected.";
+
+/** The localStorage prefix of every setup draft, which sign-out sweeps. */
+export const SETUP_DRAFT_PREFIX = "mr-setup:";
+const NEW_AIRCRAFT = "new";
 const EMPTY_DRAFT: SetupDraft = { inspectionCsv: "", adCsv: "", done: [] };
 const STORAGE_BLOCKED =
   "Browser storage failed, so this setup cannot be resumed after leaving the page. Finish it in this visit.";
@@ -56,12 +63,48 @@ const sessions = new Map<string, SetupSession>();
 const listeners = new Set<() => void>();
 
 /**
+ * The storage key of one user's setup draft for one aircraft, which is also
+ * the session's key, so no user opens, resumes or overwrites another's.
+ *
+ * @param namespace - The workspace namespace ("demo", or "live:" and a URL).
+ * @param userId - The signed-in user's opaque id.
+ * @param aircraftUuid - The aircraft; none for a setup not yet created.
+ * @returns `mr-setup:<namespace>:<userId>:<aircraftUuid or "new">`.
+ */
+export function setupDraftKey(
+  namespace: string,
+  userId: string,
+  aircraftUuid: string | undefined,
+): string {
+  return `${SETUP_DRAFT_PREFIX}${namespace}:${userId}:${aircraftUuid ?? NEW_AIRCRAFT}`;
+}
+
+/**
+ * Deletes the namespace's drafts saved before they were keyed by user: they
+ * cannot be attributed to anyone, so none is handed to whoever signs in.
+ *
+ * @param namespace - The workspace namespace being opened.
+ * @returns True when one was deleted, so the user can be told once. Never
+ *   throws: a draft storage refuses to delete stays, unread, for the next
+ *   open to try again.
+ */
+export function discardUnscopedSetupDrafts(namespace: string): boolean {
+  const prefix = `${SETUP_DRAFT_PREFIX}${namespace}:`;
+  // An unscoped key ends in the aircraft alone; a scoped one has the user id
+  // and a colon before it.
+  const unscoped = storedKeys().filter(
+    (key) => key.startsWith(prefix) && !key.slice(prefix.length).includes(":"),
+  );
+  return unscoped.filter(removeStoredKey).length > 0;
+}
+
+/**
  * Opens an aircraft's session for a visit to the wizard: reloads the draft
  * from storage (sign-out clears it there), and keeps the last commit's result
  * only while the draft it belongs to is unchanged. A running commit is never
  * disturbed.
  *
- * @param key - The session's storage key: one per namespace and aircraft.
+ * @param key - The session's storage key, from {@link setupDraftKey}.
  */
 export function openSetupSession(key: string): void {
   const current = sessions.get(key);
@@ -223,6 +266,26 @@ function persistDraft(key: string, draft: SetupDraft): string {
   } catch {
     // Blocked or full storage: the draft stays on screen for this visit.
     return STORAGE_BLOCKED;
+  }
+}
+
+// Storage that is blocked, or corrupted in some browsers, refuses removal. The
+// unscoped draft then stays on disk but harmless, since no code reads an
+// unscoped key, and opening the workspace must not fail over it.
+function removeStoredKey(key: string): boolean {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storedKeys(): string[] {
+  try {
+    return Object.keys(localStorage);
+  } catch {
+    return []; // Storage is unavailable, so no draft was written.
   }
 }
 

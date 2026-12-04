@@ -32,7 +32,11 @@ const HMAC_SHA256 = { name: "HMAC", hash: "SHA-256" };
 
 /** The row and field a credential is stored in, which sealing binds it to. */
 export type SecretContext = {
-  table: "faaCredentials" | "addressVerificationSettings" | "spruceAccounts";
+  table:
+    | "faaCredentials"
+    | "addressVerificationSettings"
+    | "spruceAccounts"
+    | "emailSettings";
   /** "" for deployment-wide credentials. */
   programUuid: string;
   field: string;
@@ -81,6 +85,22 @@ export async function sealSecret(
 /** Shape of a v2 value, for commit mutations that accept only sealed input. */
 export const SEALED_V2 =
   /^enc:v2:[a-z0-9]{1,16}:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * Tells whether the key a stored credential was sealed under is configured,
+ * from the value's key id alone; nothing is decrypted, so a query may ask.
+ *
+ * @param stored - A stored credential.
+ * @returns False for a value that is not v2 or names a key id this
+ *   deployment lacks. True does not promise it opens: other key material
+ *   under the same id still fails in {@link openSecret}.
+ * @throws {ConvexError} A CREDENTIALS_ENCRYPTION_KEYS format error.
+ */
+export function sealedKeyConfigured(stored: string): boolean {
+  if (!stored.startsWith(V2)) return false;
+  const [keyId] = stored.slice(V2.length).split(":");
+  return readKeyring().has(keyId);
+}
 
 /**
  * Tells whether a key rotation must re-seal a stored credential.

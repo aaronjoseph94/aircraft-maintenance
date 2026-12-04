@@ -6,7 +6,8 @@
  *   `gh`, and reads the job's settings and the steps' conditions; never
  *   contacts GitHub.
  * Dependencies: vitest, scripts/deployWorkflowHarness.ts,
- *   tests/fixtures/workflowFile.ts, scripts/check-release-build.mjs.
+ *   tests/fixtures/workflowFile.ts, scripts/check-release-build.mjs,
+ *   scripts/legal-launch-gate.mjs, src/domain/legalTemplates.ts.
  *
  * The suites that read CI runs are skipped where jq is missing; CI's runner
  * has it. The deploy steps themselves: deployInstallSteps.test.ts.
@@ -40,6 +41,10 @@ import {
   setUpDeployRepository,
   writeBuild,
 } from "./deployWorkflowHarness";
+import {
+  legalLaunchProblems,
+  VENDOR_LEGAL_FACTS,
+} from "../src/domain/legalTemplates";
 import { readWorkflow, secretReach } from "../tests/fixtures/workflowFile";
 
 const {
@@ -51,6 +56,7 @@ const {
   FIND_STEP,
   MAPS_STEP,
   CHECK_STEP,
+  LEGAL_GATE_STEP,
   OVERLAY_STEP,
   CONVEX_STEP,
   UPLOAD_STEP,
@@ -68,9 +74,13 @@ const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [COMMIT_STEP]: "",
   [NEWEST_STEP]: "",
   [GREEN_CI_STEP]: `\${{ env.CALLED != 'true' && ${SUPERSEDED_SKIPS} }}`,
+  [LEGAL_GATE_STEP]: `\${{ env.INSTALL_KIND == 'customer' && ${SUPERSEDED_SKIPS} }}`,
   [CONVEX_STEP]: `\${{ ${SUPERSEDED_SKIPS} && steps.overlay.outputs.convex-url != '' }}`,
   [SUMMARY_STEP]: `\${{ always() && ${SUPERSEDED_SKIPS} }}`,
 };
+// Shared with First-time setup, whose gate runs the same script.
+const GATE_REFUSAL =
+  "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install.";
 const REPOSITORY = "example-org/example-repo";
 const WORKFLOW_FILE = path.basename(WORKFLOW);
 
@@ -526,6 +536,39 @@ describe("Deploy an install: the guards the job's settings hold", () => {
     ]);
     for (const name of downloads)
       expect(names.indexOf(name)).toBeLessThan(names.indexOf(CHECK_STEP));
+  });
+});
+
+// Every customer's privacy notice shows the vendor's error-report paragraph.
+describe("Deploy an install: the legal launch gate", () => {
+  it("refuses a customer release until the error-report wording is approved, and never stops a vendor one", () => {
+    const names = stepNames();
+
+    expect(stepCondition(LEGAL_GATE_STEP)).toBe(
+      `\${{ env.INSTALL_KIND == 'customer' && ${SUPERSEDED_SKIPS} }}`,
+    );
+    expect(names.indexOf(LEGAL_GATE_STEP)).toBe(
+      names.indexOf(OVERLAY_STEP) - 1,
+    );
+  });
+
+  // The gate bundles TypeScript with esbuild, which npm ci installs.
+  it("runs after the dependencies are installed, with no variables of its own", () => {
+    const names = stepNames();
+
+    expect(names.indexOf(LEGAL_GATE_STEP)).toBeGreaterThan(
+      names.indexOf("Install dependencies"),
+    );
+    expect(() => stepEnvNames(LEGAL_GATE_STEP)).toThrow(/has no "env:"/);
+  });
+
+  it("stops the deploy and names each problem while the shipped facts have any", () => {
+    const problems = legalLaunchProblems(VENDOR_LEGAL_FACTS);
+    const run = runStep(LEGAL_GATE_STEP, {});
+
+    expect(run.status).toBe(problems.length ? 1 : 0);
+    for (const problem of problems) expect(run.output).toContain(problem);
+    if (problems.length) expect(run.output).toContain(GATE_REFUSAL);
   });
 });
 

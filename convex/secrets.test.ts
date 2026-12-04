@@ -21,6 +21,7 @@ import {
   openSecret,
   sealSecret,
   SEALED_V2,
+  sealedKeyConfigured,
   type SecretContext,
 } from "./secrets";
 const modules = import.meta.glob([
@@ -122,6 +123,16 @@ it("seals with the active key id and still opens values under retired-but-presen
   expect(await openSecret(fresh, faa)).toBe("rotated");
 });
 
+it("tells from the key id alone whether a value's key is configured", async () => {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", K1);
+  const sealed = await sealSecret("kept", faa);
+  expect(sealedKeyConfigured(sealed)).toBe(true);
+  expect(sealedKeyConfigured("plain")).toBe(false);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${K2}`);
+  expect(sealedKeyConfigured(sealed)).toBe(false);
+});
+
 it("tells which values a re-seal must replace", async () => {
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", K1);
   const v1 = await sealV1("older");
@@ -164,7 +175,7 @@ it("names the misconfigured key setting", async () => {
   }
 });
 
-it("re-seals every credential under the new key after a rotation, then refuses plaintext", async () => {
+it("re-seals every credential, the email key included, under the new key after a rotation, then refuses plaintext", async () => {
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", K1);
   const t = convexTest(schema, modules);
   const address = {
@@ -172,9 +183,11 @@ it("re-seals every credential under the new key after a rotation, then refuses p
     programUuid: "",
     field: "key",
   };
+  const email = { ...address, table: "emailSettings" as const };
   const plain = {
     faa: "faa-key",
     address: "geoapify-key",
+    email: "resend-key",
     userid: "spruce-user",
     password: "spruce-password",
     apikey: "spruce-key",
@@ -195,6 +208,12 @@ it("re-seals every credential under the new key after a rotation, then refuses p
       day: "",
       used: 0,
       lastLookupAt: 0,
+    });
+    await ctx.db.insert("emailSettings", {
+      key: await sealSecret(plain.email, email),
+      fromAddress: "alerts@example.com",
+      version: 1,
+      updatedAt: 0,
     });
     await ctx.db.insert("spruceAccounts", {
       programUuid: "demo-program",
@@ -230,13 +249,14 @@ it("re-seals every credential under the new key after a rotation, then refuses p
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${K2}`);
   vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
   expect(await t.action(internal.secretsMigration.reseal, {})).toEqual({
-    resealed: 5,
+    resealed: 6,
     remaining: 0,
     complete: true,
   });
   const rows = await t.run(async (ctx) => ({
     faa: (await ctx.db.query("faaCredentials").unique())!.key!,
     address: (await ctx.db.query("addressVerificationSettings").unique())!.key!,
+    email: (await ctx.db.query("emailSettings").unique())!.key!,
     spruce: (await ctx.db.query("spruceAccounts").unique())!.credentials!,
     migrations: await ctx.db.query("credentialMigrations").collect(),
   }));
@@ -246,6 +266,8 @@ it("re-seals every credential under the new key after a rotation, then refuses p
   expect(rows.faa).toMatch(/^enc:v2:k2:/);
   expect(await openSecret(rows.faa, faa)).toBe(plain.faa);
   expect(await openSecret(rows.address, address)).toBe(plain.address);
+  expect(rows.email).toMatch(/^enc:v2:k2:/);
+  expect(await openSecret(rows.email, email)).toBe(plain.email);
   for (const field of ["userid", "password", "apikey"] as const) {
     expect(rows.spruce[field]).toMatch(/^enc:v2:k2:/);
     expect(

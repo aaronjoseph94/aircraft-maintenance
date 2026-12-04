@@ -4,12 +4,15 @@
  *   and who reads their change-log rows.
  * Layer: Test. convex-test suite; never shipped.
  * Dependencies: convex/expiringItems.ts, convex/operations.ts,
- *   convex/auditHistory.ts, convex/recordsDate.ts, convex/schema.ts,
- *   src/domain/auditHistory.ts, tests/fixtures/alertProgram.ts.
+ *   convex/auditHistory.ts, convex/schema.ts, src/domain/auditHistory.ts,
+ *   src/domain/recordsTimeZone.ts, tests/fixtures/alertProgram.ts.
  */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import {
   DEMO_PROGRAM,
   OTHER_PROGRAM,
@@ -22,6 +25,9 @@ const ITEM_UUID = "11111111-1111-4111-8111-111111111111";
 const SYSTEM_UUID = "33333333-3333-4333-8333-333333333333";
 const inProgram = { programUuid: DEMO_PROGRAM };
 
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -181,7 +187,7 @@ it("refuses a stale version, a malformed command, and replays a request id once"
 const firstPage = { ...inProgram, cursor: null, numItems: 50 };
 // A summary without day bounds counts days in the records time zone, where
 // it is still yesterday for the first hours of each UTC day.
-const today = () => recordsDate();
+const today = () => dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now());
 
 it("keeps an aircraft's expiring date out of the change log of members without administrator permission", async () => {
   const world = await seedAlertProgram();

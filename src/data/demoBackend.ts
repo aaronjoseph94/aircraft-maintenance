@@ -3,13 +3,17 @@
  *   domain rules on the full fictional snapshot kept on the device.
  * Layer: Data. Browser only; no Convex server, no React.
  * Dependencies: ./backend, ./store (types), ./local, ./demoAircraftFiles,
- *   ./demoFileLinks, ./demoHistory, ./errors, convex/values (ConvexError),
- *   and the src/domain modules it runs.
+ *   ./demoBrandingImages, ./demoFileLinks, ./demoHistory, ./demoSettings,
+ *   ./errors, convex/values (ConvexError), and the src/domain modules it
+ *   runs.
  */
+import type { EmailSettingsStatus } from "../domain/emailSettings";
 import {
   groupDeletionPlan,
   deletePermissionGroup,
 } from "../domain/groupDeletion";
+import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
+import { LEGAL_PUBLISH_NEEDS_SERVER } from "../domain/legalTexts";
 import {
   ADD_EXISTING_RESULT,
   EMAIL_UNAVAILABLE,
@@ -33,6 +37,7 @@ import {
 } from "../domain/aircraftPhotos";
 import { assertAttachmentRoom, withNewEvidence } from "../domain/attachments";
 import { demoAircraftFiles, readDataUrl } from "./demoAircraftFiles";
+import { demoBrandingCalls } from "./demoBrandingImages";
 import { missingDefaultGroups } from "../domain/defaultPermissionGroups";
 import {
   certificationSchema,
@@ -77,6 +82,40 @@ import { deleteInspectionTemplates } from "../domain/deleteInspectionTemplates";
 import { submitOperation } from "../domain/flightSubmission";
 import { auditEntry } from "../domain/changeLog";
 import { reviewFlight } from "../domain/flightReview";
+import {
+  applyFlightTypeCommand,
+  changesList,
+  flightTypeCommandSchema,
+  flightTypeListFrom,
+  flightTypeListSchema,
+  type FlightTypeCommand,
+} from "../domain/flightTypes";
+import {
+  newestVersion,
+  nextVersion,
+  readPayload,
+  settingReason,
+} from "../domain/settingVersions";
+import {
+  gettingStartedPayloadSchema,
+  type ServerGettingStartedFacts,
+} from "../domain/gettingStarted";
+import {
+  brandingChangeFor,
+  brandingCommandSchema,
+  brandingStateSchema,
+  changesBranding,
+  type BrandingCommand,
+} from "../domain/branding";
+import { appendDemoSetting, demoInstallProfile } from "./demoSettings";
+import {
+  organizationChange,
+  organizationDone,
+  organizationRecordOf,
+  organizationInputSchema,
+  organizationSchema,
+  type Organization,
+} from "../domain/organization";
 import { saveChecklist } from "../domain/checklists";
 import {
   FILE_SIGNATURE_LENGTH,
@@ -92,6 +131,12 @@ import { releaseStatementsSchema } from "../domain/releaseStatements";
 import { logbookPhrasesSchema } from "../domain/logbookWording";
 import { saveDiscrepancyParts } from "../domain/requiredParts";
 import { importTaskCsv } from "../domain/taskCsv";
+import {
+  planTimeZoneChange,
+  recordsTodayOf,
+  type TimeZoneChangeInput,
+} from "../domain/recordsSettings";
+import { recordsTimeZonePayloadSchema } from "../domain/recordsTimeZone";
 import { activateTemplate } from "../domain/activateTemplate";
 import { saveInspectionTemplates } from "../domain/inspectionTemplates";
 import {
@@ -163,6 +208,13 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
   // Serialize read-modify-write so concurrent demo commands cannot overwrite
   // each other's changes.
   let tail: Promise<unknown> = Promise.resolve();
+  async function readFull() {
+    const current = workspace.getState();
+    return (
+      (await local.readSnapshot(current.namespace + ":all")) ??
+      current.snapshot!
+    );
+  }
   function modify(fn: (s: Snapshot) => void) {
     const run = tail.then(async () => {
       const current = workspace.getState();
@@ -309,7 +361,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
   return {
     importTaskCsv: (input) =>
       modify((s) => {
-        importTaskCsv(s, input);
+        importTaskCsv(s, input, demoToday(s));
       }),
     deleteInspectionTemplates: (input) =>
       modify((s) => {
@@ -317,7 +369,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       }),
     activateTemplate: (input) =>
       modify((s) => {
-        activateTemplate(s, input);
+        activateTemplate(s, input, demoToday(s));
       }),
     saveInspectionTemplates: (records) =>
       modify((s) => {
@@ -395,7 +447,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     },
     taskCard: (command) =>
       modify((s) => {
-        applyTaskCardCommand(s, command);
+        const now = Date.now();
+        applyTaskCardCommand(s, command, now, { today: demoToday(s, now) });
       }),
     attachTaskEvidence: async (taskCardUuid, category, file) => {
       validateWorkOrderFile(file.name, file.type, file.size);
@@ -522,7 +575,10 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     workOrder: (command) =>
       modify((s) => {
         const before = s.workOrders?.find((w) => w.uuid === command.uuid);
-        const after = saveWorkOrder(s, command);
+        const now = Date.now();
+        const after = saveWorkOrder(s, command, now, {
+          today: demoToday(s, now),
+        });
         generateRecurringRequests(s, after);
         s.audit.unshift(
           auditEntry(s, {
@@ -868,7 +924,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
             )
           )
             throw new Error("Flight Program access denied.");
-          const result = submitOperation(s, op, {
+          const result = submitOperation(withDemoFlightTypes(s), op, {
             now: Date.now(),
             today: localDate(),
           });
@@ -900,7 +956,12 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       modify((s) => replaceReport(s, resolveDiscrepancy(s, uuid, resolution))),
     review: (uuid, decision, reason, input) =>
       modify((s) => {
-        const changes = reviewFlight(s, { uuid, decision, reason, input });
+        const changes = reviewFlight(withDemoFlightTypes(s), {
+          uuid,
+          decision,
+          reason,
+          input,
+        });
         s.aircraft = s.aircraft.map((a) =>
           a.uuid === changes.aircraft.uuid ? changes.aircraft : a,
         );
@@ -1143,6 +1204,73 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
           throw Error("Permission denied.");
         s.certificationFiles = s.certificationFiles?.filter((f) => f.id !== id);
       }),
+    flightTypes: ({ command, version }) =>
+      modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        changeDemoFlightTypes(
+          s,
+          flightTypeCommandSchema.parse(command),
+          version,
+        );
+      }),
+    saveOrganization: async (input) => {
+      let saved = { version: input.version };
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        saved = saveDemoOrganization(s, input);
+      });
+      return saved;
+    },
+    branding: async (input) => {
+      let saved = { version: input.version };
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        saved = changeDemoBranding(s, input);
+      });
+      return saved;
+    },
+    setRecordsTimeZone: async (input) => {
+      await modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        changeDemoZone(s, input);
+      });
+      return null;
+    },
+    organizationRecord: async () => {
+      const current = workspace.getState();
+      const s =
+        (await local.readSnapshot(current.namespace + ":all")) ??
+        current.snapshot!;
+      if (!s.user.isAdmin) throw Error("Administrator permission required.");
+      const row = newestVersion(s.settingVersions ?? {}, "organization");
+      const names = Object.fromEntries(s.members.map((m) => [m.id, m.name]));
+      return organizationRecordOf(row, names);
+    },
+    legalText: async (kind) => ({
+      version: 0,
+      text: kind === "privacyNotice" ? PRIVACY_TEMPLATE : TERMS_TEMPLATE,
+      savedAt: 0,
+    }),
+    legalVersions: async () => [],
+    publishLegalText: () =>
+      Promise.reject(new Error(LEGAL_PUBLISH_NEEDS_SERVER)),
+    emailSettings: async () => DEMO_EMAIL_SETTINGS,
+    saveEmailSettings: refuseEmailSettings,
+    sendTestEmail: refuseEmailSettings,
+    removeEmailSettings: refuseEmailSettings,
+    gettingStartedFacts: async () => {
+      const current = workspace.getState();
+      const s =
+        (await local.readSnapshot(current.namespace + ":all")) ??
+        current.snapshot!;
+      if (!s.user.isAdmin) throw Error("Administrator permission required.");
+      return demoGettingStartedFacts(s);
+    },
+    setGettingStartedHidden: (input) =>
+      modify((s) => {
+        if (!s.user.isAdmin) throw Error("Administrator permission required.");
+        setDemoGettingStartedHidden(s, input);
+      }),
     updateUser: (input) =>
       modify((s) => {
         if (!s.user.isAdmin) throw Error("Administrator permission required.");
@@ -1187,13 +1315,8 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         throw new Error(HISTORY_NOT_FOUND);
       return pageAuditEntries(s.audit.filter(canSee), request);
     },
-    ...demoHistoryCalls(async () => {
-      const current = workspace.getState();
-      return (
-        (await local.readSnapshot(current.namespace + ":all")) ??
-        current.snapshot!
-      );
-    }),
+    ...demoHistoryCalls(readFull),
+    ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
     auditSummary: async (period) => {
       const current = workspace.getState();
@@ -1322,6 +1445,22 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       }),
   };
 }
+// The demo holds no keys, so email sending stays off and cannot be set up.
+const DEMO_EMAIL_SETTINGS: EmailSettingsStatus = {
+  source: "none",
+  fromAddress: null,
+  sender: null,
+  version: 0,
+  lastTest: null,
+};
+
+function refuseEmailSettings(): Promise<never> {
+  return Promise.reject(
+    new Error(
+      "Email settings need the connected app. Demo mode never stores API keys.",
+    ),
+  );
+}
 // Stands in for the server's per-user, per-program alertReads table.
 const ENGINE_TREND_ACTIONS = {
   import: "engineTrend.imported",
@@ -1394,4 +1533,173 @@ function replaceReport(s: Snapshot, next: Discrepancy) {
   s.discrepancies = s.discrepancies.map((d) =>
     d.uuid === next.uuid ? next : d,
   );
+}
+
+// Submission and review read the list from the profile, as the server's
+// loaders set it. The full demo snapshot holds the versions instead, and its
+// list is read like the server's: a damaged one throws, never the defaults.
+function withDemoFlightTypes(s: Snapshot): Snapshot {
+  const row = newestVersion(s.settingVersions ?? {}, "flightType");
+  return { ...s, installProfile: { flightTypes: flightTypeListFrom(row) } };
+}
+
+// The server's flightTypes.change on the demo's versions: the version first,
+// so a stale form is refused even for a command that changes nothing, and
+// no version or change-log row for such a command.
+function changeDemoFlightTypes(
+  s: Snapshot,
+  command: FlightTypeCommand,
+  version: number,
+) {
+  const row = newestVersion(s.settingVersions ?? {}, "flightType");
+  const current = flightTypeListFrom(row);
+  nextVersion("flightType", row?.version ?? 0, version);
+  const change = applyFlightTypeCommand(current, command);
+  if (!changesList(current, change)) return;
+  appendDemoSetting(s, "flightType", {
+    expectedVersion: version,
+    savedBy: s.user.id,
+    reason: change.reason,
+    schema: flightTypeListSchema,
+    payload: change.list,
+    action: change.action,
+    before: change.before,
+    after: change.after,
+  });
+}
+
+// The server's organization.save on the demo's versions: a save equal to the
+// stored value is still checked for a stale version and writes nothing.
+function saveDemoOrganization(
+  s: Snapshot,
+  input: { organization: Organization; version: number; reason?: string },
+) {
+  const after = organizationInputSchema.parse(input.organization);
+  const reason = settingReason(input.reason);
+  const row = newestVersion(s.settingVersions ?? {}, "organization");
+  const change = organizationChange(
+    organizationRecordOf(row, {}).organization,
+    after,
+  );
+  if (!change) {
+    nextVersion("organization", row?.version ?? 0, input.version);
+    return { version: input.version };
+  }
+  const version = appendDemoSetting(s, "organization", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason,
+    schema: organizationSchema,
+    payload: after,
+    action: "organization.updated",
+    ...change,
+  });
+  return { version };
+}
+
+// The server's branding.command on the demo's versions: the version first,
+// so a stale form is refused even for a command that changes nothing, and a
+// damaged stored value throws for any command but a reset.
+function changeDemoBranding(
+  s: Snapshot,
+  input: { command: BrandingCommand; version: number; reason?: string },
+) {
+  const command = brandingCommandSchema.parse(input.command);
+  const reason = settingReason(input.reason);
+  const row = newestVersion(s.settingVersions ?? {}, "branding");
+  nextVersion("branding", row?.version ?? 0, input.version);
+  const applied = brandingChangeFor(row, command);
+  if (!changesBranding(applied)) return { version: input.version };
+  const version = appendDemoSetting(s, "branding", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason,
+    schema: brandingStateSchema,
+    payload: applied.next,
+    action: applied.action,
+    before: applied.before,
+    after: applied.after,
+  });
+  return { version };
+}
+
+// New numbers take the records date's year, as the server's saves do.
+function demoToday(s: Snapshot, now = Date.now()): string {
+  return recordsTodayOf({ installProfile: demoInstallProfile(s) }, now);
+}
+
+// The server's recordsTimeZone.set on the demo's versions: planned against
+// the zone the profile reports, and a damaged version never echoed into the
+// change log.
+function changeDemoZone(s: Snapshot, input: TimeZoneChangeInput) {
+  const state = demoInstallProfile(s).records.timeZone;
+  const plan = planTimeZoneChange(state, input);
+  appendDemoSetting(s, "recordsTimeZone", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    reason: plan.reason,
+    schema: recordsTimeZonePayloadSchema,
+    payload: plan.payload,
+    action: plan.action,
+    before: state.damaged
+      ? undefined
+      : { timeZone: state.zone, source: state.source },
+    after: { timeZone: plan.payload.timeZone },
+  });
+}
+
+// The server's gettingStarted.facts on the demo's state. The demo sends no
+// email, publishes no legal text and makes no off-site copy, so those facts
+// are "unavailable" rather than a task it could never finish.
+function demoGettingStartedFacts(s: Snapshot): ServerGettingStartedFacts {
+  const profile = demoInstallProfile(s);
+  const row = newestVersion(s.settingVersions ?? {}, "organization");
+  const organization = organizationRecordOf(row, {}).organization;
+  const programGroups = new Set(
+    s.groups.filter((g) => g.programUuid).map((g) => g.id),
+  );
+  return {
+    organization: {
+      done: organizationDone(organization),
+      name: organization?.name ?? null,
+    },
+    recordsDefaults: {
+      timeZone: profile.records.timeZone.zone,
+      timeZoneConfirmed: profile.records.timeZone.confirmed,
+    },
+    email: "unavailable",
+    legal: "unavailable",
+    programCount: s.programs?.length ?? 0,
+    peopleAssigned: s.members.some(
+      (m) => m.active && m.groupIds.some((id) => programGroups.has(id)),
+    ),
+    latestOffsiteCopy: "unavailable",
+    hidden: profile.gettingStarted.hidden,
+    version: profile.versions.gettingStarted,
+  };
+}
+
+// The server's gettingStarted.setHidden on the demo's versions; a damaged
+// row has no value to record, and the save replaces it.
+function setDemoGettingStartedHidden(
+  s: Snapshot,
+  input: { hidden: boolean; version: number },
+) {
+  const before = readPayload(
+    "gettingStarted",
+    newestVersion(s.settingVersions ?? {}, "gettingStarted"),
+    gettingStartedPayloadSchema,
+  );
+  appendDemoSetting(s, "gettingStarted", {
+    expectedVersion: input.version,
+    savedBy: s.user.id,
+    schema: gettingStartedPayloadSchema,
+    payload: { hidden: input.hidden },
+    action: input.hidden ? "gettingStarted.hidden" : "gettingStarted.shown",
+    before:
+      before.state === "damaged"
+        ? undefined
+        : { hidden: before.state === "read" && before.value.hidden },
+    after: { hidden: input.hidden },
+  });
 }

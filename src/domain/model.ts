@@ -5,11 +5,16 @@
  *   rules.
  * Layer: Domain. Pure types, zod schemas and functions; no I/O, no React.
  * Dependencies: zod; src/domain/flightFluids.ts, flightChecklistSchema.ts,
- *   programs.ts, readings.ts, rejection.ts and fieldRules.ts; types from the
- *   feature modules.
+ *   flightTypes.ts (the standard labels), programs.ts, readings.ts,
+ *   rejection.ts and fieldRules.ts; types from the feature modules.
  */
 import { fuelSchema, oilSchema } from "./flightFluids";
 import { checklistFlightSchema } from "./flightChecklistSchema";
+import {
+  DEFAULT_FLIGHT_OPERATION,
+  FLIGHT_OPERATIONS,
+  FLIGHT_TYPE_LABEL_MAX,
+} from "./flightTypes";
 import { ownsActive, activeProgram, groupCoversAircraft } from "./programs";
 import { meterReadingSchema } from "./readings";
 import { Rejection } from "./rejection";
@@ -24,18 +29,9 @@ import { z } from "zod";
 /** Typed hours as stored seconds; see ./readings, kept here for importers. */
 export { parseHours } from "./readings";
 
-/**
- * The selectable types of operation for a logged flight, in display order.
- */
-export const FLIGHT_OPERATIONS = [
-  "Private (Part 91)",
-  "Training (Part 61/141)",
-  "Commercial (Part 135)",
-  "Maintenance/ferry",
-] as const;
-
-/** The type of operation a new flight starts with. */
-export const DEFAULT_FLIGHT_OPERATION = FLIGHT_OPERATIONS[0];
+// The flight-type module owns the standard labels, the seed of an install's
+// list; the model re-exports them so the dependency runs one way only.
+export { DEFAULT_FLIGHT_OPERATION, FLIGHT_OPERATIONS };
 
 const HOUR_SECONDS = 3600;
 const HOUR_MS = HOUR_SECONDS * 1000;
@@ -58,6 +54,7 @@ const ENGINE_LAYOUT =
 const DISPATCH_OVERRIDE_MAX_LENGTH = 1000;
 const AIRCRAFT_REQUIRED = "Select the aircraft.";
 const PILOT_REQUIRED = "Select the pilot.";
+const OPERATION_REQUIRED = "Select the type of operation.";
 // Flight text is kept as typed; only its length is checked.
 const flightText = (noun: string, max: number) =>
   z.string().max(max, textTooLong(noun, max));
@@ -213,7 +210,13 @@ export const flightInputSchema = z.object({
   cycles: wholeNumber("Cycles", 0, FLIGHT_COUNT_MAX),
   origin: flightText("origin", FLIGHT_PLACE_MAX_LENGTH),
   destination: flightText("destination", FLIGHT_PLACE_MAX_LENGTH),
-  operation: z.enum(FLIGHT_OPERATIONS, "Select the type of operation."),
+  // Any label fits here; submission and review check it against the
+  // install's flight-type list, which is the rule.
+  operation: z
+    .string(OPERATION_REQUIRED)
+    .trim()
+    .min(1, OPERATION_REQUIRED)
+    .max(FLIGHT_TYPE_LABEL_MAX, OPERATION_REQUIRED),
   flightRules: z.enum(["VFR", "IFR"], "Select VFR or IFR."),
   remarks: flightText("remarks", NOTE_MAX_LENGTH),
   discrepancy: flightText("discrepancy", NOTE_MAX_LENGTH),
@@ -400,6 +403,33 @@ export interface Snapshot {
   boardCosts?: import("./boardView").BoardAircraftCosts[];
   /** When the newest off-site backup finished; set for the board view. */
   offsiteBackupAt?: number;
+  /** The install profile, kept on the device with the snapshot. Optional:
+   * the server's snapshot never carries it, and a copy cached by an older
+   * release lacks it or some of its fields. Read it through its readers. */
+  installProfile?: import("./installProfile").CachedProfile;
+  /** Demo mode only: every setting's versions, from which each demo view's
+   * profile is built; never in a view or a server snapshot. */
+  settingVersions?: import("./settingVersions").SettingHistory;
+  /** Demo mode only: the branding images as data URLs, for every view to
+   * show, since the demo has no server to serve them. */
+  brandingFiles?: {
+    kind: import("./brandingImages").BrandImageKind;
+    assetVersion: string;
+    /** For icons, which of the set. */
+    file?: string;
+    url: string;
+  }[];
+  /** Demo mode only: every branding image file on record, current and
+   * replaced, as the server's brandingAssets rows; never in a view. */
+  brandingAssets?: {
+    id: string;
+    kind: import("./brandingImages").BrandImageKind;
+    assetVersion: string;
+    file?: string;
+    sha256: string;
+    uploadedAt: number;
+    uploadedBy: string;
+  }[];
 }
 
 /**

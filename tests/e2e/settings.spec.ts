@@ -16,8 +16,11 @@ const SECTIONS = [
   "Alerts",
   "This device",
   "Flight Program",
+  "Organization",
   "System",
 ];
+// The sticky top bar's height (settings.css), which a deep link clears.
+const TOP_BAR_PX = 64;
 const PHONE = { width: 390, height: 844 };
 const REDUCED_VIEW_NOTE =
   "No Settings page here: the sun and moon button at the top switches the theme, and your administrators change your name, email, password or access.";
@@ -33,7 +36,7 @@ const PILOT: MemberGroup = {
   permissions: ["read", "flight", "discrepancy"],
 };
 
-test("system administrators see all five sections with the moved panels", async ({
+test("system administrators see all six sections with the moved panels", async ({
   page,
 }) => {
   await openDemo(page);
@@ -49,6 +52,7 @@ test("system administrators see all five sections with the moved panels", async 
     "Aircraft Spruce account",
     "FAA API key and renewal",
     "Address verification",
+    "Flight types",
     "Off-site backups",
     "Download this demo's data",
   ])
@@ -405,6 +409,19 @@ test("moved-panel notices and deep links open the right Settings section", async
   const jump = page.getByRole("navigation", { name: "Settings sections" });
   await expect(
     jump.getByRole("link", { name: "System", exact: true }),
+  ).toHaveAttribute("aria-current", "location");
+  // A link to one block opens its section current, clear of the top bar.
+  await page.goto("/sync");
+  await page.goto("/settings#organization-flight-types");
+  const flightTypes = page.getByRole("heading", {
+    level: 3,
+    name: "Flight types",
+    exact: true,
+  });
+  await expect(flightTypes).toBeInViewport();
+  expect((await flightTypes.boundingBox())!.y).toBeGreaterThan(TOP_BAR_PX);
+  await expect(
+    jump.getByRole("link", { name: "Organization", exact: true }),
   ).toHaveAttribute("aria-current", "location");
   await jump.getByRole("link", { name: "This device", exact: true }).click();
   await expect(page).toHaveURL(/\/settings#device$/);

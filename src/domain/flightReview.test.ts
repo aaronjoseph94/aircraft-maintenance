@@ -1,17 +1,25 @@
 /**
  * Responsibility: Pins conflict review: who may review, every refusal in the
- *   server's order and class, and what an accepted or rejected review stores.
+ *   server's order and class, a kept or changed type of operation against
+ *   the install's list, and what an accepted or rejected review stores.
  * Layer: Test. Vitest suite on the demo fleet; never shipped in the build.
  * Dependencies: ./airworthiness, ./flightReview, ./flights, ./flightPlans,
- *   ./model, ./rejection, src/data/demo.ts.
+ *   ./flightTypes, ./model, ./rejection, src/data/demo.ts.
  */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { demoSnapshot } from "../data/demo";
 import { blankAD } from "./airworthiness";
 import { applyFlight } from "./flights";
+import { DEFAULT_FLIGHT_TYPES, type FlightTypeList } from "./flightTypes";
 import { flightPlanSchema, type FlightPlan } from "./flightPlans";
-import type { Flight, FlightInput, Member, Snapshot } from "./model";
+import {
+  FLIGHT_OPERATIONS,
+  type Flight,
+  type FlightInput,
+  type Member,
+  type Snapshot,
+} from "./model";
 import { Rejection } from "./rejection";
 import {
   assertReviewer,
@@ -553,6 +561,105 @@ describe("reviewFlight changes", () => {
       expect(JSON.parse(absent.audit[0].after!)).not.toHaveProperty(key);
     },
   );
+});
+
+describe("a reviewed flight's type of operation", () => {
+  const FERRY = "Maintenance/ferry";
+  const TRAINING = "Training (Part 61/141)";
+  const FERRY_RETIRED =
+    "“Maintenance/ferry” is retired. Choose a current type of operation.";
+  const withTypes = (s: Snapshot, flightTypes: FlightTypeList): Snapshot => ({
+    ...s,
+    installProfile: { flightTypes },
+  });
+  // The standard list with the ferry type retired, or left off.
+  const ferryRetired: FlightTypeList = {
+    ...DEFAULT_FLIGHT_TYPES,
+    types: DEFAULT_FLIGHT_TYPES.types.map((type) =>
+      type.label === FERRY ? { ...type, retired: true } : type,
+    ),
+  };
+  const ferryUnlisted: FlightTypeList = {
+    ...DEFAULT_FLIGHT_TYPES,
+    types: DEFAULT_FLIGHT_TYPES.types.filter((type) => type.label !== FERRY),
+  };
+  const reviewOf = (
+    held: Flight,
+    input: FlightInput,
+    decision: FlightReview["decision"] = "accept",
+  ): FlightReview => ({ uuid: held.uuid, decision, reason: REASON, input });
+
+  it("keeps or corrects among the four standard types when the snapshot holds no install profile", () => {
+    for (const logged of FLIGHT_OPERATIONS)
+      for (const corrected of FLIGHT_OPERATIONS) {
+        const { s, held, input } = fixture();
+        held.operation = logged;
+        const changes = reviewFlight(
+          { ...s, installProfile: undefined },
+          {
+            uuid: held.uuid,
+            decision: "accept",
+            reason: REASON,
+            input: { ...input, operation: corrected },
+          },
+        );
+        expect(changes.reviewed.operation).toBe(corrected);
+      }
+  });
+  it("keeps a held flight's own type even when it is retired", () => {
+    const { s, held, input } = fixture();
+    held.operation = FERRY;
+    const kept = { ...input, operation: FERRY } as const;
+    for (const decision of ["accept", "reject"] as const) {
+      const review = reviewOf(held, kept, decision);
+      const changes = reviewFlight(withTypes(s, ferryRetired), review);
+      expect(changes.reviewed.operation).toBe(FERRY);
+    }
+    // Nor is a type the list no longer has a reason to stop the review.
+    const unlisted = withTypes(s, ferryUnlisted);
+    const changes = reviewFlight(unlisted, reviewOf(held, kept));
+    expect(changes.reviewed.operation).toBe(FERRY);
+  });
+  it("refuses changing a held flight to a retired type, and accepts an active one", () => {
+    const { s, held, input } = fixture();
+    const listed = withTypes(s, ferryRetired);
+    const retired = reviewOf(held, { ...input, operation: FERRY });
+    const error = refusal(listed, retired);
+    expect(error).toBeInstanceOf(Rejection);
+    expect(error).toMatchObject({ message: FERRY_RETIRED });
+    const active = reviewOf(held, { ...input, operation: TRAINING });
+    expect(reviewFlight(listed, active).reviewed.operation).toBe(TRAINING);
+    held.operation = FERRY;
+    expect(reviewFlight(listed, active).reviewed.operation).toBe(TRAINING);
+  });
+  it("refuses changing a held flight to a type the install does not list", () => {
+    const { s, held, input } = fixture();
+    const unlisted = reviewOf(held, { ...input, operation: FERRY });
+    const error = refusal(withTypes(s, ferryUnlisted), unlisted);
+    expect(error).toBeInstanceOf(Rejection);
+    expect(error).toMatchObject({
+      message:
+        "“Maintenance/ferry” is not a type of operation on this install. Edit the entry and choose one from the list.",
+    });
+  });
+  it("checks a changed type after the readings and before the replay", () => {
+    const { s, held, input } = fixture();
+    const listed = withTypes(s, ferryRetired);
+    const retired = { ...input, operation: FERRY } as const;
+    const refused = (corrected: FlightInput) =>
+      refusal(listed, reviewOf(held, corrected));
+    expect(refused({ ...retired, hobbsOn: undefined })).toMatchObject({
+      message: "The hobbs reading is required for this aircraft.",
+    });
+    const early = held.hobbsOn! + h(2);
+    expect(refused({ ...retired, hobbsOn: early })).toMatchObject({
+      message: FERRY_RETIRED,
+    });
+    expect(refused({ ...input, hobbsOn: early })).toMatchObject({
+      message:
+        "Cannot accept this chronology: Hobbs reading is lower than the current counter.",
+    });
+  });
 });
 
 // Changes with each entry's random id and time blanked, for comparing reviews.

@@ -8,9 +8,11 @@ How system administrator access comes back when no administrator can sign in. An
 - Every account signs in with a password, the only sign-in method ([ADR-0015](../adr/0015-remove-google-and-microsoft-sign-in.md)); no outside identity provider can lock anyone out.
 - 10 failed password sign-ins within an hour lock an account; one attempt returns every 6 minutes, and a system administrator's **Reset password** clears the lock at once. Anyone who knows the email can cause a lock.
 - The app will not disable or demote the last active system administrator ("Keep at least one active administrator."), and no system administrator can disable or demote their own account ("You cannot remove your own system administrator access. Ask another administrator to make this change."): another administrator does it.
-- `npm run setup:admin` (`scripts/bootstrap-admin.mjs`, which runs the internal `admin:bootstrap`) creates an administrator only on an empty user database. Once any account exists it stops with "Bootstrap is only available on an empty user database.", so it cannot recover production.
-- No function or command resets a password or restores administrator rights from outside the app.
+- The one-time setup code ([Install setup](../install-setup.md)) creates the first administrator only on an install with no account. Once any account exists, opening setup stops with "This install already has accounts; setup stays closed.", so it cannot recover production.
+- One command resets a password from outside the app: `breakGlass:resetAdministratorPassword`, run with the deploy key ([below](#reset-with-the-deploy-key)). It resets only an active system administrator's password, signs that account out everywhere and records the reset in the change log as `deploy`. No command restores administrator rights. The auth library's internal store, which the deploy key can also run, refuses to create an administrator and refuses to set any password unless a system administrator is signed in, so it is not a way round either audited reset.
+- `admin:unauditedAdministrators` lists every active system administrator whose newest flag change is not an audited grant, as a direct table edit leaves them. Run it after any repair below.
 - The Convex account's administrator can edit production data in the Convex dashboard. That is a direct edit: allowed only as a repair the app cannot make, and recorded in the change log ([Production database access](database-access.md)).
+- **The deploy key is a root credential.** Whoever holds it, and anyone signed in to the Convex dashboard, can still write any table directly (a dashboard edit, `convex import`) with no change-log row. The checks above close the auth library's route, not a stolen deploy key: keep the key where only the deploy steps read it, and rotate it after any doubt ([incident response](incident-response.md)).
 
 ## The break-glass account
 
@@ -25,6 +27,7 @@ Start at the first row that fits.
 | An administrator is locked out after failed sign-ins | Another system administrator resets their password. If there is none, stop trying and wait: one attempt returns every 6 minutes and the lock is gone within the hour. |
 | An administrator forgot their password               | Another system administrator resets it.                                                                                                                               |
 | No other administrator can sign in                   | [Use the break-glass account](#use-the-break-glass-account).                                                                                                          |
+| Nobody can sign in to any account                    | [Reset with the deploy key](#reset-with-the-deploy-key).                                                                                                              |
 | The break-glass account fails too                    | [Repair in the Convex dashboard](#repair-in-the-convex-dashboard).                                                                                                    |
 
 ### Use the break-glass account
@@ -46,7 +49,7 @@ The last resort, by the Convex account's administrator.
    - **Locked only**: no edit. Wait an hour. If the lock keeps coming back, someone is guessing: run [incident response](incident-response.md#suspected-account-compromise).
    - **Someone can still sign in**: in `users`, open the active account of a person who can still sign in and set `isAdmin` to `true`. That person signs in and resets the administrator's password in Administration. The restored administrator then signs in and unticks **Global administrator** on that person's account ([Rotate after use](#rotate-after-use), step 2); nobody can untick their own, and the change log records it.
    - **An administrator was disabled**: set `active` to `true` on their `users` document. Their sessions ended when they were disabled; they sign in again.
-   - **Nobody can sign in to any account**: Gap: there is no supported path. The dashboard cannot set a password (`authAccounts` holds only its hash), and `npm run setup:admin` refuses a database with accounts. A reviewed internal function that resets one account's password from the Convex CLI would close this.
+   - **Nobody can sign in to any account**: no dashboard edit. The dashboard cannot set a password (`authAccounts` holds only its hash), so [reset with the deploy key](#reset-with-the-deploy-key). If the administrator was disabled, set `active` to `true` first, as above. Never edit `authAccounts`.
 
 5. As soon as your own administrator account works again, record the edit with it (`actorEmail` must be your own active system administrator account; [details](database-access.md#recording-the-hand-written-change-log-entry)):
 
@@ -61,7 +64,45 @@ The last resort, by the Convex account's administrator.
    }'
    ```
 
-6. [Rotate after use](#rotate-after-use).
+6. Run `npx convex run --prod admin:unauditedAdministrators`. It lists the account you made an administrator with `"grantedBy": "manual_entry"` once step 5 records it, and with `"none"` before. Any other account it lists: see [its answers](#reset-with-the-deploy-key) (step 4).
+7. [Rotate after use](#rotate-after-use).
+
+### Reset with the deploy key
+
+When nobody can sign in to any account, by the Convex account's administrator or the holder of the production deploy key. It resets an active system administrator's password, signs that account out on every device, clears a lock, and records `user.password_reset` in the change log as `deploy`, with no password or hash in the row.
+
+1. Write down the problem in an issue or the incident timeline.
+2. Choose the administrator and a new password: 15 or more characters, not a common one, and not containing their email.
+3. On a machine only you are signed in to, from a shell signed in to the Convex account or holding the deploy key in `CONVEX_DEPLOY_KEY`, run this. `read -rs` keeps the password off the screen and out of the shell history, and `JSON.stringify` escapes it. While the command runs, the password is in its arguments, which any other user of the machine can read (`ps`):
+
+   ```sh
+   read -rs NEW_PASSWORD && export NEW_PASSWORD
+   npx convex run --prod breakGlass:resetAdministratorPassword "$(node -e '
+     process.stdout.write(JSON.stringify({
+       email: process.argv[1],
+       password: process.env.NEW_PASSWORD,
+     }))' '<administrator email>')"
+   unset NEW_PASSWORD
+   ```
+
+   It changes nothing and says why for an email with no account ("No account signs in with this email."), an account that is not an active system administrator ("This account is not an active system administrator.") or a password the rules refuse.
+
+4. Run the unaudited-administrator check:
+
+   ```sh
+   npx convex run --prod admin:unauditedAdministrators
+   ```
+
+   It prints `[]` when the newest change to every active system administrator's flag is an audited grant: the setup-code claim or Administration. Each account it lists has a `grantedBy`:
+   - `"none"`: made an administrator by a direct table write, or promoted that way after a demotion. Find out who made it and why, and if nobody can say, remove the rights in Administration and run [incident response](incident-response.md#suspected-account-compromise).
+   - `"manual_entry"`: granted by a dashboard repair that someone recorded by hand. Check the entry against the incident it names.
+   - `"not_checked"`: the account has too many group-change rows to read in one check. Review its rows in the change log by hand.
+
+5. Give the administrator the new password over a channel other than their email. They sign in; the change log under **Unassigned records** shows the reset.
+6. You still know their password, so once signed in the restored administrator resets it to one only they know: Administration → Users, **Reset password** on their own row. That reset is in the change log too and ends their sessions, so they sign in again with the new password.
+7. If you made a deploy key for this, delete it in the Convex dashboard. Then [rotate after use](#rotate-after-use).
+
+This is not a defence against a stolen deploy key: whoever holds it can write any table directly with no change-log row. It replaces the one gap that left a single forgotten password with no supported way back.
 
 ## Rotate after use
 

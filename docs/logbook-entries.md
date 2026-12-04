@@ -1,5 +1,9 @@
 # Work-order logbook entries
 
+> **In short:** a completed work order generates unsigned 14 CFR 43.9 or 43.11 logbook wording from what was actually recorded, as editable text or a PDF, for signature in the paper logbook. Open orders show a live sample. The signed logbook, not the app, is the maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)).
+
+<img src="images/logbook-entry.png" alt="The sample log book entry on a demo work order: aircraft identity and times, the work order number, Task 1 100-hour inspection performed, and blank certificate and signature lines" width="720">
+
 Completed work orders offer **Generate logbook entry** in their details. Formats cover maintenance/inspection, component service/replacement, and AD compliance. They are based on the structure of the [SOMA examples](https://www.somasoftware.com/post/aircraft-logbook-entry): completion date, aircraft identity and time, recorded work and parts, references, and certifying credentials. The renderer uses actual recorded work and release outcome; choosing a format does not assert airworthiness or AD compliance.
 
 The source regulations distinguish maintenance record content in [14 CFR 43.9](https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/section-43.9) from inspection records in [14 CFR 43.11](https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43/section-43.11). Export creates editable text or an unsigned PDF for review and signature. It does not grant certification authority or create an electronic approval.
@@ -10,7 +14,7 @@ A **Performed by** line above the certifying person names each technician who si
 
 Completion records preserve aircraft and component readings separately from the opening header. Future aircraft flights, component service, template edits and profile changes do not rewrite the completed work summary or compliance snapshot. A component moved to another aircraft, or with tracking movements after a backdated completion, requires review before closeout. Removed components that remain scoped to the aircraft use their recorded stored totals.
 
-PDFs use an embedded DejaVu Sans font with pagination; its license is included in `public/fonts/DejaVu-LICENSE.txt`. PDF and clipboard export contain the same reviewed text. Editing or exporting an entry does not update compliance again. Older completed work orders are supported as reviewable drafts from their opening snapshots without retroactive compliance changes.
+PDFs use an embedded DejaVu Sans font with pagination; its license is included in `public/fonts/DejaVu-LICENSE.txt`. A character the font lacks prints as □, and every page then adds a footer line saying so. PDF and clipboard export contain the same reviewed text. Editing or exporting an entry does not update compliance again. Older completed work orders are supported as reviewable drafts from their opening snapshots without retroactive compliance changes.
 
 ## Annual / 100-Hour template
 

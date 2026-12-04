@@ -66,6 +66,8 @@ export function AddressVerificationSettings() {
 }
 
 // Saving stays disabled if the connection drops while the dialog is open.
+// The password managers' ignore attributes keep a saved sign-in password from
+// being filled in here and sent to Geoapify as the key.
 function KeyDialog({
   settings,
   disabled,
@@ -95,6 +97,9 @@ function KeyDialog({
           <input
             type="password"
             autoComplete="new-password"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
             value={settings.key}
             required
             minLength={KEY_MIN_LENGTH}

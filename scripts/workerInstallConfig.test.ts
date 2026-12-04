@@ -2,17 +2,22 @@
  * Responsibility: Pins how the Worker turns its variables into the install's
  *   browser config, failing closed, and a config back into variables.
  * Layer: Test. Vitest suite; calls the Worker module with plain objects.
- * Dependencies: vitest, worker/installConfig.ts, src/domain/installConfig.ts,
- *   src/domain/productIdentity.ts, tests/fixtures/install-config/.
+ * Dependencies: vitest, worker/installConfig.ts, worker/brandingSource.ts,
+ *   src/domain/installConfig.ts, src/domain/productIdentity.ts,
+ *   tests/fixtures/install-config/.
  */
 import { describe, expect, it } from "vitest";
-import { installConfigSchema } from "../src/domain/installConfig";
+import {
+  installConfigSchema,
+  type InstallConfig,
+} from "../src/domain/installConfig";
 import { PRODUCT_NAME } from "../src/domain/productIdentity";
+import { brandingFor } from "../worker/brandingSource";
 import {
   InstallVarsError,
-  brandingFor,
   configFromVars,
   workerVarsFor,
+  type Branding,
   type WorkerVars,
 } from "../worker/installConfig";
 
@@ -26,6 +31,12 @@ const LIVE_DEFAULTS = {
   environment: "production",
   appName: PRODUCT_NAME,
   iconsVersion: "default",
+  accent: "cobalt",
+};
+const BRANDING = {
+  appName: "Acme Maintenance",
+  accent: "cobalt",
+  iconsVersion: "a1b2c3",
 };
 const SHIPPED_SHAPES = import.meta.glob<object>(
   "../tests/fixtures/install-config/*.json",
@@ -54,6 +65,7 @@ describe("configFromVars", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 
@@ -77,19 +89,35 @@ describe("configFromVars", () => {
 
   it("takes the name and icons version from the branding", () => {
     const vars = { CONVEX_URL, APP_NAME: "Acme Records" };
-    const branding = { appName: "Acme Maintenance", iconsVersion: "a1b2c3" };
 
-    expect(configFromVars(vars, branding)).toStrictEqual({
+    expect(configFromVars(vars, BRANDING)).toStrictEqual({
       ...LIVE_DEFAULTS,
       appName: "Acme Maintenance",
       iconsVersion: "a1b2c3",
     });
   });
 
-  it("reads nothing else from a wider branding", () => {
+  it("maps accent and logoVersion into the config, and an unknown accent stays a valid string", () => {
     const branding = {
+      ...BRANDING,
+      accent: "teal-2",
+      logoVersion: "0123456789abcdef",
+    };
+
+    expect(configFromVars({ CONVEX_URL }, branding)).toStrictEqual({
+      ...LIVE_DEFAULTS,
       appName: "Acme Maintenance",
       iconsVersion: "a1b2c3",
+      accent: "teal-2",
+      logoVersion: "0123456789abcdef",
+    });
+  });
+
+  it("reads nothing else from a wider branding", () => {
+    const branding = {
+      ...BRANDING,
+      shortName: "Acme",
+      aircraftPhotoVersion: "00112233445566ff",
       _id: "k57a9c2d4e6f8a0b1c3d5e7f9a1b3c5d",
       ownerEmail: "owner@example.org",
     };
@@ -102,22 +130,31 @@ describe("configFromVars", () => {
   });
 
   it.each([
-    { appName: "A".repeat(61), iconsVersion: "a1b2c3" },
-    { appName: "Acme Maintenance", iconsVersion: "a b" },
-  ])("falls back to the variables for the invalid branding %j", (branding) => {
-    const vars = { CONVEX_URL, APP_NAME: "Acme Records" };
+    { ...BRANDING, appName: "A".repeat(61) },
+    { ...BRANDING, iconsVersion: "a b" },
+    { ...BRANDING, accent: "Plum" },
+    { ...BRANDING, logoVersion: "LOGO" },
+  ])(
+    "an invalid branding still gives way, whole, to the variables: %j",
+    (branding) => {
+      const vars = { CONVEX_URL, APP_NAME: "Acme Records" };
 
-    expect(configFromVars(vars, branding)).toStrictEqual({
-      ...LIVE_DEFAULTS,
-      appName: "Acme Records",
-    });
-  });
+      expect(configFromVars(vars, branding)).toStrictEqual({
+        ...LIVE_DEFAULTS,
+        appName: "Acme Records",
+      });
+    },
+  );
 
-  it("round-trips every shipped shape through workerVarsFor", async () => {
-    expect(Object.keys(SHIPPED_SHAPES).length).toBeGreaterThanOrEqual(4);
+  // The branding fields come from Convex, not the variables, so each shape's
+  // own branding stands in for it.
+  it("round-trips every shipped shape through workerVarsFor", () => {
+    expect(Object.keys(SHIPPED_SHAPES).length).toBeGreaterThanOrEqual(5);
     for (const shape of Object.values(SHIPPED_SHAPES)) {
-      const vars = workerVarsFor(installConfigSchema.parse(shape));
-      expect(await configOf(vars)).toStrictEqual(shape);
+      const config = installConfigSchema.parse(shape);
+      expect(
+        configFromVars(workerVarsFor(config), brandingOf(config)),
+      ).toStrictEqual(config);
     }
   });
 });
@@ -154,6 +191,7 @@ describe("brandingFor", () => {
   it("names the install from APP_NAME, trimmed", async () => {
     expect(await brandingFor({ APP_NAME: "  Acme Records " })).toEqual({
       appName: "Acme Records",
+      accent: "cobalt",
       iconsVersion: "default",
     });
   });
@@ -163,6 +201,7 @@ describe("brandingFor", () => {
     async (appName) => {
       expect(await brandingFor({ APP_NAME: appName })).toEqual({
         appName: PRODUCT_NAME,
+        accent: "cobalt",
         iconsVersion: "default",
       });
     },
@@ -171,6 +210,11 @@ describe("brandingFor", () => {
 
 async function configOf(vars: WorkerVars) {
   return configFromVars(vars, await brandingFor(vars));
+}
+
+function brandingOf(config: InstallConfig): Branding {
+  const { appName, accent, iconsVersion, logoVersion } = config;
+  return { appName, accent, iconsVersion, logoVersion };
 }
 
 function thrownBy(action: () => unknown): Error {

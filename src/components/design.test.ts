@@ -2,8 +2,7 @@
  * Responsibility: Pins the design system's documented markup rules, the
  *   dialog's dismissal rules and the theme: saved, or following the device.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/design.tsx, src/domain/productIdentity.ts,
- *   react-dom/server.
+ * Dependencies: src/components/design.tsx, react-dom/server.
  *
  * Opening a dialog and the breakpoints need a browser: tests/e2e covers them.
  */
@@ -26,7 +25,6 @@ import {
   initTheme,
   setTheme,
 } from "./design";
-import { PRODUCT_NAME } from "../domain/productIdentity";
 
 const html = (element: ReactElement) => renderToStaticMarkup(element);
 
@@ -168,14 +166,13 @@ describe("design markup", () => {
     expect(frame(h("div"))).not.toContain("aria-labelledby");
   });
 
-  it("shows the product name as text, medium by default, with no image", () => {
-    const md = html(h(Wordmark, {}));
-    expect(md).toBe(
-      `<span class="ds-wordmark ds-wordmark-md">${PRODUCT_NAME}</span>`,
-    );
+  it("shows the name as text, medium by default, with no image", () => {
+    const name = "Skyline Charter";
+    const md = html(h(Wordmark, { name }));
+    expect(md).toBe(`<span class="ds-wordmark ds-wordmark-md">${name}</span>`);
     expect(md).not.toContain("<img");
-    expect(html(h(Wordmark, { size: "sm" }))).toContain("ds-wordmark-sm");
-    expect(html(h(Wordmark, { size: "lg", className: "x" }))).toContain(
+    expect(html(h(Wordmark, { size: "sm", name }))).toContain("ds-wordmark-sm");
+    expect(html(h(Wordmark, { size: "lg", className: "x", name }))).toContain(
       'class="ds-wordmark ds-wordmark-lg x"',
     );
   });

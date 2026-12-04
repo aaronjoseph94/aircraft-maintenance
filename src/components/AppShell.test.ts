@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins who sees which navigation links in the app shell, the
- *   sidebar's counts and remembered groups, the top-bar title and the
- *   phone's Log flight button.
+ *   sidebar's counts and remembered groups, the top-bar title, the footer's
+ *   About these records link and the phone's Log flight button.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AppShell.tsx, src/data/demo.ts
  *   (demoSnapshot), react-dom/server.
@@ -53,6 +53,14 @@ const workspace = {
   demo: false,
   queue: [] as unknown[],
 };
+const shell = vi.hoisted(() => ({ appName: undefined as string | undefined }));
+vi.mock("./installBranding", async (original) => {
+  const real = await original<typeof import("./installBranding")>();
+  return {
+    ...real,
+    useInstallAppName: () => shell.appName ?? real.useInstallAppName(),
+  };
+});
 vi.mock("../data/store", () => ({
   useWorkspace: Object.assign(
     (select?: (w: typeof workspace) => unknown) =>
@@ -76,15 +84,18 @@ const mechanics = {
   owner: false,
   permissions: ["read", "maintenance"],
 };
-const asUser = (id: "admin" | "pilot" | "owner" | "mechanic"): Snapshot => {
+const board = { ...owners, id: "board", owner: false, board: true };
+const asUser = (
+  id: "admin" | "pilot" | "owner" | "mechanic" | "board",
+): Snapshot => {
   if (id === "admin") return base;
   const pilot = base.members[1];
   if (id === "pilot") return { ...base, user: { ...pilot } } as Snapshot;
-  const user = {
-    ...pilot,
-    groupIds: [id === "owner" ? "owners" : "mechanics"],
-  };
-  const groups = [...base.groups, owners, mechanics];
+  const groupId = { owner: "owners", mechanic: "mechanics", board: "board" }[
+    id
+  ];
+  const user = { ...pilot, groupIds: [groupId] };
+  const groups = [...base.groups, owners, mechanics, board];
   return { ...base, groups, user } as Snapshot;
 };
 // The screen is passed as a child; the props type still names it.
@@ -106,7 +117,15 @@ describe("AppShell", () => {
       breakpoint: "desktop",
       unread: 0,
     });
+    shell.appName = undefined;
     vi.unstubAllGlobals();
+  });
+
+  // charAt(0) would split an emoji into half a surrogate pair.
+  it("starts the rail with the install name's first character, whole", () => {
+    view.breakpoint = "tablet";
+    shell.appName = "\u{1F6E9} Skyline";
+    expect(render()).toMatch(/class="rail-brand"[^>]*>\u{1F6E9}<\/a>/u);
   });
 
   it("gives administrators every link, ending with Administration, Costs, Board view, Glossary and Settings", () => {
@@ -166,6 +185,33 @@ describe("AppShell", () => {
     view.path = "/glossary";
     view.routeId = "/glossary";
     expect(render(asUser("owner"))).toContain("<span>Glossary</span>");
+  });
+
+  it("titles About these records the same for every view, and links it from the footer", () => {
+    view.breakpoint = "tablet";
+    view.path = "/about";
+    view.routeId = "/about";
+    for (const role of ["admin", "pilot", "owner", "board"] as const) {
+      const html = render(asUser(role));
+      expect(html).toContain("<span>About these records</span>");
+      expect(html).toMatch(
+        /<footer class="app-footer">.*<a href="\/about" class="standalone-link">About these records<\/a>/,
+      );
+    }
+  });
+
+  it("titles the privacy notice and terms of use pages the same for every view", () => {
+    view.breakpoint = "tablet";
+    const pages = [
+      ["/privacy", "Privacy notice"],
+      ["/terms", "Terms of use"],
+    ];
+    for (const [path, title] of pages)
+      for (const role of ["admin", "pilot", "owner", "board"] as const) {
+        view.path = path;
+        view.routeId = path;
+        expect(render(asUser(role))).toContain(`<span>${title}</span>`);
+      }
   });
 
   it("labels the sidebar profile with the role Settings shows", () => {

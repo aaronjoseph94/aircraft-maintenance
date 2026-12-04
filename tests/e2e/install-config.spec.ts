@@ -80,7 +80,7 @@ test.afterEach(({ request }) => resetInstall(request));
 test.describe("a device's first load", () => {
   // A backend makes the first screen the sign-in screen, which stays up while
   // nobody is signed in.
-  test("an install's name set before it titles the sign-in screen, the workspace and the manifest", async ({
+  test("an install's name set before it names the sign-in screen, the workspace and the manifest", async ({
     page,
     request,
   }) => {
@@ -92,6 +92,9 @@ test.describe("a device's first load", () => {
       page.getByRole("heading", { name: "Welcome back." }),
     ).toBeVisible();
     await expect(page).toHaveTitle(NEW_NAME);
+    await expect(page.locator(".welcome-card .ds-wordmark")).toHaveText(
+      NEW_NAME,
+    );
 
     await page.getByRole("button", { name: /Explore the local demo/ }).click();
     await expect(page.getByRole("heading", { name: HOME })).toBeVisible();

@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins the Settings page: which sections each role sees, the
- *   section links, account facts and alert email, pending entries, program
- *   details, labor rate, CSV exports and off-site backup status.
+ *   section links and block anchors, account facts and alert email, pending
+ *   entries, program details, labor rate, CSV exports and off-site backup
+ *   status.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Settings.tsx, react-dom/server,
- *   src/data/demo.ts (seed), src/domain/model.ts (types).
+ *   src/data/demo.ts (seed), src/domain (model types, settingsAnchors).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
  * component's useState values by name and key, record effects, and capture
@@ -14,8 +15,11 @@
 import { createElement as h, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 import { demoSnapshot } from "../data/demo";
 import type { Snapshot } from "../domain/model";
+import { zoneLabel } from "../domain/recordsTimeZone";
+import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
 
 type Props = Record<string, unknown>;
@@ -216,6 +220,27 @@ beforeEach(() => {
       costs: async (command: unknown) => void calls.push(["costs", command]),
       latestOffsiteCopy: () => latestCopy(),
       alertEmailEnabled: () => features.email(),
+      // The Look block reads the stored branding to offer its repair.
+      brandingRecord: async () => ({
+        value: { accent: "cobalt" },
+        version: 0,
+        damaged: false,
+      }),
+      // And lists the replaced images an administrator may remove.
+      brandingImages: async () => ({
+        current: { accent: "cobalt" },
+        replaced: [],
+        removed: [],
+        damaged: [],
+      }),
+      // Deployment status reads the alert email row from the email settings.
+      emailSettings: async () => ({
+        source: (await features.email()) ? "app" : "none",
+        fromAddress: null,
+        sender: null,
+        version: 0,
+        lastTest: null,
+      }),
       pushPublicKey: async () => "",
     },
   };
@@ -283,6 +308,7 @@ describe("settings", () => {
       "Alerts",
       "This device",
       "Flight Program",
+      "Organization",
       "System",
     ]);
     asMember({ groupIds: ["demo-pilots"] });
@@ -294,6 +320,52 @@ describe("settings", () => {
       "This device",
       "Flight Program",
     ]);
+  });
+
+  it("shows Organization to system administrators only, between Flight Program and System", () => {
+    let html = render(h(Settings));
+    expect(html).toMatch(
+      /href="#program".*href="#organization".*href="#system"/,
+    );
+    expect(html).toContain('id="organization-flight-types"');
+    expect(html).toContain('id="records-time-zone"');
+    asMember({ groupIds: ["demo-pilots"] });
+    s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+    html = render();
+    expect(html).toContain('href="#program"');
+    expect(html).not.toContain("#organization");
+    expect(html).not.toContain('id="organization');
+    expect(html).not.toContain('id="records-time-zone"');
+  });
+
+  it("marks Organization current for a link to one of its blocks", async () => {
+    ui.workspace.hash = "organization-flight-types";
+    render(h(Settings));
+    expect(render()).toContain('href="#organization" aria-current="location"');
+    await runEffects();
+    expect(calls).toEqual([["scroll", "organization-flight-types"]]);
+    ui.workspace.hash = "offsite-backups";
+    const html = render();
+    expect(html).toContain('href="#system" aria-current="location"');
+    expect(html).toContain('<div id="offsite-backups" class="set-block">');
+    // A block the user cannot see leaves the first section current.
+    asMember({ groupIds: ["demo-pilots"] });
+    ui.workspace.hash = "organization-flight-types";
+    expect(render()).toContain('href="#account" aria-current="location"');
+  });
+
+  it("renders the Organization blocks in the order of ORGANIZATION_ANCHORS", () => {
+    const html = render(h(Settings));
+    const section = html.slice(
+      html.indexOf('<section id="organization"'),
+      html.indexOf('<section id="system"'),
+    );
+    const ids = [
+      ...section.matchAll(/<div id="([a-z-]+)" class="set-block/g),
+    ].map((m) => m[1]);
+    const anchors: readonly string[] = ORGANIZATION_ANCHORS;
+    expect(ids).toEqual(anchors.filter((anchor) => ids.includes(anchor)));
+    expect(ids).toContain("organization-flight-types");
   });
 
   it("jumps to a section unless a modifier asks for a new tab", async () => {
@@ -418,7 +490,7 @@ describe("settings", () => {
     render(h(Settings));
     let html = await runEffects();
     expect(html).toContain(
-      "Email alerts are not turned on for this deployment.",
+      "Email alerts are not turned on for this deployment. Alerts still appear under the bell; a system administrator can set up email under Settings → System → Email sending.",
     );
     expect(ui.fields.has("emailAlerts")).toBe(false);
     expect(html).toMatch(
@@ -427,7 +499,10 @@ describe("settings", () => {
     expect(html).toContain(
       "Urgent emails stop at 60 a day for the whole deployment, shared equally between its Flight Programs;",
     );
-    expect(html).toContain("once a day at 13:00 UTC");
+    // The demo seed carries no install profile.
+    expect(html).toContain(
+      "once a day at about 08:00 in the records time zone, and urgent ones",
+    );
     ui.states.clear();
     features = { email: async () => true };
     render();
@@ -440,6 +515,28 @@ describe("settings", () => {
       "You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it.",
     );
     expect(html).not.toMatch(/Google|Microsoft/);
+  });
+
+  it("says the digest's hour in the records time zone, and a device on another offset", () => {
+    // Nobody's device keeps the Line Islands' UTC+14.
+    const zone = "Pacific/Kiritimati";
+    ui.workspace.snapshot = withRecords(s, { timeZone: zoneView(zone) });
+    const html = render(h(Settings));
+    expect(html).toContain(
+      `once a day at about 08:00 ${zoneLabel(zone)}, the records time zone, and urgent ones`,
+    );
+    expect(html).toContain(`Emails judge dates in ${zoneLabel(zone)};`);
+    expect(html).not.toContain("Alert emails run only on a live install.");
+  });
+
+  it("says alert emails run only on a live install in the demo", () => {
+    ui.workspace.snapshot = withRecords(s, {
+      timeZone: zoneView("Pacific/Kiritimati"),
+    });
+    ui.workspace.demo = true;
+    const html = render(h(Settings));
+    expect(html).toContain("Alert emails run only on a live install.");
+    expect(html).not.toContain("Emails judge dates in");
   });
 
   it("shows when offline access on this device ends", () => {
@@ -585,3 +682,14 @@ describe("settings", () => {
     );
   });
 });
+
+function zoneView(zone: string) {
+  return {
+    zone,
+    source: "stored" as const,
+    confirmed: true,
+    damaged: false,
+    changes: [],
+    moreChanges: false,
+  };
+}

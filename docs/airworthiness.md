@@ -1,5 +1,18 @@
 # Airworthiness directives
 
+> **In short:** each aircraft has an AD register: import or add ADs, review applicability with a reason, set required actions and their limits, and record compliance. Recorded compliance is never edited; a Flight Program administrator appends a correction with a reason that keeps the original. An overdue AD action grounds the aircraft, and the FAA DRS check can flag new ADs daily.
+
+```mermaid
+flowchart LR
+  A["Import or add an AD"] --> B{"Applicable?"}
+  B -->|"no, with a reason"| N["Not applicable"]
+  B -->|"yes"| C["Required actions<br/>and due limits"]
+  C --> W["Work order<br/>(optional)"]
+  C --> R["Record compliance"]
+  W --> R
+  R -->|"mistake found"| X["Correct entry:<br/>appended, original kept"]
+```
+
 Open **Airworthiness directives** from the navigation and select an aircraft. The search beside it narrows the register by AD number, subject, section, make, model, amendment, superseding AD or required action, and opens every group so the matches are in view; the counts above still cover all of the aircraft's ADs.
 
 ## Import and review
@@ -26,14 +39,14 @@ Component AD records follow the component's installed aircraft for visibility. R
 
 ## Aircraft reports
 
-**Save compliance PDF** downloads a dated report. **Print compliance report** opens its printable PDF (allow the print tab). Reports group airframe, engine, propeller, and appliance records, identify components, include compliance histories and due limits, and show unresolved review states and the last FAA check. These are records of entered information, not automatically generated mechanic signatures. Save the PDF to retain a dated snapshot; generated PDFs are not automatically archived on the server.
+**Save compliance PDF** downloads a dated report, named `AD-Compliance-<registration>-<date>.pdf` with hidden characters left out of the registration and other characters than letters, digits and hyphens as `_`. **Print compliance report** opens its printable PDF (allow the print tab). Reports group airframe, engine, propeller, and appliance records, identify components, include compliance histories and due limits, and show unresolved review states and the last FAA check. Every page opens with the organization's name in bold (the install's name until an organization is saved), never its certificate number; a name too long for the line prints smaller, down to 8 pt, so it stays whole. A character the font lacks prints as □, and every footer then adds a line saying so. These are records of entered information, not automatically generated mechanic signatures. Save the PDF to retain a dated snapshot; generated PDFs are not automatically archived on the server.
 
 ## FAA monitoring setup
 
 1. Request a key at <https://drs.faa.gov/drs-api> (the link in the FAA key panel). Keys expire and need renewal.
 2. As a system administrator, open **Settings → System → FAA API key and renewal → Update…** (the only place the key is edited; the AD page's **FAA API key status** links there). Enter the replacement key and its FAA-provided expiration date. The backend verifies the key with FAA before saving it. The existing environment key remains a fallback until a replacement is saved; subsequent checks use the saved replacement. Keys stay in server-only storage and are excluded from snapshots, offline caches, and audit records.
 3. On the AD page, enable daily checks for an aircraft and save monitoring settings. Add model aliases or other equipment identifiers as needed. Click **Check FAA now** and verify a successful check.
-4. Daily checks run at 10:00 UTC only for enabled aircraft, while the backend is running. A local backend cannot check while the computer is off. Deploy the backend for unattended monitoring.
+4. Daily checks run at about 05:00 in the records time zone ([Records time zone](records-time-zone.md)) only for enabled aircraft, while the backend is running. A local backend cannot check while the computer is off. Deploy the backend for unattended monitoring.
 
 All Flight Programs share one FAA key. Each FAA request, from a search or a monitoring check, counts against the program's allowance and the deployment's 5,000 per UTC day. A program's allowance is an equal share of the 5,000 between all Flight Programs, never below 250, so a few programs cannot use up the day for the others; a monitoring check counts one per equipment or keyword query it runs. When an allowance is used, the check stops before contacting the FAA and shows the reason; the last successful check is kept. A Flight Program can enable daily monitoring on at most 25 aircraft; turn monitoring off on one aircraft before enabling another.
 

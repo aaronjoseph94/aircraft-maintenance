@@ -37,68 +37,68 @@
   "1": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   },
   "2": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   },
   "3": {
    "bytes": 1071117,
    "documents": 1735,
-   "indexRanges": 69
+   "indexRanges": 70
   }
  },
  "snapshot.board": {
   "1": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   },
   "2": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   },
   "3": {
    "bytes": 1092626,
    "documents": 1814,
-   "indexRanges": 77
+   "indexRanges": 78
   }
  },
  "workOrder.save": {
   "1": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   },
   "2": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   },
   "3": {
    "bytes": 980903,
    "documents": 1485,
-   "indexRanges": 50
+   "indexRanges": 51
   }
  },
  "taskCard.save": {
   "1": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   },
   "2": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   },
   "3": {
    "bytes": 787180,
    "documents": 1239,
-   "indexRanges": 36
+   "indexRanges": 37
   }
  },
  "taskCard.evidence": {
@@ -173,17 +173,17 @@
   "1": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   },
   "2": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   },
   "3": {
    "bytes": 663453,
    "documents": 1038,
-   "indexRanges": 32
+   "indexRanges": 33
   }
  },
  "history.costReport": {
@@ -377,36 +377,36 @@
   "1": {
    "bytes": 876951,
    "documents": 1134,
-   "indexRanges": 35
+   "indexRanges": 36
   },
   "3": {
    "bytes": 876951,
    "documents": 1134,
-   "indexRanges": 35
+   "indexRanges": 36
   }
  },
  "auditHistory.summary.31d": {
   "1": {
    "bytes": 1325187,
    "documents": 1368,
-   "indexRanges": 45
+   "indexRanges": 46
   },
   "3": {
    "bytes": 1325187,
    "documents": 1368,
-   "indexRanges": 45
+   "indexRanges": 46
   }
  },
  "auditHistory.summary.365d": {
   "1": {
    "bytes": 3165632,
    "documents": 2513,
-   "indexRanges": 90
+   "indexRanges": 91
   },
   "3": {
    "bytes": 3165632,
    "documents": 2513,
-   "indexRanges": 90
+   "indexRanges": 91
   }
  }
 }

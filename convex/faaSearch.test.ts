@@ -5,20 +5,31 @@
  * Layer: Test. convex-test suite with a stubbed FAA; never shipped.
  * Dependencies: convex/faaSearch.ts, convex/airworthiness.ts,
  *   convex/faaCredentials.ts, convex/secrets.ts, convex/schema.ts,
- *   src/domain/faaSearch, src/data/demo.ts (fixture).
+ *   src/domain (faaSearch, recordsTimeZone), src/data/demo.ts and
+ *   tests/fixtures/recordsSettings.ts (fixtures).
  */
 import { ConvexError } from "convex/values";
 import { convexTest } from "convex-test";
-import { it, expect, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { FAA_GLOBAL_DAILY } from "./faaSearch";
 import { FAA_SECRET } from "./faaCredentials";
-import { recordsDate } from "./recordsDate";
 import { sealSecret } from "./secrets";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
+
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -239,7 +250,7 @@ it("shows the search's refusals as ConvexErrors, including one from the FAA sear
     await t.run(async (ctx) => {
       const credential = (await ctx.db.query("faaCredentials").unique())!;
       await ctx.db.patch(credential._id, {
-        expiresOn: recordsDate(),
+        expiresOn: dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
       });
     });
     await expect(
@@ -247,6 +258,28 @@ it("shows the search's refusals as ConvexErrors, including one from the FAA sear
     ).rejects.toMatchObject(shown("Renew the FAA API key before searching."));
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it("refuses a key at its renewal date in the stored records time zone", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // 14:30 on 4 Nov in Auckland; still 3 Nov in New York, the default.
+  vi.setSystemTime(new Date("2026-11-04T01:30:00Z"));
+  const { t, editor, args } = await fixture();
+  await insertZoneRow(t, "Pacific/Auckland");
+  const request = stubFaa(1);
+  try {
+    await t.run(async (ctx) => {
+      const credential = (await ctx.db.query("faaCredentials").unique())!;
+      await ctx.db.patch(credential._id, { expiresOn: "2026-11-04" });
+    });
+    await expect(
+      editor.action(api.faaSearch.search, args),
+    ).rejects.toMatchObject(shown("Renew the FAA API key before searching."));
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   }
 });
 

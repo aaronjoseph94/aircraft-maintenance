@@ -8,42 +8,92 @@
  *   that cleared and returned is sent, and unread, again), deployment-wide
  *   dates sent once to system administrators, whatever their groups, and a
  *   program's alerts reaching a system administrator only through its groups,
- *   and a member's problem-report backlog reaching the administrators at
- *   once.
+ *   a member's problem-report backlog reaching the administrators at once,
+ *   and the organization's name heading each urgent email and share warning.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/urgentAlerts.ts, convex/alerts.ts,
  *   convex/expiringItems.ts, convex/rateLimits.ts, convex/schema.ts,
- *   src/domain (alerts, reportBacklog), tests/fixtures/alertProgram.ts.
+ *   src/domain (alerts, recordsTimeZone, reportBacklog), tests/fixtures
+ *   (alertProgram, recordsSettings).
  */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { DAY } from "./rateLimits";
-import { recordsDate } from "./recordsDate";
 import { IMMEDIATE_CAP_KEY, IMMEDIATE_EMAILS_PER_DAY } from "./urgentAlerts";
 import { computeAlerts } from "../src/domain/alerts";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import { MAX_OPEN_REPORTS_PER_MEMBER } from "../src/domain/reportBacklog";
 import {
   DEMO_PROGRAM,
   OTHER_PROGRAM,
+  saveEmailSettings,
   seedAlertProgram,
   sentEmails,
   stubResend,
   type AlertWorld,
 } from "../tests/fixtures/alertProgram";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 
 const inProgram = { programUuid: DEMO_PROGRAM };
+// Built at run time so no literal looks like a credential to a secret
+// scanner.
+const APP_KEY = "re_test_fake_app_" + "0".repeat(12);
+const APP_SETTINGS = {
+  key: APP_KEY,
+  fromAddress: "alerts@example.com",
+  organizationName: "Skyline",
+};
 const SUBJECT = "Demo Flight Operations: 2 urgent alerts";
 
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const deliveries = (t: AlertWorld["t"]) =>
   t.run((ctx) => ctx.db.query("alertDeliveries").collect());
 const sendImmediate = (t: AlertWorld["t"]) =>
   t.action(internal.urgentAlerts.sendImmediate, inProgram);
+const scheduledNames = async (t: AlertWorld["t"]) =>
+  (
+    await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())
+  ).map((job) => job.name);
+
+// A deployment restored without the key the settings were sealed under: k1
+// is gone and only k2 is configured.
+function useOnlyOtherEncryptionKey() {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${"A".repeat(43)}=`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+}
+
+// Push counts as set up once all three VAPID variables are present.
+function stubPushKeys() {
+  vi.stubEnv("VAPID_PUBLIC_KEY", "B".repeat(87));
+  vi.stubEnv("VAPID_PRIVATE_KEY", "k".repeat(43));
+  vi.stubEnv("VAPID_SUBJECT", "mailto:alerts@example.test");
+}
+
+function addDevice(t: AlertWorld["t"], userId: Id<"users">) {
+  return t.run((ctx) =>
+    ctx.db.insert("pushSubscriptions", {
+      userId,
+      endpoint: "https://fcm.googleapis.com/fcm/send/admin-phone",
+      keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+      createdAt: 0,
+      lastSeenAt: 0,
+    }),
+  );
+}
 
 it("emails new urgent alerts at once to opted-in members, and never the same alert twice", async () => {
   const { t } = await seedAlertProgram();
@@ -202,6 +252,127 @@ it("retries a failed email by itself, a few times with growing delays", async ()
   await failing.t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(request).toHaveBeenCalledTimes(4);
   error.mockRestore();
+});
+
+it("sends urgent emails with the key saved in the app, from the organization's sender", async () => {
+  const { t } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await sendImmediate(t)).toMatchObject({ sent: 1, skipped: false });
+  const [, init] = request.mock.calls[0];
+  expect(new Headers(init?.headers).get("Authorization")).toBe(
+    `Bearer ${APP_KEY}`,
+  );
+  expect(sentEmails(request)[0].from).toBe('"Skyline" <alerts@example.com>');
+});
+
+it("opens urgent emails and the share warning with the organization's name, keeping subjects, from the organization's sender", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
+  expect(
+    await t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    }),
+  ).toMatchObject({ sent: 1 });
+  const [urgent, warning] = sentEmails(request);
+  expect(urgent.subject).toBe(SUBJECT);
+  expect(warning.subject).toBe(
+    "System: Demo Flight Operations reached its share of urgent alert emails",
+  );
+  for (const email of [urgent, warning]) {
+    expect(email.text.startsWith("Skyline\n\n")).toBe(true);
+    expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
+    expect(email.from).toBe('"Skyline" <alerts@example.com>');
+  }
+});
+
+it("opens urgent emails with no heading line before the organization has a name", async () => {
+  const { t } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, {
+    key: APP_KEY,
+    fromAddress: "alerts@example.com",
+  });
+  await sendImmediate(t);
+  const [email] = sentEmails(request);
+  expect(email.text.startsWith(`${SUBJECT}\n`)).toBe(true);
+  expect(email.html.startsWith(`<p><strong>${SUBJECT}</strong></p>`)).toBe(
+    true,
+  );
+});
+
+it("sends no share warning for saved settings without a key, even with the variables set", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  const warn = () =>
+    t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    });
+  expect(await warn()).toMatchObject({ sent: 1 });
+  request.mockClear();
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await warn()).toEqual({ sent: 0, failed: 0, capped: 0 });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("still pushes urgent alerts while the saved key cannot be read, and sends no email", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  useOnlyOtherEncryptionKey();
+  stubPushKeys();
+  await addDevice(t, ids.a.userId);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await sendImmediate(t)).toEqual({
+    sent: 0,
+    failed: 0,
+    capped: 0,
+    pushed: 1,
+    skipped: false,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await scheduledNames(t)).toEqual(["push:sendUrgent"]);
+  expect(logged).toHaveBeenCalledWith("Saved setting cannot be opened.", {
+    setting: "emailSettings",
+    keyId: "k1",
+  });
+});
+
+it("sends no share warning while the saved key cannot be read, never falling back to the variables", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  await t.run((ctx) => ctx.db.patch(ids.a.userId, { isAdmin: true }));
+  await saveEmailSettings(t, APP_SETTINGS);
+  useOnlyOtherEncryptionKey();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(
+    await t.action(internal.urgentAlerts.sendShareWarning, {
+      ...inProgram,
+      share: 1,
+    }),
+  ).toEqual({ sent: 0, failed: 0, capped: 0 });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("queues urgent push before loading the email settings, so a loader that fails cannot hold it back", async () => {
+  const { t, ids } = await seedAlertProgram();
+  const request = stubResend();
+  stubPushKeys();
+  await addDevice(t, ids.a.userId);
+  // Two settings rows: reading them throws, as any fault in the loader would.
+  await saveEmailSettings(t, APP_SETTINGS);
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  await expect(sendImmediate(t)).rejects.toThrow(
+    "Alert email settings could not be loaded.",
+  );
+  expect(request).not.toHaveBeenCalled();
+  expect(await scheduledNames(t)).toEqual(["push:sendUrgent"]);
 });
 
 it("honours the urgent email choice", async () => {
@@ -436,13 +607,13 @@ it("judges calendar limits on the records time zone's date, not the UTC date", a
   vi.setSystemTime(new Date("2026-11-11T05:00:00Z"));
   expect(await sendImmediate(t)).toMatchObject({ sent: 1 });
   expect(sentEmails(request)[2].text).toContain("N206DF is grounded");
-  // A deployment further west sets RECORDS_TIME_ZONE.
+  // An install further west keeps its records in Pacific time.
   const west = await seedAlertProgram();
   await west.t.run(async (ctx) => {
     for (const i of await ctx.db.query("inspections").collect())
       await ctx.db.patch(i._id, { dueDate: "2026-11-10" });
   });
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Los_Angeles");
+  await insertZoneRow(west.t, "America/Los_Angeles");
   expect(await sendImmediate(west.t)).toMatchObject({ sent: 0 });
 });
 
@@ -522,7 +693,10 @@ it("makes a returning alert unread again, and keeps the marks of alerts that las
   await ground(world, true);
   const shown = async () => {
     const snapshot = await a.query(api.operations.snapshot, {});
-    return computeAlerts(snapshot!, recordsDate()).map((x) => x.key);
+    return computeAlerts(
+      snapshot!,
+      dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
+    ).map((x) => x.key);
   };
   const before = await shown();
   const grounded = before.find((k) => k.startsWith("aircraft-grounded"))!;
@@ -579,7 +753,7 @@ const SECRET_LINE = "Entra client secret expired on 2020-01-01";
 const linesAbout = (request: ReturnType<typeof stubResend>, text: string) =>
   sentEmails(request).filter((e) => e.text.includes(text));
 
-// A system administrator in no permission group, as admin.bootstrap creates
+// A system administrator in no permission group, as a setup-code claim creates
 // the first one, with both email switches on.
 async function addRoot(t: AlertWorld["t"]) {
   const subject = await t.run(async (ctx) => {

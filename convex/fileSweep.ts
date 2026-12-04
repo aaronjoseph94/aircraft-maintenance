@@ -78,11 +78,12 @@ function sweepMode(value: string | undefined): SweepMode {
  * Checks the next files that are more than {@link UNREFERENCED_FILE_AGE} old,
  * oldest first, from the day of its first run on, and for each that no table
  * in `STORAGE_REFERENCES` refers to (a record, attachment, manual, photo,
- * Form 337 copy or upload ticket) logs "fileSweep would delete" in report
- * mode, or deletes it and logs "fileSweep deleted" in delete mode, with its
- * storage id, size, content type and creation time. Off, it reads and writes
- * nothing. Runs apart from the manual-ticket clean-up, so a failure in one
- * never stops the other. Saves its place in the fileSweep row.
+ * Form 337 copy, branding image or upload ticket) logs "fileSweep would
+ * delete" in report mode, or deletes it and logs "fileSweep deleted" in
+ * delete mode, with its storage id, size, content type and creation time.
+ * Off, it reads and writes nothing. Runs apart from the manual-ticket
+ * clean-up, so a failure in one never stops the other. Saves its place in
+ * the fileSweep row.
  */
 export const sweepFiles = internalMutation({
   args: {},

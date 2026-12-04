@@ -2,8 +2,8 @@
  * Responsibility: The fictional workspace demo mode starts from, and the
  *   sample owner and board member it can switch to.
  * Layer: Data. Fixture builders only; no storage, no React.
- * Dependencies: src/domain/model.ts, airworthiness.ts and
- *   components/records.ts (types).
+ * Dependencies: src/domain/model.ts, airworthiness.ts,
+ *   components/records.ts and settingVersions.ts (types).
  *
  * Server tests seed from demoSnapshot() too, so a change here changes them.
  */
@@ -17,6 +17,7 @@ import type {
 } from "../domain/model";
 import type { AD } from "../domain/airworthiness";
 import type { Component } from "../domain/components/records";
+import type { SettingVersion } from "../domain/settingVersions";
 
 const DEMO_PROGRAM_UUID = "demo-program";
 const DEMO_ADMIN_ID = "demo-admin";
@@ -25,7 +26,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * Builds the demo workspace: one program, three Cessnas, the administrator
- * signed in, a pilot group, an open problem report and four inspections.
+ * signed in, a pilot group, an open problem report, four inspections, and
+ * the records time zone adopted and then confirmed as New York.
  * Every aircraft's setup has gaps; demoWorkspace() completes two of them.
  *
  * @returns A new snapshot on each call, so callers may mutate it. Times are
@@ -61,7 +63,34 @@ export function demoSnapshot(): Snapshot {
     discrepancies: [demoReport(user.id, now)],
     inspections: demoInspections(now),
     audit: [],
+    settingVersions: { recordsTimeZone: demoZoneVersions(user.id, now) },
   };
+}
+
+// The demo has no deployment variable, so the system adopted the default,
+// and the administrator confirmed it, as a new install's first steps do.
+function demoZoneVersions(adminId: string, now: number): SettingVersion[] {
+  const zone = "America/New_York";
+  return [
+    {
+      version: 2,
+      savedAt: now - 29 * DAY_MS,
+      savedBy: adminId,
+      reason: "Our base keeps New York time.",
+      payload: JSON.stringify({
+        timeZone: zone,
+        confirmed: true,
+        previousTimeZone: zone,
+      }),
+    },
+    {
+      version: 1,
+      savedAt: now - 30 * DAY_MS,
+      savedBy: "system",
+      reason: "Adopted the default; RECORDS_TIME_ZONE was not set.",
+      payload: JSON.stringify({ timeZone: zone, confirmed: false }),
+    },
+  ];
 }
 
 /**

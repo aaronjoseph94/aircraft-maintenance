@@ -4,14 +4,14 @@
  * Layer: Server. One runCommand mutation, the rules being the domain's; the
  *   attachment functions check access themselves. Every change is audited.
  * Dependencies: convex (runCommand, programContext, access, attachments,
- *   collections, management, recordNumbers, recordsDate, recurringParts,
+ *   collections, management, recordNumbers, recordsZone, recurringParts,
  *   workingSet, workOrderCopies, urgentAlerts, userErrors), src/domain
  *   (workOrders, workOrderComponentCorrections, model, changeLog,
  *   inventoryAttachments).
  */
 import { prepareRecurringParts } from "./recurringParts";
 import { dropRecordNumber, readRecordNumbers } from "./recordNumbers";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import {
   inLoadOrder,
   looseCardDocs,
@@ -378,7 +378,7 @@ async function orderNumbering(
   previous: WorkOrder | undefined,
   now: number,
 ): Promise<Numbering> {
-  const today = recordsDate(now);
+  const today = await recordsDate(ctx, now);
   if (command.action !== "save") return { today };
   const keys = [command.fields.number, previous?.number ?? ""]
     .filter(Boolean)

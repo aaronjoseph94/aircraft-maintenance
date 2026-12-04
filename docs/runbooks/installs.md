@@ -14,7 +14,7 @@ The settings are one JSON object, the `INSTALL_SETTINGS` variable of the install
 | `additionalConvexDeployments` | Up to 2 more `{ "convexUrl", "convexSiteUrl" }`, still reachable during a change  | Only while [the backend address changes](#change-an-installs-backend-address)                                        |
 | `demo`                        | `off`, `offered` (**Explore the local demo** on sign-in) or `only` (no backend)   | Default `off`. A customer install is always `off`                                                                    |
 | `environment`                 | `production` or `staging`                                                         | Default `production`. Only the vendor's staging install is `staging`                                                 |
-| `appName`                     | The name the app shows                                                            | 1 to 60 characters; default the product name                                                                         |
+| `appName`                     | The name the app shows until the organization's name is saved in Settings         | 1 to 60 characters; default the product name                                                                         |
 | `workerName`                  | The Cloudflare Worker's name, and the install's id in error reports               | Lowercase letters, digits and dashes                                                                                 |
 | `host`                        | The site's domain                                                                 | A custom domain, or `<workerName>.<subdomain>.workers.dev`                                                           |
 | `securityContacts`            | 1 or 2 `mailto:` or `https:` addresses for `security.txt`, in order of preference | At least one `mailto:`, and the vendor's address (`VENDOR_SECURITY_CONTACT`) first. Required unless `demo` is `only` |
@@ -56,7 +56,6 @@ Or it prints why it refuses and exits 1, for example `A customer install never o
 
 - the variable `INSTALL_SETTINGS`;
 - the secrets `CONVEX_DEPLOY_KEY` (a production key, `prod:…`, for the deployment `convexUrl` names; none for a demo-only install), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
-- `FIRST_ADMIN_PASSWORD`, only until First-time setup is green;
 - **a deployment branch rule that allows `main` only.** A run started from another branch runs that branch's copy of the workflows, so the rule is the only guard on the install's secrets.
 
 **The repository, for the vendor only,** holds the variables `VENDOR_SENTRY_DSN`, `VENDOR_SENTRY_ORG`, `VENDOR_SENTRY_PROJECT` and `VENDOR_SECURITY_CONTACT`, and the secret `VENDOR_SENTRY_AUTH_TOKEN` (source-map uploads). It also holds the variable `STAGING_ENABLED`, which turns staging's automatic deploys on: Deploy staging reads it before any environment applies, so on an environment it has no effect.
@@ -64,7 +63,7 @@ Or it prints why it refuses and exits 1, for example `A customer install never o
 Keep the two apart, both ways:
 
 - **No `VENDOR_` name on an install's environment.** An environment's secret or variable overrides the repository's of the same name, so a `VENDOR_SENTRY_DSN` there would send that install's error reports elsewhere, and a `VENDOR_SECURITY_CONTACT` would change whose address its `security.txt` lists first.
-- **No install's name at repository or organisation level:** not `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `FIRST_ADMIN_PASSWORD` or `INSTALL_SETTINGS`. A job reads a repository (or organisation) secret or variable whenever its environment lacks one of that name, whether it was run by hand or called, so a `CLOUDFLARE_API_TOKEN` there would stand in for an install that lacks its own, and publish with it. The wizard refuses to turn staging's deploys on while any of them is there.
+- **No install's name at repository or organisation level:** not `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` or `INSTALL_SETTINGS`. A job reads a repository (or organisation) secret or variable whenever its environment lacks one of that name, whether it was run by hand or called, so a `CLOUDFLARE_API_TOKEN` there would stand in for an install that lacks its own, and publish with it. The wizard refuses to turn staging's deploys on while any of them is there.
 
 ### Check an install's environment
 
@@ -119,7 +118,7 @@ gh auth login
 bash scripts/setup-staging.sh
 ```
 
-It first names the repository it will change and asks to go on. It never asks for a secret: each one goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 17 stages:
+It first names the repository it will change and asks to go on. It never asks for a secret, nor for the setup code: each secret goes from the provider's page straight into GitHub's settings, and the wizard checks it there by name. Its 18 stages:
 
 1. The vendor organisation on Convex, Cloudflare and Sentry: the vendor's owner holds each, and the vendor's administrator is an administrator.
 2. The GitHub environment `staging`, restricted to `main`.
@@ -131,13 +130,14 @@ It first names the repository it will change and asks to go on. It never asks fo
 8. The upload token as the repository secret `VENDOR_SENTRY_AUTH_TOKEN`.
 9. `VENDOR_SECURITY_CONTACT`.
 10. Staging's `INSTALL_SETTINGS`, written from the answers and checked with `install-overlay.mjs --check --kind vendor`.
-11. No `VENDOR_` name on `staging`, and no install's name at repository level.
-12. **First-time setup** for `staging`, with `FIRST_ADMIN_PASSWORD`. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
-13. `FIRST_ADMIN_PASSWORD` deleted from `staging`.
-14. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
-15. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions), so no deploy key reaches a shell.
-16. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`. The stage waits while `main` still has `deploy.yml`, which would create `production` again. Keep the `backups` environment.
-17. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; and a green `Deploy staging` run by hand. The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
+11. No `VENDOR_` name on `staging`, no install's name at repository level, and no `FIRST_ADMIN_PASSWORD` left on `staging` by the setup before setup codes: nothing reads it, so the stage asks you to delete it.
+12. **First-time setup** for `staging`, opened with a setup code, as for a customer's install. You make the code on the [setup-code page](../install-setup.md#the-setup-code-page), opened from the clone, and keep it to yourself; whoever holds it can claim staging. You run First-time setup with its **fingerprint** (`sc1.…`, two hashes of the code) as `setup_code_fingerprint`: the fingerprint opens setup for 7 days but cannot claim it. The wizard never sees the code or the fingerprint. The check looks for a green run whose job is `Set up staging`, so another install's later setup never counts.
+13. The first deploy, by hand: a green **Deploy an install** run whose job is `Deploy staging`, and the site serving staging's settings with `noindex` and the label.
+14. **Claim staging** at `<site>/setup` with the code, your name and email, and a password: you become staging's first system administrator, a vendor staff member, and setup closes. The check asks staging's deployment for `setupCode:status` and passes only on `ready`. If the code is lost or 7 days pass, make a new code and run First-time setup again with its fingerprint ([Open setup again](#open-setup-again)).
+15. Email sending: the vendor's staging Resend key, entered in staging's app under Settings → System → Email sending (never in the wizard), until Email sending shows On with an accepted test. Then delete `RESEND_API_KEY` and `RESEND_FROM` from staging's Convex deployment if they are set: once a key is saved in the app they are ignored, and they stop working after the next release.
+16. The sample program: `sampleProgram:seed` with the first administrator's email, run from the Convex dashboard (Functions), so no deploy key reaches a shell.
+17. The old `production` environment retired, with `PRODUCTION_URL` and `VITE_SENTRY_DSN`. The stage waits while `main` still has `deploy.yml`, which would create `production` again. Keep the `backups` environment.
+18. `STAGING_ENABLED` set to `true` at repository level, last, and only once all of these pass again: the `main`-only branch rule; staging's three secrets and `INSTALL_SETTINGS`; no `VENDOR_` name on `staging`; no `FIRST_ADMIN_PASSWORD` on `staging`; no install's secret or settings at repository level; a green `Set up staging` run; a green `Deploy staging` run by hand; and staging claimed (`setupCode:status` is `ready`). The stage names each one that fails, and sets nothing. From then on, each green push to `main` deploys staging.
 
 The answers (addresses and names, never a secret) are kept in `.env.staging-wizard`, which git ignores.
 
@@ -149,7 +149,7 @@ Run it again at any time, for example after a step you skipped:
 - **Staging's settings.** When `INSTALL_SETTINGS` already exists, stage 10 shows each field your answers would change, and saves only after a yes. It refuses, and stops, when the change would touch `convexUrl`, `convexSiteUrl`, `additionalConvexDeployments`, `workerName` or `host`: on a live install, another deployment is a new install, and a new address takes [three deploys](#change-an-installs-backend-address).
 - **Every check runs again,** and passes at once for work already done.
 - **A check you skip** is listed at the end as still to do.
-- **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow).
+- **First-time setup and the first deploy** are not offered again once a green run for `staging` exists (among the 20 newest green runs of each workflow), the claim is not asked for again once staging is set up, and email sending is not asked again once you confirmed it on an earlier run (`STAGING_EMAIL_ACCEPTED` in the answers file).
 
 A rerun finishes set-up; it never moves a live staging. Change a live staging's settings as for any install: [Change a setting](#change-a-setting).
 
@@ -159,10 +159,31 @@ At 20 fleet-years the load test measured the administrator's snapshot at about 1
 
 ## Set up a new install
 
-1. **The environment.** Create the install's GitHub environment, restricted to `main`, with `INSTALL_SETTINGS` (checked as [above](#check-settings-before-saving-them)), `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `FIRST_ADMIN_PASSWORD`. [Check it](#check-an-installs-environment).
-2. **First-time setup.** Run the **First-time setup** workflow from `main` with `environment` set to the install, the first administrator's `admin_name` and `admin_email`, and `empty_deployment` ticked. It reads the install's settings, checks the deploy key's deployment, refuses a deployment that already has users, sets the sign-in keys and the site address, deploys the Convex functions after checking the deployment's address, and creates the first system administrator. It refuses a demo-only install, which has no Convex deployment. Run it before the install's first deploy: the two share one queue per install, and a deploy queued behind a waiting First-time setup cancels it.
-3. **Delete `FIRST_ADMIN_PASSWORD`** from the environment.
-4. **Deploy.** Run **Deploy an install** from `main` for the install. For a customer install it asks for a backup first. For staging, then set `STAGING_ENABLED` to `true`.
+A customer install needs approved error-report wording before it is set up. Until a lawyer has approved the wording in its privacy notice and the vendor's facts are settled, both **First-time setup** and **Deploy an install** refuse the install ([Error reports](../error-reports.md#facts-to-settle-before-either-draft-is-used)), so get the approval first. First-time setup opens setup for only 7 days, and the customer cannot claim until the site is deployed. If setup's 7 days run out before the site is deployed, for example because a deploy failed or was late, the customer sends a new fingerprint and you run First-time setup again ([Open setup again](#open-setup-again)). Staging and the demo are not held back.
+
+The customer first opens their accounts and sends you their values, following [the install guide](#the-install-guide-and-the-setup-code-page) up to [7. Hand over to your vendor](../guide/install-guide.md#7-hand-over-to-your-vendor). Put the deploy key, Cloudflare token and account ID straight into the environment's secrets, then delete them from the channel they came through and tell the customer they are stored. R2 values, when the vendor runs the customer's backups, go to the backup job's `R2_*` secrets and `R2_BUCKET` variable ([Backup and restore](backup-restore.md)).
+
+1. **The environment.** Create the install's GitHub environment, restricted to `main`, with `INSTALL_SETTINGS` (checked as [above](#check-settings-before-saving-them)), `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. [Check it](#check-an-installs-environment). Delete any `FIRST_ADMIN_PASSWORD` an environment still holds; nothing reads it. Delete any `BOOTSTRAP_ADMIN_PASSWORD` from the Convex deployment's environment variables too, and reset that administrator's password if it is still the one stored there.
+2. **The customer's fingerprint.** The customer makes a setup code on the [setup-code page](../install-setup.md#the-setup-code-page) ([6. Make your setup code](../guide/install-guide.md#6-make-your-setup-code)) and sends you only its fingerprint (`sc1.…`). If they send the code, or part of it, do not use it: ask for a new code. If First-time setup refuses the value as a setup code, delete that workflow run (Actions → the run → Delete workflow run), since its inputs and step log show the value, and ask for a new code.
+3. **First-time setup.** Run the **First-time setup** workflow from `main` with `environment` set to the install, `setup_code_fingerprint` set to the fingerprint, and `empty_deployment` ticked. For a customer install it first refuses wording that is not approved. It reads the install's settings, checks the deploy key's deployment, checks the fingerprint, refuses a deployment that already has users, sets the sign-in keys and the site address, deploys the Convex functions after checking the deployment's address, and opens first-administrator setup for 7 days; its Summary says until when. It refuses a demo-only install, which has no Convex deployment. Run it before the install's first deploy: the two share one queue per install, and a deploy queued behind a waiting First-time setup cancels it.
+4. **Deploy.** Run **Deploy an install** from `main` for the install. For a customer install it asks for a backup first. For staging, the wizard sets `STAGING_ENABLED` last, once staging is claimed ([stage 18](#set-staging-up)).
+5. **The customer claims the install** at `<site>/setup` with their code ([10. Claim your install](../guide/install-guide.md#10-claim-your-install)), and becomes its first system administrator. You never receive the code. The guide's step 11 then takes them through Getting started, their Resend key included, which you never receive either.
+
+### The install guide and the setup-code page
+
+The customer follows [the install guide](../guide/install-guide.md) (`docs/guide/install-guide.md`) and makes their code on [the setup-code page](../guide/setup-code.html) (`docs/guide/setup-code.html`). Customers cannot see this repository, so the guide links only to provider pages and its own steps.
+
+- **Publish both on the vendor's site.** Until it has one, send both as files. The setup-code page follows its [hosting rules](../install-setup.md#hosting-rules): an origin of its own, so the guide goes elsewhere.
+- **Fill in the guide's vendor placeholders before sending it:** `<the Convex plan your vendor names>`, `<the secure channel your vendor names>` and `<address of the setup-code page>`. The customer fills in the rest.
+- **Check that both still match `main` before sending.** A copy from an older release can name another hash, or Settings places that have moved. The guide's step 6 quotes the page's SHA-256, and `scripts/installGuide.test.ts` fails when the two differ.
+
+### Open setup again
+
+When the code is lost, or 7 days pass unclaimed, ask the customer for a new code's fingerprint and run **First-time setup** again with it; the old code stops working. It is refused once the install has any account ("This install already has accounts; setup stays closed."): from then on a system administrator creates accounts in the app. [Details](../install-setup.md#opening-setup-again).
+
+### An install claimed by someone else
+
+If the customer sees "This install is already set up. Sign in." and nobody on their side claimed it, do not use the install. Give it a fresh Convex deployment, then run First-time setup on it with a new code's fingerprint. [Details](../install-setup.md#an-install-claimed-by-someone-else).
 
 ### Custom domains: the check comes late
 
@@ -175,6 +196,8 @@ First-time setup checks the deploy key against `INSTALL_SETTINGS` before it touc
 3. Run **Deploy an install** from `main` for that environment. For a customer install, take a Convex backup first; the run asks.
 
 Devices fetch the settings at each start and each time they come back online. A new `appName` then shows in every open window, with no reload. The other settings apply at the device's next start after that, offline included, with one exception: a new `convexUrl`, which takes [three deploys](#change-an-installs-backend-address). A deploy that changes the Content-Security-Policy also shows "A new version is ready".
+
+**The organization's name and look win.** Once a system administrator saves the organization's name in Settings, the install's Worker reads it, with the accent and the image versions, from the Convex site (`CONVEX_SITE_URL`, which the deploy sets from `convexSiteUrl` or the `<name>.convex.site` twin of `convexUrl`; a demo-only install has none). That name replaces `appName` on the sign-in screen, in the title and in the manifest, so `appName` only names an install before its first save. The Worker waits at most 1.5 s for Convex and keeps a copy at the edge: a fresh one for 60 s, so a change in Settings shows before sign-in within a minute, and a last good one kept at most 7 days, which may answer during a Convex outage. Cloudflare's cache is best effort and per data centre, so no hold is promised: during an outage a device may get the defaults (`appName`, the default accent, no logo). Cloudflare's Cache API does nothing on a `workers.dev` host, so there (as on staging) every request reads Convex, and an outage falls back to `appName` at once. A failure logs one line in the Worker's logs, such as `Branding: Convex unavailable (status 500).`, never a value.
 
 ## Change an install's backend address
 

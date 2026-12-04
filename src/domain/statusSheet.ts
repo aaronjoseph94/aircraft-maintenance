@@ -49,7 +49,7 @@ import { deferralLabel, type Deferral } from "./deferrals";
 import { isCurrentAircraftFile } from "./aircraftFiles";
 import { formatUtcMinute } from "./flights";
 import { Rejection } from "./rejection";
-import { PRODUCT_NAME } from "./productIdentity";
+import { THIS_SYSTEM } from "./productIdentity";
 
 const SECONDS_PER_HOUR = 3600;
 const BYTES_PER_KB = 1024;
@@ -562,7 +562,7 @@ function form337Section(s: Snapshot, a: Aircraft): StatusSection {
       : [["No Form 337 copies on file", "-", "-"]],
     notes: archived
       ? [
-          `${archived} archived Form 337 ${archived === 1 ? "copy is" : "copies are"} not listed. Archived copies are kept in ${PRODUCT_NAME} (View aircraft > Form 337 copies > Show archived).`,
+          `${archived} archived Form 337 ${archived === 1 ? "copy is" : "copies are"} not listed. Archived copies are kept in ${THIS_SYSTEM} (View aircraft > Form 337 copies > Show archived).`,
         ]
       : [],
   };

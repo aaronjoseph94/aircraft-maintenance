@@ -19,6 +19,7 @@ members have no Settings page.
 | Alerts         | Everyone                      |
 | This device    | Everyone                      |
 | Flight Program | Flight Program administrators |
+| Organization   | System administrators         |
 | System         | System administrators         |
 
 ## My account
@@ -73,16 +74,59 @@ These settings stay on this device and do not follow your account.
 
 Users and access are in [Administration](Administration.md).
 
+## Organization
+
+Install-wide settings every Flight Program shares.
+
+| Item              | Does                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Getting started   | Every setup step and whether it is done, each linking to where it is done; **Hide from the overview** or **Show on the overview** for the whole install                                    |
+| Details           | The organization's name, short name, address with contact, website and certificate number (**Save details**)                                                                               |
+| Flight types      | What the flight form offers as **Type of operation**: **Add a flight type**, **Make default**, move up or down, **Retire…** and **Restore**                                                |
+| Records time zone | The calendar the server keeps for overdue alerts, new work order and job card number years, board quarters and exports: **Change time zone**, or **Keep this time zone** while unconfirmed |
+| Privacy and terms | Each text's current version, date and publisher; **Edit privacy notice** and **Edit terms of use** open the editor, which publishes the next version (**Publish version N**)               |
+
+Getting started is checked from the server when the block opens and after
+each hide or show, so it needs a connection; a change saved in another block
+shows the next time Settings opens. Offline the block reads "Connect to check
+setup progress." A failed check shows its error with **Try again**. The steps are in
+[Install setup](../install-setup.md#getting-started).
+
+Every view sees the name, certificate number and postal address on **About
+these records**; only system administrators see the contact name, email and
+phone. A save that changes nothing says "No changes to save." The fields are
+in [Organization](../organization.md).
+
+A type is retired, never deleted, so flights keep the type they were logged
+with. To fix a spelling, add the corrected type and retire the old one. The
+rules are in [Flight types](../flight-log-options.md#flight-types). Changes
+need a connection; offline the block reads "Reconnect to change." A link to
+`/settings#organization-flight-types` opens the block itself.
+
+A records time zone change needs a reason, which everyone sees on **About
+these records** and on exports. The block asks before a change and says when
+it moves today's date or the year of new work order and job card numbers.
+Nothing recorded is re-dated or renumbered. The rules are in
+[Records time zone](../records-time-zone.md).
+
+The privacy and terms editor keeps an unpublished draft on the device, for
+the administrator who wrote it only, until it is published, and clears it at
+sign-out and when the session ends. Publishing needs a connection and a note
+saying what changed, and is refused while the text holds a `[[placeholder]]`
+or the text or note holds a hidden or control character. In the demo the editor opens but cannot publish. The rules
+are in [Privacy notice and terms of use](../privacy-and-terms.md).
+
 ## System
 
-| Item                      | Does                                                                                                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployment status         | What the deployment has turned on (alert email, device alerts, browser error reporting)                                                                                                                                                |
-| FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                          |
-| Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                   |
-| Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                   |
-| Off-site backups          | The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old |
-| CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                              |
+| Item                      | Does                                                                                                                                                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployment status         | What the deployment has turned on (alert email, device alerts, browser error reporting)                                                                                                                                                        |
+| Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
+| FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                                  |
+| Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                           |
+| Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
+| Off-site backups          | The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old         |
+| CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
 
 Backups do not run on a schedule yet: whoever runs the deployment starts each
 run by hand, so the warning shows once the newest copy is more than 26 hours

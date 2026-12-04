@@ -82,6 +82,11 @@ export interface PaperCheckWorkRow {
   signedBy: string;
   photo: "Yes" | "No";
   checked: "";
+  /**
+   * The work order number alone ("" when it has none), so a row split
+   * across pages can name its order on each part.
+   */
+  number: string;
 }
 
 /** The month's paper check for one aircraft, in reading order. */
@@ -116,7 +121,10 @@ export const PAPER_CHECK_FLIGHT_COLUMNS = [
   "Checked",
 ] as const;
 
-/** The work table's headings, in {@link PaperCheckWorkRow} field order. */
+/**
+ * The work table's headings, in {@link PaperCheckWorkRow} field order; the
+ * number has no column of its own, as the summary starts with it.
+ */
 export const PAPER_CHECK_WORK_COLUMNS = [
   "Date",
   "Work order",
@@ -269,6 +277,7 @@ function workRow(
     signedBy: w.closeout?.completedBy.name || w.supervisor,
     photo: hasPhoto(files, "work-order", w.uuid),
     checked: "",
+    number: w.number,
   };
 }
 

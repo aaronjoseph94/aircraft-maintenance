@@ -23,7 +23,10 @@ None of these is the signed maintenance record. The signed paper logbook is.
 
 **Export status sheet** on **View aircraft** saves a PDF: the aircraft's
 status and reasons, totals, installed components and their limits,
-inspections, ADs with their next due, Form 337 copies and open problems. Use
+inspections, ADs with their next due, Form 337 copies and open problems. The
+band at the top of each page names the organization, with its certificate
+number when one is saved, and the date and records time zone its statuses
+were judged on. A last table lists the zone and its newest 10 changes. Use
 it for a quick, readable summary.
 
 ## Records package
@@ -44,20 +47,25 @@ Morgan makes the package.
 
 **What you'll see.** Your browser saves `<registration>-records-<date>.zip`,
 for example `N206DF-records-<date>.zip`. Open `README.txt` first. It names
-the aircraft, who made the package and when, any warnings, and any files left
-out.
+your organization (with its certificate number, if saved), the aircraft, who
+made the package and when, the date and records time zone its due dates
+were counted from, every change of that zone, any warnings, and any files
+left out. The name comes from **Settings → Organization → Details**; until it
+is saved, the install's name stands in.
 
-| File              | Contents                                                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `README.txt`      | The aircraft, who made it and when, warnings, and files left out                                                                                                           |
-| `records.pdf`     | Every table, printable                                                                                                                                                     |
-| CSV files         | One per table: status sheet, flights, discrepancies, work orders with frozen logbook text, AD compliance history, components and requirements, Form 337 copies, change log |
-| `form-337/`       | Every Form 337 copy                                                                                                                                                        |
-| `files/`          | Work-order attachments                                                                                                                                                     |
-| `logbook-photos/` | Current logbook page photos                                                                                                                                                |
+| File              | Contents                                                                                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.txt`      | Your organization, the aircraft, who made it and when, the records time zone, warnings, and files left out                                                                                            |
+| `records.pdf`     | Every table, printable, with your organization at the top of each page                                                                                                                                |
+| CSV files         | One per table: status sheet, flights, discrepancies, work orders with frozen logbook text, AD compliance history, components and requirements, Form 337 copies, change log, records time zone changes |
+| `form-337/`       | Every Form 337 copy                                                                                                                                                                                   |
+| `files/`          | Work-order attachments                                                                                                                                                                                |
+| `logbook-photos/` | Current logbook page photos                                                                                                                                                                           |
 
-All times in the package are UTC. The folders appear only when the aircraft
-has such files; the demo has none.
+All times in the package are UTC. Due dates, and the date in the file's
+name, count from today in the [records time zone](../records-time-zone.md);
+a device that has not yet received it counts from its own date and says so.
+The folders appear only when the aircraft has such files; the demo has none.
 
 **If something goes wrong**
 

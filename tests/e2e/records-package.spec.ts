@@ -1,21 +1,25 @@
 /**
  * Responsibility: Pins the per-aircraft records package: who sees the export,
- *   the ZIP's name and files, the README, the CSV row counts, the Form 337
- *   copy it carries and the readable records.pdf.
+ *   the ZIP's name and files, the README with the organization and records
+ *   time zone it names, the CSV row counts, the Form 337 copy it carries and
+ *   the readable records.pdf.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, fflate, pdfjs-dist (legacy Node build),
- *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf.
+ *   node:fs, node:path, tests/fixtures/icao-flight-plan.pdf,
+ *   src/domain/productIdentity.ts (the default install name).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
 const FORM_337 = "tests/fixtures/icao-flight-plan.pdf";
 const EXPORT = { name: "Export records package", exact: true };
+const SKYLINE = "Skyline Aviation, certificate number SKY123";
 
 test("maintenance users export a complete records package for one aircraft", async ({
   page,
@@ -57,6 +61,7 @@ test("maintenance users export a complete records package for one aircraft", asy
     "component-requirements.csv",
     "form-337.csv",
     "change-log.csv",
+    "records-time-zone.csv",
   ])
     expect(names).toContain(name);
   const copy = names.find((n) =>
@@ -65,10 +70,31 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(copy).toBeTruthy();
   expect(files[copy!].length).toBe((await readFile(FORM_337)).length);
   const readme = strFromU8(files["README.txt"]);
+  // No organization is saved yet, so the install's name stands in: this
+  // build's config leaves appName at its default.
+  expect(readme.split("\n").slice(0, 2)).toEqual([
+    `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    `Organization: ${PRODUCT_NAME}`,
+  ]);
   expect(readme).toContain("Aircraft: N206DF - Cessna 206 Stationair");
   expect(readme).toContain("Flight Program: Demo Flight Operations");
   expect(readme).toMatch(
-    /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan/,
+    /Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by Alex Morgan\. Due dates and statuses were counted from \d{4}-\d{2}-\d{2} in Eastern Time \(America\/New_York\)\.\n/,
+  );
+  // The demo's zone was adopted, then confirmed by its administrator.
+  expect(readme).toMatch(
+    /\nRECORDS TIME ZONE\nRecords time zone: Eastern Time \(America\/New_York\)\n.+ UTC confirmed America\/New_York by Alex Morgan; reason: Our base keeps New York time\.\n.+ UTC adopted America\/New_York by the system; reason: /,
+  );
+  const zoneRows = strFromU8(files["records-time-zone.csv"]).split("\r\n");
+  expect(zoneRows[0]).toBe('"When (UTC)","Change","From","To","By","Reason"');
+  expect(zoneRows.slice(1, 3).map((row) => row.split(",")[1])).toEqual([
+    '"Adopted"',
+    '"Confirmed"',
+  ]);
+  // The zone's notes follow the data and one blank row, as every CSV's do.
+  expect(zoneRows[3]).toBe('"","","","","",""');
+  expect(zoneRows[4]).toBe(
+    '"Records time zone: Eastern Time (America/New_York)","","","","",""',
   );
   expect(readme).toContain("14 CFR 91.417(c)");
   expect(readme).toContain(
@@ -105,6 +131,7 @@ test("maintenance users export a complete records package for one aircraft", asy
     "icao-flight-plan.pdf",
     "CHANGE LOG",
     "Aircraft · file uploaded",
+    "RECORDS TIME ZONE CHANGES",
     "Page 1 of",
   ])
     expect(text).toContain(phrase);
@@ -136,6 +163,35 @@ test("maintenance users export a complete records package for one aircraft", asy
   const second = page.waitForEvent("download");
   await page.getByRole("button", EXPORT).click();
   expect((await second).suggestedFilename()).toMatch(/^N208DF-records-/);
+});
+
+test("the downloaded README names the organization", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/settings#organization-details");
+  const details = page.locator("#organization-details");
+  await details.getByLabel("Name", { exact: true }).fill("Skyline Aviation");
+  await details.getByLabel("Certificate number").fill("SKY123");
+  await details.getByRole("button", { name: "Save details" }).click();
+  await expect(details.locator(".set-live")).toHaveText(
+    "Organization details saved.",
+  );
+  await page.goto("/");
+  await openAircraft(page);
+  const detail = page.getByRole("dialog", { name: "N206DF" });
+  const downloading = page.waitForEvent("download");
+  await detail.getByRole("button", EXPORT).click();
+  const file = await (await downloading).path();
+  const files = unzipSync(new Uint8Array(await readFile(file)));
+  const readme = strFromU8(files["README.txt"]);
+  expect(readme.split("\n").slice(0, 2)).toEqual([
+    "SKYLINE AVIATION: RECORDS PACKAGE",
+    `Organization: ${SKYLINE}`,
+  ]);
+  const doc = await getDocument({
+    data: files["records.pdf"],
+    useSystemFonts: true,
+  }).promise;
+  expect(await pdfText(doc)).toContain(SKYLINE);
 });
 
 async function openAircraft(page: Page) {

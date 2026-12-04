@@ -2,9 +2,10 @@
  * Responsibility: The design system's shared building blocks: layout, status
  *   and data display, loading placeholders, controls, dialogs, the wordmark,
  *   breakpoint and theme.
- * Layer: UI. Presentational React components and hooks; no workspace data.
- * Dependencies: react, @phosphor-icons/react, src/domain/productIdentity.ts,
- *   src/styles/design.css.
+ * Layer: UI. Presentational React components and hooks; no workspace data
+ *   beyond the install's aircraft photo address.
+ * Dependencies: react, @phosphor-icons/react, src/styles/design.css,
+ *   ./brandingImages.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -16,6 +17,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
@@ -26,7 +28,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { MagnifyingGlass, X, type IconWeight } from "@phosphor-icons/react";
-import { PRODUCT_NAME } from "../domain/productIdentity";
+import { useBrandingImageSrc } from "./brandingImages";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
@@ -890,42 +892,78 @@ function DialogPanel({
 /* ───────────────────────────── Brand ───────────────────────────── */
 
 /**
- * The product name as the brand mark, set in the app font.
+ * The brand mark: the install's logo when one is set, otherwise its name
+ * set in the app font. A logo that fails to load (offline at a version the
+ * device lacks, or removed) shows the name instead, never a broken image.
  *
  * @param props.size - Phone top bar (sm), sidebar (md, the default) or the
  *   signed-out card (lg).
+ * @param props.name - The install's name, as shown; the logo's accessible
+ *   name too.
+ * @param props.logo - The logo's address, if the install has one.
  */
-export function Wordmark({ size = "md", className }: WordmarkProps) {
+export function Wordmark({
+  size = "md",
+  className,
+  name,
+  logo,
+}: WordmarkProps) {
+  // Keyed by address, so a new version is tried again after a failure.
+  const [failed, setFailed] = useState<string>();
+  const shown = logo !== undefined && logo !== failed;
   return (
-    <span className={cx("ds-wordmark", "ds-wordmark-" + size, className)}>
-      {PRODUCT_NAME}
+    <span
+      className={cx(
+        "ds-wordmark",
+        "ds-wordmark-" + size,
+        shown && "ds-wordmark-logo",
+        className,
+      )}
+    >
+      {shown ? (
+        <img src={logo} alt={name} onError={() => setFailed(logo)} />
+      ) : (
+        name
+      )}
     </span>
   );
 }
 
 /**
- * The aircraft picture the owner supplied, shown small on a white card with a
- * fine drop shadow; the same picture for every aircraft. Decorative, so
- * hidden from screen readers, and loaded only when it nears the screen.
+ * The aircraft picture, shown small on a white card with a fine drop shadow;
+ * the same picture for every aircraft without its own photo. It is the
+ * install's default aircraft photo when one is set, else the bundled photo,
+ * which also shows when the install's fails to load (offline at a version
+ * the device lacks, or removed). Loaded only when it nears the screen.
  *
  * @param props.width - In CSS pixels; defaults to 128. The height follows
  *   the picture's proportions, and the picture never outgrows its container.
+ * @param props.alt - Its name, where the picture is the content (a preview
+ *   of the setting); without one it is decorative and hidden from screen
+ *   readers.
  */
 export function AircraftArt({
   width = AIRCRAFT_WIDTH,
   className,
+  alt,
 }: {
   width?: number;
   className?: string;
+  alt?: string;
 }) {
+  const photo = useBrandingImageSrc("aircraftPhoto");
+  // Keyed by address, so a new version is tried again after a failure.
+  const [failed, setFailed] = useState<string>();
+  const src = photo !== undefined && photo !== failed ? photo : AIRCRAFT_SRC;
   const height = Math.round(
     (width * AIRCRAFT_PIXELS.height) / AIRCRAFT_PIXELS.width,
   );
   return (
     <img
-      src={AIRCRAFT_SRC}
-      alt=""
-      aria-hidden="true"
+      src={src}
+      onError={() => setFailed(photo)}
+      alt={alt ?? ""}
+      aria-hidden={alt === undefined ? "true" : undefined}
       loading="lazy"
       decoding="async"
       width={width}
@@ -938,6 +976,8 @@ export function AircraftArt({
 type WordmarkProps = {
   size?: "sm" | "md" | "lg";
   className?: string;
+  name: string;
+  logo?: string;
 };
 type RowContent = {
   icon?: IconType;

@@ -61,11 +61,11 @@ flowchart TD
   D -->|Past 60 urgent emails that day| F
 ```
 
-| Channel                            | What arrives                              | When                                  | On by default for              |
-| ---------------------------------- | ----------------------------------------- | ------------------------------------- | ------------------------------ |
-| **Email me a daily alert digest**  | New alerts, grouped by severity           | Daily at 13:00 UTC                    | Program administrators         |
-| **Email me urgent alerts at once** | New urgent alerts                         | As soon as they arise                 | Administrators and maintenance |
-| **Alert this device**              | Urgent alerts as a message on this device | As soon as they arise, app closed too | Off; switch it on per device   |
+| Channel                            | What arrives                              | When                                          | On by default for              |
+| ---------------------------------- | ----------------------------------------- | --------------------------------------------- | ------------------------------ |
+| **Email me a daily alert digest**  | New alerts, grouped by severity           | Daily at about 08:00 in the records time zone | Program administrators         |
+| **Email me urgent alerts at once** | New urgent alerts                         | As soon as they arise                         | Administrators and maintenance |
+| **Alert this device**              | Urgent alerts as a message on this device | As soon as they arise, app closed too         | Off; switch it on per device   |
 
 Urgent emails stop at 60 a day for the whole deployment, shared between the
 Flight Programs. Past that they come in the next digest. The bell is never

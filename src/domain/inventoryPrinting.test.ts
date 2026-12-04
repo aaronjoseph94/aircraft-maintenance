@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins label addresses and their refusals, removal tag fields,
- *   and the printed label and tag documents.
+ * Responsibility: Pins label addresses and their refusals, removal tag fields
+ *   (the company named), and the printed label and tag documents.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/inventoryPrinting.ts, ./components, ./rejection,
  *   src/data/inventoryPrintDocument.ts, tests/fixtures.
@@ -12,10 +12,13 @@ import {
   inventoryItemUrl,
   inventoryPrintBase,
   inventoryTagFields,
+  tagZoneNote,
 } from "./inventoryPrinting";
 import { inventoryPrintDocument } from "../data/inventoryPrintDocument";
 import type { ComponentMovement } from "./components";
 import { Rejection } from "./rejection";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { demoSnapshot } from "../data/demo";
 
 it("builds stable item-specific URLs and rejects addresses that cannot be used by phone scans", () => {
   const component = { ...workOrderComponent(), uuid: "component / & ? #" };
@@ -47,6 +50,8 @@ it("builds stable item-specific URLs and rejects addresses that cannot be used b
     "http://192.168.1.5:5173",
   );
 });
+const ZONE_NOTE = "Records time zone: not yet known on this device";
+
 it("produces minimal labels and a distinct component tag without treating a printed tag as a certification", async () => {
   const s = partsFixture(),
     c = workOrderComponent();
@@ -57,6 +62,7 @@ it("produces minimal labels and a distinct component tag without treating a prin
     kind: "label",
     height: 1.25,
     url: inventoryItemUrl("https://stock.example.test", stock, "demo-program"),
+    zoneNote: ZONE_NOTE,
   });
   expect(label).toContain("@page {size:2in 1.25in;margin:0}");
   expect(label).toContain("FILTER-1");
@@ -71,6 +77,7 @@ it("produces minimal labels and a distinct component tag without treating a prin
     kind: "tag",
     height: 4,
     tag: { ...tag, reason: '<script>alert("x")</script>' },
+    zoneNote: ZONE_NOTE,
   });
   expect(html).toContain("PARTS REMOVAL");
   expect(html).toContain("Signature");
@@ -78,10 +85,21 @@ it("produces minimal labels and a distinct component tag without treating a prin
   expect(html).not.toContain("<script>");
   expect(html).toContain("Set QR website address");
   await expect(
-    inventoryPrintDocument({ item: stock, kind: "tag", height: 4, tag }),
+    inventoryPrintDocument({
+      item: stock,
+      kind: "tag",
+      height: 4,
+      tag,
+      zoneNote: ZONE_NOTE,
+    }),
   ).rejects.toThrow("tracked components");
   await expect(
-    inventoryPrintDocument({ item: c, kind: "label", height: 0 }),
+    inventoryPrintDocument({
+      item: c,
+      kind: "label",
+      height: 0,
+      zoneNote: ZONE_NOTE,
+    }),
   ).rejects.toThrow("length");
 });
 it.each([
@@ -168,4 +186,32 @@ it("tags from the latest removal no correction superseded, and ignores blank inc
     tagNumber: "",
     lastOperator: s.aircraft[0].registration,
   });
+});
+
+it("puts the organization's name in a removal tag's company, else the Flight Program's", () => {
+  const s = partsFixture();
+  const c = workOrderComponent();
+  const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  expect(program?.name).toBeTruthy();
+  expect(inventoryTagFields(s, c).company).toBe(program?.name);
+  s.installProfile = {
+    organization: { name: "Skyline Aviation", website: "" },
+  };
+  expect(inventoryTagFields(s, c).company).toBe("Skyline Aviation");
+});
+
+it("names the Flight Program on a removal tag when the cached organization is damaged", () => {
+  const s = partsFixture();
+  const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+  s.installProfile = { organization: { name: "", website: "" } };
+  expect(inventoryTagFields(s, workOrderComponent()).company).toBe(
+    program?.name,
+  );
+});
+
+it("gives a tag only the records zone line (R84), or says it is not known", () => {
+  expect(tagZoneNote(withRecords(demoSnapshot(), MAX_RECORDS))).toBe(
+    "Records time zone: Australian Central Western Standard Time (Australia/Eucla) (unconfirmed)",
+  );
+  expect(tagZoneNote(demoSnapshot())).toBe(ZONE_NOTE);
 });

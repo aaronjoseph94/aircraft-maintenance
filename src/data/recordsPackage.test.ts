@@ -1,14 +1,20 @@
 /**
  * Responsibility: Pins the assembled records package: its name, the files in
  *   the ZIP, the README's skipped list, change-log paging, data: URL files,
- *   a download that fails, and the progress messages.
+ *   a download that fails, the progress messages, the organization in the
+ *   README and on records.pdf, records.pdf's page labels, and the records
+ *   date and zone they count in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, fflate, node:fs, src/data/recordsPackage.ts,
- *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts.
+ *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts,
+ *   src/domain/recordsPackage.ts, src/domain/organization.ts and
+ *   recordsSettings.ts (types), tests/fixtures/recordsSettings.ts,
+ *   pdfjs-dist.
  */
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "./backend";
 import { demoSnapshot } from "./demo";
@@ -21,9 +27,17 @@ import {
 } from "../domain/retention";
 import type { FileRef } from "../domain/fileLinks";
 import type { AuditEntry } from "../domain/model";
+import type { ExportIdentity } from "../domain/organization";
+import { RECORDS_COPY_LINE } from "../domain/recordsPackage";
+import type { RecordsSettings } from "../domain/recordsSettings";
+import { withRecords } from "../../tests/fixtures/recordsSettings";
 
 const NOW = new Date("2026-06-15T09:30:00Z");
 const PAGE = 100;
+const SKYLINE: ExportIdentity = {
+  name: "Skyline",
+  certificateNumber: "SKY123",
+};
 
 // The font comes from the site in the browser; here from the repository.
 function stubFetch(files: Record<string, Uint8Array | number>) {
@@ -90,7 +104,107 @@ function entry(i: number, aircraftUuid: string): AuditEntry {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const ZONE_RULE =
+  "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
+// Late evening in Chicago, already the next day in UTC.
+const CHICAGO_EVENING = new Date("2026-12-02T04:00:00Z");
+const CHICAGO: RecordsSettings = {
+  timeZone: {
+    zone: "America/Chicago",
+    source: "stored",
+    confirmed: true,
+    damaged: false,
+    changes: [
+      {
+        kind: "changed",
+        from: "America/New_York",
+        to: "America/Chicago",
+        at: Date.parse("2026-12-01T14:05:00Z"),
+        by: "Jordan Lee",
+        reason: "Base moved to Texas",
+      },
+      {
+        kind: "adopted",
+        to: "America/New_York",
+        at: Date.parse("2026-11-20T09:02:00Z"),
+        by: "the system",
+        reason: "Adopted from the deployment's RECORDS_TIME_ZONE setting.",
+      },
+    ],
+    moreChanges: false,
+  },
+};
+
+async function packageFiles(
+  snapshot: ReturnType<typeof demoSnapshot>,
+  now: Date,
+) {
+  stubFetch({});
+  const result = await exportRecordsPackage({
+    snapshot,
+    identity: SKYLINE,
+    aircraftUuid: snapshot.aircraft[0].uuid,
+    backend: fakeBackend([]),
+    fileLinks: null,
+    now,
+  });
+  const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+  return { name: result.name, files, readme: strFromU8(files["README.txt"]) };
+}
+
+// One page's text runs, joined by newlines, as a viewer extracts them.
+async function pdfPageText(bytes: Uint8Array, n: number): Promise<string> {
+  const task = getDocument({ data: bytes.slice() });
+  const page = await (await task.promise).getPage(n);
+  const { items } = await page.getTextContent();
+  await task.destroy();
+  return items.map((item) => ("str" in item ? item.str : "")).join("\n");
+}
+
+// Every page's text runs, page 1 first.
+async function pdfPagesRuns(bytes: Uint8Array): Promise<string[][]> {
+  const task = getDocument({ data: bytes.slice() });
+  const doc = await task.promise;
+  const pages: string[][] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const { items } = await (await doc.getPage(n)).getTextContent();
+    pages.push(items.map((item) => ("str" in item ? item.str : "")));
+  }
+  await task.destroy();
+  return pages;
+}
+
 describe("exportRecordsPackage", () => {
+  it("names the organization in the README and on records.pdf", async () => {
+    stubFetch({});
+    const s = demoSnapshot();
+    const result = await exportRecordsPackage({
+      snapshot: s,
+      identity: SKYLINE,
+      aircraftUuid: s.aircraft[0].uuid,
+      backend: fakeBackend([]),
+      fileLinks: null,
+      now: NOW,
+    });
+    const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
+    const readme = strFromU8(files["README.txt"]);
+    expect(readme.split("\n").slice(0, 2)).toEqual([
+      "SKYLINE: RECORDS PACKAGE",
+      "Organization: Skyline, certificate number SKY123",
+    ]);
+    expect(readme).toContain(`\n${RECORDS_COPY_LINE}\n`);
+    const firstPage = await pdfPageText(files["records.pdf"], 1);
+    expect(firstPage).toContain("Skyline, certificate number SKY123");
+    expect(firstPage).toContain(RECORDS_COPY_LINE);
+  });
+
+  it("prints the registration and page number whole on every page, portrait ones included", async () => {
+    const { files } = await packageFiles(demoSnapshot(), NOW);
+    const pages = await pdfPagesRuns(files["records.pdf"]);
+    for (const [i, runs] of pages.entries())
+      expect(runs).toContain(`N206DF | Page ${i + 1} of ${pages.length}`);
+  });
+
   it("zips the README, PDF, one CSV per table and the aircraft's files", async () => {
     stubFetch({});
     const s = demoSnapshot();
@@ -109,6 +223,7 @@ describe("exportRecordsPackage", () => {
     ];
     const messages: string[] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend([entry(1, a.uuid)]),
@@ -130,6 +245,7 @@ describe("exportRecordsPackage", () => {
       "flights.csv",
       "form-337.csv",
       "form-337/2026-03-01-Repair.pdf",
+      "records-time-zone.csv",
       "records.pdf",
       "status-airworthiness.csv",
       "status-component-limits.csv",
@@ -170,6 +286,7 @@ describe("exportRecordsPackage", () => {
     );
     const calls: number[] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend(entries, calls),
@@ -192,6 +309,7 @@ describe("exportRecordsPackage", () => {
     const a = s.aircraft[0];
     s.audit = [entry(1, a.uuid), entry(2, s.aircraft[1].uuid)];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -217,6 +335,7 @@ describe("exportRecordsPackage", () => {
     stubFetch({});
     const s = demoSnapshot();
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: s.aircraft[0].uuid,
       backend: null,
@@ -248,6 +367,7 @@ describe("exportRecordsPackage", () => {
       },
     ];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: fakeBackend([], [], older),
@@ -275,6 +395,7 @@ describe("exportRecordsPackage", () => {
       isDone: false,
     });
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend,
@@ -295,6 +416,7 @@ describe("exportRecordsPackage", () => {
     const calls: number[] = [];
     await expect(
       exportRecordsPackage({
+        identity: SKYLINE,
         snapshot: s,
         aircraftUuid: s.aircraft[0].uuid,
         backend: fakeBackend([], calls),
@@ -324,6 +446,7 @@ describe("exportRecordsPackage", () => {
     s.aircraftFiles = [copy("ok", ""), copy("gone", ""), copy("hidden", "")];
     const asked: string[][] = [];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -370,6 +493,7 @@ describe("exportRecordsPackage", () => {
       },
     ];
     const result = await exportRecordsPackage({
+      identity: SKYLINE,
       snapshot: s,
       aircraftUuid: a.uuid,
       backend: null,
@@ -386,6 +510,7 @@ describe("exportRecordsPackage", () => {
     const s = demoSnapshot();
     await expect(
       exportRecordsPackage({
+        identity: SKYLINE,
         snapshot: s,
         aircraftUuid: s.aircraft[0].uuid,
         backend: null,
@@ -393,5 +518,71 @@ describe("exportRecordsPackage", () => {
         now: NOW,
       }),
     ).rejects.toThrow("Unable to load the PDF font. Reconnect and try again.");
+  });
+
+  it("counts from the records date and lists the zone's changes", async () => {
+    const { name, files, readme } = await packageFiles(
+      withRecords(demoSnapshot(), CHICAGO),
+      CHICAGO_EVENING,
+    );
+    expect(name).toBe("N206DF-records-2026-12-01.zip");
+    expect(readme).toContain(
+      "Generated: 2026-12-02 04:00 UTC by Alex Morgan. Due dates and statuses were counted from 2026-12-01 in Central Time (America/Chicago).",
+    );
+    expect(readme).toContain(
+      "\nRECORDS TIME ZONE\nRecords time zone: Central Time (America/Chicago)\n2026-12-01 14:05 UTC from America/New_York to America/Chicago by Jordan Lee; reason: Base moved to Texas\n",
+    );
+    expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
+      '"When (UTC)","Change","From","To","By","Reason"',
+      '"2026-11-20 09:02","Adopted","","America/New_York","the system","Adopted from the deployment\'s RECORDS_TIME_ZONE setting."',
+      '"2026-12-01 14:05","Changed","America/New_York","America/Chicago","Jordan Lee","Base moved to Texas"',
+      '"","","","","",""',
+      '"Records time zone: Central Time (America/Chicago)","","","","",""',
+      `"${ZONE_RULE}","","","","",""`,
+    ]);
+    const firstPage = await pdfPageText(files["records.pdf"], 1);
+    expect(firstPage).toContain(
+      "Statuses as of 2026-12-01, Central Time (America/Chicago)",
+    );
+    // The dated line is the band's own line, not part of "Generated".
+    expect(firstPage).not.toContain("UTC | Statuses");
+  });
+
+  it("says the zone is not yet known without a profile", async () => {
+    const { files, readme } = await packageFiles(
+      demoSnapshot(),
+      CHICAGO_EVENING,
+    );
+    expect(readme).toContain(
+      "\nRECORDS TIME ZONE\nRecords time zone: not yet known on this device\n",
+    );
+    expect(readme).toMatch(
+      /Due dates and statuses were counted from \d{4}-\d{2}-\d{2} on this device's calendar\./,
+    );
+    expect(strFromU8(files["records-time-zone.csv"]).split("\r\n")).toEqual([
+      '"When (UTC)","Change","From","To","By","Reason"',
+      '"No time zone changes known on this device","","","","",""',
+      '"","","","","",""',
+      '"Records time zone: not yet known on this device","","","","",""',
+      `"${ZONE_RULE}","","","","",""`,
+    ]);
+    expect(await pdfPageText(files["records.pdf"], 1)).toContain(
+      "on this device's calendar",
+    );
+  });
+
+  // Either side of the date line at one moment, so a package dated by the
+  // device's own zone fails one of the two, whatever zone runs the test.
+  it.each([
+    ["Pacific/Kiritimati", "2026-12-02"],
+    ["Pacific/Pago_Pago", "2026-12-01"],
+  ])("dates a package made under %s on its records date", async (zone, day) => {
+    const records = { timeZone: { ...CHICAGO.timeZone, zone } };
+    const { name, readme } = await packageFiles(
+      withRecords(demoSnapshot(), records),
+      CHICAGO_EVENING,
+    );
+    expect(name).toBe(`N206DF-records-${day}.zip`);
+    expect(readme).toContain(`counted from ${day} in `);
   });
 });

@@ -2,29 +2,50 @@
  * Responsibility: Pins alert read state per user and program, and the daily
  *   digest: who is emailed what, no resends, failures, the off-site backup
  *   warning that only system administrators get, which delivery rows are
- *   forgotten once their alerts clear, and one program's damaged record not
- *   stopping the others' digests.
+ *   forgotten once their alerts clear, one program's damaged record not
+ *   stopping the others' digests, and the organization's name heading each
+ *   email.
  * Layer: Test. convex-test suite with a stubbed Resend; never shipped.
  * Dependencies: convex/alerts.ts, convex/backups.ts, convex/memberships.ts,
- *   convex/recordsDate.ts, convex/schema.ts, src/data/demo.ts (fixture).
+ *   convex/schema.ts, src/domain/recordsTimeZone.ts, src/data/demo.ts
+ *   (fixture).
  */
 import { convexTest } from "convex-test";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
-import { recordsDate } from "./recordsDate";
+import { EMAIL_KEY_UNREADABLE } from "../src/domain/emailSettings";
+import { settingTable } from "../src/domain/settingVersions";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
+import { saveEmailSettings } from "../tests/fixtures/alertProgram";
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+// Built at run time so no literal looks like a credential to a secret
+// scanner.
+const APP_KEY = "re_test_fake_app_" + "0".repeat(12);
+const APP_SETTINGS = {
+  key: APP_KEY,
+  fromAddress: "alerts@example.com",
+  organizationName: "Skyline",
+};
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function setup() {
@@ -147,6 +168,71 @@ it("tells signed-in members whether alert email is set up", async () => {
   );
 });
 
+it("tells signed-in members alert email is set up from the saved settings first, then the variables", async () => {
+  const { t, reader } = await setup();
+  const enabled = () => reader.query(api.alerts.emailEnabled, {});
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_FROM", "alerts@example.test");
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await enabled()).toBe(false);
+  await t.run(async (ctx) => {
+    for (const row of await ctx.db.query("emailSettings").collect())
+      await ctx.db.delete(row._id);
+  });
+  vi.stubEnv("RESEND_API_KEY", "");
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await enabled()).toBe(true);
+});
+
+it("tells signed-in members alert email is off while the saved key cannot be read, as the Email sending panel does", async () => {
+  const { t, reader } = await setup();
+  const enabled = () => reader.query(api.alerts.emailEnabled, {});
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_FROM", "alerts@example.test");
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.run(async (ctx) => {
+    const [row] = await ctx.db.query("emailSettings").collect();
+    await ctx.db.patch(row._id, {
+      lastTest: { at: 1, accepted: false, problem: EMAIL_KEY_UNREADABLE },
+    });
+  });
+  expect(await enabled()).toBe(false);
+  await t.run(async (ctx) => {
+    const [row] = await ctx.db.query("emailSettings").collect();
+    await ctx.db.patch(row._id, { lastTest: undefined });
+  });
+  expect(await enabled()).toBe(true);
+  useOnlyOtherEncryptionKey();
+  expect(await enabled()).toBe(false);
+});
+
+it("tells signed-in members alert email is off, without the details, when the encryption keys are misconfigured", async () => {
+  const { t, reader } = await setup();
+  await saveEmailSettings(t, APP_SETTINGS);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", "not-a-key-list");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await reader.query(api.alerts.emailEnabled, {})).toBe(false);
+  expect(logged.mock.calls).toEqual([
+    ["Email settings cannot be checked.", { setting: "emailSettings" }],
+  ]);
+});
+
+it("answers whether alert email is set up without reading the organization", async () => {
+  const { t, ids, reader } = await setup();
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.run((ctx) =>
+    ctx.db.insert(settingTable("organization"), {
+      version: 2,
+      savedAt: Date.now(),
+      savedBy: ids.a.userId,
+      payload: "not json",
+    }),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await reader.query(api.alerts.emailEnabled, {})).toBe(true);
+  expect(logged).not.toHaveBeenCalled();
+});
+
 it("refuses an invalid set of alert keys as a ConvexError", async () => {
   const { a } = await setup();
   const refused = {
@@ -183,6 +269,17 @@ function stubResend(status = 200) {
 }
 const deliveries = (t: Awaited<ReturnType<typeof setup>>["t"]) =>
   t.run((ctx) => ctx.db.query("alertDeliveries").collect());
+
+// A deployment restored without the key the settings were sealed under: k1
+// is gone and only k2 (other key material) is configured.
+function useOnlyOtherEncryptionKey() {
+  const other = btoa(
+    String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 32)),
+  );
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", "");
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${other}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+}
 
 it("emails one digest per opted-in member, scoped to their program, without resending", async () => {
   const { t, ids, reader } = await setup();
@@ -229,6 +326,57 @@ it("emails one digest per opted-in member, scoped to their program, without rese
   ]);
   const stored = await deliveries(t);
   expect(stored.filter((d) => d.userId === ids.reader.userId)).toHaveLength(2);
+});
+
+it("sends the digest with the key saved in the app, from the organization's sender, ignoring the variables", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 2,
+    failed: 0,
+    skipped: false,
+  });
+  for (const [, init] of request.mock.calls) {
+    expect(new Headers(init?.headers).get("Authorization")).toBe(
+      `Bearer ${APP_KEY}`,
+    );
+    expect(JSON.parse(String(init?.body)).from).toBe(
+      '"Skyline" <alerts@example.com>',
+    );
+  }
+});
+
+it("skips the digest for saved settings without a key, even with the variables set", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, { fromAddress: "alerts@example.com" });
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 0,
+    failed: 0,
+    skipped: true,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await deliveries(t)).toEqual([]);
+});
+
+it("skips the digest while the saved key cannot be read, never falling back to the variables", async () => {
+  const { t } = await setup();
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  useOnlyOtherEncryptionKey();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await t.action(internal.alerts.sendDigests, {})).toEqual({
+    sent: 0,
+    failed: 0,
+    skipped: true,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await deliveries(t)).toEqual([]);
+  expect(logged).toHaveBeenCalledWith("Saved setting cannot be opened.", {
+    setting: "emailSettings",
+    keyId: "k1",
+  });
 });
 
 it("honours opting out", async () => {
@@ -425,6 +573,79 @@ it("sends no backup warning while the newest copy is fresh", async () => {
   }
 });
 
+// A digest's moment in its records zone: 08:02 Chicago, 08:02 UTC, 08:02 in
+// Noronha (UTC-2), the ticks the records-day dispatcher sends them at.
+async function digestAt(zone: string, at: string, copyAt?: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse(at));
+  vi.stubEnv("RECORDS_TIME_ZONE", zone);
+  const { t } = await setup();
+  await systemAdmins(t);
+  if (copyAt) await recordCopy(t, Date.parse(copyAt));
+  const request = stubResend();
+  await t.action(internal.alerts.sendDigests, {});
+  return emails(request);
+}
+
+it("opens every digest and backup warning with the organization's name, keeping subjects, from the organization's sender", async () => {
+  const { t } = await setup();
+  await systemAdmins(t);
+  const request = stubResend();
+  await saveEmailSettings(t, APP_SETTINGS);
+  await t.action(internal.alerts.sendDigests, {});
+  const sent = emails(request);
+  expect(sent.size).toBe(4);
+  for (const email of sent.values()) {
+    expect(email.text.startsWith("Skyline\n\n")).toBe(true);
+    expect(email.html.startsWith("<p><strong>Skyline</strong></p>")).toBe(true);
+    expect(email.from).toBe('"Skyline" <alerts@example.com>');
+  }
+  expect(sent.get("admin@example.test").subject).toBe(
+    "Demo Flight Operations: 2 maintenance alerts",
+  );
+  expect(sent.get("sys-opted-in@example.test").subject).toBe(
+    "Off-site backup warning",
+  );
+});
+
+it("ends each digest with the records date and zone its due dates were judged on", async () => {
+  const sent = await digestAt("America/Chicago", "2026-12-01T14:02:00Z");
+  const { text, html } = sent.get("admin@example.test");
+  expect(text).toContain(
+    "\nDue dates judged on 1 Dec 2026, Central Time (America/Chicago).\nTurn these emails off",
+  );
+  expect(html).toContain(
+    "<p>Due dates judged on 1 Dec 2026, Central Time (America/Chicago).</p>",
+  );
+});
+
+// Copies are made by hand, so the next is due a day after the last one
+// finished; the digest allows 2 hours more, whatever the hour of either.
+it("never warns of daily copies made at 15:00 UTC at Chicago's 14:02 UTC digest", async () => {
+  const sent = await digestAt(
+    "America/Chicago",
+    "2026-12-01T14:02:00Z",
+    "2026-11-30T15:00:00Z",
+  );
+  expect(sent.get("sys-member@example.test").text).not.toContain("Off-site");
+});
+
+it.each([
+  ["UTC-2", "America/Noronha", "2026-12-01T10:02:00Z"],
+  ["UTC", "UTC", "2026-12-01T08:02:00Z"],
+])(
+  "warns at the digest in %s once the newest copy is more than 26 hours old",
+  async (_, zone, at) => {
+    const ago = (ms: number) => new Date(Date.parse(at) - ms).toISOString();
+    const fresh = await digestAt(zone, at, ago(26 * HOUR_MS));
+    expect(fresh.get("sys-member@example.test").text).not.toContain("Off-site");
+    const stale = await digestAt(zone, at, ago(26 * HOUR_MS + 60_000));
+    expect(stale.get("sys-member@example.test").text).toContain(
+      "Off-site backups: No off-site backup for 26 hours.",
+    );
+  },
+);
+
 it("forgets the deliveries of cleared alerts only, one program at a time", async () => {
   const { t, ids } = await setup();
   stubResend();
@@ -433,7 +654,10 @@ it("forgets the deliveries of cleared alerts only, one program at a time", async
     (await deliveries(t)).filter((d) => d.userId === userId).map((d) => d.key);
   const forget = () => t.mutation(internal.alerts.forgetCleared, demo);
   // Nothing has cleared: the rows stay, so nothing is emailed twice.
-  expect(await forget()).toEqual({ today: recordsDate() });
+  expect(await forget()).toEqual({
+    today: dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now()),
+    zone: DEFAULT_RECORDS_TIME_ZONE,
+  });
   expect(await keysOf(ids.a.userId)).toHaveLength(2);
   await t.run(async (ctx) => {
     for (const i of await ctx.db.query("inspections").collect())

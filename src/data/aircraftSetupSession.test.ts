@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the setup session: one commit at a time per aircraft,
  *   saved rows recorded in the stored draft without losing an edit, a row
- *   already on the aircraft not sent, and a retry that keeps request ids.
+ *   already on the aircraft not sent, a retry that keeps request ids, and
+ *   each user's draft kept apart.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/aircraftSetupSession.ts, src/domain/aircraftSetup.ts
  *   (types).
@@ -13,6 +14,7 @@ import {
   forgetSetupDraft,
   openSetupSession,
   retrySetupCommit,
+  setupDraftKey,
   setupSession,
   startSetupCommit,
   subscribeSetupSessions,
@@ -200,6 +202,39 @@ it("stops at a failed row and retries from it with the same request id", async (
   expect(retrySetupCommit(key, ports)).toBe(false);
   expect(notified).toHaveBeenCalled();
   stop();
+});
+
+it("keeps one user's draft from another user of the same aircraft on this device", () => {
+  const ofA = setupDraftKey("live:https://a.example", "user-a", "aircraft-9");
+  const ofB = setupDraftKey("live:https://a.example", "user-b", "aircraft-9");
+  editSetupDraft(ofA, { inspectionCsv: "name\nA's annual" });
+  expect(setupSession(ofB).draft.inspectionCsv).toBe("");
+  editSetupDraft(ofB, { adCsv: "ad_number\nB's AD" });
+  forgetSetupDraft(ofB);
+  expect(storedDraft(ofA)).toEqual({
+    inspectionCsv: "name\nA's annual",
+    adCsv: "",
+    done: [],
+  });
+});
+
+it("shows each user only their own draft when users switch without a reload", () => {
+  const ofA = setupDraftKey("demo", "user-a", undefined);
+  const ofB = setupDraftKey("demo", "user-b", undefined);
+  editSetupDraft(ofA, { inspectionCsv: "A" });
+  openSetupSession(ofB);
+  expect(setupSession(ofB).draft.inspectionCsv).toBe("");
+  editSetupDraft(ofB, { inspectionCsv: "B" });
+  openSetupSession(ofA);
+  expect(setupSession(ofA).draft.inspectionCsv).toBe("A");
+  expect(setupSession(ofB).draft.inspectionCsv).toBe("B");
+});
+
+it("names a draft by namespace, user and aircraft, under the prefix sign-out clears", () => {
+  expect(setupDraftKey("live:https://a.example", "u1", "ac1")).toBe(
+    "mr-setup:live:https://a.example:u1:ac1",
+  );
+  expect(setupDraftKey("demo", "u1", undefined)).toBe("mr-setup:demo:u1:new");
 });
 
 it("says when the draft cannot be stored or read", () => {

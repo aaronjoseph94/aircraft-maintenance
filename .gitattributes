@@ -1,0 +1,3 @@
+# The setup-code page's published SHA-256 and its policy hashes are of LF
+# line ends, so a checkout must not convert them.
+docs/guide/setup-code.html text eol=lf

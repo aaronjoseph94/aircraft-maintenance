@@ -6,12 +6,12 @@ How records move through the app, from a flight to a signed-off job card, and th
 
 ## The life of a flight
 
-| Step             | What happens                                                                                                                       | Detail                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1. Start         | The pilot opens **Log flight** on a phone. The form shows the aircraft's starting Hobbs and tach to check, read-only.              | [README: pilots](../../../README.md#pilots)       |
-| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. An administrator can record a dispatch override with a reason.            | [Glossary: Dispatch gate](../../../GLOSSARY.md)   |
-| 3. End           | The pilot enters ending readings, landings, cycles, fuel and oil. Numbers with a decimal comma ("2342,5") are refused.             | [Flight log options](../../flight-log-options.md) |
-| 4. Save          | The entry is saved on the device as a **pending entry** and sent at once when connected. Offline, it waits in the **Sync center**. | [Offline](../../offline.md)                       |
+| Step             | What happens                                                                                                                       | Detail                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 1. Start         | The pilot opens **Log flight** on a phone. The form shows the aircraft's starting Hobbs and tach to check, read-only.              | [Features: pilots](../../features-by-role.md#pilots) |
+| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. An administrator can record a dispatch override with a reason.            | [Glossary: Dispatch gate](../../../GLOSSARY.md)      |
+| 3. End           | The pilot enters ending readings, landings, cycles, fuel and oil. Numbers with a decimal comma ("2342,5") are refused.             | [Flight log options](../../flight-log-options.md)    |
+| 4. Save          | The entry is saved on the device as a **pending entry** and sent at once when connected. Offline, it waits in the **Sync center**. | [Offline](../../offline.md)                          |
 
 What the server does with the entry, and what an administrator can do after:
 
@@ -157,7 +157,7 @@ Detail: [parts and repair requests](../../parts-and-repair-requests.md), [purcha
 
 - Every change writes one change-log row: who, when, what, the values before and after, and a reason where one is required ([change history](../../change-history.md)).
 - `writeAudit` in [`convex/access.ts`](../../../convex/access.ts) is the only code that inserts a row. No code updates or deletes one ([CONTEXT.md §5](../../../CONTEXT.md#5-module-boundary-rules), invariant 3).
-- A mistake in a completed record is answered with a **correction**: a new entry that keeps the original and states a reason. The records package says so: "Corrections are appended in Maintenance Records with a reason and never edited into history" ([`src/domain/recordsPackage.ts`](../../../src/domain/recordsPackage.ts)).
+- A mistake in a completed record is answered with a **correction**: a new entry that keeps the original and states a reason. The records package says so: "Corrections are appended in this records system with a reason and never edited into history" ([`src/domain/recordsPackage.ts`](../../../src/domain/recordsPackage.ts)).
 
 Why:
 
@@ -223,28 +223,29 @@ The device and every screen hold a **window** of history, not all of it. Older r
 - The window starts at midnight UTC, so a record at the edge appears in both places, never in neither.
 - The records package always pages full history; one made offline is marked partial (H4).
 - Why: Convex refuses one request that reads more than 16 MiB. Without the window the workspace stopped loading at about two fleet-years ([Capacity and limits](capacity-and-limits.md)).
-- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)).
+- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([deployment guide](../../deployment.md#one-off-steps-for-deployments-with-older-data)).
 
 ## File links
 
 - No stored file reaches a device by a permanent address. A screen asks the server for a link; the server checks the caller may see the record, the same rule that lists it ([file links](../../file-links.md)).
-- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from Maintenance Records."
+- A link works for **five minutes**. A copied link then says "This link has expired. Open the file again from the app."
 - Owners get only their aircraft's photo and current Form 337 copies. Board-only members get no files.
 - Offline, files other than kept manuals say "Reconnect to open."; an aircraft photo falls back to the drawing.
 
 ## Alerts
 
-| Channel              | What                   | Who                                                                                                | When                   |
-| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------------- | ---------------------- |
-| Bell and Alerts page | Every alert            | Everyone who can read the aircraft                                                                 | Always                 |
-| Daily digest email   | Alerts not yet emailed | Members with **Email me a daily alert digest** on (default on for program administrators)          | 13:00 UTC              |
-| Urgent email         | New urgent alerts      | Members with **Email me urgent alerts at once** on (default on for administrators and maintenance) | Right after the change |
-| Device push          | The same urgent alerts | Devices switched on under **Alert this device**                                                    | Right after the change |
+| Channel              | What                   | Who                                                                                                | When                           |
+| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Bell and Alerts page | Every alert            | Everyone who can read the aircraft                                                                 | Always                         |
+| Daily digest email   | Alerts not yet emailed | Members with **Email me a daily alert digest** on (default on for program administrators)          | About 08:00, records time zone |
+| Urgent email         | New urgent alerts      | Members with **Email me urgent alerts at once** on (default on for administrators and maintenance) | Right after the change         |
+| Device push          | The same urgent alerts | Devices switched on under **Alert this device**                                                    | Right after the change         |
 
 - **Urgent** means: aircraft grounded, inspection or AD overdue, component past its limit, a date expired, one member's problem reports piling up.
 - At most **60 urgent emails a day** for the whole deployment, so the digest fits Resend's free 100 a day. Each program gets a fair share, at least 10.
 - **Expiring dates** (insurance, registration, keys) are records with their own alerts, from 60 days before. `security.txt` is not one: each deploy renews it.
-- The server judges "today" in the records time zone (`RECORDS_TIME_ZONE`: `America/New_York` when unset). New work order and job card numbers take their year from it too.
+- The server judges "today" in the records time zone, which system administrators set in **Settings → Organization → Records time zone**. Until one is saved, the server uses `RECORDS_TIME_ZONE` (`America/New_York` when unset). New work order and job card numbers take their year from it too, and About these records lists its changes.
+- Every daily job runs on the records time zone's clock: the FAA AD check from about 05:00, the digest from about 08:00.
 - System administrators also get "Off-site backups" in the digest when the newest backup is more than 26 hours old.
 
 Detail: [alerts](../../alerts.md), [ADR-0012](../../adr/0012-urgent-alerts-by-web-push-and-immediate-email.md), [monitoring runbook](../../runbooks/monitoring.md#alerts-by-email-and-on-devices).

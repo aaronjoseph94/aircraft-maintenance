@@ -3,9 +3,9 @@
  *   order's days sum to its costs over any period at the prices its records
  *   fix, and the cost report its rows give, as the Costs screen shows it.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain (costs, costs/ledger, costs/costReport,
- *   partsRequests, taskCards,
- *   workOrders, management, model), src/data/demo.ts.
+ * Dependencies: src/domain (costs, costs/ledger, costs/costReport, csv,
+ *   partsRequests, taskCards, workOrders, management, model),
+ *   src/data/demo.ts.
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../data/demo";
@@ -23,6 +23,7 @@ import {
   snapshotCostReport,
 } from "./costs/costReport";
 import { Rejection } from "./rejection";
+import { toCsv } from "./csv";
 import { costRecordSchema, workOrderCosts, type Period } from "./costs";
 import { partsRequestSchema, requestDraftSchema } from "./partsRequests";
 import { taskCardDefaults, taskCardSchema } from "./taskCards";
@@ -198,7 +199,7 @@ describe("the Costs screen's report from the ledger", () => {
     const view = costReportView(report, 7200);
     expect(view).toMatchObject({ flightSeconds: 7200, costPerHourCents: 88 });
     expect(costReportView(report, 0).costPerHourCents).toBeUndefined();
-    const [first, , total] = ledgerReportCsvRows(view);
+    const [first, , total] = ledgerReportCsvRows(view, []);
     expect(first).toMatchObject({ "Labor hours": 1, Labor: 1, Parts: 0.5 });
     expect(total).toMatchObject({
       "Work order": "Total",
@@ -211,11 +212,29 @@ describe("the Costs screen's report from the ledger", () => {
 
   it("leaves flight hours and cost per flight hour empty in the total row when nothing was flown", () => {
     const report = { ...ledgerCostReport(rows, [], YEAR), budgets: [] };
-    const total = ledgerReportCsvRows(costReportView(report, 0)).at(-1);
+    const total = ledgerReportCsvRows(costReportView(report, 0), []).at(-1);
     expect(total).toMatchObject({
       "Flight hours": "",
       "Cost per flight hour": "",
     });
+  });
+
+  it("ends the CSV with the note lines after the Total row, under the same header", () => {
+    const report = { ...ledgerCostReport(rows, [], YEAR), budgets: [] };
+    const view = costReportView(report, 7200);
+    const notes = ["Records time zone: Central Time (America/Chicago)", "b"];
+    const plain = toCsv(ledgerReportCsvRows(view, [])).split("\r\n");
+    const noted = toCsv(ledgerReportCsvRows(view, notes)).split("\r\n");
+    expect(noted[0]).toBe(plain[0]);
+    expect(noted[0]).toMatch(/,"Cost per flight hour"$/);
+    expect(noted.slice(0, plain.length)).toEqual(plain);
+    expect(plain.at(-1)).toMatch(/^"Total",/);
+    const empty = ',""'.repeat(9);
+    expect(noted.slice(plain.length)).toEqual([
+      `""${empty}`,
+      `"${notes[0]}"${empty}`,
+      `"b"${empty}`,
+    ]);
   });
 
   it("lets only a program administrator read an aircraft the program shows", () => {

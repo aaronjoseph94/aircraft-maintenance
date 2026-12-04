@@ -3,9 +3,10 @@
  *   block of controls, the row each outside-service panel opens with, and the
  *   date-and-time format its facts use.
  * Layer: UI. React components and a formatter; no data access.
- * Dependencies: react, ./design.tsx.
+ * Dependencies: react, src/domain/settingsAnchors.ts (type), ./design.tsx.
  */
 import type { ReactNode } from "react";
+import type { SettingsAnchor } from "../domain/settingsAnchors";
 import { StatusPill, type Tone } from "./design";
 
 /** What an integration's status pill says; the words carry the meaning. */
@@ -19,14 +20,17 @@ export type IntegrationStatus = { tone: Tone; label: string };
  * @param props.side - The block's one control (a switch, chips or a ghost
  *   button), at the right of the title on wide screens and under it on a
  *   phone.
+ * @param props.id - The block's anchor, for a link to /settings#<id>.
  */
 export function Block({
+  id,
   title,
   description,
   side,
   children,
   className,
 }: {
+  id?: SettingsAnchor;
   title?: string;
   description?: ReactNode;
   side?: ReactNode;
@@ -34,7 +38,7 @@ export function Block({
   className?: string;
 }) {
   return (
-    <div className={"set-block" + (className ? " " + className : "")}>
+    <div id={id} className={"set-block" + (className ? " " + className : "")}>
       {(title || description) && (
         <div className="set-block-text">
           {title && <h3>{title}</h3>}

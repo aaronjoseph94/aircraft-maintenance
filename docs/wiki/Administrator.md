@@ -19,15 +19,17 @@ has one: Demo Flight Operations.
 
 ## Your top tasks
 
-| I want to                                  | Go to                                                                   |
-| ------------------------------------------ | ----------------------------------------------------------------------- |
-| Add a person and give them access          | [Add a person](#add-a-person-and-give-them-access)                      |
-| Limit someone to certain aircraft          | [Limit someone to certain aircraft](#limit-someone-to-certain-aircraft) |
-| Approve certificates                       | [Approve certificates](#approve-certificates)                           |
-| Set up a second Flight Program             | [Set up a second Flight Program](#set-up-a-second-flight-program)       |
-| See who changed what                       | [Read the change history](#read-the-change-history)                     |
-| Export data                                | [Export data](#export-data)                                             |
-| Set the FAA, address or parts supplier key | [Set integration keys](#set-integration-keys)                           |
+| I want to                                         | Go to                                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| Add a person and give them access                 | [Add a person](#add-a-person-and-give-them-access)                      |
+| Limit someone to certain aircraft                 | [Limit someone to certain aircraft](#limit-someone-to-certain-aircraft) |
+| Approve certificates                              | [Approve certificates](#approve-certificates)                           |
+| Set up a second Flight Program                    | [Set up a second Flight Program](#set-up-a-second-flight-program)       |
+| See who changed what                              | [Read the change history](#read-the-change-history)                     |
+| Export data                                       | [Export data](#export-data)                                             |
+| Set the FAA, address, email or parts supplier key | [Set integration keys](#set-integration-keys)                           |
+| Record the organization's details                 | [Record the organization](#record-the-organization)                     |
+| See what a new install still needs                | [Getting started](#getting-started)                                     |
 
 ## How permission groups work
 
@@ -147,10 +149,30 @@ A system administrator sets these in **Settings → System**:
 
 - **FAA API key**, for aircraft look-ups.
 - **Address verification**, for address look-up.
+- **Email sending**, the Resend key and sender address that alert email goes out with. A test email comes to you before anything is saved.
 
 A Flight Program administrator links the parts supplier in **Settings →
 Flight Program → Aircraft Spruce account**. Steps are in
 [Settings](Settings.md#system). The demo accepts no keys.
+
+## Record the organization
+
+A system administrator records who the install serves in **Settings →
+Organization → Details**: the name, short name, address with a contact,
+website and certificate number. Owners and board members see the name,
+certificate number and postal address on **About these records**, never the
+contact. The fields are in [Organization](../organization.md).
+
+## Getting started
+
+A system administrator sees **Getting started** at the top of the overview:
+the steps a new install still needs, from organization details to off-site
+backups, each marked **Done**, **To do**, **Waiting** or **Not available**,
+with a link to where it is done. Each step is checked when the list opens;
+a change you save elsewhere shows the next time it opens. **Hide** takes the list off the overview for every
+administrator; **Settings → Organization → Getting started** shows it again.
+In the demo, email, privacy and terms, and backups are not available. The
+steps are in [Install setup](../install-setup.md#getting-started).
 
 ## You cannot remove your own administrator access
 

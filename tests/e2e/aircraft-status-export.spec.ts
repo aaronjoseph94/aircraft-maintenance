@@ -1,15 +1,21 @@
 /**
- * Responsibility: Pins the aircraft status sheet PDF and the Form 337 copies
- *   it lists: upload, owner view, archiving with a reason, and the audit.
+ * Responsibility: Pins the aircraft status sheet PDF, the organization it
+ *   names, its records date and zone (its file name's too), and the Form 337
+ *   copies it lists: upload, owner view, archiving with a reason, and the
+ *   audit.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
- *   node:path, src/domain/productIdentity.ts.
+ *   node:path, tests/fixtures (demoOrganization, browserClock).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { saveDemoOrganization } from "../fixtures/demoOrganization";
+import { pinBrowserClock } from "../fixtures/browserClock";
+
+// 02:00 UTC on 2 June is still 1 June in New York, the demo's records zone.
+const NEW_YORK_EVENING = Date.parse("2026-06-02T02:00:00Z");
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -50,9 +56,50 @@ test("aircraft details exports a readable PDF status sheet", async ({
   expect(text).toContain("Hours remaining");
   expect(text).toContain("Last completed");
   expect(text).toContain("No Form 337 copies on file");
+  // Statuses are judged on the demo's records date, in its zone.
+  expect(text).toMatch(
+    /Statuses as of \d{4}-\d{2}-\d{2}, Eastern Time \(America\/New_York\)/,
+  );
+  expect(text).toContain("RECORDS TIME ZONE");
+  expect(text).toContain("Records time zone: Eastern Time (America/New_York)");
   const first = await doc.getPage(1);
   const viewport = first.getViewport({ scale: 1 });
   expect(viewport.width).toBeGreaterThan(viewport.height);
+});
+
+test.describe("on a UTC device after midnight in the records zone", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("the file name uses the records date", async ({ page }) => {
+    await pinBrowserClock(page, NEW_YORK_EVENING);
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /View aircraft/i })
+      .first()
+      .click();
+    const downloading = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Export status sheet", exact: true })
+      .click();
+    expect((await downloading).suggestedFilename()).toMatch(
+      /-status-2026-06-01\.pdf$/,
+    );
+  });
+});
+
+test("the status sheet names the organization with its certificate number", async ({
+  page,
+}) => {
+  await saveDemoOrganization(page, "Skyline Aviation", "SKY123");
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /View aircraft/i })
+    .first()
+    .click();
+  expect(await statusSheetText(page)).toContain(
+    "Skyline Aviation, certificate number SKY123",
+  );
 });
 
 /** Exports the open aircraft's status sheet and returns the PDF's text. */
@@ -186,7 +233,7 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
   const afterArchive = await statusSheetText(page);
   expect(afterArchive).toContain("No Form 337 copies on file");
   expect(afterArchive).toContain(
-    `1 archived Form 337 copy is not listed. Archived copies are kept in ${PRODUCT_NAME}`,
+    "1 archived Form 337 copy is not listed. Archived copies are kept in this records system",
   );
   expect(afterArchive).not.toContain("icao-flight-plan.pdf");
   // Owners see only current copies.

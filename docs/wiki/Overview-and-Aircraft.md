@@ -35,6 +35,11 @@ the aircraft.
 | Fleet readiness     | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                     |
 | Maintenance outlook | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)     |
 
+An aircraft without its own photo shows the organization's default aircraft
+photo, which a system administrator can replace in **Settings →
+Organization → Look**. If it cannot load, for example offline on a device
+that has not fetched it yet, the app's bundled photo shows instead.
+
 The order changes by role. Use the star on a card to make an aircraft a
 favorite; favorites are kept on this device. If an aircraft you expect is
 missing, you see only the aircraft your groups can access. Ask an

@@ -11,9 +11,13 @@ import { ConvexError } from "convex/values";
 import { expect, it, vi } from "vitest";
 import { makeFunctionReference } from "convex/server";
 import schema from "./schema";
-import { deleteBlobIfUnused, storeThenFinish } from "./attachments";
+import {
+  deleteBlobIfUnused,
+  storeEachThenFinish,
+  storeThenFinish,
+} from "./attachments";
 import { STORAGE_REFERENCES } from "./storageReferences";
-import type { MutationCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx } from "./_generated/server";
 import type { Id, TableNames } from "./_generated/dataModel";
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -41,6 +45,19 @@ const REFERENCES: Partial<
     }),
   aircraftPhotos: (ctx, storageId) =>
     ctx.db.insert("aircraftPhotos", { aircraftUuid: "aircraft", storageId }),
+  brandingAssets: async (ctx, storageId) =>
+    ctx.db.insert("brandingAssets", {
+      kind: "logo",
+      assetVersion: "0123456789abcdef",
+      storageId,
+      sha256: "0".repeat(64),
+      contentType: "image/png",
+      bytes: 1,
+      width: 1,
+      height: 1,
+      uploadedAt: 1,
+      uploadedBy: await ctx.db.insert("users", {}),
+    }),
   certificationFiles: async (ctx, storageId) =>
     ctx.db.insert("certificationFiles", {
       ...FILE,
@@ -199,6 +216,96 @@ it("deletes the stored bytes and rethrows the same error when filing is refused"
   expect(
     await t.run((ctx) => ctx.db.system.query("_storage").collect()),
   ).toEqual([]);
+});
+
+it("stores each file with its type and files them together, in order", async () => {
+  const t = convexTest(schema, modules);
+  const files = ["a", "bb"].map((text) => ({
+    bytes: new TextEncoder().encode(text).buffer as ArrayBuffer,
+    type: "image/png",
+  }));
+  const ids = await t.run((ctx) =>
+    storeEachThenFinish(ctx, files, async (stored) => stored),
+  );
+  const sizes = await t.run(async (ctx) =>
+    Promise.all(ids.map(async (id) => await ctx.db.system.get(id))),
+  );
+  expect(sizes).toMatchObject([
+    { size: 1, contentType: "image/png" },
+    { size: 2, contentType: "image/png" },
+  ]);
+});
+
+it("deletes every stored file and rethrows the same error when filing them is refused", async () => {
+  const t = convexTest(schema, modules);
+  const refusal = new ConvexError("Refused.");
+  const files = [1, 2, 3].map((n) => ({ bytes: new ArrayBuffer(n), type: "" }));
+  const outcome = await t.run(async (ctx) => {
+    let stored: Id<"_storage">[] = [];
+    // Caught inside the run, so the run commits and only the helper's own
+    // deletes can remove the blobs.
+    const error = await storeEachThenFinish(ctx, files, (ids) => {
+      stored = ids;
+      return Promise.reject(refusal);
+    }).catch((e: unknown) => e);
+    return { same: error === refusal, stored: stored.length };
+  });
+  expect(outcome).toEqual({ same: true, stored: 3 });
+  expect(
+    await t.run((ctx) => ctx.db.system.query("_storage").collect()),
+  ).toEqual([]);
+});
+
+it("deletes the files already stored when storing a later one fails", async () => {
+  const failure = new Error("Storage unavailable.");
+  const deleted: string[] = [];
+  let stored = 0;
+  const storage = {
+    store: () =>
+      stored < 2
+        ? Promise.resolve(`blob-${++stored}`)
+        : Promise.reject(failure),
+    delete: (id: string) => {
+      deleted.push(id);
+      return Promise.resolve();
+    },
+  } as unknown as ActionCtx["storage"];
+  const files = [1, 2, 3].map((n) => ({ bytes: new ArrayBuffer(n), type: "" }));
+  const finish = vi.fn();
+  await expect(storeEachThenFinish({ storage }, files, finish)).rejects.toBe(
+    failure,
+  );
+  expect(finish).not.toHaveBeenCalled();
+  expect(deleted.sort()).toEqual(["blob-1", "blob-2"]);
+});
+
+it("rethrows the original error when a clean-up delete fails too, after trying every delete", async () => {
+  const refusal = new ConvexError("Refused.");
+  const tried: string[] = [];
+  let stored = 0;
+  const storage = {
+    store: () => Promise.resolve(`blob-${++stored}`),
+    delete: (id: string) => {
+      tried.push(id);
+      return id === "blob-1"
+        ? Promise.reject(new Error("Storage unavailable."))
+        : Promise.resolve();
+    },
+  } as unknown as ActionCtx["storage"];
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const files = [1, 2].map((n) => ({ bytes: new ArrayBuffer(n), type: "" }));
+    await expect(
+      storeEachThenFinish({ storage }, files, () => Promise.reject(refusal)),
+    ).rejects.toBe(refusal);
+    expect(tried.sort()).toEqual(["blob-1", "blob-2"]);
+    expect(logged).toHaveBeenCalledWith(
+      "An upload's clean-up left stored files behind.",
+      { failed: 1, of: 2 },
+    );
+  } finally {
+    logged.mockRestore();
+  }
 });
 
 it("backfills the aircraft on older file rows, page by page, and stops once done", async () => {

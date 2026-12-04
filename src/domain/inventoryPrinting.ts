@@ -1,12 +1,17 @@
 /**
  * Responsibility: What printed inventory labels and removal tags carry: the
- *   app address a label's QR code opens, and a component tag's fields.
+ *   app address a label's QR code opens, and a component tag's fields and
+ *   records time zone line.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./components, ./management, ./model, ./rejection.
+ * Dependencies: ./components, ./installProfile (types), ./management,
+ *   ./model, ./organization, ./recordsSettings, ./rejection.
  */
 import type { Component } from "./components";
+import type { ProfileHolder } from "./installProfile";
 import type { Stock } from "./management";
 import type { Snapshot } from "./model";
+import { organizationOf } from "./organization";
+import { pageFooterNoteLines, recordsOf } from "./recordsSettings";
 import { Rejection } from "./rejection";
 
 // Longer addresses make a QR code too dense to scan on a small label.
@@ -98,7 +103,8 @@ export type TagFields = Record<keyof typeof tagFieldLabels, string>;
 
 /**
  * Prefills a component's removal tag from its latest removal that no
- * correction superseded, and the aircraft as recorded at that removal.
+ * correction superseded, and the aircraft as recorded at that removal. The
+ * company is the organization's name, else the active Flight Program's.
  * Condition and tag number are left for the person filling it in.
  *
  * @param s - The program, members, aircraft, movements and work orders.
@@ -115,8 +121,7 @@ export function inventoryTagFields(s: Snapshot, c: Component): TagFields {
   const saved = removal?.aircraftSnapshot;
   const nha = saved ?? aircraft;
   return {
-    company:
-      s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ?? "",
+    company: tagCompany(s),
     description: c.componentType,
     manufacturer: c.manufacturer,
     reference: removal?.workOrderUuid
@@ -140,6 +145,14 @@ export function inventoryTagFields(s: Snapshot, c: Component): TagFields {
   };
 }
 
+function tagCompany(s: Snapshot): string {
+  return (
+    organizationOf(s)?.name ??
+    s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ??
+    ""
+  );
+}
+
 function parseAppAddress(raw: string) {
   try {
     return new URL(raw.trim());
@@ -158,6 +171,20 @@ function isLoopbackHost(host: string) {
     host === "0.0.0.0" ||
     /^127\./.test(host)
   );
+}
+
+/**
+ * The records time zone line a removal tag prints, since its removal date is
+ * a records date (R12). Only the zone line (R84): a tag is a physical label,
+ * not a records export, and the change count and CSV pointer would push a
+ * 4 in tag onto a second label; the records package lists the changes.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @returns "Records time zone: <zone>" (" (unconfirmed)" while
+ *   unconfirmed), or the line saying it is not yet known on this device.
+ */
+export function tagZoneNote(s: ProfileHolder): string {
+  return pageFooterNoteLines(recordsOf(s), 0)[0];
 }
 
 /**

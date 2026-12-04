@@ -1,10 +1,12 @@
 # Paper check
 
+> **In short:** the paper check is a one-page monthly list of what the app recorded for one aircraft, with a **Checked** column to tick against the paper logbook, which stays the maintenance record.
+
 While an organisation keeps paper logbooks beside the app, someone compares the two once a month. The **paper check** is a one-page list of what the app recorded for one aircraft in one month, with an empty **Checked** column to tick against the paper logbook. It lists the app's rows as recorded; the signed paper logbook stays the maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)), so the check is a checklist, not a record, and its footer says so.
 
 ## Where
 
-**Paper check (month)** is on **View aircraft** (beside **Export status sheet**) for that aircraft, and at the top of the **Flight log** with a choice of aircraft. Pick the month, then **Save PDF** (landscape letter, the same style as the status sheet) or **Save CSV** (opens in a spreadsheet). The file is named `<registration>-paper-check-<YYYY-MM>.pdf` or `.csv`. Reading the aircraft is enough; anyone who sees it can run the check.
+**Paper check (month)** is on **View aircraft** (beside **Export status sheet**) for that aircraft, and at the top of the **Flight log** with a choice of aircraft. Pick the month, then **Save PDF** (landscape letter, the same style as the status sheet) or **Save CSV** (opens in a spreadsheet). Each PDF page names the organization in bold beside the title (the install's name until an organization is saved), never its certificate number. The name and the title print whole: when they do not fit one row they wrap side by side and the band grows to hold them. A character the font lacks prints as □, and every footer then adds a line saying so. The file is named `<registration>-paper-check-<YYYY-MM>.pdf` or `.csv`, with hidden characters left out of the registration and other characters than letters, digits and hyphens as `_`. Reading the aircraft is enough; anyone who sees it can run the check.
 
 ## What it lists
 

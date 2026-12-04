@@ -1,5 +1,7 @@
 # Aircraft and Flight Programs
 
+> **In short:** system and Flight Program administrators add aircraft to the active Flight Program, with a unique registration and its readings; members with maintenance permission edit the aircraft assigned to them.
+
 The Aircraft page supports adding and editing aircraft with these fields: registration, make, model, serial number, current Hobbs and tach readings, cycles, landings, and operational status. Serial number is optional. Program ownership is assigned automatically from the active Flight Program. Registration must be unique. System and Flight Program administrators create aircraft; users with maintenance permission may edit their assigned aircraft. Changes require an online connection and are automatically recorded in audit history.
 
 Select **Total time source** (Hobbs or tach) and enter **Total time adjustment** in hours. The calculation is:

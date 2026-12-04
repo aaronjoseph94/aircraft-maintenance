@@ -290,7 +290,7 @@ describe("flight messages", () => {
       { destination: "K".repeat(101) },
       "Destination can be at most 100 characters.",
     ],
-    ["operation", { operation: "Joyride" }, "Select the type of operation."],
+    ["operation", { operation: "" }, "Select the type of operation."],
     ["flight rules", { flightRules: "SVFR" }, "Select VFR or IFR."],
     ["landing surface", { landingSurface: "ice" }, "Select sea or land."],
     [

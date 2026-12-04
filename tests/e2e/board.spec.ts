@@ -1,13 +1,20 @@
 /**
  * Responsibility: Pins the board view in the demo: the board preview shows
  *   the read-only fleet summary for every route and nothing else, downloads
- *   the PDF board summary, and the administrator can open /board.
+ *   the PDF board summary headed by the organization's name and dated by
+ *   the records zone, and the administrator can open /board.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs.
+ * Dependencies: @playwright/test, pdfjs-dist (legacy Node build), node:fs,
+ *   tests/fixtures (demoOrganization, browserClock).
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Download } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { saveDemoOrganization } from "../fixtures/demoOrganization";
+import { pinBrowserClock } from "../fixtures/browserClock";
+
+// 02:00 UTC on 2 June is still 1 June in New York, the demo's records zone.
+const NEW_YORK_EVENING = Date.parse("2026-06-02T02:00:00Z");
 
 test("board preview shows the read-only fleet summary and nothing else", async ({
   page,
@@ -57,24 +64,19 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   expect(download.suggestedFilename()).toMatch(
     /^board-summary-\d{4}-\d{2}-\d{2}\.pdf$/,
   );
-  const file = (await download.path())!;
-  const doc = await getDocument({
-    data: new Uint8Array(await readFile(file)),
-    useSystemFonts: true,
-  }).promise;
-  let text = "";
-  for (let i = 1; i <= doc.numPages; i++)
-    text += (await (await doc.getPage(i)).getTextContent()).items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ");
+  const text = await pdfText(download);
   for (const phrase of [
     "Board summary",
     "Fleet status",
     "Due in the next 30 days",
     "Off-site backup",
     "N206DF",
+    "Records time zone: Eastern Time (America/New_York)",
   ])
     expect(text).toContain(phrase);
+  expect(text).toMatch(
+    /Prepared \d{1,2} [A-Z][a-z]{2} \d{4}, Eastern Time \(America\/New_York\)\./,
+  );
   expect(text).not.toContain("Left landing light");
 
   // The preview survives a reload; leaving it returns to the current route.
@@ -96,3 +98,53 @@ test("board preview shows the read-only fleet summary and nothing else", async (
     page.getByRole("button", { name: "Exit board preview" }),
   ).toHaveCount(0);
 });
+
+test("the board summary opens with the organization's name, without its certificate number", async ({
+  page,
+}) => {
+  await saveDemoOrganization(page, "Skyline Aviation", "SKY123");
+  await page.goto("/board");
+  const downloading = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download board summary (PDF)" })
+    .click();
+  const text = await pdfText(await downloading);
+  expect(text).toMatch(/^Skyline Aviation Board summary - /);
+  expect(text).not.toContain("SKY123");
+});
+
+test.describe("on a UTC device after midnight in the records zone", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("the screen and the file name use the records date", async ({
+    page,
+  }) => {
+    await pinBrowserClock(page, NEW_YORK_EVENING);
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await page.goto("/board");
+    await expect(
+      page.getByText("Prepared 1 Jun 2026, Eastern Time (America/New_York)"),
+    ).toBeVisible();
+    const downloading = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Download board summary (PDF)" })
+      .click();
+    expect((await downloading).suggestedFilename()).toBe(
+      "board-summary-2026-06-01.pdf",
+    );
+  });
+});
+
+// Each page's text items are joined with spaces; the pages run together.
+async function pdfText(download: Download): Promise<string> {
+  const doc = await getDocument({
+    data: new Uint8Array(await readFile((await download.path())!)),
+    useSystemFonts: true,
+  }).promise;
+  let text = "";
+  for (let i = 1; i <= doc.numPages; i++)
+    text += (await (await doc.getPage(i)).getTextContent()).items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ");
+  return text;
+}

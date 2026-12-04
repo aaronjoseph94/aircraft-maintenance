@@ -1,28 +1,43 @@
 /**
- * Responsibility: Pins the status tones, the CSV's status words and which
- *   forecast items the Planning screen lists. Filters, printing and the
- *   download need a browser.
+ * Responsibility: Pins the status tones, the CSV's status words and zone
+ *   notes, which forecast items the Planning screen lists, and the records
+ *   date it counts from. Filters, printing and the download need a browser.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Planning.tsx, src/data/demo.ts (demoSnapshot),
- *   src/domain/forecast.ts (ForecastItem, mocked forecast), react-dom/server.
+ *   src/domain/forecast.ts (ForecastItem, mocked forecast),
+ *   src/domain/recordsSettings.ts, tests/fixtures/recordsSettings.ts,
+ *   react-dom/server.
  */
 // @vitest-environment node
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import { addDays, type ForecastItem } from "../domain/forecast";
 import { localDate } from "../domain/model";
-import { forecastCsvRows, Planning, statusTone } from "./Planning";
+import {
+  timeZoneCsvNoteLines,
+  type RecordsSettings,
+} from "../domain/recordsSettings";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { forecastCsv, forecastCsvRows, Planning, statusTone } from "./Planning";
 
 const snapshot = demoSnapshot();
 const workspace = { snapshot };
 let items: ForecastItem[] = [];
+const countedFrom: string[] = [];
 vi.mock("../data/store", () => ({ useWorkspace: () => workspace }));
 vi.mock("../domain/forecast", async (original) => ({
   ...(await original<typeof import("../domain/forecast")>()),
-  forecast: () => items,
+  forecast: (_s: unknown, today: string) => {
+    countedFrom.push(today);
+    return items;
+  },
 }));
+afterEach(() => {
+  vi.useRealTimers();
+  workspace.snapshot = snapshot;
+});
 
 const item = (title: string, extra: Partial<ForecastItem> = {}) =>
   ({
@@ -68,6 +83,26 @@ describe("forecastCsvRows", () => {
   });
 });
 
+describe("forecastCsv", () => {
+  it("lists the items, then a blank row and every zone note under Aircraft", () => {
+    const s = withRecords(snapshot, MAX_RECORDS);
+    const csv = forecastCsv(s, [item("a")], () => "N206DF");
+    const lines = csv.replace("\uFEFF", "").split("\r\n");
+    expect(lines[0]).toMatch(/^"Aircraft",/);
+    expect(lines[1]).toMatch(/^"N206DF",/);
+    expect(lines[2]).toMatch(/^"",/);
+    expect(lines.slice(3).map(firstCell)).toEqual(
+      timeZoneCsvNoteLines(MAX_RECORDS),
+    );
+  });
+
+  it("keeps its header when no items are shown", () => {
+    const header = (items: ForecastItem[]) =>
+      forecastCsv(snapshot, items, () => "N206DF").split("\r\n")[0];
+    expect(header([])).toBe(header([item("a")]));
+  });
+});
+
 describe("Planning", () => {
   const render = () => renderToStaticMarkup(createElement(Planning));
 
@@ -96,4 +131,31 @@ describe("Planning", () => {
     workspace.snapshot = snapshot;
     expect(render()).toContain("Elsewhere");
   });
+
+  // Noon UTC on 1 December is already 2 December in the Chatham Islands.
+  it("counts from the records date and names it with its zone", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-01T12:00:00Z") });
+    const records: RecordsSettings = {
+      timeZone: {
+        zone: "Pacific/Chatham",
+        source: "stored",
+        confirmed: true,
+        damaged: false,
+        changes: [],
+        moreChanges: false,
+      },
+    };
+    workspace.snapshot = withRecords(snapshot, records);
+    items = [];
+    countedFrom.length = 0;
+    const html = render();
+    expect(countedFrom).toEqual(["2026-12-02"]);
+    expect(html).toContain(
+      "Statuses as of 2026-12-02, Chatham Time (Pacific/Chatham)",
+    );
+  });
 });
+
+function firstCell(line: string): string {
+  return /^"((?:[^"]|"")*)"/.exec(line)![1].replaceAll('""', '"');
+}

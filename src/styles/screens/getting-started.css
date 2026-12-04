@@ -1,0 +1,30 @@
+/*
+ * Responsibility: Styles for the Getting started list, on the overview and
+ *   in Settings → Organization.
+ * Layer: UI. Styles for src/components/GettingStarted.tsx; every selector
+ *   is scoped by a `gs-` class.
+ * Dependencies: src/styles/tokens.css (colours, spacing),
+ *   src/styles/design.css (ds-rows, ds-row, ds-section).
+ */
+.gs-card {
+  display: grid;
+  gap: 12px;
+}
+.gs-all-done {
+  margin: 0;
+  font-weight: var(--fw-medium);
+}
+.gs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Each row sits inside its list item, so the rule between rows goes on the
+   item; ds-row's own rule would stay off as each row is a last child. */
+.gs-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.gs-row {
+  --cols: minmax(0, 1fr) auto;
+  text-decoration: none;
+}

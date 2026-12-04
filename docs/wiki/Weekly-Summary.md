@@ -17,7 +17,9 @@ and the issue to the work order.
 
 1. Choose **Manage → Change history**, then **Summary**.
 2. Choose **Last 7 days** (the default), **Last 30 days** or **Custom**
-   dates. Days are your own device's days.
+   dates. Days are your own device's days. An app that has not taken the
+   update counts the days of the records time zone in force when you open
+   the summary, so after a zone change its days move with the new zone.
 3. Read **Changes by kind of work** and **Changes by person**.
 4. Under **Notable events**, choose **Open** on an entry to check it on its
    own screen.
@@ -35,8 +37,9 @@ tag and an **Open** button.
 
 - "No changes in this period": nothing was logged in those days. Choose a
   longer period.
-- A person you expect is missing: password resets, ended sessions and
-  permissions set by a system administrator belong to no Flight Program.
+- A person you expect is missing: password resets, ended sessions,
+  permissions set by a system administrator and install-wide settings belong
+  to no Flight Program.
   System administrators review them under **Unassigned records**.
 - The summary says "The period has more entries than one summary reads.
   Older entries in it are not counted; choose a shorter period." Its counts
@@ -45,9 +48,12 @@ tag and an **Open** button.
 ## What it shows
 
 - **Changes by kind of work**: one bar dividing the period's entries into
-  eight kinds: flights and discrepancies, inspections and components, ADs,
+  nine kinds: flights and discrepancies, inspections and components, ADs,
   work orders and job cards, parts and purchasing, users and access, FAA,
-  other.
+  organization and system settings, other. Organization and system settings
+  (every install-wide setting, such as the flight types, the setup code and
+  email sending) belong to no Flight Program, so they are counted only for a
+  system administrator under **Unassigned records**.
 - **Changes by person**: one row per person, with a count for each kind and a
   total. Most active first.
 - **Notable events**, newest first: dispatch overrides, permission changes,

@@ -6,12 +6,11 @@
  *   as read-only.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations, convex/costs, convex/workOrders,
- *   convex/auditHistory, convex/alerts, convex/recordsDate, src/data/demo,
- *   src/domain
- *   (airworthiness, boardView), tests/fixtures.
+ *   convex/auditHistory, convex/alerts, src/data/demo, src/domain
+ *   (airworthiness, boardView, recordsTimeZone), tests/fixtures.
  */
 import { convexTest } from "convex-test";
-import { it, expect, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { demoSnapshot } from "../src/data/demo";
@@ -19,7 +18,17 @@ import { workOrderCommand } from "../tests/fixtures/workOrders";
 import { OWNED_AIRCRAFT, seedSampleRoles } from "../tests/fixtures/sampleRoles";
 import { adSchema } from "../src/domain/airworthiness";
 import { BOARD_TERMINATED } from "../src/domain/boardView";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
+
 const modules = import.meta.glob([
   "./**/*.ts",
   "./_generated/*.js",
@@ -32,7 +41,7 @@ const READ_ONLY = "Board access is read-only.";
 // The board's year and quarter turn over at the records time zone's midnight,
 // where for the first hours of each UTC day it is still yesterday; dated by
 // UTC, the costs fell outside the board's quarter on its first day.
-const today = recordsDate();
+const today = dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now());
 
 /** The demo program with a program administrator and a board member. */
 async function fixture() {
@@ -169,14 +178,14 @@ it("takes the board's current year and quarter from the records time zone", asyn
   vi.setSystemTime(new Date("2027-01-01T02:00:00Z"));
   vi.stubEnv("TZ", "UTC");
   try {
-    const { board } = await fixture();
+    const { t, board } = await fixture();
     const totals = async () =>
       (await board.query(api.operations.snapshot, {}))!.boardCosts![0];
     expect(await totals()).toMatchObject({
       year: 2026,
       quarterLabel: "Q4 2026",
     });
-    vi.stubEnv("RECORDS_TIME_ZONE", "Pacific/Auckland");
+    await insertZoneRow(t, "Pacific/Auckland");
     expect(await totals()).toMatchObject({
       year: 2027,
       quarterLabel: "Q1 2027",

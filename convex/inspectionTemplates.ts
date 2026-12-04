@@ -5,7 +5,7 @@
  * Layer: Server. Three public mutations through runCommand; the rules are the
  *   domain's.
  * Dependencies: convex/runCommand, convex/management, convex/attachments,
- *   convex/recordNumbers, convex/recordsDate, convex/urgentAlerts, src/domain
+ *   convex/recordNumbers, convex/recordsZone, convex/urgentAlerts, src/domain
  *   (inspectionTemplates, activateTemplate, deleteInspectionTemplates).
  */
 import { deleteInspectionTemplates } from "../src/domain/deleteInspectionTemplates";
@@ -22,7 +22,7 @@ import {
 import { writeInspection } from "./management";
 import { deleteBlobIfUnused } from "./attachments";
 import { dropRecordNumber } from "./recordNumbers";
-import { recordsDate } from "./recordsDate";
+import { recordsDate } from "./recordsZone";
 import { scheduleUrgentAlerts } from "./urgentAlerts";
 import { saveInspectionTemplates } from "../src/domain/inspectionTemplates";
 
@@ -87,6 +87,8 @@ export const save = mutation({
 export const activate = mutation({
   args,
   handler: async (ctx, { payload, programUuid, requestUuid }) => {
+    // Read before the command: `apply` is synchronous and cannot await it.
+    const today = await recordsDate(ctx, Date.now());
     const uuid = await runCommand(ctx, {
       programUuid,
       parse: () => JSON.parse(payload),
@@ -99,7 +101,7 @@ export const activate = mutation({
           "taskCards",
         ]),
       apply: ({ snapshot }, command) =>
-        activateTemplate(snapshot, command, recordsDate()),
+        activateTemplate(snapshot, command, today),
       persist: async ({ ctx }, { docs }, { record, tasks }) => {
         if ("kind" in record)
           await writeChanged(ctx, "management", docs.management, [record]);

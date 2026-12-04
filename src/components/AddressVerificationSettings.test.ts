@@ -74,6 +74,13 @@ describe("AddressVerificationSettings", () => {
     expect(html).toContain('type="password"');
   });
 
+  it("keeps password managers from filling a saved password into the key field", () => {
+    const key = render(true).match(/<input type="password"[^>]*>/)?.[0];
+    expect(key).toContain('autoComplete="new-password"');
+    for (const ignore of ["data-1p-ignore", "data-lpignore", "data-bwignore"])
+      expect(key).toContain(`${ignore}="true"`);
+  });
+
   it("disables updating until the key's status has loaded", () => {
     expect(render()).toContain('disabled="">Update…</button>');
     expect(render(true)).toMatch(/<fieldset disabled=""/);

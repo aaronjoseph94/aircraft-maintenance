@@ -3,7 +3,7 @@
  *   indexes.
  * Layer: Server. Declarations Convex checks every write against; no logic.
  * Dependencies: convex/server, convex/values, @convex-dev/auth/server,
- *   ./validators, src/domain/ata, src/domain/workOrders.
+ *   ./validators, src/domain (ata, brandingImages, workOrders).
  *
  * Most records are one JSON `payload` per row, checked by the domain's zod
  * schemas (convex/collections.ts), so a new record field changes this file
@@ -11,6 +11,7 @@
  * index for the blob clean-up (convex/storageReferences.ts).
  */
 import { ATA_CHAPTERS } from "../src/domain/ata";
+import { BRAND_IMAGE_KINDS } from "../src/domain/brandingImages";
 import { workOrderStatuses } from "../src/domain/workOrders";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -21,6 +22,7 @@ import {
   dispatchOverrideValidator,
   flightFields,
   permission,
+  settingVersionFields,
 } from "./validators";
 
 /**
@@ -411,6 +413,35 @@ export default defineSchema({
     expiresOn: v.string(),
     version: v.number(),
     updatedAt: v.number(),
+  }),
+  // The install's own Resend key (convex/emailSettings.ts), sealed, with its
+  // sender and latest test. One row at most; its history is in the audit. A
+  // row without a key turns email off, even with the deployment's variables.
+  emailSettings: defineTable({
+    key: v.optional(v.string()),
+    fromAddress: v.optional(v.string()),
+    version: v.number(),
+    updatedAt: v.number(),
+    lastTest: v.optional(
+      v.object({
+        at: v.number(),
+        accepted: v.boolean(),
+        problem: v.optional(v.string()),
+      }),
+    ),
+  }),
+  // The one first-administrator setup code row (convex/setupCode.ts): its
+  // hashes while it is pending, never the code. A claim deletes the hashes
+  // and sets `claimedAt`, which closes setup for good, a restored backup
+  // included.
+  setupCode: defineTable({
+    selectorHash: v.optional(v.string()),
+    codeHash: v.optional(v.string()),
+    openedAt: v.number(),
+    expiresAt: v.number(),
+    failedAttempts: v.number(),
+    claimedAt: v.optional(v.number()),
+    claimedBy: v.optional(v.id("users")),
   }),
   // One row per successful off-site copy (convex/backups.ts).
   backupRuns: defineTable({
@@ -840,6 +871,9 @@ export default defineSchema({
     .index("aircraft", ["aircraftUuid"])
     .index("program", ["programUuid"])
     .index("entity", ["entityUuid"])
+    // One kind of row about one record, so a check of an account's
+    // administrator grants never reads its sign-ins (unauditedAdministrators).
+    .index("entityAction", ["entityUuid", "action"])
     // Whether an aircraft holds rows another program wrote, or none did: the
     // only rows of it the program's own index misses (the Weekly summary).
     .index("aircraftProgram", ["aircraftUuid", "programUuid"]),
@@ -865,4 +899,49 @@ export default defineSchema({
     chtMaxF: v.number(),
     oilPressureMinPsi: v.number(),
   }).index("aircraft", ["aircraftUuid"]),
+  // The records date each daily job last ran for (convex/recordsDay.ts):
+  // job bookkeeping, one row per job, patched freely and never audited.
+  // `lastRunAt` is absent until the tick itself has run the job.
+  recordsDayJobs: defineTable({
+    job: v.union(v.literal("faaCheck"), v.literal("digest")),
+    lastDate: v.string(),
+    lastRunAt: v.optional(v.number()),
+  }).index("job", ["job"]),
+  // The install's public images (convex/branding.ts), one row per stored
+  // file; an icon set is four rows sharing its version. The branding setting
+  // names the current ones by version. A row is deleted only with its file,
+  // when a system administrator removes a replaced image.
+  brandingAssets: defineTable({
+    kind: v.union(...BRAND_IMAGE_KINDS.map((kind) => v.literal(kind))),
+    assetVersion: v.string(),
+    file: v.optional(v.string()),
+    storageId: v.id("_storage"),
+    sha256: v.string(),
+    contentType: v.union(v.literal("image/png"), v.literal("image/webp")),
+    bytes: v.number(),
+    width: v.number(),
+    height: v.number(),
+    uploadedAt: v.number(),
+    uploadedBy: v.id("users"),
+  })
+    .index("storage", ["storageId"])
+    .index("asset", ["kind", "assetVersion"]),
+  // One table per install-wide setting (src/domain/settingVersions.ts). Rows
+  // are only inserted, never patched or deleted: the newest version is the
+  // setting, and the older ones record who changed it, when and why.
+  // convex/settingVersions.ts is their only reader and writer.
+  organizationVersions: settingVersionsTable(),
+  brandingVersions: settingVersionsTable(),
+  terminologyVersions: settingVersionsTable(),
+  flightTypeVersions: settingVersionsTable(),
+  recordsTimeZoneVersions: settingVersionsTable(),
+  defaultCurrencyVersions: settingVersionsTable(),
+  privacyNoticeVersions: settingVersionsTable(),
+  termsOfUseVersions: settingVersionsTable(),
+  gettingStartedVersions: settingVersionsTable(),
 });
+
+/** A table of one setting's versions, read newest first by `version`. */
+function settingVersionsTable() {
+  return defineTable(settingVersionFields).index("version", ["version"]);
+}

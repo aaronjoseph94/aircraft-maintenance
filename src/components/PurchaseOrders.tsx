@@ -3,13 +3,13 @@
  *   detail with its documents and files, and the inspection PO button.
  * Layer: UI. React components; order rules live in src/domain.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data (store, historyPages, backend type; poPdf and partsRequestPdf
- *   on demand), src/domain (model, vendors, management, addresses,
- *   productIdentity, programs, purchaseOrders, purchaseOrderRules,
+ *   src/data (store, historyPages, backend type; poPdf, brandingImages and
+ *   partsRequestPdf on demand), src/domain (model, vendors, management,
+ *   addresses, organization, programs, purchaseOrders, purchaseOrderRules,
  *   purchasingWindow, shelfLife, aircraftSpruce, costs/units),
  *   ./AircraftSpruce, ./Vendors, ./CoreReturns, ./SavedAddresses, ./ShopList,
  *   ./NumberInput, ./ui, ./design, ./FileLink, ./WorkOrderNumber,
- *   ./HistoryPager, CSS.
+ *   ./HistoryPager, ./useExportIdentity, ./brandingImages, CSS.
  *
  * The workspace keeps open orders and those changed in the window (H5,
  * ADR-0013); older ones load page by page, and the requests an order's
@@ -42,7 +42,9 @@ import { allocatedRequests } from "../domain/purchasingWindow";
 import { HistoryPager, windowSummary } from "./HistoryPager";
 import type { Backend } from "../data/backend";
 import { programPermission } from "../domain/programs";
-import { PRODUCT_NAME } from "../domain/productIdentity";
+import { organizationOf, type ExportIdentity } from "../domain/organization";
+import { useExportIdentity } from "./useExportIdentity";
+import { useBrandingImageSrc } from "./brandingImages";
 import {
   poAttachmentRemovable,
   poStatus,
@@ -1368,24 +1370,34 @@ type OrderActionsProps = {
 
 function OrderActions(props: OrderActionsProps) {
   const { po, s, writable, printable, onAction, onError } = props;
+  const buyer = {
+    identity: useExportIdentity(),
+    logo: useBrandingImageSrc("logo"),
+  };
   return (
     <div className="management-actions">
       <button
         className="button"
         disabled={!printable}
-        onClick={() => void printOrder(po, s, false, onError)}
+        onClick={() => void printOrder(po, s, buyer, false, onError)}
       >
         Print PO
       </button>
       <button
         className="button"
         disabled={!printable}
-        onClick={() => void printOrder(po, s, true, onError)}
+        onClick={() => void printOrder(po, s, buyer, true, onError)}
       >
         Save PO PDF
       </button>
       {repairRequests(po, s).map((r) => (
-        <RepairDocuments key={r.uuid} request={r} s={s} onError={onError} />
+        <RepairDocuments
+          key={r.uuid}
+          request={r}
+          s={s}
+          identity={buyer.identity}
+          onError={onError}
+        />
       ))}
       {po.phase === "draft" && <DraftActions {...props} />}
       {po.phase === "issued" && <IssuedActions {...props} />}
@@ -1405,29 +1417,33 @@ function OrderActions(props: OrderActionsProps) {
 type PartsRequest = NonNullable<Snapshot["partsRequests"]>[number];
 
 function RepairDocuments({
-  request: r,
+  request,
   s,
+  identity,
   onError,
 }: {
   request: PartsRequest;
   s: Snapshot;
+  identity: ExportIdentity;
   onError: (error: string) => void;
 }) {
+  const save = (kind: "request" | "packing", suffix: string) =>
+    saveRequestPdf({ request, s, kind, identity }, suffix, onError);
   return (
     <span>
       <button
         type="button"
         className="button"
-        onClick={() => saveRequestPdf(r, s, "request", "repair", onError)}
+        onClick={() => save("request", "repair")}
       >
-        Repair order / tag {r.number}
+        Repair order / tag {request.number}
       </button>
       <button
         type="button"
         className="button"
-        onClick={() => saveRequestPdf(r, s, "packing", "packing", onError)}
+        onClick={() => save("packing", "packing")}
       >
-        Packing slip {r.number}
+        Packing slip {request.number}
       </button>
     </span>
   );
@@ -1773,9 +1789,9 @@ function ActionNotices({ po, kind }: { po: PurchaseOrder; kind: OrderAction }) {
     <>
       {kind === "issue" && (
         <p>
-          Finalize this draft and mark its parts as on order in {PRODUCT_NAME}.
-          This does not send the PO or place an order with {po.vendor}. Place
-          the order with the vendor separately, using this PO number. Inventory
+          Finalize this draft and mark its parts as on order in the app. This
+          does not send the PO or place an order with {po.vendor}. Place the
+          order with the vendor separately, using this PO number. Inventory
           increases only after you confirm receipt.
         </p>
       )}
@@ -2380,11 +2396,15 @@ function repairRequests(po: PurchaseOrder, s: Snapshot | undefined) {
   );
 }
 
+/** Who an order's PDF names as the buyer, and where the page reads the logo. */
+type BuyerSource = { identity: ExportIdentity; logo: string | undefined };
+
 // The preview window opens before the PDF module loads: browsers allow a
 // popup only while handling the click. It gets no handle on this page.
 async function printOrder(
   po: PurchaseOrder,
   s: Snapshot,
+  buyer: BuyerSource,
   download: boolean,
   onError: (error: string) => void,
 ) {
@@ -2392,14 +2412,25 @@ async function printOrder(
   if (preview) preview.opener = null;
   try {
     onError("");
-    const { poPdf } = await import("../data/poPdf");
-    const doc = await poPdf(po, s);
+    const [{ poPdf }, logo] = await Promise.all([
+      import("../data/poPdf"),
+      logoForPdf(buyer.logo),
+    ]);
+    const organization = organizationOf(s);
+    const doc = await poPdf(po, { ...buyer, organization, logo }, s);
     if (download) doc.save(`${po.number}.pdf`);
     else showPreview(preview, doc.output("blob"));
   } catch (e) {
     preview?.close();
     onError(errorText(e));
   }
+}
+
+// No logo set, or one that cannot be read, prints the order without it.
+async function logoForPdf(src: string | undefined) {
+  if (!src) return null;
+  const { brandImageForPdf } = await import("../data/brandingImages");
+  return brandImageForPdf(src);
 }
 
 function showPreview(preview: Window | null, pdf: Blob) {
@@ -2410,16 +2441,22 @@ function showPreview(preview: Window | null, pdf: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), PREVIEW_URL_LIFETIME_MS);
 }
 
+/** What a request document prints, and who it is from. */
+type RequestDocument = {
+  request: PartsRequest;
+  s: Snapshot;
+  kind: "request" | "packing";
+  identity: ExportIdentity;
+};
+
 async function saveRequestPdf(
-  request: PartsRequest,
-  s: Snapshot,
-  kind: "request" | "packing",
+  { request, s, kind, identity }: RequestDocument,
   suffix: string,
   onError: (error: string) => void,
 ) {
   try {
     const { requestPdf } = await import("../data/partsRequestPdf");
-    (await requestPdf(request, s, kind)).save(
+    (await requestPdf(request, s, kind, identity)).save(
       `${request.number}-${suffix}.pdf`,
     );
   } catch (e) {

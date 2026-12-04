@@ -578,6 +578,7 @@ describe("installConfigFor", () => {
       environment: "production",
       appName: "Acme Maintenance",
       iconsVersion: "default",
+      accent: "cobalt",
       sentryDsn: SENTRY_DSN,
       installId: "acme-records",
     });
@@ -590,6 +591,7 @@ describe("installConfigFor", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
       installId: "records-demo",
     });
   });
@@ -610,6 +612,21 @@ describe("installConfigFor", () => {
     ).toBe(
       "The install's browser config is not valid: sentryDsn: Use an https " +
         "URL on a DNS name and the default port, with no secret key.",
+    );
+  });
+});
+
+describe("installConfigFor's app name", () => {
+  // The name is the shell's on every page; a reading-direction override
+  // would make it read differently from what is deployed.
+  it("refuses an app name with hidden reading-direction characters", () => {
+    const settings = {
+      ...settingsOf("customer"),
+      appName: "Acme \u202Eriaper Air",
+    };
+    expect(refusalOf(() => installConfigFor(settings, CUSTOMER))).toBe(
+      "The install's app name cannot hold hidden characters, such as " +
+        "reading-direction marks.",
     );
   });
 });
@@ -647,9 +664,10 @@ describe("wranglerConfigFor", () => {
 
     const { vars } = wranglerConfigFor(TEMPLATE, settings, inputs, ".install");
 
-    expect(vars).toStrictEqual(
-      workerVarsFor(installConfigFor(settings, inputs)),
-    );
+    expect(vars).toStrictEqual({
+      ...workerVarsFor(installConfigFor(settings, inputs)),
+      CONVEX_SITE_URL: "https://happy-otter-123.convex.site",
+    });
     expect(vars).toStrictEqual({
       CONVEX_URL: "https://happy-otter-123.convex.cloud",
       DEMO: "off",
@@ -657,7 +675,22 @@ describe("wranglerConfigFor", () => {
       SENTRY_DSN,
       APP_NAME: "Acme Maintenance",
       INSTALL_ID: "acme-records",
+      CONVEX_SITE_URL: "https://happy-otter-123.convex.site",
     });
+  });
+
+  it("gives the Worker a custom domain's own site URL, and a demo-only install none", () => {
+    const custom = settingsOf("custom-domain-change");
+    const demo = settingsOf("demo");
+
+    expect(
+      wranglerConfigFor(TEMPLATE, custom, CUSTOMER, ".install").vars,
+    ).toMatchObject({
+      CONVEX_SITE_URL: "https://files.records.acme.example.test",
+    });
+    expect(
+      wranglerConfigFor(TEMPLATE, demo, VENDOR, ".install").vars,
+    ).not.toHaveProperty("CONVEX_SITE_URL");
   });
 
   // wrangler resolves both against the directory of the config file.
@@ -694,7 +727,10 @@ describe("wranglerConfigFor", () => {
       preview_urls: false,
       routes: [{ pattern: "records.acme.example.test", custom_domain: true }],
       workers_dev: false,
-      vars: workerVarsFor(installConfigFor(settingsOf("customer"), CUSTOMER)),
+      vars: {
+        ...workerVarsFor(installConfigFor(settingsOf("customer"), CUSTOMER)),
+        CONVEX_SITE_URL: "https://happy-otter-123.convex.site",
+      },
     });
   });
 });

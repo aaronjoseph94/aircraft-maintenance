@@ -37,17 +37,20 @@ export interface WebAppManifest {
 /**
  * The manifest `/manifest.webmanifest` answers for an install.
  *
- * @param branding - The install's name and icons version, each valid under
+ * @param branding - The install's names and icons version, each valid under
  *   the config schema.
- * @returns The app named `appName` (full and short), in English, opening
- *   standalone at `/`, with its 192 and 512 px icons and a maskable 512 px
- *   icon, in that order, each at its Worker path with `?v=<iconsVersion>`.
+ * @returns The app named `appName`, and short `shortName` (else `appName`),
+ *   in English, opening standalone at `/`, with its 192 and 512 px icons and
+ *   a maskable 512 px icon, in that order, each at its Worker path with
+ *   `?v=<iconsVersion>`.
  */
-export function manifestFor(branding: Branding): WebAppManifest {
-  const { appName, iconsVersion } = branding;
+export function manifestFor(
+  branding: Pick<Branding, "appName" | "shortName" | "iconsVersion">,
+): WebAppManifest {
+  const { appName, shortName, iconsVersion } = branding;
   return {
     name: appName,
-    short_name: appName,
+    short_name: shortName ?? appName,
     description: "Aircraft flights, discrepancies, and maintenance status",
     lang: "en",
     theme_color: "#ffffff",

@@ -6,8 +6,8 @@
  * Layer: UI. React components; the summary itself comes from the backend
  *   (src/domain/auditSummary on the server or in the demo).
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store.ts, src/domain (auditSummary, auditHistory, csv, model),
- *   ./design, ./charts, ./ui.
+ *   src/data/store.ts, src/domain (auditSummary, auditHistory, csv, model,
+ *   recordsSettings), ./design, ./charts, ./ui.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -15,20 +15,28 @@ import { Warning, WifiSlash } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import type { Backend } from "../data/backend";
 import {
+  AUDIT_SUMMARY_CSV_COLUMNS,
   auditSummaryCsvRows,
   familyShares,
   FAMILY_LABELS,
   FAMILY_ORDER,
   summaryPeriod,
-  withLocalBounds,
+  withZoneBounds,
+  type AuditSummary,
   type AuditSummaryResult,
   type NotableEvent,
   type NotableKind,
   type SummaryPeriod,
 } from "../domain/auditSummary";
 import { auditActionLabel } from "../domain/auditHistory";
-import { toCsv } from "../domain/csv";
-import { localDate, type Snapshot } from "../domain/model";
+import { appendNoteRows, toCsv } from "../domain/csv";
+import type { Snapshot } from "../domain/model";
+import {
+  recordsOf,
+  recordsTodayOf,
+  recordsZoneOf,
+  timeZoneCsvNoteLines,
+} from "../domain/recordsSettings";
 import {
   EmptyState,
   ListCard,
@@ -44,7 +52,8 @@ import { StackedBar } from "./charts";
 import { download } from "./ui";
 
 const CSV_TYPE = "text/csv;charset=utf-8";
-type PeriodKind = "7d" | "30d" | "custom";
+/** Which period the summary covers. */
+export type PeriodKind = "7d" | "30d" | "custom";
 const PERIOD_OPTIONS: { value: PeriodKind; label: string }[] = [
   { value: "7d", label: "Last 7 days" },
   { value: "30d", label: "Last 30 days" },
@@ -81,7 +90,7 @@ const ROUTES_BY_TYPE: Record<string, string> = {
 /**
  * The weekly summary of the active program's change log, for Flight Program
  * administrators: the last 7 days by default, the last 30 or a custom range,
- * in the reviewer's own days; one row per actor with counts per action
+ * on the records calendar; one row per actor with counts per action
  * family; the notable events (dispatch overrides, permission and account
  * changes, archives, corrections with their reasons) linked to their
  * screens; and a CSV of the table.
@@ -93,9 +102,9 @@ export function WeeklySummary() {
   const s = snapshot!;
   const [kind, setKind] = useState<PeriodKind>("7d");
   const [custom, setCustom] = useState<SummaryPeriod>(() =>
-    summaryPeriod("7d", localDate()),
+    summaryPeriod("7d", recordsTodayOf(s, Date.now())),
   );
-  const period = kind === "custom" ? custom : summaryPeriod(kind, localDate());
+  const period = currentRequest(s, kind, custom);
   const live = !!backend && online && connected;
   const { result, error, loading } = useSummary(backend, live, period);
   return (
@@ -121,6 +130,16 @@ export function WeeklySummary() {
       {result && <SummaryBody s={s} result={result} />}
     </>
   );
+}
+
+// Read on every render, as the device date was, so an open tab moves to the
+// next records day on its next update.
+function currentRequest(
+  s: Snapshot,
+  kind: PeriodKind,
+  custom: SummaryPeriod,
+): SummaryPeriod {
+  return summaryRequest(s, kind, custom, Date.now());
 }
 
 function SummaryToolbar({
@@ -163,9 +182,10 @@ function SummaryToolbar({
 function useSummary(
   backend: Backend | null,
   live: boolean,
-  { from, to }: SummaryPeriod,
+  period: SummaryPeriod,
 ) {
-  const { answer, load } = useSummaryLoader(backend, from, to);
+  const { from, to } = period;
+  const { answer, load } = useSummaryLoader(backend, period);
   useEffect(() => {
     if (live) void load();
   }, [live, load]);
@@ -178,7 +198,10 @@ function useSummary(
   };
 }
 
-function useSummaryLoader(backend: Backend | null, from: string, to: string) {
+function useSummaryLoader(
+  backend: Backend | null,
+  { from, to, fromMs, toMs }: SummaryPeriod,
+) {
   const [answer, setAnswer] = useState<Answer>();
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -186,15 +209,13 @@ function useSummaryLoader(backend: Backend | null, from: string, to: string) {
     const id = ++request.current;
     const period = { from, to };
     try {
-      // The reviewer's own days, not the server's: "Last 7 days" in the
-      // evening west of UTC includes that evening.
-      const result = await backend.auditSummary(withLocalBounds(period));
+      const result = await backend.auditSummary({ from, to, fromMs, toMs });
       if (id === request.current) setAnswer({ period, result, error: "" });
     } catch (e) {
       if (id === request.current)
         setAnswer({ period, error: describeLoadError(e) });
     }
-  }, [backend, from, to]);
+  }, [backend, from, to, fromMs, toMs]);
   return { answer, load };
 }
 
@@ -261,9 +282,10 @@ function SummaryBody({
       </p>
       {!accountWide && (
         <p className="muted">
-          Password resets, ended sessions and permissions set by a system
-          administrator belong to no Flight Program. System administrators
-          review them under Unassigned records.
+          Password resets, ended sessions, permissions set by a system
+          administrator and changes to organization and system settings belong
+          to no Flight Program. System administrators review them under
+          Unassigned records.
         </p>
       )}
       <FamilyBar summary={summary} />
@@ -411,7 +433,45 @@ function actorName(s: Snapshot, actorId: string) {
   return s.members.find((m) => m.id === actorId)?.name ?? "User";
 }
 
+/**
+ * The period a change summary asks the backend for: its dates counted on
+ * the records calendar and its bounds at the records zone's midnights, so
+ * the days counted are the ones the CSV's zone note names (R12). Without a
+ * known zone, this device's calendar and midnights.
+ *
+ * @param s - The snapshot whose cached profile names the zone.
+ * @param kind - The period chosen.
+ * @param custom - The dates a custom period covers; ignored otherwise.
+ * @param now - The moment the last 7 or 30 days end on (epoch ms).
+ * @returns The dates with `fromMs` and `toMs` set.
+ */
+export function summaryRequest(
+  s: Snapshot,
+  kind: PeriodKind,
+  custom: SummaryPeriod,
+  now: number,
+): SummaryPeriod {
+  const { from, to } =
+    kind === "custom" ? custom : summaryPeriod(kind, recordsTodayOf(s, now));
+  return withZoneBounds({ from, to }, recordsZoneOf(s));
+}
+
+/**
+ * The change summary as a CSV file: one row per actor, then the records time
+ * zone notes, since the period's dates are counted on that calendar (R12).
+ *
+ * @param s - The snapshot, for actor names and the cached profile's zone.
+ * @param summary - The period's summary.
+ * @returns The CSV text: actors most active first, a blank row, then every
+ *   zone note under "Actor".
+ */
+export function changeSummaryCsv(s: Snapshot, summary: AuditSummary): string {
+  const rows = auditSummaryCsvRows(summary, (id) => actorName(s, id));
+  const notes = timeZoneCsvNoteLines(recordsOf(s));
+  return toCsv(appendNoteRows(rows, "Actor", notes), AUDIT_SUMMARY_CSV_COLUMNS);
+}
+
 function exportCsv(s: Snapshot, result: AuditSummaryResult, p: SummaryPeriod) {
-  const rows = auditSummaryCsvRows(result.summary, (id) => actorName(s, id));
-  download(`change-summary-${p.from}-to-${p.to}.csv`, toCsv(rows), CSV_TYPE);
+  const csv = changeSummaryCsv(s, result.summary);
+  download(`change-summary-${p.from}-to-${p.to}.csv`, csv, CSV_TYPE);
 }

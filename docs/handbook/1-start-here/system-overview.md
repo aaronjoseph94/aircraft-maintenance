@@ -27,45 +27,7 @@ App users cost nothing; only whoever administers Convex needs a Convex seat ([AD
 
 ## The parts
 
-```mermaid
-flowchart LR
-  People["Pilots, mechanics, administrators,<br/>owners, board<br/>phones, tablets, desktops"]
-  subgraph CF["Cloudflare"]
-    Site["Website: app.example.com<br/>static files + the install's Worker"]
-    R2[("R2 bucket<br/>backups")]
-  end
-  subgraph CX["Convex (Pro)"]
-    Fns["Functions and<br/>permission checks"]
-    DB[("Records and<br/>change log")]
-    Files[("Files: manuals, photos,<br/>attachments, Form 337s")]
-    Jobs["Scheduled jobs"]
-  end
-  subgraph Out["Outside services, called only by Convex"]
-    Ext["FAA DRS, Geoapify,<br/>Aircraft Spruce,<br/>Resend email, Web Push"]
-  end
-  subgraph GH["GitHub Actions"]
-    CI["CI"] -->|green push on main| Staging["Deploy staging"]
-    Staging -->|staging install| Deploy["Deploy an install<br/>by hand for other installs"]
-    Nightly["Nightly backup<br/>by hand"]
-  end
-  BS["Better Stack<br/>uptime + heartbeat"]
-  DBX[("Dropbox, optional<br/>readable Excel copy")]
-
-  People -->|"app shell (HTTPS)"| Site
-  People -->|"live data (WebSocket)"| Fns
-  Fns --> DB
-  Fns --> Files
-  Jobs --> Fns
-  Fns --> Ext
-  Deploy -->|publishes| Site
-  Deploy -->|deploys| Fns
-  Nightly -->|export| CX
-  Nightly --> R2
-  Nightly -.-> DBX
-  Nightly -.->|ping| BS
-  BS -.->|checks| Site
-  BS -.->|checks| Fns
-```
+The diagram of how the parts connect is in [architecture](../../architecture.md#the-parts-of-an-install).
 
 | Part            | What it is                                                                                                             | Where it is set up                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -84,16 +46,18 @@ Rules that hold everywhere:
 
 ### Scheduled jobs
 
-| Job                            | When (UTC)                                            | Defined in                                                              |
-| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------- |
-| FAA AD monitoring              | Daily 10:00                                           | [`convex/crons.ts`](../../../convex/crons.ts)                           |
-| Alert email digest             | Daily 13:00                                           | same                                                                    |
-| Urgent alert check             | Daily 13:10, and after each change that can cause one | same, [`convex/urgentAlerts.ts`](../../../convex/urgentAlerts.ts)       |
-| Cost ledger reconcile          | Daily 09:37                                           | same                                                                    |
-| Expired manual upload clean-up | Hourly at :15                                         | same                                                                    |
-| Unreferenced file sweep        | Hourly at :45                                         | same, [file sweep runbook](../../runbooks/file-sweep.md)                |
-| Sign-in records clean-up       | Sundays 07:20                                         | same                                                                    |
-| Nightly backup                 | By hand, until the multi-install pipeline exists      | [`.github/workflows/backup.yml`](../../../.github/workflows/backup.yml) |
+Daily jobs run on the records time zone's clock: an hourly tick at :02 UTC runs each one once per records date, from its hour on that clock ([records time zone](../../records-time-zone.md)).
+
+| Job                            | When                                                                  | Defined in                                                              |
+| ------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| FAA AD monitoring              | Daily, about 05:00 in the records time zone                           | [`convex/recordsDay.ts`](../../../convex/recordsDay.ts)                 |
+| Alert email digest             | Daily, about 08:00 in the records time zone                           | same                                                                    |
+| Urgent alert check             | 10 minutes after the digest, and after each change that can cause one | same, [`convex/urgentAlerts.ts`](../../../convex/urgentAlerts.ts)       |
+| Cost ledger reconcile          | Daily 09:37 UTC                                                       | [`convex/crons.ts`](../../../convex/crons.ts)                           |
+| Expired manual upload clean-up | Hourly at :15                                                         | same                                                                    |
+| Unreferenced file sweep        | Hourly at :45                                                         | same, [file sweep runbook](../../runbooks/file-sweep.md)                |
+| Sign-in records clean-up       | Sundays 07:20 UTC                                                     | same                                                                    |
+| Nightly backup                 | By hand, until the multi-install pipeline exists                      | [`.github/workflows/backup.yml`](../../../.github/workflows/backup.yml) |
 
 ## Flight Programs: one deployment, many programs
 

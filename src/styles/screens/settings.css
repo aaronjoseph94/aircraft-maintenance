@@ -47,6 +47,10 @@
   /* Clear the sticky 64px top bar when a #hash scrolls a section into view. */
   scroll-margin-top: calc(64px + var(--space-4));
 }
+/* A link to one block (/settings#organization-flight-types) clears it too. */
+.set-block[id] {
+  scroll-margin-top: calc(64px + var(--space-4));
+}
 .set-section-head h2 {
   margin: 0;
   font-size: var(--fs-h2);
@@ -76,9 +80,11 @@
 
 /* ---------- Blocks ---------- */
 .set-block {
+  /* The space between a block's rows, which an empty row can cancel. */
+  --set-block-row-gap: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px var(--space-6);
+  gap: var(--set-block-row-gap) var(--space-6);
   align-items: center;
   min-width: 0;
   padding: 20px var(--card-pad);
@@ -210,6 +216,153 @@
 }
 .set-offline > svg {
   flex: none;
+}
+
+/* Flight types: one row per type, its label and its buttons, which wrap
+   under the label on a phone. */
+.set-types-heading {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+}
+.set-types {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.set-types li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.set-types li:first-child {
+  border-top: 0;
+}
+.set-type-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-type-default {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.set-type-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* Accent color: the presets wrap as a row, each choice a 44px target; a
+   swatch and the preview take their preset from their own data-accent
+   (tokens.css). The preview is a picture, so it takes no pointer, and its
+   button drops the shadow, which follows the page's accent. */
+.set-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.set-accents > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-medium);
+}
+.set-accent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-inline: var(--space-1);
+  cursor: pointer;
+}
+.set-accent > input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--blue-fill);
+}
+.set-accent-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--blue-fill);
+}
+.set-accent-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  pointer-events: none;
+}
+.set-accent-preview .button.primary {
+  box-shadow: none;
+}
+/* The Look block's logo and icon rows, each under its own heading. */
+.set-look-image {
+  display: grid;
+  /* A file input and a fieldset are as wide as their content by default,
+     which pushes a phone page sideways; the column decides instead. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.set-look-image > h3 {
+  margin: 0;
+}
+.set-look-preview {
+  max-width: 280px;
+}
+.set-look-icon {
+  border-radius: var(--radius-tile);
+  border: 1px solid var(--border);
+}
+.set-look-backgrounds {
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.set-look-repair {
+  margin-bottom: var(--space-4);
+}
+/* The replaced images' status sits in a .set-look-image grid; while empty it
+   stays in the page to be announced, and takes back its row gap. It is not
+   .set-live, so the accent form keeps the block's one such status. */
+.set-look-removal-status:empty {
+  margin-top: calc(-1 * var(--space-3));
+}
+.set-accent-link {
+  color: var(--blue-ink);
+  text-decoration: underline;
+}
+.set-accent-tab {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-weight: var(--fw-medium);
+}
+/* The live region stays in the page while empty, so its first message is
+   announced (display: none would drop it from the accessibility tree); a
+   negative margin of one row gap keeps it from adding a gap of its own. */
+.set-live:empty {
+  margin-top: calc(-1 * var(--set-block-row-gap));
 }
 
 /* Theme chips. The chip row's own scroll padding would clip the last chip

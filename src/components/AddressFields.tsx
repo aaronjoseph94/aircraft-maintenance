@@ -261,13 +261,15 @@ function SuggestionCard({
   );
 }
 
+// One running sentence, the separator in the same text as its neighbours,
+// so its links are inline text and keep their text size (WCAG 2.5.8).
 function LookupCredit() {
   return (
     <p className="muted">
       <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">
         Powered by Geoapify
-      </a>{" "}
-      ·{" "}
+      </a>
+      {" · "}
       <a
         href="https://www.openstreetmap.org/copyright"
         target="_blank"

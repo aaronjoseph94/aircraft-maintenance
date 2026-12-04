@@ -1,0 +1,97 @@
+/*
+ * Responsibility: Styles for reading a privacy notice or terms of use, the
+ *   links to them under sign-in and setup, and their editor in Settings.
+ * Layer: UI. Styles for src/components/LegalTextView.tsx,
+ *   LegalEditor.tsx and PrivacyAndTermsSettings.tsx; every selector is
+ *   scoped by a `legal-` class.
+ * Dependencies: src/styles/tokens.css (colours, type sizes).
+ *
+ * A paragraph keeps the line breaks the publisher typed (an address, a list
+ * of contacts), and a long address wraps rather than widening the page.
+ */
+/* The app's links inherit the text's colour (src/styles.css), so these, like
+ * the footer's, need a cue beyond colour: a reader must see that a contact
+ * address or a "Privacy notice" line leads somewhere. The focus ring is the
+ * app-wide :focus-visible rule. */
+.legal-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-text {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+.legal-text p,
+.legal-text li {
+  white-space: pre-line;
+}
+.legal-text h2,
+.legal-text h3 {
+  margin-top: 1.25em;
+}
+.legal-text .legal-stamp {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+}
+
+/* Settings: one row per text, its button under the line on a phone. */
+.legal-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-block: 8px;
+}
+.legal-setting h4 {
+  margin: 0;
+}
+.legal-setting .set-hint {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+/* The editor: a tall text box, then the reader's page as a preview. */
+.legal-editor textarea {
+  width: 100%;
+  min-height: 40vh;
+}
+.legal-preview {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.legal-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.legal-problems p {
+  margin: 4px 0;
+}
+/* Review the differences: each changed line keeps its breaks and spaces and
+ * is marked by its sign as well as its colour; a long comparison scrolls
+ * inside the notice. */
+.legal-diff {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.legal-diff del {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.legal-diff ins {
+  text-decoration: none;
+  color: var(--good);
+  background: var(--good-bg);
+}

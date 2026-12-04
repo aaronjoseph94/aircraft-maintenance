@@ -19,6 +19,10 @@ There is no Settings page. Ask your administrator to change your name,
 email, password or access. If you try a change, the app says "Aircraft owner
 access is read-only." or "Board access is read-only."
 
+**About these records**, linked at the foot of every page, says who keeps the
+records and which time zone dates are counted in, with each change to it and
+why.
+
 ## Owner portal
 
 ![The owner portal for a demo aircraft](images/owner-portal.png)

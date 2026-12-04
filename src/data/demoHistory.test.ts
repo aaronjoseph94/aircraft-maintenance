@@ -2,14 +2,23 @@
  * Responsibility: Pins the demo's history reads to the domain oracle: they
  *   scope the full snapshot first, as the server's workspace does, then page
  *   exactly as historyPage pages it; and the demo's workspace view, through
- *   the window as the server's.
+ *   the window as the server's, with the install profile for every role and
+ *   no setting versions.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/data/demoHistory.ts, src/data/demo.ts (seed), src/domain
- *   (retention, historyReads, programs, record schemas).
+ * Dependencies: src/data/demoHistory.ts, src/data/demoSettings.ts,
+ *   src/data/demo.ts (seed), src/domain (retention, historyReads, programs,
+ *   flightTypes, installProfile, settingVersions, record schemas).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { demoSnapshot } from "./demo";
+import {
+  DEMO_BOARD_ID,
+  DEMO_OWNER_ID,
+  demoSnapshot,
+  withDemoRole,
+  type DemoRole,
+} from "./demo";
 import { demoHistoryCalls, demoWorkspaceView } from "./demoHistory";
+import { demoInstallProfile } from "./demoSettings";
 import {
   emptyHistoryRecords,
   historyPage,
@@ -24,11 +33,29 @@ import { scopedSnapshot } from "../domain/programs";
 import type { Flight, Snapshot } from "../domain/model";
 import { workOrderSchema, type WorkOrder } from "../domain/workOrders";
 import { costRecordSchema } from "../domain/costs";
+import {
+  applyFlightTypeCommand,
+  DEFAULT_FLIGHT_TYPES,
+} from "../domain/flightTypes";
+import { installProfileOf } from "../domain/installProfile";
+import { SETTING_KEYS } from "../domain/settingVersions";
 
 const NOW = Date.UTC(2026, 10, 19, 15, 30);
 const DAY = 86_400_000;
 const OLD = Date.UTC(2024, 2, 1, 12);
 const [N206, N208] = ["demo-206", "demo-208"];
+// Typed by role, so a new demo role cannot be left out of the profile test.
+const DEMO_USERS: Record<DemoRole, string> = {
+  admin: "demo-admin",
+  owner: DEMO_OWNER_ID,
+  board: DEMO_BOARD_ID,
+};
+const BANNER_TOW_LIST = applyFlightTypeCommand(DEFAULT_FLIGHT_TYPES, {
+  action: "add",
+  label: "Banner tow",
+}).list;
+const SAVER = "SAVER-SENTINEL";
+const REASON = "REASON-SENTINEL";
 const KINDS = ["flights", "discrepancies", "workOrders"] as const;
 const MAX_PAGES = 100;
 const COLLECTIONS = [
@@ -277,7 +304,78 @@ describe("demoWorkspaceView", () => {
       flights: [flight("old-flight", N206, OLD), flight("new", N206, NOW)],
     };
     const view = demoWorkspaceView(full, NOW);
-    expect(view).toEqual(scopedSnapshot(retainedSnapshot(full, NOW)));
+    // The view never carries the version rows the seed holds.
+    expect(view).toEqual({
+      ...scopedSnapshot(retainedSnapshot(full, NOW)),
+      settingVersions: undefined,
+      installProfile: demoInstallProfile(full),
+    });
     expect(view.flights.map((f) => f.uuid)).toEqual(["new"]);
   });
+
+  // The demo install has no backend to ask for the profile, so every view
+  // must carry it; the versions name who saved a setting and why, which
+  // owner and board views must never read.
+  it("gives every demo role a profile built from the demo's own versions, and no version rows", () => {
+    const saved = withSavedFlightTypes(demoSnapshot());
+    const signedIn = [
+      ...Object.entries(DEMO_USERS).map(([role, id]) => ({
+        full: withDemoRole(saved, role as DemoRole),
+        id,
+      })),
+      { full: asPilotOf(saved, N206), id: "demo-pilot" },
+    ];
+    for (const { full, id } of signedIn) {
+      const view = demoWorkspaceView(full, NOW);
+      expect(view.user.id).toBe(id);
+      expect(view.installProfile, id).toEqual(demoInstallProfile(full));
+      expect(view.installProfile, id).toEqual({
+        ...installProfileOf({}, {}),
+        flightTypes: BANNER_TOW_LIST,
+        versions: {
+          ...Object.fromEntries(SETTING_KEYS.map((key) => [key, 0])),
+          flightType: 1,
+        },
+      });
+      expect(view, id).not.toHaveProperty("settingVersions");
+      expect(JSON.stringify(view), id).not.toContain(SAVER);
+      expect(JSON.stringify(view), id).not.toContain(REASON);
+    }
+  });
+
+  // The demo has no Worker to serve the logo, so the shell of every role,
+  // owner and board included, reads it from the view.
+  it("carries the demo's branding images to every demo role", () => {
+    const files = [
+      {
+        kind: "logo" as const,
+        assetVersion: "0123456789abcdef",
+        url: "data:image/png;base64,AA==",
+      },
+    ];
+    for (const role of Object.keys(DEMO_USERS) as DemoRole[]) {
+      const full = {
+        ...withDemoRole(demoSnapshot(), role),
+        brandingFiles: files,
+      };
+      expect(demoWorkspaceView(full, NOW).brandingFiles, role).toEqual(files);
+    }
+  });
 });
+
+// The demo after one saved flight-type list, still holding the profile a
+// view cached before that save.
+function withSavedFlightTypes(s: Snapshot): Snapshot {
+  const version = {
+    version: 1,
+    savedAt: NOW,
+    savedBy: SAVER,
+    reason: REASON,
+    payload: JSON.stringify(BANNER_TOW_LIST),
+  };
+  return {
+    ...s,
+    settingVersions: { flightType: [version] },
+    installProfile: demoInstallProfile(s),
+  };
+}

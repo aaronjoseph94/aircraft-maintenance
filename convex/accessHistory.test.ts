@@ -6,7 +6,7 @@
  * Layer: Test. convex-test suite; never shipped.
  * Dependencies: convex/admin.ts, convex/programUsers.ts,
  *   convex/groupDeletion.ts, convex/access.ts (audit), convex/auditHistory.ts,
- *   convex/operations.ts, convex/recordsDate.ts,
+ *   convex/operations.ts, src/domain/recordsTimeZone.ts,
  *   tests/fixtures/alertProgram.ts.
  *
  * Every row is written by the mutation that writes it in production, so the
@@ -14,17 +14,25 @@
  * sign-in, which nothing writes since ADR-0015, is written as older entries
  * hold it.
  */
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import { audit } from "./access";
 import type { Id } from "./_generated/dataModel";
-import { recordsDate } from "./recordsDate";
+import {
+  DEFAULT_RECORDS_TIME_ZONE,
+  dateInZone,
+} from "../src/domain/recordsTimeZone";
 import {
   DEMO_PROGRAM,
   OTHER_PROGRAM,
   seedAlertProgram,
   type AlertWorld,
 } from "../tests/fixtures/alertProgram";
+
+// Today below is US Eastern, the default zone, so a RECORDS_TIME_ZONE
+// exported in the shell must not reach the server.
+beforeEach(() => vi.stubEnv("RECORDS_TIME_ZONE", ""));
+afterEach(() => vi.unstubAllEnvs());
 
 const DAY_MS = 86_400_000;
 const ACCESS_ACTIONS = [
@@ -36,7 +44,7 @@ type Client = AlertWorld["a"];
 
 // A summary without day bounds counts days in the records time zone, where
 // it is still yesterday for the first hours of each UTC day.
-const today = () => recordsDate();
+const today = () => dateInZone(DEFAULT_RECORDS_TIME_ZONE, Date.now());
 
 async function systemAdmin({ t }: AlertWorld, activeProgramUuid: string) {
   const subject = await t.run(async (ctx) => {

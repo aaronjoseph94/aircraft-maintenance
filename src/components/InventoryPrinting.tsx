@@ -3,8 +3,8 @@
  *   with the print preview and this browser's print settings.
  * Layer: UI. React components; the print document is built in src/data.
  * Dependencies: react-dom, src/data/store.ts, src/data/historyPages.ts,
- *   src/data/inventoryPrintDocument.ts, src/domain/programs.ts,
- *   src/domain/inventoryPrinting.ts, ./ui.tsx.
+ *   src/data/inventoryPrintDocument.ts, src/domain (programs,
+ *   inventoryPrinting), ./ui.tsx.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -17,12 +17,16 @@ import {
   inventoryTagFields,
   tagFieldLabels,
   tagWorkOrderUuid,
+  tagZoneNote,
   type PrintableItem,
   type InventoryPrintKind,
   type TagFields,
 } from "../domain/inventoryPrinting";
 import type { Snapshot } from "../domain/model";
-import { inventoryPrintDocument } from "../data/inventoryPrintDocument";
+import {
+  inventoryPrintDocument,
+  TAG_DENSITY_COUNT,
+} from "../data/inventoryPrintDocument";
 import { Field, Modal, errorText, safeHref } from "./ui";
 
 // Sticker lengths in inches, on a continuous roll 2 inches wide.
@@ -43,6 +47,14 @@ interface Settings {
   base: string;
   labelHeight: number;
   tagHeight: number;
+}
+interface PreviewInputs {
+  item: PrintableItem;
+  kind: InventoryPrintKind;
+  height: number;
+  url: string;
+  tag: TagFields | undefined;
+  zoneNote: string;
 }
 type PrintJob = ReturnType<typeof usePrintJob>;
 type PrintPreview = ReturnType<typeof usePrintPreview>;
@@ -138,7 +150,8 @@ function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
   const [saved, setSaved] = useState("");
   const height = kind === "tag" ? settings.tagHeight : settings.labelHeight;
   const { url, addressIssue } = qrAddress(s, item, settings.base);
-  const preview = usePrintPreview(item, kind, height, url, tag);
+  const zoneNote = tagZoneNote(s);
+  const preview = usePrintPreview(item, kind, height, url, tag, zoneNote);
   const identityIssue = findIdentityIssue(item);
   const save = () => saveSettings(key, settings, setSaved, preview.setError);
   const { html, fits, error, frame } = preview;
@@ -201,23 +214,42 @@ function usePrintPreview(
   height: number,
   url: string,
   tag: TagFields | undefined,
+  zoneNote: string,
 ) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const inputs = useMemo(
+    () => ({ item, kind, height, url, tag, zoneNote }),
+    [item, kind, height, url, tag, zoneNote],
+  );
+  const [density, retryDenser] = useDensity(inputs);
+  const { html, error, setError, fits, setFits } = usePreviewDocument(
+    inputs,
+    density,
+  );
+  const measure = () => {
+    const fit = contentFits(frame.current);
+    if (fit !== undefined && !retryDenser(fit)) setFits(fit);
+  };
+  const overflows = fits === false;
+  return { frame, html, error, setError, fits: !!fits, overflows, measure };
+}
+
+// Rebuilds the preview at each change of inputs or density; `fits` stays
+// undefined until the new sheet is measured.
+function usePreviewDocument(inputs: PreviewInputs, density: number) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState("");
-  const [fits, setFits] = useState(false);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const [fits, setFits] = useState<boolean>();
   useEffect(() => {
     // A document that finishes after the inputs changed again is dropped.
     let active = true;
-    setFits(false);
+    setFits(undefined);
     setError("");
     setHtml("");
     void inventoryPrintDocument({
-      item,
-      kind,
-      height,
-      url: url || undefined,
-      tag,
+      ...inputs,
+      url: inputs.url || undefined,
+      density,
     })
       .then((document) => {
         if (active) setHtml(document);
@@ -229,9 +261,24 @@ function usePrintPreview(
     return () => {
       active = false;
     };
-  }, [item, kind, height, url, tag]);
-  const measure = () => setFits((old) => contentFits(frame.current) ?? old);
-  return { frame, html, error, setError, fits, measure };
+  }, [inputs, density]);
+  return { html, error, setError, fits, setFits };
+}
+
+// Restarts at the roomiest density whenever what the preview prints changes.
+// A tag that overflows retries one density more compact, so it prints at the
+// roomiest density that really fits; the retry returns true when it moved on.
+function useDensity(inputs: { kind: InventoryPrintKind }) {
+  const [tried, setTried] = useState({ inputs, density: 0 });
+  if (tried.inputs !== inputs) setTried({ inputs, density: 0 });
+  const density = tried.inputs === inputs ? tried.density : 0;
+  const last = inputs.kind === "tag" ? TAG_DENSITY_COUNT - 1 : 0;
+  const retryDenser = (fit: boolean) => {
+    if (fit || density >= last) return false;
+    setTried({ inputs, density: density + 1 });
+    return true;
+  };
+  return [density, retryDenser] as const;
 }
 
 function savedSettings(key: string): Settings {
@@ -451,7 +498,7 @@ function PreviewFrame({
   preview: PrintPreview;
   height: number;
 }) {
-  const { frame, html, fits, error, measure } = preview;
+  const { frame, html, overflows, error, measure } = preview;
   return (
     <>
       <div style={{ margin: "16px 0", overflowX: "auto" }}>
@@ -471,7 +518,7 @@ function PreviewFrame({
           />
         )}
       </div>
-      {html && !fits && (
+      {html && overflows && (
         <p className="notice">
           Content exceeds this sticker size. Increase the length or shorten the
           tag details.

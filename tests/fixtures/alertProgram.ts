@@ -1,15 +1,20 @@
 /**
  * Responsibility: Seeds a convex-test deployment with two Flight Programs,
- *   one overdue inspection each, and signed-in members of each, for the
- *   suites that send alerts.
+ *   one overdue inspection each, and signed-in members of each, and the
+ *   email settings saved in the app, for the suites that send alerts.
  * Layer: Test. Fixture for convex-test suites; never shipped.
  * Dependencies: convex-test, convex/schema.ts, convex/_generated,
- *   convex/memberships.ts, src/data/demo.ts, vitest.
+ *   convex/emailSettings.ts, convex/secrets.ts, convex/settingVersions.ts,
+ *   src/domain/organization.ts, src/data/demo.ts, vitest.
  */
 import { convexTest, type TestConvex } from "convex-test";
 import { vi } from "vitest";
 import schema from "../../convex/schema";
 import { internal } from "../../convex/_generated/api";
+import { EMAIL_SECRET } from "../../convex/emailSettings";
+import { sealSecret } from "../../convex/secrets";
+import { appendVersion } from "../../convex/settingVersions";
+import { organizationSchema } from "../../src/domain/organization";
 import { demoSnapshot } from "../../src/data/demo";
 
 const DAY_MS = 86_400_000;
@@ -134,10 +139,53 @@ export function sentEmails(request: ReturnType<typeof stubResend>) {
   return request.mock.calls.map(
     ([, init]) =>
       JSON.parse(String(init?.body)) as {
+        from: string;
         to: string[];
         subject: string;
         text: string;
         html: string;
       },
   );
+}
+
+// Any 32 bytes do: the tests seal and open with the same key.
+const TEST_ENCRYPTION_KEY = btoa(
+  String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i)),
+);
+
+/**
+ * Stores the email settings an administrator saved in the app, as
+ * `emailSettings.commit` would: the key sealed under the test encryption key
+ * (k1), and the organization's name when given. Stubs the encryption key and
+ * leaves the deployment's Resend variables as they are.
+ *
+ * @param settings - The plain key (omitted for email turned off), the sender
+ *   address and, optionally, the organization's name.
+ */
+export async function saveEmailSettings(
+  t: Convex,
+  settings: { key?: string; fromAddress: string; organizationName?: string },
+) {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+  const { key, fromAddress, organizationName } = settings;
+  const sealed =
+    key === undefined ? undefined : await sealSecret(key, EMAIL_SECRET);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSettings", {
+      key: sealed,
+      fromAddress,
+      version: 1,
+      updatedAt: Date.now(),
+    });
+    if (organizationName === undefined) return;
+    const organization = { name: organizationName };
+    await appendVersion(ctx, "organization", {
+      expectedVersion: 0,
+      savedBy: "system",
+      payload: organization,
+      schema: organizationSchema,
+      action: "organization.updated",
+      after: organization,
+    });
+  });
 }

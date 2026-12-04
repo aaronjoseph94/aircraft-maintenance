@@ -4,12 +4,12 @@
  *   the alert sources and delivery rows the urgent sender shares, with the
  *   step that ends an alert's occurrence once it has cleared.
  * Layer: Server. Public functions for the signed-in member; the digest runs
- *   from the daily cron and sends through the mailer. The alert rules are
- *   the domain's.
- * Dependencies: convex (access, faaCredentials, mailer, memberships,
- *   programContext, recordsDate), src/domain (alerts, alertDigest,
- *   offsiteBackups, aircraftStatus, airworthiness, expiringItems, faa,
- *   management, programs, model).
+ *   from the records-day tick and sends through the mailer. The alert rules
+ *   are the domain's.
+ * Dependencies: convex (access, emailSettings, faaCredentials, mailer,
+ *   memberships, programContext, recordsZone), src/domain (alerts,
+ *   alertDigest, offsiteBackups, recordsTimeZone, aircraftStatus,
+ *   airworthiness, expiringItems, faa, management, programs, model).
  *
  * Deployment-wide dates are checked once, in SYSTEM_SCOPE, for system
  * administrators whatever their groups; a program's checks leave them out.
@@ -34,9 +34,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { ConvexError, v } from "convex/values";
 import { currentUser, group, member } from "./access";
 import { faaCredentialStatus } from "./faaCredentials";
-import { createMailer, mailerSettings, type Mailer } from "./mailer";
+import { emailConfigured, loadMailerSettings } from "./emailSettings";
+import { createMailer, type Mailer } from "./mailer";
 import { programUsers } from "./memberships";
-import { recordsDate } from "./recordsDate";
+import { recordsZone } from "./recordsZone";
 import {
   checkContext,
   managementDocs,
@@ -53,6 +54,7 @@ import {
 } from "../src/domain/alerts";
 import { backupWarningEmail, digestEmail } from "../src/domain/alertDigest";
 import { offsiteFreshness } from "../src/domain/offsiteBackups";
+import { dateInZone } from "../src/domain/recordsTimeZone";
 import { adSchema } from "../src/domain/airworthiness";
 import { expiringItemSchema } from "../src/domain/expiringItems";
 import { faaMonitorSchema } from "../src/domain/faa";
@@ -187,17 +189,18 @@ export const setEmailPreference = mutation({
 });
 
 /**
- * Whether this deployment can send alert email, so Settings shows the email
+ * Whether this install can send alert email, so Settings shows the email
  * switches only where they do something. Reveals configuration only.
  *
- * @returns True once RESEND_API_KEY and RESEND_FROM are both set.
+ * @returns As {@link emailConfigured}: the settings saved under Email
+ *   sending, or the deployment's Resend variables while none were saved.
  * @throws As `currentUser`.
  */
 export const emailEnabled = query({
   args: {},
   handler: async (ctx) => {
     await currentUser(ctx);
-    return mailerSettings() !== undefined;
+    return await emailConfigured(ctx);
   },
 });
 
@@ -332,13 +335,15 @@ export const recordDeliveries = internalMutation({
  * alone.
  *
  * @returns `today`: the records date the alerts were computed for, which the
- *   check that follows must use.
+ *   check that follows must use; `zone`: the records time zone it was read
+ *   in, read once so the two always agree.
  */
 export const forgetCleared = internalMutation({
   args: { programUuid: v.string() },
   handler: async (ctx, { programUuid }) => {
     const now = Date.now();
-    const today = recordsDate(now);
+    const zone = await recordsZone(ctx);
+    const today = dateInZone(zone, now);
     const system = programUuid === SYSTEM_SCOPE;
     const audience = await alertAudience(ctx, programUuid);
     let sources: AlertSources | undefined;
@@ -368,27 +373,33 @@ export const forgetCleared = internalMutation({
         marks.filter((r) => !elsewhere.some((keys) => keys.has(r.key))),
       );
     }
-    return { today };
+    return { today, zone };
   },
 });
 
 /**
  * Emails each opted-in member their program's new alerts, and warns system
  * administrators of a stale off-site backup: at the top of a digest they get
- * anyway, or alone. A failed email is counted and logged by user id; a
+ * anyway, or alone. Every email opens with the organization's name, read
+ * once per run. A failed email is counted and logged by user id; a
  * program whose alerts cannot be computed (a damaged record) is logged by
  * its uuid and skipped, and the other programs and the warnings still go.
  *
- * @returns How many emails were sent and failed; `skipped` when
- *   RESEND_API_KEY or RESEND_FROM is not set.
+ * @returns How many emails were sent and failed; `skipped` while email is
+ *   off or the saved key cannot be read (see {@link loadMailerSettings}).
  */
 export const sendDigests = internalAction({
   args: {},
   handler: async (ctx) => {
-    const settings = mailerSettings();
-    // In-app alerts work without email; skip quietly until both are set.
-    if (!settings) return { sent: 0, failed: 0, skipped: true };
-    const mail = createMailer(settings);
+    const settings = await loadMailerSettings(ctx);
+    // In-app alerts work without email. An unreadable saved key sends none
+    // either; loadMailerSettings has logged why.
+    if (!settings || "state" in settings)
+      return { sent: 0, failed: 0, skipped: true };
+    const run: DigestRun = {
+      mail: createMailer(settings),
+      organizationName: await organizationNameOf(ctx),
+    };
     const backup = await ctx.runQuery(internal.alerts.digestBackupWarning, {});
     const freshness = offsiteFreshness(backup.latest, Date.now());
     const backupWarning =
@@ -400,21 +411,32 @@ export const sendDigests = internalAction({
     const warned: string[] = [];
     for (const program of programs)
       warned.push(
-        ...(await sendIsolatedDigests(ctx, mail, program, warningFor)),
+        ...(await sendIsolatedDigests(ctx, run, program, warningFor)),
       );
     if (backupWarning)
       await sendBackupWarnings(
-        mail,
+        run,
         backup.admins.filter((a) => !warned.includes(a.userId)),
         backupWarning,
       );
-    return {
-      sent: mail.counts.sent,
-      failed: mail.counts.failed,
-      skipped: false,
-    };
+    return { ...run.mail.counts, skipped: false };
   },
 });
+
+/**
+ * The organization's name every alert email opens with; a sending action
+ * reads it once per run.
+ *
+ * @param ctx - An action context; only `runQuery` is used.
+ * @returns The saved name, or undefined before one is saved or while the
+ *   stored organization cannot be read, so the email adds no heading line.
+ */
+export async function organizationNameOf(
+  ctx: Pick<ActionCtx, "runQuery">,
+): Promise<string | undefined> {
+  const name = await ctx.runQuery(internal.installProfile.organizationName, {});
+  return name ?? undefined;
+}
 
 function validKeys(keys: string[]) {
   if (
@@ -690,17 +712,24 @@ async function pendingDigest(
   };
 }
 
+// One run of the digest: the mailer and the organization's name every email
+// opens with, read once for the run.
+interface DigestRun {
+  mail: Mailer;
+  organizationName?: string;
+}
+
 // One program's failure must not cost every later program its digest and
 // the system administrators their backup warning; Convex does not retry a
 // failed action.
 async function sendIsolatedDigests(
   ctx: ActionCtx,
-  mail: Mailer,
+  run: DigestRun,
   program: { uuid: string; name: string },
   warningFor: (userId: string) => string | undefined,
 ): Promise<string[]> {
   try {
-    return await sendProgramDigests(ctx, mail, program, warningFor);
+    return await sendProgramDigests(ctx, run, program, warningFor);
   } catch (error) {
     console.error(
       "Alert digest skipped for a Flight Program",
@@ -714,11 +743,11 @@ async function sendIsolatedDigests(
 // Returns the members whose digest carried the backup warning.
 async function sendProgramDigests(
   ctx: ActionCtx,
-  mail: Mailer,
+  { mail, organizationName }: DigestRun,
   program: { uuid: string; name: string },
   warningFor: (userId: string) => string | undefined,
 ) {
-  const { today } = await ctx.runMutation(internal.alerts.forgetCleared, {
+  const { today, zone } = await ctx.runMutation(internal.alerts.forgetCleared, {
     programUuid: program.uuid,
   });
   const recipients = await ctx.runQuery(internal.alerts.digestRecipients, {
@@ -732,6 +761,8 @@ async function sendProgramDigests(
       programName: program.name,
       siteUrl: mail.siteUrl,
       backupWarning,
+      judged: { date: today, zone },
+      organizationName,
     });
     if (!(await mail.send(r.email, email, "Alert digest not sent", r.userId)))
       continue;
@@ -746,11 +777,14 @@ async function sendProgramDigests(
 }
 
 async function sendBackupWarnings(
-  mail: Mailer,
+  { mail, organizationName }: DigestRun,
   admins: { userId: string; email: string }[],
   warning: string,
 ) {
-  const email = backupWarningEmail(warning, { siteUrl: mail.siteUrl });
+  const email = backupWarningEmail(warning, {
+    siteUrl: mail.siteUrl,
+    organizationName,
+  });
   for (const a of admins)
     await mail.send(
       a.email,

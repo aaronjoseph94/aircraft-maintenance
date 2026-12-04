@@ -5,7 +5,7 @@
  *   due column of at least 200 px; and a month that fits its card.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
- *   tests/fixtures/textFit.ts.
+ *   tests/fixtures/textFit.ts, tests/fixtures/viewport.ts.
  *
  * The sidebar arrives at 1100 px of screen and takes about 260 px, and
  * larger text leaves about a sixth less room, so these blocks were narrowest
@@ -14,6 +14,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock } from "../fixtures/browserClock";
 import { textFit } from "../fixtures/textFit";
+import { resizeTo } from "../fixtures/viewport";
 
 const HEIGHT = 900;
 // The three-column inspection row's narrowest due column (maintenance.css).
@@ -60,7 +61,7 @@ for (const check of CHECKS)
       await visit(page, check.route, largeText);
       const problems: string[] = [];
       for (const width of WIDTHS) {
-        await page.setViewportSize({ width, height: HEIGHT });
+        await resizeTo(page, { width, height: HEIGHT });
         await expect(page.locator(check.blocks).first()).toBeVisible();
         const { broken } = await page.evaluate(textFit, check);
         problems.push(...broken.map((word) => `${width} px: ${word}`));
@@ -129,7 +130,7 @@ async function failingWidths(
 ) {
   const failed: number[] = [];
   for (const width of widths) {
-    await page.setViewportSize({ width, height: HEIGHT });
+    await resizeTo(page, { width, height: HEIGHT });
     if (await fails()) failed.push(width);
   }
   return failed;

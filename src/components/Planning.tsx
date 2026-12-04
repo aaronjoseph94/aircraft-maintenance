@@ -3,8 +3,11 @@
  *   and ADs across the fleet, projected from recent utilization.
  * Layer: UI. Read-only; projections come from src/domain/forecast.ts.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
- *   (csv, forecast, maintenanceCharts, model, programs), ./ui, ./design,
- *   ./charts, ./OpsList, ./planning.css.
+ *   (csv, forecast, maintenanceCharts, model, programs, recordsSettings),
+ *   ./ui, ./design, ./charts, ./OpsList, ./planning.css.
+ *
+ * Projections count from the records date, as the board and the exports do,
+ * so the screen, its print and its CSV agree with them.
  */
 import "./planning.css";
 import { useMemo, useState } from "react";
@@ -19,7 +22,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
-import { toCsv } from "../domain/csv";
+import { appendNoteRows, toCsv } from "../domain/csv";
 import {
   addDays,
   forecast,
@@ -27,8 +30,14 @@ import {
   type ForecastItem,
 } from "../domain/forecast";
 import { WORKLOAD_MONTHS, monthlyWorkload } from "../domain/maintenanceCharts";
-import { can, localDate, type Snapshot } from "../domain/model";
+import { can, type Snapshot } from "../domain/model";
 import { programPermission } from "../domain/programs";
+import {
+  recordsOf,
+  recordsTodayOf,
+  statusesAsOfLine,
+  timeZoneCsvNoteLines,
+} from "../domain/recordsSettings";
 import { download } from "./ui";
 import { BarChart, type ChartSeries } from "./charts";
 import {
@@ -60,6 +69,19 @@ const WORKLOAD_SERIES: (ChartSeries & { key: ForecastItem["kind"] })[] = [
   { key: "inspection", label: "Inspections", tone: "1" },
   { key: "component", label: "Component requirements", tone: "2" },
   { key: "ad", label: "Airworthiness directives", tone: "4" },
+];
+// forecastCsvRows' keys, in order, for a CSV with no items to show them.
+const FORECAST_CSV_COLUMNS = [
+  "Aircraft",
+  "Type",
+  "Item",
+  "Description",
+  "Projected date",
+  "Basis",
+  "Overdue",
+  "Remaining",
+  "Status",
+  "Note",
 ];
 const BASIS_LABELS = {
   hours: "Hours",
@@ -131,6 +153,7 @@ export function Planning() {
       />
       <PlanningFilters plan={plan} />
       <PlanningStats plan={plan} />
+      <p className="ops-help">{plan.dated}</p>
       <p className="ops-help">
         Projections average accepted flights from the last 90 days (or all
         history when that is too thin). They are estimates for planning, not
@@ -147,7 +170,7 @@ function usePlanning() {
   const [horizon, setHorizon] = useState(HORIZONS[0]);
   const [aircraftFilter, setAircraftFilter] = useState("");
   const [kindFilter, setKindFilter] = useState("");
-  const today = localDate();
+  const today = recordsToday(s!);
   const readable = readableAircraft(s!);
   const items = useMemo(() => readableForecast(s!, today), [s, today]).filter(
     (i) =>
@@ -156,7 +179,9 @@ function usePlanning() {
   );
   const end = addDays(today, horizon);
   return {
+    s: s!,
     today,
+    dated: statusesAsOfLine(today, recordsOf(s!)),
     readable,
     horizon,
     setHorizon,
@@ -171,6 +196,12 @@ function usePlanning() {
       s!.aircraft.find((a) => a.uuid === i.aircraftUuid)?.registration ??
       "Inventory",
   };
+}
+
+// Read on every render, as the device date was, so an open screen moves to
+// the next records day on its next update.
+function recordsToday(s: Snapshot): string {
+  return recordsTodayOf(s, Date.now());
 }
 
 function PlanningActions({ plan }: PlanProps) {
@@ -398,10 +429,30 @@ export function forecastCsvRows(
   }));
 }
 
-function exportCsv({ today, planned, unprojected, registration }: Plan) {
+/**
+ * The Planning CSV: the items' rows, then the records time zone notes, since
+ * projected dates count on that calendar (R12, R27).
+ *
+ * @param s - The snapshot whose cached profile names the zone.
+ * @param items - The items the screen lists, in order.
+ * @param registration - Names an item's aircraft.
+ * @returns The CSV text: {@link forecastCsvRows}, a blank row, then every
+ *   zone note under "Aircraft".
+ */
+export function forecastCsv(
+  s: Snapshot,
+  items: ForecastItem[],
+  registration: (i: ForecastItem) => string,
+): string {
+  const rows = forecastCsvRows(items, registration);
+  const notes = timeZoneCsvNoteLines(recordsOf(s));
+  return toCsv(appendNoteRows(rows, "Aircraft", notes), FORECAST_CSV_COLUMNS);
+}
+
+function exportCsv({ s, today, planned, unprojected, registration }: Plan) {
   download(
     `maintenance-forecast-${today}.csv`,
-    toCsv(forecastCsvRows([...planned, ...unprojected], registration)),
+    forecastCsv(s, [...planned, ...unprojected], registration),
     "text/csv;charset=utf-8",
   );
 }

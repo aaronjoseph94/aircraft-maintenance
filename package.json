@@ -16,11 +16,12 @@
     "dev:demo": "VITE_DEMO_MODE=true vite",
     "dev:local": "CONVEX_AGENT_MODE=anonymous convex dev --local-backend-version precompiled-2026-09-28-5c7cb5b",
     "setup:auth": "node scripts/configure-auth.mjs",
-    "setup:admin": "node scripts/bootstrap-admin.mjs",
+    "setup:code": "node scripts/setup-code.mjs",
     "test:local": "node scripts/smoke-local.mjs",
     "test:backup": "bash scripts/backup/nightly.test.sh",
     "check:standards": "node .claude/hooks/check-standards.mjs --changed-since origin/main",
     "backup:workbook": "node scripts/backup/records-workbook.mjs",
+    "docs:screenshots": "node scripts/screenshots/capture.mjs --shots scripts/screenshots/docs-shots.json",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"convex/*.ts\" \"scripts/**/*.{ts,mjs}\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md package.json tsconfig.json vite.config.ts vitest.config.ts playwright.config.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"convex/*.ts\" \"scripts/**/*.{ts,mjs}\" \"worker/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md package.json tsconfig.json vite.config.ts vitest.config.ts playwright.config.ts"
   },

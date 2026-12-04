@@ -11,12 +11,19 @@ const DAY = 24 * HOUR;
 const DAYS_FROM = 2 * DAY;
 
 /**
- * How old the newest copy may be before system administrators are warned:
- * a day plus slack for GitHub's late starts, sized for the daily run ADR-0008
- * plans, so a missed day is reported at the next day's digest. While the
- * backup runs only by hand, it warns whenever a day passes without a run.
+ * How late a copy may finish before it counts as missed: GitHub starts runs
+ * late under load, and a late copy must never raise a false alarm.
  */
-export const OFFSITE_STALE_AFTER_MS = 26 * HOUR;
+export const OFFSITE_BACKUP_GRACE_MS = 2 * HOUR;
+
+/**
+ * How old the newest copy may be before system administrators are warned,
+ * in Settings → System, the board summary and the alert digest alike.
+ * Copies are made by hand, so the next is due a day after the last one
+ * finished; with the grace, a missed day is reported at the first digest
+ * after that, whatever the records time zone.
+ */
+export const OFFSITE_STALE_AFTER_MS = DAY + OFFSITE_BACKUP_GRACE_MS;
 
 /** The newest recorded off-site copy, as system administrators see it. */
 export interface OffsiteCopy {

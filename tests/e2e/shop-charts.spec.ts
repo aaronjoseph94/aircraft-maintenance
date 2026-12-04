@@ -3,9 +3,10 @@
  *   and the Costs page's month bars and category ring, each with its
  *   accessible name and the amounts it stands for.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { resizeTo } from "../fixtures/viewport";
 
 const ORDER_NUMBER = "WO-CHARTS";
 const PHONE = { width: 390, height: 844 };
@@ -42,7 +43,7 @@ test("charts work orders by status, and costs by month and by category", async (
   await expect(byCategory.locator(".recharts-surface")).toBeVisible();
 
   // Phones keep the ring, whose legend holds the amounts, and drop the bars.
-  await page.setViewportSize(PHONE);
+  await resizeTo(page, PHONE);
   await expect(byMonth).toBeHidden();
   await expect(byCategory).toBeVisible();
   await page.goto("/work-orders");

@@ -1,5 +1,7 @@
 # Maintenance CSV import
 
+> **In short:** inspections and tasks drafted from a manual are imported from CSV files on the manual in the Reference library, validated and previewed before anything is saved.
+
 Open **Reference library → Import maintenance CSV** on the source manual (also available in its viewer). Download the three header templates and **AI instructions**. The instructions include the selected manual’s identity/revision, exact columns, supported values, extraction rules and original-PDF page-number requirements. Give these instructions and a chapter/page range to the AI. Import its UTF-8 CSV output using **Validate and preview CSVs**.
 
 This workflow replaces the need to rely on the app’s text-pattern search for extraction. It does not invoke an AI service or send files to an external provider. The existing PDF search remains available separately.

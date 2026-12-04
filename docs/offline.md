@@ -1,6 +1,10 @@
 # Offline entries, the Sync center and changes that collide
 
-Pilots log flights and report problems without a connection, including starting and ending a flight on the Flight log and resuming a flight plan's preflight saved on the device; everything else needs one, starting a flight from a flight plan included. This page covers what happens to those entries afterwards, and what the app does when two people change the same record. Setup for offline use (installing the app, the seven-day access window) is in the [README](../README.md#offline-and-installation).
+> **In short:** pilots can log flights and report problems with no connection; the entries wait on the device in the outbox and sync by themselves. A flight that no longer fits the aircraft is held for an administrator's review instead of changing totals, and on the inspection, component, AD, work order and purchase order forms, a record two people saved at once opens a review with **Keep mine**, **Use theirs** or **Cancel**. The flow is drawn in [architecture](architecture.md#working-offline).
+
+<img src="images/phone-log-flight.png" alt="The Log a flight form on a phone, with the read-only starting Hobbs and tach, an ending Hobbs of 2342.6 and a computed flight time of 1.4 hours" width="260">
+
+Pilots log flights and report problems without a connection, including starting and ending a flight on the Flight log and resuming a flight plan's preflight saved on the device; everything else needs one, starting a flight from a flight plan included. This page covers what happens to those entries afterwards, and what the app does when two people change the same record. Installing the app and the seven-day access window are under [Installing the app and working offline](#installing-the-app-and-working-offline).
 
 ## Pending entries and the Sync center
 
@@ -19,7 +23,7 @@ Signing out removes everything the app keeps on the device for the person signin
 
 If any of their entries or photos have not synced, signing out first says how many, such as **2 entries and 1 photo haven't synced**, and that signing out deletes them from the device and they cannot be recovered. **Stay signed in** (or Escape) keeps everything, to sync once connected; only **Delete and sign out** deletes them. Every way out asks: **Sign out**, **Return to sign in** after offline access expired, and **Sign out** on the page shown when the workspace cannot be opened. Entries and photos someone else left on the device are not the signer's to delete and stay until their author signs in.
 
-A session that ends without signing out (seven days after sign-in, or when an administrator resets the password or disables the account) removes the copy of the Flight Program and the kept manuals once the device is next connected. Pending entries and photos stay, since nobody chose to delete them, and sync when the same person signs in again.
+A session that ends without signing out (seven days after sign-in, or when an administrator resets the password or disables the account) removes the copy of the Flight Program and the kept manuals once the device is next connected. Pending entries and photos stay, since nobody chose to delete them, and sync when the same person signs in again. Unsent form drafts, aircraft-setup drafts included, stay too, kept for the person who wrote them: nobody else who signs in on the device sees them, and signing out removes them. The one exception is an administrator's unpublished legal wording, which goes when the session ends.
 
 When the install moves to a new server address, the first start on the new address removes the earlier address's sign-in, its copy of the Flight Program and its kept manuals. Pending entries, photos and open flights stay, listed under **From an earlier server**; other form drafts stay on the device but are not listed.
 
@@ -76,3 +80,23 @@ Use theirs and make the change again in that case. Parts of a record that only t
 Other versioned records (task cards, parts requests, saved addresses, flight plans, checklists, settings keys) refuse a stale save with the same message but still show it as text; their forms do not open the review yet.
 
 The demo behaves the same. Two tabs share the demo's stored records, so saving the same inspection from both shows the review in the second tab.
+
+## Installing the app and working offline
+
+To install the app, open your install's address in the browser and sign in once while online, so the app can cache. On iOS use Safari → Share → **Add to Home Screen**; on Android and desktop use the browser's install action. The installed app needs the install's HTTPS address; there are no app-store packages. Developers who want to try this on their own machine follow [testing the installed app offline](development.md#testing-the-installed-app-offline).
+
+| With no connection you can                                              | You need a connection for                   |
+| ----------------------------------------------------------------------- | ------------------------------------------- |
+| Add flights and discrepancies                                           | Access changes, corrections and resolutions |
+| Take a photo of the paper logbook line for a flight that has not synced | Switching Flight Program                    |
+| Open reference manuals kept on the device                               | Everything else                             |
+
+- The first time the app opens on a device it needs a connection: it fetches the install's settings from `/config.json` and stores them before it starts. Later starts use the stored copy at once, offline too. With no connection and no stored copy the app shows **Time to connect.** with **Try again**; settings that are not valid show **This install needs attention.** ([troubleshooting](wiki/Troubleshooting.md#the-app-will-not-open)). On iOS, an app added to the Home Screen keeps its storage apart from Safari, so its first launch needs a connection too.
+- The copy on the device is the workspace: six months of flights, three months of closed maintenance, every open item, and the records that stay complete (aircraft, inspections, ADs, components, checklists and inventory), which is what logging a flight needs. Closed parts requests, closed purchase orders and older flight plans page in like other history: older records load with **Load older** and need a connection ([history paging](history-paging.md#the-window)).
+- A photo taken for a flight that has not synced waits on the device and uploads after it ([logbook page photos](logbook-photos.md)).
+- Reference manuals a user keeps on the device (**Keep on this device** in the Reference library) also open offline; see [reference library](reference-library.md#keep-on-this-device).
+- Pending entries appear in **Sync center** and sync automatically when connected. Conflicting flights go to administrator review without changing aircraft totals.
+- Signing out deletes everything the app keeps on the device for that user. Entries and photos that have not synced are counted first and deleted only when the user confirms ([signing out](#signing-out-and-shared-devices)). Phones and tablets used for the app must have a screen lock.
+- Access expires seven days after login; pending entries remain saved. Sign in with the original account to sync them. A device clock up to five minutes behind the server still opens; one further behind is asked to set its date and time automatically.
+- What happens to a refused entry, a held flight, or a record two people changed at once is in [the sections above](#pending-entries-and-the-sync-center).
+- When a new version of the app has downloaded, a notice says **A new version is ready. Save any open form first.** **Reload now** switches to it and reloads the page; a form not yet saved is lost, so save it first.

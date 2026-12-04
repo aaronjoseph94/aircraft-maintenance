@@ -14,9 +14,6 @@ import { can, type AuditEntry, type Snapshot } from "./model";
 import { activeProgram } from "./programs";
 import { Rejection } from "./rejection";
 
-/** The UTC hour the daily FAA AD check runs (convex/crons.ts). */
-export const FAA_CHECK_HOUR_UTC = 10;
-
 /**
  * How many aircraft one Flight Program may monitor daily: the daily checks
  * share the program's FAA allowance with interactive searches.

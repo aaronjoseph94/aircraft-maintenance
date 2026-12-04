@@ -2,12 +2,11 @@
  * Responsibility: Writes the records workbook's sheets to an .xlsx file: cell
  *   values, styles, row heights, frozen panes, filters and print setup.
  * Layer: Script. Node only; lays out the sheets it is given, knows no records.
- * Dependencies: exceljs, src/domain/productIdentity.ts.
+ * Dependencies: exceljs.
  *
  * Every table sheet has a title row and a header row above its data.
  */
 import ExcelJS from "exceljs";
-import { PRODUCT_NAME } from "../../src/domain/productIdentity";
 
 /** Excel's row limit, less the title and header rows of each sheet. */
 export const MAX_DATA_ROWS = 1_048_576 - 2;
@@ -76,6 +75,8 @@ export interface Workbook {
   now: number;
   /** The same time as text, for every page footer. */
   made: string;
+  /** The install's name: the file's creator and every page footer. */
+  organization: string;
   /** Shown after each table sheet's title. */
   subtitle: string;
   readMe: ReadMe;
@@ -99,7 +100,7 @@ export async function writeWorkbook(
     // included; they are held in memory until the file is written.
     useSharedStrings: true,
   });
-  wb.creator = PRODUCT_NAME;
+  wb.creator = book.organization;
   wb.created = new Date(book.now);
   wb.modified = new Date(book.now);
   writeReadMe(wb, book);
@@ -107,7 +108,7 @@ export async function writeWorkbook(
   for (const spec of book.sheets)
     written.push({
       name: spec.name,
-      rows: writeSheet(wb, spec, book.made, book.subtitle),
+      rows: writeSheet(wb, spec, book),
     });
   await wb.commit();
   return written;
@@ -247,7 +248,11 @@ function countLines(column: Column, value: Cell) {
   );
 }
 
-function pageOptions(sheet: string, made: string, table = true) {
+function pageOptions(
+  sheet: string,
+  { made, organization }: Workbook,
+  table = true,
+) {
   return {
     pageSetup: {
       orientation: table ? ("landscape" as const) : ("portrait" as const),
@@ -266,17 +271,12 @@ function pageOptions(sheet: string, made: string, table = true) {
       },
     },
     headerFooter: {
-      oddFooter: `&L&8${PRODUCT_NAME.replaceAll("&", "&&")}, ${made}&C&8${sheet.replaceAll("&", "&&")}&R&8Page &P of &N`,
+      oddFooter: `&L&8${organization.replaceAll("&", "&&")}, ${made}&C&8${sheet.replaceAll("&", "&&")}&R&8Page &P of &N`,
     },
   };
 }
 
-function writeSheet(
-  wb: WorkbookWriter,
-  spec: SheetSpec,
-  made: string,
-  subtitle: string,
-) {
+function writeSheet(wb: WorkbookWriter, spec: SheetSpec, book: Workbook) {
   const ws = wb.addWorksheet(spec.name, {
     views: [
       {
@@ -285,10 +285,10 @@ function writeSheet(
         ySplit: 2,
       },
     ],
-    ...pageOptions(spec.name, made),
+    ...pageOptions(spec.name, book),
   });
   ws.columns = spec.columns.map((c) => ({ width: c.width }));
-  writeTitle(ws.getRow(1), spec.title, subtitle);
+  writeTitle(ws.getRow(1), spec.title, book.subtitle);
   writeHeader(ws.getRow(2), spec.columns);
   let n = 0;
   for (const row of spec.rows) writeRow(ws.getRow(3 + n++), spec.columns, row);
@@ -351,10 +351,11 @@ function finishRow(r: ExcelJS.Row, columns: Column[], cells: Cell[]) {
 type Line = [Cell[], Style[]];
 
 // The title, facts and colour legend, then a filterable index of the sheets.
-function writeReadMe(wb: WorkbookWriter, { made, readMe, sheets }: Workbook) {
+function writeReadMe(wb: WorkbookWriter, book: Workbook) {
+  const { readMe, sheets } = book;
   const ws = wb.addWorksheet("Read me", {
     views: [{ showGridLines: false }],
-    ...pageOptions("Read me", made, false),
+    ...pageOptions("Read me", book, false),
   });
   ws.columns = README_COLUMNS.map((c) => ({ width: c.width }));
   const intro = listIntro(readMe);

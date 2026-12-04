@@ -325,7 +325,7 @@ describe("flight submissions and reviews", () => {
     ).rejects.toMatchObject({
       name: "ConvexError",
       data: expect.stringMatching(
-        /^This entry was already received with different readings/,
+        /^This entry was already received with different details/,
       ),
     });
     expect(await stored()).toEqual(before);

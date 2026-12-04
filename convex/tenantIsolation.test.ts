@@ -6,7 +6,7 @@
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
  *   convex/memberships.ts, convex/_generated, src/domain/faaSearch.ts,
- *   tests/fixtures/fileLinks.ts.
+ *   tests/fixtures (brandImages, fileLinks).
  *
  * Refusals are pinned by message: one that reads differently for another
  * program's record tells the caller it exists, as flight review's once did.
@@ -28,6 +28,7 @@ import { PROGRAM as PROGRAM_A } from "./sampleProgram";
 import { syncMemberships } from "./memberships";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
 
 const modules = import.meta.glob([
@@ -175,6 +176,41 @@ const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "pushSubscriptions:held": "Answers for the caller's own device only.",
   "alerts:emailEnabled":
     "Says whether the deployment sends email, the same for everyone.",
+  "installProfile:get":
+    "Install-wide settings every member reads; takes no program and gives every role the same answer.",
+  "setupCode:status":
+    "Says whether the install is open for its first administrator, the same for everyone; the caller has no session yet.",
+  "setupCode:claim":
+    "Creates the first administrator with the one-time setup code, and answers closed once any account exists, so no Flight Program record can exist yet.",
+  "organization:save": "Install-wide setting; system administrators only.",
+  "organization:get":
+    "The install's one organization, contact included; system administrators only.",
+  "emailSettings:status":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:save":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:sendTest":
+    "Install-wide email settings, system administrators only; never the key.",
+  "emailSettings:remove":
+    "Install-wide email settings, system administrators only; never the key.",
+  "branding:command": "Install-wide setting; system administrators only.",
+  "branding:get":
+    "The install's one branding with its version and damage flag; system administrators only.",
+  "branding:upload":
+    "Install-wide public images; system administrators only, refused before anything is stored.",
+  "branding:removeImage":
+    "Install-wide public images; system administrators only, refused before anything is deleted.",
+  "branding:images":
+    "Install-wide public images and who changed them; system administrators only.",
+  "legalTexts:published":
+    "Public by design: a published privacy notice or terms of use, without who published it.",
+  "legalTexts:versions":
+    "Install-wide legal texts, system administrators only.",
+  "legalTexts:publish": "Install-wide legal texts, system administrators only.",
+  "gettingStarted:facts":
+    "Install-wide setup progress, system administrators only.",
+  "gettingStarted:setHidden":
+    "Install-wide setup progress, system administrators only.",
 };
 const HISTORY_LISTS = [
   api.history.flights,
@@ -794,6 +830,70 @@ const CASES: Case[] = [
     expiresOn: "2099-01-01",
     version: 0,
   })).refuses(ADMIN),
+  callMutation(api.flightTypes.change, "the install's flight types", () => ({
+    command: JSON.stringify({ action: "add", label: "Banner tow" }),
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(api.organization.save, "the install's organization", () => ({
+    organization: JSON.stringify({ name: "Hijacked" }),
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(api.recordsTimeZone.set, "the records time zone", () => ({
+    timeZone: "America/Chicago",
+    reason: "Test",
+    version: 0,
+  })).refuses(ADMIN),
+  callQuery(
+    api.organization.get,
+    "the organization's contact",
+    () => ({}),
+  ).refuses(ADMIN),
+  callQuery(api.emailSettings.status, "the email settings", () => ({})).refuses(
+    ADMIN,
+  ),
+  callAction(api.emailSettings.save, "the email key", () => ({
+    apiKey: "re_test_fake_" + "a".repeat(20),
+    fromAddress: "alerts@example.com",
+    version: 0,
+  })).refuses(ADMIN),
+  callAction(api.emailSettings.sendTest, "a test email", () => ({})).refuses(
+    ADMIN,
+  ),
+  callMutation(api.emailSettings.remove, "the email key", () => ({
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(api.branding.command, "the install's branding", () => ({
+    command: JSON.stringify({ kind: "accent", accent: "plum" }),
+    version: 0,
+  })).refuses(ADMIN),
+  callQuery(
+    api.gettingStarted.facts,
+    "the install's setup progress",
+    () => ({}),
+  ).refuses(ADMIN),
+  callMutation(
+    api.gettingStarted.setHidden,
+    "the Getting started list",
+    () => ({
+      hidden: true,
+      version: 0,
+    }),
+  ).refuses(ADMIN),
+  callAction(api.branding.upload, "the install's logo", () => ({
+    kind: "logo",
+    files: [{ type: "image/png", bytes: pngOf(64, 64) }],
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(api.branding.removeImage, "a replaced logo", (a) => ({
+    assetId: a.row.brandingAssets._id,
+    reason: "Not ours to remove.",
+    version: 0,
+  })).refuses(ADMIN),
+  callQuery(
+    api.branding.images,
+    "the install's branding images",
+    () => ({}),
+  ).refuses(ADMIN),
 ];
 
 const ATTACKERS = [
@@ -1323,6 +1423,20 @@ async function addFilesOfA(
   });
   const storageId = await storePdf(ctx);
   await ctx.db.insert("aircraftPhotos", { aircraftUuid, storageId });
+  // A replaced logo: install-wide, so only a system administrator removes it.
+  const logo = pngOf(64, 64);
+  await ctx.db.insert("brandingAssets", {
+    kind: "logo",
+    assetVersion: "0123456789abcdef",
+    storageId: await ctx.storage.store(new Blob([logo], { type: "image/png" })),
+    sha256: "a".repeat(64),
+    contentType: "image/png",
+    bytes: logo.byteLength,
+    width: 64,
+    height: 64,
+    uploadedAt: Date.now(),
+    uploadedBy: alice,
+  });
   const name = ADDRESS.organization;
   await ctx.db.insert(
     "savedAddresses",

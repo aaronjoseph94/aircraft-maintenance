@@ -3,13 +3,14 @@
  *   share of the listed inspections and Planning's twelve-month workload,
  *   each with its accessible name, its numbers as text and a drawn plot.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  *
  * The demo holds four inspection schedules: two due soon and two scheduled.
  * It has no flights, so only its two annuals (due in 24 and 84 days) are
  * projected on Planning; both are inspections.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { resizeTo } from "../fixtures/viewport";
 
 const PHONE = { width: 390, height: 844 };
 const WORKLOAD_MONTHS = 12;
@@ -45,7 +46,7 @@ test("Inspections shows how many listed schedules hold each status", async ({
   await expect(legend.nth(2)).toHaveText(/^Scheduled1\s*100%$/);
 
   // Each row says its status, so a phone leaves the chart out.
-  await page.setViewportSize(PHONE);
+  await resizeTo(page, PHONE);
   await expect(chart).toBeHidden();
   await expect(
     page.getByRole("row").filter({ hasText: "Scheduled" }),
@@ -78,7 +79,7 @@ test("Planning charts the items due in each of the next twelve months", async ({
   });
   await expect(rows.first()).toHaveText(/^Month\s*Airworthiness directives$/);
 
-  await page.setViewportSize(PHONE);
+  await resizeTo(page, PHONE);
   await expect(chart).toBeVisible();
 });
 

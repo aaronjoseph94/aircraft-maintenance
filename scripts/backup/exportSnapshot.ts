@@ -2,10 +2,15 @@
  * Responsibility: Reads a Convex export into the records copy's snapshot: a
  *   system administrator's view of every program, aircraft and record.
  * Layer: Script. Node only; reads the export ZIP and writes nothing.
- * Dependencies: ./convexExport, convex/collections (decoding),
- *   src/domain/model (types).
+ * Dependencies: ./convexExport, convex/collections (decoding), zod (type),
+ *   src/domain (model (types), organization, recordsSettings,
+ *   recordsTimeZone, settingVersions).
  */
-import { exportContents, readDocuments } from "./convexExport";
+import {
+  exportContents,
+  readDocuments,
+  type ExportContents,
+} from "./convexExport";
 import {
   decodeLenient,
   type DecodeIssue,
@@ -21,6 +26,22 @@ import type {
   Member,
   Snapshot,
 } from "../../src/domain/model";
+import type { z } from "zod";
+import {
+  organizationIdentity,
+  organizationSchema,
+} from "../../src/domain/organization";
+import {
+  recordsSettingsOf,
+  type RecordsSettings,
+} from "../../src/domain/recordsSettings";
+import { recordsTimeZonePayloadSchema } from "../../src/domain/recordsTimeZone";
+import {
+  readPayload,
+  settingEntity,
+  type SettingKey,
+  type SettingVersion,
+} from "../../src/domain/settingVersions";
 
 /** The payload collections the records copy decodes, in the order it lists
  * their damaged records. */
@@ -47,6 +68,12 @@ export interface DamagedRecord {
   issues: DecodeIssue[];
 }
 
+/** An install-wide setting whose newest stored version cannot be read. */
+export interface DamagedSetting {
+  key: SettingKey;
+  version: number;
+}
+
 /** An export, decoded for the records copy. */
 export interface ExportSnapshot {
   snapshot: Snapshot;
@@ -62,6 +89,8 @@ export interface ExportSnapshot {
   /** Rows left out of the snapshot because they no longer decode, in
    * collection order, then row order. */
   damaged: DamagedRecord[];
+  /** Settings read as never saved because their newest version is damaged. */
+  damagedSettings: DamagedSetting[];
   /** Stored-file ids, so a change-log value that names one can hide it. */
   storageIds: Set<string>;
   /** How many stored files the export holds. */
@@ -76,7 +105,12 @@ export interface ExportSnapshot {
  * @param now - When the copy is made: the view's sign-in and sync time.
  * @returns The snapshot. A payload row that is not JSON, has no payload or no
  *   longer matches its schema is left out and listed in `damaged`, so the
- *   records the snapshot holds always match the app's types.
+ *   records the snapshot holds always match the app's types. Its profile
+ *   holds the organization's public identity only, never the contact
+ *   person; a damaged organization reads as none. It and a damaged records
+ *   time zone are listed in `damagedSettings`. The organization's
+ *   change-history rows carry neither its contact person nor the save's
+ *   reason.
  * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
  */
 export async function readExportSnapshot(
@@ -87,7 +121,37 @@ export async function readExportSnapshot(
   return { ...decode(tables, now), storageIds, storageFiles };
 }
 
+/**
+ * Reads the app's records time zone setting from an export, as the install
+ * profile reports it before the deployment's zone is overlaid.
+ *
+ * @param zipPath - The Convex snapshot export.
+ * @returns The zone and its changes, each saver named; a damaged newest
+ *   version reads as the default with `damaged: true`. Undefined when the
+ *   export holds no version, as one made before the setting existed.
+ * @throws {Error} From ./convexExport, when the ZIP is not a readable export.
+ */
+export async function readExportRecordsSettings(
+  zipPath: string,
+): Promise<RecordsSettings | undefined> {
+  const contents = await exportContents(zipPath);
+  const tables = await readTables(zipPath, contents, ZONE_TABLES);
+  const rows = newestFirst(tables.get("recordsTimeZoneVersions") ?? []);
+  if (!rows.length) return undefined;
+  const names = Object.fromEntries(
+    (tables.get("users") ?? []).map((u) => [String(u._id), userName(u)]),
+  );
+  return recordsSettingsOf(
+    { recordsTimeZone: rows.map(settingVersion) },
+    names,
+  );
+}
+
 type Doc = Record<string, unknown>;
+type AuditRow = AuditEntry & { _id?: string };
+const CONTACT_OMITTED =
+  "Contact details omitted; kept in the app's change history.";
+const CONTACT_FIELDS = new Set(["contactName", "email", "phone"]);
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 // A label row's payload, or {} when it is damaged: it only names a record.
 const labelPayload = (d: Doc) => {
@@ -121,6 +185,17 @@ const TABLES: Record<string, (d: Doc) => Doc> = {
   costs: (d) => ({ payload: d.payload }),
   purchaseOrders: (d) => ({ payload: d.payload }),
   partsRequests: (d) => ({ payload: d.payload }),
+  // Without savedBy or a reason: the copy shows the value, not who set it.
+  organizationVersions: (d) => ({ version: d.version, payload: d.payload }),
+  // With who saved each version and why: the app shows every member the
+  // zone's changes, and so does the copy.
+  recordsTimeZoneVersions: (d) => ({
+    version: d.version,
+    savedAt: d.savedAt,
+    savedBy: d.savedBy,
+    reason: d.reason,
+    payload: d.payload,
+  }),
   audit: (d) => d,
   transferredAudit: (d) => ({ programUuid: d.programUuid, auditId: d.auditId }),
   // Names only, for the Record column of Change history.
@@ -147,15 +222,12 @@ const TABLES: Record<string, (d: Doc) => Doc> = {
   },
 };
 
+// The records time zone reader reads only these, before the full copy.
+const ZONE_TABLES = ["recordsTimeZoneVersions", "users"];
+
 async function loadExport(zipPath: string) {
   const contents = await exportContents(zipPath);
-  const tables = new Map<string, Doc[]>();
-  for (const [table, pick] of Object.entries(TABLES)) {
-    const rows: Doc[] = [];
-    const entry = contents.tables.get(table);
-    if (entry) await readDocuments(zipPath, entry, (d) => rows.push(pick(d)));
-    tables.set(table, rows);
-  }
+  const tables = await readTables(zipPath, contents, Object.keys(TABLES));
   // Storage IDs only, to scrub any that appear in change-log values.
   const storageIds = new Set<string>();
   if (contents.storageIndex)
@@ -165,14 +237,32 @@ async function loadExport(zipPath: string) {
   return { tables, storageIds, storageFiles: contents.storageFiles };
 }
 
+async function readTables(
+  zipPath: string,
+  contents: ExportContents,
+  names: string[],
+) {
+  const tables = new Map<string, Doc[]>();
+  for (const table of names) {
+    const rows: Doc[] = [];
+    const entry = contents.tables.get(table);
+    const pick = TABLES[table];
+    if (entry) await readDocuments(zipPath, entry, (d) => rows.push(pick(d)));
+    tables.set(table, rows);
+  }
+  return tables;
+}
+
 function decode(tables: Map<string, Doc[]>, now: number) {
   const damaged: DamagedRecord[] = [];
   const t = (name: string) => tables.get(name) ?? [];
   const programs = new Map(
     t("programs").map((p) => [String(p.uuid), String(p.name ?? "")]),
   );
+  const { installProfile, damagedSettings } = readSettings(t);
   const snapshot: Snapshot = {
     ...recordsCopyView(programs, now),
+    installProfile,
     groups: t("groups").map(decodeGroup),
     members: t("users").map(decodeMember),
     aircraft: t("aircraft").map((a) => decodeAircraft(a, programs)),
@@ -182,19 +272,118 @@ function decode(tables: Map<string, Doc[]>, now: number) {
     audit: [],
     ...decodeRecords(t, damaged),
   };
-  const audit = t("audit") as unknown as (AuditEntry & { _id?: string })[];
+  const audit = (t("audit") as unknown as AuditRow[]).map(
+    withoutOrganizationContact,
+  );
+  const transferred = transfersOf(t("transferredAudit"));
+  const labels = ["manuals", "checklists", "inspectionTemplates", "flightPlans"]
+    .flatMap((name) => t(name))
+    .map((d) => [String(d.uuid), String(d.label)] as const);
+  return {
+    snapshot,
+    programs,
+    audit,
+    transferred,
+    labels,
+    damaged,
+    damagedSettings,
+  };
+}
+
+function transfersOf(rows: Doc[]) {
   const transferred = new Map<string, string[]>();
-  for (const x of t("transferredAudit")) {
+  for (const x of rows) {
     const id = String(x.auditId);
     transferred.set(id, [
       ...(transferred.get(id) ?? []),
       String(x.programUuid),
     ]);
   }
-  const labels = ["manuals", "checklists", "inspectionTemplates", "flightPlans"]
-    .flatMap((name) => t(name))
-    .map((d) => [String(d.uuid), String(d.label)] as const);
-  return { snapshot, programs, audit, transferred, labels, damaged };
+  return transferred;
+}
+
+// The install-wide settings the copy reads, and those it could not.
+function readSettings(t: (name: string) => Doc[]) {
+  const organization = readNewestSetting(
+    "organization",
+    t("organizationVersions"),
+    organizationSchema,
+  );
+  // Only damage is read here: the zone itself comes from
+  // readExportRecordsSettings, before the copy is built in it.
+  const zone = readNewestSetting(
+    "recordsTimeZone",
+    t("recordsTimeZoneVersions"),
+    recordsTimeZonePayloadSchema,
+  );
+  return {
+    installProfile: { organization: organizationIdentity(organization.value) },
+    damagedSettings: [...organization.damaged, ...zone.damaged],
+  };
+}
+
+function readNewestSetting<T>(
+  key: SettingKey,
+  rows: Doc[],
+  schema: z.ZodType<T>,
+): { value: T | null; damaged: DamagedSetting[] } {
+  const [newest] = newestFirst(rows);
+  if (!newest) return { value: null, damaged: [] };
+  const read = readPayload(key, settingVersion(newest), schema);
+  if (read.state === "read") return { value: read.value, damaged: [] };
+  return { value: null, damaged: [{ key, version: Number(newest.version) }] };
+}
+
+// The export lists rows in id order, so they are sorted by version. A row
+// whose version is not a number cannot be ordered, so it is skipped.
+function newestFirst(rows: Doc[]) {
+  return rows
+    .filter((row) => Number.isFinite(Number(row.version)))
+    .sort((a, b) => Number(b.version) - Number(a.version));
+}
+
+// An allow-list may drop savedBy, which readPayload's row type requires and
+// never reads.
+function settingVersion(row: Doc): SettingVersion {
+  return {
+    version: Number(row.version),
+    savedAt: Number(row.savedAt ?? 0),
+    savedBy: str(row.savedBy) ?? "",
+    reason: str(row.reason),
+    payload: str(row.payload) ?? "",
+  };
+}
+
+// The copy is shared with board members and inspectors, while only system
+// administrators may read the organization's contact person. The app's own
+// change history keeps the full row.
+function withoutOrganizationContact(entry: AuditRow): AuditRow {
+  if (entry.entityUuid !== settingEntity("organization")) return entry;
+  return {
+    ...entry,
+    reason: CONTACT_OMITTED,
+    before: omitContact(entry.before),
+    after: omitContact(entry.after),
+  };
+}
+
+function omitContact(change: string | undefined) {
+  if (change === undefined) return undefined;
+  const parsed = storedPayload({ payload: change });
+  if (parsed.kind !== "json" || !isObject(parsed.value)) return CONTACT_OMITTED;
+  const { address, ...rest } = parsed.value;
+  if (!isObject(address)) return JSON.stringify(rest);
+  const postal = Object.fromEntries(
+    Object.entries(address).filter(([field]) => !CONTACT_FIELDS.has(field)),
+  );
+  return JSON.stringify({
+    ...rest,
+    address: { ...postal, contact: CONTACT_OMITTED },
+  });
+}
+
+function isObject(x: unknown): x is Doc {
+  return !!x && typeof x === "object" && !Array.isArray(x);
 }
 
 function recordsCopyView(programs: Map<string, string>, now: number) {
@@ -221,10 +410,14 @@ function recordsCopyView(programs: Map<string, string>, now: number) {
   };
 }
 
+function userName(u: Doc) {
+  return str(u.name)?.trim() || "Unnamed user";
+}
+
 function decodeMember(u: Doc): Member {
   return {
     id: String(u._id),
-    name: str(u.name)?.trim() || "Unnamed user",
+    name: userName(u),
     email: str(u.email) ?? "",
     active: u.active === true,
     isAdmin: u.isAdmin === true,

@@ -6,8 +6,8 @@
  *   visibility rules let the caller see, loading the cost records, parts
  *   requests and purchase orders that rule reads only as rows name them.
  * Dependencies: convex/programContext, convex/auditMerge,
- *   convex/collections, convex/recordsDate, convex/userErrors, src/domain
- *   (programs, auditHistory, auditSummary, model).
+ *   convex/collections, convex/recordsZone, convex/userErrors, src/domain
+ *   (programs, auditHistory, auditSummary, model, recordsTimeZone).
  */
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
@@ -28,7 +28,7 @@ import {
   type AuditSources,
 } from "./auditMerge";
 import { decode } from "./collections";
-import { recordsMidnight } from "./recordsDate";
+import { recordsZone } from "./recordsZone";
 import {
   activeProgram,
   auditVisible,
@@ -51,6 +51,7 @@ import {
   type AuditPage,
 } from "../src/domain/auditHistory";
 import type { AuditEntry, Snapshot } from "../src/domain/model";
+import { midnightInZone } from "../src/domain/recordsTimeZone";
 
 // Entries read per request before a page is returned short; only reached when
 // a long run of the caller's own program index is hidden from them. The
@@ -181,7 +182,7 @@ export const summary = query({
     const state = await checkContext(ctx, args.programUuid);
     if (!programPermission(state, "admin"))
       throw new ConvexError("Flight Program administrator required.");
-    const period = parsePeriod(args);
+    const period = await parsePeriod(ctx, args);
     const seen = new RowVisibility(
       ctx,
       state,
@@ -334,18 +335,23 @@ async function programRecordsByUuid(
   };
 }
 
-function parsePeriod(period: SummaryPeriod): Required<SummaryPeriod> {
+async function parsePeriod(
+  ctx: QueryCtx,
+  period: SummaryPeriod,
+): Promise<Required<SummaryPeriod>> {
   const { from, to, fromMs, toMs } = period;
   exposeRejections(() => assertSummaryPeriod(period));
   // A caller that sends no day bounds gets the records time zone's days,
   // the same days the server's alerts use, for the scan and the counts.
-  if (fromMs === undefined && toMs === undefined)
+  if (fromMs === undefined && toMs === undefined) {
+    const zone = await recordsZone(ctx);
     return {
       from,
       to,
-      fromMs: recordsMidnight(from),
-      toMs: recordsMidnight(nextDate(to)),
+      fromMs: midnightInZone(zone, from),
+      toMs: midnightInZone(zone, nextDate(to)),
     };
+  }
   const startUtc = Date.parse(from + "T00:00:00Z");
   const endUtc = Date.parse(to + "T00:00:00Z") + DAY_MS;
   if (

@@ -1,19 +1,21 @@
 /**
  * Responsibility: Chooses what one aircraft's records package holds: the
  *   status sheet, flights, discrepancies, work orders, AD compliance,
- *   components, Form 337 copies and the change log as tables of text, the
- *   stored files and logbook page photos to copy in (within a size limit),
- *   and the README.
+ *   components, Form 337 copies, the change log and the records time zone's
+ *   changes as tables of text and their CSVs, the stored files and logbook
+ *   page photos to copy in (within a size limit), and the README.
  * Layer: Domain. Pure functions; no I/O and no layout.
  * Dependencies: src/domain (statusSheet, model, auditHistory, logbook,
  *   adCompliance, adOwnership, components, aircraftFiles, flights, rejection,
- *   retention, fileLinks, workOrders, productIdentity and airworthiness
- *   types).
+ *   retention, fileLinks, workOrders, productIdentity, csv, recordsSettings,
+ *   recordsTimeZone, and the organization and airworthiness types).
  *
  * The package serves FAA inspection access (14 CFR 91.417(c)) and transfer
  * with the aircraft at sale (91.419), as ADR-0004 decided. It copies what is
  * recorded; the signed entries in the aircraft's logbooks stay the
- * maintenance record.
+ * maintenance record. The product is named once, in the records-copy line;
+ * everywhere else the package names the organization or "this records
+ * system".
  */
 import type {
   Aircraft,
@@ -43,9 +45,17 @@ import {
 import { isCurrentAircraftFile, type AircraftFile } from "./aircraftFiles";
 import { flightStatusLabels, formatUtcMinute } from "./flights";
 import type { WorkOrder } from "./workOrders";
-import { PRODUCT_NAME } from "./productIdentity";
+import { organizationLine, type ExportIdentity } from "./organization";
+import { PRODUCT_NAME, THIS_SYSTEM } from "./productIdentity";
 import { Rejection } from "./rejection";
 import { historyWindowMonths } from "./retention";
+import { appendNoteRows, toCsv } from "./csv";
+import {
+  timeZoneCsvNoteLines,
+  type RecordsSettings,
+  type SettingChange,
+} from "./recordsSettings";
+import { zoneLabel } from "./recordsTimeZone";
 
 const SECONDS_PER_HOUR = 3600;
 const BYTES_PER_KB = 1024;
@@ -53,6 +63,14 @@ const MEGABYTE = 1024 * 1024;
 const NOT_TRACKED = "Not tracked";
 const LOGBOOK_PHOTOS = "logbook-photos";
 const REVIEW = "Review";
+const THIS_SYSTEM_OPENING = THIS_SYSTEM[0].toUpperCase() + THIS_SYSTEM.slice(1);
+const ZONE_RULE =
+  "A change of the records time zone applies from when it was saved; nothing recorded is re-dated or renumbered.";
+const CHANGE_WORDS: Record<SettingChange["kind"], string> = {
+  adopted: "Adopted",
+  confirmed: "Confirmed",
+  changed: "Changed",
+};
 
 /**
  * The most file bytes a package copies in. Browsers build the ZIP in memory,
@@ -84,7 +102,8 @@ export type RecordsSectionId =
   | "components"
   | "componentRequirements"
   | "form337Copies"
-  | "changeLog";
+  | "changeLog"
+  | "recordsTimeZone";
 
 /** One table of the package: printed in the PDF and written as one CSV. */
 export interface RecordsSection {
@@ -101,6 +120,11 @@ export interface RecordsSection {
    * change log: also in the notes, first in the CSV and in the README.
    */
   warning?: string;
+  /**
+   * The notes are also the CSV's last rows, after the data and a blank row,
+   * one per row in the first column, for a table read without the README.
+   */
+  notesInCsv?: boolean;
   /** As {@link StatusSection}: the status column of a status sheet table. */
   statusColumn?: number;
   /** As {@link StatusSection}: each row's tone in a status sheet table. */
@@ -162,6 +186,13 @@ export interface RecordsPackage {
   sections: RecordsSection[];
   /** Every stored file of the aircraft, in package order, before the limit. */
   files: PackageFile[];
+  /** The records date (`YYYY-MM-DD`) due dates and statuses count from. */
+  countedFrom: string;
+  /**
+   * The records settings the package was built with; the README states the
+   * zone from these, so it always matches records-time-zone.csv.
+   */
+  records: RecordsSettings | undefined;
 }
 
 /**
@@ -169,17 +200,22 @@ export interface RecordsPackage {
  *
  * @param s - Snapshot holding the aircraft and its records.
  * @param aircraftUuid - The aircraft.
- * @param today - Local `YYYY-MM-DD` that due dates are counted from.
+ * @param today - The records date (`YYYY-MM-DD`) due dates count from.
  * @param changeLog - The aircraft's change log, oldest or newest first.
  * @param history - Whether `s` holds the aircraft's whole history; when not,
  *   the flights, discrepancies and work orders tables carry a warning.
+ * @param records - The install's records settings from the exporter's
+ *   profile; undefined when this device does not know them.
  * @returns The seven {@link statusSheet} sections, then flights oldest first,
  *   every discrepancy oldest first, work orders by date opened, AD
  *   compliance entries by AD number in history order (corrections included),
  *   every component ever on the aircraft, their requirements, every Form 337
  *   copy (archived ones too) oldest upload first, and the change log oldest
- *   first; and the Form 337 copies, work-order attachments, then current
- *   logbook page photos as files, each oldest upload first.
+ *   first, then the records time zone changes the profile lists, oldest first,
+ *   with the zone's notes (a damaged newest row, a list cut to the newest)
+ *   also as the CSV's last rows; and the Form 337 copies,
+ *   work-order attachments, then current logbook page photos as files, each
+ *   oldest upload first.
  *   A component whose usage cannot be computed reads "Review".
  * @throws {Rejection} "Aircraft not found." when `s` lacks the aircraft; as
  *   {@link assertRecordsExporter}; what {@link statusSheet} throws.
@@ -189,7 +225,8 @@ export function buildRecordsPackage(
   aircraftUuid: string,
   today: string,
   changeLog: ChangeLogRows,
-  history: HistoryCoverage = { complete: true },
+  history: HistoryCoverage,
+  records: RecordsSettings | undefined,
 ): RecordsPackage {
   const a = s.aircraft.find((x) => x.uuid === aircraftUuid);
   if (!a) throw new Rejection("Aircraft not found.");
@@ -217,12 +254,15 @@ export function buildRecordsPackage(
       requirementsSection(s, components, a, today),
       form337Section(s, a),
       changeLogSection(s, changeLog),
+      recordsTimeZoneSection(records),
     ],
     files: [
       ...form337Files(s, a),
       ...attachmentFiles(s, orders),
       ...logbookPhotoFiles(s, a, orders),
     ],
+    countedFrom: today,
+    records,
   };
 }
 
@@ -286,31 +326,58 @@ export function recordsPackageName(registration: string, today: string) {
 }
 
 /**
+ * Says where a records copy came from and that the signed logbook entries
+ * stay the maintenance record (14 CFR 43.9, 43.11): the README's line after
+ * the legal paragraph and the footer of every page of records.pdf.
+ */
+export const RECORDS_COPY_LINE = `Records copy from ${PRODUCT_NAME}. The signed entries in the aircraft logbooks are the maintenance record (14 CFR 43.9, 43.11).`;
+
+/**
  * The README that explains the package to an inspector, buyer or insurer.
  *
  * @param pkg - The package content.
  * @param generated - When it was generated, as text, and the user's name.
  * @param skipped - Files left out, with why; "None." when empty.
- * @returns Plain text: identity, purpose and the legal note, a WARNINGS
- *   block when a table is incomplete (such as a partial change log), one
- *   line per file and folder, then the skipped files.
+ * @param identity - The organization the package is from.
+ * @returns Plain text: `<NAME>: RECORDS PACKAGE`, the "Organization:" line
+ *   (with the certificate number when set), the aircraft, the Generated line
+ *   with the date and calendar due dates were counted from, the legal
+ *   paragraph, {@link RECORDS_COPY_LINE}, RECORDS TIME ZONE (the zone and
+ *   every listed change, newest first), a WARNINGS block when a table is
+ *   incomplete (such as a partial change log), one line per file and
+ *   folder, then the skipped files.
  */
 export function recordsReadme(
   pkg: RecordsPackage,
   generated: { at: string; by: string },
   skipped: SkippedFile[],
+  identity: ExportIdentity,
 ): string {
   const { aircraft } = pkg;
   const warnings = pkg.sections.flatMap((x) => (x.warning ? [x.warning] : []));
   return [
-    `${PRODUCT_NAME.toUpperCase()}: RECORDS PACKAGE`,
+    `${identity.name.toUpperCase()}: RECORDS PACKAGE`,
+    `Organization: ${organizationLine(identity)}`,
     `Aircraft: ${aircraft.registration} - ${aircraft.makeModel}, S/N ${aircraft.serial}`,
     `Flight Program: ${aircraft.program}`,
-    `Generated: ${generated.at} by ${generated.by}`,
+    `Generated: ${generated.at} by ${generated.by}. ${countedFromSentence(pkg.countedFrom, pkg.records)}`,
     "",
-    `The records ${PRODUCT_NAME} holds for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. ${PRODUCT_NAME} is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${PRODUCT_NAME} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
+    `The records held in ${THIS_SYSTEM} for this aircraft, for inspection under 14 CFR 91.417(c) or transfer with the aircraft under 14 CFR 91.419. ${THIS_SYSTEM_OPENING} is the system of record for the six status records of 91.417(a)(2); the signed entries in the aircraft's logbooks remain the maintenance record. Values are as recorded when the package was generated. Corrections are appended in ${THIS_SYSTEM} with a reason and never edited into history, so ${completeness(pkg, warnings)}`,
+    "",
+    RECORDS_COPY_LINE,
+    "",
+    "RECORDS TIME ZONE",
+    ...zoneLines(pkg.records, listedChangeLines(pkg.records)),
     "",
     ...(warnings.length ? ["WARNINGS", ...warnings, ""] : []),
+    ...fileLines(pkg, skipped),
+    "",
+  ].join("\n");
+}
+
+// FILES, the notes on CSVs and times, then SKIPPED FILES.
+function fileLines(pkg: RecordsPackage, skipped: SkippedFile[]): string[] {
+  return [
     "FILES",
     "records.pdf - Every table below as a printable document.",
     ...pkg.sections.map(
@@ -331,8 +398,17 @@ export function recordsReadme(
           (x) => `${x.file.path} - ${x.file.description}: ${x.reason}.`,
         )
       : ["None."]),
-    "",
-  ].join("\n");
+  ];
+}
+
+function countedFromSentence(
+  date: string,
+  records: RecordsSettings | undefined,
+): string {
+  const calendar = records
+    ? `in ${zoneLabel(records.timeZone.zone)}`
+    : "on this device's calendar";
+  return `Due dates and statuses were counted from ${date} ${calendar}.`;
 }
 
 // One indented line per photo saying what it shows, since its file name
@@ -941,12 +1017,111 @@ function changeLogSection(s: Snapshot, log: ChangeLogRows): RecordsSection {
   };
 }
 
+// Oldest first, as the change log: a reader follows which calendar each
+// later date was counted on.
+function recordsTimeZoneSection(
+  records: RecordsSettings | undefined,
+): RecordsSection {
+  const changes = [...(records?.timeZone.changes ?? [])].reverse();
+  const columns = ["When (UTC)", "Change", "From", "To", "By", "Reason"];
+  return {
+    id: "recordsTimeZone",
+    title: "Records time zone changes",
+    file: "records-time-zone.csv",
+    columns,
+    rows: changes.length
+      ? changes.map(zoneChangeRow)
+      : [placeholder(noZoneChanges(records), columns.length)],
+    notes: zoneLines(records, []),
+    notesInCsv: true,
+  };
+}
+
+function noZoneChanges(records: RecordsSettings | undefined): string {
+  if (!records) return "No time zone changes known on this device";
+  return records.timeZone.damaged
+    ? "No readable time zone changes saved"
+    : "No time zone changes saved";
+}
+
+// The zone in force, why it may not match the last listed change, the
+// changes given, what the list leaves out, then the rule. The list's own
+// limit is stated here, not in WARNINGS: the aircraft's records stay whole.
+function zoneLines(
+  records: RecordsSettings | undefined,
+  changeLines: string[],
+): string[] {
+  const view = records?.timeZone;
+  return [
+    timeZoneCsvNoteLines(records)[0],
+    ...(view?.damaged
+      ? [
+          `The saved records time zone cannot be read; using ${zoneLabel(view.zone)}. The change that saved it is not listed.`,
+        ]
+      : []),
+    ...changeLines,
+    ...(view?.moreChanges
+      ? [
+          `Partial records time zone change list: it holds only the newest ${view.changes.length} changes. Earlier zone changes are in ${THIS_SYSTEM}'s change log under Organization and system settings, not in change-log.csv.`,
+        ]
+      : []),
+    ZONE_RULE,
+  ];
+}
+
+// The note lines' change lines, newest first, without the zone line before
+// them or the generic pointer after them, which zoneLines words exactly.
+function listedChangeLines(records: RecordsSettings | undefined): string[] {
+  const count = records?.timeZone.changes.length ?? 0;
+  return timeZoneCsvNoteLines(records).slice(1, 1 + count);
+}
+
+function zoneChangeRow(change: SettingChange): string[] {
+  return [
+    formatUtc(change.at),
+    CHANGE_WORDS[change.kind],
+    change.from ?? "-",
+    change.to,
+    change.by,
+    change.reason || "-",
+  ];
+}
+
+/**
+ * One table of the package as its CSV file.
+ *
+ * @param section - The table.
+ * @returns UTF-8 CSV with a byte-order mark: the columns, a warning first
+ *   when the table has one, the rows, then, when `notesInCsv`, a blank row
+ *   and the notes as rows. A printed "-" is an empty cell.
+ */
+export function recordsSectionCsv(section: RecordsSection): string {
+  // toCsv would otherwise quote the dash as text, since it can start a
+  // formula. A warning is the first row, and note rows follow the data,
+  // where someone opening the CSV alone sees them.
+  const cell = (value: string | undefined) =>
+    value === undefined || value === "-" ? "" : value;
+  const rows = [
+    ...(section.warning ? [[section.warning]] : []),
+    ...section.rows,
+  ].map((row) =>
+    Object.fromEntries(section.columns.map((c, i) => [c, cell(row[i])])),
+  );
+  return toCsv(
+    appendNoteRows(
+      rows,
+      section.columns[0],
+      section.notesInCsv ? section.notes : [],
+    ),
+  );
+}
+
 // The README's word on what is partial: the change log's copy, or the
 // records' tables (H4), or nothing.
 function completeness(pkg: RecordsPackage, warnings: string[]): string {
   if (!warnings.length) return "the change log lists every change.";
   return pkg.sections.some((x) => x.id === "changeLog" && x.warning)
-    ? `${PRODUCT_NAME}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`
+    ? `${THIS_SYSTEM}'s change log lists every change; this package's copy of it is partial (see WARNINGS).`
     : "the change log lists every change; this package's copy of the records is partial (see WARNINGS).";
 }
 
@@ -968,7 +1143,7 @@ function withHistoryWarnings(
   return sections.map((x) => {
     const partial = `Partial ${x.title.toLowerCase()}:`;
     const warning = history.fromDevice
-      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete history; export again while connected to include it.`
+      ? `${partial} only ${KEPT_ON_DEVICE[x.id]} kept on the exporting device, which was offline. ${THIS_SYSTEM_OPENING} holds the complete history; export again while connected to include it.`
       : `${partial} the history is longer than one package reads, so the oldest records may be missing.`;
     return { ...x, warning, notes: [warning, ...x.notes] };
   });
@@ -979,7 +1154,7 @@ function changeLogWarning(log: ChangeLogRows, count: number) {
   if (log.complete) return undefined;
   const entries = `${count} ${count === 1 ? "entry" : "entries"}`;
   if (log.fromDevice)
-    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. ${PRODUCT_NAME} holds the complete change log; export again while connected to include it.`;
+    return `Partial change log: ${entries}, only the recent changes kept on the exporting device, which was offline. ${THIS_SYSTEM_OPENING} holds the complete change log; export again while connected to include it.`;
   return `Partial change log: the newest ${entries}. The change log is longer than one package reads, so older entries are not included.`;
 }
 

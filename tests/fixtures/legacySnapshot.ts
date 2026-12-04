@@ -5,7 +5,7 @@
  * Layer: Test. Fixture for convex-test suites; never shipped in the build.
  * Dependencies: convex (_generated, access, collections, programContext,
  *   aircraftFiles, faaCredentials, memberships, backups, costLedger,
- *   workingSet, recordsDate), src/domain (programs, ownerView, boardView,
+ *   workingSet, recordsZone), src/domain (programs, ownerView, boardView,
  *   costs, model).
  *
  * The oracle for the windowed snapshot (ADR-0013, stage S7): the server's
@@ -44,7 +44,7 @@ import { programUsers } from "../../convex/memberships";
 import { latestCopy } from "../../convex/backups";
 import { ledgerRowsOf } from "../../convex/costLedger";
 import { budgetAndSettingsDocs } from "../../convex/workingSet";
-import { recordsDate } from "../../convex/recordsDate";
+import { recordsDate } from "../../convex/recordsZone";
 import { activeProgram, programPermission } from "../../src/domain/programs";
 import {
   isOwnerView,
@@ -81,7 +81,7 @@ export async function legacySnapshot(
   const identity = await activeIdentity(ctx);
   if (!identity) return null;
   const state = await context(ctx, identity.user);
-  const today = recordsDate();
+  const today = await recordsDate(ctx, Date.now());
   if (!isOwnerView(state) && !isBoardView(state))
     return addWorkspaceExtras(
       ctx,

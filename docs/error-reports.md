@@ -1,5 +1,7 @@
 # Error reports
 
+> **In short:** when the app meets an error, the device sends a scrubbed report to the vendor's error reporting so the vendor can fix the fault. Personal data and record text are removed before it leaves the device, and the customer sets nothing up.
+
 When the app meets an error on a device, it sends a report to the product vendor (the vendor below), so the vendor can find and fix the fault. Every install reports to the vendor's one Sentry project, and the customer sets nothing up. Before a report leaves the device, the app removes personal data and record text from it.
 
 This page says what a report holds, what is removed, who receives it, how long it is kept and how one install's reports are deleted, and it carries two drafts for a lawyer. The vendor's set-up and operating steps are in the [monitoring runbook](runbooks/monitoring.md#sentry-browser-errors). A system administrator sees whether reporting is on under Settings → System → **Deployment status** ([Settings](wiki/Settings.md#system)).
@@ -78,7 +80,7 @@ Each report carries its install's `installId`, so the vendor can list and delete
 
 ### Draft for legal review: not for use until a lawyer has approved it
 
-The paragraph a customer adds to its privacy notice. Fill in the placeholders.
+The app shows this paragraph, as an "Error reports" section, after the privacy notice on its privacy page, published or not, labelled "Draft wording, pending legal review" until it is approved ([Privacy notice and terms of use](privacy-and-terms.md)). The customer does not add it. The vendor fills in the placeholders.
 
 > **Error reports.** When `<app name>` meets an error on your device, it sends an error report to `<vendor name>`, which supplies and maintains the software for `<customer name>`, so that `<vendor name>` can find and fix the fault. A report describes the error, the screen it happened on and the last steps taken in the app before it (such as which button was pressed), and names your browser, operating system and device model. The app is designed to remove your name, email address and user account, anything typed into a form, and the text of records before a report leaves your device. The app sends nothing else to `<vendor name>`: no record of your visits, no performance data and no recordings of your screen. Reports are stored for `<vendor name>` by its error-tracking service, Sentry, in `<Sentry data region>`, and deleted after `<retention period>`. Your device's IP address reaches Sentry with each report, and Sentry is set not to store it.
 
@@ -92,6 +94,11 @@ The point the customer agreement covers. Fill in the placeholders.
 
 ## Facts to settle before either draft is used
 
+**What the workflows check.** First-time setup and Deploy an install refuse a customer install (not staging or the demo) until `VENDOR_LEGAL_FACTS` in `src/domain/legalTemplates.ts` is marked `approved` and names the vendor, the Sentry data region and the retention period. A fact that is empty, or holds only spaces or invisible characters (zero-width, joiners, bidi controls), counts as missing. So does a fact that contains `<…>` or `[[…]]` anywhere, even one a real fact might hold, such as an email address in angle brackets: the check fails closed. Their step "Require approved error-report wording" names each problem and the fact it concerns, never the fact's value. A test keeps `approved` in step with the privacy wording's heading above.
+
+**What they cannot check.** The gate trusts the commit: it cannot tell whether a lawyer really approved the wording, whether the facts are true, or whether the Sentry settings match them. It does not look at the customer agreement note, whose approval is separate. Before marking the wording approved, the vendor confirms every point below by hand. The Sentry IP setting and the customer agreement note's approval are checklist items no workflow checks.
+
+- `<vendor name>`: the vendor's name, as the paragraph should show it.
 - `<Sentry data region>`: the US or the EU, chosen once when the vendor's Sentry organization is created.
 - `<retention period>`: 30 days on Sentry's Developer plan, 90 days on its Team and Business plans; another period needs an Enterprise contract.
 - **Prevent Storing of IP Addresses** is on in the vendor's Sentry project ([monitoring](runbooks/monitoring.md#sentry-browser-errors), step 1). Until it is, what this page and the privacy draft say about IP addresses is false.

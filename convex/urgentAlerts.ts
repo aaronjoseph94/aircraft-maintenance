@@ -6,9 +6,10 @@
  * Layer: Server. Internal functions scheduled after the mutations that can
  *   create an urgent state, plus the member's email choice; the alert rules
  *   and the messages are the domain's.
- * Dependencies: convex/values, ./_generated, ./access, ./alerts, ./mailer,
- *   ./memberships, ./pushSubscriptions (readVapidKeys), ./rateLimits,
- *   src/domain (alerts, alertDigest).
+ * Dependencies: convex/values, ./_generated, ./access, ./alerts,
+ *   ./emailSettings, ./mailer, ./memberships, ./pushSubscriptions
+ *   (readVapidKeys), ./rateLimits, ./recordsZone, src/domain (alerts,
+ *   alertDigest).
  *
  * Resend's free tier sends 100 emails a day. Immediate emails stop at
  * IMMEDIATE_EMAILS_PER_DAY so the digest always fits; a capped alert waits
@@ -35,14 +36,17 @@ import {
   deliveryRows,
   emailChoice,
   memberAlerts,
+  organizationNameOf,
   sendableSources,
   SYSTEM_SCOPE,
   SYSTEM_SCOPE_NAME,
   type AlertSources,
 } from "./alerts";
-import { createMailer, mailerSettings } from "./mailer";
+import { loadMailerSettings } from "./emailSettings";
+import { createMailer, type MailerSettings } from "./mailer";
 import { programUsers } from "./memberships";
 import { readVapidKeys } from "./pushSubscriptions";
+import { recordsZone } from "./recordsZone";
 import { consume, DAY, HOUR, MINUTE, refund } from "./rateLimits";
 import {
   IMMEDIATE_EMAILS_PER_DAY,
@@ -53,6 +57,7 @@ import {
 } from "../src/domain/alerts";
 import {
   shareReachedEmail,
+  type AlertLetterhead,
   urgentEmail,
   urgentPushPayload,
 } from "../src/domain/alertDigest";
@@ -246,7 +251,8 @@ export const releaseDeliveries = internalMutation({
  * immediate emails held one back, by the urgent email switch Settings shows
  * each of them. Each warning is an immediate email of the deployment's total,
  * never of a program's share: one the total refuses is counted, not sent, and
- * one the provider refuses is given back.
+ * one the provider refuses is given back. It opens with the organization's
+ * name ({@link organizationNameOf}).
  *
  * @param programUuid - The program whose share is spent.
  * @param share - That share, as the claim computed it.
@@ -256,15 +262,19 @@ export const releaseDeliveries = internalMutation({
 export const sendShareWarning = internalAction({
   args: { programUuid: v.string(), share: v.number() },
   handler: async (ctx, { programUuid, share }) => {
-    const settings = mailerSettings();
-    if (!settings) return { sent: 0, failed: 0, capped: 0 };
-    const { programName, admins } = await ctx.runQuery(
+    const settings = await loadMailerSettings(ctx);
+    // An unreadable saved key sends nothing; loadMailerSettings logged why.
+    if (!settings || "state" in settings)
+      return { sent: 0, failed: 0, capped: 0 };
+    const { programName, admins, zone } = await ctx.runQuery(
       internal.urgentAlerts.shareWarningRecipients,
       { programUuid },
     );
     const mail = createMailer(settings);
     const email = shareReachedEmail(programName, share, {
       siteUrl: mail.siteUrl,
+      zone,
+      organizationName: await organizationNameOf(ctx),
     });
     let capped = 0;
     for (const admin of admins) {
@@ -290,7 +300,8 @@ export const sendShareWarning = internalAction({
  * address whose urgent email switch is on, as for the deployment's own dates.
  *
  * @param programUuid - The program whose share is spent.
- * @returns The program's name and each administrator's id and address.
+ * @returns The program's name, each administrator's id and address, and the
+ *   records time zone, in which the email says when the digest comes.
  */
 export const shareWarningRecipients = internalQuery({
   args: { programUuid: v.string() },
@@ -308,6 +319,7 @@ export const shareWarningRecipients = internalQuery({
     return {
       programName: (await scopeName(ctx, programUuid)) ?? "A Flight Program",
       admins: admins.map((u) => ({ userId: u._id, email: u.email ?? "" })),
+      zone: await recordsZone(ctx),
     };
   },
 });
@@ -337,12 +349,16 @@ export const releaseWarning = internalMutation({
  * ends the occurrence of every alert that has cleared
  * (`alerts.forgetCleared`), so an alert that returns is sent again. A failed
  * email is counted, logged by user id, and its claim released, and the
- * check runs again after the next of {@link RETRY_DELAYS_MS}.
+ * check runs again after the next of {@link RETRY_DELAYS_MS}. Emails open
+ * with the organization's name ({@link organizationNameOf}).
  *
  * @param attempt - How many retries came before this check; 0 by default.
  * @returns How many emails were sent, failed and held back by the daily cap,
- *   how many members get a push message, and `skipped` when neither Resend
- *   (RESEND_API_KEY, RESEND_FROM) nor Web Push (the VAPID variables) is set.
+ *   how many members get a push message, and `skipped` when neither email
+ *   ({@link loadMailerSettings}: off, or an unreadable saved key) nor Web
+ *   Push (the VAPID variables) can send.
+ * @throws {Error} "Alert email settings could not be loaded." when the
+ *   loader fails, after push has been queued.
  */
 export const sendImmediate = internalAction({
   args: { programUuid: v.string(), attempt: v.optional(v.number()) },
@@ -350,10 +366,13 @@ export const sendImmediate = internalAction({
     ctx,
     { programUuid, attempt = 0 },
   ): Promise<SendImmediateResult> => {
-    const settings = mailerSettings();
     const pushReady = readVapidKeys() !== undefined;
-    const counts = { sent: 0, failed: 0, capped: 0, pushed: 0 };
-    if (!settings && !pushReady) return { ...counts, skipped: true };
+    // Push never waits for the email settings, nor fails with them: they
+    // load beside the recipients, and a fault in them surfaces only once
+    // push is queued.
+    const loading = settle(loadMailerSettings(ctx));
+    if (!pushReady && !usableMailer(await loading))
+      return { sent: 0, failed: 0, capped: 0, pushed: 0, skipped: true };
     const { today } = await ctx.runMutation(internal.alerts.forgetCleared, {
       programUuid,
     });
@@ -361,26 +380,19 @@ export const sendImmediate = internalAction({
       internal.urgentAlerts.urgentRecipients,
       { programUuid, today },
     );
-    const mail = settings && createMailer(settings);
-    const pushes: PushJob[] = [];
-    for (const r of recipients) {
-      if (mail && r.email && r.emailAlerts.length)
-        await emailRecipient(ctx, mail, programUuid, programName, r, counts);
-      if (pushReady && r.pushAlerts.length)
-        pushes.push(pushJobOf(r, programUuid, programName));
-    }
-    if (pushes.length)
-      await ctx.scheduler.runAfter(0, internal.push.sendUrgent, {
-        notifications: pushes,
-        attempt,
-      });
+    const scope = { programUuid, programName };
+    const pushed = pushReady
+      ? await queuePushes(ctx, recipients, scope, attempt)
+      : 0;
+    const settings = usableMailer(await loading);
+    const counts = await emailRecipients(ctx, settings, recipients, scope);
     if (counts.failed && attempt < RETRY_DELAYS_MS.length)
       await ctx.scheduler.runAfter(
         RETRY_DELAYS_MS[attempt],
         internal.urgentAlerts.sendImmediate,
         { programUuid, attempt: attempt + 1 },
       );
-    return { ...counts, pushed: pushes.length, skipped: false };
+    return { ...counts, pushed, skipped: false };
   },
 });
 
@@ -565,12 +577,72 @@ function trimAlert({ key, title, detail, severity, link }: Alert): UrgentAlert {
   return { key, title, detail, severity, link };
 }
 
+type Settled<T> = { value: T } | { error: unknown };
+
+// Holds a rejection until it is awaited, so a loader that fails while push
+// is being queued is reported afterwards, never as an unhandled rejection.
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+}
+
+// An unreadable saved key sends no email; loadMailerSettings logged why.
+function usableMailer(
+  loaded: Settled<Awaited<ReturnType<typeof loadMailerSettings>>>,
+): MailerSettings | undefined {
+  if ("error" in loaded)
+    throw new Error("Alert email settings could not be loaded.", {
+      cause: loaded.error,
+    });
+  const settings = loaded.value;
+  return settings && !("state" in settings) ? settings : undefined;
+}
+
+interface Scope {
+  programUuid: string;
+  programName: string;
+}
+
+async function queuePushes(
+  ctx: Pick<ActionCtx, "scheduler">,
+  recipients: Recipient[],
+  { programUuid, programName }: Scope,
+  attempt: number,
+): Promise<number> {
+  const pushes = recipients
+    .filter((r) => r.pushAlerts.length)
+    .map((r) => pushJobOf(r, programUuid, programName));
+  if (pushes.length)
+    await ctx.scheduler.runAfter(0, internal.push.sendUrgent, {
+      notifications: pushes,
+      attempt,
+    });
+  return pushes.length;
+}
+
+async function emailRecipients(
+  ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+  settings: MailerSettings | undefined,
+  recipients: Recipient[],
+  scope: Scope,
+) {
+  const counts = { sent: 0, failed: 0, capped: 0 };
+  if (!settings) return counts;
+  const mail = createMailer(settings);
+  const letter = { ...scope, organizationName: await organizationNameOf(ctx) };
+  for (const r of recipients)
+    if (r.email && r.emailAlerts.length)
+      await emailRecipient(ctx, mail, letter, r, counts);
+  return counts;
+}
+
 // Claim, send, and release the claim when the provider refuses.
 async function emailRecipient(
   ctx: Pick<ActionCtx, "runMutation">,
   mail: ReturnType<typeof createMailer>,
-  programUuid: string,
-  programName: string,
+  { programUuid, programName, organizationName }: Scope & AlertLetterhead,
   r: Recipient,
   counts: { sent: number; failed: number; capped: number },
 ) {
@@ -586,7 +658,11 @@ async function emailRecipient(
   }
   if (!claim.claimed.length) return;
   const alerts = r.emailAlerts.filter((a) => claim.claimed.includes(a.key));
-  const email = urgentEmail(alerts, { programName, siteUrl: mail.siteUrl });
+  const email = urgentEmail(alerts, {
+    programName,
+    siteUrl: mail.siteUrl,
+    organizationName,
+  });
   const ok = await mail.send(
     r.email,
     email,

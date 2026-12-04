@@ -5,7 +5,7 @@
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fileLinks, convex/fileTokens, convex/operations
  *   (snapshot), convex/schema, convex/_generated, src/domain/fileLinks,
- *   src/domain/productIdentity, src/data/demo (fixture).
+ *   src/data/demo (fixture).
  */
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,6 @@ import type { Id } from "./_generated/dataModel";
 import { demoSnapshot } from "../src/data/demo";
 import { issueFileLink } from "./fileTokens";
 import { FILE_LINK_TTL_MS, MAX_FILE_LINKS } from "../src/domain/fileLinks";
-import { PRODUCT_NAME } from "../src/domain/productIdentity";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -29,7 +28,7 @@ const K2 = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=";
 const SITE = "https://test.convex.site";
 const PROGRAM = "demo-program";
 const DAY_MS = 86_400_000;
-const EXPIRED = `This link has expired. Open the file again from ${PRODUCT_NAME}.`;
+const EXPIRED = "This link has expired. Open the file again from the app.";
 const OWNED = demoSnapshot().aircraft[0].uuid;
 const OTHER = demoSnapshot().aircraft[1].uuid;
 type Role = "reader" | "owner" | "board" | "admin";

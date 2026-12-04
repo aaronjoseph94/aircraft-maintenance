@@ -83,6 +83,7 @@ describe("installConfigSchema", () => {
       environment: "production",
       appName: PRODUCT_NAME,
       iconsVersion: "default",
+      accent: "cobalt",
     });
   });
 
@@ -190,6 +191,15 @@ describe("installConfigSchema", () => {
     ]);
   });
 
+  // A device's stored config, or a Worker's, may hold a name from before the
+  // deploy refused hidden characters; the shell drops them when shown.
+  it("reads an app name with hidden reading-direction characters as stored", () => {
+    const appName = "Acme \u202Eriaper Air";
+    expect(installConfigSchema.parse({ ...LIVE_CONFIG, appName }).appName).toBe(
+      appName,
+    );
+  });
+
   it("keeps the icons version to 1-64 letters, digits and dashes", () => {
     const versioned = (iconsVersion: string) => ({
       ...LIVE_CONFIG,
@@ -200,6 +210,28 @@ describe("installConfigSchema", () => {
     for (const iconsVersion of ["a b", "a".repeat(65), ""])
       expect(pathsOf(installConfigSchema, versioned(iconsVersion))).toEqual([
         "iconsVersion",
+      ]);
+  });
+
+  it("keeps any well-formed accent id, a preset this release lacks included", () => {
+    const accented = (accent: string) => ({ ...LIVE_CONFIG, accent });
+    for (const accent of ["plum", "teal-2", "a".repeat(32)])
+      expect(installConfigSchema.parse(accented(accent)).accent).toBe(accent);
+    for (const accent of ["Plum", "2tone", "a".repeat(33), "", "a b"])
+      expect(pathsOf(installConfigSchema, accented(accent))).toEqual([
+        "accent",
+      ]);
+  });
+
+  it("takes a logo version only as 16 lowercase hex digits, absent by default", () => {
+    const logo = (logoVersion: string) => ({ ...LIVE_CONFIG, logoVersion });
+    expect(installConfigSchema.parse(LIVE_CONFIG)).not.toHaveProperty(
+      "logoVersion",
+    );
+    expect(pathsOf(installConfigSchema, logo("0123456789abcdef"))).toEqual([]);
+    for (const logoVersion of ["0123456789ABCDEF", "0123456789abcde", ""])
+      expect(pathsOf(installConfigSchema, logo(logoVersion))).toEqual([
+        "logoVersion",
       ]);
   });
 
@@ -232,6 +264,7 @@ describe("installConfigSchema", () => {
     expect(Object.keys(SHIPPED_SHAPES)).toEqual(
       expect.arrayContaining(
         [
+          "v1-branded",
           "v1-demo-only",
           "v1-live",
           "v1-offered-no-backend",

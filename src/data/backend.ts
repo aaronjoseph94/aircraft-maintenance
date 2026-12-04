@@ -54,7 +54,29 @@ import type { FaaSearchInput, FaaSearchResult } from "../domain/faaSearch";
 import type { FileLink, FileRef } from "../domain/fileLinks";
 import type { FleetCommand } from "../domain/fleet";
 import type { PlanCommand } from "../domain/flightPlans";
+import type { FlightTypeCommand } from "../domain/flightTypes";
+import type {
+  BrandingCommand,
+  BrandingRecord,
+  IconSource,
+} from "../domain/branding";
+import type { BrandImageKind } from "../domain/brandingImages";
+import type { BrandingImages } from "../domain/brandingRemoval";
+import type { Organization, OrganizationRecord } from "../domain/organization";
+import type { TimeZoneChangeInput } from "../domain/recordsSettings";
+import type {
+  EmailSettingsInput,
+  EmailSettingsStatus,
+  EmailTest,
+} from "../domain/emailSettings";
+import type { ServerGettingStartedFacts } from "../domain/gettingStarted";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
+import type {
+  LegalKind,
+  LegalVersionSummary,
+  PublishLegalInput,
+  PublishedLegalText,
+} from "../domain/legalTexts";
 import type {
   FlightRange,
   FlightRangeRequest,
@@ -681,7 +703,7 @@ export interface Backend {
    * when the server's scan budget cut the period short.
    *
    * @param period - The first and last day, inclusive, as ISO dates, with
-   *   the reviewer's own midnights when set (`withLocalBounds`).
+   *   the records zone's midnights when set (`withZoneBounds`).
    */
   auditSummary(period: SummaryPeriod): Promise<AuditSummaryResult>;
   /**
@@ -817,6 +839,251 @@ export interface Backend {
    * null before the first one, and always in the demo.
    */
   latestOffsiteCopy(): Promise<OffsiteCopy | null>;
+  /**
+   * Changes the install's flight types; system administrators only. A
+   * command that leaves the list as it is writes nothing, and a retired type
+   * stays on the list, so flights keep the type they were logged with.
+   *
+   * @param input - The command and the `flightType` version the form was
+   *   opened on; a stale version is refused.
+   */
+  flightTypes(input: {
+    command: FlightTypeCommand;
+    version: number;
+  }): Promise<unknown>;
+  /**
+   * Saves the whole organization; system administrators only. Appends a
+   * version and one `organization.updated` change-log row, or nothing when
+   * it equals the stored value. Needs a connection; nothing is queued.
+   *
+   * @param input - The organization, the `organization` version the form
+   *   was opened on, and an optional reason.
+   * @returns The current version: the new one, or the stored one when
+   *   nothing changed.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for
+   *   a stale version; a field rule's message.
+   */
+  saveOrganization(input: {
+    organization: Organization;
+    version: number;
+    reason?: string;
+  }): Promise<{ version: number }>;
+  /**
+   * The full organization, contact person included, for the administrators'
+   * form, with the version its save must name and who saved it last.
+   *
+   * @throws "Administrator permission required."
+   */
+  organizationRecord(): Promise<OrganizationRecord>;
+  /**
+   * Changes the install's branding, which every view shows; system
+   * administrators only. Appends a version and one `branding.*` change-log
+   * row, or nothing for a command that changes nothing. A reset writes the
+   * defaults and is the only command that replaces a stored value that
+   * cannot be read. Needs a connection; nothing is queued.
+   *
+   * @param input - The command, the `branding` version the form was opened
+   *   on, and an optional reason.
+   * @returns The current version: the new one, or the stored one when
+   *   nothing changed.
+   * @throws Live, a `ConvexError` with "Administrator permission
+   *   required.", "Choose one of the accent colors.", zod's message for an
+   *   unknown command kind, "Keep the reason to 500 characters." or
+   *   STALE_RECORD_MESSAGE ("This record was changed by someone else.
+   *   Review the differences.") for a stale version, even when nothing would
+   *   change; an accent change on a stored value that cannot be read shows
+   *   as "Server Error" (a reset repairs it).
+   * @throws In the demo, an `Error` with "Reconnect to make this change."
+   *   offline or "Administrator permission required."; a `z.ZodError` with
+   *   "Choose one of the accent colors."; a `Rejection` with "Keep the
+   *   reason to 500 characters."; a `StaleRecordRejection` with
+   *   STALE_RECORD_MESSAGE; a `SettingPayloadError` ("The stored branding
+   *   setting, version <n>, cannot be read.") for an accent change on a
+   *   damaged value.
+   */
+  branding(input: {
+    command: BrandingCommand;
+    version: number;
+    reason?: string;
+  }): Promise<{ version: number }>;
+  /**
+   * The install's branding for the administrators' Look block, with the
+   * version a change must name and whether the stored value can be read;
+   * system administrators only.
+   *
+   * @returns The value (the defaults when never saved or damaged), the
+   *   version, and `damaged`.
+   * @throws "Administrator permission required."
+   */
+  brandingRecord(): Promise<BrandingRecord>;
+  /**
+   * Puts a new logo, icon set or default aircraft photo in place for the
+   * whole install; system administrators only. The server checks the files
+   * by their bytes before storing anything, then appends a version and one
+   * `branding.logo_updated`, `.icons_updated` or `.aircraft_photo_updated`
+   * change-log row; an image already in place writes nothing. Needs a
+   * connection; nothing is queued. The demo keeps the images as data URLs
+   * and never serves them as the page's icons.
+   *
+   * @param input - "logo" with one PNG, "icons" with four PNGs in
+   *   `ICON_SET` order and how their background was made, or
+   *   "aircraftPhoto" with one WebP or PNG of 1280 × 500; the `branding`
+   *   version the form was opened on.
+   * @returns The current version: the new one, or the stored one when the
+   *   image is already in place.
+   * @throws "Administrator permission required."; the image rules'
+   *   refusals ("Choose a logo of 1 MiB or less.", "The photo must be
+   *   1280 × 500 pixels." and the others);
+   *   "Choose a background for the icons."; "Branding uploads are limited
+   *   to 20 an hour. Try again later." (live only); STALE_RECORD_MESSAGE.
+   */
+  uploadBrandingImages(input: {
+    kind: BrandImageKind;
+    files: File[];
+    version: number;
+    source?: IconSource;
+  }): Promise<{ version: number }>;
+  /**
+   * The install's branding images for the administrators' Look block: the
+   * current branding and the version it was read at, replaced images among
+   * the newest 400 image rows that may be removed, and removals among the
+   * newest 100 branding versions; system administrators only.
+   *
+   * @returns As `BrandingImages`: people by name; a version that cannot be
+   *   read listed as damaged, never failing the list; `truncated` when
+   *   older rows were held back.
+   * @throws "Administrator permission required."
+   */
+  brandingImages(): Promise<BrandingImages>;
+  /**
+   * Removes a replaced image for good: its file (all four of an icon set)
+   * goes, and one `branding` version keeps a marker naming it, with its
+   * `branding.image_removed` change-log row; system administrators only.
+   * Needs a connection; nothing is queued. Copies already on devices or in
+   * saved PDFs stay where they are.
+   *
+   * @param input - The image's `assetId` from {@link brandingImages}, why,
+   *   and the `branding` version the list was read at.
+   * @returns The new branding version.
+   * @throws "Administrator permission required."; "Enter a reason."; "This
+   *   image was already removed."; "This image is in use. Replace it or
+   *   return to the standard one first."; STALE_RECORD_MESSAGE.
+   */
+  removeBrandingImage(input: {
+    assetId: string;
+    reason: string;
+    version: number;
+  }): Promise<{ version: number }>;
+  /**
+   * Changes or confirms the records time zone, the calendar the server's
+   * dates and exports count in, from now on: a system administrator's save,
+   * appended as a new version with its change-log row. The live server then
+   * runs the urgent alert check; the demo has no alerts.
+   *
+   * @param input - The zone, why, and the `recordsTimeZone` version the form
+   *   was opened on.
+   * @returns null once saved; the profile then carries the new zone.
+   * @throws Live, a `ConvexError` and in the demo the domain's error, with
+   *   "Administrator permission required.", "Choose a time zone from the
+   *   list.", "Enter the reason for the change.", "Reason for the change can
+   *   be at most 500 characters.", "The records time zone is already
+   *   <zone>." or STALE_RECORD_MESSAGE; offline, the demo's "Reconnect to
+   *   make this change." A refusal saves nothing.
+   */
+  setRecordsTimeZone(input: TimeZoneChangeInput): Promise<null>;
+  /**
+   * The current privacy notice or terms of use, as anyone may read it; never
+   * who published it. Needs a connection: a copy is never kept, so nobody
+   * reads an outdated version. The demo answers the shipped draft as
+   * version 0.
+   *
+   * @param kind - Which text.
+   * @returns The text, its version and date; null when none is published or
+   *   the current one cannot be read.
+   */
+  legalText(kind: LegalKind): Promise<PublishedLegalText | null>;
+  /**
+   * A legal text's published versions, for the system administrators who
+   * publish it. The demo publishes nothing, so it answers [].
+   *
+   * @param kind - Which text.
+   * @returns At most 100 versions, newest first, each with its publisher's
+   *   name and reason; one whose stored text cannot be read has `damaged`.
+   * @throws "Administrator permission required."
+   */
+  legalVersions(kind: LegalKind): Promise<LegalVersionSummary[]>;
+  /**
+   * Publishes a new version of the privacy notice or terms of use; system
+   * administrators only. Appends the version and one `<kind>.published`
+   * change-log row; earlier versions stay as they were. Needs a connection;
+   * nothing is queued.
+   *
+   * @param input - The kind, the whole text, what changed, and the version
+   *   the editor was opened on (0 before the first).
+   * @returns The new version.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for a
+   *   stale version; a LEGAL_REFUSALS message. The demo always refuses with
+   *   "Publishing needs the connected app. In the demo, an install's
+   *   administrator publishes its own."
+   */
+  publishLegalText(input: PublishLegalInput): Promise<{ version: number }>;
+  /**
+   * Where alert email comes from, its sender and the latest test, for system
+   * administrators; never the key. The demo always answers "none".
+   *
+   * @throws "Administrator permission required."
+   */
+  emailSettings(): Promise<EmailSettingsStatus>;
+  /**
+   * Saves the install's Resend key and sender once a test email sent with
+   * them reaches Resend for the calling administrator. Online only.
+   *
+   * @throws STALE_RECORD_MESSAGE for a stale version; an input rule's
+   *   message; a test allowance's refusal; Resend's refusal ending
+   *   " Nothing was saved."; in the demo, that it never stores API keys.
+   */
+  saveEmailSettings(input: EmailSettingsInput): Promise<unknown>;
+  /**
+   * Sends a test email with the saved key to the calling administrator.
+   *
+   * @returns The outcome, recorded and audited also when it was refused.
+   * @throws A test allowance's refusal; "Enter a key under Email sending
+   *   first."; in the demo, that it never stores API keys.
+   */
+  sendTestEmail(): Promise<EmailTest>;
+  /**
+   * Turns alert email off for everyone: clears the saved key, and the
+   * deployment's variables are no longer used either.
+   *
+   * @param version - The settings version the panel loaded.
+   * @throws STALE_RECORD_MESSAGE; in the demo, that it never stores API
+   *   keys.
+   */
+  removeEmailSettings(version: number): Promise<unknown>;
+  /**
+   * The install's setup facts the Getting started list is judged from, for
+   * system administrators; never a key or a contact person. Read fresh each
+   * time: nothing here is kept on the device. The demo builds them from its
+   * own state, with email, legal texts and backups "unavailable".
+   *
+   * @throws "Administrator permission required."
+   */
+  gettingStartedFacts(): Promise<ServerGettingStartedFacts>;
+  /**
+   * Hides the Getting started list from the overview, or shows it again,
+   * for the whole install; one `gettingStarted.hidden` or
+   * `gettingStarted.shown` change-log row. Needs a connection; nothing is
+   * queued.
+   *
+   * @param input - The choice and the version the facts were loaded at.
+   * @throws "Administrator permission required."; STALE_RECORD_MESSAGE for
+   *   a stale version; offline in the demo, "Reconnect to make this
+   *   change."
+   */
+  setGettingStartedHidden(input: {
+    hidden: boolean;
+    version: number;
+  }): Promise<unknown>;
 }
 
 /**
@@ -843,6 +1110,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindCredentialCalls(client),
     ...bindGroupCalls(client),
     ...bindHistoryCalls(client),
+    ...bindSettingCalls(client),
   };
 }
 
@@ -1015,6 +1283,11 @@ function bindFlightCalls(client: ConvexReactClient) {
   return {
     submit: (operation) =>
       client.mutation(api.operations.submit, { operation }),
+    flightTypes: ({ command, version }) =>
+      client.mutation(api.flightTypes.change, {
+        command: JSON.stringify(command),
+        version,
+      }),
     resolve: (uuid, resolution) =>
       client.mutation(
         api.operations.resolveDiscrepancy,
@@ -1173,6 +1446,57 @@ function bindCredentialCalls(client: ConvexReactClient) {
       client.mutation(api.certifications.remove, {
         id: id as Id<"certificationFiles">,
       }),
+  } satisfies Partial<Backend>;
+}
+
+function bindSettingCalls(client: ConvexReactClient) {
+  return {
+    saveOrganization: ({ organization, version, reason }) =>
+      client.mutation(api.organization.save, {
+        organization: JSON.stringify(organization),
+        version,
+        reason,
+      }),
+    organizationRecord: () => client.query(api.organization.get, {}),
+    branding: ({ command, version, reason }) =>
+      client.mutation(api.branding.command, {
+        command: JSON.stringify(command),
+        version,
+        reason,
+      }),
+    brandingRecord: () => client.query(api.branding.get, {}),
+    brandingImages: () => client.query(api.branding.images, {}),
+    removeBrandingImage: ({ assetId, reason, version }) =>
+      client.mutation(api.branding.removeImage, {
+        assetId: assetId as Id<"brandingAssets">,
+        reason,
+        version,
+      }),
+    uploadBrandingImages: async ({ kind, files, version, source }) =>
+      client.action(api.branding.upload, {
+        kind,
+        files: await Promise.all(
+          files.map(async (f) => ({
+            type: f.type,
+            bytes: await f.arrayBuffer(),
+          })),
+        ),
+        version,
+        source,
+      }),
+    setRecordsTimeZone: ({ timeZone, reason, version }) =>
+      client.mutation(api.recordsTimeZone.set, { timeZone, reason, version }),
+    legalText: (kind) => client.query(api.legalTexts.published, { kind }),
+    legalVersions: (kind) => client.query(api.legalTexts.versions, { kind }),
+    publishLegalText: (input) => client.mutation(api.legalTexts.publish, input),
+    emailSettings: () => client.query(api.emailSettings.status, {}),
+    saveEmailSettings: (input) => client.action(api.emailSettings.save, input),
+    sendTestEmail: () => client.action(api.emailSettings.sendTest, {}),
+    removeEmailSettings: (version) =>
+      client.mutation(api.emailSettings.remove, { version }),
+    gettingStartedFacts: () => client.query(api.gettingStarted.facts, {}),
+    setGettingStartedHidden: (input) =>
+      client.mutation(api.gettingStarted.setHidden, input),
   } satisfies Partial<Backend>;
 }
 

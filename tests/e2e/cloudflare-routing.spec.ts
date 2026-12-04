@@ -3,7 +3,7 @@
  *   between its static assets and its Worker, in workerd itself.
  * Layer: Test. Playwright spec; starts the install's Worker with wrangler.
  * Dependencies: @playwright/test, node:fs, wrangler,
- *   src/domain/productIdentity.ts.
+ *   src/domain/productIdentity.ts, tests/fixtures/fakeConvexSite.ts.
  *
  * The rest of the suite runs on scripts/serve-dist.mjs, which mirrors this
  * routing in Node. This spec runs the real routing on the files the suite's
@@ -15,6 +15,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { unstable_startWorker } from "wrangler";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
+import { startFakeConvexSite } from "../fixtures/fakeConvexSite";
 
 // The overlaid build and the wrangler config a deploy of it would use.
 const INSTALL_DIR = ".install/e2e";
@@ -31,20 +32,7 @@ let api: APIRequestContext | undefined;
 
 test.beforeAll(async ({ playwright }) => {
   assertInstallWritten();
-  // The type checker passes any option name here: wrangler's types import
-  // these from a package it does not ship. The names follow its dev code.
-  worker = await unstable_startWorker({
-    config: WRANGLER_CONFIG,
-    // A test run sends Cloudflare no usage data.
-    sendMetrics: false,
-    dev: {
-      server: { hostname: "127.0.0.1", port: 0 },
-      inspector: false,
-      watch: false,
-      persist: false,
-      logLevel: "warn",
-    },
-  });
+  worker = await startInstallWorker();
   const { origin } = await worker.url;
   api = await playwright.request.newContext({ baseURL: origin });
 });
@@ -112,6 +100,55 @@ test("sw.js is the install's static file, revalidated before each use", async ()
   expect(response.headers()["cache-control"]).toBe("no-cache");
   expect(await response.text()).toBe(siteFile("sw.js"));
 });
+
+// The Cache API of workerd itself, which serve-dist only imitates.
+test("the edge copy of the branding answers after the site fails", async ({
+  playwright,
+}) => {
+  const site = await startFakeConvexSite();
+  site.set({ schemaVersion: 1, name: "Skyline Air Ops", accent: "plum" });
+  const branded = await startInstallWorker({
+    CONVEX_SITE_URL: { type: "plain_text", value: site.url },
+  });
+  const client = await playwright.request.newContext({
+    baseURL: (await branded.url).origin,
+  });
+  try {
+    const appName = async () => {
+      const response = await client.get("/config.json", {
+        headers: { "Sec-Fetch-Mode": "cors" },
+      });
+      return (await response.json()).appName;
+    };
+    expect(await appName()).toBe("Skyline Air Ops");
+    site.fail("down");
+    expect(await appName()).toBe("Skyline Air Ops");
+  } finally {
+    await client.dispose();
+    await branded.dispose();
+    await site.close();
+  }
+});
+
+// The type checker passes any option name here: wrangler's types import
+// these from a package it does not ship. The names follow its dev code.
+function startInstallWorker(
+  bindings: Record<string, { type: "plain_text"; value: string }> = {},
+): Promise<RunningWorker> {
+  return unstable_startWorker({
+    config: WRANGLER_CONFIG,
+    bindings,
+    // A test run sends Cloudflare no usage data.
+    sendMetrics: false,
+    dev: {
+      server: { hostname: "127.0.0.1", port: 0 },
+      inspector: false,
+      watch: false,
+      persist: false,
+      logLevel: "warn",
+    },
+  });
+}
 
 // Playwright starts the web server before any spec, so a run of this spec
 // alone writes the files too. They are missing only when it reused a server

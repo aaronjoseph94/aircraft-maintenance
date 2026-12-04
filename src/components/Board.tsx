@@ -1,13 +1,14 @@
 /**
- * Responsibility: The read-only board view (route "/board"): fleet status
- *   tiles, each aircraft's line, what falls due in the next 30 days, spend
- *   against budget, the last off-site backup and the PDF board summary.
+ * Responsibility: The read-only board view (route "/board"): the records
+ *   date it judges on, fleet status tiles, each aircraft's line, what falls
+ *   due in the next 30 days, spend against budget, the last off-site backup
+ *   and the PDF board summary.
  * Layer: UI. React components; reads the board snapshot (or a program
  *   administrator's) and changes no records.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
  *   src/data/boardSummaryPdf.ts (on demand), src/domain (model, boardView,
  *   boardSummary, aircraftStatus, costs, programs), ./design, ./ui,
- *   ./AircraftStatus.
+ *   ./AircraftStatus, ./useExportIdentity.
  */
 import { useState } from "react";
 import {
@@ -21,7 +22,7 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import { previewDemoBoard, useWorkspace } from "../data/store";
-import { localDate, type Snapshot } from "../domain/model";
+import type { Snapshot } from "../domain/model";
 import { isBoardView } from "../domain/boardView";
 import { programPermission } from "../domain/programs";
 import {
@@ -46,6 +47,7 @@ import {
 } from "./design";
 import { errorText } from "./ui";
 import { STATUS_ICON, STATUS_TONE } from "./AircraftStatus";
+import { useExportIdentity } from "./useExportIdentity";
 import "../styles/screens/board.css";
 
 const DUE_TONES: Record<BoardDueLine["status"], Tone> = {
@@ -68,11 +70,12 @@ const DUE_LABELS: Record<BoardDueLine["status"], string> = {
 };
 
 /**
- * The board view: fleet status tiles (airworthy, due soon, grounded, overdue
- * items), one line per aircraft with its open discrepancies and spend against
- * budget, the due list for the next 30 days, the last off-site backup and a
- * PDF download. Board members see it for every route; program and system
- * administrators open it at /board.
+ * The board view: the records date and zone it judges statuses on, fleet
+ * status tiles (airworthy, due soon, grounded, overdue items), one line per
+ * aircraft with its open discrepancies and spend against budget, the due
+ * list for the next 30 days, the last off-site backup and a PDF download
+ * named by the records date. Board members see it for every route; program
+ * and system administrators open it at /board.
  *
  * @returns The view, or an access notice for anyone else; it changes no
  *   records.
@@ -102,6 +105,7 @@ export function Board() {
           {error}
         </p>
       )}
+      <p className="board-dated">{summary.prepared}</p>
       <FleetTiles summary={summary} />
       <AircraftLines lines={summary.aircraft} />
       <UpcomingDue items={summary.upcoming} />
@@ -285,13 +289,16 @@ function DownloadButton({
   onError: (error: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const identity = useExportIdentity();
   const save = async () => {
     setBusy(true);
     onError("");
     try {
       // Loaded on demand, so jsPDF stays out of the view until it is used.
       const { boardSummaryPdf } = await import("../data/boardSummaryPdf");
-      (await boardSummaryPdf(summary)).save(`board-summary-${localDate()}.pdf`);
+      (await boardSummaryPdf(summary, identity)).save(
+        `board-summary-${summary.today}.pdf`,
+      );
     } catch (e) {
       onError(errorText(e, "Unable to download the board summary."));
     } finally {

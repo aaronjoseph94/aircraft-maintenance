@@ -219,6 +219,7 @@ it("lists the month's completed work orders by completion date with who signed a
       signedBy: "Casey Tech",
       photo: "Yes",
       checked: "",
+      number: "WO-2026-0007",
     },
     {
       date: "2026-03-25",
@@ -226,6 +227,7 @@ it("lists the month's completed work orders by completion date with who signed a
       signedBy: "Supervisor",
       photo: "No",
       checked: "",
+      number: "WO-2026-0009",
     },
   ]);
 });

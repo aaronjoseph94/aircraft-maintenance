@@ -1,5 +1,7 @@
 # Maintenance parts availability
 
+> **In short:** parts and repair requests can start from inspections, component services, discrepancies, AD tasks, components, job cards and work order tasks; the shared form checks inventory first, and the request carries on to reservations, purchase orders, receiving and issuing.
+
 Use **Parts / repair requests** on inspections, component services, discrepancies, AD tasks, components and job cards, or **Request parts for task** on any saved work-order task. The shared form checks inventory, and the resulting request supports reservations, purchase orders, receiving and issuing.
 
 For scheduled recurring work, check **Recurring — required each time this inspection/service/AD task is performed**. Its recurring list forecasts future parts needs; each matching open work-order task receives its own request. Fulfillment and purchasing history stay with that occurrence. A recurring list itself cannot reserve or order parts.

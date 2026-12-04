@@ -18,10 +18,10 @@ import { activeProgram, programPermission } from "../src/domain/programs";
 import {
   action,
   mutation,
-  internalAction,
   internalQuery,
   internalMutation,
   type MutationCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -42,7 +42,6 @@ import {
   assertKeepsOwnSystemAdministration,
   assertKnownGroups,
   EMAIL_UNAVAILABLE,
-  normalizeAccount,
   normalizeGroup,
   normalizeMemberName,
   observersGroup,
@@ -52,11 +51,11 @@ import {
 } from "../src/domain/accountRules";
 import {
   assertCreatedHere,
-  assertNewPassword,
   clearSignInLockout,
   endSessions,
   reserveNewAccount,
   uniformCreateError,
+  validateAccount,
 } from "./accountGuards";
 import { exposeRejections } from "./userErrors";
 
@@ -92,22 +91,20 @@ export const checkAdmin = internalQuery({
   handler: async (ctx) => (await admin(ctx))._id,
 });
 
-/** Whether no account exists yet, the one state {@link bootstrap} runs in. */
-export const noUsers = internalQuery({
-  args: {},
-  handler: async (ctx) => (await ctx.db.query("users").first()) === null,
-});
-
 /**
  * Audits a new account as "user.created".
  *
- * @param actorId - Who created it; the account itself for the first
- *   administrator.
+ * @param actorId - The administrator who created it.
  * @param userId - The new account.
+ * @throws {ConvexError} "An account is never recorded as creating itself."
+ *   when the two are the same: that row is the removed bootstrap's grant,
+ *   which unauditedAdministrators counts as audited.
  */
 export const recordProvision = internalMutation({
   args: { actorId: v.string(), userId: v.string() },
   handler: async (ctx, { actorId, userId }) => {
+    if (actorId === userId)
+      throw new ConvexError("An account is never recorded as creating itself.");
     await audit(ctx, actorId, "user.created", userId);
   },
 });
@@ -175,49 +172,6 @@ export const createUser = action({
     assertCreatedHere(user, checkedAt);
     await ctx.runMutation(internal.admin.recordProvision, {
       actorId,
-      userId: user._id,
-    });
-    return user._id;
-  },
-});
-
-/**
- * Creates the first system administrator, from the trusted Convex CLI only,
- * never a public sign-up route. The password comes from the short-lived
- * BOOTSTRAP_ADMIN_PASSWORD variable (set over stdin by
- * scripts/bootstrap-admin.mjs), so it never appears in process arguments.
- *
- * @returns The new administrator's user id.
- * @throws {ConvexError} "Bootstrap is only available on an empty user
- *   database."; "Set BOOTSTRAP_ADMIN_PASSWORD with npm run setup:admin.";
- *   the account and password refusals of {@link createUser}.
- */
-export const bootstrap = internalAction({
-  args: { email: v.string(), name: v.string() },
-  handler: async (ctx, { email, name }): Promise<string> => {
-    if (!(await ctx.runQuery(internal.admin.noUsers, {})))
-      throw new ConvexError(
-        "Bootstrap is only available on an empty user database.",
-      );
-    const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "";
-    if (!password)
-      throw new ConvexError(
-        "Set BOOTSTRAP_ADMIN_PASSWORD with npm run setup:admin.",
-      );
-    const account = validateAccount(email, name, password);
-    const { user } = await createAccount(ctx, {
-      provider: "password",
-      account: { id: account.email, secret: password },
-      profile: {
-        name: account.name,
-        email: account.email,
-        active: true,
-        isAdmin: true,
-        groupIds: [],
-      },
-    });
-    await ctx.runMutation(internal.admin.recordProvision, {
-      actorId: user._id,
       userId: user._id,
     });
     return user._id;
@@ -358,6 +312,49 @@ export const updateUser = mutation({
 });
 
 /**
+ * How many rows of one action that leave the administrator flag alone (group
+ * edits, mostly) the unaudited-administrator check reads per account before
+ * it reports the account as not checked.
+ */
+export const MAX_FLAG_ROWS_PER_ACTION = 100;
+
+/**
+ * An active system administrator the change log does not show being granted:
+ * no row (`none`), a hand-written manual entry (`manual_entry`), or too many
+ * rows to tell (`not_checked`).
+ */
+export type UnauditedAdministrator = {
+  id: Id<"users">;
+  email: string | null;
+  grantedBy: "none" | "manual_entry" | "not_checked";
+};
+
+/**
+ * Active system administrators whose newest change-log row that set the flag
+ * is not an audited grant, as a direct edit or a deploy-key import leaves
+ * them. Audited grants are the claim's or the removed bootstrap's
+ * "user.created" and a "user.permissions_changed" that turned the flag on; a
+ * later demotion cancels them. Reads only those actions and
+ * "audit.manual_entry", at most MAX_FLAG_ROWS_PER_ACTION of each per account.
+ *
+ * @returns The accounts, oldest first; an empty list when every grant is
+ *   audited.
+ */
+export const unauditedAdministrators = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<UnauditedAdministrator[]> => {
+    const found: UnauditedAdministrator[] = [];
+    for (const user of await ctx.db.query("users").collect()) {
+      if (user.isAdmin !== true || user.active !== true) continue;
+      const grantedBy = await administratorGrant(ctx, user._id);
+      if (grantedBy !== "audited")
+        found.push({ id: user._id, email: user.email ?? null, grantedBy });
+    }
+    return found;
+  },
+});
+
+/**
  * Creates or updates a permission group. A system administrator manages any
  * group; a Flight Program administrator, those of their active program.
  * Audits "group.saved".
@@ -454,12 +451,6 @@ export const saveReleaseStatements = mutation({
     });
   },
 });
-
-function validateAccount(email: string, name: string, password: string) {
-  const account = exposeRejections(() => normalizeAccount(email, name));
-  assertNewPassword(password, email);
-  return account;
-}
 
 // Reads every account only when the save takes an active administrator
 // away, so ordinary saves stay out of a conflict with every account write.
@@ -622,4 +613,81 @@ async function assertGroupScope(
         "Group aircraft must belong to its Flight Program.",
       );
   }
+}
+
+// The actions whose rows set the administrator flag.
+const FLAG_ACTIONS = [
+  "user.created",
+  "user.permissions_changed",
+  "audit.manual_entry",
+] as const;
+
+type FlagChange = { action: string; at: number; granted: boolean };
+
+// Decides on the newest row that set the flag, so a grant that a later
+// demotion undid no longer covers a flag written straight into the table.
+async function administratorGrant(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+): Promise<UnauditedAdministrator["grantedBy"] | "audited"> {
+  let newest: FlagChange | null = null;
+  for (const action of FLAG_ACTIONS) {
+    const change = await newestFlagChange(ctx, userId, action);
+    if (change === "not_checked") return "not_checked";
+    if (change && (!newest || change.at > newest.at)) newest = change;
+  }
+  if (newest?.granted !== true) return "none";
+  return newest.action === "audit.manual_entry" ? "manual_entry" : "audited";
+}
+
+async function newestFlagChange(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  action: string,
+): Promise<FlagChange | null | "not_checked"> {
+  const rows = await ctx.db
+    .query("audit")
+    .withIndex("entityAction", (q) =>
+      q.eq("entityUuid", userId).eq("action", action),
+    )
+    .order("desc")
+    .take(MAX_FLAG_ROWS_PER_ACTION);
+  for (const row of rows) {
+    const granted = flagSetBy(row);
+    if (granted !== undefined)
+      return { action, at: row._creationTime, granted };
+  }
+  return rows.length === MAX_FLAG_ROWS_PER_ACTION ? "not_checked" : null;
+}
+
+// The flag a row set, or undefined when it left the flag alone. Every
+// "user.created" sets it: true for the claim and for the removed bootstrap,
+// which audited its administrator creating itself with no fields.
+function flagSetBy(row: Doc<"audit">): boolean | undefined {
+  const after = adminFlag(row.after);
+  if (row.action === "user.created")
+    return (
+      after === true ||
+      (row.after === undefined && row.actorId === row.entityUuid)
+    );
+  if (typeof after !== "boolean") return undefined;
+  const unchanged =
+    row.action === "user.permissions_changed" &&
+    after === (adminFlag(row.before) === true);
+  return unchanged ? undefined : after;
+}
+
+type AuditFlags = { isAdmin?: unknown; values?: unknown };
+
+// A manual entry keeps the values it was given under `values`, and its
+// `before` may be any JSON.
+function adminFlag(json: string | undefined): unknown {
+  const fields = asFlags(json === undefined ? undefined : JSON.parse(json));
+  return fields?.isAdmin ?? asFlags(fields?.values)?.isAdmin;
+}
+
+function asFlags(value: unknown): AuditFlags | undefined {
+  return typeof value === "object" && value !== null
+    ? (value as AuditFlags)
+    : undefined;
 }

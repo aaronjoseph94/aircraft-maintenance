@@ -1007,6 +1007,26 @@ html:has(dialog.ds-dialog[open]) {
 .ds-wordmark-lg {
   font-size: 28px;
 }
+/* The logo keeps its proportions inside the wordmark's line. */
+.ds-wordmark-logo img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 40px;
+}
+.ds-wordmark-sm.ds-wordmark-logo img {
+  max-height: 28px;
+}
+.ds-wordmark-lg.ds-wordmark-logo img {
+  max-height: 56px;
+}
+/* Most logos are drawn for white paper and vanish on the dark theme, so
+   there the logo sits on a white tile. */
+.dark .ds-wordmark-logo img {
+  padding: 4px 6px;
+  border-radius: var(--radius-tile);
+  background: #ffffff;
+}
 
 /* ---------- Toolbar row (filters + search above lists) ---------- */
 .ds-toolbar {

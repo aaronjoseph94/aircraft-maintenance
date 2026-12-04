@@ -1,14 +1,17 @@
 /**
  * Responsibility: The Settings page: how the app behaves, in the My account,
- *   Alerts, This device, Flight Program and System sections.
+ *   Alerts, This device, Flight Program, Organization and System sections.
  * Layer: UI. React components; Administration (Admin.tsx) decides who can do
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
- *   costs, memberRole, model, programs, taskCards, productIdentity), the panels
- *   it embeds (./AddressVerificationSettings, ./AircraftSpruce, ./DemoBackup,
- *   ./DeviceAlerts, ./ExpiringDates, ./FaaKeySettings, ./Fleet, ./LargeText,
- *   ./SettingsExtracts, ./SettingsSystem, ./UserProfile),
+ *   costs, emailSettings, memberRole, model, programs, recordsDay,
+ *   recordsSettings, recordsTimeZone, taskCards, settingsAnchors), the
+ *   panels it embeds (./AddressVerificationSettings,
+ *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
+ *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
+ *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
+ *   ./SettingsSystem, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -18,9 +21,10 @@
  *   My account, Alerts, This device — everyone;
  *   Flight Program — Flight Program administrators (and system
  *     administrators, for whom programPermission(…, "admin") is true);
- *   System — system administrators only.
+ *   Organization and System — system administrators only.
  * Sections are deep-linkable: /settings#account, #alerts, #device, #program,
- * #system.
+ * #organization, #system; so are the blocks src/domain/settingsAnchors.ts
+ * names, such as #organization-flight-types.
  */
 import {
   useEffect,
@@ -46,6 +50,7 @@ import {
   Moon,
   PencilSimple,
   Sun,
+  TreeStructure,
   UserCircle,
   Users,
   WifiSlash,
@@ -55,8 +60,10 @@ import { ownEntries } from "../data/pendingEntries";
 import { OFFLINE_WINDOW, type Snapshot } from "../domain/model";
 import { activeProgram, programPermission } from "../domain/programs";
 import { memberRoleLabel } from "../domain/memberRole";
+import { jobTimeText } from "../domain/recordsDay";
+import { recordsZoneOf } from "../domain/recordsSettings";
+import { deviceOffsetNote } from "../domain/recordsTimeZone";
 import {
-  ALERT_DIGEST_HOUR_UTC,
   ALERT_KINDS_SUMMARY,
   IMMEDIATE_EMAILS_PER_DAY,
   wantsAlertEmails,
@@ -75,7 +82,12 @@ import {
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { certificationsEffect } from "../domain/taskCards";
-import { PRODUCT_NAME } from "../domain/productIdentity";
+import { emailKeyUnreadable } from "../domain/emailSettings";
+import {
+  ABOUT_PATH,
+  ORGANIZATION_ANCHORS,
+  SYSTEM_ANCHORS,
+} from "../domain/settingsAnchors";
 import { AsyncForm, Field, errorText, safeHref, value } from "./ui";
 import {
   Facts,
@@ -99,6 +111,8 @@ import { LargeTextBlock } from "./LargeText";
 import { ExpiringDates } from "./ExpiringDates";
 import { ProgramExtract, SystemExtract } from "./SettingsExtracts";
 import { DeploymentStatus, OffsiteBackups } from "./SettingsSystem";
+import { EmailSendingSettings, useEmailSettings } from "./EmailSendingSettings";
+import { OrganizationBlocks } from "./SettingsOrganization";
 import { Block, settingsDateTime } from "./SettingsBlock";
 import {
   useDeploymentFeatures,
@@ -106,7 +120,8 @@ import {
 } from "./useDeploymentFeatures";
 import "../styles/screens/settings.css";
 
-type SectionKey = "account" | "alerts" | "device" | "program" | "system";
+type SectionKey =
+  "account" | "alerts" | "device" | "program" | "organization" | "system";
 const SECTION_META: Record<
   SectionKey,
   { label: string; icon: IconType; description: string }
@@ -126,13 +141,18 @@ const SECTION_META: Record<
   device: {
     label: "This device",
     icon: DeviceMobile,
-    description: `How ${PRODUCT_NAME} looks and what it keeps on this device.`,
+    description: "How the app looks and what it keeps on this device.",
   },
   program: {
     label: "Flight Program",
     icon: Buildings,
     description:
       "Details, labor rate, expiring dates, Aircraft Spruce account and exports for the active Flight Program.",
+  },
+  organization: {
+    label: "Organization",
+    icon: TreeStructure,
+    description: "Install-wide settings every Flight Program shares.",
   },
   system: {
     label: "System",
@@ -141,6 +161,12 @@ const SECTION_META: Record<
       "What the deployment has turned on, integration keys shared by every Flight Program, the deployment's expiring dates and backups.",
   },
 };
+// The block anchors each section holds, so a link to a block marks its
+// section current.
+const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
+  organization: ORGANIZATION_ANCHORS,
+  system: SYSTEM_ANCHORS,
+};
 const MS_PER_DAY = 86_400_000;
 const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
 
@@ -148,8 +174,9 @@ type Program = NonNullable<Snapshot["programs"]>[number];
 
 /**
  * The Settings page: section links, then My account, Alerts and This device
- * for everyone, Flight Program for its administrators and System for system
- * administrators. Opening /settings#<section> scrolls to that section.
+ * for everyone, Flight Program for its administrators, and Organization and
+ * System for system administrators. Opening /settings#<section> or
+ * /settings#<block anchor> scrolls to it and marks its section current.
  *
  * @returns The page; it needs a loaded snapshot.
  */
@@ -164,13 +191,13 @@ export function Settings() {
   useEffect(() => {
     if (hash) document.getElementById(hash)?.scrollIntoView();
   }, [hash]);
-  const current = sections.find((k) => k === hash) ?? sections[0];
+  const current = sectionOf(hash, sections);
   return (
     <div className="set-page">
       <PageHeader
         eyebrow="SETTINGS"
         title="Settings"
-        description="Your account, alerts and this device; for administrators, the Flight Program and the system."
+        description="Your account, alerts and this device; for administrators, the Flight Program, the organization and the system."
       />
       <SectionLinks sections={sections} current={current} />
       <div className="set-sections">
@@ -178,6 +205,11 @@ export function Settings() {
         <AlertsSection email={features.email} />
         <DeviceSection />
         {sections.includes("program") && <ProgramSection />}
+        {sections.includes("organization") && (
+          <Section id="organization" index={4}>
+            <OrganizationBlocks />
+          </Section>
+        )}
         {sections.includes("system") && <SystemSection features={features} />}
       </div>
     </div>
@@ -258,6 +290,16 @@ function AccountSection() {
         description="You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it."
       />
       <CertificationsBlock s={s} />
+      <Block title="Help">
+        <nav aria-label="Help pages" className="set-links">
+          <SettingsLink
+            to={ABOUT_PATH}
+            icon={Info}
+            title="About these records"
+            sub="How this install keeps its maintenance records."
+          />
+        </nav>
+      </Block>
     </Section>
   );
 }
@@ -364,22 +406,40 @@ function AlertsSection({ email }: { email?: boolean }) {
 // defaults on for administrators and maintenance members
 // (wantsUrgentAlertEmails). A deployment without email shows why instead.
 function AlertEmailBlock({ email }: { email?: boolean }) {
+  const s = useWorkspace((x) => x.snapshot)!;
+  const demo = useWorkspace((x) => x.demo);
+  const zone = recordsZoneOf(s);
+  const digestTime = zone
+    ? `${jobTimeText("digest", zone)}, the records time zone`
+    : jobTimeText("digest");
   return (
     <Block
       title="Alert email"
-      description={`Alerts always appear under the bell. Email can bring them to you too: new alerts for your Flight Program once a day at ${ALERT_DIGEST_HOUR_UTC}:00 UTC, and urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
+      description={`Alerts always appear under the bell. Email can bring them to you too: new alerts for your Flight Program once a day at ${digestTime}, and urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
     >
+      <AlertEmailHint zone={zone} demo={demo} />
       {email === false ? (
         <p className="set-empty">
           Email alerts are not turned on for this deployment. Alerts still
-          appear under the bell; a system administrator can ask whoever deploys
-          {PRODUCT_NAME} to set up email.
+          appear under the bell; a system administrator can set up email under
+          Settings → System → Email sending.
         </p>
       ) : (
         <AlertEmailSwitches />
       )}
     </Block>
   );
+}
+
+// The demo sends nothing, so its hours mean nothing; elsewhere a device on
+// another offset is told whose "today" the emails judge by.
+function AlertEmailHint({ zone, demo }: { zone?: string; demo: boolean }) {
+  const [now] = useState(Date.now);
+  if (demo)
+    return <p className="set-hint">Alert emails run only on a live install.</p>;
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const note = zone && deviceOffsetNote(zone, now, device);
+  return note ? <p className="set-hint">{note}</p> : null;
 }
 
 function AlertEmailSwitches() {
@@ -696,7 +756,7 @@ function SettingsLink({
   title,
   sub,
 }: {
-  to: "/saved-addresses" | "/admin" | "/manuals";
+  to: "/saved-addresses" | "/admin" | "/manuals" | typeof ABOUT_PATH;
   icon: IconType;
   title: string;
   sub: string;
@@ -759,9 +819,15 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
 
 function SystemSection({ features }: { features: DeploymentFeatures }) {
   const s = useWorkspace((x) => x.snapshot)!;
+  const email = useEmailSettings();
   return (
-    <Section id="system" index={4}>
-      <DeploymentStatus features={features} />
+    <Section id="system" index={5}>
+      <DeploymentStatus
+        features={features}
+        emailSource={email.status?.source}
+        keyUnreadable={!!email.status && emailKeyUnreadable(email.status)}
+      />
+      <EmailSendingSettings email={email} />
       <div className="set-block set-embed">
         <FaaKeySettings level={3} />
       </div>
@@ -784,8 +850,17 @@ function visibleSections(s: Snapshot): SectionKey[] {
     "alerts",
     "device",
     ...(programPermission(s, "admin") ? (["program"] as const) : []),
-    ...(s.user.isAdmin ? (["system"] as const) : []),
+    ...(s.user.isAdmin ? (["organization", "system"] as const) : []),
   ];
+}
+
+// The section a /settings#<hash> opens: the section itself, or the one that
+// holds the block the anchor names; else the first.
+function sectionOf(hash: string, sections: SectionKey[]): SectionKey {
+  const holder = sections.find(
+    (key) => key === hash || BLOCK_ANCHORS[key]?.includes(hash),
+  );
+  return holder ?? sections[0];
 }
 
 // A modified or middle click keeps the browser's own behaviour (a new tab or

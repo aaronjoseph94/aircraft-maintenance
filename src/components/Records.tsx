@@ -552,6 +552,7 @@ function FlightFacts({
       <Fact term="Route">
         <Place code={f.origin} /> → <Place code={f.destination} />
       </Fact>
+      <Fact term="Type of operation">{f.operation}</Fact>
       <Fact term="Hobbs">{span(f.hobbsOff, f.hobbsOn)}</Fact>
       <Fact term="Tach">{span(f.tachOff, f.tachOn)}</Fact>
       {columns.collective && (
@@ -603,7 +604,7 @@ function FlightTableHead({ log }: { log: FlightLog }) {
     <thead>
       <tr>
         <th scope="col">Aircraft · date</th>
-        <th scope="col">Route</th>
+        <th scope="col">Route · operation</th>
         <th scope="col">Pilot</th>
         <NumberHeading>Hobbs</NumberHeading>
         <NumberHeading>Tach</NumberHeading>
@@ -692,6 +693,7 @@ function RouteCell({ flight: f }: { flight: Flight }) {
         <span className="sr-only">to</span>
         <Place code={f.destination} />
       </span>
+      <span className="rec-operation">{f.operation}</span>
     </td>
   );
 }

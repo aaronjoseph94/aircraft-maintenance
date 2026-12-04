@@ -32,7 +32,7 @@ const NOT_REFERENCES = ["fileSweep.checkedIds[]"];
 // a day of storing it, before the sweep may look at it.
 const FILE_CREATORS: Record<string, string> = {
   "convex/attachments.ts":
-    "storeThenFinish files it in the same action, or deletes it",
+    "storeThenFinish and storeEachThenFinish file them in the same action, or delete them",
   "convex/aircraftSpruceActions.ts":
     "refresh commits the catalog in the same action, or deletes it",
   "convex/sampleDocuments.ts":

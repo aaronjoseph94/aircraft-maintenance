@@ -1,15 +1,17 @@
 /**
  * Responsibility: The board's fleet summary: status counts, each aircraft's
  *   line (status, due items, open discrepancies, spend against budget), what
- *   falls due within the next 30 days, and the off-site backup's freshness.
+ *   falls due within the next 30 days, the off-site backup's freshness, and
+ *   the records date it is prepared on.
  * Layer: Domain. Pure functions; no I/O, no React (a `now` left to its default
  *   reads the clock).
  * Dependencies: ./model, ./aircraftStatus, ./airworthiness, ./dueItems,
- *   ./ownerDue, ./boardView, ./offsiteBackups, ./components/calendar.
+ *   ./ownerDue, ./boardView, ./offsiteBackups, ./recordsSettings,
+ *   ./components/calendar.
  *
  * The screen and the PDF both render this one summary, so they cannot drift.
  */
-import { localDate, type Aircraft, type Snapshot } from "./model";
+import type { Aircraft, Snapshot } from "./model";
 import { shownAircraftStatus, type ShownStatusLevel } from "./aircraftStatus";
 import { adTaskStatus } from "./airworthiness";
 import { dueItems, type MaintenanceDue } from "./dueItems";
@@ -21,10 +23,31 @@ import {
   type BoardAircraftCosts,
 } from "./boardView";
 import { offsiteFreshness, type OffsiteFreshness } from "./offsiteBackups";
+import {
+  recordsOf,
+  recordsTodayOf,
+  recordsZoneWords,
+  type RecordsSettings,
+} from "./recordsSettings";
 import { daysBetween } from "./components/calendar";
 
 /** How far ahead the board's due list looks, in calendar days. */
 export const BOARD_DUE_HORIZON_DAYS = 30;
+// en-GB's short months would print "Sept"; the app writes "Sep".
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 const STATUS_RANK: Record<DueItem["status"], number> = {
   overdue: 0,
   "due-soon": 1,
@@ -52,7 +75,16 @@ export interface BoardDueLine extends DueItem {
 
 /** The whole board summary for one Flight Program. */
 export interface BoardSummary {
+  /** The records date, YYYY-MM-DD, that statuses and spend are judged on. */
   today: string;
+  /**
+   * "Prepared 1 Dec 2026, Central Time (America/Chicago)" (" (unconfirmed)"
+   * after an unconfirmed zone), or "… on this device's calendar" when the
+   * profile does not say the zone.
+   */
+  prepared: string;
+  /** The profile's records settings, for the zone notes; unset without one. */
+  records: RecordsSettings | undefined;
   programName: string;
   fleet: Record<ShownStatusLevel, number>;
   overdue: number;
@@ -67,14 +99,16 @@ export interface BoardSummary {
  * administrator's snapshot (whose cost records it totals itself).
  *
  * @param s - The snapshot.
- * @param now - The current time (epoch ms); the clock by default.
+ * @param now - The current time (epoch ms); the clock by default. Its date in
+ *   the profile's records zone, or on this device without one, is "today".
  * @returns Aircraft in snapshot order; for a board member, only those their
  *   board groups reach. `upcoming` holds every due item that
  *   is overdue, due soon, or has a calendar limit within 30 days, worst first
  *   and then soonest first.
  */
 export function boardSummary(s: Snapshot, now = Date.now()): BoardSummary {
-  const today = localDate(now);
+  const records = recordsOf(s);
+  const today = recordsTodayOf(s, now);
   const costs = s.boardCosts ?? boardCostTotals(s, today);
   // An owner who also sits on the board holds aircraft only their owner
   // group names; those are the owner portal's, not the board's.
@@ -89,6 +123,8 @@ export function boardSummary(s: Snapshot, now = Date.now()): BoardSummary {
   for (const line of aircraft) fleet[line.status] += 1;
   return {
     today,
+    prepared: preparedLine(today, records),
+    records,
     programName:
       s.programs?.find((p) => p.uuid === s.activeProgramUuid)?.name ?? "",
     fleet,
@@ -100,6 +136,17 @@ export function boardSummary(s: Snapshot, now = Date.now()): BoardSummary {
         ? null
         : offsiteFreshness({ completedAt: s.offsiteBackupAt }, now),
   };
+}
+
+function preparedLine(
+  today: string,
+  records: RecordsSettings | undefined,
+): string {
+  const [year, month, date] = today.split("-").map(Number);
+  const day = `${date} ${MONTHS[month - 1]} ${year}`;
+  return records
+    ? `Prepared ${day}, ${recordsZoneWords(records.timeZone)}`
+    : `Prepared ${day} on this device's calendar`;
 }
 
 function summarizeAircraft(

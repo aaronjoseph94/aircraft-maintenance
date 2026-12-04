@@ -6,10 +6,9 @@
  *   prerequisites read by uuid.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/taskCards, convex/operations, convex/attachments,
- *   convex/collections, convex/recordNumbers, convex/recordsDate,
- *   convex/workOrders,
- *   src/data/demo, src/domain/taskCards, tests/fixtures (taskCards,
- *   workOrders, derivedColumns).
+ *   convex/collections, convex/recordNumbers, convex/workOrders,
+ *   src/data/demo, src/domain/taskCards, src/domain/recordsTimeZone,
+ *   tests/fixtures (taskCards, workOrders, derivedColumns, recordsSettings).
  */
 import { convexTest } from "convex-test";
 import { it, expect, vi, afterEach } from "vitest";
@@ -26,7 +25,8 @@ import {
 } from "../src/domain/taskCards";
 import { decode, encode } from "./collections";
 import { syncRecordNumber } from "./recordNumbers";
-import { recordsMidnight } from "./recordsDate";
+import { midnightInZone } from "../src/domain/recordsTimeZone";
+import { insertZoneRow } from "../tests/fixtures/recordsSettings";
 import { MAX_ATTACHMENTS } from "./attachments";
 import {
   expectDerivedColumns,
@@ -739,10 +739,10 @@ it("numbers a blank card as the program scan did: the year's first free number, 
 // Chicago's New Year's Eve evening is already 1 January in UTC. The times
 // come from the zone's own midnight, whatever its offset in the tz data.
 it("numbers a blank card with the year of the records time zone, and never renumbers one", async () => {
-  vi.stubEnv("RECORDS_TIME_ZONE", "America/Chicago");
-  const newYear = recordsMidnight("2027-01-01");
+  const newYear = midnightInZone("America/Chicago", "2027-01-01");
   vi.useFakeTimers({ now: newYear - 12 * HOUR_MS, toFake: ["Date"] });
   const { t, tech } = await fixture();
+  await insertZoneRow(t, "America/Chicago");
   const save = async (uuid?: string) => {
     const command = taskCardCommand();
     const saved = {

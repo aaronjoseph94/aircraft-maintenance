@@ -3,17 +3,20 @@
  *   resetting accounts (issue #29).
  * Layer: Server. Query and mutation helpers; no Convex functions.
  * Dependencies: convex/values, convex/_generated (server, dataModel),
- *   convex/rateLimits, src/domain/passwordRules, src/domain/accountRules.
+ *   convex/rateLimits, convex/userErrors, src/domain/passwordRules,
+ *   src/domain/accountRules.
  */
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
 import { consume, HOUR } from "./rateLimits";
+import { exposeRejections } from "./userErrors";
 import { passwordProblem } from "../src/domain/passwordRules";
 import {
   ACCOUNT_REQUESTS_LIMITED,
   ACCOUNT_REQUESTS_PER_HOUR,
   EMAIL_UNAVAILABLE,
+  normalizeAccount,
 } from "../src/domain/accountRules";
 
 /**
@@ -36,6 +39,27 @@ export const normalizeEmail = (email: string): string =>
 export function assertNewPassword(password: string, email: string): void {
   const problem = passwordProblem(password, email);
   if (problem) throw new ConvexError(problem);
+}
+
+/**
+ * Checks a new account's email, name and password before anything is
+ * written.
+ *
+ * @param email - As typed.
+ * @param name - As typed.
+ * @param password - The new password.
+ * @returns The email trimmed and lower-cased, and the name trimmed.
+ * @throws {ConvexError} "A valid email and name are required."; then the
+ *   message of {@link assertNewPassword}.
+ */
+export function validateAccount(
+  email: string,
+  name: string,
+  password: string,
+): { email: string; name: string } {
+  const account = exposeRejections(() => normalizeAccount(email, name));
+  assertNewPassword(password, email);
+  return account;
 }
 
 /**

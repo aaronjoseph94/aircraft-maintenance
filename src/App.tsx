@@ -5,14 +5,16 @@
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
  *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
- *   productIdentity).
+ *   legalTexts, settingsAnchors).
  */
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
-import { PRODUCT_NAME } from "./domain/productIdentity";
+import { ABOUT_PATH } from "./domain/settingsAnchors";
+import { LEGAL_PATHS } from "./domain/legalTexts";
 import { AppShell, MAIN_CONTENT_ID } from "./components/AppShell";
 import { AppUpdateNotice } from "./components/appUpdate";
 import { InstallSettingsNotice } from "./components/InstallSettingsNotice";
+import { LegalPage } from "./components/LegalTextView";
 import { useInstallEnvironment } from "./components/installBranding";
 import { StagingLabel } from "./components/StagingLabel";
 import { setDialogHistory } from "./components/design";
@@ -39,6 +41,13 @@ import "./styles/phoneTargets.css";
 
 const BOARD_PATH = "/board";
 const GLOSSARY_PATH = "/glossary";
+// Pages that hold no program's records, so every view opens them.
+const OPEN_TO_EVERY_VIEW = new Set<string>([
+  GLOSSARY_PATH,
+  ABOUT_PATH,
+  LEGAL_PATHS.privacyNotice,
+  LEGAL_PATHS.termsOfUse,
+]);
 
 // Screens load on demand so older phones parse less code at startup.
 const OwnerPortal = lazy(() =>
@@ -157,6 +166,11 @@ const ScanPage = lazy(() =>
 const GlossaryPage = lazy(() =>
   import("./components/Glossary").then((m) => ({ default: m.GlossaryPage })),
 );
+const AboutRecords = lazy(() =>
+  import("./components/AboutRecords").then((m) => ({
+    default: m.AboutRecords,
+  })),
+);
 const Inventory = lazy(() =>
   import("./components/Management").then((m) => ({ default: m.Inventory })),
 );
@@ -173,7 +187,7 @@ const rootRoute = createRootRoute({
         </Link>
       }
     >
-      This address does not match a page in {PRODUCT_NAME}.
+      This address does not match a page in the app.
     </EmptyState>
   ),
 });
@@ -372,6 +386,23 @@ const routes = [
     path: GLOSSARY_PATH,
     component: GlossaryPage,
   }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: ABOUT_PATH,
+    component: AboutRecords,
+  }),
+  // Sign-in reads the same addresses (src/main.tsx), so a link to them works
+  // signed in or out. LegalPage is in the start-up code already.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: LEGAL_PATHS.privacyNotice,
+    component: () => <LegalPage kind="privacyNotice" />,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: LEGAL_PATHS.termsOfUse,
+    component: () => <LegalPage kind="termsOfUse" />,
+  }),
 ];
 // A lazy screen suspends inside the router's own boundary, so the router
 // shows the loading skeleton while the screen's code downloads.
@@ -442,12 +473,13 @@ function Shell() {
 // Owners and board members get their one view whatever the route, so a
 // bookmarked or typed path cannot open a screen they cannot use. An owner
 // who also sits on the board opens the board view at its own path and the
-// owner portal everywhere else. The Glossary holds no records, so it opens
-// for everyone.
+// owner portal everywhere else. The Glossary, About these records and the
+// privacy and terms pages hold no program's records, so they open for
+// everyone.
 function Screen({ s }: { s: Snapshot }) {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const onBoardPath = pathname === BOARD_PATH;
-  if (pathname === GLOSSARY_PATH) return <Outlet />;
+  if (OPEN_TO_EVERY_VIEW.has(pathname)) return <Outlet />;
   const owner = isOwnerView(s);
   if (isBoardView(s) && (!owner || onBoardPath)) return <Board />;
   if (owner) return <OwnerPortal />;

@@ -1,12 +1,15 @@
 /**
- * Responsibility: The workspace store: the scoped snapshot every screen reads,
- *   the device outbox of offline flights and problem reports, the queue of
- *   logbook page photos waiting on them, and their sync.
+ * Responsibility: The workspace store: the scoped snapshot every screen reads
+ *   with the install profile kept in it, the device outbox of offline flights
+ *   and problem reports, the queue of logbook page photos waiting on them,
+ *   and their sync.
  * Layer: Data. Zustand store over IndexedDB and the Backend; no UI.
  * Dependencies: zustand, convex/values, src/data (local, backend, demo,
- *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos),
- *   src/domain (model, flights, flightChecklistLink, flightPlans,
- *   flightSubmission, aircraftStatus, aircraftFiles, rejection).
+ *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos,
+ *   aircraftSetupSession),
+ *   src/domain (model, installProfile, flights, flightChecklistLink,
+ *   flightPlans, flightSubmission, flightTypes, aircraftStatus, aircraftFiles,
+ *   rejection).
  *
  * Only flights and problem reports queue offline; every other write needs a
  * connection. A logbook page photo is the one exception: it waits on the
@@ -23,6 +26,7 @@ import {
 import { create } from "zustand";
 import { ConvexError } from "convex/values";
 import type { Operation, QueuedOperation, Snapshot } from "../domain/model";
+import type { InstallProfile } from "../domain/installProfile";
 import { can, localDate, offlineValid } from "../domain/model";
 import { dispatchGate, groundedDuringFlight } from "../domain/aircraftStatus";
 import { assertPlausibleStart, validateFlight } from "../domain/flights";
@@ -33,6 +37,7 @@ import {
   type AircraftFileLink,
 } from "../domain/aircraftFiles";
 import { Rejection } from "../domain/rejection";
+import { assertNewEntryType, flightTypesOf } from "../domain/flightTypes";
 import * as local from "./local";
 import {
   pendingPhotoFile,
@@ -47,6 +52,11 @@ import type { Backend } from "./backend";
 import { demoBackend } from "./demoBackend";
 import { demoWorkspaceView } from "./demoHistory";
 import { CONVEX_FAILURE_PREFIX, errorText } from "./errors";
+import {
+  SETUP_DRAFT_PREFIX,
+  UNSCOPED_SETUP_DRAFT_NOTICE,
+  discardUnscopedSetupDrafts,
+} from "./aircraftSetupSession";
 
 // The demo keeps its full fictional snapshot under this suffix of the
 // namespace and shows the workspace a scoped copy, as the server would.
@@ -80,7 +90,10 @@ export interface Workspace {
   /**
    * Opens a namespace from the device cache: its snapshot and outbox. The
    * demo opens its full snapshot (else the cached one, else a fresh demo)
-   * and scopes it. Sets
+   * and scopes it. A snapshot or profile still arriving for the namespace
+   * open before is dropped. Aircraft-setup drafts saved before drafts were
+   * kept per user are deleted, with `notice` set to
+   * {@link UNSCOPED_SETUP_DRAFT_NOTICE}. Sets
    * `error` to "Persistent storage is unavailable. Enable browser storage
    * before adding offline entries." when IndexedDB fails.
    *
@@ -90,13 +103,30 @@ export interface Workspace {
   initialize(namespace: string, demo: boolean): Promise<void>;
   /**
    * Shows and caches a snapshot from the server, then reconciles kept manuals
-   * and flushes. Null means the session ended: the cached snapshot and kept
-   * manuals are removed and the workspace is blocked. A call that finishes
-   * after a newer one started is dropped.
+   * and flushes. The snapshot keeps the install profile it carries, which is
+   * how the demo, with no server to ask, supplies one; else it takes the
+   * newest {@link Workspace.receiveProfile} was given, else the one already
+   * on the device. Null means the session ended: the cached snapshot, the
+   * profile and kept manuals are removed and the workspace is blocked. A
+   * call that finishes after a newer one started is dropped.
    *
    * @param snapshot - The new snapshot, or null when signed out.
+   * @throws {Error} As {@link Workspace.signOutLocal} when a session-end
+   *   draft cannot be removed, once the rest is cleared.
    */
   receive(snapshot: Snapshot | null): Promise<void>;
+  /**
+   * Keeps the install profile the server sent in the snapshot, shown and
+   * cached as {@link Workspace.receive} does, so it opens offline and after
+   * a reload for the same seven days. The profile given last is the newest:
+   * it replaces an earlier one and the device's own copy, and no later
+   * snapshot brings an older one back. One that arrives before a snapshot
+   * waits for it. The session's end, a sign-out and opening a namespace
+   * forget it.
+   *
+   * @param profile - What `installProfile.get` answers a signed-in member.
+   */
+  receiveProfile(profile: InstallProfile): Promise<void>;
   /**
    * Records the browser's and the backend's connection; flushes once both
    * are up.
@@ -110,16 +140,20 @@ export interface Workspace {
    * program, then tries to sync it.
    *
    * @param operation - The entry, written by the signed-in user.
+   * @param keptType - The type of operation a started flight was flown under
+   *   (End flight): the entry may keep it even if it was retired since.
    * @throws {Error} "Your offline access expired. Reconnect and sign in;
    *   pending entries are preserved."; "Account does not match this
    *   entry."; "You cannot add entries for this aircraft."; for a flight
    *   linked to a plan with a queued flight, "This plan has a failed flight
    *   entry. Discard it in the Sync center before logging the flight
    *   again." or "This plan already has a flight pending synchronization.";
-   *   and as validateFlight, validateChecklistFlight, dispatchGate and
-   *   validatePlanFlight.
+   *   "“<label>” is retired. Choose a current type of operation." for a
+   *   type this device's list has retired (a label it lacks is left to the
+   *   server); and as validateFlight, validateChecklistFlight, dispatchGate
+   *   and validatePlanFlight.
    */
-  enqueue(operation: Operation): Promise<void>;
+  enqueue(operation: Operation, keptType?: string): Promise<void>;
   /**
    * Attaches a photo of the paper logbook line or signed page to a flight or
    * work order on the aircraft. Connected, with the record already synced,
@@ -168,7 +202,8 @@ export interface Workspace {
    * {@link Workspace.enqueue} does, under its own request id. If queuing is
    * refused, the old entry is put back with its error, so nothing recorded on
    * the device is lost. Logbook page photos waiting on a replaced flight move
-   * to the new one.
+   * to the new one. A flight keeps the replaced entry's type of operation
+   * even if it was retired since.
    *
    * @param uuid - The entry to replace.
    * @param operation - The edited entry, with a new uuid.
@@ -188,8 +223,14 @@ export interface Workspace {
    * entries and queued photos they recorded, favorites, read-alert lists),
    * every unsent form draft and kept manual for the namespace. Other people's
    * unsynced entries and photos stay, and so do device settings such as the
-   * theme. Callers confirm with the user first when anything has not synced
-   * (unsyncedItems in src/data/pendingEntries.ts): it cannot be recovered.
+   * theme. Nothing the server sends after a sign-out begins is shown or
+   * written back, until {@link Workspace.initialize} opens a namespace. Callers
+   * confirm with the user first when anything has not synced (unsyncedItems
+   * in src/data/pendingEntries.ts): it cannot be recovered.
+   *
+   * @throws {Error} "Browser storage refused to remove <n> form draft(s) from
+   *   this device." after clearing everything else, so the caller still
+   *   removes the sign-in; or the device cache's error.
    */
   signOutLocal(): Promise<void>;
 }
@@ -223,29 +264,67 @@ function canFlush(state: Workspace) {
 // another pass instead of dropping the request.
 let flushRequested = false;
 let retryRequested = false;
-// Drops snapshot completions that finish after a newer receive() started.
+// Drops a snapshot or profile that finishes arriving after a newer one
+// started, the namespace was opened again or the user signed out.
 let receiveSequence = 0;
+// The newest profile the server sent since the namespace opened or the last
+// session ended. Kept apart from the snapshot because it can arrive first:
+// the next snapshot takes it.
+let receivedProfile: InstallProfile | undefined;
+// What the server sent last and the workspace does not show yet: a snapshot
+// on its way to the device, or null while the session's end clears it. A
+// profile that arrives meanwhile belongs with this, not with what is shown.
+let arriving: Snapshot | null | undefined;
+// Set from the start of a sign-out until a namespace opens: the server can
+// still send the signed-out user's records until the page reloads, and a
+// copy written back would open offline for the next person on the device.
+let signedOut = false;
 // Unsent form drafts, kept per namespace under these localStorage prefixes by
-// the guided-flight, flight-session, checklist and aircraft-setup screens;
-// cleared on sign-out.
+// the guided-flight, flight-session, checklist, aircraft-setup and legal text
+// screens; cleared on sign-out.
+const LEGAL_DRAFT_PREFIX = "mr-legal:";
 const DRAFT_PREFIXES = [
   "mr-guided:",
   "mr-flight-sessions:",
   "mr-checks:",
-  "mr-setup:",
+  SETUP_DRAFT_PREFIX,
+  LEGAL_DRAFT_PREFIX,
 ];
-function clearDeviceDrafts(namespace: string) {
+// When a session ends without a sign-out, only an administrator's
+// unpublished legal wording goes: the other drafts are flights, checks and
+// aircraft setups in progress, keyed by user, that an expired session must
+// not lose.
+const SESSION_END_DRAFT_PREFIXES = [LEGAL_DRAFT_PREFIX];
+// Returns how many drafts storage refused to remove. A refusal must not stop
+// the rest of the clearing, nor the caller's sign-out after it: the sign-in
+// tokens it removes next are what keep the next person on the device out.
+function clearDeviceDrafts(namespace: string, prefixes = DRAFT_PREFIXES) {
   let keys: string[];
   try {
     keys = Object.keys(localStorage);
   } catch {
-    return; // Storage is unavailable, so no drafts were written.
+    return 0; // Storage is unavailable, so no drafts were written.
   }
-  for (const key of keys)
-    if (
-      DRAFT_PREFIXES.some((prefix) => key.startsWith(prefix + namespace + ":"))
-    )
-      localStorage.removeItem(key);
+  const drafts = keys.filter((key) =>
+    prefixes.some((prefix) => key.startsWith(prefix + namespace + ":")),
+  );
+  return drafts.filter((key) => !removeDraft(key)).length;
+}
+// Storage that is blocked, or corrupted in some browsers, can refuse a
+// removal; assertDraftsRemoved reports it once the clearing is done.
+function removeDraft(key: string): boolean {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function assertDraftsRemoved(refused: number) {
+  if (refused > 0)
+    throw new Error(
+      `Browser storage refused to remove ${refused} form draft(s) from this device.`,
+    );
 }
 /**
  * The app's one workspace store. Writes other than outbox entries go through
@@ -267,6 +346,9 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   favorites: [],
   backend: null,
   async initialize(namespace, demo) {
+    dropArrivals();
+    signedOut = false;
+    const discarded = discardUnscopedSetupDrafts(namespace);
     set({
       ready: false,
       snapshot: null,
@@ -276,7 +358,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
       demo,
       blocked: false,
       error: "",
-      notice: "",
+      notice: discarded ? UNSCOPED_SETUP_DRAFT_NOTICE : "",
     });
     try {
       const opened = await readDeviceWorkspace(namespace, demo);
@@ -300,54 +382,43 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   },
   async receive(snapshot) {
     const { namespace } = get();
-    if (!namespace) return;
+    if (!namespace || signedOut) return;
+    if (snapshot)
+      return showSnapshot(namespace, withNewestProfile(snapshot, get()));
     const sequence = ++receiveSequence;
-    if (snapshot) {
-      const favorites =
-        (await local.readFavorites(
-          local.favoritesKey(namespace, snapshot.user.id),
-        )) ?? [];
-      // Check before writing too: IndexedDB applies writes in issue order, so a
-      // newer receive() always persists after this one.
-      if (sequence !== receiveSequence) return;
-      await local.saveSnapshot(namespace, snapshot);
-      if (sequence !== receiveSequence) return;
-      set({ snapshot, favorites, blocked: false });
-      // Kept manuals follow the snapshot: access revoked, aircraft transferred
-      // or program switched away removes the device copy.
-      void reconcileKeptManuals(namespace, snapshot);
-      void get().flush();
-    } else {
-      // The session ended: nobody on this device may open kept manuals.
+    // The session ended: nobody on this device may open kept manuals or an
+    // unpublished legal draft, and the profile goes with the snapshot it was
+    // kept in.
+    receivedProfile = undefined;
+    arriving = null;
+    const refused = clearDeviceDrafts(namespace, SESSION_END_DRAFT_PREFIXES);
+    try {
       await local.clearSnapshot(namespace);
       await removeAllKeptManuals(namespace);
       if (sequence !== receiveSequence) return;
       set({ snapshot: null, blocked: true });
+    } finally {
+      settleArrival(sequence);
     }
+    assertDraftsRemoved(refused);
+  },
+  async receiveProfile(profile) {
+    if (signedOut) return;
+    receivedProfile = profile;
+    const snapshot = newestSnapshot(get());
+    // Nothing to keep it in yet: the next snapshot takes it.
+    if (!snapshot) return;
+    await showSnapshot(get().namespace, {
+      ...snapshot,
+      installProfile: profile,
+    });
   },
   setConnection(online, connected) {
     set({ online, connected });
     if (online && connected) void get().flush();
   },
-  async enqueue(operation) {
-    const { snapshot, namespace } = get();
-    if (!snapshot || get().blocked || !offlineValid(snapshot))
-      throw new Error(
-        "Your offline access expired. Reconnect and sign in; pending entries are preserved.",
-      );
-    assertEntryAllowed(snapshot, operation);
-    if (operation.kind === "flight") {
-      assertFlightEntry(snapshot, operation, get().queue);
-      operation = chainAfterPendingFlights(snapshot, operation, get().queue);
-    }
-    operation = { ...operation, programUuid: snapshot.activeProgramUuid };
-    const entry = { operation, queuedAt: Date.now() };
-    await local.persistOperation(namespace, entry);
-    set({
-      queue: await local.readQueue(namespace),
-      notice: "Entry saved on this device. It will sync when connected.",
-    });
-    void get().flush();
+  enqueue(operation, keptType) {
+    return queueEntry(operation, keptType);
   },
   async attachLogbookPhoto(target, file) {
     const state = get();
@@ -425,11 +496,11 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     set({ pendingPhotos: await local.readPendingPhotos(namespace) });
   },
   async replace(uuid, operation) {
-    const { namespace, queue, discard, enqueue } = get();
+    const { namespace, queue, discard } = get();
     const previous = queue.find((q) => q.operation.uuid === uuid);
     await discard(uuid);
     try {
-      await enqueue(operation);
+      await queueEntry(operation, typeOf(previous?.operation));
     } catch (error) {
       if (previous) {
         await local.persistOperation(namespace, previous);
@@ -459,9 +530,11 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     // Blocked first, so no entry is queued or sent while the device is
     // cleared, and a refusal arriving afterwards is not stored again.
     set({ blocked: true });
+    signedOut = true;
+    dropArrivals();
+    const refused = clearDeviceDrafts(namespace);
     if (snapshot) await local.clearUserData(namespace, snapshot.user.id);
     else await local.clearSnapshot(namespace);
-    clearDeviceDrafts(namespace);
     await removeAllKeptManuals(namespace);
     set({
       snapshot: null,
@@ -469,6 +542,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
       queue: await local.readQueue(namespace),
       pendingPhotos: await local.readPendingPhotos(namespace),
     });
+    assertDraftsRemoved(refused);
   },
 }));
 async function flushPass(namespace: string, backend: Backend, retry: boolean) {
@@ -512,6 +586,72 @@ async function submitEntry(
     });
   }
 }
+// Caches and shows a snapshot, then reconciles kept manuals and flushes. A
+// call that finishes after a newer one started is dropped: the newer one
+// carries this snapshot or a later one, with the newest profile.
+async function showSnapshot(namespace: string, snapshot: Snapshot) {
+  arriving = snapshot;
+  const sequence = ++receiveSequence;
+  try {
+    await cacheAndShow(namespace, snapshot, sequence);
+  } finally {
+    settleArrival(sequence);
+  }
+}
+
+async function cacheAndShow(
+  namespace: string,
+  snapshot: Snapshot,
+  sequence: number,
+) {
+  const favorites =
+    (await local.readFavorites(
+      local.favoritesKey(namespace, snapshot.user.id),
+    )) ?? [];
+  // Check before writing too: IndexedDB applies writes in issue order, so a
+  // newer call always persists after this one.
+  if (sequence !== receiveSequence) return;
+  await local.saveSnapshot(namespace, snapshot);
+  if (sequence !== receiveSequence) return;
+  useWorkspace.setState({ snapshot, favorites, blocked: false });
+  // Kept manuals follow the snapshot: access revoked, aircraft transferred
+  // or program switched away removes the device copy.
+  void reconcileKeptManuals(namespace, snapshot);
+  void useWorkspace.getState().flush();
+}
+
+// Once the newest arrival has shown, or failed to reach the device, what is
+// shown is the newest again. A call a newer one replaced leaves `arriving`
+// to that one.
+function settleArrival(sequence: number) {
+  if (sequence === receiveSequence) arriving = undefined;
+}
+
+// The snapshot a new profile is kept in: the one arriving, else the one
+// shown. None while the session's end clears the device (arriving is null),
+// so a profile never writes back a copy that is being removed.
+function newestSnapshot(state: Workspace): Snapshot | null {
+  return arriving !== undefined ? arriving : state.snapshot;
+}
+
+// A server snapshot never carries the profile, so it takes the newest the
+// server sent, else the one already on the device. One that carries its own
+// keeps it: the demo has no server to ask.
+function withNewestProfile(snapshot: Snapshot, state: Workspace): Snapshot {
+  if (snapshot.installProfile) return snapshot;
+  const installProfile =
+    receivedProfile ?? newestSnapshot(state)?.installProfile;
+  return installProfile ? { ...snapshot, installProfile } : snapshot;
+}
+
+// A namespace opening and a sign-out start afresh: what was still arriving
+// is neither shown nor cached, and the profile goes with the snapshot.
+function dropArrivals() {
+  receiveSequence += 1;
+  receivedProfile = undefined;
+  arriving = undefined;
+}
+
 // The device copy a namespace opens with. The demo rebuilds its scoped view
 // from the full fictional snapshot and saves both before the workspace shows,
 // so once it renders no startup write is still pending that could overwrite
@@ -552,6 +692,35 @@ async function openDemoSnapshot(
   return snapshot;
 }
 
+// The one queueing step: `keptType` is a type of operation chosen before it
+// could have been retired (a started flight's, or the entry this one
+// replaces), which the entry may keep.
+async function queueEntry(operation: Operation, keptType?: string) {
+  const { getState: get, setState: set } = useWorkspace;
+  const { snapshot, namespace } = get();
+  if (!snapshot || get().blocked || !offlineValid(snapshot))
+    throw new Error(
+      "Your offline access expired. Reconnect and sign in; pending entries are preserved.",
+    );
+  assertEntryAllowed(snapshot, operation);
+  if (operation.kind === "flight") {
+    assertFlightEntry(snapshot, operation, get().queue, keptType);
+    operation = chainAfterPendingFlights(snapshot, operation, get().queue);
+  }
+  operation = { ...operation, programUuid: snapshot.activeProgramUuid };
+  const entry = { operation, queuedAt: Date.now() };
+  await local.persistOperation(namespace, entry);
+  set({
+    queue: await local.readQueue(namespace),
+    notice: "Entry saved on this device. It will sync when connected.",
+  });
+  void get().flush();
+}
+
+function typeOf(operation: Operation | undefined) {
+  return operation?.kind === "flight" ? operation.input.operation : undefined;
+}
+
 function assertEntryAllowed(snapshot: Snapshot, operation: Operation) {
   if (operation.authorId !== snapshot.user.id)
     throw new Error("Account does not match this entry.");
@@ -571,8 +740,11 @@ function assertFlightEntry(
   snapshot: Snapshot,
   operation: FlightEntry,
   queue: QueuedOperation[],
+  keptType: string | undefined,
 ) {
   const { input } = operation;
+  if (input.operation !== keptType)
+    assertNewEntryType(flightTypesOf(snapshot), input.operation);
   validateFlight(
     snapshot.aircraft.find((a) => a.uuid === input.aircraftUuid)!,
     input,

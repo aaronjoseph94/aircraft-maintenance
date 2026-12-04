@@ -1,16 +1,19 @@
 /**
  * Responsibility: Pins First-time setup's guards: it sets up only the Convex
- *   deployment its install's settings name, on that install's environment.
+ *   deployment its install's settings name, on that install's environment,
+ *   and a customer install only once the error-report wording is approved.
  * Layer: Test. Runs steps' shell from first-time-setup.yml against the real
  *   overlay and Convex URL check, with a fake `npx`; never contacts GitHub.
  * Dependencies: vitest, node:fs, node:os, node:path, bash,
  *   tests/fixtures/workflowFile.ts, tests/fixtures/install-settings,
- *   scripts/install-overlay.mjs, scripts/assert-convex-url.mjs,
+ *   src/domain/setupCode.ts, src/domain/legalTemplates.ts,
+ *   scripts/install-overlay.mjs, scripts/legal-launch-gate.mjs,
+ *   scripts/assert-convex-url.mjs, scripts/setup-code.mjs,
  *   first-time-setup.yml, deploy-install.yml.
  *
- * Setup writes sign-in keys, the site address, functions and the first
- * administrator to whichever deployment the key reaches, so a key for another
- * install's deployment must stop it first.
+ * Setup writes sign-in keys, the site address and functions, and opens
+ * first-administrator setup, on whichever deployment the key reaches, so a key
+ * for another install's deployment must stop it first.
  *
  * @vitest-environment node
  */
@@ -28,6 +31,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  legalLaunchProblems,
+  VENDOR_LEGAL_FACTS,
+} from "../src/domain/legalTemplates";
+import {
+  FINGERPRINT_INVALID,
+  fingerprintOf,
+  setupCodeHashes,
+} from "../src/domain/setupCode";
+import {
   ALL_SECRETS,
   BEFORE_STEPS,
   blockUnder,
@@ -43,42 +55,48 @@ const CONFIRM_STEP = "Require confirmation";
 const CHECKOUT_STEP = "Check out";
 const NODE_STEP = "Set up Node.js 22";
 const INSTALL_STEP = "Install dependencies";
+const LEGAL_GATE_STEP = "Require approved error-report wording";
 const SETTINGS_STEP = "Read the install settings";
 const PROD_KEY_STEP = "Check the production deploy key";
 const KEY_STEP = "Check the deploy key's deployment";
-const ADMIN_CHECK_STEP = "Check the administrator details";
+const FINGERPRINT_STEP = "Check the setup-code fingerprint";
 const USERS_STEP = "Refuse a deployment that already has users";
 const AUTH_STEP = "Configure sign-in keys and the site address";
 const CONVEX_STEP = "Deploy the Convex functions and schema";
-const ADMIN_STEP = "Create the first system administrator";
-const CLEANUP_STEP = "Remove the temporary password from the deployment";
+const OPEN_STEP = "Open first-administrator setup";
 const SUMMARY_STEP = "Summary";
-// Every check, the administrator's password included, comes before setup:auth,
-// the first step that writes to the deployment.
+// Every check, the setup-code fingerprint included, comes before setup:auth,
+// the first step that writes to the deployment; setup opens only once the
+// functions that hold it are deployed. The legal gate comes first of all, so
+// a refused customer install never opens a setup window it cannot use.
 const STEPS_IN_ORDER = [
   CONFIRM_STEP,
   CHECKOUT_STEP,
   NODE_STEP,
   INSTALL_STEP,
+  LEGAL_GATE_STEP,
   PROD_KEY_STEP,
   SETTINGS_STEP,
   KEY_STEP,
-  ADMIN_CHECK_STEP,
+  FINGERPRINT_STEP,
   USERS_STEP,
   AUTH_STEP,
   CONVEX_STEP,
-  ADMIN_STEP,
-  CLEANUP_STEP,
+  OPEN_STEP,
   SUMMARY_STEP,
 ];
 // The steps with a condition; every other step runs only after every step
-// before it passed. The clean-up runs even after a cancel or a failure.
+// before it passed.
 const OWN_CONDITIONS: Readonly<Record<string, string>> = {
   [CONFIRM_STEP]: "${{ !inputs.empty_deployment }}",
-  [CLEANUP_STEP]: "${{ always() && steps.admin.outcome != 'skipped' }}",
+  [LEGAL_GATE_STEP]: "${{ env.INSTALL_KIND == 'customer' }}",
   [SUMMARY_STEP]: "${{ always() }}",
 };
 const DEPLOY_KEY = "${{ secrets.CONVEX_DEPLOY_KEY }}";
+const FINGERPRINT_INPUT = "${{ inputs.setup_code_fingerprint }}";
+// A code made from the bytes 0 to 15 (src/domain/setupCode.test.ts).
+const SETUP_CODE = "000G4-0R40M-30E20-9185G-R38E1";
+const EXPIRES_AT = 1_765_000_000_000;
 const VENDOR_CONTACT = "mailto:security@vendor.example.test";
 const STAGING_CONVEX_URL = "https://calm-heron-456.eu-west-1.convex.cloud";
 const CUSTOMER_CONVEX_URL = "https://happy-otter-123.convex.cloud";
@@ -94,6 +112,8 @@ const USER_DOCUMENT =
 // - `convex deploy --cmd <cmd> --cmd-url-env-var-name <name>` runs --cmd with
 //   the key's deployment's URLs (FAKE_CONVEX_URL and FAKE_CONVEX_SITE_URL),
 //   and pushes only if it passes.
+// - `convex run setupCode:open <args>` prints FAKE_OPEN_ANSWER, or fails with
+//   FAKE_OPEN_REFUSAL.
 // Any other call fails, so no real tool runs.
 const FAKE_NPX = String.raw`#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -124,6 +144,14 @@ if (call.startsWith("--no-install convex deploy ") &&
   if (spawnSync("sh", ["-c", cmd], { env, stdio: "inherit" }).status !== 0)
     process.exit(1);
   appendFileSync(dir + "/convex-pushed.log", "pushed\n");
+  process.exit(0);
+}
+if (args[2] === "run" && args[3] === "setupCode:open") {
+  if (process.env.FAKE_OPEN_REFUSAL) {
+    console.error(process.env.FAKE_OPEN_REFUSAL);
+    process.exit(1);
+  }
+  process.stdout.write(process.env.FAKE_OPEN_ANSWER || "");
   process.exit(0);
 }
 console.error("The fake npx has no answer for: " + call);
@@ -176,17 +204,13 @@ describe("First-time setup: the install it sets up", () => {
     ]);
   });
 
+  // The job sets it, so the settings check and the legal gate read one value.
   it("holds a customer install to the customer rules, as Deploy an install does", () => {
-    const deployJob = blockUnder(
-      readWorkflow("deploy-install.yml"),
-      "    env:",
-    );
-    const kind = deployJob
-      .find((line) => line.startsWith("      INSTALL_KIND: "))
-      ?.slice("      INSTALL_KIND: ".length);
+    const kind = jobInstallKind("first-time-setup.yml");
 
     expect(kind).toContain("'customer'");
-    expect(step(SETTINGS_STEP).env.INSTALL_KIND).toBe(kind);
+    expect(kind).toBe(jobInstallKind("deploy-install.yml"));
+    expect(step(SETTINGS_STEP).env).not.toHaveProperty("INSTALL_KIND");
   });
 });
 
@@ -237,6 +261,47 @@ describe("First-time setup: reading the install's settings", () => {
     expect(run.status).toBe(1);
     expect(run.output).toContain(problem);
     expect(stepOutput()).toBe("");
+  });
+});
+
+// Every customer's privacy notice shows the vendor's error-report paragraph,
+// and setup opens for only 7 days, so a customer install waits for approval
+// before anything here changes it.
+describe("First-time setup: the legal launch gate", () => {
+  const deployGate = () =>
+    workflowSteps(readWorkflow("deploy-install.yml")).find(
+      ({ name }) => name === LEGAL_GATE_STEP,
+    );
+
+  it("runs Deploy an install's gate on a customer install, never on staging or the demo", () => {
+    expect(step(LEGAL_GATE_STEP).condition).toBe(
+      "${{ env.INSTALL_KIND == 'customer' }}",
+    );
+    expect(step(LEGAL_GATE_STEP).script).toBe(deployGate()?.script);
+  });
+
+  // The gate bundles TypeScript with esbuild, which npm ci installs.
+  it("runs right after the dependencies are installed, with no variables of its own", () => {
+    const names = workflowSteps(readWorkflow("first-time-setup.yml")).map(
+      ({ name }) => name,
+    );
+
+    expect(names.indexOf(LEGAL_GATE_STEP)).toBe(
+      names.indexOf(INSTALL_STEP) + 1,
+    );
+    expect(step(LEGAL_GATE_STEP).env).toEqual({});
+  });
+
+  it("stops setup and names each problem while the shipped facts have any", () => {
+    const problems = legalLaunchProblems(VENDOR_LEGAL_FACTS);
+    const run = runStep(LEGAL_GATE_STEP, {});
+
+    expect(run.status).toBe(problems.length ? 1 : 0);
+    for (const problem of problems) expect(run.output).toContain(problem);
+    if (problems.length)
+      expect(run.output).toContain(
+        "::error::A customer install is neither set up nor deployed until a lawyer has approved the error-report wording in its privacy notice and the facts it names are settled (docs/error-reports.md). This run stopped before changing the install.",
+      );
   });
 });
 
@@ -320,7 +385,7 @@ describe("First-time setup: how its guard steps are wired", () => {
     for (const [at, { name, lines }] of all.entries())
       for (const id of outputsRead(lines))
         expect(ids.slice(0, at), `${name} reads steps.${id}`).toContain(id);
-    expect(ids.filter(Boolean)).toEqual(["settings", "admin", "cleanup"]);
+    expect(ids.filter(Boolean)).toEqual(["settings", "open"]);
   });
 
   // npm ci runs dependencies' install scripts in the checkout.
@@ -342,10 +407,15 @@ describe("First-time setup: where each secret goes", () => {
         USERS_STEP,
         AUTH_STEP,
         CONVEX_STEP,
-        ADMIN_STEP,
-        CLEANUP_STEP,
+        OPEN_STEP,
       ],
-      FIRST_ADMIN_PASSWORD: [ADMIN_CHECK_STEP, ADMIN_STEP],
+    });
+  });
+
+  it("hands the open step no secret but the deploy key", () => {
+    expect(step(OPEN_STEP).env).toEqual({
+      CONVEX_DEPLOY_KEY: DEPLOY_KEY,
+      SETUP_CODE_FINGERPRINT: FINGERPRINT_INPUT,
     });
   });
 });
@@ -485,33 +555,123 @@ describe("First-time setup: the install's site address", () => {
       ),
     ).toEqual([]);
   });
+});
 
-  it("sends the person on to Deploy an install for the same install", () => {
-    const summary = path.join(dir, "summary.md");
-    const run = runStep(SUMMARY_STEP, {
-      JOB_STATUS: "success",
-      ADMIN_OUTCOME: "success",
-      CLEANUP_OUTCOME: "success",
-      DEPLOY_ENVIRONMENT: "staging",
-      SITE_URL: "https://records-staging.vendor.workers.dev",
-      REPOSITORY_URL,
-      GITHUB_STEP_SUMMARY: summary,
+// The customer makes the code on their own device and sends only its
+// fingerprint, so neither the operator nor the run's log ever holds the code.
+describe("First-time setup: opening first-administrator setup", () => {
+  it("asks for the customer's fingerprint, and no administrator's details", () => {
+    const inputs = blockUnder(
+      readWorkflow("first-time-setup.yml"),
+      "    inputs:",
+    );
+
+    expect(blockUnder(inputs, "      setup_code_fingerprint:")).toEqual(
+      expect.arrayContaining([
+        "        type: string",
+        "        required: true",
+      ]),
+    );
+    expect(inputs.join("\n")).not.toMatch(/admin_name|admin_email/);
+  });
+
+  it("passes the fingerprint through the environment, never into a run script", () => {
+    const steps = workflowSteps(readWorkflow("first-time-setup.yml"));
+
+    for (const { name, script } of steps)
+      expect(script, name).not.toContain("inputs.setup_code_fingerprint");
+    expect(step(FINGERPRINT_STEP).env).toEqual({
+      SETUP_CODE_FINGERPRINT: FINGERPRINT_INPUT,
     });
-    const text = readFileSync(summary, "utf8");
+  });
+
+  it("passes a well-formed fingerprint without contacting the deployment", async () => {
+    const run = runStep(FINGERPRINT_STEP, {
+      SETUP_CODE_FINGERPRINT: await fingerprint(),
+    });
 
     expect(run.status).toBe(0);
-    expect(text).toContain(
-      `Run [Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) for staging`,
+    expect(readLog("npx-calls.log")).toEqual([]);
+  });
+
+  it.each([
+    ["a damaged fingerprint", "sc1.not-a-fingerprint", FINGERPRINT_INVALID],
+    ["a pasted setup code", SETUP_CODE, "holds a setup code"],
+  ])("stops on %s before any Convex step", (_case, value, problem) => {
+    const run = runStep(FINGERPRINT_STEP, { SETUP_CODE_FINGERPRINT: value });
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(problem);
+    expect(run.output).not.toContain(value);
+    expect(readLog("npx-calls.log")).toEqual([]);
+  });
+
+  it("opens setup with the fingerprint and hands on when it closes", async () => {
+    const value = await fingerprint();
+    const run = runStep(OPEN_STEP, {
+      SETUP_CODE_FINGERPRINT: value,
+      FAKE_OPEN_ANSWER: JSON.stringify({ expiresAt: EXPIRES_AT }),
+    });
+
+    expect(run.status).toBe(0);
+    expect(readLog("npx-calls.log")).toEqual([
+      `--no-install convex run setupCode:open ${JSON.stringify({ fingerprint: value })}`,
+    ]);
+    expect(stepOutput()).toBe(
+      `expires-at=${new Date(EXPIRES_AT).toISOString()}\n`,
     );
+  });
+
+  it("fails when the deployment refuses to open setup", async () => {
+    const run = runStep(OPEN_STEP, {
+      SETUP_CODE_FINGERPRINT: await fingerprint(),
+      FAKE_OPEN_REFUSAL:
+        "This install already has accounts; setup stays closed.",
+    });
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain("setup stays closed");
+    expect(stepOutput()).toBe("");
+  });
+
+  it("tells the operator where the customer claims, and never prints the fingerprint in the summary", async () => {
+    const value = await fingerprint();
+    const text = runSummary({
+      OPEN_OUTCOME: "success",
+      EXPIRES_AT: "2025-12-06T05:46:40.000Z",
+      SETUP_CODE_FINGERPRINT: value,
+    });
+
     expect(text).toContain(
-      "Sign in at https://records-staging.vendor.workers.dev",
+      "Setup is open until 2025-12-06T05:46:40.000Z. Next: " +
+        `[Deploy an install](${REPOSITORY_URL}/actions/workflows/deploy-install.yml) for staging, ` +
+        "then tell the customer to claim at https://records-staging.vendor.workers.dev/setup. " +
+        "You never receive their code. If it is lost or expires, ask for a new fingerprint and run First-time setup again.",
     );
+    expect(text).not.toContain(value);
     expect(step(SUMMARY_STEP).env).toMatchObject({
+      OPEN_OUTCOME: "${{ steps.open.outcome }}",
+      EXPIRES_AT: "${{ steps.open.outputs.expires-at }}",
       DEPLOY_ENVIRONMENT: "${{ inputs.environment }}",
       SITE_URL: "${{ steps.settings.outputs.site-url }}",
     });
+    expect(step(SUMMARY_STEP).env).not.toHaveProperty("SETUP_CODE_FINGERPRINT");
+  });
+
+  it("says setup did not open when the open step did not succeed", () => {
+    const text = runSummary({ OPEN_OUTCOME: "skipped", EXPIRES_AT: "" });
+
+    expect(text).toContain("Setup was not opened.");
+    expect(text).not.toContain("claim at");
   });
 });
+
+// The job's INSTALL_KIND expression in a workflow.
+function jobInstallKind(file: string): string | undefined {
+  return blockUnder(readWorkflow(file), "    env:")
+    .find((line) => line.startsWith("      INSTALL_KIND: "))
+    ?.slice("      INSTALL_KIND: ".length);
+}
 
 function step(name: string): WorkflowStep {
   const found = workflowSteps(readWorkflow("first-time-setup.yml")).find(
@@ -590,6 +750,26 @@ function fixture(name: string): string {
 function stepOutput(): string {
   const file = path.join(dir, "github-output");
   return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+// The fingerprint of SETUP_CODE, as the customer's setup-code page shows it.
+async function fingerprint(): Promise<string> {
+  return fingerprintOf(await setupCodeHashes(SETUP_CODE.replace(/-/g, "")));
+}
+
+// Runs the Summary for staging after a run whose open step ended as given.
+function runSummary(env: NodeJS.ProcessEnv): string {
+  const summary = path.join(dir, "summary.md");
+  const run = runStep(SUMMARY_STEP, {
+    JOB_STATUS: "success",
+    DEPLOY_ENVIRONMENT: "staging",
+    SITE_URL: "https://records-staging.vendor.workers.dev",
+    REPOSITORY_URL,
+    GITHUB_STEP_SUMMARY: summary,
+    ...env,
+  });
+  expect(run.status).toBe(0);
+  return readFileSync(summary, "utf8");
 }
 
 function readLog(name: string): string[] {

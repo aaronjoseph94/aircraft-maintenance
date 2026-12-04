@@ -1,14 +1,21 @@
 /**
  * Responsibility: Pins a work order's costs panel for a program administrator:
  *   labor and other costs added and removed, the amounts each line shows, and
- *   the totals they drive, kept across a reload.
+ *   the totals they drive, kept across a reload; and the Costs page's CSV,
+ *   with the records time zone's note rows after its data.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, node:fs/promises.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const ORDER_NUMBER = "WO-COSTS";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// The cost CSV's header as it was before notes followed the data; the notes
+// must not change it.
+const COST_CSV_HEADER =
+  '\uFEFF"Work order","Status","Opened","Labor hours","Labor","Parts","Other","Total","Flight hours","Cost per flight hour"';
+const COST_CSV_COLUMNS = 10;
 
 test("adds and removes labor and other costs and keeps the totals in step", async ({
   page,
@@ -42,6 +49,32 @@ test("adds and removes labor and other costs and keeps the totals in step", asyn
   await costs.getByRole("button", { name: "Remove Hangar fee" }).click();
   await expect(costs.getByText("No other costs recorded.")).toBeVisible();
   await expectTotals(costs, ["$0.00", "$0.00", "$0.00", "$0.00"]);
+});
+
+test("exports the cost CSV with the records time zone note rows after the data", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/costs");
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  const file = await (await downloading).path();
+  const lines = (await readFile(file, "utf8")).split("\r\n");
+  expect(lines[0]).toBe(COST_CSV_HEADER);
+  const total = lines.findIndex((line) => line.startsWith('"Total",'));
+  expect(total).toBeGreaterThan(0);
+  const empty = ',""'.repeat(COST_CSV_COLUMNS - 1);
+  expect(lines[total + 1]).toBe(`""${empty}`);
+  expect(lines[total + 2]).toBe(
+    `"Records time zone: Eastern Time (America/New_York)"${empty}`,
+  );
+  // The demo's two zone changes, listed in full (R79), not counted.
+  expect(lines.slice(total + 3)).toEqual([
+    expect.stringMatching(/^".+ UTC confirmed America\/New_York by .+"/),
+    expect.stringMatching(/^".+ UTC adopted America\/New_York by the system/),
+  ]);
+  for (const note of lines.slice(total + 2))
+    expect(note).toMatch(new RegExp(`^"[^"]+"${empty}$`));
 });
 
 test("a refused labor entry's error goes away once another cost is saved", async ({

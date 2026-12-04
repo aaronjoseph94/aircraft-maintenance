@@ -3,24 +3,34 @@
  *   password sign-in, flight sync, conflict review, provisioning, scoped access
  *   and session revocation.
  * Layer: Script. Local, disposable deployments only; refuses any other URL.
- * Dependencies: convex/browser, convex/_generated/api.js, node:assert, the
- *   Convex CLI.
+ * Dependencies: convex/browser, convex/_generated/api.js, node:assert,
+ *   scripts/importBundle.mjs, scripts/loadtest/guard.mjs, scripts/loopbackUrl.ts,
+ *   scripts/setupCode.ts (which runs the Convex CLI).
  *
- * The first run creates a local administrator and keeps its generated password
- * in git-ignored .env.local-admin.json, which the live browser test also reads.
+ * The first run claims the empty local deployment with a setup code made in
+ * process, as a customer would, and keeps the administrator's generated
+ * password in git-ignored .env.local-admin.json, which the live browser test
+ * also reads.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
+import { importBundle } from "./importBundle.mjs";
+import { localBackendUrl } from "./loadtest/guard.mjs";
 
 const ADMIN_FILE = ".env.local-admin.json";
 // Meter readings are stored in seconds.
 const HOUR = 3600;
 
-const url = await readLocalUrl();
+// The guard also checks the deployment the Convex CLI would select, which
+// opens setup; its URL pattern alone would pass a host after an `@`.
+const { loopbackBackendOrigin } = await importBundle({
+  entryPoints: [fileURLToPath(new URL("./loopbackUrl.ts", import.meta.url))],
+});
+const url = loopbackBackendOrigin(localBackendUrl());
 const account = await readOrCreateAdmin();
 const client = await signInAdmin(account);
 let snapshot = await client.query(api.operations.snapshot, {});
@@ -42,14 +52,6 @@ console.log(
   "Development-only administrator credentials are saved in ignored .env.local-admin.json. No secrets printed.",
 );
 
-async function readLocalUrl() {
-  const env = await readFile(".env.local", "utf8");
-  const localUrl = env.match(/^VITE_CONVEX_URL=(.*)$/m)?.[1]?.trim();
-  if (!localUrl || !/^http:\/\/(localhost|127\.0\.0\.1):/.test(localUrl))
-    throw new Error("This smoke test only runs on a local Convex backend.");
-  return localUrl;
-}
-
 async function readOrCreateAdmin() {
   try {
     return JSON.parse(await readFile(ADMIN_FILE, "utf8"));
@@ -65,26 +67,18 @@ async function createLocalAdmin() {
     name: "Local Administrator",
     password: generatePassword(),
   };
-  const convex = (args, input) =>
-    spawnSync("npx", ["convex", ...args], { input, encoding: "utf8" });
-  // The password travels over stdin, never in process arguments.
-  if (
-    convex(["env", "set", "BOOTSTRAP_ADMIN_PASSWORD"], admin.password)
-      .status !== 0
-  )
-    throw new Error("Could not stage the bootstrap password.");
-  let result;
-  try {
-    result = convex([
-      "run",
-      "admin:bootstrap",
-      JSON.stringify({ email: admin.email, name: admin.name }),
-    ]);
-  } finally {
-    convex(["env", "remove", "BOOTSTRAP_ADMIN_PASSWORD"]);
-  }
-  if (result.status !== 0)
-    throw new Error(result.stderr || "Bootstrap failed.");
+  // Only the code's fingerprint goes to the CLI; the code goes only to the
+  // claim.
+  const { openSetupWithNewCode } = await importBundle({
+    entryPoints: [fileURLToPath(new URL("./setupCode.ts", import.meta.url))],
+  });
+  const { code } = await openSetupWithNewCode();
+  const claimed = await new ConvexHttpClient(url).mutation(
+    api.setupCode.claim,
+    { code, ...admin },
+  );
+  if (!claimed.ok)
+    throw new Error(`The setup-code claim answered "${claimed.reason}".`);
   await writeFile(ADMIN_FILE, JSON.stringify(admin, null, 2) + "\n", {
     mode: 0o600,
   });

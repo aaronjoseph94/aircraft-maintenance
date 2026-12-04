@@ -3,17 +3,25 @@
  *   themes, with normal and larger text, at three phone sizes, a landscape
  *   phone and two tablet sizes, with a 60-character unbroken word in the
  *   records, never scrolls the page sideways and keeps its navigation on
- *   screen; and a dialog on a short screen keeps the focused field visible.
+ *   screen; the signed-out card fits the longest install name at 360 px; and
+ *   a dialog on a short screen keeps the focused field visible.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/viewport.ts,
+ *   tests/fixtures/installControl.ts, src/domain/installConfig.ts.
  *
  * A long part number, name or reference used to make a page wider than a
  * phone and push the bottom tab bar off-screen. Wide tables must scroll
  * inside their own container instead.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { resizeTo } from "../fixtures/viewport";
+import { resetInstall, setInstall } from "../fixtures/installControl";
+import { APP_NAME_MAX } from "../../src/domain/installConfig";
 
 const LONG_WORD = "W".repeat(60);
+// The longest name an install may have, unbroken: the hardest to fit.
+const LONGEST_NAME = "W".repeat(APP_NAME_MAX);
+const NARROWEST_PHONE = { width: 360, height: 780 };
 // Free-text fields people fill in: names, models, references, notes. Ids,
 // numbers and dates stay as they are, so the demo still loads.
 const TEXT_KEYS = new Set([
@@ -77,6 +85,7 @@ const ROUTES = [
   "/settings",
   "/board",
   "/glossary",
+  "/about",
   "/no-such-page",
 ];
 
@@ -98,7 +107,7 @@ for (const { theme, largeText } of LOOKS)
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".ds-skeleton")).toHaveCount(0);
       for (const viewport of VIEWPORTS) {
-        await page.setViewportSize(viewport);
+        await resizeTo(page, viewport);
         await settle(page);
         problems.push(
           ...(await layoutProblems(page)).map(
@@ -109,6 +118,30 @@ for (const { theme, largeText } of LOOKS)
     }
     expect(problems).toEqual([]);
   });
+
+test.describe("the signed-out card", () => {
+  test.afterEach(({ request }) => resetInstall(request));
+
+  for (const { theme, largeText } of LOOKS)
+    test(`fits the longest install name at 360 px in the ${theme} theme${largeText ? " with larger text" : ""}`, async ({
+      page,
+      request,
+    }) => {
+      await setInstall(request, {
+        config: { schemaVersion: 1, demo: "offered", appName: LONGEST_NAME },
+      });
+      await page.setViewportSize(NARROWEST_PHONE);
+      await openSignedOut(page, theme, largeText);
+      const name = page.locator(".welcome-card .ds-wordmark");
+      await expect(name).toHaveText(LONGEST_NAME);
+      const [card, mark] = await Promise.all([
+        page.locator(".welcome-card").boundingBox(),
+        name.boundingBox(),
+      ]);
+      expect(mark!.x + mark!.width).toBeLessThanOrEqual(card!.x + card!.width);
+      expect(await layoutProblems(page)).toEqual([]);
+    });
+});
 
 test("Start flight keeps the field being typed in on a short screen", async ({
   page,
@@ -142,9 +175,19 @@ async function openDemo(
   theme: "light" | "dark",
   largeText = false,
 ) {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await openSignedOut(page, theme, largeText);
+}
+
+// Opens "/" in the theme and text size asked for; without the demo flag the
+// first screen is the signed-out card.
+async function openSignedOut(
+  page: Page,
+  theme: "light" | "dark",
+  largeText: boolean,
+) {
   await page.addInitScript(
     ({ t, large }) => {
-      sessionStorage.setItem("mr-demo", "true");
       localStorage.setItem("mr-theme", t);
       if (large) localStorage.setItem("mr-large-text", "on");
     },
