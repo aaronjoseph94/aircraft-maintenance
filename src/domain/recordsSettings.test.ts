@@ -545,6 +545,13 @@ describe("statusesAsOfLine", () => {
     );
   });
 
+  it("marks a zone no one has confirmed, as the zone line does", () => {
+    const records = recordsSettingsOf({}, {});
+    expect(statusesAsOfLine("2026-12-01", records)).toBe(
+      "Statuses as of 2026-12-01, Eastern Time (America/New_York) (unconfirmed)",
+    );
+  });
+
   it("says the device's calendar was used without a profile", () => {
     expect(statusesAsOfLine("2026-12-01", undefined)).toBe(
       "Statuses as of 2026-12-01 on this device's calendar",

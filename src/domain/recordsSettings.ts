@@ -378,16 +378,30 @@ export function timeZoneCsvNoteLines(
  *
  * @param date - The records date, YYYY-MM-DD, from {@link recordsTodayOf}.
  * @param records - The profile's records settings, if known.
- * @returns "Statuses as of 2026-12-01, Central Time (America/Chicago)", or
- *   "Statuses as of 2026-12-01 on this device's calendar" without `records`.
+ * @returns "Statuses as of 2026-12-01, Central Time (America/Chicago)", the
+ *   zone as {@link recordsZoneWords} words it, or "Statuses as of 2026-12-01
+ *   on this device's calendar" without `records`.
  */
 export function statusesAsOfLine(
   date: string,
   records: RecordsSettings | undefined,
 ): string {
   return records
-    ? `Statuses as of ${date}, ${zoneLabel(records.timeZone.zone)}`
+    ? `Statuses as of ${date}, ${recordsZoneWords(records.timeZone)}`
     : `Statuses as of ${date} on this device's calendar`;
+}
+
+/**
+ * The records zone in the words every note and screen line uses, so none
+ * shows an unconfirmed zone (a deployment or built-in default) as settled.
+ *
+ * @param view - The profile's records zone.
+ * @returns "Central Time (America/Chicago)", with " (unconfirmed)" after it
+ *   while no one has confirmed the zone.
+ */
+export function recordsZoneWords(view: RecordsZoneFields): string {
+  const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
+  return `${zoneLabel(view.zone)}${unconfirmed}`;
 }
 
 const UNKNOWN_SAVER = "Unknown user";
@@ -424,8 +438,7 @@ function wholeChanges(changes: readonly SettingChange[]): ChangeLines {
 }
 
 function zoneLine(view: RecordsTimeZoneView): string {
-  const unconfirmed = view.confirmed ? "" : " (unconfirmed)";
-  return `Records time zone: ${zoneLabel(view.zone)}${unconfirmed}`;
+  return `Records time zone: ${recordsZoneWords(view)}`;
 }
 
 function readZone(row: SettingVersion | undefined) {
