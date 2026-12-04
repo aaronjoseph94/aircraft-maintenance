@@ -24,7 +24,7 @@ import {
   type LogbookTemplate,
 } from "../domain/logbook";
 import type { Snapshot } from "../domain/model";
-import { pageFooterNoteLines, recordsOf } from "../domain/recordsSettings";
+import { footerZoneNote } from "../domain/recordsSettings";
 import type { WorkOrder } from "../domain/workOrders";
 import { Field, Modal, errorText, useRevealError } from "./ui";
 import { LogbookPhotoStrip } from "./LogbookPhotos";
@@ -462,7 +462,7 @@ function EntryActions({ entry, status, order, onClose }: ActionsProps) {
   const { snapshot } = useWorkspace();
   // The footer names the zone and how many changes records-time-zone.csv
   // lists; the entry text itself is regulatory and never carries it (R12).
-  const zoneNote = pageFooterNoteLines(recordsOf(snapshot!), 0).join(" ");
+  const zoneNote = footerZoneNote(snapshot!);
   const disabled = status.busy || !entry.exportable;
   const exportWith =
     (action: () => Promise<string>) => (e: SyntheticEvent<HTMLElement>) =>

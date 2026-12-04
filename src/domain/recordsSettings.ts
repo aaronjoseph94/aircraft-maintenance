@@ -354,6 +354,19 @@ export function pageFooterNoteLines(
 }
 
 /**
+ * The compact zone note for a footer of one line, such as a logbook page's
+ * beside its page number: the zone, how many changes there are and where
+ * they are listed.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @returns {@link pageFooterNoteLines} with no changes listed, joined with
+ *   spaces.
+ */
+export function footerZoneNote(s: ProfileHolder): string {
+  return pageFooterNoteLines(recordsOf(s), 0).join(" ");
+}
+
+/**
  * The records time zone notes a CSV export, the records package README and
  * the workbook write: every change the profile holds, whole, since unlike a
  * page footer they have room for them all (R79). Changes read "from <zone>

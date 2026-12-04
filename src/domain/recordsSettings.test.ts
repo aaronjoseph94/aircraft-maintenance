@@ -14,6 +14,7 @@ import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
 import { MAX_NAME } from "../../tests/fixtures/organizationMaximums";
 import { localDate } from "./model";
 import {
+  footerZoneNote,
   MAX_LISTED_SETTING_CHANGES,
   planTimeZoneChange,
   recordsOf,
@@ -534,6 +535,18 @@ describe("timeZoneCsvNoteLines", () => {
     });
     expect(lines).toHaveLength(1 + MAX_LISTED_SETTING_CHANGES + 1);
     expect(lines.at(-1)).toBe("…and 2 earlier, listed in About these records.");
+  });
+});
+
+describe("footerZoneNote", () => {
+  it("is the compact footer note on one line: zone, count and the CSV", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: [CHANGED] }, {});
+    expect(footerZoneNote({ installProfile: { records } })).toBe(
+      pageFooterNoteLines(records, 0).join(" "),
+    );
+    expect(footerZoneNote({})).toBe(
+      "Records time zone: not yet known on this device",
+    );
   });
 });
 
