@@ -106,7 +106,7 @@ describe("capture.mjs --check", () => {
     );
   });
 
-  it("rejects a file outside the user-guide image folders", () => {
+  it("rejects a file outside the documentation image folders", () => {
     expectRefusal(
       [{ ...shot("a.png"), file: "public/a.png" }],
       'shots[0] (public/a.png): "file" must be a .png path under docs/wiki/images/, docs/previews/, docs/images/.',

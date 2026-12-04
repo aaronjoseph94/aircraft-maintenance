@@ -11,7 +11,7 @@ npm run docs:screenshots -- --port 4469 --only overview.png,alerts.png
 
 The command builds the app into a temporary folder, serves it as a demo-only install, and replays the steps listed for each picture in [`scripts/screenshots/docs-shots.json`](../../scripts/screenshots/docs-shots.json) with Playwright. Desktop pictures are 1280 × 800 CSS pixels and phone pictures 390 × 844, both at device scale factor 2. A picture over 400 KB is re-encoded with a 256-colour palette. The sign-in picture switches the served install to one that names a backend (`scripts/screenshots/install-sign-in.json`, a loopback address nothing listens on), since a demo-only install opens without sign-in.
 
-`CHROMIUM_PATH` names the browser; without it the script uses `/opt/pw-browsers/chromium` when that exists, else Playwright's own browser. The user-guide pictures in `docs/wiki/images/` and `docs/previews/` come from the same script with its default list, `scripts/screenshots/shots.json`.
+Set `CHROMIUM_PATH` to use a particular Chromium; without it the script uses Playwright's own browser (`npx playwright install chromium`). The user-guide pictures in `docs/wiki/images/` and `docs/previews/` come from the same script with its default list, `scripts/screenshots/shots.json`. Where a guide needs a picture the user guide already has (the Alerts page and the board view), it links to the copy in `docs/wiki/images/` instead of keeping a second one here.
 
 **Retake the pictures whenever a screen they show changes**, and check each new picture before committing it: demo data only, no real names, addresses, keys or tokens, and no customer branding.
 

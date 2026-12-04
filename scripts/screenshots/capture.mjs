@@ -16,18 +16,11 @@
  * context, so it starts from the demo's fictional seed; whatever else a
  * picture needs, its actions enter through the app's screens. A shot's
  * "install" swaps the served install config for that shot alone, for the
- * screens a demo-only install never shows (the sign-in card). CHROMIUM_PATH
- * names the browser; without it the container's Chromium is used when
- * present, else Playwright's own.
+ * screens a demo-only install never shows (the sign-in card). CHROMIUM_PATH,
+ * when set, names the browser; otherwise Playwright's own is used.
  */
 import { spawn, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,7 +41,6 @@ const SHOT_KEYS = ["file", "route", "viewport", "actions", "install"];
 const INSTALL_DIR = "scripts/screenshots/";
 // serve-dist's control path for swapping the served install config.
 const INSTALL_CONTROL_PATH = "/__install";
-const CONTAINER_CHROMIUM = "/opt/pw-browsers/chromium";
 // Above this a picture is re-encoded with a palette, so the docs stay light
 // to clone and to load on GitHub.
 const MAX_PNG_BYTES = 400 * 1024;
@@ -315,7 +307,7 @@ function startServer(dir, port) {
 
 async function captureAll(shots, baseUrl) {
   const { chromium } = await import("playwright");
-  const executablePath = chooseChromium();
+  const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(
     executablePath ? { executablePath } : {},
   );
@@ -327,11 +319,6 @@ async function captureAll(shots, baseUrl) {
   } finally {
     await browser.close();
   }
-}
-
-function chooseChromium() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  return existsSync(CONTAINER_CHROMIUM) ? CONTAINER_CHROMIUM : undefined;
 }
 
 async function captureShot(browser, baseUrl, shot) {
