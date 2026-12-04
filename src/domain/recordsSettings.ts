@@ -4,8 +4,8 @@
  *   zone note lines exports print.
  * Layer: Domain. Pure functions shared by Convex, the demo and the browser;
  *   no I/O, except that the note lines read the clock (zoneLabel).
- * Dependencies: zod, src/domain (fieldRules, installProfile (type), model,
- *   recordsTimeZone, rejection, settingVersions).
+ * Dependencies: zod, src/domain (fieldRules, hiddenCharacters, installProfile
+ *   (type), model, recordsTimeZone, rejection, settingVersions).
  *
  * A change applies from the moment it is saved: nothing recorded is re-dated
  * or renumbered, so the list of changes is how a reader learns which calendar
@@ -13,6 +13,7 @@
  */
 import { z } from "zod";
 import { requiredText } from "./fieldRules";
+import { withoutHiddenCharacters } from "./hiddenCharacters";
 import type { ProfileHolder } from "./installProfile";
 import { localDate } from "./model";
 import {
@@ -374,15 +375,20 @@ export function footerZoneNote(s: ProfileHolder): string {
  *
  * @param records - The profile's records settings, if known.
  * @returns The zone line (" (unconfirmed)" while unconfirmed); up to
- *   {@link MAX_LISTED_SETTING_CHANGES} change lines, newest first; a count of
- *   any beyond that, listed in About these records; then, when the profile
- *   lists only the newest, a pointer to the change log. Without `records`,
- *   one line saying the zone is not yet known on this device.
+ *   {@link MAX_LISTED_SETTING_CHANGES} change lines, newest first, without
+ *   hidden characters; a count of any beyond that, listed in About these
+ *   records; then, when the profile lists only the newest, a pointer to the
+ *   change log. Without `records`, one line saying the zone is not yet known
+ *   on this device.
  */
 export function timeZoneCsvNoteLines(
   records: RecordsSettings | undefined,
 ): string[] {
-  return noteLines(records, wholeChanges, restLine);
+  // A spreadsheet shows a bidi control as written, so a reason holding one
+  // could read as another zone or date; PDFs drop them as they draw (R83).
+  return noteLines(records, wholeChanges, restLine).map(
+    withoutHiddenCharacters,
+  );
 }
 
 /**

@@ -475,6 +475,20 @@ describe("timeZoneCsvNoteLines", () => {
     );
   const header = `Records time zone: ${zoneLabel(CHICAGO)}`;
 
+  it("drops hidden characters a saver's name or reason holds", () => {
+    const records = recordsSettingsOf({ recordsTimeZone: [CHANGED] }, {});
+    const [change] = records.timeZone.changes;
+    const lines = timeZoneCsvNoteLines({
+      timeZone: {
+        ...records.timeZone,
+        changes: [
+          { ...change, by: "Jor\u202Edan", reason: "Base\u2066 moved\u200F" },
+        ],
+      },
+    });
+    expect(lines[1]).toMatch(/by Jordan; reason: Base moved$/);
+  });
+
   it("says the zone is not yet known without a profile", () => {
     expect(timeZoneCsvNoteLines(undefined)).toEqual([
       "Records time zone: not yet known on this device",
