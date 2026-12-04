@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the label and tag length limits, the label QR size,
- *   the tag company's fitted size, the tag's records time zone note, and
- *   the escaping of printed text.
+ *   the tag company's fitted size, the tag rows' densities, the tag's
+ *   records time zone note, and the escaping of printed text.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/inventoryPrintDocument.ts, tests/fixtures
  *   (workOrders, requiredParts, organizationMaximums).
@@ -12,6 +12,7 @@ import { expect, it } from "vitest";
 import {
   htmlEscape,
   inventoryPrintDocument,
+  TAG_DENSITY_COUNT,
   tagCompanyFontPt,
 } from "./inventoryPrintDocument";
 import { workOrderComponent } from "../../tests/fixtures/workOrders";
@@ -148,6 +149,39 @@ it("prints the whole company at its fitted size in a box that keeps its height",
     `<strong style="font-size:${tagCompanyFontPt(MAX_NAME)}pt">${MAX_NAME}</strong>`,
   );
   expect(html).toMatch(/\.tag header strong\{[^}]*min-height:19\.8pt/);
+});
+
+it("prints a tag's rows at the density asked for, roomy by default", async () => {
+  const style = async (density?: number) => {
+    const html = await inventoryPrintDocument({
+      item: component,
+      kind: "tag",
+      height: 4,
+      tag,
+      zoneNote,
+      density,
+    });
+    const text = /\.tag\{font-size:([\d.]+)pt/.exec(html)?.[1];
+    const row = /\.field\{[^}]*min-height:([\d.]+)pt/.exec(html)?.[1];
+    const label = /\.field b\{[^}]*font-size:([\d.]+)pt/.exec(html)?.[1];
+    return [text, row, label];
+  };
+  expect(TAG_DENSITY_COUNT).toBe(4);
+  expect(await style()).toEqual(["7", "10.8", "6.5"]);
+  expect(await style(1)).toEqual(["7", "0", "6.5"]);
+  expect(await style(2)).toEqual(["6.5", "0", "6.5"]);
+  expect(await style(3)).toEqual(["6", "0", "6"]);
+  for (const density of [-1, 4, 1.5])
+    await expect(
+      inventoryPrintDocument({
+        item: component,
+        kind: "tag",
+        height: 4,
+        tag,
+        zoneNote,
+        density,
+      }),
+    ).rejects.toThrow(new RangeError("Choose a tag density from 0 to 3."));
 });
 
 it("prints the records time zone line, escaped, beside a tag's QR code only", async () => {
