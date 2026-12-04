@@ -81,10 +81,10 @@ export function cutToWidth(
   width: number,
   ellipsis = "…",
 ): string {
-  if (doc.getTextWidth(text) <= width) return text;
+  if (fitsOneLine(doc, text, width)) return text;
   const chars = Array.from(text);
   const fits = (n: number) =>
-    doc.getTextWidth(chars.slice(0, n).join("") + ellipsis) <= width;
+    fitsOneLine(doc, chars.slice(0, n).join("") + ellipsis, width);
   let low = 0;
   let high = chars.length;
   while (low < high) {
@@ -93,6 +93,16 @@ export function cutToWidth(
     else high = mid - 1;
   }
   return chars.slice(0, low).join("") + ellipsis;
+}
+
+// The wrap measures right-to-left text a few per cent wider than
+// getTextWidth does, so a line cut by width alone can still wrap in a
+// footer or cell; it must pass both measures to take one line.
+function fitsOneLine(doc: jsPDF, text: string, width: number): boolean {
+  return (
+    doc.getTextWidth(text) <= width &&
+    doc.splitTextToSize(text, width).length === 1
+  );
 }
 
 // On a line holding right-to-left text, a zero-width left-to-right mark

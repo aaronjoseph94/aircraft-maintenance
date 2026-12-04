@@ -406,6 +406,17 @@ describe("cutToWidth", () => {
     }
     expect(cutToWidth(doc, "W".repeat(500), 50, "...")).toMatch(/W\.\.\.$/);
   });
+
+  it("cuts right-to-left text so the wrap keeps it on one line", () => {
+    const embedded = new jsPDF({ unit: "mm" });
+    embedFont(embedded, font);
+    embedded.setFontSize(8);
+    const text = `${RTL_SAMPLES[1][1]} N55X `.repeat(30);
+    for (const width of [40, 100, TEXT_WIDTH_MM]) {
+      const cut = cutToWidth(embedded, text, width);
+      expect(embedded.splitTextToSize(cut, width)).toEqual([cut]);
+    }
+  });
 });
 
 describe("drawBoldText", () => {
