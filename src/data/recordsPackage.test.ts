@@ -2,7 +2,8 @@
  * Responsibility: Pins the assembled records package: its name, the files in
  *   the ZIP, the README's skipped list, change-log paging, data: URL files,
  *   a download that fails, the progress messages, the organization in the
- *   README and on records.pdf, and the records date and zone they count in.
+ *   README and on records.pdf, records.pdf's page labels, and the records
+ *   date and zone they count in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: vitest, fflate, node:fs, src/data/recordsPackage.ts,
  *   src/data/backend.ts (types), src/data/demo.ts, src/domain/model.ts,
@@ -160,6 +161,19 @@ async function pdfPageText(bytes: Uint8Array, n: number): Promise<string> {
   return items.map((item) => ("str" in item ? item.str : "")).join("\n");
 }
 
+// Every page's text runs, page 1 first.
+async function pdfPagesRuns(bytes: Uint8Array): Promise<string[][]> {
+  const task = getDocument({ data: bytes.slice() });
+  const doc = await task.promise;
+  const pages: string[][] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const { items } = await (await doc.getPage(n)).getTextContent();
+    pages.push(items.map((item) => ("str" in item ? item.str : "")));
+  }
+  await task.destroy();
+  return pages;
+}
+
 describe("exportRecordsPackage", () => {
   it("names the organization in the README and on records.pdf", async () => {
     stubFetch({});
@@ -182,6 +196,13 @@ describe("exportRecordsPackage", () => {
     const firstPage = await pdfPageText(files["records.pdf"], 1);
     expect(firstPage).toContain("Skyline, certificate number SKY123");
     expect(firstPage).toContain(RECORDS_COPY_LINE);
+  });
+
+  it("prints the registration and page number whole on every page, portrait ones included", async () => {
+    const { files } = await packageFiles(demoSnapshot(), NOW);
+    const pages = await pdfPagesRuns(files["records.pdf"]);
+    for (const [i, runs] of pages.entries())
+      expect(runs).toContain(`N206DF | Page ${i + 1} of ${pages.length}`);
   });
 
   it("zips the README, PDF, one CSV per table and the aircraft's files", async () => {
