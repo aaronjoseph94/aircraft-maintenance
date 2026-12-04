@@ -8,8 +8,9 @@
  *   when a sign-out clears the device, which install profiles reach the
  *   workspace, the sign-in failure message, the setup screen and its offer
  *   on sign-in before an install has an administrator, the privacy and
- *   terms pages before sign-in and their links, signing out offline
- *   or with unsynced work, the service worker's notices, and where error
+ *   terms pages before sign-in and their links, signing out offline,
+ *   with unsynced work or when storage refuses a removal, the service
+ *   worker's notices, and where error
  *   reporting and the number field guard are wired.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/main.tsx, src/data/installConfig.ts,
@@ -1259,6 +1260,45 @@ describe("signing in and out", () => {
     expect(live.signOut).toHaveBeenCalled();
   });
 
+  it("still removes the sign-in and reloads when the device cannot be fully cleared", async () => {
+    const consoleError = spyOnConsoleError();
+    const refusal = new Error(
+      "Browser storage refused to remove 1 form draft(s) from this device.",
+    );
+    const signOutLocal = vi.fn(async () => {
+      throw refusal;
+    });
+    screen({ signOutLocal }, SIGNED_IN, snapshot("pilot"));
+    live.onExit!();
+    await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(live.signOut).toHaveBeenCalled();
+    expect(window.alert).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(
+      "This device could not be fully cleared on sign-out.",
+      refusal,
+    );
+  });
+
+  it("says the user may still be signed in when the browser refuses to remove the sign-in", async () => {
+    spyOnConsoleError();
+    const refuseRemoving = `mr-auth:${CONVEX_URL}:`;
+    vi.stubGlobal(
+      "localStorage",
+      deviceStorage(LIVE_CONFIG, { refuseRemoving }),
+    );
+    screen({}, SIGNED_IN, snapshot("pilot"));
+    live.onExit!();
+    await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+    expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+    expect(live.signOut).toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^This browser would not let the app remove your sign-in/,
+      ),
+    );
+  });
+
   it("asks first, clearing nothing, while the user has unsynced work", async () => {
     const entry = { operation: { authorId: "pilot" }, queuedAt: 1 };
     screen({ queue: [entry] }, SIGNED_IN, snapshot("pilot"));
@@ -1758,6 +1798,7 @@ function stubBrowser(config: object | null = LIVE_CONFIG, device: Device = {}) {
   live.added = [];
   vi.stubGlobal("window", {
     location,
+    alert: vi.fn(),
     history: {
       state: ROUTER_STATE,
       replaceState: vi.fn(),

@@ -107,6 +107,10 @@ initTheme();
 const SIGN_IN_FAILED =
   "Email or password is incorrect. After too many wrong tries, sign-in pauses for a while; your administrator can reset your password.";
 const DEMO_SESSION_KEY = "mr-demo";
+const DEVICE_NOT_CLEARED =
+  "This device could not be fully cleared on sign-out.";
+const SIGN_IN_NOT_REMOVED =
+  "This browser would not let the app remove your sign-in, so you may still be signed in on this device. Close every window of this browser, or clear this site's data in the browser settings, before anyone else uses it.";
 // Re-render on this beat so seven-day offline access also ends in an app left
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
@@ -424,6 +428,7 @@ function exitDemo() {
   void useWorkspace
     .getState()
     .signOutLocal()
+    .catch((error: unknown) => reportProblem(DEVICE_NOT_CLEARED, error))
     .finally(() => window.location.assign("/"));
 }
 function SetupProblem({
@@ -839,12 +844,37 @@ async function signOutOfLive(
   // the previous member's alerts (ADR-0012). A browser that cannot
   // unsubscribe must not keep anyone signed in; the failure is reported.
   if (backend) await releasePushDevice(backend).catch(captureError);
-  await useWorkspace.getState().signOutLocal();
+  // Whatever the device fails to clear, the sign-in below must still go.
+  await useWorkspace
+    .getState()
+    .signOutLocal()
+    .catch((error: unknown) => reportProblem(DEVICE_NOT_CLEARED, error));
   // Offline the server can't be told; removing the stored tokens is what
   // signs this device out.
-  live.authStorage.removeAll();
-  if (navigator.onLine) await signOut();
+  const signInRemoved = removeSignIn(live);
+  // Ending the server session also stops a token left behind from
+  // refreshing; tokens already gone sign the device out without it.
+  if (navigator.onLine) await endServerSession(signOut);
+  if (!signInRemoved) window.alert(SIGN_IN_NOT_REMOVED);
   window.location.reload();
+}
+async function endServerSession(signOut: AuthActions["signOut"]) {
+  try {
+    await signOut();
+  } catch (error) {
+    reportProblem("The server session could not be ended.", error);
+  }
+}
+// False, reported, when storage refuses: the caller must then tell the user,
+// since a reload alone would open the workspace for them again.
+function removeSignIn(live: LiveConnection): boolean {
+  try {
+    live.authStorage.removeAll();
+    return true;
+  } catch (error) {
+    reportProblem("This device's sign-in could not be removed.", error);
+    return false;
+  }
 }
 // While the install has no administrator, nobody can sign in yet: the notice
 // replaces the form.
