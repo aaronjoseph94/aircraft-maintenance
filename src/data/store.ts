@@ -53,6 +53,7 @@ import { demoBackend } from "./demoBackend";
 import { demoWorkspaceView } from "./demoHistory";
 import { CONVEX_FAILURE_PREFIX, errorText } from "./errors";
 import {
+  SETUP_DRAFT_PREFIX,
   UNSCOPED_SETUP_DRAFT_NOTICE,
   discardUnscopedSetupDrafts,
 } from "./aircraftSetupSession";
@@ -280,7 +281,7 @@ const DRAFT_PREFIXES = [
   "mr-guided:",
   "mr-flight-sessions:",
   "mr-checks:",
-  "mr-setup:",
+  SETUP_DRAFT_PREFIX,
   LEGAL_DRAFT_PREFIX,
 ];
 // When a session ends without a sign-out, only an administrator's
@@ -321,6 +322,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   async initialize(namespace, demo) {
     dropArrivals();
     signedOut = false;
+    const discarded = discardUnscopedSetupDrafts(namespace);
     set({
       ready: false,
       snapshot: null,
@@ -330,9 +332,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
       demo,
       blocked: false,
       error: "",
-      notice: discardUnscopedSetupDrafts(namespace)
-        ? UNSCOPED_SETUP_DRAFT_NOTICE
-        : "",
+      notice: discarded ? UNSCOPED_SETUP_DRAFT_NOTICE : "",
     });
     try {
       const opened = await readDeviceWorkspace(namespace, demo);

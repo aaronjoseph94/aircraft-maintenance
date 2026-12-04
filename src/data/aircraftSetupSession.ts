@@ -50,9 +50,8 @@ export interface SetupCommitPorts {
 export const UNSCOPED_SETUP_DRAFT_NOTICE =
   "An unsaved aircraft setup draft from before this update was cleared. Saved records are not affected.";
 
-// src/data/store.ts clears keys under this prefix and the namespace on
-// sign-out.
-const DRAFT_KEY_PREFIX = "mr-setup:";
+/** The localStorage prefix of every setup draft, which sign-out sweeps. */
+export const SETUP_DRAFT_PREFIX = "mr-setup:";
 const NEW_AIRCRAFT = "new";
 const EMPTY_DRAFT: SetupDraft = { inspectionCsv: "", adCsv: "", done: [] };
 const STORAGE_BLOCKED =
@@ -77,7 +76,7 @@ export function setupDraftKey(
   userId: string,
   aircraftUuid: string | undefined,
 ): string {
-  return `${DRAFT_KEY_PREFIX}${namespace}:${userId}:${aircraftUuid ?? NEW_AIRCRAFT}`;
+  return `${SETUP_DRAFT_PREFIX}${namespace}:${userId}:${aircraftUuid ?? NEW_AIRCRAFT}`;
 }
 
 /**
@@ -85,17 +84,18 @@ export function setupDraftKey(
  * cannot be attributed to anyone, so none is handed to whoever signs in.
  *
  * @param namespace - The workspace namespace being opened.
- * @returns True when one was deleted, so the user can be told once.
+ * @returns True when one was deleted, so the user can be told once. Never
+ *   throws: a draft storage refuses to delete stays, unread, for the next
+ *   open to try again.
  */
 export function discardUnscopedSetupDrafts(namespace: string): boolean {
-  const prefix = `${DRAFT_KEY_PREFIX}${namespace}:`;
+  const prefix = `${SETUP_DRAFT_PREFIX}${namespace}:`;
   // An unscoped key ends in the aircraft alone; a scoped one has the user id
   // and a colon before it.
   const unscoped = storedKeys().filter(
     (key) => key.startsWith(prefix) && !key.slice(prefix.length).includes(":"),
   );
-  for (const key of unscoped) localStorage.removeItem(key);
-  return unscoped.length > 0;
+  return unscoped.filter(removeStoredKey).length > 0;
 }
 
 /**
@@ -266,6 +266,18 @@ function persistDraft(key: string, draft: SetupDraft): string {
   } catch {
     // Blocked or full storage: the draft stays on screen for this visit.
     return STORAGE_BLOCKED;
+  }
+}
+
+// Storage that is blocked, or corrupted in some browsers, refuses removal. The
+// unscoped draft then stays on disk but harmless, since no code reads an
+// unscoped key, and opening the workspace must not fail over it.
+function removeStoredKey(key: string): boolean {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
   }
 }
 

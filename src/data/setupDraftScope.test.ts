@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins that an aircraft-setup draft never reaches another
  *   user of the device: across sign-out, a session's end, the demo's account
- *   switch, and the one-time discard of drafts saved before they were scoped.
+ *   switch, and the one-time discard of drafts saved before they were scoped,
+ *   which never stops the workspace opening.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data (store, aircraftSetupSession, demo), src/domain/model
  *   (types).
@@ -33,7 +34,7 @@ function stubStorage(entries: Record<string, string> = {}) {
     removeItem: (key: string) => void delete storage[key],
   };
   for (const [name, value] of Object.entries(methods))
-    Object.defineProperty(storage, name, { value });
+    Object.defineProperty(storage, name, { value, configurable: true });
   vi.stubGlobal("localStorage", storage);
   return storage;
 }
@@ -102,6 +103,24 @@ it("keeps the demo administrator's draft from the previewed owner account", asyn
   const ofOwner = setupDraftKey(namespace, owner, aircraft);
   openSetupSession(ofOwner);
   expect(setupSession(ofOwner).draft).toEqual(EMPTY);
+});
+
+it("opens the workspace when storage refuses to delete an unscoped draft", async () => {
+  const namespace = "setup-scope-blocked-removal";
+  const unscoped = `mr-setup:${namespace}:aircraft-1`;
+  const storage = stubStorage({ [unscoped]: JSON.stringify(EMPTY) });
+  Object.defineProperty(storage, "removeItem", {
+    value: () => {
+      throw new DOMException("Storage is blocked.", "SecurityError");
+    },
+  });
+  vi.stubGlobal("navigator", { onLine: true });
+  const { useWorkspace } = await import("./store");
+
+  await useWorkspace.getState().initialize(namespace, false);
+
+  expect(useWorkspace.getState()).toMatchObject({ ready: true, notice: "" });
+  expect(Object.keys(storage)).toEqual([unscoped]);
 });
 
 it.each([
