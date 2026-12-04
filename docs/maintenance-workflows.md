@@ -1,5 +1,7 @@
 # Maintenance and inventory workflows
 
+> **In short:** how inspections, components, due soon and overdue, and inventory behave, who may change them and with what connection, and how saves stay consistent when two people work at once.
+
 This phase deliberately skips entering real aircraft and users. The local demo stays separate from operational data. Existing records remain available through Flight Program ownership or the system administrator’s unassigned-records view. Older caches require an online refresh.
 
 ## Access and connectivity

@@ -1,5 +1,7 @@
 # Paper check
 
+> **In short:** the paper check is a one-page monthly list of what the app recorded for one aircraft, with a **Checked** column to tick against the paper logbook, which stays the maintenance record.
+
 While an organisation keeps paper logbooks beside the app, someone compares the two once a month. The **paper check** is a one-page list of what the app recorded for one aircraft in one month, with an empty **Checked** column to tick against the paper logbook. It lists the app's rows as recorded; the signed paper logbook stays the maintenance record ([ADR-0004](adr/0004-logbook-generator-and-status-record-system.md)), so the check is a checklist, not a record, and its footer says so.
 
 ## Where

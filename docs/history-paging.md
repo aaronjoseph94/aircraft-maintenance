@@ -1,5 +1,7 @@
 # History paging
 
+> **In short:** the workspace holds a retention window of history and loads older flights, problem reports, work orders, parts requests, purchase orders and flight plans page by page ([ADR-0013](adr/0013-history-retention-window.md)). This page is for developers.
+
 The workspace keeps a retention window of history; older flights, problem reports, work orders, parts requests, purchase orders and flight plans load page by page ([ADR-0013](adr/0013-history-retention-window.md)). This page holds the window's rule, the derived columns and tables its reads use, the saves, queries and screens built on it, the release steps, and what it reads.
 
 Status: the window is on, and since H5 it covers parts requests, purchase orders and flight plans too. At 20 fleet-years every snapshot succeeds: the administrator's reads 7.27 MiB at one year and 8.84 at twenty. It misses the plan's 4 MiB bar and grows about 0.08 MiB a year, from the ADs' compliance history and component movements ADR-0013 keeps complete ([what still grows](#measured-at-20-fleet-years-s8-h5-release)).

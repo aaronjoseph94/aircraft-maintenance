@@ -1,5 +1,7 @@
 # Flight Program access
 
+> **In short:** the Flight Program is the first access boundary: every aircraft and storage location belongs to one program, and permission groups grant read, flight, discrepancy, resolve and maintenance permissions over all or some of its aircraft.
+
 Flight Program is the first access boundary. Each aircraft and storage location has one owning program. Flights, discrepancies, and aircraft inspections follow the aircraft. Components retain program ownership in inventory; component requirements and movement history follow the component. Stock belongs to its location's program.
 
 ## Setup

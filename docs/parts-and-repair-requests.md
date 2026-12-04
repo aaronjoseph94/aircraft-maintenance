@@ -1,5 +1,7 @@
 # Parts and repair requests
 
+> **In short:** a parts or repair request is raised from the sidebar or from the record that needs it, and followed through purchase orders and receiving to fulfilment.
+
 Use **Parts & repair requests** in the sidebar, or the **Parts / repair requests** button on a discrepancy, inspection, saved work-order task, job card, component, component requirement, or inventory stock item.
 
 1. Create a request. The source and aircraft identity are carried into the request; existing required-parts lists and manual references prefill where available. Review quantities, priority, needed date, vendor and delivery address.

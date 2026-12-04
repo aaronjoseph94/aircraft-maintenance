@@ -1,5 +1,7 @@
 # Install setup: the first administrator
 
+> **In short:** the customer creates the install's first system administrator at `<site>/setup` with a one-time setup code only they have seen; the vendor receives only its fingerprint. Setup then closes for good. The overview of the whole install flow is in [getting started: install setup](getting-started/install-setup.md).
+
 A new install has no accounts. The customer creates its first system administrator on the install's setup page, `<site>/setup`, with a one-time **setup code** that only they have seen. Setup then closes for good, and administrators create every other account ([ADR-0002](adr/0002-administrator-provisioned-accounts.md)). The customer's side, from opening their accounts to Getting started, is in [the install guide](guide/install-guide.md). The decision, the code's strength and the threats it answers are in [ADR-0018](adr/0018-first-administrator-by-one-time-setup-code.md).
 
 ## The setup code

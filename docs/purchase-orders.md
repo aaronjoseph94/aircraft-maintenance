@@ -1,5 +1,7 @@
 # Purchase orders
 
+> **In short:** a purchase order is one order to one vendor in the active Flight Program, managed by Flight Program administrators from draft through shipment and receipt to close.
+
 Purchase orders belong to the active Flight Program and require Flight Program administrator access (the app's messages say "inventory administrator"), matching inventory permissions. One PO represents one vendor/order. Create them under **Purchase orders** or from an inspection’s **Create PO for parts** button.
 
 Inspection orders display the required, on-hand, available and on-order quantities. Suggested quantities deduct available stock (on hand less reservations, and nothing once the lot is past its expiration date, as in the inspection's parts check), outstanding issued quantities and existing draft quantities for that inspection. They remain editable; stock is never reserved. Assign different vendors to lines (or split a line) to create separate drafts in one transaction. A single-vendor inspection order can instead be appended to a matching existing draft. Shipping charges are reviewed separately when creating multiple vendor POs.

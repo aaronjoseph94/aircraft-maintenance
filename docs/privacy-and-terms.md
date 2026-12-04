@@ -1,5 +1,7 @@
 # Privacy notice and terms of use
 
+> **In short:** each install publishes its own privacy notice and terms of use as numbered versions. The app ships only an outline for the customer's lawyer and the vendor's error-report paragraph, and the customer organization is responsible for the wording.
+
 Each install publishes its own privacy notice and terms of use. The customer
 organization is responsible for what they say, so the app ships no legal
 wording of its own: only an outline for the customer's lawyer, and the
