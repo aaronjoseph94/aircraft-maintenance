@@ -223,7 +223,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 - The window starts at midnight UTC, so a record at the edge appears in both places, never in neither.
 - The records package always pages full history; one made offline is marked partial (H4).
 - Why: Convex refuses one request that reads more than 16 MiB. Without the window the workspace stopped loading at about two fleet-years ([Capacity and limits](capacity-and-limits.md)).
-- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([README](../../deployment.md#one-off-steps-for-deployments-with-older-data)).
+- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([deployment guide](../../deployment.md#one-off-steps-for-deployments-with-older-data)).
 
 ## File links
 
