@@ -11,7 +11,7 @@
  * The components step saves as it goes (through the component and template
  * forms); inspections and ADs are saved only by the commit step, after the
  * dry run. The draft (both CSV texts and the rows already saved) lives in
- * localStorage per aircraft, so a failed commit can be resumed.
+ * localStorage per user and aircraft, so a failed commit can be resumed.
  */
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -22,6 +22,7 @@ import {
   forgetSetupDraft,
   openSetupSession,
   retrySetupCommit,
+  setupDraftKey,
   setupSession,
   startSetupCommit,
   subscribeSetupSessions,
@@ -66,8 +67,6 @@ import { EmptyState, NoticeBar, PageHeader } from "./design";
 import { Modal } from "./ui";
 import "../styles/screens/setup.css";
 
-// src/data/store.ts clears localStorage keys with this prefix on sign-out.
-const DRAFT_KEY_PREFIX = "mr-setup";
 const STEP_LABELS: Record<SetupStep, string> = {
   aircraft: "Aircraft",
   components: "Components installed",
@@ -120,28 +119,37 @@ export function AircraftSetupPage({
       </EmptyState>
     );
   const aircraft = s.aircraft.find((a) => a.uuid === aircraftUuid);
-  if (aircraftUuid && !aircraft)
-    return (
-      <EmptyState
-        title="Aircraft not found"
-        action={
-          <Link className="button" to="/aircraft/setup">
-            Start a new setup
-          </Link>
-        }
-      >
-        This aircraft is not in the active Flight Program.
-      </EmptyState>
-    );
+  if (aircraftUuid && !aircraft) return <AircraftNotFound />;
+  // Keyed by the draft: the guard for a user change in place, such as the
+  // demo's owner and board previews, which swap the user without leaving the
+  // workspace. The remount drops the wizard's form state and binds only the
+  // new user's draft. The live app leaves the workspace between users
+  // (liveScreen.test.ts); no DOM test covers this key.
+  const draftKey = setupDraftKey(namespace, s.user.id, aircraftUuid);
   return (
     <SetupWizard
-      key={aircraftUuid ?? "new"}
+      key={draftKey}
       s={s}
       aircraft={aircraft}
       step={step}
       writable={online && connected}
-      draftKey={`${DRAFT_KEY_PREFIX}:${namespace}:${aircraftUuid ?? "new"}`}
+      draftKey={draftKey}
     />
+  );
+}
+
+function AircraftNotFound() {
+  return (
+    <EmptyState
+      title="Aircraft not found"
+      action={
+        <Link className="button" to="/aircraft/setup">
+          Start a new setup
+        </Link>
+      }
+    >
+      This aircraft is not in the active Flight Program.
+    </EmptyState>
   );
 }
 

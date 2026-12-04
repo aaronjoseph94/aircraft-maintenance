@@ -107,6 +107,14 @@ initTheme();
 const SIGN_IN_FAILED =
   "Email or password is incorrect. After too many wrong tries, sign-in pauses for a while; your administrator can reset your password.";
 const DEMO_SESSION_KEY = "mr-demo";
+const DEVICE_NOT_CLEARED =
+  "This device could not be fully cleared on sign-out.";
+const ANSWER_NOT_APPLIED =
+  "The server's latest answer could not be applied on this device.";
+const SIGN_IN_NOT_REMOVED =
+  "This browser would not let the app remove your sign-in, so you may still be signed in on this device. Close every window of this browser, or clear this site's data in the browser settings, before anyone else uses it.";
+const RECORDS_NOT_REMOVED =
+  "This browser would not let the app remove all of your records from this device, so the next person may see them. Close every window of this browser, or clear this site's data in the browser settings, before anyone else uses it.";
 // Re-render on this beat so seven-day offline access also ends in an app left
 // open, not only at the next reload.
 const ACCESS_RECHECK_MS = 15_000;
@@ -424,6 +432,7 @@ function exitDemo() {
   void useWorkspace
     .getState()
     .signOutLocal()
+    .catch((error: unknown) => reportProblem(DEVICE_NOT_CLEARED, error))
     .finally(() => window.location.assign("/"));
 }
 function SetupProblem({
@@ -806,10 +815,13 @@ function useReceiveSnapshot(
 ) {
   const { result, isAuthenticated, isLoading, online, socket, ready } = session;
   useEffect(() => {
+    const handOver = (snapshot: Parameters<Workspace["receive"]>[0]) =>
+      void receive(snapshot).catch((error: unknown) =>
+        reportProblem(ANSWER_NOT_APPLIED, error),
+      );
     if (!ready) return;
-    if (result !== undefined && isAuthenticated) void receive(result);
-    else if (!isLoading && !isAuthenticated && online && socket)
-      void receive(null);
+    if (result !== undefined && isAuthenticated) handOver(result);
+    else if (!isLoading && !isAuthenticated && online && socket) handOver(null);
   }, [result, isAuthenticated, isLoading, online, socket, ready, receive]);
 }
 // The profile is kept in the snapshot's device copy, so it is handed over
@@ -839,12 +851,49 @@ async function signOutOfLive(
   // the previous member's alerts (ADR-0012). A browser that cannot
   // unsubscribe must not keep anyone signed in; the failure is reported.
   if (backend) await releasePushDevice(backend).catch(captureError);
-  await useWorkspace.getState().signOutLocal();
+  // Whatever the device fails to clear, the sign-in below must still go.
+  const deviceCleared = await clearDevice();
   // Offline the server can't be told; removing the stored tokens is what
   // signs this device out.
-  live.authStorage.removeAll();
-  if (navigator.onLine) await signOut();
+  const signInRemoved = removeSignIn(live);
+  // Ending the server session also stops a token left behind from
+  // refreshing; tokens already gone sign the device out without it.
+  if (navigator.onLine) await endServerSession(signOut);
+  // One alert: the sign-in left behind is the worse case, and the same
+  // remedy clears the records too.
+  if (!signInRemoved) window.alert(SIGN_IN_NOT_REMOVED);
+  else if (!deviceCleared) window.alert(RECORDS_NOT_REMOVED);
   window.location.reload();
+}
+// False, reported, when part of the device could not be cleared: offline,
+// the reload would open the kept copy for the next person, so the user must
+// be told.
+async function clearDevice(): Promise<boolean> {
+  try {
+    await useWorkspace.getState().signOutLocal();
+    return true;
+  } catch (error) {
+    reportProblem(DEVICE_NOT_CLEARED, error);
+    return false;
+  }
+}
+async function endServerSession(signOut: AuthActions["signOut"]) {
+  try {
+    await signOut();
+  } catch (error) {
+    reportProblem("The server session could not be ended.", error);
+  }
+}
+// False, reported, when storage refuses: the caller must then tell the user,
+// since a reload alone would open the workspace for them again.
+function removeSignIn(live: LiveConnection): boolean {
+  try {
+    live.authStorage.removeAll();
+    return true;
+  } catch (error) {
+    reportProblem("This device's sign-in could not be removed.", error);
+    return false;
+  }
 }
 // While the install has no administrator, nobody can sign in yet: the notice
 // replaces the form.

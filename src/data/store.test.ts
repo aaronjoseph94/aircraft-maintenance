@@ -1125,6 +1125,34 @@ it("clears what the device keeps for the user on sign-out, except other people's
   vi.unstubAllGlobals();
 });
 
+it("clears everything else, then says so, when storage refuses to remove a draft on sign-out", async () => {
+  const namespace = "sign-out-refused-draft-test";
+  const refused = `mr-checks:${namespace}:user:list`;
+  const storage: Record<string, string> = {
+    [refused]: "{}",
+    [`mr-guided:${namespace}:user`]: "{}",
+    [`mr-setup:${namespace}:user:demo-206`]: "{}",
+  };
+  Object.defineProperty(storage, "removeItem", {
+    value: (key: string) => {
+      if (key === refused)
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      delete storage[key];
+    },
+  });
+  vi.stubGlobal("localStorage", storage);
+  const workspace = await signedInWorkspace(namespace);
+
+  await expect(workspace.getState().signOutLocal()).rejects.toThrow(
+    "Browser storage refused to remove 1 form draft(s) from this device.",
+  );
+
+  expect(Object.keys(storage)).toEqual([refused]);
+  expect(workspace.getState()).toMatchObject({ snapshot: null, blocked: true });
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  vi.unstubAllGlobals();
+});
+
 it("does not put back an entry the server refuses after the user signed out", async () => {
   const { ConvexError } = await import("convex/values");
   const namespace = "sign-out-race-test";
@@ -1649,6 +1677,31 @@ it("clears the legal text drafts, and only them, when the session ends", async (
     `mr-flight-sessions:${namespace}:pilot:program`,
     "mr-legal:other:admin-a:privacyNotice",
   ]);
+  vi.unstubAllGlobals();
+});
+
+it("clears the cached copy before saying a legal draft could not be removed at the session's end", async () => {
+  const namespace = "legal-draft-refused-session-end-test";
+  const refused = `mr-legal:${namespace}:admin-a:privacyNotice`;
+  const storage: Record<string, string> = { [refused]: "{}" };
+  Object.defineProperty(storage, "removeItem", {
+    value: (key: string) => {
+      if (key === refused)
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      delete storage[key];
+    },
+  });
+  vi.stubGlobal("localStorage", storage);
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  expect(await readSnapshot(namespace)).toBeDefined();
+
+  await expect(workspace.getState().receive(null)).rejects.toThrow(
+    "Browser storage refused to remove 1 form draft(s) from this device.",
+  );
+
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  expect(workspace.getState()).toMatchObject({ snapshot: null, blocked: true });
   vi.unstubAllGlobals();
 });
 
