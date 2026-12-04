@@ -100,9 +100,16 @@ const RIGHT_MARGIN_MM = 10.4;
 const TOP_MM = 26;
 const BOTTOM_MARGIN_MM = 21.9;
 const FOOTER_MARGIN_MM = 11.9;
-// The box line sits one 8 pt line above the footer, inside the bottom margin
-// the rows already keep clear, so the table's layout is unchanged.
-const BOX_LINE_LEAD_MM = 3.5;
+// From one footer line's baseline to the next. The box line sits one line
+// above the note, inside the bottom margin the rows already keep clear; each
+// further line of note raises the rows' bottom by one more.
+const FOOTER_LINE_MM = 3.5;
+// The widest " | Page n of N" the label reserves room for: both fonts' digits
+// share one width, so this stands for any document under 100,000 pages.
+const WIDEST_PAGE_TEXT = " | Page 99999 of 99999";
+// The most of a footer line the label reserves, so a long registration
+// cannot squeeze the note: the page text and about ten of the widest letters.
+const LABEL_RESERVE_MAX_MM = 60;
 const HEADER_BAND_MM = 20;
 const BAND_FIRST_LINE_MM = 10;
 // From one band row's last baseline to the next row's first.
@@ -194,6 +201,8 @@ type Layout = {
   pdf: jsPDF;
   face: Face;
   options: TablePdfOptions;
+  /** The footer's note, wrapped to pages of each orientation. */
+  notes: Record<PageOrientation, string[]>;
   orientation: PageOrientation;
   page: Geometry;
   y: number;
@@ -218,20 +227,27 @@ type Table = {
  * and control characters as spaces. With Helvetica, dashes print as "-" and
  * other non-ASCII characters as spaces; with an embedded font, a character it
  * lacks prints as a box, and every page then says so above its footer.
+ * The footer's note wraps beside room kept for the label, and the rows stop
+ * above however many lines it takes.
  *
  * @param tables - The tables in reading order.
  * @param options - The orientation, header, footer and optional font.
  * @returns The document, ready for `save()` or `output()`.
+ * @throws {Error} "The page footer is too long to leave room for the
+ *   document's text." when the wrapped note leaves no room to start a table.
  */
 export function tablePdf(tables: PdfTable[], options: TablePdfOptions): jsPDF {
   const orientation = tables[0]?.orientation ?? options.orientation;
   const pdf = new jsPDF({ unit: "mm", format: "letter", orientation });
+  const face = installFont(pdf, options.font);
+  const notes = wrapFooterNotes(pdf, face, options.footer);
   const layout: Layout = {
     pdf,
-    face: installFont(pdf, options.font),
+    face,
     options,
+    notes,
     orientation,
-    page: geometry(orientation),
+    page: geometry(orientation, notes[orientation]),
     y: TOP_MM,
   };
   layout.y = drawPageHeader(layout);
@@ -256,17 +272,49 @@ function installFont(pdf: jsPDF, font: EmbeddedFont | undefined): Face {
   };
 }
 
-function geometry(orientation: PageOrientation): Geometry {
+function geometry(orientation: PageOrientation, note: string[]): Geometry {
   const landscape = orientation === "landscape";
   const pageWidth = landscape ? LETTER_LONG_MM : LETTER_SHORT_MM;
   const pageHeight = landscape ? LETTER_SHORT_MM : LETTER_LONG_MM;
+  const lift = (note.length - 1) * FOOTER_LINE_MM;
+  const bottom = roundMm(pageHeight - BOTTOM_MARGIN_MM - lift);
+  if (bottom - TOP_MM < TABLE_START_SPACE_MM)
+    throw new Error(
+      "The page footer is too long to leave room for the document's text.",
+    );
   return {
     pageWidth,
-    textWidth: roundMm(pageWidth - LEFT_MM - RIGHT_MARGIN_MM),
+    textWidth: textWidthOf(orientation),
     right: roundMm(pageWidth - RIGHT_MARGIN_MM),
-    bottom: roundMm(pageHeight - BOTTOM_MARGIN_MM),
+    bottom,
     footer: roundMm(pageHeight - FOOTER_MARGIN_MM),
   };
+}
+
+function textWidthOf(orientation: PageOrientation): number {
+  const landscape = orientation === "landscape";
+  const pageWidth = landscape ? LETTER_LONG_MM : LETTER_SHORT_MM;
+  return roundMm(pageWidth - LEFT_MM - RIGHT_MARGIN_MM);
+}
+
+// The note wraps to the width left once the label's room is kept, so the
+// two never share a line's space; the label is cut to that room later, once
+// the page count is known. Measuring the label counts no box it holds.
+function wrapFooterNotes(
+  pdf: jsPDF,
+  face: Face,
+  footer: TablePdfOptions["footer"],
+): Record<PageOrientation, string[]> {
+  pdf.setFont(face.name, "normal");
+  pdf.setFontSize(BODY_FONT_PT);
+  const note = face.printable(footer.note);
+  const labelWidth = lineFit(pdf, face.printable, 0).measure(
+    footer.label + WIDEST_PAGE_TEXT,
+  );
+  const reserve = Math.min(labelWidth, LABEL_RESERVE_MAX_MM) + BAND_GAP_MM;
+  const wrap = (orientation: PageOrientation): string[] =>
+    pdf.splitTextToSize(note, textWidthOf(orientation) - reserve);
+  return { portrait: wrap("portrait"), landscape: wrap("landscape") };
 }
 
 // Page edges are whole tenths of a millimetre; the subtraction is not.
@@ -545,7 +593,7 @@ function textWidth(layout: Layout, text: string, size: number, bold: boolean) {
 function startPage(layout: Layout, orientation = layout.orientation): void {
   layout.pdf.addPage("letter", orientation);
   layout.orientation = orientation;
-  layout.page = geometry(orientation);
+  layout.page = geometry(orientation, layout.notes[orientation]);
   layout.y = drawPageHeader(layout);
 }
 
@@ -712,28 +760,33 @@ function cellTone(
 
 // Runs after layout, once the page count is known and every cell has been
 // made printable, so the box line follows a box anywhere, the footer's own
-// included. Each page keeps its own orientation, so the footer's place is
-// read from the page.
+// included. Each page keeps its own orientation, so the footer's place and
+// note are read from the page. The note's last line shares the label's
+// baseline; earlier lines and the box line stack above it.
 function writeFooters(layout: Layout): void {
   const { pdf, face } = layout;
-  const note = face.printable(layout.options.footer.note);
-  const labels = fitFooterLabels(layout, note);
+  const labels = fitFooterLabels(layout);
   const boxed = face.printable.hadMissingGlyph();
   labels.forEach((label, i) => {
     pdf.setPage(i + 1);
     const size = pdf.internal.pageSize;
     const y = roundMm(size.getHeight() - FOOTER_MARGIN_MM);
     const right = roundMm(size.getWidth() - RIGHT_MARGIN_MM);
+    const note = layout.notes[pageOrientation(pdf)];
+    const top = y - (note.length - 1) * FOOTER_LINE_MM;
     pdf.setTextColor(75);
-    if (boxed) drawText(pdf, MISSING_GLYPH_NOTE, LEFT_MM, y - BOX_LINE_LEAD_MM);
-    drawText(pdf, note, LEFT_MM, y);
+    if (boxed) drawText(pdf, MISSING_GLYPH_NOTE, LEFT_MM, top - FOOTER_LINE_MM);
+    note.forEach((line, n) =>
+      drawText(pdf, line, LEFT_MM, top + n * FOOTER_LINE_MM),
+    );
     drawText(pdf, label, right, y, { align: "right" });
   });
 }
 
-// Each page's "<label> | Page n of N", the label cut to the room the note
-// leaves on that page's width, so a long registration never overprints it.
-function fitFooterLabels(layout: Layout, note: string): string[] {
+// Each page's "<label> | Page n of N", the label cut to the room the note's
+// widest line leaves on that page's width, so a long registration never
+// overprints it.
+function fitFooterLabels(layout: Layout): string[] {
   const { pdf, face } = layout;
   const pages = pdf.getNumberOfPages();
   setFont(layout, false);
@@ -741,11 +794,12 @@ function fitFooterLabels(layout: Layout, note: string): string[] {
   return Array.from({ length: pages }, (_, i) => {
     pdf.setPage(i + 1);
     const page = ` | Page ${i + 1} of ${pages}`;
+    const note = layout.notes[pageOrientation(pdf)];
     const room =
       pdf.internal.pageSize.getWidth() -
       LEFT_MM -
       RIGHT_MARGIN_MM -
-      pdf.getTextWidth(note) -
+      Math.max(...note.map((line) => pdf.getTextWidth(line))) -
       pdf.getTextWidth(page) -
       BAND_GAP_MM;
     const label = face.printable.fitted(layout.options.footer.label, (text) =>
@@ -753,4 +807,9 @@ function fitFooterLabels(layout: Layout, note: string): string[] {
     );
     return label + page;
   });
+}
+
+function pageOrientation(pdf: jsPDF): PageOrientation {
+  const size = pdf.internal.pageSize;
+  return size.getWidth() > size.getHeight() ? "landscape" : "portrait";
 }

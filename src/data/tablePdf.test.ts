@@ -3,17 +3,20 @@
  *   table, paragraph and logbook PDFs, and where the band's lines sit,
  *   whole, at the field maximums: the common layout's positions, the 6 pt
  *   floor, the dated line, the table's start below a grown band on every
- *   page, the footer's line explaining a box, rows fitted to one line, and
- *   right-to-left text drawn without reordering numbers.
+ *   page, the footer's line explaining a box, the footer's note wrapped
+ *   apart from the page label, rows fitted to one line, and right-to-left
+ *   text drawn without reordering numbers.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: vitest, src/data/tablePdf.ts,
- *   src/domain (installConfig, organization: the field maximums),
- *   tests/fixtures (pdfText, pdfRuns).
+ * Dependencies: vitest, src/data/tablePdf.ts, src/domain (installConfig,
+ *   organization, fleet: the field maximums; recordsPackage,
+ *   recordsSettings: the footer notes), tests/fixtures (pdfText, pdfRuns,
+ *   recordsSettings).
  */
 import { jsPDF } from "jspdf";
 import { describe, expect, it } from "vitest";
 import {
   embedFont,
+  lineFit,
   MISSING_GLYPH_NOTE,
   stripControls,
   tablePdf,
@@ -21,7 +24,13 @@ import {
   type TablePdfOptions,
 } from "./tablePdf";
 import { APP_NAME_MAX } from "../domain/installConfig";
+import { FLEET_NAME_MAX_LENGTH } from "../domain/fleet";
 import { CERTIFICATE_NUMBER_MAX } from "../domain/organization";
+import { RECORDS_COPY_LINE } from "../domain/recordsPackage";
+import {
+  PAGE_FOOTER_CHANGES,
+  pageFooterNoteLines,
+} from "../domain/recordsSettings";
 import {
   dejaVuFont,
   pdfDrawnRuns,
@@ -31,6 +40,7 @@ import {
 import {
   bandHeight,
   EDGE_SLACK_MM,
+  everyPageRuns,
   expectApart,
   expectInBand,
   linesOf,
@@ -40,6 +50,7 @@ import {
   pageRuns,
   runOf,
 } from "../../tests/fixtures/pdfRuns";
+import { MAX_RECORDS } from "../../tests/fixtures/recordsSettings";
 
 const SPACE_CODE = 0x20;
 const DEL_CODE = 0x7f;
@@ -131,6 +142,54 @@ describe("tablePdf in an embedded font", () => {
   });
 });
 
+const FOOTER_FONT_PT = 8;
+// A letter page's width less tablePdf's 10 and 10.4 mm side margins.
+const PORTRAIT_TEXT_WIDTH_MM = 195.5;
+// The longest registration, and one led by Arabic letters.
+const MAX_REGISTRATION = "N" + "W".repeat(FLEET_NAME_MAX_LENGTH - 1);
+const RTL_REGISTRATION = `${RTL_SAMPLES[1][1]} N55X`;
+
+// The longest zone notes a page footer prints (R80), one per line, each cut
+// to a portrait page's text width.
+function maxZoneNote(): string {
+  const pdf = new jsPDF({ unit: "mm", format: "letter" });
+  const printable = embedFont(pdf, dejaVuFont());
+  pdf.setFontSize(FOOTER_FONT_PT);
+  const fit = lineFit(pdf, printable, PORTRAIT_TEXT_WIDTH_MM);
+  return pageFooterNoteLines(MAX_RECORDS, PAGE_FOOTER_CHANGES, fit).join("\n");
+}
+
+// Each note, the label beside it, and the start of the label that must show.
+const FOOTER_CASES = [
+  ["the records copy line", RECORDS_COPY_LINE, MAX_REGISTRATION, "NWWWWWWW"],
+  ["the longest zone notes", maxZoneNote(), MAX_REGISTRATION, "NWWWWWWW"],
+  [
+    "an Arabic-led note",
+    `${RTL_SAMPLES[1][1]} ${RECORDS_COPY_LINE}`,
+    RTL_REGISTRATION,
+    "N55X",
+  ],
+] as const;
+
+// Wrapping moves spaces and pdf.js splits runs at its own places, so a note
+// printed whole compares equal without them. pdf.js reads Arabic back as
+// presentation forms, and NFKC folds those and "…" alike on both sides.
+function comparable(text: string): string {
+  return text.normalize("NFKC").replace(/\s/g, "");
+}
+
+// Enough rows for several pages, each with a box, so every page carries the
+// box line above its footer too.
+function boxedParts(orientation: PageOrientation) {
+  return {
+    title: "Parts",
+    columns: ["Part", "Note"],
+    rows: Array.from({ length: 60 }, (_, i) => [`P-${i}`, "Seal \u{1F6E9}"]),
+    notes: [],
+    orientation,
+  };
+}
+
 describe("tablePdf box line", () => {
   const documentWith = (cell: string, helvetica = false) =>
     tablePdf(
@@ -191,6 +250,53 @@ describe("tablePdf footer", () => {
       true,
     );
   });
+
+  it("refuses a note too long to leave room for a table", () => {
+    const note = Array.from({ length: 60 }, (_, i) => `Line ${i}`).join("\n");
+    expect(() =>
+      tablePdf([boxedParts("portrait")], {
+        orientation: "portrait",
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note, label: "L" },
+        font: dejaVuFont(),
+      }),
+    ).toThrow(
+      "The page footer is too long to leave room for the document's text.",
+    );
+  });
+
+  it.each(
+    (["portrait", "landscape"] as const).flatMap((orientation) =>
+      FOOTER_CASES.map((c) => [orientation, ...c] as const),
+    ),
+  )(
+    "prints a %s footer with %s apart from the page label, on every page",
+    async (orientation, _, note, label, shown) => {
+      const pdf = tablePdf([boxedParts(orientation)], {
+        orientation,
+        header: { title: "T", subtitle: "S", right: "R" },
+        footer: { note, label },
+        font: dejaVuFont(),
+      });
+      const pages = await everyPageRuns(pdf);
+      expect(pages.length).toBeGreaterThan(1);
+      for (const [i, page] of pages.entries()) {
+        const runs = page.filter((run) => run.text.trim());
+        expectApart(runs);
+        const pageLabel = `| Page ${i + 1} of ${pages.length}`;
+        const labels = runs.filter((run) => run.text.includes(pageLabel));
+        expect(labels).toHaveLength(1);
+        expect(labels[0].text).toContain(shown);
+        const boxLine = runOf(runs, MISSING_GLYPH_NOTE);
+        const noteText = runs
+          .filter((run) => run.top > boxLine.top && run !== labels[0])
+          .sort((a, b) => a.top - b.top || a.x - b.x)
+          .map((run) => run.text)
+          .join("");
+        expect(comparable(noteText)).toBe(comparable(note));
+      }
+    },
+  );
 });
 
 describe("tablePdf fitted rows", () => {
