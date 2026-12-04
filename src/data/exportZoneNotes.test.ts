@@ -37,13 +37,13 @@ import {
   ledgerReportCsvRows,
   snapshotCostReport,
 } from "../domain/costs/costReport";
-import { inventoryTagFields } from "../domain/inventoryPrinting";
+import { inventoryTagFields, tagZoneNote } from "../domain/inventoryPrinting";
 import type { Snapshot } from "../domain/model";
 import type { ExportIdentity } from "../domain/organization";
 import type { PartsRequest } from "../domain/partsRequests";
 import type { PurchaseOrder } from "../domain/purchaseOrders";
 import {
-  pageFooterNoteLines,
+  footerZoneNote,
   recordsOf,
   recordsTodayOf,
   timeZoneCsvNoteLines,
@@ -57,6 +57,10 @@ const SRC = path.resolve(__dirname, "..");
 const IDENTITY: ExportIdentity = { name: "Skyline Aviation" };
 const CHATHAM_LINE = "Records time zone: Chatham Time (Pacific/Chatham)";
 const UNKNOWN_LINE = "Records time zone: not yet known on this device";
+// Who saved CHATHAM's one change, which every listing of it names, and the
+// file a compact note points to for the list.
+const CHANGE_SAVER = "Jordan Lee";
+const FULL_LIST = "records-time-zone.csv";
 const CHATHAM: RecordsSettings = {
   timeZone: {
     zone: "Pacific/Chatham",
@@ -102,12 +106,7 @@ const EXPORTS: Record<string, (s: Snapshot) => Promise<string>> = {
     pdfText(await requestPdf(partsRequest(), s, "request", IDENTITY)),
   // LogbookEntry passes the footer note; the entry text never holds it.
   logbook: async (s) =>
-    pdfText(
-      await logbookPdf(
-        "Entry text",
-        pageFooterNoteLines(recordsOf(s), 0).join(" "),
-      ),
-    ),
+    pdfText(await logbookPdf("Entry text", footerZoneNote(s))),
   "AD report": async (s) =>
     pdfText((await adReport(s, s.aircraft[0].uuid, IDENTITY)).pdf),
   "paper check PDF": async (s) =>
@@ -121,7 +120,7 @@ const EXPORTS: Record<string, (s: Snapshot) => Promise<string>> = {
       kind: "tag",
       height: 4,
       tag: inventoryTagFields(s, item),
-      zoneNote: pageFooterNoteLines(recordsOf(s), 0)[0],
+      zoneNote: tagZoneNote(s),
     });
   },
   "change summary": async (s) =>
@@ -135,6 +134,34 @@ const EXPORTS: Record<string, (s: Snapshot) => Promise<string>> = {
       readableForecast(s, recordsTodayOf(s, Date.now())),
       () => "N1",
     ),
+};
+
+/**
+ * R84: the one export that prints only the zone line, with the ruling's
+ * reason. Every other export must print more.
+ */
+const SHORT_FORM_EXPORTS: Record<string, string> = {
+  "inventory tag":
+    "a physical label, not a records export: only the zone line fits beside its QR code, so a 4 in tag stays on one label and Print is never blocked",
+};
+
+/**
+ * Exports whose note counts the changes and points to the full list instead
+ * of listing them, each with why.
+ */
+const COMPACT_FORM_EXPORTS: Record<string, string> = {
+  logbook:
+    "one footer line beside the page number; the entry text never holds a note",
+};
+
+/**
+ * Download sites that hand a builder its note: the call each makes, which
+ * EXPORTS makes too, so a site that drops or blanks its note fails here.
+ */
+const SITE_NOTES: Record<string, string> = {
+  "Costs.tsx": "timeZoneCsvNoteLines(recordsOf(s))",
+  "InventoryPrinting.tsx": "zoneNote = tagZoneNote(s)",
+  "LogbookEntry.tsx": "zoneNote = footerZoneNote(snapshot!)",
 };
 
 /** Files that are not records exports, each with why it has no zone note. */
@@ -273,6 +300,32 @@ describe("every records export", () => {
   );
 });
 
+describe("the note's form", () => {
+  it.each(Object.keys(EXPORTS))(
+    "%s prints the form the registry names for it",
+    async (name) => {
+      const text = await EXPORTS[name](withRecords(demoSnapshot(), CHATHAM));
+      expect(text).toContain(CHATHAM_LINE);
+      if (name in SHORT_FORM_EXPORTS) {
+        expect(text).not.toContain(CHANGE_SAVER);
+        expect(text).not.toContain(FULL_LIST);
+      } else if (name in COMPACT_FORM_EXPORTS) {
+        expect(text).toContain(FULL_LIST);
+      } else {
+        expect(text).toContain(CHANGE_SAVER);
+      }
+    },
+  );
+
+  it("names only known exports as short or compact", () => {
+    const named = [
+      ...Object.keys(SHORT_FORM_EXPORTS),
+      ...Object.keys(COMPACT_FORM_EXPORTS),
+    ];
+    expect(named.filter((name) => !(name in EXPORTS))).toEqual([]);
+  });
+});
+
 describe("the registry", () => {
   it("registers every download site or says why it carries no note", () => {
     const found = Object.fromEntries(
@@ -284,6 +337,11 @@ describe("the registry", () => {
       Object.entries(EXPORT_SITES).map(([file, sites]) => [file, sites.length]),
     );
     expect(found).toEqual(registered);
+  });
+
+  it("finds each site's note call where the site passes it", () => {
+    for (const [file, call] of Object.entries(SITE_NOTES))
+      expect(componentSource(file), file).toContain(call);
   });
 
   it("registers every module that writes a PDF or CSV", () => {
@@ -374,9 +432,12 @@ function componentFiles(): string[] {
     .sort();
 }
 
+function componentSource(file: string): string {
+  return readFileSync(path.join(SRC, "components", file), "utf8");
+}
+
 function countSites(file: string): number {
-  const source = readFileSync(path.join(SRC, "components", file), "utf8");
-  return source.match(SITE_PATTERN)?.length ?? 0;
+  return componentSource(file).match(SITE_PATTERN)?.length ?? 0;
 }
 
 function builderModules(): string[] {
