@@ -1680,6 +1680,31 @@ it("clears the legal text drafts, and only them, when the session ends", async (
   vi.unstubAllGlobals();
 });
 
+it("clears the cached copy before saying a legal draft could not be removed at the session's end", async () => {
+  const namespace = "legal-draft-refused-session-end-test";
+  const refused = `mr-legal:${namespace}:admin-a:privacyNotice`;
+  const storage: Record<string, string> = { [refused]: "{}" };
+  Object.defineProperty(storage, "removeItem", {
+    value: (key: string) => {
+      if (key === refused)
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      delete storage[key];
+    },
+  });
+  vi.stubGlobal("localStorage", storage);
+  const workspace = await openWorkspace(namespace);
+  await workspace.getState().receive(serverSnapshot());
+  expect(await readSnapshot(namespace)).toBeDefined();
+
+  await expect(workspace.getState().receive(null)).rejects.toThrow(
+    "Browser storage refused to remove 1 form draft(s) from this device.",
+  );
+
+  expect(await readSnapshot(namespace)).toBeUndefined();
+  expect(workspace.getState()).toMatchObject({ snapshot: null, blocked: true });
+  vi.unstubAllGlobals();
+});
+
 it.each([
   ["the session's end", (workspace: Workspace) => workspace.receive(null)],
   ["a sign-out", (workspace: Workspace) => workspace.signOutLocal()],
