@@ -15,6 +15,7 @@ import { Warning, WifiSlash } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import type { Backend } from "../data/backend";
 import {
+  AUDIT_SUMMARY_CSV_COLUMNS,
   auditSummaryCsvRows,
   familyShares,
   FAMILY_LABELS,
@@ -467,7 +468,7 @@ export function summaryRequest(
 export function changeSummaryCsv(s: Snapshot, summary: AuditSummary): string {
   const rows = auditSummaryCsvRows(summary, (id) => actorName(s, id));
   const notes = timeZoneCsvNoteLines(recordsOf(s));
-  return toCsv(appendNoteRows(rows, "Actor", notes));
+  return toCsv(appendNoteRows(rows, "Actor", notes), AUDIT_SUMMARY_CSV_COLUMNS);
 }
 
 function exportCsv(s: Snapshot, result: AuditSummaryResult, p: SummaryPeriod) {

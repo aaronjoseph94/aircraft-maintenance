@@ -264,6 +264,13 @@ export function summarizeAudit(
   };
 }
 
+/** The summary CSV's columns, in order: the actor, each family, the total. */
+export const AUDIT_SUMMARY_CSV_COLUMNS: readonly string[] = [
+  "Actor",
+  ...FAMILY_ORDER.map((f) => FAMILY_LABELS[f]),
+  "Total",
+];
+
 /**
  * The summary table as CSV rows: one per actor, most active first, with a
  * column per family in table order and a total.

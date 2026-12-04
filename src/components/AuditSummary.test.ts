@@ -39,6 +39,20 @@ it("lists each actor, then a blank row and every zone note under Actor", () => {
   expect(lines.slice(3).map(firstCell)).toEqual(notes);
 });
 
+it("keeps its header when no one made a change in the period", () => {
+  const s = demoSnapshot();
+  const entry = {
+    uuid: "e1",
+    actorId: s.user.id,
+    at: AT,
+    action: "flight.logged",
+    entityUuid: "f1",
+  };
+  const header = (entries: (typeof entry)[]) =>
+    changeSummaryCsv(s, summarizeAudit(entries, PERIOD)).split("\r\n")[0];
+  expect(header([])).toBe(header([entry]));
+});
+
 describe("summaryRequest", () => {
   const deviceZone = process.env.TZ;
   afterEach(() => {
