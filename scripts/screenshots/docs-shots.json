@@ -37,21 +37,6 @@
     ]
   },
   {
-    "file": "docs/images/board-view.png",
-    "route": "/board",
-    "viewport": {
-      "width": 1280,
-      "height": 800,
-      "deviceScaleFactor": 2
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "text": "Fleet summary"
-      }
-    ]
-  },
-  {
     "file": "docs/images/aircraft-status.png",
     "route": "/",
     "viewport": {
@@ -315,36 +300,6 @@
     ]
   },
   {
-    "file": "docs/images/alerts.png",
-    "route": "/alerts",
-    "viewport": {
-      "width": 1280,
-      "height": 800,
-      "deviceScaleFactor": 2
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "text": "Coming due"
-      }
-    ]
-  },
-  {
-    "file": "docs/images/planning.png",
-    "route": "/planning",
-    "viewport": {
-      "width": 1280,
-      "height": 800,
-      "deviceScaleFactor": 2
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "text": "Projected workload"
-      }
-    ]
-  },
-  {
     "file": "docs/images/settings-look.png",
     "route": "/settings",
     "viewport": {
@@ -400,28 +355,6 @@
         "do": "wait",
         "role": "heading",
         "name": "Welcome back."
-      }
-    ]
-  },
-  {
-    "file": "docs/images/phone-overview.png",
-    "route": "/",
-    "viewport": {
-      "width": 390,
-      "height": 844,
-      "deviceScaleFactor": 2,
-      "isMobile": true
-    },
-    "actions": [
-      {
-        "do": "wait",
-        "role": "article",
-        "name": "N182DF"
-      },
-      {
-        "do": "scroll",
-        "role": "article",
-        "name": "N206DF"
       }
     ]
   },
