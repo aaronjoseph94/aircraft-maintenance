@@ -2,8 +2,8 @@
  * Responsibility: Pins the Set up an aircraft wizard: creating an aircraft,
  *   loading the inspection and AD templates, the dry run, the commit, the
  *   records it leaves on their screens, the resumable draft, the Fleet
- *   page's setup chips, the one commit per aircraft and the confirmation of
- *   an unusual AD number.
+ *   page's setup chips, the one commit per aircraft, the confirmation of
+ *   an unusual AD number, and drafts kept per user.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/aircraft-setup-*.csv.
  */
@@ -19,6 +19,40 @@ const INSPECTION_HEADER =
 const AD_HEADER =
   "ad_number,title,applies,compliance_date,compliance_hours,method,next_due_hours,next_due_date,recurring,notes";
 const BULK_ROWS = 150;
+const UNSCOPED_DRAFT_CLEARED =
+  "An unsaved aircraft setup draft from before this update was cleared.";
+
+test("shows nobody another user's setup draft, and clears one saved before drafts were per user", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("mr-demo", "true");
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "true");
+    const draft = (inspectionCsv: string) =>
+      JSON.stringify({ inspectionCsv, adCsv: "", done: [] });
+    localStorage.setItem("mr-setup:demo:demo-206", draft("name\nUnscoped"));
+    localStorage.setItem(
+      "mr-setup:demo:another-admin:demo-206",
+      draft("name\nAnother admin's annual"),
+    );
+  });
+  await page.goto("/aircraft/setup/demo-206?step=inspections");
+  await expect(page.getByText(UNSCOPED_DRAFT_CLEARED)).toBeVisible();
+  const csv = page.getByLabel("Inspections rows (CSV)");
+  await expect(csv).toHaveValue("");
+
+  await csv.fill("name\nMy annual");
+  await page.reload();
+  await expect(csv).toHaveValue("name\nMy annual");
+  await expect(page.getByText(UNSCOPED_DRAFT_CLEARED)).toHaveCount(0);
+  const stored = await page.evaluate(() => ({
+    unscoped: localStorage.getItem("mr-setup:demo:demo-206"),
+    another: localStorage.getItem("mr-setup:demo:another-admin:demo-206"),
+  }));
+  expect(stored.unscoped).toBeNull();
+  expect(stored.another).toContain("Another admin's annual");
+});
 
 test("sets up an aircraft from the two templates after a dry run, then resumes and chips the fleet", async ({
   page,
