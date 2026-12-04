@@ -111,6 +111,8 @@ export interface Workspace {
    * call that finishes after a newer one started is dropped.
    *
    * @param snapshot - The new snapshot, or null when signed out.
+   * @throws {Error} As {@link Workspace.signOutLocal} when a session-end
+   *   draft cannot be removed, once the rest is cleared.
    */
   receive(snapshot: Snapshot | null): Promise<void>;
   /**
@@ -225,6 +227,10 @@ export interface Workspace {
    * written back, until {@link Workspace.initialize} opens a namespace. Callers
    * confirm with the user first when anything has not synced (unsyncedItems
    * in src/data/pendingEntries.ts): it cannot be recovered.
+   *
+   * @throws {Error} "Browser storage refused to remove <n> form draft(s) from
+   *   this device." after clearing everything else, so the caller still
+   *   removes the sign-in; or the device cache's error.
    */
   signOutLocal(): Promise<void>;
 }
@@ -289,16 +295,36 @@ const DRAFT_PREFIXES = [
 // aircraft setups in progress, keyed by user, that an expired session must
 // not lose.
 const SESSION_END_DRAFT_PREFIXES = [LEGAL_DRAFT_PREFIX];
+// Returns how many drafts storage refused to remove. A refusal must not stop
+// the rest of the clearing, nor the caller's sign-out after it: the sign-in
+// tokens it removes next are what keep the next person on the device out.
 function clearDeviceDrafts(namespace: string, prefixes = DRAFT_PREFIXES) {
   let keys: string[];
   try {
     keys = Object.keys(localStorage);
   } catch {
-    return; // Storage is unavailable, so no drafts were written.
+    return 0; // Storage is unavailable, so no drafts were written.
   }
-  for (const key of keys)
-    if (prefixes.some((prefix) => key.startsWith(prefix + namespace + ":")))
-      localStorage.removeItem(key);
+  const drafts = keys.filter((key) =>
+    prefixes.some((prefix) => key.startsWith(prefix + namespace + ":")),
+  );
+  return drafts.filter((key) => !removeDraft(key)).length;
+}
+// Storage that is blocked, or corrupted in some browsers, can refuse a
+// removal; assertDraftsRemoved reports it once the clearing is done.
+function removeDraft(key: string): boolean {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function assertDraftsRemoved(refused: number) {
+  if (refused > 0)
+    throw new Error(
+      `Browser storage refused to remove ${refused} form draft(s) from this device.`,
+    );
 }
 /**
  * The app's one workspace store. Writes other than outbox entries go through
@@ -365,7 +391,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     // kept in.
     receivedProfile = undefined;
     arriving = null;
-    clearDeviceDrafts(namespace, SESSION_END_DRAFT_PREFIXES);
+    const refused = clearDeviceDrafts(namespace, SESSION_END_DRAFT_PREFIXES);
     try {
       await local.clearSnapshot(namespace);
       await removeAllKeptManuals(namespace);
@@ -374,6 +400,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     } finally {
       settleArrival(sequence);
     }
+    assertDraftsRemoved(refused);
   },
   async receiveProfile(profile) {
     if (signedOut) return;
@@ -505,9 +532,9 @@ export const useWorkspace = create<Workspace>((set, get) => ({
     set({ blocked: true });
     signedOut = true;
     dropArrivals();
+    const refused = clearDeviceDrafts(namespace);
     if (snapshot) await local.clearUserData(namespace, snapshot.user.id);
     else await local.clearSnapshot(namespace);
-    clearDeviceDrafts(namespace);
     await removeAllKeptManuals(namespace);
     set({
       snapshot: null,
@@ -515,6 +542,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
       queue: await local.readQueue(namespace),
       pendingPhotos: await local.readPendingPhotos(namespace),
     });
+    assertDraftsRemoved(refused);
   },
 }));
 async function flushPass(namespace: string, backend: Backend, retry: boolean) {
