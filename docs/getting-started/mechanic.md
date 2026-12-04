@@ -33,7 +33,7 @@ flowchart TD
 
 Component screens call a usage limit at exactly 0 "Due now" and one beyond it "Past due"; both are overdue ([GLOSSARY](../../GLOSSARY.md), "Overdue").
 
-<img src="../images/alerts.png" alt="The Alerts page, What needs attention, with two Coming due alerts for the demo aircraft N182DF and N206DF" width="720">
+<img src="../wiki/images/alerts.png" alt="The Alerts page, What needs attention, with two Coming due alerts for the demo aircraft N182DF and N206DF" width="720">
 
 ## 2. Report or pick up a discrepancy
 

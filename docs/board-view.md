@@ -2,7 +2,7 @@
 
 > **In short:** a read-only fleet summary for a Flight Program's board members: aircraft status, what falls due in the next 30 days, open discrepancies, spend against budget and the last off-site backup, with a PDF for the meeting. It shows recorded status only and is not a maintenance release.
 
-<img src="images/board-view.png" alt="The demo board view's Fleet summary: tiles for airworthy, due soon, setup incomplete, grounded and overdue items, then each aircraft with its status and spend this quarter and year" width="720">
+<img src="wiki/images/board-view.png" alt="The demo board view's Fleet summary: tiles for airworthy, due soon, setup incomplete, grounded and overdue items, then each aircraft with its status and spend this quarter and year" width="720">
 
 The board view is the read-only fleet summary for board members of a Flight Program: aircraft status, what falls due, open discrepancies, spend against budget and the last off-site backup, with a PDF to take to the meeting. It shows recorded status only and is not a maintenance release.
 

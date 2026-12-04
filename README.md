@@ -54,13 +54,13 @@ A completed work order produces unsigned 14 CFR 43.9 or 43.11 wording, as text o
 
 **Alerts** list inspections, ADs and component limits coming due or overdue, under the bell and on the Alerts page. Once an install sets them up, a daily email digest and urgent alerts by email and on devices follow ([alerts](docs/alerts.md)).
 
-<img src="docs/images/alerts.png" alt="The Alerts page, What needs attention, with two Coming due alerts: the annual inspection on N182DF due on 28 December and the 100-hour inspection on N206DF with 8.8 hours remaining" width="720">
+<img src="docs/wiki/images/alerts.png" alt="The Alerts page, What needs attention, with two Coming due alerts: the annual inspection on N182DF and the 100-hour inspection on N206DF with 8.8 hours remaining" width="720">
 
 ### Give the board a read-only summary
 
 The **board view** shows fleet status, what falls due in the next 30 days and spend against budget, with a PDF to take to the meeting ([board view](docs/board-view.md)).
 
-<img src="docs/images/board-view.png" alt="The board view's Fleet summary: tiles for airworthy, due soon, setup incomplete, grounded and overdue items, then each aircraft with its status and spend this quarter and year" width="720">
+<img src="docs/wiki/images/board-view.png" alt="The board view's Fleet summary: tiles for airworthy, due soon, setup incomplete, grounded and overdue items, then each aircraft with its status and spend this quarter and year" width="720">
 
 ## How it is built
 
