@@ -14,7 +14,7 @@ flowchart LR
   F --> G["Record resolution<br/>on the discrepancy"]
 ```
 
-Closing a work order records inspection compliance, but it never resolves a discrepancy or changes the aircraft's status: record the resolution on the discrepancy itself.
+Closing a work order records inspection compliance, so the aircraft's computed status can change: an inspection that was due soon or overdue is no longer. Closing never resolves a discrepancy, and never changes the operational status stored on the aircraft's profile ("Profile status"): record the resolution on the discrepancy itself.
 
 ## 1. See which aircraft may fly and what is due
 

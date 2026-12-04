@@ -1,6 +1,6 @@
 # Work orders
 
-> **In short:** a work order (`WO-YYYY-NNNN`) records the aircraft's readings when it opens, gathers the requested work and its job cards, and at close-out records inspection compliance in one transaction. Completed and cancelled orders are read-only; a later mistake is fixed with **Revise work order**, which keeps the earlier wording. Closing an order never resolves a discrepancy or changes the aircraft's status.
+> **In short:** a work order (`WO-YYYY-NNNN`) records the aircraft's readings when it opens, gathers the requested work and its job cards, and at close-out records inspection compliance in one transaction. Completed and cancelled orders are read-only; a later mistake is fixed with **Revise work order**, which keeps the earlier wording. The recorded compliance can move the aircraft's computed status, for example from due soon back to airworthy. Closing never resolves a discrepancy, and never changes the operational status stored on the aircraft's profile ("Profile status").
 
 <img src="images/work-order.png" alt="Work order WO-2026-0001 for demo aircraft N206DF: supervisor, priority and status, the requested 100-hour inspection, and the aircraft readings captured when the order opened" width="720">
 
