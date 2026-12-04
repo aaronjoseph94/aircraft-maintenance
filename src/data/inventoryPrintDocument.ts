@@ -76,8 +76,8 @@ export interface InventoryPrintDocument {
   /** The tag's fields; required for a tag. */
   tag?: TagFields;
   /**
-   * The records time zone line a tag prints beside its QR code, in 6 pt and
-   * wrapped whole; a label ignores it.
+   * The records time zone line a tag prints beside its QR code
+   * (`tagZoneNote`), in 6 pt and wrapped whole; a label ignores it.
    */
   zoneNote: string;
 }
@@ -94,6 +94,8 @@ export interface InventoryPrintDocument {
  *   a label length between 1 and 6 inches." for a length out of range;
  *   "Tags are available only for tracked components." for a tag on stock or
  *   without tag fields.
+ * @throws {RangeError} "A tag prints its records time zone line (R84)." for
+ *   a tag whose `zoneNote` is blank.
  */
 export async function inventoryPrintDocument({
   item,
@@ -104,6 +106,8 @@ export async function inventoryPrintDocument({
   zoneNote,
 }: InventoryPrintDocument) {
   assertPrintable(item, kind, height, tag);
+  if (kind === "tag" && !zoneNote.trim())
+    throw new RangeError("A tag prints its records time zone line (R84).");
   const qr = url
     ? await renderQrSvg(url)
     : '<div class="qr-placeholder">Set QR website address</div>';

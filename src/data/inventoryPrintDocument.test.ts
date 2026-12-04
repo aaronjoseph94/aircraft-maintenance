@@ -70,6 +70,19 @@ it("accepts labels of 1 to 6 inches and tags of 3.5 to 6", async () => {
   ).rejects.toThrow("Tags are available only for tracked components.");
 });
 
+it("refuses a tag without its records time zone line", async () => {
+  for (const blank of ["", "  "])
+    await expect(
+      inventoryPrintDocument({
+        item: component,
+        kind: "tag",
+        height: 4,
+        tag,
+        zoneNote: blank,
+      }),
+    ).rejects.toThrow("A tag prints its records time zone line (R84).");
+});
+
 it("shrinks a short label's QR code to fit inside the sheet padding", async () => {
   const html = await inventoryPrintDocument({
     item: component,
