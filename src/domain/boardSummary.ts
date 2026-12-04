@@ -7,7 +7,7 @@
  *   reads the clock).
  * Dependencies: ./model, ./aircraftStatus, ./airworthiness, ./dueItems,
  *   ./ownerDue, ./boardView, ./offsiteBackups, ./recordsSettings,
- *   ./recordsTimeZone, ./components/calendar.
+ *   ./components/calendar.
  *
  * The screen and the PDF both render this one summary, so they cannot drift.
  */
@@ -26,9 +26,9 @@ import { offsiteFreshness, type OffsiteFreshness } from "./offsiteBackups";
 import {
   recordsOf,
   recordsTodayOf,
+  recordsZoneWords,
   type RecordsSettings,
 } from "./recordsSettings";
-import { zoneLabel } from "./recordsTimeZone";
 import { daysBetween } from "./components/calendar";
 
 /** How far ahead the board's due list looks, in calendar days. */
@@ -78,8 +78,9 @@ export interface BoardSummary {
   /** The records date, YYYY-MM-DD, that statuses and spend are judged on. */
   today: string;
   /**
-   * "Prepared 1 Dec 2026, Central Time (America/Chicago)", or "… on this
-   * device's calendar" when the profile does not say the zone.
+   * "Prepared 1 Dec 2026, Central Time (America/Chicago)" (" (unconfirmed)"
+   * after an unconfirmed zone), or "… on this device's calendar" when the
+   * profile does not say the zone.
    */
   prepared: string;
   /** The profile's records settings, for the zone notes; unset without one. */
@@ -144,7 +145,7 @@ function preparedLine(
   const [year, month, date] = today.split("-").map(Number);
   const day = `${date} ${MONTHS[month - 1]} ${year}`;
   return records
-    ? `Prepared ${day}, ${zoneLabel(records.timeZone.zone)}`
+    ? `Prepared ${day}, ${recordsZoneWords(records.timeZone)}`
     : `Prepared ${day} on this device's calendar`;
 }
 

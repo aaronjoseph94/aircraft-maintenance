@@ -237,6 +237,13 @@ describe("the records date", () => {
     expect(summary.records).toEqual(chicago);
   });
 
+  it("marks a zone no one has confirmed, as the zone line does", () => {
+    const unset = withRecords(fleet().s, recordsSettingsOf({}, {}));
+    expect(boardSummary(unset, NOW).prepared).toMatch(
+      /^Prepared \d+ \w+ 2026, Eastern Time \(America\/New_York\) \(unconfirmed\)$/,
+    );
+  });
+
   it("is prepared on this device's calendar without a profile", () => {
     const summary = boardSummary(fleet().s, NOW);
     expect(summary.prepared).toBe(
