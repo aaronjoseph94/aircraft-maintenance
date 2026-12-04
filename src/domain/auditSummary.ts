@@ -75,9 +75,9 @@ export const FAMILY_LABELS: Readonly<Record<ActionFamily, string>> = {
 export const FAMILY_ORDER = Object.keys(FAMILY_LABELS) as ActionFamily[];
 
 /**
- * A range of local dates, inclusive. `fromMs` and `toMs`, when set, are the
- * reviewer's own midnights at its start and just after its end, so the days
- * are theirs and not the server's.
+ * A range of dates, inclusive. `fromMs` and `toMs`, when set, are the
+ * midnights at its start and just after its end, in the records zone (or
+ * this device's when that is unknown), so the days are not the server's.
  */
 export interface SummaryPeriod {
   from: string;

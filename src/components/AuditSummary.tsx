@@ -20,7 +20,7 @@ import {
   FAMILY_LABELS,
   FAMILY_ORDER,
   summaryPeriod,
-  withLocalBounds,
+  withZoneBounds,
   type AuditSummary,
   type AuditSummaryResult,
   type NotableEvent,
@@ -29,8 +29,13 @@ import {
 } from "../domain/auditSummary";
 import { auditActionLabel } from "../domain/auditHistory";
 import { appendNoteRows, toCsv } from "../domain/csv";
-import { localDate, type Snapshot } from "../domain/model";
-import { recordsOf, timeZoneCsvNoteLines } from "../domain/recordsSettings";
+import type { Snapshot } from "../domain/model";
+import {
+  recordsOf,
+  recordsTodayOf,
+  recordsZoneOf,
+  timeZoneCsvNoteLines,
+} from "../domain/recordsSettings";
 import {
   EmptyState,
   ListCard,
@@ -46,7 +51,8 @@ import { StackedBar } from "./charts";
 import { download } from "./ui";
 
 const CSV_TYPE = "text/csv;charset=utf-8";
-type PeriodKind = "7d" | "30d" | "custom";
+/** Which period the summary covers. */
+export type PeriodKind = "7d" | "30d" | "custom";
 const PERIOD_OPTIONS: { value: PeriodKind; label: string }[] = [
   { value: "7d", label: "Last 7 days" },
   { value: "30d", label: "Last 30 days" },
@@ -83,7 +89,7 @@ const ROUTES_BY_TYPE: Record<string, string> = {
 /**
  * The weekly summary of the active program's change log, for Flight Program
  * administrators: the last 7 days by default, the last 30 or a custom range,
- * in the reviewer's own days; one row per actor with counts per action
+ * on the records calendar; one row per actor with counts per action
  * family; the notable events (dispatch overrides, permission and account
  * changes, archives, corrections with their reasons) linked to their
  * screens; and a CSV of the table.
@@ -95,9 +101,9 @@ export function WeeklySummary() {
   const s = snapshot!;
   const [kind, setKind] = useState<PeriodKind>("7d");
   const [custom, setCustom] = useState<SummaryPeriod>(() =>
-    summaryPeriod("7d", localDate()),
+    summaryPeriod("7d", recordsTodayOf(s, Date.now())),
   );
-  const period = kind === "custom" ? custom : summaryPeriod(kind, localDate());
+  const period = currentRequest(s, kind, custom);
   const live = !!backend && online && connected;
   const { result, error, loading } = useSummary(backend, live, period);
   return (
@@ -123,6 +129,16 @@ export function WeeklySummary() {
       {result && <SummaryBody s={s} result={result} />}
     </>
   );
+}
+
+// Read on every render, as the device date was, so an open tab moves to the
+// next records day on its next update.
+function currentRequest(
+  s: Snapshot,
+  kind: PeriodKind,
+  custom: SummaryPeriod,
+): SummaryPeriod {
+  return summaryRequest(s, kind, custom, Date.now());
 }
 
 function SummaryToolbar({
@@ -165,9 +181,10 @@ function SummaryToolbar({
 function useSummary(
   backend: Backend | null,
   live: boolean,
-  { from, to }: SummaryPeriod,
+  period: SummaryPeriod,
 ) {
-  const { answer, load } = useSummaryLoader(backend, from, to);
+  const { from, to } = period;
+  const { answer, load } = useSummaryLoader(backend, period);
   useEffect(() => {
     if (live) void load();
   }, [live, load]);
@@ -180,7 +197,10 @@ function useSummary(
   };
 }
 
-function useSummaryLoader(backend: Backend | null, from: string, to: string) {
+function useSummaryLoader(
+  backend: Backend | null,
+  { from, to, fromMs, toMs }: SummaryPeriod,
+) {
   const [answer, setAnswer] = useState<Answer>();
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -188,15 +208,13 @@ function useSummaryLoader(backend: Backend | null, from: string, to: string) {
     const id = ++request.current;
     const period = { from, to };
     try {
-      // The reviewer's own days, not the server's: "Last 7 days" in the
-      // evening west of UTC includes that evening.
-      const result = await backend.auditSummary(withLocalBounds(period));
+      const result = await backend.auditSummary({ from, to, fromMs, toMs });
       if (id === request.current) setAnswer({ period, result, error: "" });
     } catch (e) {
       if (id === request.current)
         setAnswer({ period, error: describeLoadError(e) });
     }
-  }, [backend, from, to]);
+  }, [backend, from, to, fromMs, toMs]);
   return { answer, load };
 }
 
@@ -412,6 +430,29 @@ function NotableRow({ s, event }: { s: Snapshot; event: NotableEvent }) {
 function actorName(s: Snapshot, actorId: string) {
   if (actorId === "system") return "System";
   return s.members.find((m) => m.id === actorId)?.name ?? "User";
+}
+
+/**
+ * The period a change summary asks the backend for: its dates counted on
+ * the records calendar and its bounds at the records zone's midnights, so
+ * the days counted are the ones the CSV's zone note names (R12). Without a
+ * known zone, this device's calendar and midnights.
+ *
+ * @param s - The snapshot whose cached profile names the zone.
+ * @param kind - The period chosen.
+ * @param custom - The dates a custom period covers; ignored otherwise.
+ * @param now - The moment the last 7 or 30 days end on (epoch ms).
+ * @returns The dates with `fromMs` and `toMs` set.
+ */
+export function summaryRequest(
+  s: Snapshot,
+  kind: PeriodKind,
+  custom: SummaryPeriod,
+  now: number,
+): SummaryPeriod {
+  const { from, to } =
+    kind === "custom" ? custom : summaryPeriod(kind, recordsTodayOf(s, now));
+  return withZoneBounds({ from, to }, recordsZoneOf(s));
 }
 
 /**
