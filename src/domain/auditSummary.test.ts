@@ -17,6 +17,7 @@ import {
   summarizeAudit,
   summaryPeriod,
   withLocalBounds,
+  withZoneBounds,
 } from "./auditSummary";
 
 // Entries are stamped at local noon so the day never shifts with the zone.
@@ -231,6 +232,39 @@ describe("local day bounds", () => {
       fromMs: Date.parse("2026-10-31T04:00:00Z"),
       toMs: Date.parse("2026-11-01T04:00:00Z"),
     });
+  });
+});
+
+describe("records zone bounds", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zone;
+  });
+  const at = (iso: string) => entry("flight.created", { at: Date.parse(iso) });
+
+  it("count a period on the records zone's days, not the device's", () => {
+    process.env.TZ = "UTC";
+    const period = withZoneBounds(
+      { from: "2026-12-01", to: "2026-12-01" },
+      "America/Chicago",
+    );
+    expect(period).toMatchObject({
+      fromMs: Date.parse("2026-12-01T06:00:00Z"),
+      toMs: Date.parse("2026-12-02T06:00:00Z"),
+    });
+    const entries = [
+      at("2026-12-01T03:00:00Z"), // 21:00 on 30 Nov in Chicago
+      at("2026-12-01T06:30:00Z"), // 00:30 on 1 Dec
+      at("2026-12-02T05:30:00Z"), // 23:30 on 1 Dec
+      at("2026-12-02T06:30:00Z"), // 00:30 on 2 Dec
+    ];
+    expect(summarizeAudit(entries, period).total).toBe(2);
+  });
+
+  it("fall back to the device's days when the records zone is unknown", () => {
+    process.env.TZ = "America/New_York";
+    const period = { from: "2026-11-04", to: "2026-11-10" };
+    expect(withZoneBounds(period, undefined)).toEqual(withLocalBounds(period));
   });
 });
 

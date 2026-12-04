@@ -4,13 +4,15 @@
  *   notable events worth a second look, the CSV rows of the table, the
  *   families as parts of a whole for the summary's bar, and the period check.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./model (types, localDate), ./rejection, ./settingVersions.
+ * Dependencies: ./model (types, localDate), ./recordsTimeZone
+ *   (midnightInZone), ./rejection, ./settingVersions.
  *
  * Older `user.sign_in_refused` entries, from the sign-in ADR-0015 removed,
  * are left out: they carry the email a stranger typed, and the count of them
  * was dropped on 23 Nov 2026. The change log still lists them (ADR-0005).
  */
 import { localDate, type AuditEntry } from "./model";
+import { midnightInZone } from "./recordsTimeZone";
 import { Rejection } from "./rejection";
 import { SETTING_KEYS } from "./settingVersions";
 
@@ -207,6 +209,28 @@ export function withLocalBounds({ from, to }: SummaryPeriod): SummaryPeriod {
 }
 
 /**
+ * The period with the records zone's midnights at its start and just after
+ * its end, so the summary counts the same days the records zone note names
+ * (R12), whatever this device's zone.
+ *
+ * @param period - The first and last records date.
+ * @param zone - The records time zone, or undefined when the profile does
+ *   not say it.
+ * @returns The period with `fromMs` and `toMs` set; on 2026-12-01 in
+ *   Chicago, `fromMs` 2026-12-01T06:00:00Z and `toMs` 2026-12-02T06:00:00Z.
+ *   Without `zone`, {@link withLocalBounds}.
+ */
+export function withZoneBounds(
+  period: SummaryPeriod,
+  zone: string | undefined,
+): SummaryPeriod {
+  if (!zone) return withLocalBounds(period);
+  const { from, to } = period;
+  const fromMs = midnightInZone(zone, from);
+  return { from, to, fromMs, toMs: midnightInZone(zone, dayAfter(to)) };
+}
+
+/**
  * Summarizes the change-log entries that fall in a period: within its
  * `fromMs` and `toMs` when set, else by the local date of each entry's `at`.
  *
@@ -301,6 +325,10 @@ function isInPeriod(at: number, period: SummaryPeriod): boolean {
     return at >= period.fromMs && at < period.toMs;
   const day = localDate(at);
   return day >= period.from && day <= period.to;
+}
+
+function dayAfter(date: string): string {
+  return new Date(Date.parse(date) + DAY_MS).toISOString().slice(0, 10);
 }
 
 // The device's midnight at the start of a date, `days` later.
