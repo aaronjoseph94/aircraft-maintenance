@@ -151,6 +151,10 @@ const NOT_RECORDS_EXPORTS: Record<string, string> = {
   "closeout correction":
     "logbook addendum text, regulatory (14 CFR 43.9); a note would change it",
   "inventory label": "a part number and QR code, with no dates",
+  "uploaded file copy": "a file a user uploaded, saved or shown as it was",
+  "logbook photo preview": "a photo a user took, shown before it is uploaded",
+  "download helper":
+    "the shared save routine; each call of it is registered at its caller",
   "planning screen print":
     "a print of the screen, not a file; the screen names its records date",
 };
@@ -167,7 +171,7 @@ const EXPORT_SITES: Record<string, readonly (readonly string[])[]> = {
   "ComponentCloseoutCorrection.tsx": [["closeout correction"]],
   "ComponentTemplates.tsx": [["component template"]],
   "Costs.tsx": [["cost CSV"]],
-  "DemoBackup.tsx": [["demo backup"]],
+  "DemoBackup.tsx": [["demo backup"], ["demo backup"], ["demo backup"]],
   "ExportAircraftStatus.tsx": [["status sheet"]],
   "ExportRecordsPackage.tsx": [
     [
@@ -176,28 +180,44 @@ const EXPORT_SITES: Record<string, readonly (readonly string[])[]> = {
       "records package records.pdf",
     ],
   ],
+  "FileLink.tsx": [["uploaded file copy"]],
   "GuidedFlight.tsx": [["guided flight draft"]],
   "InstallSettingsNotice.tsx": [["pending entries"]],
+  "InventoryAttachments.tsx": [["uploaded file copy"], ["uploaded file copy"]],
   "InventoryPrinting.tsx": [["inventory tag", "inventory label"]],
+  "KeepOnDevice.tsx": [["uploaded file copy"], ["uploaded file copy"]],
   "LogbookEntry.tsx": [["logbook"], ["logbook"], ["logbook"]],
+  "LogbookPhotos.tsx": [["logbook photo preview"]],
   "MaintenanceCsvImport.tsx": [["maintenance CSV instructions"]],
   "PaperCheck.tsx": [["paper check CSV"], ["paper check PDF"]],
   "PartsRequests.tsx": [["parts request"]],
   "Planning.tsx": [["planning screen print"], ["forecast CSV"]],
-  "PurchaseOrders.tsx": [["purchase order"], ["parts request"]],
+  // The second is the PDF preview window, a blob URL of the same order.
+  "PurchaseOrders.tsx": [
+    ["purchase order"],
+    ["purchase order"],
+    ["parts request"],
+  ],
   "Records.tsx": [["pending entries"]],
   "SettingsExtracts.tsx": [["settings extract"], ["settings extract"]],
   "StrandedWork.tsx": [["pending entries"]],
   "TaskCsvImport.tsx": [["task CSV format"]],
   "WorkspaceUnavailable.tsx": [["pending entries"]],
-  "ui.tsx": [["blank import CSV"]],
+  "ui.tsx": [["download helper"], ["download helper"], ["blank import CSV"]],
 };
 
 /**
- * Modules in src/data and src/domain that write a PDF or CSV: the exports
- * they build, or [] for layout and format helpers that build none alone.
+ * Modules in src/components, src/data and src/domain that write a PDF or
+ * CSV: the exports they build, or [] for layout and format helpers that
+ * build none alone.
  */
 const EXPORT_BUILDERS: Record<string, readonly string[]> = {
+  "components/AuditSummary.tsx": ["change summary"],
+  "components/ComponentTemplates.tsx": ["component template"],
+  "components/Costs.tsx": ["cost CSV"],
+  "components/Planning.tsx": ["forecast CSV"],
+  "components/SettingsExtracts.tsx": ["settings extract"],
+  "components/ui.tsx": ["blank import CSV"],
   "data/adReport.ts": ["AD report"],
   "data/aircraftStatusReport.ts": ["status sheet"],
   "data/boardSummaryPdf.ts": ["board summary"],
@@ -217,10 +237,11 @@ const EXPORT_BUILDERS: Record<string, readonly string[]> = {
   "domain/csv.ts": [],
 };
 
-// A call that saves or prints a file: download(…) but not its definition,
-// a document's .save(…), savePdf(…), print…Report(…) and .print().
+// A call that saves, shows or prints a file: download(…) but not its
+// definition, a document's .save(…), savePdf(…), print…Report(…), .print(),
+// a blob URL, and a link's download name.
 const SITE_PATTERN =
-  /(?<!function )\bdownload\(|(?:\bpdf|\bdoc|\))\.save\(|\bsavePdf\(|(?<!function )\bprint\w*Report\(|\.print\(/g;
+  /(?<!function )\bdownload\(|(?:\bpdf|\bdoc|\))\.save\(|\bsavePdf\(|(?<!function )\bprint\w*Report\(|\.print\(|\bcreateObjectURL\(|\.download\s*=/g;
 const BUILDER_PATTERN =
   /from "jspdf"|\bparagraphPdf\(|\btablePdf\(|\btoCsv\(|\bappendNoteRows\(/;
 const SOURCE_FILE = /\.tsx?$/;
@@ -359,7 +380,7 @@ function countSites(file: string): number {
 }
 
 function builderModules(): string[] {
-  return ["data", "domain"]
+  return ["components", "data", "domain"]
     .flatMap((root) =>
       readdirSync(path.join(SRC, root), {
         recursive: true,
