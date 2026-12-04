@@ -70,6 +70,19 @@ const WORKLOAD_SERIES: (ChartSeries & { key: ForecastItem["kind"] })[] = [
   { key: "component", label: "Component requirements", tone: "2" },
   { key: "ad", label: "Airworthiness directives", tone: "4" },
 ];
+// forecastCsvRows' keys, in order, for a CSV with no items to show them.
+const FORECAST_CSV_COLUMNS = [
+  "Aircraft",
+  "Type",
+  "Item",
+  "Description",
+  "Projected date",
+  "Basis",
+  "Overdue",
+  "Remaining",
+  "Status",
+  "Note",
+];
 const BASIS_LABELS = {
   hours: "Hours",
   cycles: "Cycles",
@@ -433,7 +446,7 @@ export function forecastCsv(
 ): string {
   const rows = forecastCsvRows(items, registration);
   const notes = timeZoneCsvNoteLines(recordsOf(s));
-  return toCsv(appendNoteRows(rows, "Aircraft", notes));
+  return toCsv(appendNoteRows(rows, "Aircraft", notes), FORECAST_CSV_COLUMNS);
 }
 
 function exportCsv({ s, today, planned, unprojected, registration }: Plan) {

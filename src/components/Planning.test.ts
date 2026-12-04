@@ -95,6 +95,12 @@ describe("forecastCsv", () => {
       timeZoneCsvNoteLines(MAX_RECORDS),
     );
   });
+
+  it("keeps its header when no items are shown", () => {
+    const header = (items: ForecastItem[]) =>
+      forecastCsv(snapshot, items, () => "N206DF").split("\r\n")[0];
+    expect(header([])).toBe(header([item("a")]));
+  });
 });
 
 describe("Planning", () => {
