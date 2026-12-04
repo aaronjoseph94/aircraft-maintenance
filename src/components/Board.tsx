@@ -1,7 +1,8 @@
 /**
  * Responsibility: The read-only board view (route "/board"): the records
- *   date it judges on, fleet status tiles, each aircraft's line, what falls due in the next 30 days, spend
- *   against budget, the last off-site backup and the PDF board summary.
+ *   date it judges on, fleet status tiles, each aircraft's line, what falls
+ *   due in the next 30 days, spend against budget, the last off-site backup
+ *   and the PDF board summary.
  * Layer: UI. React components; reads the board snapshot (or a program
  *   administrator's) and changes no records.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
