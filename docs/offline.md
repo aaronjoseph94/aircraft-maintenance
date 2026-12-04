@@ -1,6 +1,6 @@
 # Offline entries, the Sync center and changes that collide
 
-> **In short:** pilots can log flights and report problems with no connection; the entries wait on the device in the outbox and sync by themselves. A flight that no longer fits the aircraft is held for an administrator's review instead of changing totals, and a record two people saved at once opens a review with **Keep mine**, **Use theirs** or **Cancel**. The flow is drawn in [architecture](architecture.md#working-offline).
+> **In short:** pilots can log flights and report problems with no connection; the entries wait on the device in the outbox and sync by themselves. A flight that no longer fits the aircraft is held for an administrator's review instead of changing totals, and on the inspection, component, AD, work order and purchase order forms, a record two people saved at once opens a review with **Keep mine**, **Use theirs** or **Cancel**. The flow is drawn in [architecture](architecture.md#working-offline).
 
 <img src="images/phone-log-flight.png" alt="The Log a flight form on a phone, with the read-only starting Hobbs and tach, an ending Hobbs of 2342.6 and a computed flight time of 1.4 hours" width="260">
 
@@ -83,14 +83,7 @@ The demo behaves the same. Two tabs share the demo's stored records, so saving t
 
 ## Installing the app and working offline
 
-```sh
-npm run build
-npm run preview
-```
-
-Open the preview URL (`http://localhost:4180`, not the browser tests' 4173) online, sign in, and allow the app to cache before testing offline. The service worker is enabled in production builds, not the Vite development server. On iOS use Safari → Share → **Add to Home Screen**; on Android/desktop use the browser's install action. Production requires HTTPS. Native app-store packages are outside this PWA delivery.
-
-The preview reads the install's settings (`/config.json`) from `.env.local`, as `npm run dev` does: the backend `VITE_CONVEX_URL` names, with the demo offered, or only the demo when `VITE_DEMO_MODE=true`. Settings that are not valid show **This install needs attention.** in the app, and the reason in the preview's terminal.
+To install the app, open your install's address in the browser and sign in once while online, so the app can cache. On iOS use Safari → Share → **Add to Home Screen**; on Android and desktop use the browser's install action. The installed app needs the install's HTTPS address; there are no app-store packages. Developers who want to try this on their own machine follow [testing the installed app offline](development.md#testing-the-installed-app-offline).
 
 | With no connection you can                                              | You need a connection for                   |
 | ----------------------------------------------------------------------- | ------------------------------------------- |

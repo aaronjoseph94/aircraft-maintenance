@@ -28,6 +28,21 @@ A build names its release in `index.html` (`<meta name="release">`): `RELEASE_ID
 
 The checking commands are listed under [Verification](#verification).
 
+## Testing the installed app offline
+
+The service worker runs in production builds only, not on the Vite development server.
+
+```sh
+npm run build
+npm run preview
+```
+
+Open the preview URL (`http://localhost:4180`, not the browser tests' 4173) online, sign in, and allow the app to cache before testing offline.
+
+The preview reads the install's settings (`/config.json`) from `.env.local`, as `npm run dev` does: the backend `VITE_CONVEX_URL` names, with the demo offered, or only the demo when `VITE_DEMO_MODE=true`. Settings that are not valid show **This install needs attention.** in the app, and the reason in the preview's terminal.
+
+How a pilot installs and uses the app offline is in [offline entries](offline.md#installing-the-app-and-working-offline).
+
 ## Connect Convex and create accounts
 
 **1. Start a backend.** In a separate terminal:
