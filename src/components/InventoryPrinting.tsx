@@ -4,7 +4,7 @@
  * Layer: UI. React components; the print document is built in src/data.
  * Dependencies: react-dom, src/data/store.ts, src/data/historyPages.ts,
  *   src/data/inventoryPrintDocument.ts, src/domain (programs,
- *   inventoryPrinting, recordsSettings), ./ui.tsx.
+ *   inventoryPrinting), ./ui.tsx.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -17,12 +17,12 @@ import {
   inventoryTagFields,
   tagFieldLabels,
   tagWorkOrderUuid,
+  tagZoneNote,
   type PrintableItem,
   type InventoryPrintKind,
   type TagFields,
 } from "../domain/inventoryPrinting";
 import type { Snapshot } from "../domain/model";
-import { pageFooterNoteLines, recordsOf } from "../domain/recordsSettings";
 import { inventoryPrintDocument } from "../data/inventoryPrintDocument";
 import { Field, Modal, errorText, safeHref } from "./ui";
 
@@ -139,10 +139,7 @@ function usePrintJob(item: PrintableItem, kind: InventoryPrintKind) {
   const [saved, setSaved] = useState("");
   const height = kind === "tag" ? settings.tagHeight : settings.labelHeight;
   const { url, addressIssue } = qrAddress(s, item, settings.base);
-  // The tag's removal date is a records date (R12), so it names the zone.
-  // Only the zone line: the change history would push a 4 in tag at the
-  // longest names onto a second label, and the records package lists it.
-  const zoneNote = pageFooterNoteLines(recordsOf(s), 0)[0];
+  const zoneNote = tagZoneNote(s);
   const preview = usePrintPreview(item, kind, height, url, tag, zoneNote);
   const identityIssue = findIdentityIssue(item);
   const save = () => saveSettings(key, settings, setSaved, preview.setError);

@@ -1,14 +1,17 @@
 /**
  * Responsibility: What printed inventory labels and removal tags carry: the
- *   app address a label's QR code opens, and a component tag's fields.
+ *   app address a label's QR code opens, and a component tag's fields and
+ *   records time zone line.
  * Layer: Domain. Pure functions; no I/O, no React.
- * Dependencies: ./components, ./management, ./model, ./organization,
- *   ./rejection.
+ * Dependencies: ./components, ./installProfile (types), ./management,
+ *   ./model, ./organization, ./recordsSettings, ./rejection.
  */
 import type { Component } from "./components";
+import type { ProfileHolder } from "./installProfile";
 import type { Stock } from "./management";
 import type { Snapshot } from "./model";
 import { organizationOf } from "./organization";
+import { pageFooterNoteLines, recordsOf } from "./recordsSettings";
 import { Rejection } from "./rejection";
 
 // Longer addresses make a QR code too dense to scan on a small label.
@@ -168,6 +171,20 @@ function isLoopbackHost(host: string) {
     host === "0.0.0.0" ||
     /^127\./.test(host)
   );
+}
+
+/**
+ * The records time zone line a removal tag prints, since its removal date is
+ * a records date (R12). Only the zone line (R84): a tag is a physical label,
+ * not a records export, and the change count and CSV pointer would push a
+ * 4 in tag onto a second label; the records package lists the changes.
+ *
+ * @param s - A snapshot or anything holding a cached profile.
+ * @returns "Records time zone: <zone>" (" (unconfirmed)" while
+ *   unconfirmed), or the line saying it is not yet known on this device.
+ */
+export function tagZoneNote(s: ProfileHolder): string {
+  return pageFooterNoteLines(recordsOf(s), 0)[0];
 }
 
 /**

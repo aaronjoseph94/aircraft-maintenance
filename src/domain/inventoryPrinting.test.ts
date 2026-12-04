@@ -12,10 +12,13 @@ import {
   inventoryItemUrl,
   inventoryPrintBase,
   inventoryTagFields,
+  tagZoneNote,
 } from "./inventoryPrinting";
 import { inventoryPrintDocument } from "../data/inventoryPrintDocument";
 import type { ComponentMovement } from "./components";
 import { Rejection } from "./rejection";
+import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
+import { demoSnapshot } from "../data/demo";
 
 it("builds stable item-specific URLs and rejects addresses that cannot be used by phone scans", () => {
   const component = { ...workOrderComponent(), uuid: "component / & ? #" };
@@ -204,4 +207,11 @@ it("names the Flight Program on a removal tag when the cached organization is da
   expect(inventoryTagFields(s, workOrderComponent()).company).toBe(
     program?.name,
   );
+});
+
+it("gives a tag only the records zone line (R84), or says it is not known", () => {
+  expect(tagZoneNote(withRecords(demoSnapshot(), MAX_RECORDS))).toBe(
+    "Records time zone: Australian Central Western Standard Time (Australia/Eucla) (unconfirmed)",
+  );
+  expect(tagZoneNote(demoSnapshot())).toBe(ZONE_NOTE);
 });
