@@ -23,7 +23,10 @@ import {
   type TagFields,
 } from "../domain/inventoryPrinting";
 import type { Snapshot } from "../domain/model";
-import { inventoryPrintDocument } from "../data/inventoryPrintDocument";
+import {
+  inventoryPrintDocument,
+  TAG_DENSITY_COUNT,
+} from "../data/inventoryPrintDocument";
 import { Field, Modal, errorText, safeHref } from "./ui";
 
 // Sticker lengths in inches, on a continuous roll 2 inches wide.
@@ -207,21 +210,24 @@ function usePrintPreview(
 ) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState("");
-  const [fits, setFits] = useState(false);
+  // Undefined while the preview is still trying densities.
+  const [fits, setFits] = useState<boolean>();
   const frame = useRef<HTMLIFrameElement>(null);
+  const inputs = useMemo(
+    () => ({ item, kind, height, url, tag, zoneNote }),
+    [item, kind, height, url, tag, zoneNote],
+  );
+  const [density, setDensity] = useDensity(inputs);
   useEffect(() => {
     // A document that finishes after the inputs changed again is dropped.
     let active = true;
-    setFits(false);
+    setFits(undefined);
     setError("");
     setHtml("");
     void inventoryPrintDocument({
-      item,
-      kind,
-      height,
-      url: url || undefined,
-      tag,
-      zoneNote,
+      ...inputs,
+      url: inputs.url || undefined,
+      density,
     })
       .then((document) => {
         if (active) setHtml(document);
@@ -233,9 +239,27 @@ function usePrintPreview(
     return () => {
       active = false;
     };
-  }, [item, kind, height, url, tag, zoneNote]);
-  const measure = () => setFits((old) => contentFits(frame.current) ?? old);
-  return { frame, html, error, setError, fits, measure };
+  }, [inputs, density]);
+  // A tag that overflows retries one density more compact, so it prints at
+  // the roomiest density that really fits.
+  const measure = () => {
+    const fit = contentFits(frame.current);
+    if (fit === undefined) return;
+    if (!fit && kind === "tag" && density < TAG_DENSITY_COUNT - 1)
+      setDensity(density + 1);
+    else setFits(fit);
+  };
+  const overflows = fits === false;
+  return { frame, html, error, setError, fits: !!fits, overflows, measure };
+}
+
+// Restarts at the roomiest density whenever what the preview prints changes.
+function useDensity(inputs: object) {
+  const [tried, setTried] = useState({ inputs, density: 0 });
+  if (tried.inputs !== inputs) setTried({ inputs, density: 0 });
+  const density = tried.inputs === inputs ? tried.density : 0;
+  const setDensity = (next: number) => setTried({ inputs, density: next });
+  return [density, setDensity] as const;
 }
 
 function savedSettings(key: string): Settings {
@@ -455,7 +479,7 @@ function PreviewFrame({
   preview: PrintPreview;
   height: number;
 }) {
-  const { frame, html, fits, error, measure } = preview;
+  const { frame, html, overflows, error, measure } = preview;
   return (
     <>
       <div style={{ margin: "16px 0", overflowX: "auto" }}>
@@ -475,7 +499,7 @@ function PreviewFrame({
           />
         )}
       </div>
-      {html && !fits && (
+      {html && overflows && (
         <p className="notice">
           Content exceeds this sticker size. Increase the length or shorten the
           tag details.
