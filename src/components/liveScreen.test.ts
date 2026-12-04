@@ -61,6 +61,16 @@ describe("chooseLiveScreen", () => {
       chooseLiveScreen(session({ isAuthenticated: false, result: undefined })),
     ).toBe("sign-in");
   });
+
+  // Leaving the workspace unmounts every screen in it, so a half-filled form
+  // such as the aircraft-setup wizard's never stays on screen for the next
+  // user of the tab.
+  it("leaves the workspace between one user and the next in the same tab", () => {
+    const ended = session({ snapshot: null, result: null });
+    expect(chooseLiveScreen(ended)).toBe("sign-in");
+    const nextUserOnKeptCopy = session({ result: ofUser("u2") });
+    expect(chooseLiveScreen(nextUserOnKeptCopy)).toBe("sign-in");
+  });
 });
 
 describe("keptCopyIsTheirs", () => {
