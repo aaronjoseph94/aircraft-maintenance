@@ -43,6 +43,12 @@ import { devInstallConfig } from "../scripts/devInstallConfig";
 const CONVEX_URL = "https://test.convex.cloud";
 const TOKEN_KEY = `mr-auth:${CONVEX_URL}:token`;
 const OTHER_BACKEND_TOKEN_KEY = "mr-auth:https://other.convex.cloud:token";
+const SIGN_IN_ALERT = expect.stringMatching(
+  /^This browser would not let the app remove your sign-in/,
+);
+const RECORDS_ALERT = expect.stringMatching(
+  /^This browser would not let the app remove all of your records/,
+);
 const SIGNED_IN = { isLoading: false, isAuthenticated: true };
 const SIGNED_OUT = { isLoading: false, isAuthenticated: false };
 const SIGNED_IN_AT = Date.now();
@@ -1188,6 +1194,23 @@ describe("handing the server's snapshot to the workspace", () => {
     expect(received({}, SIGNED_IN, null)).toEqual([[null]]);
     expect(received({}, SIGNED_IN, undefined)).toEqual([]);
   });
+
+  it("reports a session end the device could not fully clear", async () => {
+    const consoleError = spyOnConsoleError();
+    const failure = new Error(
+      "Browser storage refused to remove 1 form draft(s) from this device.",
+    );
+    const receive = vi.fn(async () => {
+      throw failure;
+    });
+    expect(received({ receive }, SIGNED_OUT)).toEqual([[null]]);
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        "The server's latest answer could not be applied on this device.",
+        failure,
+      ),
+    );
+  });
 });
 
 describe("handing the install profile to the workspace", () => {
@@ -1260,44 +1283,75 @@ describe("signing in and out", () => {
     expect(live.signOut).toHaveBeenCalled();
   });
 
-  it("still removes the sign-in and reloads when the device cannot be fully cleared", async () => {
+  // Offline, the reload opens the kept copy for whoever is next, so a device
+  // that could not be cleared must say so.
+  it("removes the sign-in, reloads and warns about the records when the device cannot be fully cleared offline", async () => {
     const consoleError = spyOnConsoleError();
-    const refusal = new Error(
-      "Browser storage refused to remove 1 form draft(s) from this device.",
-    );
+    vi.stubGlobal("navigator", { onLine: false });
+    const refusal = new Error("The device cache could not be cleared.");
     const signOutLocal = vi.fn(async () => {
       throw refusal;
     });
-    screen({ signOutLocal }, SIGNED_IN, snapshot("pilot"));
+    screen({ signOutLocal, online: false }, SIGNED_IN, snapshot("pilot"));
     live.onExit!();
     await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(live.signOut).toHaveBeenCalled();
-    expect(window.alert).not.toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledOnce();
+    expect(window.alert).toHaveBeenCalledWith(RECORDS_ALERT);
     expect(consoleError).toHaveBeenCalledWith(
       "This device could not be fully cleared on sign-out.",
       refusal,
     );
   });
 
-  it("says the user may still be signed in when the browser refuses to remove the sign-in", async () => {
-    spyOnConsoleError();
-    const refuseRemoving = `mr-auth:${CONVEX_URL}:`;
-    vi.stubGlobal(
-      "localStorage",
-      deviceStorage(LIVE_CONFIG, { refuseRemoving }),
-    );
-    screen({}, SIGNED_IN, snapshot("pilot"));
-    live.onExit!();
-    await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
-    expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
-    expect(live.signOut).toHaveBeenCalled();
-    expect(window.alert).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^This browser would not let the app remove your sign-in/,
-      ),
-    );
-  });
+  it.each([
+    ["the device is cleared", false],
+    ["the device cannot be cleared either", true],
+  ])(
+    "gives one alert, that the user may still be signed in, when the sign-in cannot be removed and %s",
+    async (_device, deviceFails) => {
+      spyOnConsoleError();
+      const refuseRemoving = `mr-auth:${CONVEX_URL}:`;
+      vi.stubGlobal(
+        "localStorage",
+        deviceStorage(LIVE_CONFIG, { refuseRemoving }),
+      );
+      const signOutLocal = vi.fn(async () => {
+        if (deviceFails) throw new Error("The cache could not be cleared.");
+      });
+      screen({ signOutLocal }, SIGNED_IN, snapshot("pilot"));
+      live.onExit!();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+      expect(localStorage.getItem(TOKEN_KEY)).toBe("token");
+      expect(live.signOut).toHaveBeenCalled();
+      expect(window.alert).toHaveBeenCalledOnce();
+      expect(window.alert).toHaveBeenCalledWith(SIGN_IN_ALERT);
+    },
+  );
+
+  it.each([
+    ["removed", undefined, 0],
+    ["left behind", `mr-auth:${CONVEX_URL}:`, 1],
+  ])(
+    "reloads when the server sign-out fails and the sign-in was %s",
+    async (_signIn, refuseRemoving, alerts) => {
+      const consoleError = spyOnConsoleError();
+      vi.stubGlobal(
+        "localStorage",
+        deviceStorage(LIVE_CONFIG, { refuseRemoving }),
+      );
+      const failure = new Error("Network error");
+      live.signOut.mockRejectedValueOnce(failure);
+      screen({}, SIGNED_IN, snapshot("pilot"));
+      live.onExit!();
+      await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+      expect(window.alert).toHaveBeenCalledTimes(alerts);
+      expect(consoleError).toHaveBeenCalledWith(
+        "The server session could not be ended.",
+        failure,
+      );
+    },
+  );
 
   it("asks first, clearing nothing, while the user has unsynced work", async () => {
     const entry = { operation: { authorId: "pilot" }, queuedAt: 1 };
