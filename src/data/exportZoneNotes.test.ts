@@ -121,7 +121,7 @@ const EXPORTS: Record<string, (s: Snapshot) => Promise<string>> = {
       kind: "tag",
       height: 4,
       tag: inventoryTagFields(s, item),
-      zoneNote: pageFooterNoteLines(recordsOf(s), 0).join(" "),
+      zoneNote: pageFooterNoteLines(recordsOf(s), 0)[0],
     });
   },
   "change summary": async (s) =>
