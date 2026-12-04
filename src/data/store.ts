@@ -5,7 +5,8 @@
  *   and their sync.
  * Layer: Data. Zustand store over IndexedDB and the Backend; no UI.
  * Dependencies: zustand, convex/values, src/data (local, backend, demo,
- *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos),
+ *   demoBackend, demoHistory, deviceManuals, errors, logbookPhotos,
+ *   aircraftSetupSession),
  *   src/domain (model, installProfile, flights, flightChecklistLink,
  *   flightPlans, flightSubmission, flightTypes, aircraftStatus, aircraftFiles,
  *   rejection).
@@ -51,6 +52,10 @@ import type { Backend } from "./backend";
 import { demoBackend } from "./demoBackend";
 import { demoWorkspaceView } from "./demoHistory";
 import { CONVEX_FAILURE_PREFIX, errorText } from "./errors";
+import {
+  UNSCOPED_SETUP_DRAFT_NOTICE,
+  discardUnscopedSetupDrafts,
+} from "./aircraftSetupSession";
 
 // The demo keeps its full fictional snapshot under this suffix of the
 // namespace and shows the workspace a scoped copy, as the server would.
@@ -85,7 +90,9 @@ export interface Workspace {
    * Opens a namespace from the device cache: its snapshot and outbox. The
    * demo opens its full snapshot (else the cached one, else a fresh demo)
    * and scopes it. A snapshot or profile still arriving for the namespace
-   * open before is dropped. Sets
+   * open before is dropped. Aircraft-setup drafts saved before drafts were
+   * kept per user are deleted, with `notice` set to
+   * {@link UNSCOPED_SETUP_DRAFT_NOTICE}. Sets
    * `error` to "Persistent storage is unavailable. Enable browser storage
    * before adding offline entries." when IndexedDB fails.
    *
@@ -277,8 +284,9 @@ const DRAFT_PREFIXES = [
   LEGAL_DRAFT_PREFIX,
 ];
 // When a session ends without a sign-out, only an administrator's
-// unpublished legal wording goes: the other drafts are flights and checks in
-// progress, keyed by user, that an expired session must not lose.
+// unpublished legal wording goes: the other drafts are flights, checks and
+// aircraft setups in progress, keyed by user, that an expired session must
+// not lose.
 const SESSION_END_DRAFT_PREFIXES = [LEGAL_DRAFT_PREFIX];
 function clearDeviceDrafts(namespace: string, prefixes = DRAFT_PREFIXES) {
   let keys: string[];
@@ -322,7 +330,9 @@ export const useWorkspace = create<Workspace>((set, get) => ({
       demo,
       blocked: false,
       error: "",
-      notice: "",
+      notice: discardUnscopedSetupDrafts(namespace)
+        ? UNSCOPED_SETUP_DRAFT_NOTICE
+        : "",
     });
     try {
       const opened = await readDeviceWorkspace(namespace, demo);
