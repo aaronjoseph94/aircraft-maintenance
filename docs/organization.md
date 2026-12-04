@@ -1,5 +1,9 @@
 # Organization
 
+> **In short:** system administrators record who the install's organization is (name, contact, address, optional operator certificate number) and how the app looks: an accent colour from six presets, a logo, icons and a default aircraft photo, under Settings → Organization.
+
+<img src="images/settings-look.png" alt="The Look section of Settings in the demo: accent colour presets Cobalt, Navy, Indigo, Violet, Plum and Slate with a preview, and the Logo upload below" width="720">
+
 Each install serves one organization. Its Flight Programs are divisions of
 it. System administrators record who that organization is, and how the app
 looks for it, under **Settings → Organization**.

@@ -1,5 +1,9 @@
 # Offline entries, the Sync center and changes that collide
 
+> **In short:** pilots can log flights and report problems with no connection; the entries wait on the device in the outbox and sync by themselves. A flight that no longer fits the aircraft is held for an administrator's review instead of changing totals, and a record two people saved at once opens a review with **Keep mine**, **Use theirs** or **Cancel**. The flow is drawn in [architecture](architecture.md#working-offline).
+
+<img src="images/phone-log-flight.png" alt="The Log a flight form on a phone, with the read-only starting Hobbs and tach, an ending Hobbs of 2342.6 and a computed flight time of 1.4 hours" width="260">
+
 Pilots log flights and report problems without a connection, including starting and ending a flight on the Flight log and resuming a flight plan's preflight saved on the device; everything else needs one, starting a flight from a flight plan included. This page covers what happens to those entries afterwards, and what the app does when two people change the same record. Installing the app and the seven-day access window are under [Installing the app and working offline](#installing-the-app-and-working-offline).
 
 ## Pending entries and the Sync center

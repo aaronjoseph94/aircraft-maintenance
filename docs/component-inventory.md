@@ -1,5 +1,9 @@
 # Tracked components in inventory
 
+> **In short:** a tracked component in storage is one serialized stock item that shows in both Inventory and Components, sharing one record with its readings, requirements and history. Installing or removing it is planned on a work order and applied only when that order closes, which writes it into the logbook work.
+
+<img src="images/inventory.png" alt="The demo Inventory screen: stock levels, a search field and a stock item in the Main hangar with its quantity, condition, cost and buttons for details, label, moving stock and parts requests" width="720">
+
 In **Inventory → New stock item**, choose **Category → Trackable Aircraft Component**. Enter the component type, part number, serial number, tracking dimensions and opening readings. Select an **Inventory location**, optionally add a shelf/bin/room in **Parts location**, and choose **Save component**. Images and PDFs can be selected on this form too.
 
 Each tracked component is one serialized item with quantity one. It appears in both Inventory and Components while in storage. Both screens refer to the same component record, so readings, service requirements, documents and history remain together. Ordinary parts and supplies continue to use stock quantities and receipts/issues.
