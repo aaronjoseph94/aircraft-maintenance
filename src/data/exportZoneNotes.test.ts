@@ -2,8 +2,8 @@
  * Responsibility: The export registry: every records export names the
  *   records time zone, and every download site and export builder is
  *   registered or says why it carries no note.
- * Layer: Test. vitest; reads src/components, src/data and src/domain from
- *   disk; never shipped.
+ * Layer: Test. vitest; reads src/components, src/data, src/domain and the
+ *   top-level src modules from disk; never shipped.
  * Dependencies: vitest, node:fs, fflate, src/data (export builders, demo),
  *   src/components (Planning, AuditSummary CSVs), src/domain (export inputs,
  *   recordsSettings), tests/fixtures (pdfText, recordsSettings, workOrders).
@@ -159,9 +159,9 @@ const COMPACT_FORM_EXPORTS: Record<string, string> = {
  * EXPORTS makes too, so a site that drops or blanks its note fails here.
  */
 const SITE_NOTES: Record<string, string> = {
-  "Costs.tsx": "timeZoneCsvNoteLines(recordsOf(s))",
-  "InventoryPrinting.tsx": "zoneNote = tagZoneNote(s)",
-  "LogbookEntry.tsx": "zoneNote = footerZoneNote(snapshot!)",
+  "components/Costs.tsx": "timeZoneCsvNoteLines(recordsOf(s))",
+  "components/InventoryPrinting.tsx": "zoneNote = tagZoneNote(s)",
+  "components/LogbookEntry.tsx": "zoneNote = footerZoneNote(snapshot!)",
 };
 
 /** Files that are not records exports, each with why it has no zone note. */
@@ -179,6 +179,7 @@ const NOT_RECORDS_EXPORTS: Record<string, string> = {
     "logbook addendum text, regulatory (14 CFR 43.9); a note would change it",
   "inventory label": "a part number and QR code, with no dates",
   "uploaded file copy": "a file a user uploaded, saved or shown as it was",
+  "manual file": "a manual a user uploaded, saved as uploaded",
   "logbook photo preview": "a photo a user took, shown before it is uploaded",
   "download helper":
     "the shared save routine; each call of it is registered at its caller",
@@ -187,50 +188,72 @@ const NOT_RECORDS_EXPORTS: Record<string, string> = {
 };
 
 /**
- * Each download site in src/components, in source order: the exports it
- * produces (EXPORTS) or why it has no note (NOT_RECORDS_EXPORTS).
+ * Each download site in src/components and the app's top-level modules
+ * (main.tsx), by path under src, in source order: the exports it produces
+ * (EXPORTS) or why it has no note (NOT_RECORDS_EXPORTS).
  */
 const EXPORT_SITES: Record<string, readonly (readonly string[])[]> = {
-  "Airworthiness.tsx": [["AD report"], ["AD report"]],
-  "AuditSummary.tsx": [["change summary"]],
-  "Board.tsx": [["board summary"]],
-  "Checklists.tsx": [["checklist .fmd"]],
-  "ComponentCloseoutCorrection.tsx": [["closeout correction"]],
-  "ComponentTemplates.tsx": [["component template"]],
-  "Costs.tsx": [["cost CSV"]],
-  "DemoBackup.tsx": [["demo backup"], ["demo backup"], ["demo backup"]],
-  "ExportAircraftStatus.tsx": [["status sheet"]],
-  "ExportRecordsPackage.tsx": [
+  "components/Airworthiness.tsx": [["AD report"], ["AD report"]],
+  "components/AuditSummary.tsx": [["change summary"]],
+  "components/Board.tsx": [["board summary"]],
+  "components/Checklists.tsx": [["checklist .fmd"]],
+  "components/ComponentCloseoutCorrection.tsx": [["closeout correction"]],
+  "components/ComponentTemplates.tsx": [["component template"]],
+  "components/Costs.tsx": [["cost CSV"]],
+  "components/DemoBackup.tsx": [
+    ["demo backup"],
+    ["demo backup"],
+    ["demo backup"],
+  ],
+  "components/ExportAircraftStatus.tsx": [["status sheet"]],
+  "components/ExportRecordsPackage.tsx": [
     [
       "records package README",
       "records package records-time-zone.csv",
       "records package records.pdf",
     ],
   ],
-  "FileLink.tsx": [["uploaded file copy"]],
-  "GuidedFlight.tsx": [["guided flight draft"]],
-  "InstallSettingsNotice.tsx": [["pending entries"]],
-  "InventoryAttachments.tsx": [["uploaded file copy"], ["uploaded file copy"]],
-  "InventoryPrinting.tsx": [["inventory tag", "inventory label"]],
-  "KeepOnDevice.tsx": [["uploaded file copy"], ["uploaded file copy"]],
-  "LogbookEntry.tsx": [["logbook"], ["logbook"], ["logbook"]],
-  "LogbookPhotos.tsx": [["logbook photo preview"]],
-  "MaintenanceCsvImport.tsx": [["maintenance CSV instructions"]],
-  "PaperCheck.tsx": [["paper check CSV"], ["paper check PDF"]],
-  "PartsRequests.tsx": [["parts request"]],
-  "Planning.tsx": [["planning screen print"], ["forecast CSV"]],
+  "components/FileLink.tsx": [["uploaded file copy"]],
+  "components/GuidedFlight.tsx": [["guided flight draft"]],
+  "components/InstallSettingsNotice.tsx": [["pending entries"]],
+  "components/InventoryAttachments.tsx": [
+    ["uploaded file copy"],
+    ["uploaded file copy"],
+    ["uploaded file copy"],
+  ],
+  "components/InventoryPrinting.tsx": [["inventory tag", "inventory label"]],
+  "components/KeepOnDevice.tsx": [
+    ["uploaded file copy"],
+    ["uploaded file copy"],
+  ],
+  // The call that saves the entry, then the document's save inside it.
+  "components/LogbookEntry.tsx": [["logbook"], ["logbook"]],
+  "components/LogbookPhotos.tsx": [["logbook photo preview"]],
+  "components/MaintenanceCsvImport.tsx": [["maintenance CSV instructions"]],
+  "components/Manuals.tsx": [["manual file"]],
+  "components/PaperCheck.tsx": [["paper check CSV"], ["paper check PDF"]],
+  "components/PartsRequests.tsx": [["parts request"]],
+  "components/Planning.tsx": [["planning screen print"], ["forecast CSV"]],
   // The second is the PDF preview window, a blob URL of the same order.
-  "PurchaseOrders.tsx": [
+  "components/PurchaseOrders.tsx": [
     ["purchase order"],
     ["purchase order"],
     ["parts request"],
   ],
-  "Records.tsx": [["pending entries"]],
-  "SettingsExtracts.tsx": [["settings extract"], ["settings extract"]],
-  "StrandedWork.tsx": [["pending entries"]],
-  "TaskCsvImport.tsx": [["task CSV format"]],
-  "WorkspaceUnavailable.tsx": [["pending entries"]],
-  "ui.tsx": [["download helper"], ["download helper"], ["blank import CSV"]],
+  "components/Records.tsx": [["pending entries"]],
+  "components/SettingsExtracts.tsx": [
+    ["settings extract"],
+    ["settings extract"],
+  ],
+  "components/StrandedWork.tsx": [["pending entries"]],
+  "components/TaskCsvImport.tsx": [["task CSV format"]],
+  "components/WorkspaceUnavailable.tsx": [["pending entries"]],
+  "components/ui.tsx": [
+    ["download helper"],
+    ["download helper"],
+    ["blank import CSV"],
+  ],
+  "main.tsx": [["pending entries"]],
 };
 
 /**
@@ -264,11 +287,13 @@ const EXPORT_BUILDERS: Record<string, readonly string[]> = {
   "domain/csv.ts": [],
 };
 
-// A call that saves, shows or prints a file: download(…) but not its
-// definition, a document's .save(…), savePdf(…), print…Report(…), .print(),
-// a blob URL, and a link's download name.
+// A call that saves, shows or prints a file: download(…) and savePdf(…) but
+// not their definitions, a document's .save(…), print…Report(…), .print(),
+// a blob URL, and a link's download name, set in code or on a JSX <a> (not a
+// component's download prop). Without the "g" flag: siteCount compiles its
+// own copy to count every match.
 const SITE_PATTERN =
-  /(?<!function )\bdownload\(|(?:\bpdf|\bdoc|\))\.save\(|\bsavePdf\(|(?<!function )\bprint\w*Report\(|\.print\(|\bcreateObjectURL\(|\.download\s*=/g;
+  /(?<!function )\bdownload\(|(?:\bpdf|\bdoc|\))\.save\(|(?<!function )\bsavePdf\(|(?<!function )\bprint\w*Report\(|\.print\(|\bcreateObjectURL\(|\.download\s*=|<a\b(?:[^<>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?\sdownload\b|setAttribute\(\s*["']download["']/;
 const BUILDER_PATTERN =
   /from "jspdf"|\bparagraphPdf\(|\btablePdf\(|\btoCsv\(|\bappendNoteRows\(/;
 const SOURCE_FILE = /\.tsx?$/;
@@ -327,9 +352,22 @@ describe("the note's form", () => {
 });
 
 describe("the registry", () => {
+  it.each([
+    ['a.download = "fleet-costs.csv";', 1],
+    ["<a href={url} download={file.name}>", 1],
+    ['<a\n  className="b"\n  onClick={() => go({ x: 1 })}\n  download\n>', 1],
+    ["<DownloadProgress manual={manual} download={download} />", 0],
+    ['link.setAttribute("download", name);', 1],
+    ["save(); await savePdf(text, note);", 1],
+    ["async function savePdf(text: string) {}", 0],
+    ["function download(name: string) {}", 0],
+  ])("counts %j as %i download site", (source, count) => {
+    expect(siteCount(source)).toBe(count);
+  });
+
   it("registers every download site or says why it carries no note", () => {
     const found = Object.fromEntries(
-      componentFiles()
+      siteFiles()
         .map((file) => [file, countSites(file)] as const)
         .filter(([, count]) => count > 0),
     );
@@ -341,7 +379,7 @@ describe("the registry", () => {
 
   it("finds each site's note call where the site passes it", () => {
     for (const [file, call] of Object.entries(SITE_NOTES))
-      expect(componentSource(file), file).toContain(call);
+      expect(sourceOf(file), file).toContain(call);
   });
 
   it("registers every module that writes a PDF or CSV", () => {
@@ -426,18 +464,26 @@ function partsRequest(): PartsRequest {
   } as unknown as PartsRequest;
 }
 
-function componentFiles(): string[] {
-  return readdirSync(path.join(SRC, "components"))
-    .filter((file) => SOURCE_FILE.test(file) && !TEST_FILE.test(file))
-    .sort();
+// The components and the top-level modules beside them, by path under src.
+function siteFiles(): string[] {
+  const inDir = (dir: string) =>
+    readdirSync(path.join(SRC, dir), { withFileTypes: true })
+      .filter((f) => f.isFile() && SOURCE_FILE.test(f.name))
+      .filter((f) => !TEST_FILE.test(f.name))
+      .map((f) => path.posix.join(dir, f.name));
+  return [...inDir("components"), ...inDir("")].sort();
 }
 
-function componentSource(file: string): string {
-  return readFileSync(path.join(SRC, "components", file), "utf8");
+function sourceOf(file: string): string {
+  return readFileSync(path.join(SRC, file), "utf8");
 }
 
 function countSites(file: string): number {
-  return componentSource(file).match(SITE_PATTERN)?.length ?? 0;
+  return siteCount(sourceOf(file));
+}
+
+function siteCount(source: string): number {
+  return [...source.matchAll(new RegExp(SITE_PATTERN.source, "g"))].length;
 }
 
 function builderModules(): string[] {
