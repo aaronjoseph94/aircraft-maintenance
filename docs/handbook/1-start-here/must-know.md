@@ -8,10 +8,10 @@ The few rules that matter most, by who you are. Each links to the page with the 
 
 - **Records are corrected, never edited.** A change to a completed record is a correction with a reason, added to the change log. The original stays ([how it works](../2-how-it-works/how-it-works.md#the-change-log-appended-never-edited)).
 - **The paper logbook is the signed record.** The app keeps the status records and writes logbook wording for signature; it is not the signature ([ADR-0004](../../adr/0004-logbook-generator-and-status-record-system.md)). Paper logbooks run beside the app for the first year.
-- **Decimals use a point.** "2342,5" is refused, so a slip can't be saved as ten times too much ([README](../../../README.md#the-look)).
+- **Decimals use a point.** "2342,5" is refused, so a slip can't be saved as ten times too much ([features](../../features-by-role.md#details-worth-knowing-before-you-enter-data)).
 - **Signing out clears the device.** Your copy, unsynced entries and photos, drafts and kept manuals are deleted. If anything hasn't synced, it asks first: **Stay signed in** or **Delete and sign out** ([offline](../../offline.md#signing-out-and-shared-devices)).
 - **Your phone or tablet needs a screen lock.** The app keeps a readable copy of the program on it for seven days ([offline](../../offline.md#signing-out-and-shared-devices)).
-- **Sign-in lasts seven days.** Then sign in again; pending entries wait and sync after ([README](../../../README.md#offline-and-installation)).
+- **Sign-in lasts seven days.** Then sign in again; pending entries wait and sync after ([offline](../../offline.md#installing-the-app-and-working-offline)).
 - **Passwords are 15 to 128 characters.** Ten wrong tries in an hour lock the account; one try returns every 6 minutes, and a system administrator's reset clears it at once.
 - **A half-filled form asks before closing.** Save before you tap **Reload now** for a new version.
 - **Two people saving one record:** the second sees "This record was changed by someone else. Review the differences." and chooses ([offline](../../offline.md#when-two-people-change-the-same-record)).
@@ -78,6 +78,6 @@ The few rules that matter most, by who you are. Each links to the page with the 
 
 - **A release reaches a customer only through Deploy an install.** It deploys CI's release build of the newest commit on `main` to one install. Run by hand for a customer install, it needs green CI and asks you to confirm a Convex backup, so take one first. Merging alone deploys no customer install.
 - **Convex can't roll back.** Revert on `main` and run **Deploy an install** from `main` for each install; the website rolls back in Cloudflare.
-- **After any restore, and after a deploy that adds derived columns or keys, run the three migrations** (`backfillHistoryColumns`, `rebuildRecordNumbers`, `rebuildCostLedger`) until each returns `missing: 0`; then `reconcileCostLedger` must return `differing: 0`. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)).
+- **After any restore, and after a deploy that adds derived columns or keys, run the three migrations** (`backfillHistoryColumns`, `rebuildRecordNumbers`, `rebuildCostLedger`) until each returns `missing: 0`; then `reconcileCostLedger` must return `differing: 0`. After a restore, also run `flightTotals:reconcile`. If it lists any aircraft, change nothing and do not go live: keep its output and send it to the vendor, who must look at it first ([README](../../deployment.md#one-off-steps-for-deployments-with-older-data)).
 - **Never reconnect Cloudflare's own Git build.** Only the GitHub workflow **Deploy an install** publishes an install's website.
 - **Follow [CONSTRAINTS.md](../../../CONSTRAINTS.md)** and run `npm run check` and `npm run test:e2e` before a change ships.

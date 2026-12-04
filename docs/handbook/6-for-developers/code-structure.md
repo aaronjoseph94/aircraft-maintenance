@@ -289,7 +289,7 @@ Derived data is a copy, never a record. It never reaches the change log, and it 
 | Columns on `flights`                        | `startedAt`, `latestAt`                                                                      | `flightColumns` on every write of a start time                                                                           | same                                                                                  |
 | File owner columns                          | `taskEvidence.workOrderUuid`, `inventoryFiles.programUuid`                                   | [fileColumns.ts](../../../convex/fileColumns.ts) on upload and move                                                      | same                                                                                  |
 
-Reads decode the derived columns away, so screens never see them. Runbook-level steps: [history paging](../../history-paging.md), README "One-off steps for deployments with older data" ([README.md](../../../README.md#one-off-steps-for-deployments-with-older-data)).
+Reads decode the derived columns away, so screens never see them. Runbook-level steps: [history paging](../../history-paging.md), and [one-off steps for deployments with older data](../../deployment.md#one-off-steps-for-deployments-with-older-data).
 
 ## 7. Permissions and redaction
 

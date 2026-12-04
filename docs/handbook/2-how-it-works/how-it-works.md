@@ -6,12 +6,12 @@ How records move through the app, from a flight to a signed-off job card, and th
 
 ## The life of a flight
 
-| Step             | What happens                                                                                                                       | Detail                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1. Start         | The pilot opens **Log flight** on a phone. The form shows the aircraft's starting Hobbs and tach to check, read-only.              | [README: pilots](../../../README.md#pilots)       |
-| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. An administrator can record a dispatch override with a reason.            | [Glossary: Dispatch gate](../../../GLOSSARY.md)   |
-| 3. End           | The pilot enters ending readings, landings, cycles, fuel and oil. Numbers with a decimal comma ("2342,5") are refused.             | [Flight log options](../../flight-log-options.md) |
-| 4. Save          | The entry is saved on the device as a **pending entry** and sent at once when connected. Offline, it waits in the **Sync center**. | [Offline](../../offline.md)                       |
+| Step             | What happens                                                                                                                       | Detail                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 1. Start         | The pilot opens **Log flight** on a phone. The form shows the aircraft's starting Hobbs and tach to check, read-only.              | [Features: pilots](../../features-by-role.md#pilots) |
+| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. An administrator can record a dispatch override with a reason.            | [Glossary: Dispatch gate](../../../GLOSSARY.md)      |
+| 3. End           | The pilot enters ending readings, landings, cycles, fuel and oil. Numbers with a decimal comma ("2342,5") are refused.             | [Flight log options](../../flight-log-options.md)    |
+| 4. Save          | The entry is saved on the device as a **pending entry** and sent at once when connected. Offline, it waits in the **Sync center**. | [Offline](../../offline.md)                          |
 
 What the server does with the entry, and what an administrator can do after:
 
@@ -223,7 +223,7 @@ The device and every screen hold a **window** of history, not all of it. Older r
 - The window starts at midnight UTC, so a record at the edge appears in both places, never in neither.
 - The records package always pages full history; one made offline is marked partial (H4).
 - Why: Convex refuses one request that reads more than 16 MiB. Without the window the workspace stopped loading at about two fleet-years ([Capacity and limits](capacity-and-limits.md)).
-- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([README](../../../README.md#one-off-steps-for-deployments-with-older-data)).
+- Three derived tables (`recordNumbers`, `costLedger`, `purchasingKeys`) let saves and totals avoid reading history. They are rebuilt after any restore ([README](../../deployment.md#one-off-steps-for-deployments-with-older-data)).
 
 ## File links
 

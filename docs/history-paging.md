@@ -252,7 +252,7 @@ The client's change-log visibility rule for cost rows (`src/domain/programs.ts:4
 
 ### Before deploying S7
 
-These are the release steps for any release that adds derived columns or lookup keys, and after every restore. In this order, each until it reports 0 (see the README's [one-off steps](../README.md#one-off-steps-for-deployments-with-older-data)):
+These are the release steps for any release that adds derived columns or lookup keys, and after every restore. In this order, each until it reports 0 (see [one-off steps](deployment.md#one-off-steps-for-deployments-with-older-data)):
 
 1. `migrations:backfillHistoryColumns` ([above](#running-the-backfill)), which fills every derived column and lookup key;
 2. `migrations:rebuildRecordNumbers` ([above](#rebuilding-the-number-rows));
