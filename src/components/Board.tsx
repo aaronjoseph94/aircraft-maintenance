@@ -74,8 +74,8 @@ const DUE_LABELS: Record<BoardDueLine["status"], string> = {
  * status tiles (airworthy, due soon, grounded, overdue items), one line per
  * aircraft with its open discrepancies and spend against budget, the due
  * list for the next 30 days, the last off-site backup and a PDF download
- * named by the records date. Board members see it for every route; program and system
- * administrators open it at /board.
+ * named by the records date. Board members see it for every route; program
+ * and system administrators open it at /board.
  *
  * @returns The view, or an access notice for anyone else; it changes no
  *   records.

@@ -289,8 +289,8 @@ const EXPORT_BUILDERS: Record<string, readonly string[]> = {
 
 // A call that saves, shows or prints a file: download(…) and savePdf(…) but
 // not their definitions, a document's .save(…), print…Report(…), .print(),
-// a blob URL, and a link's download name, set in code or on a JSX <a> (not a
-// component's download prop). Without the "g" flag: siteCount compiles its
+// a blob URL, and a link's download name, set in code or on a JSX <a> (not
+// a component's download prop). Without the "g" flag: siteCount compiles its
 // own copy to count every match.
 const SITE_PATTERN =
   /(?<!function )\bdownload\(|(?:\bpdf|\bdoc|\))\.save\(|(?<!function )\bsavePdf\(|(?<!function )\bprint\w*Report\(|\.print\(|\bcreateObjectURL\(|\.download\s*=|<a\b(?:[^<>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?\sdownload\b|setAttribute\(\s*["']download["']/;
