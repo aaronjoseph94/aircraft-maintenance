@@ -6,7 +6,7 @@ The pictures in this folder illustrate the README and the guides in `docs/`. Eve
 
 ```sh
 npm run docs:screenshots
-npm run docs:screenshots -- --port 4469 --only overview.png,alerts.png
+npm run docs:screenshots -- --port 4469 --only overview.png,work-order.png
 ```
 
 The command builds the app into a temporary folder, serves it as a demo-only install, and replays the steps listed for each picture in [`scripts/screenshots/docs-shots.json`](../../scripts/screenshots/docs-shots.json) with Playwright. Desktop pictures are 1280 × 800 CSS pixels and phone pictures 390 × 844, both at device scale factor 2. A picture over 400 KB is re-encoded with a 256-colour palette. The sign-in picture switches the served install to one that names a backend (`scripts/screenshots/install-sign-in.json`, a loopback address nothing listens on), since a demo-only install opens without sign-in.
