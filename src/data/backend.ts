@@ -703,7 +703,7 @@ export interface Backend {
    * when the server's scan budget cut the period short.
    *
    * @param period - The first and last day, inclusive, as ISO dates, with
-   *   the reviewer's own midnights when set (`withLocalBounds`).
+   *   the records zone's midnights when set (`withZoneBounds`).
    */
   auditSummary(period: SummaryPeriod): Promise<AuditSummaryResult>;
   /**
