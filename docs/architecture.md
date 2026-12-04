@@ -22,9 +22,14 @@ flowchart LR
     DB[("Records, change log,<br/>file storage")]
     Crons["Scheduled jobs<br/>AD check, alert digest"]
   end
-  Resend["Resend<br/>email"]
-  GH["GitHub Actions<br/>deploy and backup workflows"]
+  Ext["Outside services, called only by Convex:<br/>Resend email, Web Push, FAA DRS,<br/>Geoapify, Aircraft Spruce"]
+  subgraph GH["GitHub Actions"]
+    Deploy["Deploy an install"]
+    Backup["Nightly backup<br/>run by hand today"]
+  end
   R2[("Cloudflare R2<br/>off-site backups")]
+  DBX[("Dropbox, optional<br/>readable Excel copy")]
+  Mon["Uptime monitor,<br/>if one is set up"]
 
   App --- IDB
   App --- SW
@@ -34,15 +39,19 @@ flowchart LR
   Site -->|public branding| Fns
   Fns --> DB
   Crons --> Fns
-  Fns -->|actions only| Resend
-  GH -->|convex deploy| Convex
-  GH -->|wrangler deploy| Site
-  GH -->|convex export| R2
+  Fns --> Ext
+  Deploy -->|convex deploy| Convex
+  Deploy -->|wrangler deploy| Site
+  Backup -->|convex export| Convex
+  Backup --> R2
+  Backup -.-> DBX
+  Backup -.->|heartbeat| Mon
 ```
 
 - **The app** reads no per-install value at build time. It loads `/config.json` from the Worker when it starts, so every install runs the same release ([ADR-0016](adr/0016-one-release-for-every-install-and-a-staging-install.md)).
 - **The Worker** answers only requests no built file matches: `/config.json`, the manifest and the icons, using the install's variables and the public branding it reads from Convex.
 - **Outside services** (Resend, Web Push, the FAA DRS API, Geoapify, Aircraft Spruce) are called only from Convex actions. The browser's only outside call is the vendor's error reporting, which receives scrubbed reports ([error reports](error-reports.md)).
+- **Backups** come from the Nightly backup workflow, which today runs only by hand, from one GitHub environment ([backup runbook](runbooks/backup-restore.md)).
 - **The demo** runs entirely in the browser with fictional data, through the same domain rules as the server.
 
 ## Module boundaries
@@ -101,7 +110,7 @@ sequenceDiagram
   Note over O: checked on the device first:<br/>permission, dispatch gate, readings
   O->>S: sync when online and signed in
   alt accepted
-    S-->>O: saved; the totals update
+    S-->>O: saved, the totals update
   else aircraft changed meanwhile
     S-->>A: held flight, "Needs review"
     A->>S: accept (with corrections) or reject
