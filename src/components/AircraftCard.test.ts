@@ -25,7 +25,7 @@ const REASONS = [
 ];
 const ITEMS = [
   "N206DF",
-  "Cessna 206 Stationair · Demo Flight Operations",
+  "Cessna 206 Stationair",
   "Due soon",
   "OK to fly",
   "+2 more",
@@ -107,6 +107,10 @@ describe("an aircraft card alone on its page", () => {
     expect(html).toContain('class="ds-aircraft-art dash-card-art"');
   });
 
+  it("leaves out the program, which the whole screen already shows", () => {
+    expect(words(markup())).not.toContain("Demo Flight Operations");
+  });
+
   it("takes the hero layout and labels the next inspection", () => {
     const html = markup();
     expect(html).toContain('class="ds-card lift dash-card dash-card-hero"');
@@ -165,7 +169,7 @@ describe("an aircraft card's type", () => {
       model: "182Q",
     };
     const html = markup({ aircraft });
-    expect(words(html)).toContain("Cessna 182Q · Demo Flight Operations");
+    expect(words(html)).toContain("Cessna 182Q");
     expect(html).toContain('title="Cessna Aircraft Company 182Q"');
     expect(html).toContain('src="/branding/aircraft-cessna-182.webp"');
   });

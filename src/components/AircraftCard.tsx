@@ -181,10 +181,6 @@ function CardHead({
         <h3 id={headingId}>{a.registration}</h3>
         <p className="dash-card-model" title={`${a.make} ${a.model}`}>
           {aircraftType(a)}
-          <span className="dash-card-program">
-            {" · "}
-            {a.program || "No program assigned"}
-          </span>
         </p>
       </div>
       <AircraftPicture

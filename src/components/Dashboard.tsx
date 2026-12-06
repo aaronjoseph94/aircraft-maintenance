@@ -1135,8 +1135,7 @@ function DetailHero({
         <p className="eyebrow">AIRCRAFT</p>
         <h2>{a.registration}</h2>
         <p className="dash-detail-sub">
-          {a.make} {a.model} · Serial {a.serial} ·{" "}
-          {a.program || "No program assigned"}
+          {a.make} {a.model} · Serial {a.serial}
         </p>
         <AircraftStatusBadge status={status} className="dash-detail-pill" />
         <FlightReadinessLine status={status} />
