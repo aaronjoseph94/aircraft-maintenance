@@ -86,7 +86,7 @@ export function ScanPage() {
       <PageHeader
         eyebrow="INVENTORY"
         title="Scan label"
-        description="Scan a printed inventory label or enter its code to open the part or component."
+        description="Scan or enter a label code."
       />
       <InventoryScanner />
     </div>
@@ -174,9 +174,7 @@ async function startCamera(
   on: CameraCallbacks,
 ) {
   if (!navigator.mediaDevices?.getUserMedia) {
-    on.setCameraIssue(
-      "Camera scanning is not available in this browser. Enter the code manually.",
-    );
+    on.setCameraIssue("No camera scanning in this browser. Enter the code.");
     return;
   }
   try {
@@ -227,7 +225,7 @@ function createFrameReader(video: VideoRef, jsQR: QrDecoder) {
 function describeCameraError(error: unknown) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError")
-    return "Camera access was denied. Allow camera access for this site in your browser settings, or enter the code manually.";
+    return "Camera access denied. Allow it in browser settings, or enter the code.";
   if (name === "NotFoundError" || name === "OverconstrainedError")
     return "No camera was found on this device. Enter the code manually.";
   return "The camera could not be started. Enter the code manually.";
@@ -284,7 +282,7 @@ function CameraMessage({
   if (cameraIssue)
     return (
       <>
-        <CameraSlash size={32} weight="duotone" aria-hidden="true" />
+        <CameraSlash size={32} aria-hidden="true" />
         <strong>Camera unavailable</strong>
         <p role="alert">{cameraIssue}</p>
       </>
@@ -292,7 +290,7 @@ function CameraMessage({
   if (scanIssue)
     return (
       <>
-        <Camera size={32} weight="duotone" aria-hidden="true" />
+        <Camera size={32} aria-hidden="true" />
         <strong>Label not opened</strong>
         <p role="alert">{scanIssue}</p>
       </>
@@ -300,14 +298,14 @@ function CameraMessage({
   if (!scanning)
     return (
       <>
-        <Camera size={32} weight="duotone" aria-hidden="true" />
+        <Camera size={32} aria-hidden="true" />
         <strong>Camera stopped</strong>
         <p>Enter the code to open another item.</p>
       </>
     );
   return (
     <>
-      <Camera size={32} weight="duotone" aria-hidden="true" />
+      <Camera size={32} aria-hidden="true" />
       <strong>Camera preview</strong>
       <p>Point the camera at an inventory label’s QR code.</p>
     </>
@@ -339,7 +337,7 @@ function ManualCodeForm({
         </p>
       )}
       <button type="submit" className="button primary">
-        <MagnifyingGlass size={18} weight="bold" aria-hidden="true" /> Open item
+        <MagnifyingGlass size={18} aria-hidden="true" /> Open item
       </button>
     </form>
   );

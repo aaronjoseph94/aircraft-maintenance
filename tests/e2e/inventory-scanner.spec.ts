@@ -42,7 +42,7 @@ test("refuses blank, foreign and unknown codes, then opens typed codes and label
   await createStockItem(page, TYPED_PART);
   await page.goto("/scan");
   await expect(page.getByRole("alert")).toHaveText(
-    "Camera access was denied. Allow camera access for this site in your browser settings, or enter the code manually.",
+    "Camera access denied. Allow it in browser settings, or enter the code.",
   );
   const form = page.getByRole("form", { name: "Enter a label manually" });
   await enterCode(page, "");
