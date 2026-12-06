@@ -85,8 +85,13 @@
 .lp-status {
   color: var(--good);
 }
-.lp-prompt .lp-strip {
-  margin: 8px 0;
+/* The photo control and Done sit on one line under the message. */
+.lp-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 .lp-full {
   display: block;
@@ -111,5 +116,10 @@
   }
   button.lp-thumb:active {
     transform: scale(var(--press-scale));
+  }
+}
+@media (pointer: coarse) {
+  .lp-prompt-actions .button {
+    min-height: var(--control-h-touch);
   }
 }

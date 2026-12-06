@@ -170,13 +170,15 @@ export function LogbookPhotoPrompt({
       <span role="status" className="sr-only">
         {announced && `Flight saved. ${PROMPT_REST}`}
       </span>
-      <LogbookPhotoStrip
-        target={target}
-        label="Add a photo of the logbook line"
-      />
-      <button type="button" className="button small" onClick={onDismiss}>
-        Done
-      </button>
+      <div className="lp-prompt-actions">
+        <LogbookPhotoStrip
+          target={target}
+          label="Add a photo of the logbook line"
+        />
+        <button type="button" className="button small" onClick={onDismiss}>
+          Done
+        </button>
+      </div>
     </NoticeBar>
   );
 }
