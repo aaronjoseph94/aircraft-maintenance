@@ -10,6 +10,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
 import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
+import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 60 * 60 * 1000;
 const THUMBNAIL = { name: "Open logbook photo icon-192.png", exact: true };
@@ -43,7 +44,7 @@ test("offers a photo after a flight saves, shows it on the row and archives it w
   await expect(dialog).not.toBeVisible();
   await expect(row.getByRole("button", THUMBNAIL)).toHaveCount(0);
   await expect(row.getByText("Add a photo of the logbook line")).toBeVisible();
-  await page.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(page, "Change history");
   await expect(
     page.getByText("Aircraft · file archived").first(),
   ).toBeVisible();
@@ -68,7 +69,7 @@ test("keeps a photo on the device while the flight waits offline and uploads it 
   await expect(page.getByText("2 pending entries")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("Everything is synchronized")).toBeVisible();
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   const row = page.getByRole("row").filter({ hasText: "PHOTO-OFFLINE" });
   await expect(row.getByRole("button", THUMBNAIL)).toBeVisible();
 });

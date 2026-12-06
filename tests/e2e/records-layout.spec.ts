@@ -7,6 +7,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
+import { openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 // The route column's cap in records.css, plus a pixel of rounding.
@@ -18,7 +19,7 @@ test("a 100-character route wraps in its column instead of widening the table", 
   await page.setViewportSize({ width: 1440, height: 900 });
   await pinBrowserClock(page);
   await demo(page);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   const long = "X".repeat(100);
   await logFlight(page, "2342.2", pinnedFlightTime(5), [long, long]);
   const route = page.locator(".rec-route").first();
@@ -46,7 +47,7 @@ test("flight log filters by status, links pending entries to Sync center and sta
 }) => {
   await pinBrowserClock(page);
   await demo(page);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(page.getByText("No flights in this view")).toBeVisible();
   // One hour on from N206DF's 2,341.2 Hobbs.
   await logFlight(page, "2342.2", pinnedFlightTime(5));
@@ -108,7 +109,7 @@ test("discrepancy counts, resolved filter and history filter follow recorded dat
   page,
 }) => {
   await demo(page);
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(figure(page, "Open")).toHaveText("1");
   await expect(figure(page, "Deferred")).toHaveText("0");
   await expect(figure(page, "Resolved this month")).toHaveText("0");
@@ -131,7 +132,7 @@ test("discrepancy counts, resolved filter and history filter follow recorded dat
     page.getByText("Reseated the landing light connector.", { exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(page, "Change history");
   const reason = page.getByText("Reseated the landing light connector.", {
     exact: true,
   });

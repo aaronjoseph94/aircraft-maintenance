@@ -9,6 +9,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { openScreen } from "../fixtures/shell";
 
 test("the Summary tab counts the session's changes by person and exports CSV", async ({
   page,
@@ -27,7 +28,7 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
 
-  await page.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(page, "Change history");
   // It covers 7 days, 30 days or a custom range, so the tab is not "Weekly".
   const views = page.getByRole("group", { name: "History view", exact: true });
   await expect(views.getByRole("button")).toHaveText(["Change log", "Summary"]);
