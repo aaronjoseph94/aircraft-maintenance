@@ -893,3 +893,17 @@ dialog.ds-dialog.more-sheet {
 .menu-column:nth-child(4) {
   animation-delay: calc(var(--stagger) * 1.5);
 }
+
+/* ---------- Print ----------
+ * Paper gets the page, not the app around it: the band is not printed, so
+ * the bar's white words would print white on white. */
+@media print {
+  .topbar,
+  .tabbar,
+  .more-sheet,
+  .menu-scrim,
+  .skip-link,
+  .app-footer {
+    display: none !important;
+  }
+}

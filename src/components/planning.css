@@ -19,8 +19,6 @@
   overflow: hidden;
 }
 @media print {
-  .sidebar,
-  .rail,
   .tabbar,
   .more-sheet,
   .topbar,

@@ -97,6 +97,19 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Paper drops the band, so the header prints in ink (the print palette's
+ * text colour in planning.css) on white, in either theme. After
+ * the header's screen rules, which it overrides at the same specificity. */
+@media print {
+  .ds-page-header,
+  .ds-page-header :is(.eyebrow, .ds-page-description, .ds-accent) {
+    color: #111827;
+  }
+  .ds-page-header::before,
+  .ds-page-header::after {
+    display: none;
+  }
+}
 .ds-page-actions {
   display: flex;
   flex-wrap: wrap;
