@@ -5,9 +5,10 @@
  *   and the purchasing quantity and cost fields can be emptied, show what was
  *   typed and refuse a negative number instead of flipping its sign.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/shell.ts.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { logFlightButton } from "../fixtures/shell";
 
 const COMMA_MESSAGE =
   "Use a point for decimals, as in 2342.5, and leave out thousands commas.";
@@ -16,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 });
 
@@ -144,6 +145,6 @@ function rangeRefusal(field: Locator) {
 }
 
 async function openFlightForm(page: Page) {
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   return page.getByLabel("Ending Hobbs *", { exact: true });
 }

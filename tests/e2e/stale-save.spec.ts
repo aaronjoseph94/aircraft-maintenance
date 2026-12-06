@@ -13,7 +13,7 @@ import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import type { Snapshot } from "../../src/domain/model";
 import type { AD } from "../../src/domain/airworthiness";
 import type { WorkOrder } from "../../src/domain/workOrders";
-import { openScreen } from "../fixtures/shell";
+import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const REFERENCE = "TEST-STALE";
 const THEIR_DESCRIPTION = "Changed in another tab";
@@ -175,7 +175,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
     await navigator.serviceWorker.ready;
   });
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await page.getByLabel("Ending Hobbs *", { exact: true }).fill("2342.2");
   await page.getByLabel("Flight date & time").fill(pinnedFlightTime(5));
   await page.getByLabel("Discrepancy", { exact: true }).fill(DEFECT);
@@ -222,7 +222,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
 async function openDemo(page: Page) {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 }
 
