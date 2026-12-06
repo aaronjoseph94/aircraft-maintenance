@@ -888,20 +888,27 @@ function RequestForm({
         onDone();
       }}
     >
-      {chooseSource && <SourceField editor={editor} />}
-      <SourceNotice editor={editor} />
-      <RecurringField editor={editor} />
-      <RequestFields editor={editor} />
-      <DeliverToField editor={editor} />
-      {draft.lines.map((l, index) => (
-        <RequestLineFields
-          key={l.uuid}
-          editor={editor}
-          line={l}
-          index={index}
-        />
-      ))}
-      <EditorFooter editor={editor} />
+      <FormSection title="Request">
+        {chooseSource && <SourceField editor={editor} />}
+        <SourceContext editor={editor} showLabel={!chooseSource} />
+        <RecurringField editor={editor} />
+        <RequestFields editor={editor} />
+      </FormSection>
+      <FormSection title="Ordering">
+        <OrderingFields editor={editor} />
+        <DeliverToField editor={editor} />
+      </FormSection>
+      <FormSection title="Items">
+        {draft.lines.map((l, index) => (
+          <RequestLineFields
+            key={l.uuid}
+            editor={editor}
+            line={l}
+            index={index}
+          />
+        ))}
+        <EditorFooter editor={editor} />
+      </FormSection>
     </AsyncForm>
   );
 }
@@ -960,16 +967,37 @@ function SourceField({ editor }: { editor: Editor }) {
   );
 }
 
-function SourceNotice({ editor }: { editor: Editor }) {
+// The record the request is for, in one quiet line. The Request for list
+// already names it when shown, and a stock request has no aircraft to add.
+function SourceContext({
+  editor,
+  showLabel,
+}: {
+  editor: Editor;
+  showLabel: boolean;
+}) {
   const { aircraft, label } = editor.resolved;
+  const parts = [
+    showLabel && label,
+    aircraft &&
+      `${aircraft.registration} · ${aircraft.make} ${aircraft.model} · Aircraft S/N ${aircraft.serial}`,
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return <p className="request-context">{parts.join(" · ")}</p>;
+}
+
+function FormSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <p className="notice">
-      {label}
-      <br />
-      {aircraft
-        ? `${aircraft.registration} · ${aircraft.make} ${aircraft.model} · Aircraft S/N ${aircraft.serial}`
-        : "Inventory stock request"}
-    </p>
+    <section className="request-section">
+      <h3>{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -1030,16 +1058,24 @@ function RequestFields({ editor }: { editor: Editor }) {
   return (
     <div className="request-grid">
       <RequestTypeField editor={editor} />
-      {input("date", "Request date", "date")}
-      {input("engineer", "Engineer / requester")}
-      <LocationField editor={editor} />
       <PriorityField editor={editor} />
+      {input("engineer", "Engineer / requester")}
+      {input("date", "Request date", "date")}
       {input("requiredBy", "Required by", "date")}
       {input("timeframe", "Anticipated timeframe")}
+    </div>
+  );
+}
+
+function OrderingFields({ editor }: { editor: Editor }) {
+  const input = (field: DraftText, label: string) => (
+    <DraftInput editor={editor} field={field} label={label} />
+  );
+  return (
+    <div className="request-grid four">
+      <LocationField editor={editor} />
       <RequestVendorPicker editor={editor} />
-
       {input("currency", "Currency")}
-
       {input("aircraftYear", "Aircraft year (if known)")}
     </div>
   );
