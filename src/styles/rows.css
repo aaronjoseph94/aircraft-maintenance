@@ -5,10 +5,13 @@
  * Layer: UI. Global rules keyed to the screens' row classes; no layout.
  * Dependencies: src/styles/tokens.css (--row-* tokens, --focus-ring, motion).
  *
- * A state sets --row-fill and --row-on on the row. A row laid out as a box
- * paints the fill on an inset ::before behind its content, so every line of
- * it, actions included, sits on one rounded shape. A real table row paints
- * its cells and rounds the outer ones, because a <tr> takes no radius.
+ * A state sets --row-fill and --row-on on the row, plus --row-inset-bg and
+ * --row-inset-line, which grey pills and tiles inside it read to turn white
+ * with a thin border: grey on the blue highlight was hard to see. A row laid
+ * out as a box paints the fill on an inset ::before behind its content, so
+ * every line of it, actions included, sits on one rounded shape. A real table
+ * row paints its cells and rounds the outer ones, because a <tr> takes no
+ * radius.
  */
 
 /* ---------- Box rows ---------- */
@@ -181,6 +184,8 @@ tbody > tr > td:last-child {
   ):hover {
     --row-fill: var(--row-hover-bg);
     --row-on: 1;
+    --row-inset-bg: var(--surface);
+    --row-inset-line: var(--border);
   }
 }
 :is(
@@ -197,6 +202,8 @@ tbody > tr > td:last-child {
 ):is(:focus-visible, :has(:focus-visible)) {
   --row-fill: var(--row-hover-bg);
   --row-on: 1;
+  --row-inset-bg: var(--surface);
+  --row-inset-line: var(--border);
 }
 /* A row that takes focus itself, such as a group's summary, rings its
  * highlight in place of the global outline. That outline sits outside the

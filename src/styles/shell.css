@@ -523,14 +523,18 @@ main :has(~ .ds-page-header) {
   padding: 12px 12px 4px;
   border-top: 1px solid var(--border);
 }
+/* The field spans the panel like the rows below it, with their corners, so
+ * the program's grey matches a hovered row's highlight; the label and icon
+ * keep the rows' 12px inset. */
 .program-switcher {
   display: grid;
   min-width: 0;
   gap: 4px;
-  padding: 4px 12px 8px;
+  padding: 4px 0 8px;
   cursor: pointer;
 }
 .program-switcher-label {
+  padding-inline: 12px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -541,7 +545,7 @@ main :has(~ .ds-page-header) {
   gap: 10px;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: var(--radius-control);
+  border-radius: var(--row-radius);
   background: var(--surface2);
   color: var(--text);
 }
@@ -570,9 +574,11 @@ main :has(~ .ds-page-header) {
   cursor: not-allowed;
   opacity: 0.7;
 }
+/* The field has no border, so an inset 1px line stands in for one. */
 .program-switcher:has(select:focus-visible) .program-switcher-field {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  box-shadow:
+    inset 0 0 0 1px var(--field-focus-border),
+    var(--field-focus-halo);
 }
 .program-caret {
   flex: none;
@@ -682,6 +688,8 @@ dialog.ds-dialog.more-sheet {
 }
 .more-sheet .program-switcher {
   margin: 0 0 6px;
+}
+.more-sheet :is(.program-switcher-label, .program-switcher-field) {
   padding-inline: 10px;
 }
 .sheet-group {
@@ -876,6 +884,10 @@ dialog.ds-dialog.more-sheet {
   }
   .program-switcher:hover .program-switcher-field {
     box-shadow: inset 0 0 0 1px var(--control-border);
+  }
+  /* Promoted ahead of the lift so the label moves with the button. */
+  .topbar-log {
+    will-change: transform;
   }
   .topbar-log:hover {
     transform: translateY(var(--lift-button));
