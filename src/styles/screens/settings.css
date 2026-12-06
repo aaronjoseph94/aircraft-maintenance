@@ -364,7 +364,18 @@
   min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-look-backgrounds > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-medium);
+}
+.set-look-backgrounds > .set-accent > input {
+  accent-color: var(--blue-fill);
 }
 .set-look-repair {
   margin-bottom: var(--space-4);

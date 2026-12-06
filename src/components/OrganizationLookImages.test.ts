@@ -198,6 +198,20 @@ describe("LookImages", () => {
     expect(html).not.toContain("The demo keeps");
   });
 
+  it("puts each image's label above its file field, and the icon backgrounds in 44px choices", () => {
+    const html = render();
+    for (const label of ["Logo image", "Icon image", "Photo image"])
+      expect(html).toMatch(
+        new RegExp(
+          `<div class="field"><label for="[^"]+">${label}</label><input type="file"`,
+        ),
+      );
+    expect(
+      html.match(/<label class="set-accent"><input type="radio"/g),
+    ).toHaveLength(3);
+    expect(html).toContain("<legend>Background</legend>");
+  });
+
   it("offers no removal without a logo, icons or photo, and shows the standard ones", () => {
     hooks.logoSrc = undefined;
     hooks.photoSrc = undefined;

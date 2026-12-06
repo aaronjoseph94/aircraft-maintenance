@@ -38,7 +38,7 @@ import type { Snapshot } from "../domain/model";
 import { useBrandingImageSrc } from "./brandingImages";
 import { AircraftArt, Wordmark } from "./design";
 import { useInstallAppName } from "./installBranding";
-import { AsyncForm, value } from "./ui";
+import { AsyncForm, Field, value } from "./ui";
 
 const RECONNECT = "Reconnect to change.";
 const NO_FILE = "Choose an image file.";
@@ -234,10 +234,9 @@ function LogoRow({
         disabled={disabled}
         onSubmit={actions.uploadLogo}
       >
-        <label>
-          Logo image
+        <Field label="Logo image">
           <input type="file" name="logo" accept={IMAGE_TYPES} required />
-        </label>
+        </Field>
       </AsyncForm>
       {logo && (
         <AsyncForm
@@ -280,10 +279,9 @@ function IconsRow(props: {
         disabled={disabled}
         onSubmit={(data) => actions.uploadIcons(data, props.accentFill)}
       >
-        <label>
-          Icon image
+        <Field label="Icon image">
           <input type="file" name="icon" accept={IMAGE_TYPES} required />
-        </label>
+        </Field>
         <IconBackgrounds />
       </AsyncForm>
       {uploaded && (
@@ -328,10 +326,9 @@ function PhotoRow({
         disabled={disabled}
         onSubmit={actions.uploadPhoto}
       >
-        <label>
-          Photo image
+        <Field label="Photo image">
           <input type="file" name="photo" accept={IMAGE_TYPES} required />
-        </label>
+        </Field>
       </AsyncForm>
       {photo && (
         <AsyncForm
@@ -356,7 +353,7 @@ function IconBackgrounds() {
     <fieldset className="set-look-backgrounds">
       <legend>Background</legend>
       {ICON_SOURCES.map((mode) => (
-        <label key={mode}>
+        <label key={mode} className="set-accent">
           <input
             type="radio"
             name="background"
