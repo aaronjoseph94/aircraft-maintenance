@@ -15,7 +15,7 @@ import {
 import { demoSnapshot } from "./demo";
 import type { Snapshot } from "../domain/model";
 import type { Manual } from "../domain/manuals";
-import { ManualDownloadError } from "./manualDownload";
+import { ManualDownloadError, streamManualFile } from "./manualDownload";
 import {
   DeviceStorageError,
   formatBytes,
@@ -253,6 +253,44 @@ it("says why a download broke off part-way, and keeps nothing", async () => {
     message:
       "The manual could not be downloaded. Check the connection and try again.",
   });
+  expect(await listKeptManuals("live:a", s)).toEqual([]);
+  expect(storage.used()).toBe(0);
+});
+
+it("says access ended when a link renewal is refused, and keeps nothing", async () => {
+  const s = snapshot([manual(A, 1000)]);
+  const openLink = vi
+    .fn<() => Promise<string>>()
+    .mockResolvedValueOnce("https://files.test/m")
+    .mockRejectedValueOnce(
+      new Error("Manual is not available in this workspace."),
+    );
+  let call = 0;
+  vi.stubGlobal("fetch", async () =>
+    call++ === 0
+      ? new Response(pdfBytes(1000).slice(0, 400), {
+          status: 206,
+          headers: { "Content-Range": "bytes 0-399/1000" },
+        })
+      : new Response(null, { status: 403 }),
+  );
+  try {
+    await expect(
+      keepManual({
+        namespace: "live:a",
+        snapshot: s,
+        uuid: A,
+        download: async (signal) =>
+          new Response(streamManualFile(openLink, signal)),
+      }),
+    ).rejects.toMatchObject({
+      kind: "download",
+      message:
+        "You no longer have access to this manual, so the download stopped.",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
   expect(await listKeptManuals("live:a", s)).toEqual([]);
   expect(storage.used()).toBe(0);
 });
