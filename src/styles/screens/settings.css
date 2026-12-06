@@ -14,8 +14,12 @@
  * blocks of the section card. Phone is below 760px.
  */
 
+/* The page header's band is centred on the header, so the reading width is
+   set on what follows the header, never on the page. */
 .set-page {
   min-width: 0;
+}
+.set-page > :not(.ds-page-header) {
   max-width: 1040px;
 }
 
@@ -23,6 +27,13 @@
 .set-jump {
   --i: 0;
   margin-bottom: var(--space-7);
+}
+/* Narrower than the side column, the row serves phones and tablets, so each
+   chip keeps the 44px tap target whatever the pointer. */
+@media (max-width: 1023px) {
+  .set-jump > a {
+    min-height: var(--control-h-touch);
+  }
 }
 .set-jump > a[aria-current="location"] {
   background: var(--blue-fill);
@@ -44,12 +55,12 @@
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-  /* Clear the sticky 64px top bar when a #hash scrolls a section into view. */
-  scroll-margin-top: calc(64px + var(--space-4));
+  /* Clear the sticky top bar when a #hash scrolls a section into view. */
+  scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
 }
 /* A link to one block (/settings#organization-flight-types) clears it too. */
 .set-block[id] {
-  scroll-margin-top: calc(64px + var(--space-4));
+  scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
 }
 .set-section-head h2 {
   margin: 0;
@@ -130,6 +141,11 @@
   line-height: 1.55;
   text-wrap: pretty;
 }
+.set-hint strong {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
 .set-empty {
   color: var(--muted);
   font-size: 14.5px;
@@ -174,6 +190,18 @@
   color: var(--blue-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* A link that stands alone (not inside a sentence) is a 44px touch target.
+ * The panels moved in from other screens keep their markup, so their links
+ * are matched by position: the FAA key link is the paragraph after the
+ * renewal hint, the tracking link closes each provider's text. */
+.set-facts dd > a:only-child,
+.set-page .set-hint + p > a:only-child,
+.set-page .tracking-provider-text > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
 }
 .set-line {
   display: block;
@@ -368,7 +396,7 @@
 /* Theme chips. The chip row's own scroll padding would clip the last chip
    against the card's edge; two chips never need to scroll. */
 .set-theme.ds-segmented {
-  margin: 0;
+  --chip-bleed: 0px;
   padding: 0;
   overflow: visible;
 }
@@ -377,7 +405,7 @@
   justify-content: center;
 }
 
-/* Offline data line */
+/* Offline data: the sync status line under the block's text */
 .set-offline-row {
   display: flex;
   flex-wrap: wrap;
@@ -397,18 +425,28 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Alert email switches: one airy line each, the words at the left and the
-   switch at the right. */
+/* Alert email switches: one row each, the words and their hint at the left
+   and the switch at the right. */
 .set-switches {
   display: grid;
 }
-.set-switches .ds-switch {
-  display: flex;
-  min-height: 52px;
+.set-switch-row {
+  padding-block: 10px;
   border-top: 1px solid var(--border);
 }
-.set-switches .ds-switch:first-child {
+.set-switch-row:first-child {
   border-top: 0;
+  padding-top: 0;
+}
+.set-switch-row:last-child {
+  padding-bottom: 0;
+}
+.set-switch-row > .ds-switch {
+  display: flex;
+}
+.set-switch-row > .set-hint {
+  margin: -4px 0 0;
+  padding-right: 64px;
 }
 
 /* Deployment status (System): a feature name and its pill per line */
@@ -452,36 +490,17 @@
   color: var(--text);
 }
 
-/* Device-only note: a quiet footer band on the section card */
-.set-block-note {
-  padding-block: 16px;
-  background: var(--surface2);
-  border-radius: 0 0 calc(var(--radius-card) - 1px)
-    calc(var(--radius-card) - 1px);
-  transition: background-color var(--dur-theme);
-}
-.set-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  line-height: 1.55;
-}
-.set-note > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--blue);
-}
-
 /* Notice used inside a block (no program selected) */
 .set-inline-notice.ds-notice {
   margin: 0;
 }
 
-/* Links to other pages: full-width lines with a caret */
+/* Links to other pages: full-width lines with a caret. Every link keeps its
+ * padding, so its row highlight (rows.css) clears the text; the list's
+ * negative margin hands back the first and last links' outer padding. */
 .set-links {
   display: grid;
+  margin-block: -8px;
 }
 .set-link {
   display: flex;
@@ -491,13 +510,13 @@
   padding: 8px 0;
   border-top: 1px solid var(--border);
   color: var(--text);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.set-link:active {
+  transform: scale(var(--press-scale));
 }
 .set-link:first-child {
   border-top: 0;
-  padding-top: 0;
-}
-.set-link:last-child {
-  padding-bottom: 0;
 }
 .set-link-text {
   flex: 1;
@@ -535,9 +554,14 @@
   }
 }
 
-/* Labor rate form */
-.set-form {
-  max-width: 440px;
+/* Labor rate: its words at the left, the form at the right. */
+.set-block > .set-block-text:has(+ .set-form) {
+  grid-column: 1;
+  align-self: start;
+}
+.set-block > .set-form {
+  grid-column: 2;
+  width: 320px;
 }
 .set-form .field {
   margin-bottom: var(--space-2);
@@ -595,6 +619,17 @@
 .set-embed > .panel > form {
   max-width: 560px;
 }
+/* Flight tracking (TrackingSettings): the provider list starts clear of the
+   form's Save button, and each sign-up page reads as a link. */
+.set-embed > .panel > .tracking-providers {
+  margin-top: var(--space-5);
+}
+.set-embed .tracking-provider-text > a {
+  color: var(--blue-ink);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .set-embed > .panel > form .form-footer {
   justify-content: flex-start;
   border-top: 0;
@@ -645,6 +680,55 @@
   align-items: center;
 }
 
+/* ---------- Account and certifications form (UserProfile.tsx) ----------
+ * The form sits in a dialog, itself a white card, so each group of fields is
+ * an inset tile on the sheet colour, not a card inside a card. */
+.set-tile.panel {
+  min-width: 0;
+  margin-block: var(--space-3) var(--space-4);
+  padding: var(--space-4) 18px;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+  box-shadow: none;
+}
+.set-tile > legend {
+  /* A legend sits on the fieldset's edge; floated, it takes a line inside. */
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.set-tile > legend + * {
+  clear: both;
+}
+.set-tile > legend > .checkbox {
+  margin: 0;
+  min-height: 44px;
+  font-size: inherit;
+}
+.set-tile .checkbox {
+  min-height: 44px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.set-ratings {
+  padding-left: var(--space-4);
+}
+/* A license copy: its name, then its actions, wrapping under a long name. */
+.set-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.set-copy > .text-button {
+  min-height: 44px;
+}
+
 /* ---------- Integration row (SettingsBlock IntegrationRow) ---------- */
 /* Name and short line, then the status pill and Update… button; on a phone
    the pill and button wrap under the text. */
@@ -683,19 +767,57 @@
   margin: 0;
 }
 
+/* ---------- Side column (1024px and up) ----------
+ * The section list becomes a column of rows beside the sections and sticks
+ * below the top bar, so every section stays one click away down a long
+ * System section. The window scrolls the page (as for the top bar), and no
+ * ancestor clips overflow, so sticky holds. The cards keep their 1040px
+ * reading width beside the column. */
+@media (min-width: 1024px) {
+  .set-page > .set-layout {
+    --set-nav-w: 216px;
+    display: grid;
+    grid-template-columns: var(--set-nav-w) minmax(0, 1fr);
+    gap: var(--page-gap);
+    align-items: start;
+    max-width: calc(1040px + var(--set-nav-w) + var(--page-gap));
+  }
+  .set-jump.ds-segmented {
+    --chip-bleed: 0px;
+    position: sticky;
+    top: calc(var(--topbar-h) + var(--space-6));
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-bottom: 0;
+    padding: 0;
+    overflow: visible;
+    mask-image: none;
+  }
+  .set-jump > a {
+    min-height: var(--control-h);
+    padding-block: var(--control-pad-y);
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--control-fs);
+  }
+}
+
 /* ---------- Tablet and below ---------- */
 @media (max-width: 1099px) {
-  .set-page {
+  .set-page > :not(.ds-page-header) {
     max-width: none;
   }
 }
 
 /* ---------- Phone (<760px) ---------- */
 @media (max-width: 759px) {
-  /* Every section stays one tap away: two columns, no sideways scroll. */
+  /* Every section stays one tap away: two columns, no sideways scroll, so
+     the shared row's trailing fade and its room are not wanted here. */
   .set-jump.ds-segmented {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline-end: 4px;
+    mask-image: none;
   }
   .set-jump > a {
     justify-content: center;
@@ -727,20 +849,27 @@
     display: flex;
     flex: 1;
   }
+  /* A switch named by the block's title stays beside it. */
+  .set-block:has(> .set-block-side > .ds-switch .sr-only) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .set-block:has(> .set-block-side > .ds-switch .sr-only) > .set-block-side {
+    grid-column: 2;
+    order: 0;
+  }
   /* Three choices do not fit one row at 360px: Match this device wraps to a
      row of its own rather than clipping its label. */
   .set-theme.ds-segmented {
     flex: 1;
     flex-wrap: wrap;
+    mask-image: none;
   }
   .set-theme > button {
     flex: 1 1 auto;
     justify-content: center;
   }
-  .set-offline-row .button {
-    width: 100%;
-  }
-  .set-form {
-    max-width: none;
+  .set-block > .set-form {
+    grid-column: 1;
+    width: auto;
   }
 }

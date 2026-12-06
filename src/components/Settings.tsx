@@ -6,7 +6,7 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, pendingEntries), src/domain (alerts, certifications,
  *   costs, emailSettings, memberRole, model, programs, recordsDay,
- *   recordsSettings, recordsTimeZone, taskCards, settingsAnchors), the
+ *   recordsSettings, recordsTimeZone, settingsAnchors), the
  *   panels it embeds (./AddressVerificationSettings,
  *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
  *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
@@ -38,7 +38,6 @@ import {
   ArrowRight,
   ArrowsClockwise,
   Bell,
-  Books,
   Buildings,
   CircleHalf,
   CloudCheck,
@@ -64,7 +63,6 @@ import { jobTimeText } from "../domain/recordsDay";
 import { recordsZoneOf } from "../domain/recordsSettings";
 import { deviceOffsetNote } from "../domain/recordsTimeZone";
 import {
-  ALERT_KINDS_SUMMARY,
   IMMEDIATE_EMAILS_PER_DAY,
   wantsAlertEmails,
   wantsUrgentAlertEmails,
@@ -81,7 +79,6 @@ import {
   parseCents,
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
-import { certificationsEffect } from "../domain/taskCards";
 import { emailKeyUnreadable } from "../domain/emailSettings";
 import {
   ABOUT_PATH,
@@ -129,25 +126,22 @@ const SECTION_META: Record<
   account: {
     label: "My account",
     icon: UserCircle,
-    description:
-      "Who you are signed in as, how you sign in and your certifications.",
+    description: "Name, email and role are set by your administrators.",
   },
   alerts: {
     label: "Alerts",
     icon: Bell,
-    description:
-      "What reaches you under the bell, by email and on this device.",
+    description: "The bell, email and device alerts.",
   },
   device: {
     label: "This device",
     icon: DeviceMobile,
-    description: "How the app looks and what it keeps on this device.",
+    description: "Kept on this device only, like favorites and print settings.",
   },
   program: {
     label: "Flight Program",
     icon: Buildings,
-    description:
-      "Details, labor rate, expiring dates, Aircraft Spruce account and exports for the active Flight Program.",
+    description: "Settings for the active Flight Program.",
   },
   organization: {
     label: "Organization",
@@ -157,8 +151,7 @@ const SECTION_META: Record<
   system: {
     label: "System",
     icon: HardDrives,
-    description:
-      "What the deployment has turned on, integration keys shared by every Flight Program, the deployment's expiring dates and backups.",
+    description: "Deployment features, shared keys and backups.",
   },
 };
 // The block anchors each section holds, so a link to a block marks its
@@ -167,16 +160,20 @@ const BLOCK_ANCHORS: Partial<Record<SectionKey, readonly string[]>> = {
   organization: ORGANIZATION_ANCHORS,
   system: SYSTEM_ANCHORS,
 };
-const MS_PER_DAY = 86_400_000;
-const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
+const SECTION_KEYS = Object.keys(SECTION_META) as SectionKey[];
+// From just under the top bar and the list's 24px offset (--topbar-h 64px)
+// down to 40% of the window: the section crossing it is the one being read.
+const SECTION_SPY_BAND = "-88px 0px -60% 0px";
 
 type Program = NonNullable<Snapshot["programs"]>[number];
 
 /**
- * The Settings page: section links, then My account, Alerts and This device
- * for everyone, Flight Program for its administrators, and Organization and
+ * The Settings page: section links (a sticky side column from 1024px wide, a
+ * row on top below that), then My account, Alerts and This device for
+ * everyone, Flight Program for its administrators, and Organization and
  * System for system administrators. Opening /settings#<section> or
- * /settings#<block anchor> scrolls to it and marks its section current.
+ * /settings#<block anchor> scrolls to it and marks its section current, and
+ * the list marks the section being read as the page scrolls.
  *
  * @returns The page; it needs a loaded snapshot.
  */
@@ -191,26 +188,29 @@ export function Settings() {
   useEffect(() => {
     if (hash) document.getElementById(hash)?.scrollIntoView();
   }, [hash]);
-  const current = sectionOf(hash, sections);
+  const inView = useSectionInView(sections, hash);
+  const current = sectionOf(inView ?? hash, sections);
   return (
     <div className="set-page">
       <PageHeader
-        eyebrow="SETTINGS"
+        eyebrow="PREFERENCES"
         title="Settings"
-        description="Your account, alerts and this device; for administrators, the Flight Program, the organization and the system."
+        description="Your account, alerts and devices."
       />
-      <SectionLinks sections={sections} current={current} />
-      <div className="set-sections">
-        <AccountSection />
-        <AlertsSection email={features.email} />
-        <DeviceSection />
-        {sections.includes("program") && <ProgramSection />}
-        {sections.includes("organization") && (
-          <Section id="organization" index={4}>
-            <OrganizationBlocks />
-          </Section>
-        )}
-        {sections.includes("system") && <SystemSection features={features} />}
+      <div className="set-layout">
+        <SectionLinks sections={sections} current={current} />
+        <div className="set-sections">
+          <AccountSection />
+          <AlertsSection email={features.email} />
+          <DeviceSection />
+          {sections.includes("program") && <ProgramSection />}
+          {sections.includes("organization") && (
+            <Section id="organization" index={4}>
+              <OrganizationBlocks />
+            </Section>
+          )}
+          {sections.includes("system") && <SystemSection features={features} />}
+        </div>
       </div>
     </div>
   );
@@ -237,17 +237,51 @@ function SectionLinks({
             aria-current={key === current ? "location" : undefined}
             onClick={(e) => jumpTo(e, key, navigate)}
           >
-            <Icon
-              size={17}
-              weight={key === current ? "duotone" : "regular"}
-              aria-hidden="true"
-            />
+            <Icon size={17} weight="regular" aria-hidden="true" />
             {SECTION_META[key].label}
           </a>
         );
       })}
     </nav>
   );
+}
+
+/**
+ * The topmost section in the reading band under the top bar, so the section
+ * list follows the page as it scrolls. A new hash (a click or a deep link)
+ * clears it, so the hash selects until a section next crosses the band.
+ */
+function useSectionInView(sections: SectionKey[], hash: string) {
+  const [inView, setInView] = useState<SectionKey>();
+  const [seenHash, setSeenHash] = useState(hash);
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    setInView(undefined);
+  }
+  const shown = sections.join(" ");
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const inBand = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => trackInBand(inBand, e));
+        const first = SECTION_KEYS.find((k) => inBand.has(k));
+        if (first) setInView(first);
+      },
+      { rootMargin: SECTION_SPY_BAND },
+    );
+    for (const key of SECTION_KEYS) {
+      const section = document.getElementById(key);
+      if (section) observer.observe(section);
+    }
+    return () => observer.disconnect();
+  }, [shown]);
+  return inView;
+}
+
+function trackInBand(inBand: Set<string>, e: IntersectionObserverEntry) {
+  if (e.isIntersecting) inBand.add(e.target.id);
+  else inBand.delete(e.target.id);
 }
 
 /** One settings section: an h2 over one card of blocks, deep-linkable by
@@ -287,7 +321,7 @@ function AccountSection() {
       <AccountFacts s={s} />
       <Block
         title="Password"
-        description="You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it."
+        description="Ask a system administrator to reset it."
       />
       <CertificationsBlock s={s} />
       <Block title="Help">
@@ -336,10 +370,6 @@ function AccountFacts({ s }: { s: Snapshot }) {
           },
         ]}
       />
-      <p className="set-hint">
-        Your name and email are set by a system administrator; your access by
-        your Flight Program administrator.
-      </p>
     </Block>
   );
 }
@@ -349,7 +379,7 @@ function CertificationsBlock({ s }: { s: Snapshot }) {
   return (
     <Block
       title="Certifications"
-      description={`Printed on logbook entries you sign. ${certificationsEffect}`}
+      description="Printed on entries you sign, once approved."
       side={
         <MyCertifications
           className="button small"
@@ -388,7 +418,7 @@ function AlertsSection({ email }: { email?: boolean }) {
     <Section id="alerts" index={1}>
       <Block
         title="Under the bell"
-        description={ALERT_KINDS_SUMMARY}
+        description="Due items, groundings and expiring dates."
         side={
           <Link to="/alerts" className="button small">
             Open Alerts
@@ -413,10 +443,7 @@ function AlertEmailBlock({ email }: { email?: boolean }) {
     ? `${jobTimeText("digest", zone)}, the records time zone`
     : jobTimeText("digest");
   return (
-    <Block
-      title="Alert email"
-      description={`Alerts always appear under the bell. Email can bring them to you too: new alerts for your Flight Program once a day at ${digestTime}, and urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
-    >
+    <Block title="Alert email">
       <AlertEmailHint zone={zone} demo={demo} />
       {email === false ? (
         <p className="set-empty">
@@ -425,7 +452,7 @@ function AlertEmailBlock({ email }: { email?: boolean }) {
           Settings → System → Email sending.
         </p>
       ) : (
-        <AlertEmailSwitches />
+        <AlertEmailSwitches digestTime={digestTime} />
       )}
     </Block>
   );
@@ -442,7 +469,7 @@ function AlertEmailHint({ zone, demo }: { zone?: string; demo: boolean }) {
   return note ? <p className="set-hint">{note}</p> : null;
 }
 
-function AlertEmailSwitches() {
+function AlertEmailSwitches({ digestTime }: { digestTime: string }) {
   const s = useWorkspace((x) => x.snapshot)!;
   const { backend, online, connected } = useWorkspace();
   const live = online && connected;
@@ -457,28 +484,69 @@ function AlertEmailSwitches() {
   return (
     <>
       <div className="set-switches">
-        <Switch
+        <EmailSwitch
           name="emailAlerts"
           label="Email me a daily alert digest"
-          checked={digest.checked}
-          disabled={!live || digest.saving}
-          onChange={digest.save}
+          hint={`Every day at ${digestTime}.`}
+          choice={digest}
+          live={live}
         />
-        <Switch
+        <EmailSwitch
           name="urgentAlertEmails"
           label="Email me urgent alerts at once"
-          checked={urgent.checked}
-          disabled={!live || urgent.saving}
-          onChange={urgent.save}
+          hint={`Up to ${IMMEDIATE_EMAILS_PER_DAY} a day, shared by all programs; the rest wait for the digest.`}
+          choice={urgent}
+          live={live}
         />
       </div>
+      <EmailChoiceNotes live={live} errors={[digest.error, urgent.error]} />
+    </>
+  );
+}
+
+function EmailSwitch({
+  name,
+  label,
+  hint,
+  choice,
+  live,
+}: {
+  name: string;
+  label: string;
+  hint: string;
+  choice: ReturnType<typeof useEmailChoice>;
+  live: boolean;
+}) {
+  return (
+    <div className="set-switch-row">
+      <Switch
+        name={name}
+        label={label}
+        checked={choice.checked}
+        disabled={!live || choice.saving}
+        onChange={choice.save}
+      />
+      <p className="set-hint">{hint}</p>
+    </div>
+  );
+}
+
+function EmailChoiceNotes({
+  live,
+  errors,
+}: {
+  live: boolean;
+  errors: string[];
+}) {
+  return (
+    <>
       {!live && (
         <p className="set-hint set-offline">
           <WifiSlash size={16} aria-hidden="true" /> Reconnect to change alert
           email.
         </p>
       )}
-      {[digest.error, urgent.error].filter(Boolean).map((error) => (
+      {errors.filter(Boolean).map((error) => (
         <p role="alert" className="error" key={error}>
           {error}
         </p>
@@ -524,13 +592,16 @@ function DeviceSection() {
       <ThemeBlock />
       <LargeTextBlock />
       <OfflineDataBlock s={s} pending={pending} />
-      <Block className="set-block-note">
-        <p className="set-note">
-          <Info size={18} weight="duotone" aria-hidden="true" />
-          Your theme, text size, favorites and print settings are kept on this
-          device and do not follow your account.
-        </p>
-      </Block>
+      <Block
+        title="Manuals"
+        description="Manuals saved on this device for offline reading."
+        side={
+          <Link to="/manuals" className="button small">
+            Open Manuals
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        }
+      />
     </Section>
   );
 }
@@ -540,7 +611,7 @@ function ThemeBlock() {
   return (
     <Block
       title="Theme"
-      description="Applies to this device. Match this device follows its light or dark setting as it changes. The sun and moon button in the top bar picks Light or Dark."
+      description="The top bar's sun and moon switch it too."
       side={
         <Segmented
           label="Theme"
@@ -562,14 +633,22 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
   return (
     <Block
       title="Offline data"
-      description="Flights and discrepancies recorded without a connection wait on this device until they sync."
+      description={
+        <>
+          Works offline until{" "}
+          <strong>
+            {settingsDateTime(s.authenticatedAt + OFFLINE_WINDOW)}
+          </strong>
+          ; sign in online by then.
+        </>
+      }
+      side={
+        <Link to="/sync" className="button small">
+          Open Sync center
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      }
     >
-      <p className="set-hint">
-        Offline access on this device lasts until{" "}
-        <strong>{settingsDateTime(s.authenticatedAt + OFFLINE_WINDOW)}</strong>{" "}
-        ({OFFLINE_DAYS} days after you signed in). Sign in again online before
-        then to keep working offline.
-      </p>
       <div className="set-offline-row">
         <IconTile
           icon={pending ? ArrowsClockwise : CloudCheck}
@@ -583,19 +662,7 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
             {pending} pending {pending === 1 ? "entry" : "entries"}
           </strong>
         </p>
-        <Link to="/sync" className="button small">
-          Open Sync center
-          <ArrowRight size={15} aria-hidden="true" />
-        </Link>
       </div>
-      <nav aria-label="Kept on this device" className="set-links">
-        <SettingsLink
-          to="/manuals"
-          icon={Books}
-          title="Manuals kept on this device"
-          sub="Reference manuals saved for offline reading, in the Reference library."
-        />
-      </nav>
     </Block>
   );
 }
@@ -612,8 +679,7 @@ function ProgramSection() {
       {!program ? (
         <Block>
           <NoticeBar icon={Info} tone="neutral" className="set-inline-notice">
-            Choose a Flight Program in the program selector to see its details,
-            labor rate, expiring dates, Aircraft Spruce account and exports.
+            Choose a Flight Program in the program selector.
           </NoticeBar>
         </Block>
       ) : (
@@ -623,7 +689,7 @@ function ProgramSection() {
           onEdit={() => setEditing(true)}
         />
       )}
-      <RelatedPages />
+      <RelatedPages program={Boolean(program)} />
       {editing && program && (
         <ProgramDialog program={program} onClose={() => setEditing(false)} />
       )}
@@ -648,16 +714,6 @@ function ProgramBlocks({
       <div className="set-block set-embed">
         <AircraftSpruceAccount />
       </div>
-      <Block title="Saved addresses">
-        <nav aria-label="Shipping addresses" className="set-links">
-          <SettingsLink
-            to="/saved-addresses"
-            icon={MapPin}
-            title="Saved addresses"
-            sub="Shipping and receiving addresses for this Flight Program."
-          />
-        </nav>
-      </Block>
       <ProgramExtract s={s} programUuid={program.uuid} />
     </>
   );
@@ -735,7 +791,8 @@ function ProgramFacts({ program }: { program: Program }) {
   );
 }
 
-function RelatedPages() {
+// Saved addresses belong to a program, so they need one chosen.
+function RelatedPages({ program }: { program: boolean }) {
   return (
     <Block title="Related pages">
       <nav aria-label="Flight Program pages" className="set-links">
@@ -743,8 +800,16 @@ function RelatedPages() {
           to="/admin"
           icon={Users}
           title="Users and access"
-          sub="People, permission groups and aircraft access, in Administration."
+          sub="People, groups and aircraft access."
         />
+        {program && (
+          <SettingsLink
+            to="/saved-addresses"
+            icon={MapPin}
+            title="Saved addresses"
+            sub="Shipping and receiving addresses."
+          />
+        )}
       </nav>
     </Block>
   );
@@ -756,7 +821,7 @@ function SettingsLink({
   title,
   sub,
 }: {
-  to: "/saved-addresses" | "/admin" | "/manuals" | typeof ABOUT_PATH;
+  to: "/saved-addresses" | "/admin" | typeof ABOUT_PATH;
   icon: IconType;
   title: string;
   sub: string;
@@ -782,10 +847,7 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
     <section className="set-block" aria-labelledby="labor-rate-heading">
       <div className="set-block-text">
         <h3 id="labor-rate-heading">Default labor rate</h3>
-        <p className="set-hint">
-          Applied to labor that maintenance users record. Existing entries keep
-          the rate they were recorded with.
-        </p>
+        <p className="set-hint">Existing entries keep their rate.</p>
       </div>
       <div className="set-form">
         <AsyncForm
@@ -827,6 +889,7 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
         emailSource={email.status?.source}
         keyUnreadable={!!email.status && emailKeyUnreadable(email.status)}
       />
+      <OffsiteBackups />
       <EmailSendingSettings email={email} />
       <div className="set-block set-embed">
         <FaaKeySettings level={3} />
@@ -835,7 +898,6 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
         <AddressVerificationSettings />
       </div>
       <ExpiringDates scope="system" />
-      <OffsiteBackups />
       <SystemExtract s={s} />
       <div className="set-block set-embed">
         <DemoBackup />
