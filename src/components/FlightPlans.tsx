@@ -913,8 +913,10 @@ function PlanSource(props: {
         Review the extracted values. Cycles and landings default to one; confirm
         them for this flight. All times below are UTC.
       </p>
+      {/* The only line here that asks the user to act, so it keeps the
+          caution surface instead of reading as muted guidance. */}
       {props.unmatched && (
-        <p className="muted">
+        <p className="callout">
           No unique aircraft match. Select an aircraft from your active Flight
           Program.
         </p>

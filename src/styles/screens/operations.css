@@ -419,9 +419,9 @@
 .ops-upload-report textarea {
   width: 100%;
 }
-/* The imported PDF's name and guidance sit above the form as plain text,
- * not a caution card: nothing here is wrong yet, it is where the values
- * came from. */
+/* The imported PDF's name and guidance sit above the form as plain text:
+ * nothing here is wrong yet, it is where the values came from. A warning
+ * inside it keeps its own caution card. */
 .ops-plan-source {
   display: grid;
   gap: var(--space-1);
