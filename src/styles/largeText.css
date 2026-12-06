@@ -63,12 +63,6 @@ html.large-text .pdf-reader-viewport {
  * rather than push the page sideways. The top bar steps down by container
  * queries on its own width (shell.css), which zoom shrinks too.
  */
-/* A sixth less room cut "ADs needing review" to "ADs needi…" on phones, so a
-   figure's label wraps between words; a word too wide for its tile still
-   ends in an ellipsis. */
-html.large-text .ds-stat-label {
-  white-space: normal;
-}
 @media (max-width: 759px) {
   html.large-text .ds-list-meta {
     white-space: normal;
