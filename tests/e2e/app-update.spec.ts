@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the app update flow: a waiting service worker is
  *   offered as "A new version is ready", Reload now activates it and reloads
- *   the page, and the first install shows as "Ready offline" in the top
- *   bar without asking a user already in the workspace to sign in.
+ *   the page, and the first install says "App installed for offline use."
+ *   in a notice anyone can see, offline and online, without asking a user
+ *   already in the workspace to sign in.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:http, node:fs, node:path,
  *   tests/fixtures/install-e2e.json.
@@ -26,6 +27,7 @@ const WORKER_PATH = "/sw.js";
 const CONFIG_PATH = "/config.json";
 const INSTALL_FILE = resolve("tests/fixtures/install-e2e.json");
 const UPDATE_TEXT = "A new version is ready. Save any open form first.";
+const OFFLINE_READY_TEXT = "App installed for offline use.";
 const VIEWPORTS = [
   { name: "phone", width: 390, height: 844 },
   { name: "desktop", width: 1280, height: 900 },
@@ -110,24 +112,49 @@ test("the update notice can be dismissed from the keyboard", async ({
   ).toBe(true);
 });
 
+// A pilot checks this before a flight to a field with no signal, often on
+// a phone, where a tooltip never shows.
+for (const viewport of VIEWPORTS)
+  test(`the first install says it is ready offline, offline and online, on a ${viewport.name}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await page.goto(origin + "/");
+    const ready = offlineReadyNotice(page);
+    await expect(ready).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.locator(".connection.offline")).toContainText("Offline");
+    await expect(ready).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.locator(".connection.live")).toHaveAttribute(
+      "title",
+      "Connected · Ready offline",
+    );
+    await expect(ready).toBeVisible();
+    await ready.getByRole("button", { name: "Dismiss notice" }).click();
+    await expect(ready).toHaveCount(0);
+  });
+
 /**
- * Opens the demo, checks the first install shows as ready offline, and
- * reloads so the installed service worker controls the page.
+ * Opens the demo, checks the first install's notice, and reloads so the
+ * installed service worker controls the page.
  */
 async function openControlledDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(origin + "/");
-  // The first install shows in the connection icon, not as a notice.
-  await expect(page.locator(".connection")).toHaveAttribute(
-    "title",
-    "Connected · Ready offline",
-  );
-  await expect(page.getByText("App installed for offline use.")).toHaveCount(0);
+  await expect(offlineReadyNotice(page)).toBeVisible();
   await expect(page.getByText(/Sign in online/)).toHaveCount(0);
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),
   ).toBeVisible();
+}
+
+/** The first install's notice, a status announced to screen readers. */
+function offlineReadyNotice(page: Page) {
+  return page.getByRole("status").filter({ hasText: OFFLINE_READY_TEXT });
 }
 
 /** Serves the next build, asks the browser to check for it, and returns the
