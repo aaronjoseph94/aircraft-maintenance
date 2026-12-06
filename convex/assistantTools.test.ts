@@ -2,14 +2,17 @@
  * Responsibility: Pins the server path from an account to the read tools: that
  *   a tool answers only from the caller's own Flight Program and role, that a
  *   signed-out or disabled account gets nothing, that a proven account gets
- *   exactly a session's view, and that a round, an input and a result are
- *   bounded and carry no personal detail.
+ *   exactly a session's view, that a round, an input and a result are
+ *   bounded, and that a result holds no contact, vendor, cost, licence or
+ *   position field.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/assistantTools.ts, convex/_generated,
  *   src/domain/helpSections.ts, tests/fixtures (toolWorld, trackingWorld).
  *
  * Each refusal is pinned by its exact text: a message that differs for
- * another program's record tells the caller the record exists.
+ * another program's record tells the caller the record exists. Record text is
+ * not scrubbed (see "free text in a record"): the field checks cover fields,
+ * not what a person typed into a description.
  */
 import {
   afterAll,
@@ -449,7 +452,7 @@ describe("the tools, over a seeded world", () => {
     });
   });
 
-  describe("what no tool returns", () => {
+  describe("the fields no tool returns", () => {
     const PERSONAL = [
       PLANTED.contact,
       PLANTED.phone,
@@ -496,14 +499,17 @@ describe("the tools, over a seeded world", () => {
       "untracked",
       "owner",
       "board",
-    ] as Role[])("returns no personal detail to %s", async (role) => {
-      const results = await runAs(world, role, tour());
-      const text = results.map((r) => r.content).join("\n");
-      expect(text).not.toMatch(EMAIL);
-      expect(text).not.toMatch(PHONE);
-      expect(text).not.toMatch(KEY_FIELD);
-      for (const detail of PERSONAL) expect(text).not.toContain(detail);
-    });
+    ] as Role[])(
+      "leaves out contact, vendor, cost, licence and position fields for %s",
+      async (role) => {
+        const results = await runAs(world, role, tour());
+        const text = results.map((r) => r.content).join("\n");
+        expect(text).not.toMatch(EMAIL);
+        expect(text).not.toMatch(PHONE);
+        expect(text).not.toMatch(KEY_FIELD);
+        for (const detail of PERSONAL) expect(text).not.toContain(detail);
+      },
+    );
   });
 });
 
@@ -576,6 +582,57 @@ describe("the tools, over a world changed by the test", () => {
       await ctx.db.patch(groupId, { programAdmin: true });
     });
     expect(JSON.parse(await contentOf(world, "pilot", stock)).total).toBe(1);
+  });
+
+  // Characterizes current behaviour: record text goes to the model as typed,
+  // clipped to MAX_TEXT. Whether to scrub contact details out of it is the
+  // owner's decision; until it is made, this test says what is true.
+  describe("free text in a record", () => {
+    const NOTE =
+      "Call Sam Reyes on 555-010-9999 or sam.reyes@example.test about the left mag";
+    const CONTACT = ["Sam Reyes", "555-010-9999", "sam.reyes@example.test"];
+
+    async function typeIntoReport(description: string) {
+      await world.t.run(async (ctx) => {
+        const report = await ctx.db
+          .query("discrepancies")
+          .filter((q) => q.eq(q.field("uuid"), `${marker("A")}-discrepancy`))
+          .unique();
+        await ctx.db.patch(report!._id, { description });
+      });
+    }
+
+    async function reportedText(): Promise<string> {
+      const status = JSON.parse(
+        await contentOf(world, "managerA", {
+          name: "get_aircraft_status",
+          input: { registration: registrationOf("A") },
+        }),
+      );
+      expect(status.openProblemReports.items).toHaveLength(1);
+      return status.openProblemReports.items[0].description;
+    }
+
+    beforeEach(() => typeIntoReport(NOTE));
+
+    it("Characterizes current behaviour: get_aircraft_status returns a contact detail typed into a problem report, whole", async () => {
+      expect(await reportedText()).toBe(NOTE);
+    });
+
+    it("Characterizes current behaviour: search_records returns it whole too", async () => {
+      const content = await contentOf(world, "managerA", {
+        name: "search_records",
+        input: { query: "left mag" },
+      });
+      for (const detail of CONTACT) expect(content).toContain(detail);
+    });
+
+    it("clips it to the text limit like any other record text", async () => {
+      await typeIntoReport(`${NOTE} ${"x".repeat(MAX_TEXT)}`);
+      const text = await reportedText();
+      expect(text).toHaveLength(MAX_TEXT);
+      expect(text.startsWith(NOTE)).toBe(true);
+    });
   });
 
   describe("the records date", () => {
