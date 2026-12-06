@@ -30,7 +30,11 @@ import {
 
 /** The most items any tool lists; the total says how many more there were. */
 export const TOOL_LIST_LIMIT = 25;
-/** The longest record text a tool returns, in characters. */
+/**
+ * The longest record text a tool returns, in characters. Text is clipped to
+ * this and otherwise returned as typed: nothing scrubs it, so a contact detail
+ * typed into a free-text field reaches the model.
+ */
 export const TOOL_TEXT_LIMIT = 280;
 /**
  * The longest result one tool call may return, in characters of JSON. It

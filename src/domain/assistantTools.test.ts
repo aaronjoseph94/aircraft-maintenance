@@ -2,8 +2,9 @@
  * Responsibility: Pins the read tools Ask AI and MCP share: their fixed list
  *   and input schemas, the refusals and their wording, the fields each tool
  *   returns, the list, text and result limits, the help search, and that no
- *   tool changes the snapshot it reads or returns what a person's own
- *   details, a cost or a tracking position.
+ *   tool changes the snapshot it reads or returns a member record, a
+ *   location's contact fields, a vendor, a cost, a change-log row or a
+ *   tracking position.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/assistantTools.ts, helpSections.ts,
  *   workOrders.ts, tests/fixtures (dueFleet, requiredParts, workOrders).
@@ -721,7 +722,7 @@ describe("clipToolResult", () => {
   });
 });
 
-describe("what no tool returns", () => {
+describe("the fields no tool returns", () => {
   const PLANTED = {
     memberEmail: "member-email@example.test",
     memberName: "Planted Member Name",
@@ -797,7 +798,7 @@ describe("what no tool returns", () => {
     ]);
   }
 
-  it("holds a person's details, a cost, a change-log row or a position", () => {
+  it("leaves out member, contact, vendor, cost, change-log and position fields", () => {
     const text = everyOutput(plantedWorld());
     expect(text).toContain("FILTER-1");
     for (const planted of Object.values(PLANTED))
