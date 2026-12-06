@@ -4,12 +4,13 @@
  * Layer: UI. React components; order rules live in src/domain.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data (store, historyPages, backend type; poPdf, brandingImages and
- *   partsRequestPdf on demand), src/domain (model, vendors, management,
- *   addresses, organization, programs, purchaseOrders, purchaseOrderRules,
- *   purchasingWindow, shelfLife, aircraftSpruce, costs/units),
- *   ./AircraftSpruce, ./Vendors, ./CoreReturns, ./SavedAddresses, ./ShopList,
- *   ./NumberInput, ./ui, ./design, ./FileLink, ./WorkOrderNumber,
- *   ./HistoryPager, ./useExportIdentity, ./brandingImages, CSS.
+ *   partsRequestPdf on demand), src/domain (model, optionLabels, vendors,
+ *   management, addresses, organization, programs, purchaseOrders,
+ *   purchaseOrderRules, keepMineRules, purchasingWindow, shelfLife,
+ *   aircraftSpruce, costs/units), ./AircraftSpruce, ./Vendors, ./CoreReturns,
+ *   ./SavedAddresses, ./ShopList, ./NumberInput, ./StaleSave, ./ui, ./design,
+ *   ./DataTable, ./FileLink, ./WorkOrderNumber, ./HistoryPager,
+ *   ./useExportIdentity, ./brandingImages, CSS.
  *
  * The workspace keeps open orders and those changed in the window (H5,
  * ADR-0013); older ones load page by page, and the requests an order's
@@ -17,6 +18,7 @@
  */
 import { SpruceProductPicker, SpruceOrderProgress } from "./AircraftSpruce";
 import { localDate, type Snapshot } from "../domain/model";
+import { optionLabel } from "../domain/optionLabels";
 import { VendorEditor, VendorPicker, newVendor } from "./Vendors";
 import { uniqueVendors, vendorDirectory } from "../domain/vendors";
 import type { Location, Vendor } from "../domain/management";
@@ -83,40 +85,49 @@ import {
   NoticeBar,
   PageHeader,
   SearchField,
-  StatTile,
-  StatsStrip,
+  Segmented,
+  StatusPill,
   Toolbar,
 } from "./design";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import { NamedFileLink } from "./FileLink";
-import {
-  ShopLead,
-  ShopPill,
-  ShopSelect,
-  ShopStat,
-  ShopTableCard,
-} from "./ShopList";
-import {
-  Funnel,
-  Plus,
-  Receipt,
-  Storefront,
-  Warning,
-  WifiSlash,
-} from "@phosphor-icons/react";
+import { ShopLead, ShopTableCard } from "./ShopList";
+import { Plus, Receipt, Storefront, WifiSlash } from "@phosphor-icons/react";
 import "./purchaseOrders.css";
 import { CoreReturns } from "./CoreReturns";
 import { WorkOrderNumber } from "./WorkOrderNumber";
 
 const ORDER_TABLE_STYLE = { "--shop-table-min": "860px" } as CSSProperties;
+const ORDER_SORTS = {
+  number: { type: "text", value: (p) => p.number },
+  vendor: { type: "text", value: (p) => p.vendor },
+  status: { type: "text", value: (p) => poStatus(p) },
+  expected: { type: "date", value: (p) => p.expectedDate },
+  total: { type: "number", value: (p) => poTotal(p) },
+  outstanding: { type: "number", value: (p) => outstandingUnits(p) },
+} satisfies TableSorts<PurchaseOrder>;
+// Orders on their way: sent to the vendor and not yet all received.
+const IN_PROGRESS_STATUSES: readonly string[] = [
+  "Issued",
+  "Partially shipped",
+  "Shipped",
+  "Partially received",
+];
 const OFFLINE_NOTICE = "Reconnect to save or change purchase orders.";
 const OLDER_ORDER_OFFLINE = "Older work order: reconnect to see its number";
 const OLDER_ORDER_LOADING = "Loading the work order…";
 const OLDER_ORDER_UNAVAILABLE = "Work order not available";
 const REQUESTS_OFFLINE =
-  "This order names requests older than this device keeps. Reconnect to show them and print the order.";
+  "Some requests are older than this device keeps. Reconnect to print.";
 const REQUESTS_LOADING = "Loading the requests this order names…";
 const REQUESTS_UNAVAILABLE =
-  "A request this order names is not available, so the order cannot be printed here.";
+  "A named request is unavailable; can't print here.";
 const REQUEST_NOT_LOADED = "Request not loaded";
 // The preview tab reads the PDF through this URL, so it must outlive the load.
 const PREVIEW_URL_LIFETIME_MS = 60_000;
@@ -176,7 +187,7 @@ const PO_STALE_SAVE: StaleSaveOptions<PODraft> = {
         description: "Description",
         quantity: "Quantity",
         unitCents: { label: "Unit cost", format: formatCents },
-        kind: "Kind",
+        kind: { label: "Kind", format: (kind) => optionLabel(String(kind)) },
         exchange: "Exchange",
         coreDueDays: "Core due (days)",
       },
@@ -225,8 +236,8 @@ export function PurchaseOrders() {
         onNew={() => setEdit(freshDraft())}
       />
       {(!online || !connected) && <OfflineNotice />}
-      <OrderStats orders={orders} />
       <OrderToolbar
+        orders={orders}
         search={search}
         status={status}
         onSearch={setSearch}
@@ -280,8 +291,8 @@ export function InspectionPOButton({ inspection }: { inspection: Inspection }) {
           onClose={() => setDraft(undefined)}
         >
           <p>
-            Review quantities and vendors. Stock availability is shared and is
-            not reserved. Zero quantities are excluded.
+            Check quantities and vendors. Stock is not reserved; zero quantities
+            are left out.
           </p>
           <POEditor
             initial={draft}
@@ -346,6 +357,14 @@ export function POEditor({
       <EditorFooter editor={editor} initial={initial} />
       {stale.dialog}
     </AsyncForm>
+  );
+}
+
+function SplitByVendorNote() {
+  return (
+    <p className="callout">
+      Each vendor gets its own draft PO. Check shipping on each before issue.
+    </p>
   );
 }
 
@@ -500,7 +519,7 @@ function PurchasingAccessRequired() {
     <>
       <PageHeader eyebrow="PURCHASING" title="Purchase orders" />
       <EmptyState title="Inventory administrator access required">
-        Purchase orders are managed by Flight Program inventory administrators.
+        Inventory administrators manage purchase orders.
       </EmptyState>
     </>
   );
@@ -518,7 +537,7 @@ function OrdersHeader({
       eyebrow="PURCHASING"
       title="Purchase"
       accent="orders"
-      description="Orders to vendors, from draft to receipt: track shipments, receive parts into inventory and follow core returns."
+      description="Orders to vendors, from draft to receipt."
       actions={
         <>
           <Link to="/vendors" className="button">
@@ -530,7 +549,7 @@ function OrdersHeader({
             disabled={disabled}
             onClick={onNew}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
             New PO
           </button>
         </>
@@ -539,56 +558,42 @@ function OrdersHeader({
   );
 }
 
-function OrderStats({ orders }: { orders: PurchaseOrder[] }) {
-  const drafts = orders.filter((p) => p.phase === "draft").length;
-  const open = orders.filter(
-    (p) => p.phase === "issued" && poStatus(p) !== "Received",
-  ).length;
-  const late = orders.filter((p) => deliveryOverdue(p, localDate())).length;
-  return (
-    <StatsStrip className="shop-stats">
-      <StatTile label="Drafts" value={drafts} />
-      <StatTile label="Open" value={open} />
-      <ShopStat
-        label="Delivery overdue"
-        value={late}
-        tone={late ? "danger" : undefined}
-      />
-    </StatsStrip>
-  );
-}
-
 function OrderToolbar({
+  orders,
   search,
   status,
   onSearch,
   onStatus,
 }: {
+  orders: PurchaseOrder[];
   search: string;
   status: string;
   onSearch: (search: string) => void;
   onStatus: (status: string) => void;
 }) {
+  const count = (label: string) =>
+    orders.filter((p) => poStatus(p) === label).length || undefined;
   return (
-    <Toolbar className="shop-toolbar">
-      <SearchField
-        label="Search purchase orders"
-        placeholder="PO, vendor or part number"
-        value={search}
-        onChange={onSearch}
-      />
-      <ShopSelect
+    <>
+      <Toolbar className="shop-toolbar">
+        <SearchField
+          label="Search purchase orders"
+          placeholder="PO, vendor or part number"
+          value={search}
+          onChange={onSearch}
+        />
+      </Toolbar>
+      <Segmented
         label="PO status"
-        icon={Funnel}
+        className="shop-filter-pills"
         value={status}
         onChange={onStatus}
-      >
-        <option value="">All statuses</option>
-        {PO_STATUSES.map((x) => (
-          <option key={x}>{x}</option>
-        ))}
-      </ShopSelect>
-    </Toolbar>
+        options={[
+          { value: "", label: "All", count: orders.length || undefined },
+          ...PO_STATUSES.map((x) => ({ value: x, label: x, count: count(x) })),
+        ]}
+      />
+    </>
   );
 }
 
@@ -599,10 +604,18 @@ type OrderListProps = {
   onView: (uuid: string) => void;
 };
 
+// Newest first until a column is sorted, ten orders a page.
 function OrderList({ orders, search, status, onView }: OrderListProps) {
-  const list = orders
-    .filter((p) => matchesFilters(p, search, status))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const list = useMemo(
+    () =>
+      orders
+        .filter((p) => matchesFilters(p, search, status))
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [orders, search, status],
+  );
+  const view = useTableView(list, ORDER_SORTS, {
+    resetKey: `${status}\n${search}`,
+  });
   if (!list.length)
     return (
       <EmptyState title="No purchase orders">
@@ -612,25 +625,43 @@ function OrderList({ orders, search, status, onView }: OrderListProps) {
       </EmptyState>
     );
   return (
-    <ShopTableCard label="Purchase orders" stack>
+    <ShopTableCard
+      label="Purchase orders"
+      stack
+      footer={<Pager {...view.pager} label="Purchase order pages" />}
+    >
       <table className="shop-table" style={ORDER_TABLE_STYLE}>
-        <thead>
-          <tr>
-            <th>PO number</th>
-            <th>Vendor</th>
-            <th>Status</th>
-            <th>Expected</th>
-            <th className="shop-num">Total</th>
-            <th className="shop-num">Outstanding</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((p) => (
+        <OrderTableHead th={view.th} />
+        <tbody key={view.motionKey} className="dt-body">
+          {view.rows.map((p) => (
             <OrderRow key={p.uuid} po={p} onView={onView} />
           ))}
         </tbody>
       </table>
     </ShopTableCard>
+  );
+}
+
+function OrderTableHead({
+  th,
+}: {
+  th: (key: keyof typeof ORDER_SORTS) => ThSortProps;
+}) {
+  return (
+    <thead>
+      <tr>
+        <SortableTh {...th("number")}>PO number</SortableTh>
+        <SortableTh {...th("vendor")}>Vendor</SortableTh>
+        <SortableTh {...th("status")}>Status</SortableTh>
+        <SortableTh {...th("expected")}>Expected</SortableTh>
+        <SortableTh numeric className="shop-num" {...th("total")}>
+          Total
+        </SortableTh>
+        <SortableTh numeric className="shop-num" {...th("outstanding")}>
+          Outstanding
+        </SortableTh>
+      </tr>
+    </thead>
   );
 }
 
@@ -662,7 +693,9 @@ function OrderRow({
       </td>
       <td data-label="Vendor">{p.vendor}</td>
       <td data-label="Status">
-        <ShopPill tone={tone}>{label}</ShopPill>
+        <StatusPill toneIcon tone={tone}>
+          {label}
+        </StatusPill>
       </td>
       <OrderRowFigures po={p} />
     </tr>
@@ -675,17 +708,18 @@ function OrderRowFigures({ po: p }: { po: PurchaseOrder }) {
       <td data-label="Expected">
         <span className="shop-nowrap">{p.expectedDate || "—"}</span>
         {deliveryOverdue(p, localDate()) && (
-          <strong className="shop-overdue">
-            <Warning size={15} weight="bold" aria-hidden="true" />
-            Delivery overdue
-          </strong>
+          <span className="shop-overdue">
+            <StatusPill toneIcon tone="danger">
+              Delivery overdue
+            </StatusPill>
+          </span>
         )}
       </td>
       <td className="shop-num" data-label="Total">
         {cash(poTotal(p), p.currency)}
       </td>
       <td className="shop-num" data-label="Outstanding">
-        {p.lines.reduce((n, l) => n + outstanding(p, l), 0)}
+        {outstandingUnits(p)}
       </td>
     </>
   );
@@ -887,6 +921,16 @@ function OrderFields({ editor }: { editor: Editor }) {
         }
         onAdd={(name, quick) => editor.addVendor(name, quick)}
       />
+      <ShipToField editor={editor} />
+      <OrderTermsFields editor={editor} />
+    </div>
+  );
+}
+
+function ShipToField({ editor }: { editor: Editor }) {
+  const { draft, patch } = editor;
+  return (
+    <div className="po-ship-to">
       <SavedAddressPicker
         label="Shipping address"
         inventoryLocationName={
@@ -899,7 +943,6 @@ function OrderFields({ editor }: { editor: Editor }) {
           patch({ shippingAddress: address, shipTo: formatAddress(address) })
         }
       />
-      <OrderTermsFields editor={editor} />
     </div>
   );
 }
@@ -1122,22 +1165,7 @@ function LineWorkFields({ editor, line: l, index }: LineProps) {
   const older = useOlderOrderChoice(l.workOrderUuid, workOrders);
   return (
     <>
-      <Field label={`Part ${index + 1} aircraft`}>
-        <select
-          value={l.aircraftUuid}
-          disabled={!!l.inspectionUuid}
-          onChange={(e) =>
-            set({ aircraftUuid: e.target.value, workOrderUuid: "" })
-          }
-        >
-          <option value="">General inventory</option>
-          {editor.s.aircraft.map((a) => (
-            <option key={a.uuid} value={a.uuid}>
-              {a.registration}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <LineAircraftField editor={editor} line={l} index={index} />
       <Field label={`Part ${index + 1} work order`}>
         <select
           value={l.workOrderUuid}
@@ -1153,6 +1181,36 @@ function LineWorkFields({ editor, line: l, index }: LineProps) {
         </select>
       </Field>
     </>
+  );
+}
+
+// Another aircraft clears the line's work order, which belonged to the old
+// one.
+function LineAircraftField({
+  editor,
+  line: l,
+  index,
+}: Pick<LineProps, "editor" | "line" | "index">) {
+  return (
+    <Field label={`Part ${index + 1} aircraft`}>
+      <select
+        value={l.aircraftUuid}
+        disabled={!!l.inspectionUuid}
+        onChange={(e) =>
+          editor.linePatch(l.uuid, {
+            aircraftUuid: e.target.value,
+            workOrderUuid: "",
+          })
+        }
+      >
+        <option value="">General inventory</option>
+        {editor.s.aircraft.map((a) => (
+          <option key={a.uuid} value={a.uuid}>
+            {a.registration}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 
@@ -1510,33 +1568,46 @@ function IssuedActions({ po, writable, onAction }: OrderActionsProps) {
 function OrderLines({ po, s }: { po: PurchaseOrder; s: Snapshot }) {
   return (
     <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Part</th>
-            <th>Destination / linked work</th>
-            <th>Ordered</th>
-            <th>Shipped</th>
-            <th>Received</th>
-            <th>Cancelled</th>
-            <th>Unit cost</th>
-          </tr>
-        </thead>
+      <table className="data-table">
+        <NumericHead
+          text={["Part", "Destination / linked work"]}
+          numbers={["Ordered", "Shipped", "Received", "Cancelled", "Unit cost"]}
+        />
         <tbody>
           {po.lines.map((l) => (
             <tr key={l.uuid}>
               <OrderLinePart line={l} s={s} />
               <OrderLineDestination line={l} s={s} />
-              <td>{l.quantity}</td>
-              <td>{shipped(po, l)}</td>
-              <td>{received(po, l)}</td>
-              <td>{l.cancelled}</td>
-              <td>{cash(l.unitCents, po.currency)}</td>
+              <td className="dt-num">{l.quantity}</td>
+              <td className="dt-num">{shipped(po, l)}</td>
+              <td className="dt-num">{received(po, l)}</td>
+              <td className="dt-num">{l.cancelled}</td>
+              <td className="dt-num">{cash(l.unitCents, po.currency)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+// A header row for a short fixed table: text columns, then number columns.
+function NumericHead({ text, numbers }: { text: string[]; numbers: string[] }) {
+  return (
+    <thead>
+      <tr>
+        {text.map((label) => (
+          <th scope="col" key={label}>
+            {label}
+          </th>
+        ))}
+        {numbers.map((label) => (
+          <th scope="col" className="dt-num" key={label}>
+            {label}
+          </th>
+        ))}
+      </tr>
+    </thead>
   );
 }
 
@@ -1643,7 +1714,7 @@ function ReceiptLine({
   return (
     <p>
       {po.lines.find((x) => x.uuid === l.lineUuid)?.partNumber}: {l.quantity} ·{" "}
-      {l.condition} {l.serials.map((x) => x.serial).join(", ")}
+      {optionLabel(l.condition)} {l.serials.map((x) => x.serial).join(", ")}
       {l.expirationDate ? ` · Expires ${l.expirationDate}` : ""} ·{" "}
       <Link
         to="/inventory"
@@ -1948,7 +2019,9 @@ function ReceiptFields({ line: l, delivery: d }: ReceiptFieldProps) {
           }
         >
           {RECEIPT_CONDITIONS.map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>
+              {optionLabel(x)}
+            </option>
           ))}
         </select>
       </Field>
@@ -1973,7 +2046,7 @@ function ExpirationField({ line: l, delivery: d }: ReceiptFieldProps) {
   return (
     <Field
       label={`${l.partNumber} expiration date`}
-      hint="Optional shelf-life limit. A different date is stored as a separate stock lot."
+      hint="Optional. A new date makes a separate stock lot."
     >
       <input
         type="date"
@@ -1997,8 +2070,8 @@ function ReceiptNotes({ line: l }: { line: POLine }) {
       )}
       {l.kind === "component" && (
         <p>
-          Enter verified total time and cycles for each serial number.
-          Components are received into inventory, not installed on an aircraft.
+          Enter verified time and cycles per serial. Received into inventory,
+          not installed.
         </p>
       )}
     </>
@@ -2049,8 +2122,8 @@ function POFiles({ po }: { po: PurchaseOrder }) {
     <section>
       <h3>Attachments</h3>
       <p>
-        Attach invoices, packing slips, photos, or 8130 documents. Receipt
-        attachments are also linked to the received inventory items.
+        Invoices, packing slips, photos or 8130s; receipt files link to the
+        received items.
       </p>
       <Field label="Attach files to">
         <select
@@ -2217,10 +2290,16 @@ function toCents(amount: number) {
   return Math.round(amount * CENTS_PER_DOLLAR);
 }
 
+// Sent and on its way is blue; arrived is green; a draft or a cancelled
+// order is neutral.
 function poTone(status: string) {
-  if (status === "Draft") return "warn";
+  if (IN_PROGRESS_STATUSES.includes(status)) return "blue";
   if (status === "Received" || status === "Closed") return "good";
   return "neutral";
+}
+
+function outstandingUnits(p: PurchaseOrder) {
+  return p.lines.reduce((n, l) => n + outstanding(p, l), 0);
 }
 
 function matchesFilters(p: PurchaseOrder, search: string, status: string) {

@@ -397,12 +397,12 @@ describe("purchase orders screen", () => {
     );
   });
 
-  it("counts drafts, open and overdue orders and flags late deliveries", () => {
+  it("flags late deliveries, with no count cards above the list", () => {
     saved({ vendor: "Bolt Co" });
     issued({ expectedDate: "2026-11-03" });
     issued({ expectedDate: "2026-11-04" });
     const html = render(h(PurchaseOrders));
-    expect(html).toMatch(/Drafts.*>1<.*Open.*>2<.*Delivery overdue.*>1</s);
+    expect(html).not.toContain("shop-stats");
     expect(html.match(/shop-overdue/g)).toHaveLength(1);
   });
 
@@ -428,13 +428,27 @@ describe("purchase orders screen", () => {
   it("filters by status and says why the list is empty", () => {
     saved();
     render(h(PurchaseOrders));
-    expect(change("PO status", "Received")).toContain(
+    expect(click("Received")).toContain(
       "No purchase orders match the search or status.",
     );
     s.purchaseOrders = [];
     expect(render()).toContain(
       "Create a PO here or from an inspection’s required parts.",
     );
+  });
+
+  it("shows ten orders a page, with a count on each status in use", () => {
+    const first = saved();
+    s.purchaseOrders = Array.from({ length: 11 }, (_, i) => ({
+      ...first,
+      uuid: `po-${i}`,
+      createdAt: i,
+    }));
+    const html = render(h(PurchaseOrders));
+    expect(html.match(/class="shop-title-button"/g)).toHaveLength(10);
+    expect(html).toContain("Showing 1–10 of 11");
+    expect(html).toMatch(/Draft<span class="ds-seg-count"[^>]*>11</);
+    expect(html).not.toMatch(/Received<span class="ds-seg-count"/);
   });
 
   it("opens an order, then its draft in the editor", () => {
@@ -684,6 +698,9 @@ describe("purchase order detail", () => {
       "Enter a quantity for at least one line.",
     );
     change("TIRE quantity received", "2");
+    expect(render()).toContain(
+      '<option value="new" selected="">New</option><option value="overhauled">Overhauled</option><option value="as removed">As removed</option><option value="core">Core</option>',
+    );
     change("TIRE received condition", "overhauled");
     expect(await submit("Confirm receipt into inventory")).toBe("saved");
     expect(calls.at(-1)).toMatchObject([
