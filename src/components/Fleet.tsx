@@ -749,27 +749,41 @@ function AircraftHeader({
       art={only && <AircraftPicture aircraft={only} width={HEADER_ART_WIDTH} />}
       description="Status and meters for every aircraft."
       actions={
-        <>
-          <Link className="button" to="/programs">
-            <Buildings size={18} aria-hidden="true" /> Flight Programs
-          </Link>
-          {programPermission(s, "admin") && (
-            <>
-              <Link className="button" to="/aircraft/setup">
-                <ListChecks size={18} aria-hidden="true" /> Set up an aircraft
-              </Link>
-              <button
-                className="button primary"
-                disabled={!writable}
-                onClick={onAdd}
-              >
-                <Plus size={18} aria-hidden="true" /> Add aircraft
-              </button>
-            </>
-          )}
-        </>
+        <AircraftHeaderActions s={s} writable={writable} onAdd={onAdd} />
       }
     />
+  );
+}
+
+function AircraftHeaderActions({
+  s,
+  writable,
+  onAdd,
+}: {
+  s: Snapshot;
+  writable: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <>
+      <Link className="button" to="/programs">
+        <Buildings size={18} aria-hidden="true" /> Flight Programs
+      </Link>
+      {programPermission(s, "admin") && (
+        <>
+          <Link className="button" to="/aircraft/setup">
+            <ListChecks size={18} aria-hidden="true" /> Set up an aircraft
+          </Link>
+          <button
+            className="button primary"
+            disabled={!writable}
+            onClick={onAdd}
+          >
+            <Plus size={18} aria-hidden="true" /> Add aircraft
+          </button>
+        </>
+      )}
+    </>
   );
 }
 
@@ -1155,6 +1169,7 @@ function ProgramRow({
   const active = p.uuid === s.activeProgramUuid;
   return (
     <OpsRow
+      className="program-row"
       icon={Buildings}
       tone={active ? "good" : "blue"}
       title={p.name}
@@ -1194,10 +1209,11 @@ function programMeters(p: Program): [string, ReactNode][] {
   ];
 }
 
+// Keyed by position: the lines have no ids, and two can share their text.
 function meterLines(lines: string[]): ReactNode {
   if (!lines.length) return "—";
-  return lines.map((line) => (
-    <span className="program-meter-line" key={line}>
+  return lines.map((line, index) => (
+    <span className="program-meter-line" key={index}>
       {line}
     </span>
   ));
