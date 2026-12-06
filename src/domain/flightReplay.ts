@@ -254,20 +254,41 @@ function readingsSetBy(
 }
 
 // When the review moves landings or cycles, the first later counter change
-// that set that count refuses it unless the flights before it still reach
-// what it recorded, so the replay must reach past it.
+// that set that count overrides the move, so the stored count past it is
+// already right: the replay must reach past it, or the settled totals would
+// add the move on top.
 function latestDueChange(
   events: ExplicitCounterEvent[],
-  { before, after, span }: Change & { span: ReplaySpan },
+  change: Change & { span: ReplaySpan },
 ): number {
-  const due = COUNTS.filter(
-    (count) => countOf(after, count) !== countOf(before, count),
-  ).map(
+  const due = COUNTS.filter((count) => movesCount(events, change, count)).map(
     (count) =>
-      events.find((e) => atOf(e) >= span.through && e.changed.includes(count))
-        ?.at,
+      events.find(
+        (e) => atOf(e) >= change.span.through && e.changed.includes(count),
+      )?.at,
   );
   return Math.max(-Infinity, ...due.filter(isText).map(Date.parse));
+}
+
+// Whether the review changes how much of a count reaches the totals after
+// its span: the flight's count changes, or the flight crosses a counter
+// change that set that count, which overrides the count only on one side (a
+// flight at the change's instant comes before it).
+function movesCount(
+  events: ExplicitCounterEvent[],
+  { before, after, span }: Change & { span: ReplaySpan },
+  count: Count,
+): boolean {
+  if (countOf(after, count) !== countOf(before, count)) return true;
+  return (
+    countOf(after, count) !== 0 &&
+    events.some(
+      (e) =>
+        e.changed.includes(count) &&
+        atOf(e) >= span.from &&
+        atOf(e) < span.through,
+    )
+  );
 }
 
 function countOf(f: Flight, count: Count) {
@@ -341,22 +362,18 @@ function metersAfter(
   return unknown ? undefined : Object.fromEntries(meters);
 }
 
-// No flight stores the count after it. A counter change in the window that
-// set the count pins it: the stored flights before that change reach what it
-// recorded (a flight at the same instant comes first). Without one no rule in
-// the window reads the count, so any start gives the same difference, and the
-// aircraft's total less the window's flights is the one that ends a window
-// reaching the latest flight on the stored total.
+// No flight stores the count after it, and no replay rule reads a count: a
+// counter change that set it overrides what came before without checking it.
+// So any start gives the same totals past such a change and the same
+// difference without one, and the aircraft's total less the window's flights
+// is the start that ends a window reaching the latest flight on the stored
+// total.
 function countAfterCheckpoint(
   aircraft: Aircraft,
-  { storedFlights, events }: ReplayWindow,
+  { storedFlights }: ReplayWindow,
   count: Count,
 ): number {
-  const pin = events.find((e) => e.changed.includes(count));
-  if (!pin) return aircraft[count] - sumOf(storedFlights, count);
-  const before = storedFlights.filter((f) => startOf(f) <= atOf(pin));
-  // A pin without its previous count fails its own check in replayStored.
-  return (pin.previous?.[count] ?? Number.NaN) - sumOf(before, count);
+  return aircraft[count] - sumOf(storedFlights, count);
 }
 
 function sumOf(flights: Flight[], count: Count) {

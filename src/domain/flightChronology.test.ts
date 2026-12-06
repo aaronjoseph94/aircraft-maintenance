@@ -17,6 +17,7 @@ import { totalSeconds, type Aircraft, type Flight } from "./model";
 import { Rejection } from "./rejection";
 
 const HOUR_SECONDS = 3600;
+const HOUR_MS = HOUR_SECONDS * 1000;
 const h = (hours: number) => Math.round(hours * HOUR_SECONDS);
 const now = Date.parse("2026-10-03T12:00:00Z");
 function flight(a: Aircraft, overrides: Partial<Flight> = {}): Flight {
@@ -46,6 +47,7 @@ function flight(a: Aircraft, overrides: Partial<Flight> = {}): Flight {
 function saveAircraft(
   s: ReturnType<typeof demoSnapshot>,
   changes: Partial<Aircraft>,
+  at = now,
 ) {
   const current = s.aircraft[0];
   return applyFleet(
@@ -56,7 +58,7 @@ function saveAircraft(
       action: "aircraft.save",
       aircraft: { ...aircraftInputSchema.parse(current), ...changes },
     },
-    now,
+    at,
   ).aircraft!;
 }
 // N206DF: Hobbs 2341.2, 2,194 landings; one accepted flight this morning.
@@ -154,7 +156,7 @@ describe("counter events in the flight chronology", () => {
     expect(rejected.aircraft.landings).toBe(o2.landings);
     expect(rejected.aircraft.currentFlightTimeLog).toBe(h(100));
   });
-  it("keeps an absolute counter override and refuses corrections that would make it inconsistent", () => {
+  it("keeps an absolute counter override when an earlier flight's reading is corrected", () => {
     const { s, opening, first } = flown();
     // Hobbs meter replaced: the administrator sets the new meter to 0.0.
     const a = saveAircraft(s, { currentHobbs: 0 });
@@ -175,17 +177,34 @@ describe("counter events in the flight chronology", () => {
     expect(landingsOnly.aircraft.currentHobbs).toBe(h(1));
     expect(landingsOnly.aircraft.landings).toBe(opening.landings + 4);
     expect(landingsOnly.flights[1].hobbsOff).toBe(0);
-    expect(() =>
-      rebuildFlights(
-        a,
-        [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }, later],
-        [first, later],
-      ),
-    ).toThrow(
-      /Cannot accept this chronology: .*inconsistent.*Hobbs.*2,342\.2.*2,342\.6/,
+    const hobbs = rebuildFlights(
+      a,
+      [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }, later],
+      [first, later],
     );
+    expect(hobbs.flights[0].hobbsOn).toBe(opening.currentHobbs + h(1.4));
+    expect(hobbs.flights[1].hobbsOff).toBe(0);
+    expect(hobbs.aircraft.currentHobbs).toBe(h(1));
   });
-  it("refuses corrections that change the reading a time-source switch was based on", () => {
+  it("accepts a flight entered late and dated before a change that set the cycles", () => {
+    const s = demoSnapshot();
+    const opening = s.aircraft[0];
+    const a = saveAircraft(s, { cycles: opening.cycles + 5302 });
+    const held = flight(opening, {
+      status: "review",
+      landings: 19,
+      cycles: 19,
+    });
+    const accepted = rebuildFlights(
+      a,
+      [{ ...held, status: "accepted" }],
+      [held],
+    );
+    expect(accepted.aircraft.cycles).toBe(opening.cycles + 5302);
+    expect(accepted.aircraft.landings).toBe(opening.landings + 19);
+    expect(accepted.aircraft.currentHobbs).toBe(opening.currentHobbs + h(1));
+  });
+  it("accepts corrections before a time-source switch that set its new reading", () => {
     const { s, opening, first } = flown();
     const current = s.aircraft[0];
     const a = saveAircraft(s, {
@@ -203,8 +222,17 @@ describe("counter events in the flight chronology", () => {
     expect(totalSeconds(landings.aircraft)).toBe(totalSeconds(current));
     expect(landings.aircraft.landings).toBe(opening.landings + 2);
     const corrected = [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }];
+    const rebuilt = rebuildFlights(a, corrected, [first]);
+    expect(rebuilt.aircraft.currentHobbs).toBe(opening.currentHobbs + h(1.4));
+    expect(totalSeconds(rebuilt.aircraft)).toBe(totalSeconds(current));
+  });
+  it("refuses corrections that move the reading a total time adjustment was based on", () => {
+    const { s, opening, first } = flown();
+    const a = saveAircraft(s, { adjustmentSeconds: h(5) });
+    expect(a.counterEvents![0].changed).toEqual(["adjustmentSeconds"]);
+    const corrected = [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }];
     expect(() => rebuildFlights(a, corrected, [first])).toThrow(
-      /Cannot accept this chronology: .*time source/,
+      /Cannot accept this chronology: .*time source.*Hobbs.*2,342\.2.*2,342\.6/,
     );
     expect(() => rebuildFlights(a, corrected, [first])).toThrow(Rejection);
   });
@@ -228,7 +256,7 @@ describe("counter events in the flight chronology", () => {
     expect(again.aircraft.currentHobbs).toBe(opening.currentHobbs + h(1.4));
     expect(again.aircraft.landings).toBe(opening.landings + 3);
   });
-  it("keeps a legacy absolute override, and still guards its chronology", () => {
+  it("keeps a legacy absolute override when an earlier flight is corrected", () => {
     const { opening, first, before, legacy, corrected } = legacyHistory();
     const replaced: Aircraft = {
       ...before,
@@ -246,9 +274,120 @@ describe("counter events in the flight chronology", () => {
       changed: ["currentHobbs", "currentFlightTimeLog"],
       previous: { currentHobbs: before.currentHobbs },
     });
-    expect(() => rebuildFlights(replaced, [corrected], [first])).toThrow(
-      /Cannot accept this chronology/,
+    const hobbs = rebuildFlights(replaced, [corrected], [first]);
+    expect(hobbs.aircraft.currentHobbs).toBe(0);
+    expect(hobbs.aircraft.landings).toBe(opening.landings + 3);
+  });
+});
+// The rows of the decision table in docs/aircraft-programs.md that the
+// upstream tests above leave out.
+describe("a late flight around a counter change", () => {
+  it("counts a flight dated before a Hobbs reset only up to the reset", () => {
+    const s = demoSnapshot();
+    const opening = s.aircraft[0];
+    const a = saveAircraft(s, { currentHobbs: 0 });
+    const held = flight(opening, {
+      status: "review",
+      hobbsOn: opening.currentHobbs + h(1.3),
+      landings: 2,
+    });
+    const accepted = rebuildFlights(a, [{ ...held, status: "accepted" }]);
+    expect(accepted.flights[0].hobbsOff).toBe(opening.currentHobbs);
+    expect(accepted.aircraft.currentHobbs).toBe(0);
+    expect(accepted.aircraft.landings).toBe(opening.landings + 2);
+    expect(totalSeconds(accepted.aircraft)).toBe(totalSeconds(a));
+  });
+  it("counts a flight at the change's instant as before it", () => {
+    const s = demoSnapshot();
+    const opening = s.aircraft[0];
+    const a = saveAircraft(s, { currentHobbs: 0 });
+    const at = a.counterEvents![0].at;
+    const held = flight(opening, { status: "review", startTime: at });
+    const accepted = rebuildFlights(a, [{ ...held, status: "accepted" }]);
+    expect(accepted.aircraft.currentHobbs).toBe(0);
+    expect(accepted.aircraft.landings).toBe(opening.landings + 1);
+  });
+  it("counts a flight after the change from what the change set", () => {
+    const s = demoSnapshot();
+    const a = saveAircraft(s, { currentHobbs: 0 });
+    const later = flight(a, { startTime: "2026-10-03T14:00:00Z" });
+    const held = flight(a, {
+      status: "review",
+      startTime: "2026-10-03T13:00:00Z",
+      hobbsOn: h(0.5),
+    });
+    const stored = [later, held];
+    const accepted = rebuildFlights(
+      applyFlight(a, later),
+      [later, { ...held, status: "accepted" }],
+      stored,
     );
+    expect(accepted.flights.map((f) => f.hobbsOff)).toEqual([0, h(0.5)]);
+    expect(accepted.aircraft.currentHobbs).toBe(h(1));
+    // Read from the old meter, the flight after the reset is refused.
+    const oldMeter = { ...held, status: "accepted" as const, hobbsOn: h(3000) };
+    expect(() =>
+      rebuildFlights(applyFlight(a, later), [later, oldMeter], stored),
+    ).toThrow(/Cannot accept this chronology: Hobbs reading is lower/);
+  });
+  it("lets a time-source switch that carried tach refuse only a tach move", () => {
+    const { s, opening, first } = flown();
+    const current = s.aircraft[0];
+    const a = saveAircraft(s, {
+      meter: "tach",
+      adjustmentSeconds: totalSeconds(current) - current.currentTach,
+    });
+    expect(a.counterEvents![0].changed).toEqual(["meter", "adjustmentSeconds"]);
+    const hobbs = rebuildFlights(
+      a,
+      [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }],
+      [first],
+    );
+    expect(hobbs.aircraft.currentHobbs).toBe(opening.currentHobbs + h(1.4));
+    expect(totalSeconds(hobbs.aircraft)).toBe(totalSeconds(current));
+    const tach = [{ ...first, tachOn: opening.currentTach + h(0.8) }];
+    expect(() => rebuildFlights(a, tach, [first])).toThrow(
+      /Cannot accept this chronology: .*time source.*when Tach read/,
+    );
+  });
+  it("accepts a landings correction before a total time adjustment", () => {
+    const { s, opening, first } = flown();
+    const a = saveAircraft(s, { adjustmentSeconds: h(5) });
+    const rebuilt = rebuildFlights(a, [{ ...first, landings: 4 }], [first]);
+    expect(rebuilt.aircraft.landings).toBe(opening.landings + 4);
+    expect(rebuilt.aircraft.adjustmentSeconds).toBe(h(5));
+  });
+  it("accepts a Hobbs move when a reset precedes the adjustment that carried it", () => {
+    const { s, opening, first } = flown();
+    // A save moves the aircraft to the end of the list; keep it alone.
+    s.aircraft = [saveAircraft(s, { currentHobbs: 0 })];
+    const a = saveAircraft(s, { adjustmentSeconds: h(5) }, now + HOUR_MS);
+    const corrected = [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }];
+    const rebuilt = rebuildFlights(a, corrected, [first]);
+    expect(rebuilt.aircraft.currentHobbs).toBe(0);
+    expect(rebuilt.aircraft.adjustmentSeconds).toBe(h(5));
+  });
+  it("refuses a Hobbs move when the adjustment that carried it comes first", () => {
+    const { s, opening, first } = flown();
+    s.aircraft = [saveAircraft(s, { adjustmentSeconds: h(5) })];
+    const a = saveAircraft(s, { currentHobbs: 0 }, now + HOUR_MS);
+    const corrected = [{ ...first, hobbsOn: opening.currentHobbs + h(1.4) }];
+    expect(() => rebuildFlights(a, corrected, [first])).toThrow(
+      /counter change of 2026-10-03 12:00 UTC, which changed the time source/,
+    );
+    expect(() => rebuildFlights(a, corrected, [first])).toThrow(Rejection);
+  });
+  it("leaves a history the earlier rule accepted as it was stored", () => {
+    const { s, first } = flown();
+    const a = saveAircraft(s, { currentHobbs: 0, landings: 10 });
+    const later = flight(a, { startTime: "2026-10-03T13:00:00Z" });
+    const stored = applyFlight(a, later);
+    const rebuilt = rebuildFlights(stored, [first, later]);
+    expect(rebuilt.flights).toEqual([first, later]);
+    expect(rebuilt.aircraft).toEqual({
+      ...stored,
+      version: stored.version + 1,
+    });
   });
 });
 describe("resequenced flights", () => {

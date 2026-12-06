@@ -55,16 +55,14 @@ const METER_READING_FIELD = {
 } as const;
 
 type MeterName = keyof typeof METER_INPUT_FIELD;
+type MeterReading = (typeof METER_READING_FIELD)[MeterName];
 
 const READING_LABELS = {
   currentHobbs: "Hobbs",
   currentTach: "Tach",
   currentCyclicHobbs: aircraftMeterLabels.cyclic,
   currentFlightTimeLog: aircraftMeterLabels.flightTimeLog,
-  cycles: "Cycles",
-  landings: "Landings",
-} as const;
-type ReadingField = keyof typeof READING_LABELS;
+} as const satisfies Record<MeterReading, string>;
 
 const STARTING_READINGS = [
   "hobbsOff",
@@ -366,8 +364,10 @@ export function applyFlight(aircraft: Aircraft, input: FlightInput): Aircraft {
  * @returns The aircraft after the replay, one version on, and the accepted
  *   flights in time order with their starting readings.
  * @throws {Rejection} "Cannot accept this chronology: " and the reason, when
- *   a flight conflicts or the flights no longer lead to a counter change's
- *   readings.
+ *   a flight conflicts, or when the flights before a time source or total
+ *   time adjustment change move the time source reading it carried forward
+ *   ("…which changed the time source or total time adjustment when <meter>
+ *   read <reading>…"). What a counter change set always stands.
  * @throws As {@link validateFlight}.
  */
 export function rebuildFlights(
@@ -395,7 +395,7 @@ export function rebuildFlights(
  * Replays accepted flights and counter changes in time order from a state:
  * each flight is checked against the counters before it and gets them as its
  * starting readings, and each counter change overrides the counters it
- * changed after checking the readings it was based on.
+ * changed, after checking the time source reading it carried forward, if any.
  *
  * @param start - The aircraft before the first entry, with no counter
  *   changes of its own, such as {@link baselineState}.
@@ -612,61 +612,44 @@ function resolveExplicitEvents(
 }
 
 // An event overrides only the counters it changed, on top of the flights
-// before it. Each override was based on the readings at the time, so if the
-// flights before it now produce different readings, the chronology is
-// inconsistent: refuse rather than drop either the flights or the override.
+// before it. What it set stands as set: counters are often brought up to date
+// before the paper log is entered, so a flight logged later and dated before
+// the change is accepted, and its readings count only up to the change (the
+// decision table is in docs/aircraft-programs.md). The one reading it relies
+// on without setting is the time source in use after a time source or total
+// time adjustment change, because total time adds that reading to the
+// adjustment; if the flights before it move that reading, refuse.
 function applyCounterEvent(
   aircraft: Aircraft,
   event: ExplicitCounterEvent,
 ): Aircraft {
-  for (const k of listDependentReadings(event))
-    if (aircraft[k] !== readRecorded(event, k))
-      throw new Rejection(describeInconsistency(aircraft, event, k));
+  const carried = findCarriedTimeSource(event);
+  if (carried && aircraft[carried] !== event[carried])
+    throw new Rejection(describeInconsistency(aircraft, event, carried));
   return copyCounters(aircraft, event, event.changed);
 }
 
-// The readings the event's overrides were based on: those it changed and,
-// when it changed the meter or the adjustment, the readings of the meters in
-// use before and after it.
-function listDependentReadings(event: ExplicitCounterEvent): Set<ReadingField> {
-  const { changed } = event;
-  const depends = new Set<ReadingField>(
-    changed.filter((k): k is ReadingField => k in READING_LABELS),
-  );
-  if (changed.includes("meter") || changed.includes("adjustmentSeconds")) {
-    depends.add(
-      METER_READING_FIELD[readRecorded(event, "meter") ?? event.meter],
-    );
-    depends.add(METER_READING_FIELD[event.meter]);
-  }
-  return depends;
-}
-
-// What the counter read when the event was recorded: the value it replaced if
-// it changed this counter, otherwise the value it carried.
-function readRecorded<K extends CounterField>(
+// The time source reading a time source or adjustment change carried forward
+// from the flights instead of setting it, if any.
+function findCarriedTimeSource(
   event: ExplicitCounterEvent,
-  k: K,
-) {
-  return event.changed.includes(k) ? event.previous?.[k] : event[k];
+): MeterReading | undefined {
+  const { changed } = event;
+  if (!changed.includes("meter") && !changed.includes("adjustmentSeconds"))
+    return undefined;
+  const inUse = METER_READING_FIELD[event.meter];
+  return changed.includes(inUse) ? undefined : inUse;
 }
 
 function describeInconsistency(
   aircraft: Aircraft,
   event: ExplicitCounterEvent,
-  k: ReadingField,
+  k: MeterReading,
 ): string {
   const label = READING_LABELS[k];
-  const recorded = formatReading(k, readRecorded(event, k));
-  const what = event.changed.includes(k)
-    ? `set ${label} from ${recorded} to ${formatReading(k, event[k])}`
-    : `changed the time source or total time adjustment when ${label} read ${recorded}`;
-  return `Cannot accept this chronology: it is inconsistent with the aircraft counter change of ${formatUtcMinute(event.at)} UTC, which ${what}; with this review the flights before that change bring ${label} to ${formatReading(k, aircraft[k])} instead. Record any correction to the counters as a new counter change on the aircraft.`;
+  return `Cannot accept this chronology: it is inconsistent with the aircraft counter change of ${formatUtcMinute(event.at)} UTC, which changed the time source or total time adjustment when ${label} read ${formatReading(event[k])}; with this review the flights before that change bring ${label} to ${formatReading(aircraft[k])} instead. Record any correction to the counters as a new counter change on the aircraft.`;
 }
 
-function formatReading(k: ReadingField, v: number | undefined): string {
-  if (v === undefined) return "unset";
-  return k === "cycles" || k === "landings"
-    ? v.toLocaleString("en-US")
-    : hours(v);
+function formatReading(v: number | undefined): string {
+  return v === undefined ? "unset" : hours(v);
 }

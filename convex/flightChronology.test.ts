@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the review of held flights after aircraft counter
  *   changes: corrections applied, legacy counter events completed,
- *   inconsistent chronologies refused, and resequenced flights logged.
+ *   a late flight before a counter change accepted and recorded, a moved
+ *   time source reading refused, and resequenced flights logged.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations.ts (submit, reviewFlight), convex/fleet.ts,
  *   convex/schema.ts, src/domain (fleet, model), src/data/demo.ts (fixture).
@@ -204,21 +205,59 @@ describe("flight review after aircraft counter changes", () => {
       landings: a.landings + 3,
     });
   });
-  it("refuses a correction that is inconsistent with an absolute counter change", async () => {
+  it("keeps an absolute counter change when an earlier flight's reading is corrected", async () => {
     const { a, input, log, aircraft, saveAircraft, review } = await fixture();
     const flight = await log(input(), 0);
     // Hobbs meter replaced: the administrator sets the new meter to 0.0.
     await saveAircraft({ currentHobbs: 0 });
-    const before = await aircraft();
-    await expect(
-      review(flight.uuid, input({ hobbsOn: a.currentHobbs + h(1.4) })),
-    ).rejects.toThrow(/Cannot accept this chronology: it is inconsistent/);
-    expect(await aircraft()).toEqual(before);
+    await review(flight.uuid, input({ hobbsOn: a.currentHobbs + h(1.4) }));
+    expect(await aircraft()).toMatchObject({ currentHobbs: 0 });
     await review(flight.uuid, input({ landings: 3 }));
     expect(await aircraft()).toMatchObject({
       currentHobbs: 0,
       landings: a.landings + 3,
     });
+  });
+  it("records why a late flight dated before a Hobbs reset was accepted", async () => {
+    const { a, input, log, aircraft, saveAircraft, review, audit } =
+      await fixture();
+    await saveAircraft({ currentHobbs: 0 });
+    const held = await log(input({ landings: 2 }), 1);
+    expect(held.result).toEqual({ status: "review" });
+    await review(held.uuid, held.input, "accept", "Paper log entered late");
+    expect(await aircraft()).toMatchObject({
+      currentHobbs: 0,
+      landings: a.landings + 2,
+    });
+    const reviewed = (await audit()).find(
+      (e) => e.action === "flight.reviewed",
+    )!;
+    expect(reviewed.reason).toBe("Paper log entered late");
+    expect(JSON.parse(reviewed.before!)).toMatchObject({
+      status: "review",
+      reviewReason:
+        "Flight predates an aircraft counter change and requires chronology review.",
+    });
+    expect(JSON.parse(reviewed.after!)).toMatchObject({
+      status: "accepted",
+      hobbsOff: a.currentHobbs,
+      hobbsOn: a.currentHobbs + h(1),
+    });
+  });
+  it("refuses a correction that moves the reading an adjustment carried", async () => {
+    const { a, input, log, aircraft, saveAircraft, review, audit } =
+      await fixture();
+    const flight = await log(input(), 0);
+    await saveAircraft({ adjustmentSeconds: h(5) });
+    const before = await aircraft();
+    const entries = (await audit()).length;
+    await expect(
+      review(flight.uuid, input({ hobbsOn: a.currentHobbs + h(1.4) })),
+    ).rejects.toThrow(
+      /Cannot accept this chronology: .*changed the time source or total time adjustment when Hobbs read/,
+    );
+    expect(await aircraft()).toEqual(before);
+    expect(await audit()).toHaveLength(entries);
   });
 });
 describe("flight review change history", () => {
