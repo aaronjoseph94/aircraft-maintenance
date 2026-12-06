@@ -9,6 +9,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { approveOwnCertificatesInStore } from "../fixtures/demoCertificates";
+import { openAccount } from "../fixtures/shell";
 
 const WAITING =
   "Waiting for an administrator's approval. Until then it does not print on entries or allow the inspection signoff.";
@@ -80,7 +81,9 @@ test("saved personal certifications fill the work-order logbook preview", async 
   page,
 }) => {
   await openDemo(page, "/work-orders");
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByRole("button", { name: "My certifications", exact: true })
     .click();
   const profile = page.getByRole("dialog");
@@ -104,6 +107,8 @@ test("saved personal certifications fill the work-order logbook preview", async 
     .getByRole("button", { name: "Save certifications", exact: true })
     .click();
   await expect(profile).not.toBeVisible();
+  // The account panel stays open behind its dialog, over the work order.
+  await page.keyboard.press("Escape");
   const preview = async () => {
     await page
       .getByRole("button", { name: "Open work order", exact: true })
