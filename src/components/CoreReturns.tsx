@@ -3,7 +3,8 @@
  *   records each core's shipment and then its vendor credit.
  * Layer: UI. Writes through `backend.purchaseOrder`.
  * Dependencies: react, src/data/store.ts, src/domain/model.ts (localDate),
- *   src/domain/purchaseOrders.ts (core return rows), ./ShopList, ./ui.
+ *   src/domain/purchaseOrders.ts (core return rows), ./ShopList,
+ *   ./DataTable, ./ui.
  */
 import { useState } from "react";
 import { useWorkspace } from "../data/store";
@@ -14,12 +15,13 @@ import {
   type POCommand,
   type PurchaseOrder,
 } from "../domain/purchaseOrders";
-import { ShopPill } from "./ShopList";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import { AsyncForm, Field, Modal, value } from "./ui";
+import { StatusPill } from "./design";
 
 const STATUS_BADGES = {
   pending: { label: "Pending", tone: "warn" },
-  shipped: { label: "Shipped", tone: "neutral" },
+  shipped: { label: "Shipped", tone: "blue" },
   credited: { label: "Credited", tone: "good" },
 } as const;
 
@@ -39,6 +41,13 @@ const STEPS = {
   },
 } as const;
 
+const CORE_SORTS = {
+  part: { type: "text", value: (row) => row.partNumber },
+  vendor: { type: "text", value: (row) => row.vendor },
+  due: { type: "date", value: (row) => row.dueDate },
+  status: { type: "text", value: (row) => STATUS_BADGES[row.status].label },
+} satisfies TableSorts<CoreReturnRow>;
+
 type Step = keyof typeof STEPS;
 type Editing = { row: CoreReturnRow; status: Step };
 type RowProps = {
@@ -49,8 +58,9 @@ type RowProps = {
 
 /**
  * The Core returns section: cores owed for exchange units received on the
- * orders, soonest due first, each with a button for its next step. Credited
- * cores stay hidden until the user shows them.
+ * orders, soonest due first until a column is sorted, ten a page, each with
+ * a button for its next step. Credited cores stay hidden until the user
+ * shows them.
  *
  * @param props.orders - The purchase orders whose core returns to list.
  * @returns The section; its buttons are disabled offline or disconnected.
@@ -101,29 +111,33 @@ function CoreReturnTable({
 }: Omit<RowProps, "row"> & {
   rows: CoreReturnRow[];
 }) {
+  const view = useTableView(rows, CORE_SORTS);
   if (!rows.length) return <p>No open core returns.</p>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Part / serial</th>
-            <th>Vendor / PO</th>
-            <th>Due</th>
-            <th>Status</th>
-            <th>Tracking / notes</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <CoreReturnLine key={row.uuid} row={row} {...rest} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <SortableTh {...view.th("part")}>Part / serial</SortableTh>
+              <SortableTh {...view.th("vendor")}>Vendor / PO</SortableTh>
+              <SortableTh {...view.th("due")}>Due</SortableTh>
+              <SortableTh {...view.th("status")}>Status</SortableTh>
+              <th scope="col">Tracking / notes</th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((row) => (
+              <CoreReturnLine key={row.uuid} row={row} {...rest} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Core return pages" />
+    </>
   );
 }
 
@@ -146,12 +160,16 @@ function CoreReturnLine({ row, disabled, onEdit }: RowProps) {
         {row.overdue && (
           <>
             {" "}
-            <ShopPill tone="danger">Overdue</ShopPill>
+            <StatusPill toneIcon tone="danger">
+              Overdue
+            </StatusPill>
           </>
         )}
       </td>
       <td>
-        <ShopPill tone={badge.tone}>{badge.label}</ShopPill>
+        <StatusPill toneIcon tone={badge.tone}>
+          {badge.label}
+        </StatusPill>
         {row.shippedDate && (
           <small className="block">Shipped {row.shippedDate}</small>
         )}

@@ -27,10 +27,13 @@ const order = {
     core("DONE", "2026-01-01", "credited"),
   ],
 } as PurchaseOrder;
-const render = () =>
-  renderToStaticMarkup(createElement(CoreReturns, { orders: [order] }));
-const buttons = () =>
-  [...render().matchAll(/<button[^>]*>([^<]*)</g)].map((m) => m[1]);
+const render = (orders = [order]) =>
+  renderToStaticMarkup(createElement(CoreReturns, { orders }));
+// The next-step buttons; the sortable column headers are buttons too.
+const buttons = (html = render()) =>
+  [...html.matchAll(/<button[^>]*class="button"[^>]*>([^<]*)</g)].map(
+    (m) => m[1],
+  );
 
 describe("CoreReturns", () => {
   it("lists open cores soonest due first, each with its next step", () => {
@@ -38,6 +41,16 @@ describe("CoreReturns", () => {
       "Mark SOON core shipped",
       "Mark LATE core credited",
     ]);
+  });
+
+  it("shows ten cores a page under sortable headers", () => {
+    const eleven = Array.from({ length: 11 }, (_, i) =>
+      core(`P${i}`, `2026-02-${String(i + 1).padStart(2, "0")}`, "pending"),
+    );
+    const html = render([{ ...order, coreReturns: eleven }]);
+    expect(buttons(html)).toHaveLength(10);
+    expect(html).toContain("Showing 1–10 of 11");
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
   });
 
   it("hides credited cores until they are shown", () => {
