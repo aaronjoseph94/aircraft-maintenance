@@ -4,8 +4,8 @@
  * Layer: UI. React components; limits and status come from src/domain.
  * Dependencies: src/domain (model, management, maintenance,
  *   componentCalendar, forecast, remainingMeters), @phosphor-icons/react,
- *   ./RemainingMeter,
- *   ./design.tsx, ./ui.tsx.
+ *   ./RemainingMeter, ./DataTable.tsx, ./design.tsx, ./statusTone.ts,
+ *   ./ui.tsx.
  */
 import { useState } from "react";
 import { WarningCircle, XCircle } from "@phosphor-icons/react";
@@ -23,7 +23,9 @@ import {
   type RemainingMeter as Meter,
 } from "../domain/remainingMeters";
 import { RemainingMeter } from "./RemainingMeter";
+import { Pager, usePagedList } from "./DataTable";
 import { StatusPill, type IconType } from "./design";
+import { dueTone } from "./statusTone";
 import { Empty, Field } from "./ui";
 
 const REMAINING_BY_SORT = {
@@ -33,11 +35,6 @@ const REMAINING_BY_SORT = {
   landings: "landingsRemaining",
 } as const;
 const FIRST_ORDER = { sort: "name", descending: false } as const;
-const STATUS_TONES: Partial<Record<Remaining["status"], "danger" | "warn">> = {
-  overdue: "danger",
-  "due-soon": "warn",
-};
-
 const STATUS_ICONS: Partial<Record<Remaining["status"], IconType>> = {
   overdue: XCircle,
   "due-soon": WarningCircle,
@@ -69,15 +66,17 @@ export function AircraftInspectionSchedules({
 }) {
   const [order, setOrder] = useState<ScheduleOrder>(FIRST_ORDER);
   const rows = sortSchedules(scheduleRows(aircraft, state), order);
+  const list = usePagedList(rows, `${order.sort}|${order.descending}`);
   return (
     <section aria-label="Inspection schedules">
       <h3>Inspection schedules</h3>
       <ScheduleSortFields order={order} onOrder={setOrder} />
       {rows.length > 0 && (
         <div className="ds-rows">
-          {rows.map((row) => (
+          {list.items.map((row) => (
             <ScheduleItem key={row.inspection.uuid} row={row} />
           ))}
+          <Pager {...list.pager} label="Inspection schedule pages" />
         </div>
       )}
       {!rows.length && <Empty title="Inspection information missing" />}
@@ -177,7 +176,7 @@ function ScheduleItem({ row }: { row: ScheduleRow }) {
           <small className="block">Remaining units not available</small>
         )}
       </div>
-      <StatusPill tone={STATUS_TONES[r.status]} icon={STATUS_ICONS[r.status]}>
+      <StatusPill tone={dueTone(r.status)} icon={STATUS_ICONS[r.status]}>
         {inspectionStatusLabels[r.status]}
       </StatusPill>
     </div>
