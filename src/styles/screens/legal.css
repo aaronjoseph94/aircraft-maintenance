@@ -1,9 +1,10 @@
 /*
  * Responsibility: Styles for reading a privacy notice or terms of use, the
- *   links to them under sign-in and setup, and their editor in Settings.
+ *   links to them under sign-in and setup, their editor in Settings and the
+ *   About these records page.
  * Layer: UI. Styles for src/components/LegalTextView.tsx,
- *   LegalEditor.tsx and PrivacyAndTermsSettings.tsx; every selector is
- *   scoped by a `legal-` class.
+ *   LegalEditor.tsx, PrivacyAndTermsSettings.tsx and AboutRecords.tsx; every
+ *   selector is scoped by a `legal-` or `about-` class.
  * Dependencies: src/styles/tokens.css (colours, type sizes).
  *
  * A paragraph keeps the line breaks the publisher typed (an address, a list
@@ -38,6 +39,21 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 16px;
+}
+
+/* About these records: each section is a card, its lines set close. */
+.about-records > .panel > :last-child {
+  margin-bottom: 0;
+}
+.about-records .panel p {
+  margin: 0 0 var(--space-2);
+}
+.about-changes {
+  margin: var(--space-3) 0 var(--space-2);
+  padding-left: 1.4em;
+}
+.about-changes li {
+  margin-bottom: var(--space-2);
 }
 
 /* Settings: one row per text, its title over the version line and its
