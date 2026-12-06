@@ -200,6 +200,37 @@ describe("manual search", () => {
     return hooks.updates[6].at(-1);
   };
 
+  it("shows one prompt before the first search, then the result sections", () => {
+    const html = (rows: unknown[], summary = "") => {
+      hooks.seeds = [true, false, rows, "", 100, "", summary, undefined, ""];
+      return renderToStaticMarkup(
+        createElement(ManualDiscoveryButton, { manual: MANUAL }),
+      );
+    };
+    const before = html([]);
+    expect(before).toContain("No search yet");
+    expect(before).not.toContain("Inspection and service candidates");
+    const searched = html([], "Searched PDF pages 1–5. Found 0 suggestions.");
+    expect(searched).not.toContain("No search yet");
+    expect(searched).toContain(
+      'Inspection and service candidates <span class="muted">(0)</span>',
+    );
+    expect(html([candidate()])).not.toContain("No search yet");
+  });
+
+  it("renders as a menu item when the library's More menu holds it", () => {
+    const item = renderToStaticMarkup(
+      createElement(ManualDiscoveryButton, { manual: MANUAL, menuItem: true }),
+    );
+    expect(item).toContain('role="menuitem"');
+    expect(item).toContain('class="more-menu-item"');
+    const plain = renderToStaticMarkup(
+      createElement(ManualDiscoveryButton, { manual: MANUAL }),
+    );
+    expect(plain).toContain('class="button"');
+    expect(plain).not.toContain("menuitem");
+  });
+
   it("lists the first 20 pages without text, then an ellipsis", async () => {
     hooks.search.emptyPages = Array.from({ length: 21 }, (_, i) => i + 2);
     expect(await search()).toBe(
@@ -274,7 +305,7 @@ describe("CandidateForm requirements", () => {
   it("asks for tracking a suggested limit needs, and refuses a repeat", () => {
     workspace.snapshot.management!.push(engine("e3", { trackTime: false }));
     expect(render(candidate(), "requirement", ["e3", ""])).toContain(
-      "Enable all suggested tracking dimensions",
+      "Enable all suggested tracking",
     );
     workspace.snapshot.management!.push({
       kind: "componentRequirement",
@@ -282,7 +313,7 @@ describe("CandidateForm requirements", () => {
       sourceKey: "src",
     } as never);
     expect(render(candidate(), "requirement", ["e1", ""])).toContain(
-      "already been added to this component",
+      "Already added to this component",
     );
   });
 });

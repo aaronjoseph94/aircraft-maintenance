@@ -3,17 +3,20 @@
  *   candidate list, its model association, and the forms that turn a
  *   candidate into an inspection, a component or a component requirement.
  * Layer: UI. React components; matching rules live in src/domain.
- * Dependencies: react, react-dom, src/data (store, manualPdf), src/domain
- *   (manualDiscovery, manuals, components, programs, model, maintenance, ata,
- *   readings, management), ./Components, ./Manuals, ./KeepOnDevice,
- *   ./ManagementShared, ./AtaChapterField, ./ui.
+ * Dependencies: react, react-dom, @phosphor-icons/react, src/data (store,
+ *   manualPdf), src/domain (manualDiscovery, manuals, components, programs,
+ *   model, maintenance, ata, readings, management), ./Components, ./Manuals,
+ *   ./KeepOnDevice, ./ManagementShared, ./AtaChapterField, ./MoreMenu, ./ui,
+ *   ./design, ./manuals.css.
  *
  * Suggestions come from PDF text, so each one is reviewed against its source
  * pages (ReviewConfirmation) before it becomes a record.
  */
+import { Info } from "@phosphor-icons/react";
 import {
   Fragment,
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -53,6 +56,8 @@ import {
   manualReferenceFromForm,
 } from "./Manuals";
 import { AsyncForm, Field, Modal, value } from "./ui";
+import { EmptyState, NoticeBar } from "./design";
+import { MENU_ITEM } from "./MoreMenu";
 import { openManualFile } from "./KeepOnDevice";
 import {
   NumberField,
@@ -65,6 +70,7 @@ import { endOfDueMonth } from "../domain/maintenance";
 import { AtaChapterField } from "./AtaChapterField";
 import { ataChapterSchema } from "../domain/ata";
 import { hoursToSeconds } from "../domain/readings";
+import "./manuals.css";
 
 // Mirror inspectionSchema (src/domain/management/schemas.ts), which refuses
 // longer values but exports neither limit.
@@ -74,9 +80,13 @@ const MATERIALS_MAX_LENGTH = 5000;
 const SUGGESTIONS_PAGE = 100;
 const EMPTY_PAGES_LISTED = 20;
 const CANDIDATE_KINDS = ["inspection", "component"] as const;
+const SECTION_TITLES = {
+  inspection: "Inspection and service candidates",
+  component: "Suggested trackable components and limits",
+} as const;
 const OVERHAUL = /\boverhaul\b/i;
 const SAVED_NOTICE =
-  "Saved. You can select another item or target. Existing imports are checked before saving.";
+  "Saved. Pick another item or target; duplicates are checked.";
 const INSPECTION_PREVIEW_PROMPT =
   "Enter verified last-compliance readings to preview due limits.";
 
@@ -96,15 +106,22 @@ interface CandidateFormProps {
  * permission on the manual's aircraft.
  *
  * @param manual - The reference manual to search.
+ * @param menuItem - Render as an item of a MoreMenu rather than a button.
  */
-export function ManualDiscoveryButton({ manual }: { manual: Manual }) {
+export function ManualDiscoveryButton({
+  manual,
+  menuItem = false,
+}: {
+  manual: Manual;
+  menuItem?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { snapshot: s, online, connected } = useWorkspace();
   return (
     <>
       <button
         type="button"
-        className="button"
+        {...(menuItem ? MENU_ITEM : { className: "button" })}
         disabled={
           !online || !connected || !can(s!, manual.aircraftUuid, "maintenance")
         }
@@ -290,11 +307,8 @@ function ManualDiscovery({ manualUuid }: { manualUuid: string }) {
   const { manual, scope } = view;
   if (!manual) return <p>Manual is unavailable in this Flight Program.</p>;
   return (
-    <>
-      <h3>
-        {manual.title} · {manual.revision}
-      </h3>
-      <ScopeLine view={view} />
+    <div className="manual-discovery">
+      <ManualSummary view={view} manual={manual} />
       {(view.editScope || !scope) && (
         <ApplicabilityEditor
           manual={manual}
@@ -302,18 +316,34 @@ function ManualDiscovery({ manualUuid }: { manualUuid: string }) {
           onDone={() => view.setEditScope(false)}
         />
       )}
-      <p>
+      <NoticeBar icon={Info}>
         Search selectable PDF text for inspection, overhaul, replacement and
         life-limit items. Results are suggestions, not a complete maintenance
         program. Scanned pages need OCR; table layouts and continuation pages
         need source review.
-      </p>
+      </NoticeBar>
       <SearchForm
         manual={manual}
         disabled={view.locked}
         onSubmit={(d) => searchManual(d, manual, view)}
       />
       <SearchStatus view={view} />
+      <SearchResults view={view} />
+    </div>
+  );
+}
+
+// Before the first search, one prompt stands in for two empty tables.
+function SearchResults({ view }: { view: Discovery }) {
+  const searched = !!(view.rows.length || view.progress || view.summary);
+  if (!searched)
+    return (
+      <EmptyState title="No search yet">
+        Search a page range. Suggestions last until you close this window.
+      </EmptyState>
+    );
+  return (
+    <>
       {CANDIDATE_KINDS.map((kind) => (
         <CandidateSection key={kind} kind={kind} view={view} />
       ))}
@@ -377,12 +407,21 @@ function useSearchLifetime() {
   return { mounted, start, finish, cancel };
 }
 
-function ScopeLine({ view }: { view: Discovery }) {
+// The manual and the model it is associated with, which picks the targets
+// offered for its items.
+function ManualSummary({ view, manual }: { view: Discovery; manual: Manual }) {
   const { scope } = view;
   return (
-    <p>
-      Associated {scope?.kind ?? "aircraft"} model:{" "}
-      <strong>{scope ? scopeLabel(scope) : "Not set"}</strong>{" "}
+    <div className="manual-discovery-summary">
+      <div>
+        <h3>
+          {manual.title} · {manual.revision}
+        </h3>
+        <p className="manual-discovery-scope">
+          <span>Associated {scope?.kind ?? "aircraft"} model</span>
+          <strong>{scope ? scopeLabel(scope) : "Not set"}</strong>
+        </p>
+      </div>
       <button
         type="button"
         className="button"
@@ -394,7 +433,7 @@ function ScopeLine({ view }: { view: Discovery }) {
       >
         Edit model association
       </button>
-    </p>
+    </div>
   );
 }
 
@@ -412,22 +451,24 @@ function SearchForm({
   disabled: boolean;
   onSubmit: (d: FormData) => Promise<void>;
 }) {
+  const headingId = useId();
   return (
-    <AsyncForm
-      disabled={disabled}
-      submitLabel="Search manual"
-      onSubmit={onSubmit}
-    >
-      <div className="form-grid">
-        <PageField label="First PDF page" name="from" manual={manual} />
-        <PageField label="Last PDF page" name="to" manual={manual} />
-      </div>
+    <section className="manual-discovery-search" aria-labelledby={headingId}>
+      <h3 id={headingId}>Search the manual</h3>
       <p className="muted">
-        For a large manual, start with the inspection / time-limits chapter.
-        Results remain here until you close this window; saved records remain in
-        the app.
+        Pick pages. In a large manual, start with time limits or inspections.
       </p>
-    </AsyncForm>
+      <AsyncForm
+        disabled={disabled}
+        submitLabel="Search manual"
+        onSubmit={onSubmit}
+      >
+        <div className="form-grid">
+          <PageField label="First PDF page" name="from" manual={manual} />
+          <PageField label="Last PDF page" name="to" manual={manual} />
+        </div>
+      </AsyncForm>
+    </section>
   );
 }
 
@@ -561,7 +602,7 @@ function SearchStatus({ view }: { view: Discovery }) {
   return (
     <>
       {progress && (
-        <p role="status">
+        <p role="status" className="manual-discovery-progress">
           {progress}{" "}
           <button type="button" className="button" onClick={view.cancel}>
             Cancel search
@@ -596,14 +637,13 @@ function CandidateSection({
       `${r.name} ${r.text}`.toLowerCase().includes(query) && r.kind === kind,
   );
   return (
-    <section>
+    <section className="manual-discovery-results">
       <h3>
-        {kind === "inspection"
-          ? "Inspection and service candidates"
-          : "Suggested trackable components and limits"}{" "}
-        ({rows.length})
+        {SECTION_TITLES[kind]} <span className="muted">({rows.length})</span>
       </h3>
-      <CandidateTable rows={rows.slice(0, view.visibleLimit)} view={view} />
+      {!!rows.length && (
+        <CandidateTable rows={rows.slice(0, view.visibleLimit)} view={view} />
+      )}
       {rows.length > view.visibleLimit && (
         <button
           type="button"
@@ -632,7 +672,7 @@ function CandidateTable({
 }) {
   return (
     <div className="table-wrap">
-      <table>
+      <table className="data-table">
         <thead>
           <tr>
             <th>Name</th>
@@ -680,15 +720,7 @@ function SourceCell({ row }: { row: ManualCandidate }) {
     <td>
       <details>
         <summary>Review extracted text</summary>
-        <pre
-          style={{
-            whiteSpace: "pre-wrap",
-            maxHeight: "22rem",
-            overflow: "auto",
-          }}
-        >
-          {row.text}
-        </pre>
+        <pre className="manual-source-text">{row.text}</pre>
       </details>
       <ManualLink reference={row.reference} />
       {row.warnings.map((w) => (
@@ -715,20 +747,22 @@ function CandidateActions({
   };
   return (
     <td>
-      <ChoiceButton
-        disabled={locked || view.scope?.kind !== "aircraft"}
-        onClick={() => choose("inspection")}
-      >
-        Create inspection
-      </ChoiceButton>
-      <ChoiceButton disabled={locked} onClick={() => choose("requirement")}>
-        Create component service requirement
-      </ChoiceButton>
-      {row.kind === "component" && (
-        <ChoiceButton disabled={locked} onClick={() => choose("component")}>
-          Create component
+      <div className="manual-candidate-actions">
+        <ChoiceButton
+          disabled={locked || view.scope?.kind !== "aircraft"}
+          onClick={() => choose("inspection")}
+        >
+          Create inspection
         </ChoiceButton>
-      )}
+        <ChoiceButton disabled={locked} onClick={() => choose("requirement")}>
+          Create component service requirement
+        </ChoiceButton>
+        {row.kind === "component" && (
+          <ChoiceButton disabled={locked} onClick={() => choose("component")}>
+            Create component
+          </ChoiceButton>
+        )}
+      </div>
     </td>
   );
 }
@@ -848,8 +882,8 @@ function NewComponentStep({
     <>
       <h3>Create trackable component</h3>
       <p>
-        Check existing components before adding another physical unit. After
-        saving, add its service requirement below.
+        Check existing components first. After saving, add its requirement
+        below.
       </p>
       {matches.length > 0 && <ExistingMatches matches={matches} />}
       <ComponentForm
@@ -932,8 +966,8 @@ function TargetComponent({
       </Field>
       {!components.length && (
         <p>
-          No matching components. Set the component model in Components, verify
-          the manual association, or create the physical component first.
+          No matching components. Set its model, check the manual link, or
+          create it.
         </p>
       )}
     </>
@@ -959,17 +993,12 @@ function RequirementStep({
   onDone: () => void;
 }) {
   if (c && isAlreadyAdded(s, c, row))
-    return (
-      <p>
-        This manual item has already been added to this component. Edit it from
-        Components.
-      </p>
-    );
+    return <p>Already added to this component. Edit it in Components.</p>;
   if (c && lacksTracking(c, row))
     return (
       <p>
-        Enable all suggested tracking dimensions (time, cycles or calendar) in
-        this component’s details before adding this requirement.
+        Enable all suggested tracking (time, cycles or calendar) on this
+        component first.
       </p>
     );
   if (!c) return null;
@@ -1093,15 +1122,12 @@ function InspectionNotices({ form }: { form: InspectionCandidate }) {
     <>
       {!form.aircraft.length && (
         <p>
-          No aircraft of this model are available with maintenance access. Check
-          the manual association and aircraft model.
+          No aircraft of this model you can maintain. Check the manual link and
+          model.
         </p>
       )}
       {form.duplicate && (
-        <p>
-          This manual item has already been added to this aircraft. Edit it from
-          Inspections.
-        </p>
+        <p>Already added to this aircraft. Edit it in Inspections.</p>
       )}
     </>
   );
