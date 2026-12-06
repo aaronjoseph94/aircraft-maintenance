@@ -9,7 +9,9 @@
  */
 /* The padding makes a 44px touch target and the equal negative margin hands
  * the space back, so the term keeps the line's height and spacing; the
- * z-index keeps the next words and lines from covering that target. */
+ * z-index keeps the next words and lines from covering that target. The
+ * ring's offset follows the taller reach, so the ring never lies more than
+ * 4px from the text, the room a tile's clip box leaves it. */
 .term-tip-term {
   --term-tip-reach-y: 12px;
   --term-tip-reach-x: 11px;
@@ -31,7 +33,7 @@
 }
 .term-tip-term:focus-visible {
   outline: 2px solid var(--blue);
-  outline-offset: calc(2px - var(--term-tip-reach-x));
+  outline-offset: calc(2px - var(--term-tip-reach-y));
   border-radius: 3px;
 }
 .term-tip-pop {
