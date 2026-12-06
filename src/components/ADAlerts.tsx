@@ -2,8 +2,8 @@
  * Responsibility: The Overview's AD alerts panel: tracked ADs that need
  *   attention and FAA documents awaiting review.
  * Layer: UI. React components; AD rules live in src/domain.
- * Dependencies: src/data/store.ts, src/domain (airworthiness, model,
- *   overviewPanels, pilotView), ./design, ./statusTone, ./DataTable,
+ * Dependencies: src/data/store.ts, src/domain (adOwnership, airworthiness,
+ *   model, overviewPanels, pilotView), ./design, ./statusTone, ./DataTable,
  *   ./panelPaging.
  *
  * Its own module, apart from the AD screen, so the Overview loads only this
@@ -14,6 +14,7 @@ import type { CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import { Info } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
+import { adAircraftUuid } from "../domain/adOwnership";
 import {
   adStatus,
   staleInitialLimitNotice,
@@ -144,7 +145,10 @@ function ADAlert({
         )}
         <small>
           <span className="dash-reg-chip">
-            {s.aircraft.find((a) => a.uuid === r.aircraftUuid)?.registration}
+            {
+              s.aircraft.find((a) => a.uuid === adAircraftUuid(s, r))
+                ?.registration
+            }
           </span>{" "}
           · {adItemLabel(s, r)}
         </small>
