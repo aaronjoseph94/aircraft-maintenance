@@ -137,7 +137,7 @@ test("inspection vendor POs ship, receive once, attach documents and retain hist
   // The 2 in stock plus Vendor A's 2 received; Vendor B's order is a draft.
   await page.goto("/inventory");
   const row = page.getByRole("row").filter({ hasText: "FILTER-1" });
-  await expect(row.locator("td").nth(3)).toContainText("4");
+  await expect(row.locator("td.mx-cell-qty strong")).toHaveText("4");
 });
 
 // An existing PNG in the repository stands in for a customer's logo.
