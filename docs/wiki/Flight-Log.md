@@ -89,10 +89,18 @@ You cannot log a flight on a grounded aircraft. The form says the aircraft "is
 grounded. Flights cannot be logged until these items are resolved or
 deferred:" and lists why.
 
-| You are                      | What you can do                                                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Pilot or mechanic            | "Ask a Flight Program administrator to resolve or defer these items, or to record a dispatch override."                         |
-| Flight Program administrator | Enter an **Administrator dispatch override reason** (at least 10 characters). It is kept with the flight and in Change history. |
+| You are                                              | What you can do                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Pilot with flight access only                        | "Maintenance or an administrator must resolve, defer or override these."            |
+| Maintenance on that aircraft (a pilot too), or admin | Enter an **Override reason (maintenance or administrator)**, at least 10 characters |
+
+An override resolves nothing: the items stay overdue or open. The flight log
+shows **Grounding overridden** on the flight, with who, when, the reason and
+the items; Change history shows it as **Grounding overridden**. The program's
+administrators and maintenance on that aircraft get an alert, also in their
+daily digest ([why](../adr/0022-maintenance-may-override-a-grounded-aircraft.md)).
+The server checks the same rule when the flight syncs, so an override made
+offline is refused there if your access changed meanwhile.
 
 A flight on an aircraft grounded only by a problem reported after the flight
 began is not refused. It is held with "The aircraft was grounded during this

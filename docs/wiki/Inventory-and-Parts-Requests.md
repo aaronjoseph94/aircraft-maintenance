@@ -151,6 +151,8 @@ older** under the table fetches the rest. It needs a connection.
 Administrators only. Open **Maintain → Inventory** to see every stock item
 with its location, vendor, invoice and cost. The tiles count **Stock items**,
 **At or below reorder**, **Expired or expiring** and **Recorded stock value**.
+Each item at or below its reorder threshold also raises an
+[alert](Alerts.md) for administrators.
 
 ![The Inventory screen, searched for DEMO-1001](images/office-inventory.png)
 

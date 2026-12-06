@@ -19,7 +19,7 @@ import {
   type Deferral,
 } from "./deferrals";
 import { dueItems, type MaintenanceDue, type RequirementDue } from "./dueItems";
-import { localDate, type Aircraft, type Snapshot } from "./model";
+import { can, localDate, type Aircraft, type Snapshot } from "./model";
 import { programPermission } from "./programs";
 import { Rejection } from "./rejection";
 
@@ -207,37 +207,52 @@ export function groundedDuringFlight(
 /** Shortest dispatch-override reason accepted, in characters after trimming. */
 export const MIN_OVERRIDE_REASON = 10;
 
-/** An administrator's override of the dispatch gate, stored with the flight. */
+/** The refusal for an override from a user without the access to make one. */
+export const OVERRIDE_REFUSAL =
+  "Only maintenance for this aircraft or a Flight Program administrator can override a grounded aircraft.";
+
+/**
+ * A grounding override stored with the flight: who, when, why, and the
+ * grounding reasons at that moment. `items` is absent on overrides recorded
+ * before it was kept.
+ */
 export interface DispatchOverride {
   by: string;
   name: string;
   reason: string;
   at: number;
+  items?: AircraftStatusReason[];
 }
 
 /**
- * Tells whether the user may override the dispatch gate.
+ * Tells whether the user may override the dispatch gate for an aircraft
+ * (ADR-0022): a Flight Program or system administrator, or anyone with
+ * maintenance access to that aircraft in its program.
  *
- * @param s - Snapshot, for the user and the active program.
- * @returns True for an active Flight Program or system administrator.
+ * @param s - Snapshot, for the user, the groups and the active program.
+ * @param aircraftUuid - The grounded aircraft.
+ * @returns True for an active administrator or maintenance user of it.
  */
-export const canOverrideDispatch = (s: Snapshot) =>
-  programPermission(s, "admin");
+export const canOverrideDispatch = (s: Snapshot, aircraftUuid: string) =>
+  programPermission(s, "admin") || can(s, aircraftUuid, "maintenance");
 
 /**
- * Blocks logging a flight on a grounded aircraft unless a Flight Program
- * administrator records a reason.
+ * Blocks logging a flight on a grounded aircraft unless someone who may
+ * override it ({@link canOverrideDispatch}) records a reason. The override
+ * resolves nothing: the grounding items stay as they are.
  *
  * @param s - Snapshot holding the user and the aircraft's records.
  * @param aircraftUuid - The aircraft.
- * @param overrideReason - The administrator's reason, or undefined for none.
+ * @param overrideReason - The override reason, or undefined for none.
  * @param today - Local date for {@link aircraftStatus}.
  * @param now - Time stamped on the override.
- * @returns The override to store with the flight, or undefined when the
- *   aircraft is not grounded (a reason given is then unused).
- * @throws {Rejection} When a non-administrator gives a reason (even if not
- *   grounded); "<registration> is grounded: <reasons>. …" without a reason;
- *   "Explain the dispatch override in 10–1000 characters." for a bad reason.
+ * @returns The override to store with the flight, with the grounding reasons
+ *   at `now`; undefined when the aircraft is not grounded (a reason given is
+ *   then unused).
+ * @throws {Rejection} OVERRIDE_REFUSAL when a user who may not override gives
+ *   a reason (even if not grounded); "<registration> is grounded: <reasons>.
+ *   …" without a reason; "Explain the dispatch override in 10–1000
+ *   characters." for a bad reason.
  */
 export function dispatchGate(
   s: Snapshot,
@@ -246,10 +261,8 @@ export function dispatchGate(
   today = localDate(),
   now = Date.now(),
 ): DispatchOverride | undefined {
-  if (overrideReason !== undefined && !canOverrideDispatch(s))
-    throw new Rejection(
-      "Only a Flight Program administrator can override a grounded aircraft.",
-    );
+  if (overrideReason !== undefined && !canOverrideDispatch(s, aircraftUuid))
+    throw new Rejection(OVERRIDE_REFUSAL);
   const status = aircraftStatus(s, aircraftUuid, today);
   if (status.level !== "grounded") return undefined;
   const registration =
@@ -257,7 +270,7 @@ export function dispatchGate(
     "This aircraft";
   if (overrideReason === undefined)
     throw new Rejection(
-      `${registration} is grounded: ${status.reasons.map((r) => r.label).join("; ")}. Resolve these items or ask a Flight Program administrator to override.`,
+      `${registration} is grounded: ${status.reasons.map((r) => r.label).join("; ")}. Resolve or defer these items, or ask maintenance or a Flight Program administrator to override.`,
     );
   const reason = overrideReason.trim();
   if (
@@ -267,7 +280,8 @@ export function dispatchGate(
     throw new Rejection(
       `Explain the dispatch override in ${MIN_OVERRIDE_REASON}–${OVERRIDE_REASON_MAX} characters.`,
     );
-  return { by: s.user.id, name: s.user.name, reason, at: now };
+  const { id: by, name } = s.user;
+  return { by, name, reason, at: now, items: status.reasons };
 }
 
 type Finding = AircraftStatusFinding;

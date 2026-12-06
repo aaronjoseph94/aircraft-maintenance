@@ -43,7 +43,7 @@ the app first.
 
 ![The Overview on a phone: fleet counts, then one card per aircraft](images/fly-pilot-ok-to-fly.png)
 
-In the demo, N206DF reads **Due soon** and **OK to fly**. An amber note means something is coming due, but it can still fly. **Not OK to fly** means it is grounded ([how status is decided](Overview-and-Aircraft.md#aircraft-status)). If it blocks your flight, ask an administrator to resolve or defer the items, or to record a dispatch override ([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
+In the demo, N206DF reads **Due soon** and **OK to fly**. An amber note means something is coming due, but it can still fly. **Not OK to fly** means it is grounded ([how status is decided](Overview-and-Aircraft.md#aircraft-status)). If it blocks your flight, maintenance or an administrator must resolve, defer or override the items. If you also hold maintenance access to the aircraft, you can override it yourself with a reason ([the dispatch gate](Flight-Log.md#the-dispatch-gate)).
 
 ## Log a flight
 

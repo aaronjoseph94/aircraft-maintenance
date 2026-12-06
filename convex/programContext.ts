@@ -166,6 +166,28 @@ export const flightDocs = (ctx: Ctx, aircraft: AircraftRefs) =>
     return rows.map(decodeFlight);
   });
 
+/**
+ * The aircraft's flights logged or started since `since` that carry a
+ * grounding override, as {@link decodeFlight} returns them.
+ *
+ * @param since - Epoch ms; an override is stamped when its flight is
+ *   submitted, so a flight whose latestAt is earlier carries none newer.
+ */
+export const overriddenFlightDocs = (
+  ctx: Ctx,
+  aircraft: AircraftRefs,
+  since: number,
+) =>
+  perAircraft(aircraft, async (id) => {
+    const rows = await ctx.db
+      .query("flights")
+      .withIndex("latest", (q) =>
+        q.eq("aircraftUuid", id).gte("latestAt", since),
+      )
+      .collect();
+    return rows.filter((f) => f.dispatchOverride).map(decodeFlight);
+  });
+
 /** The aircraft's problem reports. */
 export const discrepancyDocs = (ctx: Ctx, aircraft: AircraftRefs) =>
   perAircraft(aircraft, (id) =>

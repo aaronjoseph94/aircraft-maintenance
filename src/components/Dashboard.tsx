@@ -1,8 +1,8 @@
 /**
  * Responsibility: The Overview: Getting started, the fleet facts, the
- *   inventory notice, KPIs, the grid of aircraft cards and what each shows as
- *   its next inspection, the maintenance outlook, AD alerts, the flight-hour
- *   chart and the aircraft detail dialog.
+ *   component-limits notice, KPIs, the grid of aircraft cards and what each
+ *   shows as its next inspection, the maintenance outlook, AD alerts, the
+ *   flight-hour chart and the aircraft detail dialog.
  * Layer: UI. Screen over the workspace snapshot; status rules live in
  *   src/domain.
  * Dependencies: src/data/store.ts, src/domain (model, dueItems, maintenance,
@@ -219,8 +219,9 @@ function DashboardSection({
   switch (section) {
     case "gettingStarted":
       return <GettingStartedCard />;
+    // The section kept its id when low stock moved to alerts.
     case "inventory":
-      return <InventoryNotice s={s} fleet={fleet} />;
+      return <ComponentLimitsNotice fleet={fleet} />;
     case "kpis":
       return <FleetKpis s={s} fleet={fleet} pilotView={pilotView} />;
     case "fleet":
@@ -387,18 +388,15 @@ function HeaderFacts({ s, fleet }: FleetProps) {
   );
 }
 
-// The low-stock half of this notice stays until stock alerts replace it.
-function InventoryNotice({ s, fleet }: FleetProps) {
-  const lowStock = (s.management ?? []).filter(
-    (r) => r.kind === "stock" && r.quantity <= r.minimum,
-  );
+// Low stock is an alert for administrators now (src/domain/alerts.ts); the
+// component-limits half of the old notice stays.
+function ComponentLimitsNotice({ fleet }: Pick<FleetProps, "fleet">) {
   const components = fleet.expiredComponents.length;
-  if (!components && !lowStock.length) return null;
+  if (!components) return null;
   return (
     <NoticeBar tone="warn" icon={Warning} className="dash-notice">
-      {components} component(s) with approaching or reached service limits ·{" "}
-      {lowStock.length} stock item(s) need replenishment. Review Components and
-      Inventory.
+      {components} component(s) with approaching or reached service limits.
+      Review Components.
     </NoticeBar>
   );
 }

@@ -16,7 +16,9 @@ import {
 import { demoSnapshot } from "../data/demo";
 import {
   aircraftStatus,
+  canOverrideDispatch,
   dispatchGate,
+  OVERRIDE_REFUSAL,
   earliestLocalDate,
   groundedDuringFlight,
   shownAircraftStatus,
@@ -494,6 +496,23 @@ describe("dispatch gate", () => {
       user: { ...s.members[1], groupIds: ["demo-pilots"] },
     };
   }
+  // The demo pilot, given maintenance access to `aircraftIds` (every
+  // aircraft when empty), as a mechanic who also flies.
+  function mechanicPilot(s: Snapshot, aircraftIds: string[] = []) {
+    const p = pilot(s);
+    p.groups = [
+      ...p.groups,
+      {
+        id: "mechanics",
+        name: "Mechanics",
+        programUuid: "demo-program",
+        aircraftIds,
+        permissions: ["read", "maintenance"],
+      },
+    ];
+    p.user = { ...p.user, groupIds: ["demo-pilots", "mechanics"] };
+    return p;
+  }
   it("allows airworthy and due-soon aircraft without an override", () => {
     expect(dispatchGate(demoSnapshot(), N206, undefined, today)).toBe(
       undefined,
@@ -516,22 +535,65 @@ describe("dispatch gate", () => {
       name: "Alex Morgan",
       reason: "Ferry flight to repair shop",
       at: 42,
+      items: [
+        {
+          kind: "discrepancy",
+          label: "Open discrepancy: Alternator inoperative",
+          entityUuid: "d1",
+        },
+      ],
     });
     // An override is unused on an aircraft that is not grounded.
     expect(
       dispatchGate(demoSnapshot(), N206, "Ferry flight to repair shop", today),
     ).toBe(undefined);
   });
-  it("rejects overrides from non-administrators, even when not grounded", () => {
+  it("rejects overrides from flight-only users, even when not grounded", () => {
     expect(() =>
       dispatchGate(pilot(grounded()), N206, "Ferry flight approved", today),
-    ).toThrow("Only a Flight Program administrator");
+    ).toThrow(OVERRIDE_REFUSAL);
     expect(() =>
       dispatchGate(pilot(setup()), N206, "Ferry flight approved", today),
-    ).toThrow("Only a Flight Program administrator");
+    ).toThrow(OVERRIDE_REFUSAL);
     expect(() =>
       dispatchGate(pilot(grounded()), N206, undefined, today),
     ).toThrow("is grounded");
+  });
+  it("lets a pilot with maintenance access to the aircraft override", () => {
+    const s = mechanicPilot(grounded());
+    expect(canOverrideDispatch(s, N206)).toBe(true);
+    expect(dispatchGate(s, N206, "Inspected it myself", today)?.by).toBe(
+      "demo-pilot",
+    );
+  });
+  it("refuses maintenance access to another aircraft only", () => {
+    const s = mechanicPilot(grounded(), ["demo-208"]);
+    expect(canOverrideDispatch(s, N206)).toBe(false);
+    expect(() => dispatchGate(s, N206, "Inspected it myself", today)).toThrow(
+      OVERRIDE_REFUSAL,
+    );
+  });
+  it("refuses maintenance access held in another program", () => {
+    const s = mechanicPilot(grounded());
+    s.groups = s.groups.map((g) =>
+      g.id === "mechanics" ? { ...g, programUuid: "other-program" } : g,
+    );
+    expect(canOverrideDispatch(s, N206)).toBe(false);
+  });
+  it("refuses a disabled maintenance pilot", () => {
+    const s = mechanicPilot(grounded());
+    s.user = { ...s.user, active: false };
+    expect(canOverrideDispatch(s, N206)).toBe(false);
+    expect(() => dispatchGate(s, N206, "Inspected it myself", today)).toThrow(
+      OVERRIDE_REFUSAL,
+    );
+  });
+  it("refuses maintenance access without read on the aircraft", () => {
+    const s = mechanicPilot(grounded());
+    s.groups = s.groups.map((g) =>
+      g.id === "mechanics" ? { ...g, permissions: ["maintenance"] } : g,
+    );
+    expect(canOverrideDispatch(s, N206)).toBe(false);
   });
   it("treats program administrators as able to override", () => {
     const s = pilot(grounded());

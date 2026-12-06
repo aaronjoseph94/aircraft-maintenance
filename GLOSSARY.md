@@ -70,10 +70,10 @@ A reported defect on an aircraft, open until resolved; a deferred one stays open
 _Avoid_: squawk, issue, defect (in records)
 
 **Dispatch gate**:
-The check that blocks releasing a grounded aircraft for a flight. A flight whose aircraft was grounded only by problems reported after it began is not refused: it can still be logged and is held for conflict review ("The aircraft was grounded during this flight.").
+The check that blocks releasing a grounded aircraft for a flight, unless someone with maintenance permission on that aircraft or an administrator of its program records a dispatch override; the server checks the same rule when an entry syncs. A flight whose aircraft was grounded only by problems reported after it began is not refused: it can still be logged and is held for conflict review ("The aircraft was grounded during this flight.").
 
 **Dispatch override**:
-A recorded, reasoned decision to fly despite the dispatch gate; the reason is kept with the flight.
+A recorded, reasoned decision to fly despite the dispatch gate, made by someone with maintenance permission on the aircraft or an administrator of its program. The flight keeps who, when, the reason and the grounding items, which stay open; administrators and maintenance are alerted. Shown as "Grounding overridden".
 
 **Flight**:
 A logged flight with starting and ending meter readings; the unit of usage that advances aircraft counters.
@@ -249,7 +249,7 @@ _Avoid_: supplier
 ## Operations
 
 **Alert**:
-An in-app notice about due or overdue maintenance, expiring dates and documents to review, optionally emailed as a daily digest; the urgent ones also go out at once.
+An in-app notice about due or overdue maintenance, expiring dates, documents to review, grounding overrides and, for administrators, low stock, optionally emailed as a daily digest; the urgent ones also go out at once.
 _Avoid_: notification, reminder
 
 **Board view**:

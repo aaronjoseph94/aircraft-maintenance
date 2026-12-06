@@ -9,7 +9,7 @@ How records move through the app, from a flight to a signed-off job card, and th
 | Step             | What happens                                                                                                                       | Detail                                               |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | 1. Start         | The pilot opens **Log flight** on a phone. The form shows the aircraft's starting Hobbs and tach to check, read-only.              | [Features: pilots](../../features-by-role.md#pilots) |
-| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. An administrator can record a dispatch override with a reason.            | [Glossary: Dispatch gate](../../../GLOSSARY.md)      |
+| 2. Dispatch gate | A grounded aircraft is refused before the flight starts. Maintenance or an administrator can record an override with a reason.     | [Glossary: Dispatch gate](../../../GLOSSARY.md)      |
 | 3. End           | The pilot enters ending readings, landings, cycles, fuel and oil. Numbers with a decimal comma ("2342,5") are refused.             | [Flight log options](../../flight-log-options.md)    |
 | 4. Save          | The entry is saved on the device as a **pending entry** and sent at once when connected. Offline, it waits in the **Sync center**. | [Offline](../../offline.md)                          |
 

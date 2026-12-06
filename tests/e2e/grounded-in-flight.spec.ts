@@ -60,7 +60,7 @@ for (const viewport of VIEWPORTS) {
     await expect(preflight).toContainText("N206DF is grounded.");
     // The demo user is an administrator: only a recorded override releases it.
     await expect(
-      preflight.getByLabel("Administrator dispatch override reason"),
+      preflight.getByLabel("Override reason (maintenance or administrator)"),
     ).toBeVisible();
   });
 }

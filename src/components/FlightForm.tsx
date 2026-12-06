@@ -124,7 +124,7 @@ type FlightFormProps = {
   replaces?: string;
   phase?: "all" | "preflight" | "end";
   onSavePreflight?: (input: FlightInput) => Promise<void>;
-  /** An administrator override already entered, e.g. at guided flight start. */
+  /** A grounding override reason already entered, e.g. at guided flight start. */
   dispatchOverrideReason?: string;
   /** A started flight's type (End flight), kept even if retired since. */
   keptType?: string;
@@ -149,7 +149,7 @@ type FlightFormProps = {
  * @param props.keptType - The type a started flight was flown under (End
  *   flight), which it may keep if retired since.
  * @returns The form. A new flight queues in the outbox against the readings
- *   it opened with; a grounded aircraft needs an administrator's override.
+ *   it opened with; a grounded aircraft needs an override (ADR-0022).
  *   A review needs a connection and shows the held entry beside the
  *   aircraft's current totals. Preflight without `onSavePreflight` refuses
  *   with "Preflight saving is unavailable.".
@@ -839,8 +839,9 @@ function saveBlocked(m: Model) {
   return (
     !m.aircraft ||
     (!!m.props.initial && (!m.online || !m.connected)) ||
-    // Administrators stay enabled; their override field is required.
-    (m.grounded && !canOverrideDispatch(m.s))
+    // Maintenance and administrators stay enabled; their override field is
+    // required.
+    (m.grounded && !canOverrideDispatch(m.s, m.aircraft.uuid))
   );
 }
 

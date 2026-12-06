@@ -84,3 +84,8 @@ it("labels actions with dots as separators and underscores as spaces", () => {
     "Work order · closed out",
   );
 });
+it("names a grounding override as the aircraft's history shows it", () => {
+  expect(auditActionLabel("flight.dispatch_override")).toBe(
+    "Grounding overridden",
+  );
+});

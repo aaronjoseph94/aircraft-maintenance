@@ -204,7 +204,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
     DEFECT,
   );
   await retry
-    .getByLabel("Administrator dispatch override reason")
+    .getByLabel("Override reason (maintenance or administrator)")
     .fill(OVERRIDE_REASON);
   await retry.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(

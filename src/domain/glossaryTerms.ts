@@ -181,7 +181,7 @@ const ENTRIES = {
     term: "Dispatch gate",
     topic: "flying",
     definition:
-      "The check that stops a flight being logged on a [grounded](grounded) aircraft. Flying anyway needs a written reason, which is kept with the flight.",
+      "The check that stops a flight being logged on a [grounded](grounded) aircraft. Flying anyway needs a written reason from maintenance on that aircraft or a program administrator, kept with the flight and sent to the others who could have given it.",
   },
   "due-soon": {
     term: "Due soon",

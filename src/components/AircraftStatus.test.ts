@@ -25,12 +25,28 @@ vi.mock("../data/store", () => ({ useWorkspace: () => workspace.state }));
 
 const N206 = "demo-206";
 const LONG_ENOUGH = "1234567890";
+const NO_OVERRIDE = "Maintenance or an administrator must resolve";
 
 function grounded(admin = true): Snapshot {
   const s = demoSnapshot();
   const i = s.aircraft.findIndex((a) => a.uuid === N206);
   s.aircraft[i] = { ...s.aircraft[i], operationalStatus: "grounded" };
   if (!admin) s.user = { ...s.user, isAdmin: false, groupIds: [] };
+  return s;
+}
+
+// The grounded snapshot's user, as a non-administrator holding `permission`
+// on every aircraft of the demo program.
+function member(permission: "flight" | "maintenance"): Snapshot {
+  const s = grounded(false);
+  s.groups.push({
+    id: "members",
+    name: "Members",
+    programUuid: "demo-program",
+    aircraftIds: [],
+    permissions: ["read", permission],
+  });
+  s.user = { ...s.user, groupIds: ["members"] };
   return s;
 }
 
@@ -114,6 +130,14 @@ describe("dispatchBlocked", () => {
 
   it("blocks a user who may not override, whatever the reason", () => {
     expect(dispatchBlocked(grounded(false), N206, LONG_ENOUGH)).toBe(true);
+    expect(dispatchBlocked(member("flight"), N206, LONG_ENOUGH)).toBe(true);
+  });
+
+  it("lets maintenance on the aircraft through with a reason", () => {
+    expect(dispatchBlocked(member("maintenance"), N206, "")).toBe(true);
+    expect(dispatchBlocked(member("maintenance"), N206, LONG_ENOUGH)).toBe(
+      false,
+    );
   });
 
   it("refuses an aircraft that is not in the snapshot", () => {
@@ -134,12 +158,22 @@ describe("DispatchGate", () => {
     const html = renderGate(grounded());
     expect(html).toContain("is grounded.");
     expect(html).toContain('minLength="10" maxLength="1000" required=""');
-    expect(html).not.toContain("Ask a Flight Program administrator");
+    expect(html).toContain("Override reason (maintenance or administrator)");
+    expect(html).not.toContain(NO_OVERRIDE);
   });
 
-  it("sends anyone else to an administrator", () => {
-    const html = renderGate(grounded(false));
-    expect(html).toContain("Ask a Flight Program administrator");
-    expect(html).not.toContain("<textarea");
+  it("asks maintenance on the aircraft for the same reason", () => {
+    const html = renderGate(member("maintenance"));
+    expect(html).toContain("<textarea");
+    expect(html).not.toContain(NO_OVERRIDE);
+  });
+
+  it("tells a flight-only user that maintenance must act", () => {
+    for (const s of [grounded(false), member("flight")]) {
+      const html = renderGate(s);
+      expect(html).toContain(NO_OVERRIDE);
+      expect(html).not.toContain("<textarea");
+      expect(html).not.toContain("Override reason");
+    }
   });
 });

@@ -4,9 +4,10 @@
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model, ./aircraftStatus, ./certifications, ./components,
  *   ./dueItems, ./expiringItems, ./faaCandidateReview, ./maintenance,
- *   ./programs, ./programShare, ./reportBacklog; ./airworthiness.
+ *   ./management, ./programs, ./programShare, ./reportBacklog;
+ *   ./airworthiness.
  */
-import { aircraftStatus } from "./aircraftStatus";
+import { aircraftStatus, canOverrideDispatch } from "./aircraftStatus";
 import { SETTLED_AD_STATUSES, type AD, type ADTask } from "./airworthiness";
 import { certificationLabels, normalizeCertifications } from "./certifications";
 import {
@@ -30,15 +31,17 @@ import {
 } from "./expiringItems";
 import { monitoringReviewCandidates } from "./faaCandidateReview";
 import { inspectionDueDate } from "./maintenance";
+import { needsReorder, type Stock } from "./management";
 import {
   can,
   type Aircraft,
+  type Flight,
   type Group,
   type Inspection,
   type Member,
   type Snapshot,
 } from "./model";
-import { programPermission } from "./programs";
+import { activeProgram, programPermission } from "./programs";
 import { programShare } from "./programShare";
 import {
   highReportBacklogs,
@@ -61,7 +64,9 @@ export type AlertKind =
   | "aircraft-grounded"
   | "date-expiring"
   | "date-expired"
-  | "report-backlog";
+  | "report-backlog"
+  | "low-stock"
+  | "grounding-override";
 
 /** How urgent an alert is, as {@link severityLabels} names it. */
 export type AlertSeverity = "info" | "warning" | "danger";
@@ -72,7 +77,9 @@ export type AlertLink =
   | "/inspections"
   | "/airworthiness"
   | "/components"
+  | "/inventory"
   | "/discrepancies"
+  | "/flights"
   | "/settings";
 
 /** One alert, shown in the app and sent in the email digest. */
@@ -101,9 +108,15 @@ export const severityLabels: Record<AlertSeverity, string> = {
 /** A certificate alerts from this many days before it expires. */
 const CERTIFICATE_WARNING_DAYS = 30;
 
+/**
+ * How long a grounding override alerts after it was recorded: the Change
+ * history Summary's default period, so a weekly reviewer sees each one.
+ */
+export const GROUNDING_OVERRIDE_ALERT_DAYS = 7;
+
 /** What the alerts cover, as the Alerts page and Settings describe them. */
 export const ALERT_KINDS_SUMMARY =
-  "Inspections, ADs and component limits coming due, ADs to review, grounded aircraft, your certificates, FAA documents to review and expiring dates, for the aircraft you can access; for administrators, a member's open problem reports piling up.";
+  "Inspections, ADs and component limits coming due, ADs to review, grounded aircraft, your certificates, FAA documents to review and expiring dates, for the aircraft you can access; grounding overrides, for administrators and maintenance on that aircraft; for administrators, stock at or below its minimum and a member's open problem reports piling up.";
 
 /**
  * Immediate emails for urgent alerts allowed per UTC day, for the whole
@@ -170,6 +183,8 @@ export function computeAlerts(s: Snapshot, today: string): Alert[] {
     ...expiringDateAlerts(s, "system", today),
     ...expiringDateAlerts(s, "program", today),
     ...reportBacklogAlerts(s),
+    ...lowStockAlerts(s),
+    ...groundingOverrideAlerts(s, today),
   ].sort(compareAlerts);
 }
 
@@ -631,4 +646,72 @@ function reportBacklogAlerts(s: Snapshot): Alert[] {
 
 function memberName(s: Snapshot, id: string) {
   return s.members.find((m) => m.id === id)?.name ?? "A member";
+}
+
+// The inventory screen and its menu entry are for the program's
+// administrators only (navigation.ts `adminOnly`), so only they can act on a
+// lot. The key names only the lot, so a lot that stays low is listed once
+// however its count moves; once restored, the alert and its read marks and
+// deliveries are cleared (convex/alerts.ts forgetCleared), so a later fall is
+// a new alert.
+function lowStockAlerts(s: Snapshot): Alert[] {
+  if (!programPermission(s, "admin")) return [];
+  return (s.management ?? []).flatMap((r): Alert[] =>
+    r.kind === "stock" && needsReorder(r) ? [lowStockAlert(r)] : [],
+  );
+}
+
+function lowStockAlert(lot: Stock): Alert {
+  return {
+    key: alertKey("low-stock", lot.uuid),
+    kind: "low-stock",
+    severity: "warning",
+    title: `${lot.description || lot.partNumber} needs replenishment`,
+    detail: joinDetail(
+      lot.partNumber && `P/N ${lot.partNumber}`,
+      `${lot.quantity} on hand, minimum ${lot.minimum}`,
+    ),
+    entityUuid: lot.uuid,
+    link: "/inventory",
+  };
+}
+
+// ADR-0022: everyone who could have overridden the grounding is told, except
+// the person who did. The key names only the flight, so each override is
+// listed once in the digest however often it is recomputed. The aircraft must
+// be in the active program: the administrator half of canOverrideDispatch does
+// not look at the aircraft, so a snapshot not narrowed to the program would
+// otherwise tell administrators of other programs' flights.
+function groundingOverrideAlerts(s: Snapshot, today: string): Alert[] {
+  const since = Date.parse(today) - GROUNDING_OVERRIDE_ALERT_DAYS * DAY_MS;
+  return s.flights.flatMap((f): Alert[] => {
+    const override = f.dispatchOverride;
+    if (!override || override.at < since || override.by === s.user.id)
+      return [];
+    const aircraft = s.aircraft.find((a) => a.uuid === f.aircraftUuid);
+    if (!aircraft || aircraft.programUuid !== activeProgram(s)) return [];
+    if (!canOverrideDispatch(s, f.aircraftUuid)) return [];
+    return [groundingOverrideAlert(aircraft.registration, f, override)];
+  });
+}
+
+function groundingOverrideAlert(
+  registration: string,
+  f: Flight,
+  override: NonNullable<Flight["dispatchOverride"]>,
+): Alert {
+  const items = (override.items ?? []).map((r) => r.label);
+  return {
+    key: alertKey("grounding-override", f.uuid),
+    kind: "grounding-override",
+    severity: "info",
+    title: `${registration} grounding overridden by ${override.name}`,
+    detail: joinDetail(
+      override.reason,
+      items.length > 0 && listFirst(items, GROUNDED_REASONS_SHOWN, "; "),
+    ),
+    aircraftUuid: f.aircraftUuid,
+    entityUuid: f.uuid,
+    link: "/flights",
+  };
 }

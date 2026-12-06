@@ -9,10 +9,10 @@ In the demo, Alex Morgan is the administrator. Jordan Lee is a pilot.
 
 ## Two kinds of administrator
 
-| Kind                         | Covers                               | Only they can                                                                                       |
-| ---------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Flight Program administrator | One Flight Program, all its aircraft | Review held flights, override the dispatch gate, run purchasing, see costs, read the Weekly summary |
-| System administrator         | Every Flight Program                 | Create Flight Programs, transfer records, reset passwords, disable accounts, change System settings |
+| Kind                         | Covers                               | Only they can                                                                                                                            |
+| ---------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Flight Program administrator | One Flight Program, all its aircraft | Review held flights, override the dispatch gate (maintenance on an aircraft can too), run purchasing, see costs, read the Weekly summary |
+| System administrator         | Every Flight Program                 | Create Flight Programs, transfer records, reset passwords, disable accounts, change System settings                                      |
 
 A **Flight Program** is one operator's aircraft, people and parts. The demo
 has one: Demo Flight Operations.

@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the dashboard's inspection marks, outlook order and
- *   one-line outlook summary, its component-limit and low-stock notice and
- *   card warning, its header facts and folded status reasons, the card count
+ *   one-line outlook summary, its component-limit notice (low stock is an
+ *   alert) and card warning, its header facts and folded status reasons, the card count
  *   the grid sizes by, which card takes the hero layout, the page size the
  *   outlook shares with the AD card, urgent rows and aircraft not OK to fly
  *   first, a card without a meter reading, the readiness caveat, what pilot
@@ -271,20 +271,24 @@ describe("component service limits", () => {
     expect(page()).toContain(WARNING);
   });
 
-  // Low stock stays in this notice until stock alerts replace it.
-  it("counts components with a limit past Tracked, and low stock, in the notice", () => {
-    snapshot.management = lifeLimit("tracked", 2000 * HOUR);
-    expect(page()).not.toContain("approaching or reached service limits");
+  // Low stock is an alert now (src/domain/alerts.ts), not part of the notice.
+  it("counts components with a limit past Tracked in the notice, and no stock", () => {
     const stock = { uuid: "s1", kind: "stock", quantity: 0, minimum: 1 };
     snapshot = {
       ...snapshot,
+      management: [...lifeLimit("tracked", 2000 * HOUR), stock],
+    } as unknown as Snapshot;
+    expect(page()).not.toContain("approaching or reached service limits");
+    expect(page()).not.toContain("need replenishment");
+    snapshot = {
+      ...snapshot,
       management: [...lifeLimit("soon", 105 * HOUR), stock],
-    } as Snapshot;
+    } as unknown as Snapshot;
     const html = page();
     expect(html).toContain(
-      "1 component(s) with approaching or reached service limits",
+      "1 component(s) with approaching or reached service limits. Review Components.",
     );
-    expect(html).toContain("1 stock item(s) need replenishment");
+    expect(html).not.toContain("need replenishment");
   });
 
   it("fails on a limit it cannot compute (Characterizes current behaviour)", () => {
@@ -519,16 +523,15 @@ describe("the readiness caveat", () => {
 });
 
 describe("pilot view", () => {
-  it("leaves out the stock notice, outlook and review KPI and shows each operational status", () => {
-    const stock = { uuid: "s1", kind: "stock", quantity: 0, minimum: 1 };
-    snapshot = { ...snapshot, management: [stock] } as unknown as Snapshot;
+  it("leaves out the component-limits notice, outlook and review KPI and shows each operational status", () => {
+    snapshot.management = lifeLimit("soon", 105 * HOUR);
     const full = page();
-    expect(full).toContain("1 stock item(s) need replenishment");
+    expect(full).toContain("approaching or reached service limits");
     expect(full).toContain("Maintenance outlook");
     expect(full).toContain("Flights awaiting review");
     snapshot = asPilot(snapshot);
     const pilot = page();
-    expect(pilot).not.toContain("need replenishment");
+    expect(pilot).not.toContain("approaching or reached service limits");
     expect(pilot).not.toContain("Maintenance outlook");
     expect(pilot).not.toContain("Flights awaiting review");
     // As the aircraft form words the stored "unknown".
