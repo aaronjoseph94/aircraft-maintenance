@@ -6,7 +6,8 @@
  *   and that a question is answered from the asker's own Flight Program only.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: vitest, convex/assistant.ts, convex/_generated,
- *   src/data/demo.ts, tests/fixtures (assistantWorld, trackingWorld).
+ *   src/data/demo.ts, src/domain (assistantCap, assistantProviders,
+ *   assistantSettings), tests/fixtures (assistantWorld, trackingWorld).
  *
  * No test reaches a provider: the global fetch is replaced in every case. The
  * model is a script of turns; the key is a made-up value.
@@ -25,7 +26,10 @@ import { systemPrompt } from "./assistant";
 import { DAY, HOUR } from "./rateLimits";
 import { recordsDate } from "./recordsZone";
 import { demoSnapshot } from "../src/data/demo";
-import { defaultAssistantModel } from "../src/domain/assistantProviders";
+import {
+  ASSISTANT_PROVIDERS,
+  defaultAssistantModel,
+} from "../src/domain/assistantProviders";
 import { capMonth } from "../src/domain/assistantCap";
 import {
   ASSISTANT_OFF_MESSAGE,
@@ -308,6 +312,19 @@ describe("ask: refused before any provider call", () => {
       expect(stub).not.toHaveBeenCalled();
     },
   );
+
+  it("refuses once only the provider's name changed and its API address stayed the same, and calls no provider", async () => {
+    // Another provider's key is not this provider's, even at the same address.
+    await switchOn({ baseUrl: ASSISTANT_PROVIDERS.openai.baseUrl });
+    await saveAssistantSettings(world, {
+      provider: "openai",
+      model: defaultAssistantModel("openai").id,
+      baseUrl: "",
+    });
+    const stub = stubModel([{ text: "x" }]);
+    await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(stub).not.toHaveBeenCalled();
+  });
 
   it("asks again once a key is saved for the new address", async () => {
     await switchOn();
