@@ -85,7 +85,7 @@ export function FaaSearchImport({ aircraftUuid }: { aircraftUuid: string }) {
   return (
     <>
       <button
-        className="button primary"
+        className="button"
         disabled={!can(snapshot!, aircraftUuid, "maintenance")}
         onClick={() => setOpen(true)}
       >
