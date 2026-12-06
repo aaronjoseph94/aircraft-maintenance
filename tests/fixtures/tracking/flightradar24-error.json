@@ -1,0 +1,4 @@
+{
+  "message": "Unauthenticated.",
+  "details": "Invalid API key. Please provide a valid API key from the FR24 API Key Management page."
+}
