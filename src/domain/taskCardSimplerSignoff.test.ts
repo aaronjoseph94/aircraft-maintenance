@@ -40,6 +40,8 @@ const EARLIER = "2026-09-15";
 const TEMPLATE_REFUSAL =
   "Reusable templates contain instructions only. Record work results and completion on a work-order job card.";
 const FUTURE_DATE = "Completion date cannot be in the future.";
+const SIGNING_DATE =
+  "Enter a completion date (today or earlier) before signing or completing this job card.";
 
 const create = (patch: Partial<TaskCardFields> = {}) => {
   const c = taskCardCommand();
@@ -330,7 +332,7 @@ describe("the completion date fills itself", () => {
     });
   });
 
-  it("fills a blank date when the technician signs, not when the inspector does", () => {
+  it("fills a blank date when the technician signs, and refuses an inspection on an undated card", () => {
     const { s, card, stored } = world();
     undate(stored());
     expect(signoffRefusals(stored(), s.user, RECORDS_DATE).technician).toBe(
@@ -349,10 +351,13 @@ describe("the completion date fills itself", () => {
       licenseNumber: "A1",
       certificateType: "A&P",
     };
-    const inspected = saveTaskCard(s, sign(signed, "inspection"), now, {
-      today: "2026-10-01",
-    });
-    expect(inspected.completionDate).toBe("");
+    // Only imported or older records reach the inspector undated.
+    expect(signoffRefusals(stored(), s.user, RECORDS_DATE).inspection).toBe(
+      SIGNING_DATE,
+    );
+    expect(() =>
+      saveTaskCard(s, sign(stored(), "inspection"), now, LATER),
+    ).toThrow(new Rejection(SIGNING_DATE));
   });
 
   it("keeps a signed card's date when the technician signs again", () => {

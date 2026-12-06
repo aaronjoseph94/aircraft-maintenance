@@ -79,6 +79,10 @@ const TEMPLATE_STATUSES: readonly TaskStatus[] = ["draft", "canceled"];
 // (the owner's decision; before it every card started as a draft).
 const NEW_CARD_STATUSES: readonly TaskStatus[] = ["ready", "draft"];
 const COMPLETION_DATE_IN_FUTURE = "Completion date cannot be in the future.";
+// The base's signing refusal, kept word for word for an inspection on a card
+// with no date.
+const SIGNING_DATE_REFUSAL =
+  "Enter a completion date (today or earlier) before signing or completing this job card.";
 
 /** The kinds of evidence a job card's attachments are filed under. */
 export const evidenceCategories = [
@@ -586,8 +590,8 @@ export function taskLinkLocked(
  * {@link saveTaskCard} refuses with; undefined for a signoff they may record.
  * The job-card screens show the reason when a signoff button is clicked. A
  * signoff already recorded may be recorded again, and a new technician
- * signoff clears the inspection's. A blank completion date refuses nothing:
- * the technician's signoff fills it in.
+ * signoff clears the inspection's. A blank completion date refuses only the
+ * inspection: the technician's signoff fills it in.
  *
  * @param card - The job card as stored.
  * @param user - The signed-in user.
@@ -926,8 +930,14 @@ function signoffRefusal(
   if (card.status === "draft") return "Make the task ready before signing.";
   if (kind === "step") return undefined;
   if (card.completionDate > latestCompletion) return COMPLETION_DATE_IN_FUTURE;
-  return kind === "technician" ? undefined : inspectorRefusal(card, user, asOf);
+  if (kind === "technician") return undefined;
+  return inspectorRefusal(card, user, asOf) ?? undatedRefusal(card);
 }
+
+// The technician's signoff dates every card the app signs, so only imported
+// or older records can reach the inspector undated; the base refused them.
+const undatedRefusal = (card: SignoffCard) =>
+  card.completionDate ? undefined : SIGNING_DATE_REFUSAL;
 
 function signStep(
   next: TaskCard,

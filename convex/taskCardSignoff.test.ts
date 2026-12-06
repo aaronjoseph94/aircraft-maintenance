@@ -17,6 +17,7 @@ import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { encode } from "./collections";
 import { demoSnapshot } from "../src/data/demo";
@@ -49,7 +50,7 @@ const INSPECTION = demoSnapshot().inspections[0].uuid;
 const CARD = "00000000-0000-4000-8000-0000000000c1";
 const ORDER = "00000000-0000-4000-8000-0000000000d1";
 type Signoff = "technician" | "inspection";
-type Client = "tech" | "inspector" | "reader";
+type Client = "tech" | "inspector" | "certified" | "reader";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -61,6 +62,7 @@ async function seedMember(
   ctx: MutationCtx,
   name: string,
   permissions: ("read" | "maintenance")[],
+  certifications: Doc<"users">["certifications"] = undefined,
 ) {
   const group = await ctx.db.insert("groups", {
     programUuid: PROGRAM,
@@ -73,6 +75,7 @@ async function seedMember(
     active: true,
     isAdmin: false,
     groupIds: [group],
+    certifications,
   });
   const session = await ctx.db.insert("authSessions", {
     userId: user,
@@ -81,7 +84,8 @@ async function seedMember(
   return { subject: `${user}|${session}` };
 }
 
-/** The demo program with two maintainers, neither certificated, and a reader. */
+/** The demo program with two uncertificated maintainers, a mechanic and a
+ * reader. */
 async function seedProgram(ctx: MutationCtx) {
   const s = demoSnapshot();
   for (const a of s.aircraft) await ctx.db.insert("aircraft", a);
@@ -90,6 +94,12 @@ async function seedProgram(ctx: MutationCtx) {
   return {
     tech: await seedMember(ctx, "Tech", ["read", "maintenance"]),
     inspector: await seedMember(ctx, "Inspector", ["read", "maintenance"]),
+    certified: await seedMember(
+      ctx,
+      "Certified",
+      ["read", "maintenance"],
+      [{ kind: "mechanic", number: "M-1", issuedOn: "2020-01-01" }],
+    ),
     reader: await seedMember(ctx, "Reader", ["read"]),
   };
 }
@@ -339,6 +349,16 @@ describe("signing a job card", () => {
         await f.store();
         await f.sign("tech", "technician");
       },
+    ],
+    [
+      // As the base refused it: only imported or older records are undated.
+      "Enter a completion date (today or earlier) before signing or completing this job card.",
+      "certified",
+      "inspection",
+      (f) =>
+        f.store({
+          technicianSignoff: { userId: "someone", name: "Someone", at: 1 },
+        }),
     ],
     [
       "Job card maintenance access denied.",
