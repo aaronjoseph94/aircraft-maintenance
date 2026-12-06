@@ -176,12 +176,14 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(row).not.toContainText("INV-100");
   await expect(row).toContainText("0.00");
-  await expect(row.getByRole("cell").nth(3).locator("strong")).toHaveText("0");
+  await expect(row.getByRole("cell").nth(1).locator("strong")).toHaveText("0");
   await row.getByRole("button", { name: "Move stock" }).click();
   await page.getByLabel("Quantity (counted balance for adjustment)").fill("5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(row).toContainText("In stock");
+  // Each row says "In stock" or "Reorder", so the Stock levels card is gone.
+  await expect(page.getByText("Stock levels", { exact: true })).toHaveCount(0);
   await row.getByRole("button", { name: "Move stock" }).click();
   await page.getByLabel("Movement type").selectOption("issue");
   await page.getByLabel("Quantity (counted balance for adjustment)").fill("6");
