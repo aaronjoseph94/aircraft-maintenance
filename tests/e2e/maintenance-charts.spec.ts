@@ -1,20 +1,18 @@
 /**
  * Responsibility: Pins the charts on the maintenance screens: the status
- *   share of the listed inspections (a ring with no hover card) and
- *   Planning's twelve-month workload, each with its accessible name, its
- *   numbers as text and a drawn plot.
+ *   share of the listed inspections (a ring with no hover card), with its
+ *   accessible name, its numbers as text and a drawn plot; and that Planning
+ *   has no workload chart.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  *
  * The demo holds four inspection schedules: two due soon and two scheduled.
- * It has no flights, so only its two annuals (due in 24 and 84 days) are
- * projected on Planning; both are inspections.
+ * It has no flights, so only its two annuals are projected on Planning.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { resizeTo } from "../fixtures/viewport";
 
 const PHONE = { width: 390, height: 844 };
-const WORKLOAD_MONTHS = 12;
 
 test("Inspections shows how many listed schedules hold each status", async ({
   page,
@@ -59,34 +57,13 @@ test("Inspections shows how many listed schedules hold each status", async ({
   ).toHaveCount(1);
 });
 
-test("Planning charts the items due in each of the next twelve months", async ({
-  page,
-}) => {
+test("Planning lists the forecast with no workload chart", async ({ page }) => {
   await openDemo(page, "/planning");
-  const chart = page.getByRole("figure", {
-    name: "Items projected to fall due in each of the next 12 months",
-    exact: true,
-  });
-  await expect(chart.locator(".recharts-surface")).toBeVisible();
-  const rows = chart.getByRole("row");
-  // A header row, then one row per month.
-  await expect(rows).toHaveCount(WORKLOAD_MONTHS + 1);
-  await expect(rows.first()).toHaveText(
-    /^Month\s*Inspections\s*Component requirements\s*Airworthiness directives$/,
-  );
-  expect(await inspectionsDue(page)).toBe(2);
-
-  await page.getByLabel("Aircraft", { exact: true }).selectOption({
-    label: "N206DF",
-  });
-  expect(await inspectionsDue(page)).toBe(1);
-  await page.getByLabel("Item type", { exact: true }).selectOption({
-    label: "Airworthiness directives",
-  });
-  await expect(rows.first()).toHaveText(/^Month\s*Airworthiness directives$/);
-
-  await resizeTo(page, PHONE);
-  await expect(chart).toBeVisible();
+  await expect(page.getByRole("list", { name: /^Week of / })).toBeVisible();
+  // The twelve-month workload chart was removed with the redesign; the
+  // weekly list and its figures carry the forecast.
+  await expect(page.getByRole("figure")).toHaveCount(0);
+  await expect(page.getByText("Projected workload")).toHaveCount(0);
 });
 
 // Moves the pointer onto the ring's first part, a point on its outline that
@@ -109,14 +86,4 @@ async function hoverRing(page: Page, chart: Locator) {
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(route);
-}
-
-// The total of the Inspections column of the chart's data table.
-async function inspectionsDue(page: Page) {
-  const cells = page
-    .getByRole("figure", { name: /^Items projected to fall due/ })
-    .locator("tbody tr td:nth-of-type(1)");
-  await expect(cells).toHaveCount(WORKLOAD_MONTHS);
-  const counts = await cells.allTextContents();
-  return counts.reduce((sum, text) => sum + Number(text), 0);
 }

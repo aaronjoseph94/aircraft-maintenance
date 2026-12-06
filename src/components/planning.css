@@ -1,23 +1,15 @@
 /*
  * Responsibility: Print layout for the Planning screen: only the forecast
- *   prints, without the app shell or the screen controls (.no-print); and
- *   the fit of the workload chart.
+ *   prints, without the app shell or the screen controls (.no-print).
  * Layer: UI. Print-only; the screen styles are the shared `ops-*` rules in
  *   src/styles/screens/operations.css.
  * Dependencies: src/styles/tokens.css, src/styles.css (shell),
  *   src/styles/design.css (`ds-*`).
  *
  * A dark theme prints with the light palette, on white with darker borders,
- * so text stays dark on paper.
+ * so text stays dark on paper. The values below are that paper palette: the
+ * one place this sheet sets colours instead of reading the theme's tokens.
  */
-/* The chart's screen-reader table is absolutely placed and a table ignores
- * the 1px width that hides it, so it reached past a phone's edge and let the
- * page scroll sideways. Clipping it to the chart keeps it readable and the
- * page still. */
-.planning-workload .ds-chart {
-  position: relative;
-  overflow: hidden;
-}
 @media print {
   .tabbar,
   .more-sheet,
@@ -38,21 +30,38 @@
   .planning {
     --bg: #fff;
     --surface: #fff;
-    --surface2: #f1f3f6;
-    --border: #c8ccd8;
-    --text: #111827;
-    --muted: #4b5563;
-    --faint: #5b6472;
-    --good: #13773a;
-    --good-bg: #dff7e6;
-    --warn: #b45309;
-    --warn-bg: #fff3d6;
-    --danger: #c81e1e;
-    --danger-bg: #ffe3e3;
+    --surface2: #eef1f6;
+    --border: #c9d1df;
+    --text: #0f1b3d;
+    --muted: #4f5a76;
+    --faint: #4f5a76;
+    --good: #0f6b3c;
+    --good-dot: #18a058;
+    --good-bg: #dff6e8;
+    --warn: var(--text);
+    --warn-dot: #f5b014;
+    --warn-bg: #fff5d1;
+    --danger: #b3232a;
+    --danger-dot: #e5484d;
+    --danger-bg: #ffe5e6;
+    /* A fixed print navy, not the accent: paper never follows the theme. */
     --blue: #234f78;
+    --blue-ink: #234f78;
     --blue-soft: #e9f0f7;
     --blue-on-soft: #234f78;
+    --neutral-bg: #eef1f6;
+    /* The heading sits on the sky band on screen; paper has no band, so its
+     * white text would vanish. */
+    --on-band: var(--text);
+    --on-band-soft: var(--muted);
     color: var(--text);
+  }
+  .planning .ds-page-header {
+    padding-bottom: 12px;
+  }
+  .planning .ds-page-header::before,
+  .planning .ds-page-header::after {
+    display: none;
   }
   .planning .ds-list-card,
   .planning .ds-stats-strip {
