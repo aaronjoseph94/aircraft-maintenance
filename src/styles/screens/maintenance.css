@@ -1543,3 +1543,23 @@ table.mx-table tbody tr:last-child td {
     grid-column: 2;
   }
 }
+
+/* Component dialog (Components.tsx): the attachments block and the folded
+ * 8130 tag fields each get room, so the hint, the file button, the fold and
+ * the Notes label never touch. */
+.component-attachments {
+  margin: 24px 0 20px;
+}
+.component-attachments > h3 {
+  margin: 0 0 6px;
+}
+.component-attachments > p.muted {
+  margin: 0 0 14px;
+  font-size: var(--fs-meta);
+}
+.component-tag-details {
+  margin: 0 0 20px;
+}
+.component-tag-details > summary {
+  padding-block: 10px;
+}
