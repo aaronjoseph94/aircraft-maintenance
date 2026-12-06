@@ -892,7 +892,7 @@ export function SyncCenter() {
         eyebrow="DEVICE"
         title="Sync"
         accent="center"
-        description="Entries waiting to reach the server."
+        description="Entries recorded on this device wait here until the server acknowledges them."
         actions={<SyncActions own={own} live={live} />}
       />
       <SyncStats s={s!} own={own} photos={photos} />

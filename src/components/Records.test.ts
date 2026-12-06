@@ -543,6 +543,34 @@ describe("SyncCenter", () => {
     expect(html).toContain("Showing 1–10 of 11");
   });
 
+  it("lists a failed photo and an orphan photo first, above the waiting ones", () => {
+    const waiting = Array.from({ length: 11 }, (_, i) =>
+      queued(`wait-${i}`, "discrepancy", {
+        description: `Waiting ${String(i).padStart(2, "0")}`,
+      }),
+    );
+    setWorkspace(ADMIN, {
+      queue: waiting,
+      pendingPhotos: [
+        pendingPhoto("failed.jpg", "wait-0", "Refused"),
+        pendingPhoto("orphan.jpg", "no-such-record"),
+      ],
+    });
+    const html = render(SyncCenter);
+    const firstWaiting = html.indexOf("Waiting 00");
+    expect(html.indexOf("failed.jpg")).toBeGreaterThan(-1);
+    expect(html.indexOf("failed.jpg")).toBeLessThan(firstWaiting);
+    expect(html.indexOf("orphan.jpg")).toBeGreaterThan(-1);
+    expect(html.indexOf("orphan.jpg")).toBeLessThan(firstWaiting);
+    expect(html).toContain("Showing 1–10 of 11");
+  });
+
+  it("says entries wait on this device until the server acknowledges them", () => {
+    expect(render(SyncCenter)).toContain(
+      "Entries recorded on this device wait here until the server acknowledges them.",
+    );
+  });
+
   it("discards a failed entry only when confirmed, and says so if it fails", async () => {
     setWorkspace(ADMIN, {
       queue: [queued("bad", "discrepancy", {}, "Refused")],
@@ -730,6 +758,23 @@ function report(uuid: string, createdAt: number, over: object = {}) {
     createdAt,
     ...over,
   } as Discrepancy;
+}
+
+// A logbook photo by the administrator waiting to upload for a flight.
+function pendingPhoto(name: string, linkedUuid: string, error?: string) {
+  return {
+    key: `${linkedUuid}:${name}`,
+    linkedKind: "flight",
+    linkedUuid,
+    aircraftUuid: N206.uuid,
+    authorId: ADMIN.user.id,
+    name,
+    type: "image/jpeg",
+    size: 1,
+    queuedAt: 0,
+    error,
+    blob: new Blob(),
+  };
 }
 
 function queued(
