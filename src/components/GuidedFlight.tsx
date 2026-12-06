@@ -595,7 +595,8 @@ function DraftStage(
   if (!available)
     return (
       <NoticeBar tone="danger" icon={WarningCircle} className="flight-notice">
-        No longer available to you. Export or discard the draft.
+        This aircraft or checklist is no longer available to you. Export or
+        discard the draft.
       </NoticeBar>
     );
   if (done)
@@ -712,7 +713,8 @@ function PreflightPanel(props: DraftProps & { s: Snapshot }) {
         </h3>
       </div>
       <p className="flight-note">
-        Compare with the aircraft. If they differ, fix the flight log first.
+        Compare these last recorded readings with the aircraft. If they differ,
+        resolve the flight log before confirming.
       </p>
       <OpeningReadings draft={draft} aircraft={aircraft} />
       {aircraft && <LastFlightNote s={props.s} aircraft={aircraft} />}
@@ -875,8 +877,8 @@ function ShutdownPanel(props: DraftProps) {
         <h3 className="flight-section-title">Shutdown flight-log readings</h3>
       </div>
       <p className="flight-note">
-        Ending readings in hours. Primary meter:{" "}
-        {aircraft ? aircraftMeterLabels[aircraft.meter] : "Unknown"}.
+        Enter actual ending meter readings in hours. The aircraft’s primary
+        meter is {aircraft ? aircraftMeterLabels[aircraft.meter] : "Unknown"}.
       </p>
       <div className="flight-meters">
         {meters.map((m) => (

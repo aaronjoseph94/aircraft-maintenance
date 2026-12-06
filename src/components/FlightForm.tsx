@@ -370,7 +370,7 @@ function FlightNotices({ m }: { m: Model }) {
       {plan && (
         <NoticeBar icon={ClipboardText} className="flight-notice">
           {m.phase === "preflight"
-            ? "Filled from the plan. Confirm date and pilot, then add fuel and oil. Stays linked to the plan."
+            ? "Flight plan details are filled in below. Confirm the actual departure date and pilot, then enter preflight fuel and oil. The saved preflight remains linked to this plan."
             : "Verify the actual date, pilot, cycles, landings, and ending meter readings below. Saving links this entry to the plan; planned duration is never used as an actual meter reading."}
         </NoticeBar>
       )}
@@ -789,7 +789,7 @@ function DiscrepancyField({ defaultValue }: { defaultValue?: string }) {
           Discrepancy
         </>
       }
-      hint="Opens a linked report, even if the flight needs review."
+      hint="This creates a linked open report, even if the flight requires review."
     >
       <textarea
         name="discrepancy"
