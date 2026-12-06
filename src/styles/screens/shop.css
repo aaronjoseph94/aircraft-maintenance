@@ -529,8 +529,10 @@ input[type="checkbox"].shop-check:disabled {
   /* A percentage width stops the longest option (a long aircraft model)
      from setting the control's minimum width, which widened the page. */
   width: 100%;
-  min-height: calc(var(--control-h) - 2px);
-  margin: 0;
+  /* The select fills its bordered wrapper edge to edge, so the whole
+   * control is the tap target (44px on touch), not a box 2px short. */
+  min-height: var(--control-h);
+  margin: -1px 0;
   padding: 0 20px 0 0;
   border: 0;
   outline: 0;
@@ -552,7 +554,8 @@ input[type="checkbox"].shop-check:disabled {
   color: var(--muted);
 }
 .shop-date input {
-  min-height: calc(var(--control-h) - 2px);
+  min-height: var(--control-h);
+  margin-block: -1px;
   border: 0;
   outline: 0;
   background: transparent;
