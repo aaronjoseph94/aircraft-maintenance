@@ -80,7 +80,7 @@ export function OrganizationLook() {
     <Block
       id="organization-look"
       title="Look"
-      description="The accent color marks buttons, links and charts for everyone, and the sign-in screen. Status keeps green, amber and red, and PDFs and email keep the standard look."
+      description="The accent color marks buttons, links and charts for everyone, and the sign-in screen. Status keeps green, gold and red, and PDFs and email keep the standard look."
     >
       <BrandingRepair record={record} />
       <AsyncForm
