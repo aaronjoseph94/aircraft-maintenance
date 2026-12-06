@@ -477,7 +477,7 @@ describe("Discrepancy actions", () => {
     setWorkspace(ADMIN, { online: false });
     render(Discrepancies);
     handler("button Report a problem")();
-    expect(render(Discrepancies)).toContain("synced when connected");
+    expect(render(Discrepancies)).toContain("syncs when connected");
     const data = new FormData();
     data.set("aircraft", N208.uuid);
     data.set("description", " Oil leak ");

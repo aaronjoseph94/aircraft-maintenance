@@ -4,9 +4,9 @@
  * Layer: UI. A screen over the workspace snapshot; holds no business rules.
  * Dependencies: src/data (store, historyPages, historyLoads), src/domain
  *   (model, deferrals, discrepancyList, pilotView, retention, workOrders),
- *   ./design, ./ui,
- *   ./TermTip, ./recordDates, ./HistoryPager, and the deferral, parts, job
- *   card and work order components.
+ *   ./design, ./statusTone, ./ui, ./DataTable, ./TermTip, ./recordDates,
+ *   ./HistoryPager, and the deferral, parts, job card and work order
+ *   components.
  */
 import "../styles/screens/discrepancies.css";
 import { useMemo, useState, type ReactNode } from "react";
@@ -63,11 +63,18 @@ import {
   Toolbar,
   type IconType,
   useBreakpoint,
-  type Tone,
 } from "./design";
+import { standingTone } from "./statusTone";
 import { RequestPartsButton } from "./PartsRequests";
 import { dateTime, shortDate } from "./recordDates";
 import { DiscrepancyParts } from "./RequiredParts";
+import {
+  Pager,
+  SortableColumnHeader,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import { HistoryPager } from "./HistoryPager";
 import { LinkedTaskCards } from "./TaskCards";
 import { TermTip } from "./TermTip";
@@ -97,14 +104,30 @@ interface RowContext {
 
 const STANDING_PILLS: Record<
   ReportStanding,
-  { tone: Tone; icon: IconType; label: string }
+  { icon: IconType; label: string }
 > = {
-  open: { tone: "warn", icon: WarningCircle, label: "Open" },
-  grounding: { tone: "danger", icon: XCircle, label: "Grounds aircraft" },
-  deferred: { tone: "warn", icon: ClockCountdown, label: "Deferred" },
-  expired: { tone: "danger", icon: XCircle, label: "Deferral expired" },
-  resolved: { tone: "good", icon: CheckCircle, label: "Resolved" },
+  open: { icon: WarningCircle, label: "Open" },
+  grounding: { icon: XCircle, label: "Grounds aircraft" },
+  deferred: { icon: ClockCountdown, label: "Deferred" },
+  expired: { icon: XCircle, label: "Deferral expired" },
+  resolved: { icon: CheckCircle, label: "Resolved" },
 };
+// Most pressing first when the Status column sorts ascending.
+const STANDING_RANK: Record<ReportStanding, number> = {
+  expired: 0,
+  grounding: 1,
+  open: 2,
+  deferred: 3,
+  resolved: 4,
+};
+const REPORT_SORTS = {
+  problem: { type: "text", value: (d) => d.description },
+  reported: { type: "date", value: (d) => d.createdAt },
+  status: {
+    type: "number",
+    value: (d) => STANDING_RANK[reportStanding(d, localDate())],
+  },
+} satisfies TableSorts<Discrepancy>;
 const SHOW_OPEN = "open";
 const SHOW_ALL = "all";
 
@@ -113,7 +136,9 @@ const SHOW_ALL = "all";
  * by a search of registration, description, resolution and reporter, under
  * counts of every open, grounding, deferred and this month's resolved report.
  *
- * @returns One card of report rows, restacked on a phone. Under All, Load
+ * @returns One card of report rows, 10 a page, restacked on a phone; on a
+ *   wide screen the Problem, Reported and Status headers sort them, and the
+ *   figures above keep every grounding report in sight. Under All, Load
  *   older adds the resolved reports the workspace's window leaves out, and
  *   the total reads "in the last 3 months" (H3): the counts cover the
  *   workspace, not the older reports loaded. Reporting a problem queues it
@@ -230,9 +255,7 @@ export function ReportDialog({
       >
         <ReportFields aircraft={aircraft} initial={initial} />
         {!online && (
-          <p className="callout">
-            This report will be saved on this device and synced when connected.
-          </p>
+          <p className="callout">Saved on this device; syncs when connected.</p>
         )}
       </AsyncForm>
     </Dialog>
@@ -251,12 +274,11 @@ function DiscrepancyHeader({
       eyebrow="MAINTENANCE REPORTS"
       title="Discrepancies"
       accent="and write-ups."
-      description="Report a problem from the air or on the ground. Keep the resolution on record."
+      description="Report problems and record their fixes."
       actions={
         canReport && (
           <button type="button" className="button primary" onClick={onReport}>
-            <Warning size={18} weight="bold" aria-hidden="true" /> Report a
-            problem
+            <Warning size={18} aria-hidden="true" /> Report a problem
           </button>
         )
       }
@@ -326,7 +348,7 @@ function DiscrepancySummary({ counts }: { counts: DiscrepancyCounts }) {
   );
 }
 
-// A summary figure; its icon takes the status colour beside its word, or
+// A summary figure; its icon takes the status colour beside its ink word, or
 // above it when the tile is too narrow for both.
 function Figure({
   icon: Icon,
@@ -358,25 +380,55 @@ function ReportList({
   actions: ReportActions;
 }) {
   const { reports, anyListed } = listedReports(s, filters);
-  const phone = useBreakpoint() === "phone";
+  const breakpoint = useBreakpoint();
+  // Rows hold state (an open disclosure, older work orders found), so the
+  // body is not keyed by the view's motion key.
+  const view = useTableView(reports, REPORT_SORTS, {
+    resetKey: `${filters.search}|${filters.showResolved}`,
+  });
   if (!reports.length) return <NoReports anyListed={anyListed} />;
   const row = {
     s,
     today: localDate(),
     pilotView: isPilotView(s),
-    phone,
+    phone: breakpoint === "phone",
     actions,
   };
   return (
     <div className="ds-rows disc-reports">
-      <div className="ds-row ds-row-head disc-head" aria-hidden="true">
-        <span>Problem</span>
-        <span>Reported</span>
-        <span>Status</span>
+      <div role="table" aria-label="Discrepancy reports">
+        <ReportHead view={breakpoint === "desktop" ? view : undefined} />
+        <div role="rowgroup">
+          {view.rows.map((d) => (
+            <ReportRow key={d.uuid} row={row} report={d} />
+          ))}
+        </div>
       </div>
-      {reports.map((d) => (
-        <ReportRow key={d.uuid} row={row} report={d} />
-      ))}
+      <Pager {...view.pager} label="Report pages" />
+    </div>
+  );
+}
+
+// The header shows from 1100px only; below it no sort button is offered,
+// as a hidden one would take keyboard focus out of sight.
+function ReportHead({
+  view,
+}: {
+  view?: { th(key: keyof typeof REPORT_SORTS): ThSortProps };
+}) {
+  return (
+    <div role="rowgroup">
+      <div role="row" className="ds-row disc-head">
+        <SortableColumnHeader {...view?.th("problem")}>
+          Problem
+        </SortableColumnHeader>
+        <SortableColumnHeader {...view?.th("reported")}>
+          Reported
+        </SortableColumnHeader>
+        <SortableColumnHeader {...view?.th("status")}>
+          Status
+        </SortableColumnHeader>
+      </div>
     </div>
   );
 }
@@ -407,32 +459,31 @@ function ReportRow({
   const standing = reportStanding(d, today);
   const resolvable = d.status === "open" && can(s, d.aircraftUuid, "resolve");
   return (
-    <article className={`ds-row disc-report is-${standing}`}>
+    <div role="row" className={`ds-row disc-report is-${standing}`}>
       <ReportProblem s={s} report={d} />
       <ReportedBy s={s} report={d} />
       <ReportStatus report={d} standing={standing} />
       {resolvable && (
-        <div className="disc-primary">
+        <div role="cell" className="disc-primary">
           <button
             type="button"
             className="button small primary"
             disabled={actions.disabled}
             onClick={() => actions.onResolve(d.uuid)}
           >
-            <Check size={16} weight="bold" aria-hidden="true" /> Record
-            resolution
+            <Check size={16} aria-hidden="true" /> Record resolution
           </button>
         </div>
       )}
       <ReportDetails s={s} report={d} pilotView={pilotView} />
       <ReportTools report={d} canDefer={resolvable && !d.deferral} row={row} />
-    </article>
+    </div>
   );
 }
 
 function ReportProblem({ s, report: d }: ReportProps) {
   return (
-    <div className="disc-problem">
+    <div role="cell" className="disc-problem">
       <p className="disc-text">{d.description}</p>
       <small>
         {s.aircraft.find((a) => a.uuid === d.aircraftUuid)?.registration}
@@ -444,11 +495,11 @@ function ReportProblem({ s, report: d }: ReportProps) {
 }
 
 // "Reported by" is hidden on wide screens, where the column says it, but
-// stays for screen readers because the column header is hidden from them.
+// stays for screen readers: below 1100px the column header is gone.
 function ReportedBy({ s, report: d }: ReportProps) {
   const reporter = s.members.find((m) => m.id === d.authorId)?.name;
   return (
-    <div className="disc-by">
+    <div role="cell" className="disc-by">
       {reporter ? (
         <>
           <span className="disc-by-label">Reported by </span>
@@ -472,8 +523,8 @@ function ReportStatus({
   const pill = STANDING_PILLS[standing];
   const expiry = d.status === "open" && d.deferral && expiryNote(d.deferral);
   return (
-    <div className="disc-status">
-      <StatusPill tone={pill.tone} icon={pill.icon}>
+    <div role="cell" className="disc-status">
+      <StatusPill tone={standingTone(standing)} icon={pill.icon}>
         {pill.label}
       </StatusPill>
       {expiry && <small>{expiry}</small>}
@@ -493,7 +544,7 @@ function ReportDetails({
   const orders = pilotView ? [] : reportWorkOrders(s, d.uuid);
   if (!d.deferral && !d.resolution && pilotView) return null;
   return (
-    <div className="disc-details">
+    <div role="cell" className="disc-details">
       {d.deferral && (
         <div className="disc-note disc-deferral">
           <DeferralStatus report={d} />
@@ -589,14 +640,19 @@ function ReportTools(props: {
   row: RowContext;
 }) {
   if (!props.canDefer && props.row.pilotView) return null;
-  if (!props.row.phone) return <ToolButtons {...props} />;
   return (
-    <details className="disc-more">
-      <summary>
-        More actions <CaretDown size={16} aria-hidden="true" />
-      </summary>
-      <ToolButtons {...props} />
-    </details>
+    <div role="cell" className="disc-tools-cell">
+      {props.row.phone ? (
+        <details className="disc-more">
+          <summary>
+            More actions <CaretDown size={16} aria-hidden="true" />
+          </summary>
+          <ToolButtons {...props} />
+        </details>
+      ) : (
+        <ToolButtons {...props} />
+      )}
+    </div>
   );
 }
 

@@ -43,14 +43,16 @@
   flex: none;
   color: var(--muted);
 }
+/* The icon carries the status colour; the label beside it stays muted ink.
+ * Caution icons take --warn-icon (src/styles/tokens.css). */
 .disc-stat-label.is-warn > svg {
-  color: var(--warn);
+  color: var(--warn-icon);
 }
 .disc-stat-label.is-danger > svg {
-  color: var(--danger);
+  color: var(--danger-dot);
 }
 .disc-stat-label.is-good > svg {
-  color: var(--good);
+  color: var(--good-dot);
 }
 /* Two short chips: never scroll them. The shared row's max-width meets its
  * own negative margin and clipped the last chip by a few pixels. */
@@ -75,6 +77,13 @@
   --cols: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1fr) 172px;
   column-gap: 24px;
 }
+/* The .data-table header look: 44px tall, so a sort button fills it. */
+.ds-row.disc-head {
+  min-height: 44px;
+  padding-block: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .disc-report {
   grid-template-areas:
     "problem by status primary"
@@ -87,7 +96,7 @@
 /* A grounding report keeps its word and icon; the rule at its edge only
  * helps the eye find it in a long list. */
 .disc-report:is(.is-grounding, .is-expired) {
-  box-shadow: inset 3px 0 0 var(--danger);
+  box-shadow: inset 4px 0 0 var(--danger-dot);
 }
 .disc-problem {
   grid-area: problem;
@@ -132,7 +141,7 @@
 }
 .disc-note {
   padding: 14px 16px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
   background: var(--surface2);
   font-size: 14.5px;
   line-height: 1.55;
@@ -153,14 +162,16 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
-  color: var(--good);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 13px;
   font-weight: var(--fw-medium);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
-/* The shared deferral box is amber with muted text, below 4.5:1; here it
- * sits on the neutral note instead. */
+.disc-note-label > svg {
+  flex: none;
+  color: var(--good-dot);
+}
+/* The shared deferral box brings its own frame and muted text; here it sits
+ * on the neutral note in ink instead. */
 .disc-deferral .deferral {
   margin: 0;
   padding: 0;
@@ -185,18 +196,21 @@
 /* ---------- Secondary tools: quiet text buttons in one wrapping row ------
  * The tools are other components' `.button.small`; here they read as links
  * so each report shows one filled button. */
-.disc-tools {
+.disc-tools-cell {
   grid-area: tools;
+  min-width: 0;
+}
+.disc-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
   margin-left: -10px;
 }
 .disc-tools .button.small {
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: var(--control-h-small);
+  padding: 6px 12px;
   border-color: transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   background: none;
   box-shadow: none;
   color: var(--blue-ink);
@@ -206,15 +220,12 @@
   border-color: transparent;
   background: var(--blue-soft);
 }
-.disc-more {
-  grid-area: tools;
-}
 .disc-more > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   color: var(--blue-ink);
   font-size: 14.5px;
   font-weight: var(--fw-medium);
@@ -223,6 +234,9 @@
 }
 .disc-more > summary::-webkit-details-marker {
   display: none;
+}
+.disc-more > summary > svg {
+  transition: transform var(--dur-fast) var(--ease);
 }
 .disc-more[open] > summary > svg {
   transform: rotate(180deg);
@@ -311,10 +325,31 @@
     width: 100%;
   }
 }
+/* Reports rise in one after another on mouse-and-keyboard screens;
+ * tokens.css stops it under prefers-reduced-motion. */
+@media (hover: hover) and (pointer: fine) {
+  .disc-report {
+    animation: rise var(--dur-slow) var(--ease) both;
+  }
+  .disc-report:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+  .disc-report:nth-child(n + 3) {
+    animation-delay: calc(var(--stagger) * 2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc-report {
+    animation: none;
+  }
+  .disc-more > summary > svg {
+    transition: none;
+  }
+}
 /* Phones and touch screens: every tool keeps a 44px tap target. */
 @media (max-width: 759px), (pointer: coarse) {
   .disc-primary > .button,
   .disc-tools .button.small {
-    min-height: 44px;
+    min-height: var(--control-h-touch);
   }
 }
