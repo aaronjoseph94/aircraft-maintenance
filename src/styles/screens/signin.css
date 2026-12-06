@@ -1,25 +1,50 @@
 /*
- * Responsibility: Styles for the signed-out screens: the welcome card that
- *   holds sign-in, first-run setup, access expired and failures.
+ * Responsibility: Styles for the signed-out screens: the sky band and the
+ *   welcome card that holds sign-in, first-run setup, access expired and
+ *   failures.
  * Layer: UI. Selectors are scoped by `welcome-`, `forgot-` or `setup-box`
  *   classes, so nothing here restyles a workspace screen.
  * Dependencies: src/styles/tokens.css (colours, shadows, radii, motion),
  *   src/styles.css (.button, .field).
  *
- * The welcome screen is the white page with the wordmark and one card: no
- * picture behind it.
+ * The first screen a person sees: the app's sky band across the top, the
+ * rounded sheet overlapping it, and one white card centred over the join,
+ * as every signed-in screen's header and sheet meet. No picture behind it.
  */
 
-/* ---------- Welcome card (src/main.tsx) ---------- */
+/* ---------- Band, sheet and card (src/main.tsx) ---------- */
 .welcome {
+  --welcome-band: clamp(190px, 34vh, 320px);
   position: relative;
+  isolation: isolate;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 28px;
-  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px);
+  padding: clamp(28px, 6vh, 64px) clamp(16px, 4vw, 48px) clamp(20px, 4vw, 48px);
+  background: var(--bg);
+}
+.welcome::before,
+.welcome::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.welcome::before {
+  top: 0;
+  height: var(--welcome-band);
+  background: var(--band);
+}
+/* The sheet's rounded top edge, drawn over the foot of the band. */
+.welcome::after {
+  top: calc(var(--welcome-band) - var(--radius-page));
+  height: var(--radius-page);
+  border-radius: var(--radius-page) var(--radius-page) 0 0;
   background: var(--bg);
 }
 /* The card is the page's <main>: flex, max-width and margin undo the app
@@ -29,7 +54,7 @@
   width: min(460px, 100%);
   max-width: none;
   margin: 0;
-  padding: clamp(24px, 4vw, 40px);
+  padding: clamp(22px, 5vw, 40px);
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -45,16 +70,16 @@
   margin: 0 0 26px;
 }
 .welcome-card h1 {
-  font-weight: var(--fw-semibold);
-  font-size: clamp(28px, 3vw, 34px);
-  letter-spacing: -0.02em;
+  font-weight: var(--fw-light);
+  font-size: clamp(30px, 3.4vw, 38px);
+  letter-spacing: -0.025em;
   line-height: 1.12;
+  text-wrap: balance;
 }
 .welcome-card > h1 + p {
   margin: 8px 0 22px;
   color: var(--muted);
   font-size: 16px;
-  font-weight: var(--fw-light);
 }
 .welcome-card > p {
   font-size: 15.5px;
@@ -85,12 +110,12 @@
   width: 100%;
 }
 .welcome-card .button.primary {
-  min-height: 52px;
-  font-size: 17px;
+  min-height: 46px;
+  font-size: 16px;
 }
 .welcome-card > .button:not(.primary) {
-  min-height: 48px;
-  font-size: 16px;
+  min-height: var(--control-h-touch);
+  font-size: 15px;
 }
 .welcome-label-row {
   display: flex;
@@ -98,18 +123,43 @@
   align-items: baseline;
   gap: 12px;
 }
+/* An inline text button no taller than the label row, so its focus ring hugs
+ * the word. The z-index lifts the ring above the password input just below;
+ * the negative margin keeps the word flush with the input's right edge. */
 .forgot-link {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: none;
-  padding: 0;
-  min-height: 0;
+  margin: 0 -4px 0 0;
+  padding: 1px 4px;
+  border-radius: 4px;
   color: var(--blue-ink);
   font-weight: var(--fw-medium);
   font-size: 14px;
+  line-height: 1.25;
 }
 .forgot-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* Touch screens: the row grows to a 44px tap height and an unpainted hit
+ * area fills it upward from the word, so the target never reaches the
+ * input. `last baseline` keeps label and word on one line at the row's foot. */
+@media (pointer: coarse) {
+  .welcome-label-row {
+    min-height: var(--control-h-touch);
+    align-items: flex-end;
+    align-items: last baseline;
+  }
+  .forgot-link::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--control-h-touch);
+  }
 }
 .forgot-help {
   margin: -6px 0 14px;
@@ -135,7 +185,6 @@
 .welcome-card .welcome-footnote {
   margin-top: 18px;
   font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
   color: var(--muted);
   text-align: center;
 }
@@ -144,7 +193,8 @@
 }
 .setup-box {
   background: var(--surface2);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
+  overflow-wrap: anywhere;
   padding: 16px 18px;
   font-size: 14.5px;
   color: var(--muted);
@@ -155,4 +205,13 @@
 }
 .setup-box p {
   margin-top: 6px;
+}
+/* A short or narrow screen starts the card on the band instead of centring
+ * it, so the keyboard never pushes the fields out of view. */
+@media (max-width: 759px), (max-height: 700px) {
+  .welcome {
+    --welcome-band: 168px;
+    justify-content: flex-start;
+    padding-top: 56px;
+  }
 }
