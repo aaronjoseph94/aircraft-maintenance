@@ -232,6 +232,10 @@ describe("assistantFetch: what comes back", () => {
     expect(JSON.stringify(await call())).not.toContain(MARKER);
   });
 
+  it("limits a body to 1 MiB", () => {
+    expect(MAX_PROVIDER_BODY_BYTES).toBe(1024 * 1024);
+  });
+
   it("reads a body of exactly the limit", async () => {
     stubNetwork(() => new Response(bodyOf(MAX_PROVIDER_BODY_BYTES)));
     expect(await call()).toMatchObject({
