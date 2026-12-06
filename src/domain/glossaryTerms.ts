@@ -388,7 +388,7 @@ const ENTRIES = {
     term: "Tracking budget",
     topic: "app",
     definition:
-      "The most [flight tracking](flight-tracking) may spend in a month, worth at most $50. Each Flight Program gets an equal share, and a lookup that would go over is refused before it costs anything.",
+      "The most [flight tracking](flight-tracking) may spend in a month, set by a system administrator in US dollars (at most $200; $50 until it is set). Each Flight Program gets an equal share, and a lookup that would go over is refused before it costs anything.",
   },
   tsn: {
     term: "TSN",
