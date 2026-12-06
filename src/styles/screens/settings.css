@@ -777,8 +777,8 @@
   gap: var(--space-1) var(--space-3);
   white-space: normal;
 }
-/* The expiry date is a small line under the row's button, half its old size
- * but kept at the 12px floor so it stays readable. */
+/* The expiry date is a small line under the row's button, down from 15px to
+ * the 12px floor so it stays readable. */
 .set-dates .ds-list-meta {
   order: 1;
   font-size: 12px;
