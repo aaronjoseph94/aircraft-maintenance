@@ -815,7 +815,8 @@ const TEMPLATE_COLUMNS = [
 const TEMPLATE_COLS =
   "minmax(0, 1.1fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 1.65fr)";
 const SELECT_COL = "28px ";
-const TEMPLATE_SORTS = {
+/** How each sortable column of a template group orders its templates. */
+export const TEMPLATE_SORTS = {
   name: { type: "text", value: (t) => t.name },
   tasks: { type: "number", value: (t) => t.tasks.length },
 } satisfies TableSorts<InspectionTemplate>;

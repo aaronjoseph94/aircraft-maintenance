@@ -29,6 +29,8 @@ import {
   TemplateEditor,
   TemplateIntervals,
 } from "./InspectionTemplates";
+import { TEMPLATE_SORTS } from "./InspectionTemplates";
+import { sortRows } from "../domain/tableView";
 
 type Props = Record<string, unknown>;
 type Handler = (event?: unknown) => unknown;
@@ -427,5 +429,20 @@ describe("CSV import", () => {
     expect(link).toMatchObject({ download: "inspection-templates.csv" });
     expect(link.click).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("template sorts", () => {
+  it("orders a group's templates by name or by their task count", () => {
+    type Template = Parameters<typeof TEMPLATE_SORTS.name.value>[0];
+    const rows = [
+      { name: "Phase 2", tasks: [1, 2, 3] },
+      { name: "Annual", tasks: [1] },
+      { name: "Phase 1", tasks: [1, 2] },
+    ] as unknown as Template[];
+    const names = (key: keyof typeof TEMPLATE_SORTS, dir: "asc" | "desc") =>
+      sortRows(rows, TEMPLATE_SORTS[key], dir).map((t) => t.name);
+    expect(names("name", "asc")).toEqual(["Annual", "Phase 1", "Phase 2"]);
+    expect(names("tasks", "desc")).toEqual(["Phase 2", "Phase 1", "Annual"]);
   });
 });
