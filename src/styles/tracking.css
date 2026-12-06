@@ -1,0 +1,142 @@
+/*
+ * Responsibility: The look of flight tracking outside its screen: the
+ *   provider credit, a route's times and legs, and the Settings panel's form
+ *   and providers.
+ * Layer: UI. Styles for FlightRoute, PositionCredit, TrackingSettings and
+ *   TrackingPrices.
+ * Dependencies: src/styles/tokens.css (colours, spacing, radii, type).
+ *
+ * Every row wraps rather than scrolls, so the panels fit a 390 px phone;
+ * colours are tokens, so the dark themes follow.
+ */
+.tracking-note {
+  margin: 0;
+  color: var(--muted);
+}
+/* A provider's credit beside the positions it supplied (ADR-0018). */
+.tracking-credit {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+/* A route: its airports, the times table and the legs. */
+.tracking-route {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tracking-route p {
+  margin: 0;
+}
+.tracking-route-line {
+  font-weight: var(--fw-semibold);
+}
+.tracking-times {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.tracking-times :is(th, td) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.tracking-times thead th,
+.tracking-times tbody th {
+  color: var(--muted);
+  font-weight: var(--fw-medium);
+}
+.tracking-legs {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings → System → Flight tracking. */
+.tracking-settings,
+.tracking-settings fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tracking-settings .button {
+  justify-self: start;
+}
+.tracking-providers {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.tracking-providers h4 {
+  margin: 0;
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-semibold);
+}
+.tracking-providers ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tracking-providers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.tracking-provider-text {
+  display: grid;
+  flex: 1 1 260px;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.tracking-provider-text p {
+  margin: 0;
+}
+.tracking-provider-text a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.tracking-provider-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tracking-prices {
+  display: grid;
+  gap: var(--space-3);
+}
+.tracking-prices summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue-ink);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.tracking-prices p {
+  margin: 0;
+}
+.tracking-prices fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.tracking-prices legend {
+  padding: 0;
+  font-weight: var(--fw-semibold);
+}
