@@ -2,14 +2,17 @@
  * Responsibility: Pins flight tracking's server side: who may look up a
  *   position, the switch, the shared cache, the budget and refunds, that the
  *   key never leaves the server, who may change the settings, the fleet's
- *   positions and Refresh positions, and the snapshot's tracking part.
+ *   positions and Refresh positions, who gets a stored route, and the
+ *   snapshot's tracking part.
  * Layer: Test. convex-test suite with the provider stubbed; never shipped.
- * Dependencies: convex (tracking, trackingFleet, trackingSettings,
- *   operations), tests/fixtures/trackingWorld.ts, src/domain (tracking,
- *   trackingProviders).
+ * Dependencies: convex (collections, tracking, trackingFleet,
+ *   trackingSettings, operations), tests/fixtures/trackingWorld.ts,
+ *   src/domain (model, tracking, trackingProviders).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
+import { flightColumns } from "./collections";
+import type { Flight } from "../src/domain/model";
 import {
   DEFAULT_TRACKING_SETTINGS,
   TRACKING_OFF_MESSAGE,
@@ -35,6 +38,8 @@ const SESSION_REQUIRED = "An active account and session are required.";
 const STALE_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
 const FIVE_MINUTES = 5 * 60_000;
+const DAY_MS = 86_400_000;
+const FLIGHT = "stored-route-flight";
 
 let world: TrackingWorld;
 
@@ -238,6 +243,7 @@ describe("All aircraft and Refresh positions", () => {
     expect((await positions("outsider")).map((r) => r.registration)).toEqual([
       "N900OP",
     ]);
+    expect(await positions("untracked")).toEqual([]);
     expect(await positions("owner")).toEqual([]);
     expect(await positions("board")).toEqual([]);
     expect(JSON.stringify(admin)).not.toContain(OWNED);
@@ -255,6 +261,18 @@ describe("All aircraft and Refresh positions", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("refuses a refresh to who may read but not track", async () => {
+    const fetcher = stubProvider();
+    for (const role of ["untracked", "owner", "board"] as const)
+      await expect(
+        world.as(role).action(api.trackingFleet.refresh, {
+          aircraftUuids: [OWNED],
+          programUuid: PROGRAM,
+        }),
+      ).rejects.toThrow(DENIED);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("refreshes each aircraft once, as one lookup of the person", async () => {
     const fetcher = stubProvider();
     const results = await world.as("pilot").action(api.trackingFleet.refresh, {
@@ -265,3 +283,57 @@ describe("All aircraft and Refresh positions", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("a stored route", () => {
+  beforeEach(async () => {
+    await switchOn(world);
+    await seedStoredRoute();
+  });
+
+  const route = (role: Role) =>
+    world
+      .as(role)
+      .action(api.tracking.route, { flightUuid: FLIGHT, programUuid: PROGRAM });
+
+  it("is served free to who may track, and refused to who may not", async () => {
+    const fetcher = stubProvider();
+    await expect(route("pilot")).resolves.toMatchObject({ found: true });
+    for (const role of ["untracked", "owner", "board"] as const)
+      await expect(route(role)).rejects.toThrow(DENIED);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+async function seedStoredRoute() {
+  const now = Date.now();
+  const flight: Flight = {
+    uuid: FLIGHT,
+    aircraftUuid: OWNED,
+    authorId: "pilot",
+    pilotId: "pilot",
+    submittedAt: now - DAY_MS,
+    status: "accepted",
+    startTime: new Date(now - DAY_MS).toISOString(),
+    hobbsOn: 3600,
+    landings: 1,
+    cycles: 1,
+    origin: "KAPA",
+    destination: "KPUB",
+    operation: "Private (Part 91)",
+    flightRules: "VFR",
+    remarks: "",
+    discrepancy: "",
+  };
+  await world.t.run(async (ctx) => {
+    await ctx.db.insert("flights", { ...flight, ...flightColumns(flight) });
+    await ctx.db.insert("flightTracks", {
+      flightUuid: FLIGHT,
+      aircraftUuid: OWNED,
+      programUuid: PROGRAM,
+      provider: "flightaware",
+      fetchedAt: now,
+      found: true,
+      legs: [],
+    });
+  });
+}
