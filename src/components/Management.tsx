@@ -6,11 +6,10 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (model, management, maintenance, forecast,
  *   shelfLife, componentInventory, partsPlanning, ata, programs, addresses,
- *   inventoryAttachments, remainingMeters, rejection), ./ManagementShared
- *   and sibling screens' parts (Components, PartsRequests, PurchaseOrders,
- *   TaskCards, WorkOrders, Manuals, RequiredParts, Inventory*,
- *   StockLevelChart), ./RemainingMeter, ./ui, ./design, ./charts, and
- *   src/domain/maintenanceCharts.ts.
+ *   costs, inventoryAttachments, remainingMeters, rejection, fieldDiff,
+ *   keepMineRules), sibling screens' parts (Components, PartsRequests,
+ *   InspectionRowCells, Manuals, RequiredParts, Inventory*, TaskCsvImport),
+ *   ./RemainingMeter, ./ui, ./design, ./statusTone and ./DataTable.
  *
  * Record lists keep real <table> markup restyled as CSS-grid cards, with
  * explicit table roles because some browsers drop table semantics when display
@@ -20,11 +19,11 @@ import { ScheduleTracking } from "./ScheduleTracking";
 import { CalendarExemptionFields } from "./CalendarExemptionFields";
 import { AddressFields } from "./AddressFields";
 import { addressFromForm } from "../domain/addresses";
+import { formatCents } from "../domain/costs";
+import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { RequestPartsButton } from "./PartsRequests";
-import { InspectionPOButton } from "./PurchaseOrders";
 import { InventoryPrintButtons } from "./InventoryPrinting";
 import { ScanButton } from "./InventoryScanner";
-import { StockLevelChart } from "./StockLevelChart";
 import {
   EXPIRING_SOON_DAYS,
   matchesShelfLife,
@@ -49,17 +48,25 @@ import {
 } from "../domain/partsPlanning";
 import { PartsAvailability, requiredPartsFromForm } from "./RequiredParts";
 import { TaskCsvImportButton } from "./TaskCsvImport";
+import { ManualReferenceFields, manualReferenceFromForm } from "./Manuals";
 import {
-  ManualLink,
-  ManualReferenceFields,
-  manualReferenceFromForm,
-} from "./Manuals";
-import { LinkedTaskCards } from "./TaskCards";
-import { AddToWorkOrder } from "./WorkOrders";
+  InspectionActionsCell,
+  InspectionPartsCell,
+  InspectionSummaryCell,
+  inspectionSource,
+  type InspectionLook,
+} from "./InspectionRowCells";
 import { programPermission } from "../domain/programs";
 import { ataChapterSchema } from "../domain/ata";
 import { AtaChapterField } from "./AtaChapterField";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   can,
   hours,
@@ -97,8 +104,6 @@ import {
   type RemainingMeter as RemainingMeterValue,
 } from "../domain/remainingMeters";
 import { RemainingMeter } from "./RemainingMeter";
-import { inspectionStatusSlices } from "../domain/maintenanceCharts";
-import { Donut } from "./charts";
 import { AsyncForm, Field, Modal, errorText, value } from "./ui";
 import {
   useStaleSave,
@@ -114,21 +119,24 @@ import {
   NoticeBar,
   PageHeader,
   SearchField,
+  Segmented,
   StatTile,
   StatsStrip,
   StatusPill,
   Switch,
   Toolbar,
+  useBreakpoint,
   type IconType,
   type Tone,
 } from "./design";
+import { dueTone } from "./statusTone";
+import { Pager, SortableTh, usePagedList, type ThSortProps } from "./DataTable";
 import {
   Airplane,
   Archive,
   ArrowsDownUp,
   CalendarBlank,
   CalendarCheck,
-  Check,
   ClipboardText,
   Clock,
   Drop,
@@ -144,7 +152,6 @@ import {
   Warning,
   WifiSlash,
 } from "@phosphor-icons/react";
-import type { CSSProperties } from "react";
 import { FactLabel, IconSelect } from "./MaintenanceUi";
 import "../styles/screens/maintenance.css";
 import {
@@ -159,8 +166,6 @@ import {
 export { Components } from "./Components";
 
 const HOUR_SECONDS = 3600;
-// Rows after the eighth share one entrance-animation delay.
-const MAX_STAGGERED_ROWS = 8;
 const UNMEASURED: ReturnType<typeof inspectionStatus> = {
   hoursRemaining: undefined,
   cyclesRemaining: undefined,
@@ -196,32 +201,27 @@ export function Inspections() {
   const { s, writable, execute } = useManagement();
   const screen = useInspectionScreen();
   const editable = s.aircraft.filter((a) => can(s, a.uuid, "maintenance"));
-  const list = sortedInspections(s, screen);
-  const props = { s, writable, screen, editable };
+  const { list, measures } = useInspectionList(s, screen);
+  const props = { s, writable, screen, editable, measures };
   return (
     <>
       <InspectionsHeader {...props} />
-      <InspectionFilters s={s} screen={screen} />
+      {list.length > 0 && <InspectionStats measures={measures} list={list} />}
+      <InspectionFilters
+        s={s}
+        screen={screen}
+        measures={measures}
+        list={list}
+      />
       {!writable && <CachedNotice />}
       {list.length ? (
-        <>
-          <InspectionStatusChart s={s} list={list} />
-          <InspectionTable {...props} list={list} />
-        </>
+        <InspectionList {...props} list={list} />
       ) : (
         <EmptyState title="No inspection schedules">
           Create a schedule after an aircraft is configured.
         </EmptyState>
       )}
-      {screen.requestInspectionUuid && (
-        <RequestPartsButton
-          key={screen.requestInspectionUuid}
-          initialOpen
-          label="Add parts / repair request"
-          source={inspectionSource(screen.requestInspectionUuid)}
-          onClose={() => screen.setRequestInspectionUuid("")}
-        />
-      )}
+      <InspectionPartsRequest screen={screen} />
       {screen.selected && (
         <InspectionDialog
           {...props}
@@ -230,6 +230,19 @@ export function Inspections() {
         />
       )}
     </>
+  );
+}
+
+function InspectionPartsRequest({ screen }: { screen: InspectionScreen }) {
+  if (!screen.requestInspectionUuid) return null;
+  return (
+    <RequestPartsButton
+      key={screen.requestInspectionUuid}
+      initialOpen
+      label="Add parts / repair request"
+      source={inspectionSource(screen.requestInspectionUuid)}
+      onClose={() => screen.setRequestInspectionUuid("")}
+    />
   );
 }
 
@@ -264,7 +277,6 @@ export function Inventory() {
         <LinkedItemNotice {...props} />
       )}
       <InventoryStats stock={stock} />
-      <StockLevelChart stock={stock.stock} />
       <InventoryFilters view={view} />
       <InventoryList {...props} stock={stock} />
       <StorageLocations locations={stock.locations} view={view} />
@@ -281,7 +293,7 @@ function CachedNotice() {
   );
 }
 
-/** "8.8 h remaining", "3 landings overdue", "due today". */
+/** "8.8 h remaining", "3 landings overdue", "Due today". */
 function remainingLabel(value: number, basis: Basis) {
   if (value === 0) return basis === "days" ? "Due today" : "Due now";
   const amount = Math.abs(value);
@@ -293,25 +305,37 @@ function remainingLabel(value: number, basis: Basis) {
   return `${text} ${value < 0 ? "overdue" : "remaining"}`;
 }
 
-type Look = { label: string; tone: Tone; icon: IconType };
+type StatusName = ReturnType<typeof inspectionStatus>["status"];
+type StatusCounts = Record<StatusName, number>;
+
+// Most pressing first, as the filter pills and the summary tiles read.
+const STATUS_ORDER: readonly StatusName[] = [
+  "overdue",
+  "due-soon",
+  "scheduled",
+  "unknown",
+];
+const STATUS_ICONS: Record<StatusName, IconType> = {
+  overdue: Warning,
+  "due-soon": Clock,
+  scheduled: CalendarCheck,
+  unknown: CalendarBlank,
+};
+const ALL_STATUSES = "";
+const PHASE_SORT = "phase";
+const DATE_SORT = "date";
 
 function inspectionLook(
   status: ReturnType<typeof inspectionStatus>["status"],
   archived?: boolean,
-): Look {
+): InspectionLook {
   if (archived) return { label: "Archived", tone: "neutral", icon: Archive };
-  const label = inspectionStatusLabels[status];
-  if (status === "overdue") return { label, tone: "danger", icon: Warning };
-  if (status === "due-soon") return { label, tone: "warn", icon: Clock };
-  const icon = status === "scheduled" ? CalendarCheck : CalendarBlank;
-  return { label, tone: "neutral", icon };
+  return {
+    label: inspectionStatusLabels[status],
+    tone: dueTone(status),
+    icon: STATUS_ICONS[status],
+  };
 }
-
-const inspectionSource = (uuid: string) => ({
-  kind: "inspection" as const,
-  uuid,
-  workOrderUuid: "",
-});
 
 type InspectionScreen = ReturnType<typeof useInspectionScreen>;
 type InspectionProps = {
@@ -319,7 +343,15 @@ type InspectionProps = {
   writable: boolean;
   screen: InspectionScreen;
   editable: Aircraft[];
+  measures: Measures;
 };
+type Measured = ReturnType<typeof measureInspection>;
+/** Each listed schedule's aircraft and status, by schedule uuid. */
+type Measures = Map<string, Measured>;
+type ListKeys = Pick<
+  InspectionScreen,
+  "filter" | "showArchived" | "sortBy" | "sortDescending"
+>;
 
 function useInspectionScreen() {
   const [requestInspectionUuid, setRequestInspectionUuid] = useState("");
@@ -327,8 +359,9 @@ function useInspectionScreen() {
     [selected, setSelected] = useState<Inspection | "new" | null>(null),
     [complete, setComplete] = useState(false),
     [showArchived, setShowArchived] = useState(false),
-    [sortBy, setSortBy] = useState("phase"),
-    [sortDescending, setSortDescending] = useState(false);
+    [sortBy, setSortBy] = useState(PHASE_SORT),
+    [sortDescending, setSortDescending] = useState(false),
+    [status, setStatus] = useState(ALL_STATUSES);
   const open = (inspection: Inspection | "new", completing: boolean) => {
     setSelected(inspection);
     setComplete(completing);
@@ -337,13 +370,53 @@ function useInspectionScreen() {
     ...{ requestInspectionUuid, setRequestInspectionUuid, filter, setFilter },
     ...{ selected, setSelected, complete, setComplete, open },
     ...{ showArchived, setShowArchived, sortBy, setSortBy },
-    ...{ sortDescending, setSortDescending },
+    ...{ sortDescending, setSortDescending, status, setStatus },
   };
+}
+
+// The listed schedules, and each one measured once: the counts, the status
+// filter and the rows all read the same measures.
+function useInspectionList(s: Snapshot, screen: InspectionScreen) {
+  const { filter, showArchived, sortBy, sortDescending } = screen;
+  const list = useMemo(
+    () =>
+      sortedInspections(s, { filter, showArchived, sortBy, sortDescending }),
+    [s, filter, showArchived, sortBy, sortDescending],
+  );
+  const measures = useMemo(
+    (): Measures => new Map(list.map((i) => [i.uuid, measureInspection(s, i)])),
+    [s, list],
+  );
+  return { list, measures };
+}
+
+function measureOf(measures: Measures, i: Inspection): Measured {
+  const measured = measures.get(i.uuid);
+  if (!measured)
+    throw new Error(`Inspection ${i.uuid} is not among the listed schedules.`);
+  return measured;
+}
+
+// How many live schedules hold each status. An archived schedule has no
+// live status, so it is counted nowhere.
+function statusCounts(measures: Measures, list: Inspection[]): StatusCounts {
+  const counts = { overdue: 0, "due-soon": 0, scheduled: 0, unknown: 0 };
+  for (const i of list) {
+    if (!i.archived) counts[measureOf(measures, i).status.status] += 1;
+  }
+  return counts;
+}
+
+function withStatus(measures: Measures, list: Inspection[], status: string) {
+  if (status === ALL_STATUSES) return list;
+  return list.filter(
+    (i) => !i.archived && measureOf(measures, i).status.status === status,
+  );
 }
 
 function sortedInspections(
   s: Snapshot,
-  { filter, showArchived, sortBy, sortDescending }: InspectionScreen,
+  { filter, showArchived, sortBy, sortDescending }: ListKeys,
 ) {
   const direction = sortDescending ? -1 : 1;
   return s.inspections
@@ -352,7 +425,7 @@ function sortedInspections(
         (!filter || i.aircraftUuid === filter) && (showArchived || !i.archived),
     )
     .sort((a, b) =>
-      sortBy === "phase"
+      sortBy === PHASE_SORT
         ? direction * phaseCompare(a, b)
         : compareDue(a, b, sortBy, direction),
     );
@@ -385,7 +458,7 @@ function compareDue(
 }
 
 function dueValue(i: Inspection, sortBy: string) {
-  if (sortBy === "date") return inspectionDueDate(i) || undefined;
+  if (sortBy === DATE_SORT) return inspectionDueDate(i) || undefined;
   if (sortBy === "hours") return i.dueSeconds;
   if (sortBy === "landings") return i.dueLandings;
   return i.dueCycles;
@@ -396,7 +469,7 @@ function InspectionsHeader({ writable, screen, editable }: InspectionProps) {
     <PageHeader
       eyebrow="MAINTENANCE"
       title="Inspections"
-      description="Recurring schedules, compliance records, and required materials."
+      description="Schedules, compliance records and materials."
       actions={
         <>
           <TaskCsvImportButton initialKind="inspection" />
@@ -409,7 +482,7 @@ function InspectionsHeader({ writable, screen, editable }: InspectionProps) {
             disabled={!writable || !editable.length}
             onClick={() => screen.open("new", false)}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
             New inspection
           </button>
         </>
@@ -418,37 +491,116 @@ function InspectionsHeader({ writable, screen, editable }: InspectionProps) {
   );
 }
 
+// The counts stay on screen whatever page or status the list shows, so an
+// overdue schedule on a later page is never out of sight unannounced.
+function InspectionStats({
+  measures,
+  list,
+}: {
+  measures: Measures;
+  list: Inspection[];
+}) {
+  const counts = statusCounts(measures, list);
+  const shown = STATUS_ORDER.filter(
+    (status) => status !== "unknown" || counts.unknown > 0,
+  );
+  return (
+    <StatsStrip className="mx-stats">
+      <StatTile label="Schedules" value={list.length} />
+      {shown.map((status) => (
+        <StatTile
+          key={status}
+          label={
+            <>
+              <span
+                className={"mx-stat-dot mx-tone-" + dueTone(status)}
+                aria-hidden="true"
+              />
+              {inspectionStatusLabels[status]}
+            </>
+          }
+          value={counts[status]}
+        />
+      ))}
+    </StatsStrip>
+  );
+}
+
+function StatusFilter({
+  measures,
+  screen,
+  list,
+}: Pick<InspectionProps, "measures" | "screen"> & { list: Inspection[] }) {
+  const counts = statusCounts(measures, list);
+  const options = STATUS_ORDER.filter(
+    (status) => counts[status] > 0 || status === screen.status,
+  ).map((status) => ({
+    value: status as string,
+    label: inspectionStatusLabels[status],
+    count: counts[status],
+  }));
+  return (
+    <Segmented
+      className="mx-status-filter"
+      label="Filter by status"
+      value={screen.status}
+      onChange={screen.setStatus}
+      options={[
+        { value: ALL_STATUSES, label: "All", count: list.length },
+        ...options,
+      ]}
+    />
+  );
+}
+
+// One row: the status pills on the left, the list's selects and switch on
+// the right; it wraps on narrower screens rather than scrolling the page.
 function InspectionFilters({
   s,
   screen,
-}: Pick<InspectionProps, "s" | "screen">) {
+  measures,
+  list,
+}: Pick<InspectionProps, "s" | "screen" | "measures"> & {
+  list: Inspection[];
+}) {
   return (
     <Toolbar
-      className="mx-filters"
+      className="mx-insp-filters"
       end={
-        <Switch
-          label="Show archived"
-          checked={screen.showArchived}
-          onChange={screen.setShowArchived}
-        />
+        <>
+          <AircraftSelect s={s} screen={screen} />
+          <SortSelect screen={screen} />
+          <SortOrderSelect screen={screen} />
+          <Switch
+            label="Show archived"
+            checked={screen.showArchived}
+            onChange={screen.setShowArchived}
+          />
+        </>
       }
     >
-      <IconSelect
-        icon={Airplane}
-        label="Aircraft"
-        value={screen.filter}
-        onChange={screen.setFilter}
-      >
-        <option value="">All aircraft</option>
-        {s.aircraft.map((a) => (
-          <option key={a.uuid} value={a.uuid}>
-            {a.registration}
-          </option>
-        ))}
-      </IconSelect>
-      <SortSelect screen={screen} />
-      <SortOrderSelect screen={screen} />
+      {list.length > 0 && (
+        <StatusFilter measures={measures} screen={screen} list={list} />
+      )}
     </Toolbar>
+  );
+}
+
+function AircraftSelect({ s, screen }: Pick<InspectionProps, "s" | "screen">) {
+  return (
+    <IconSelect
+      icon={Airplane}
+      label="Aircraft"
+      value={screen.filter}
+      onChange={screen.setFilter}
+    >
+      <option value="">All aircraft</option>
+      {s.aircraft.map((a) => (
+        <option key={a.uuid} value={a.uuid}>
+          {a.registration}
+        </option>
+      ))}
+    </IconSelect>
   );
 }
 
@@ -475,8 +627,8 @@ function SortSelect({ screen }: { screen: InspectionScreen }) {
       value={screen.sortBy}
       onChange={screen.setSortBy}
     >
-      <option value="phase">Phase</option>
-      <option value="date">Next due date</option>
+      <option value={PHASE_SORT}>Phase</option>
+      <option value={DATE_SORT}>Next due date</option>
       <option value="hours">Next due hours</option>
       <option value="cycles">Next due cycles</option>
       <option value="landings">Next due landings</option>
@@ -484,74 +636,114 @@ function SortSelect({ screen }: { screen: InspectionScreen }) {
   );
 }
 
-// The share of the listed schedules in each status. Archived schedules have
-// no live status, so they are left out; every count is also on its row.
-function InspectionStatusChart({
-  s,
-  list,
-}: {
-  s: Snapshot;
-  list: Inspection[];
-}) {
-  const live = list.filter((i) => !i.archived);
-  if (!live.length) return null;
-  const slices = inspectionStatusSlices(
-    live.map((i) => measureInspection(s, i).status.status),
-  );
-  return (
-    <section className="mx-insp-summary ds-card" aria-label="Status summary">
-      <Donut
-        label="Inspection schedules by status"
-        slices={slices}
-        center={
-          <>
-            {live.length}
-            <small>{live.length === 1 ? "schedule" : "schedules"}</small>
-          </>
+// Ten schedules a page, in the order the sort selects and headers give. The status
+// pills above carry every count and reach any schedule on a later page.
+function InspectionList(props: InspectionProps & { list: Inspection[] }) {
+  const { measures, screen } = props;
+  const matching = withStatus(measures, props.list, screen.status);
+  const page = usePagedList(matching, inspectionViewKey(screen));
+  if (!matching.length)
+    return (
+      <EmptyState
+        title="No inspections match these filters"
+        action={
+          <button
+            className="button primary"
+            onClick={() => screen.setStatus(ALL_STATUSES)}
+          >
+            Show all
+          </button>
         }
-        hideOnPhone
+      >
+        No listed schedule holds this status.
+      </EmptyState>
+    );
+  return (
+    <section className="mx-insp-card ds-rows" aria-label="Inspection list">
+      <InspectionTable
+        {...props}
+        list={page.items}
+        motionKey={page.motionKey}
       />
+      <Pager {...page.pager} label="Inspection pages" className="no-print" />
     </section>
   );
 }
 
-function InspectionTable(props: InspectionProps & { list: Inspection[] }) {
+function inspectionViewKey(screen: InspectionScreen) {
+  const { filter, status, sortBy, sortDescending, showArchived } = screen;
+  return [filter, status, sortBy, sortDescending, showArchived].join("|");
+}
+
+function InspectionTable(
+  props: InspectionProps & { list: Inspection[]; motionKey: string },
+) {
   const projected = inspectionProjections(props.s);
+  // Below desktop width the header is visually hidden, and a focusable
+  // button there would take keyboard focus out of sight; the sort selects
+  // above the list serve every width.
+  const sortable = useBreakpoint() === "desktop";
+  const sorts = sortable ? inspectionHeaderSorts(props.screen) : undefined;
   return (
-    <table
-      className="mx-insp-table ds-rows"
-      role="table"
-      aria-label="Inspections"
-    >
+    <table className="mx-insp-table" role="table" aria-label="Inspections">
       <thead className="mx-insp-head" role="rowgroup">
         <tr role="row">
-          <th role="columnheader" scope="col">
+          <SortableTh role="columnheader" {...sorts?.inspection}>
             Inspection
-          </th>
-          <th role="columnheader" scope="col">
+          </SortableTh>
+          <SortableTh role="columnheader" {...sorts?.due}>
             Next due
-          </th>
-          <th role="columnheader" scope="col">
-            Status and actions
-          </th>
-          <th role="columnheader" scope="col" className="sr-only">
-            Parts and work
-          </th>
+          </SortableTh>
+          <SortableTh role="columnheader" className="sr-only">
+            Parts
+          </SortableTh>
+          <SortableTh role="columnheader" className="sr-only">
+            Actions
+          </SortableTh>
         </tr>
       </thead>
-      <tbody role="rowgroup">
-        {props.list.map((i, index) => (
+      <tbody role="rowgroup" key={props.motionKey} className="dt-body">
+        {props.list.map((i) => (
           <InspectionRow
             key={i.uuid}
             {...props}
             inspection={i}
-            index={index}
             projected={projected}
           />
         ))}
       </tbody>
     </table>
   );
+}
+
+// The column headers drive the same sort as the selects, so both always
+// show one order. "Next due" owns every due-limit sort and starts with the
+// date; a third click returns to the default phase order.
+function inspectionHeaderSorts(screen: InspectionScreen) {
+  return {
+    inspection: headerSort(screen, (by) => by === PHASE_SORT, PHASE_SORT),
+    due: headerSort(screen, (by) => by !== PHASE_SORT, DATE_SORT),
+  };
+}
+
+function headerSort(
+  screen: InspectionScreen,
+  owns: (sortBy: string) => boolean,
+  first: string,
+): ThSortProps {
+  const active = owns(screen.sortBy);
+  const sortTo = (sortBy: string, descending: boolean) => {
+    screen.setSortBy(sortBy);
+    screen.setSortDescending(descending);
+  };
+  return {
+    sort: active ? (screen.sortDescending ? "desc" : "asc") : null,
+    onSort: () => {
+      if (!active) return sortTo(first, false);
+      if (!screen.sortDescending) return sortTo(screen.sortBy, true);
+      sortTo(PHASE_SORT, false);
+    },
+  };
 }
 
 type DueLine = {
@@ -565,32 +757,34 @@ type Projections = ReturnType<typeof inspectionProjections>;
 type RowProps = InspectionProps & {
   inspection: Inspection;
   aircraft: Aircraft;
-  look: Look;
+  look: InspectionLook;
 };
 
 function InspectionRow({
-  index,
   projected,
   ...props
 }: InspectionProps & {
   inspection: Inspection;
-  index: number;
   projected: Projections;
 }) {
-  const { s, inspection: i } = props;
-  const { aircraft: a, status } = measureInspection(s, i);
+  const { s, measures, screen, inspection: i } = props;
+  const { aircraft: a, status } = measureOf(measures, i);
   const look = inspectionLook(status.status, i.archived);
   const row = { ...props, aircraft: a, look };
   return (
-    <tr
-      role="row"
-      className="mx-insp-row"
-      style={{ "--i": Math.min(index, MAX_STAGGERED_ROWS) } as CSSProperties}
-    >
-      <InspectionMainCell inspection={i} aircraft={a} />
+    <tr role="row" className="mx-insp-row">
+      <InspectionSummaryCell inspection={i} aircraft={a} look={look} />
       <DueCell {...row} status={status} projected={projected} />
-      <InspectionActionsCell {...row} />
-      <InspectionToolsCell inspection={i} aircraft={a} />
+      <InspectionPartsCell inspection={i} />
+      <InspectionActionsCell
+        inspection={i}
+        aircraft={a}
+        completable={!i.archived && can(s, a.uuid, "maintenance")}
+        // One filled button per row, and only where the work is pressing.
+        urgent={look.tone === "danger" || look.tone === "warn"}
+        writable={props.writable}
+        onOpen={(completing) => screen.open(i, completing)}
+      />
     </tr>
   );
 }
@@ -622,32 +816,6 @@ function readCounters(
   }
 }
 
-function InspectionMainCell({
-  inspection: i,
-  aircraft: a,
-}: Pick<RowProps, "inspection" | "aircraft">) {
-  return (
-    <td role="cell" className="mx-insp-main">
-      <span className="mx-insp-text">
-        <strong className="mx-insp-title">
-          {i.reference || i.description}
-        </strong>
-        <span className="mx-insp-sub">
-          {a.registration}
-          {i.reference ? ` · ${i.description}` : ""}
-        </span>
-        {i.usageMeter === "collective" && (
-          <span className="mx-insp-note">Collective time</span>
-        )}
-        {i.materials && <span className="mx-insp-note">{i.materials}</span>}
-        <span className="mx-insp-note">
-          <ManualLink reference={i.manualReference} />
-        </span>
-      </span>
-    </td>
-  );
-}
-
 // Each limit's remaining amount sits beside a meter of the share of its
 // interval left; an archived schedule shows the amounts without meters.
 function DueCell({
@@ -662,8 +830,6 @@ function DueCell({
   const lines = dueLines(i, status);
   const meters = inspectionRemainingMeters(i, status);
   const lead = leadLine(lines, meters);
-  const leadTone =
-    i.archived || status.status === "scheduled" ? "neutral" : look.tone;
   const meterOf = (l: DueLine) =>
     i.archived || !l.unit ? undefined : findMeter(meters, l.unit);
   return (
@@ -673,7 +839,7 @@ function DueCell({
           key={l.key}
           line={l}
           lead={l === lead}
-          tone={leadTone}
+          tone={look.tone}
           meter={meterOf(l)}
           item={i.reference || i.description}
         />
@@ -801,64 +967,6 @@ function calendarLine(
     remaining: status.daysRemaining,
     unit: "days",
   };
-}
-
-function InspectionActionsCell({
-  s,
-  writable,
-  screen,
-  inspection: i,
-  aircraft: a,
-  look,
-}: RowProps) {
-  // One filled button per row, and only where the work is pressing.
-  const urgent = look.tone === "danger" || look.tone === "warn";
-  return (
-    <td role="cell" className="mx-insp-actions">
-      <StatusPill tone={look.tone} icon={look.icon}>
-        {look.label}
-      </StatusPill>
-      <button className="button small" onClick={() => screen.open(i, false)}>
-        Details
-      </button>
-      {!i.archived && can(s, a.uuid, "maintenance") && (
-        <button
-          className={"button small" + (urgent ? " primary" : "")}
-          disabled={!writable}
-          onClick={() => screen.open(i, true)}
-        >
-          <Check size={16} weight="bold" aria-hidden="true" />
-          Complete
-        </button>
-      )}
-    </td>
-  );
-}
-
-function InspectionToolsCell({
-  inspection: i,
-  aircraft: a,
-}: Pick<RowProps, "inspection" | "aircraft">) {
-  return (
-    <td role="cell" className="mx-insp-tools">
-      <PartsAvailability
-        parts={i.requiredParts}
-        source={inspectionSource(i.uuid)}
-      />
-      <InspectionPOButton inspection={i} />
-      <RequestPartsButton source={inspectionSource(i.uuid)} />
-      <LinkedTaskCards
-        aircraftUuid={a.uuid}
-        link={{ kind: "inspection", uuid: i.uuid }}
-      />
-      {!i.archived && (
-        <AddToWorkOrder
-          aircraftUuid={a.uuid}
-          source={{ kind: "inspection", uuid: i.uuid }}
-        />
-      )}
-    </td>
-  );
 }
 
 type Execute = (command: ManagementCommand) => Promise<void>;
@@ -1185,23 +1293,25 @@ function InspectionFields({
       <ManualReferenceFields initial={record?.manualReference} />
       <InspectionTextFields record={record} />
       <InspectionSchedule record={record} />
-      <p className="muted">
-        For a one-time limit, leave its repeat interval blank and enter the due
-        value.
+      <p className="muted form-hint">
+        One-time limit: leave the repeat blank and enter the due value.
       </p>
       <CalendarExemptionFields
         record={record ?? undefined}
         members={s.members}
       />
       <InspectionParts record={record} />
-      <label>
-        <input
-          name="archived"
-          type="checkbox"
-          defaultChecked={record?.archived}
-        />{" "}
-        Archived
-      </label>
+      <fieldset className="form-section">
+        <legend>Status</legend>
+        <label className="checkbox">
+          <input
+            name="archived"
+            type="checkbox"
+            defaultChecked={record?.archived}
+          />
+          Archived
+        </label>
+      </fieldset>
     </>
   );
 }
@@ -1252,7 +1362,10 @@ function InspectionTargetFields({
           ))}
         </select>
       </Field>
-      <Field label="Aircraft inspection time source (component inspections use the component source)">
+      <Field
+        label="Aircraft inspection time source"
+        hint="Component inspections use the component’s."
+      >
         <select
           name="usageMeter"
           defaultValue={record?.usageMeter ?? "aircraft"}
@@ -1398,7 +1511,9 @@ function CalendarLimits({ record }: LimitProps) {
           defaultValue={record?.intervalMonths ? undefined : record?.dueDate}
         />
       </Field>
-      <p>Calendar intervals expire at the end of the due month.</p>
+      <p className="muted form-hint">
+        Calendar intervals expire at the end of the due month.
+      </p>
     </>
   );
 }
@@ -1428,7 +1543,7 @@ function LandingLimits({ record }: LimitProps) {
 
 function InspectionParts({ record }: { record: Inspection | undefined }) {
   return (
-    <section aria-label="Parts requests">
+    <section className="form-section" aria-label="Parts requests">
       <h3>Parts requests</h3>
       <input
         type="hidden"
@@ -1450,9 +1565,7 @@ function InspectionParts({ record }: { record: Inspection | undefined }) {
           >
             Add parts / repair request
           </button>
-          <p className="muted">
-            Saves this inspection, then opens its parts / repair requests.
-          </p>
+          <p className="muted">Saves, then opens its parts requests.</p>
         </>
       )}
       <PartsAvailability
@@ -1588,8 +1701,9 @@ function InventoryHeader(props: InventoryProps & { stock: InventoryStock }) {
     <PageHeader
       eyebrow="INVENTORY"
       title="Inventory"
-      description="Parts, consumables, storage locations, and an audited stock ledger."
+      description="Parts, locations and an audited stock ledger."
       actions={<InventoryActions {...props} />}
+      className="mx-inv-header"
     />
   );
 }
@@ -1621,16 +1735,49 @@ function InventoryActions({
         <MapPin size={18} aria-hidden="true" />
         New location
       </button>
-      <button
-        className="button primary"
-        disabled={!writable || !stock.locations.length}
+      <NewStockButton
+        blocker={newStockBlocker(writable, stock.locations.length > 0)}
         onClick={newStock}
-      >
-        <Plus size={18} weight="bold" aria-hidden="true" />
-        New stock item
-      </button>
+      />
     </>
   );
+}
+
+// A disabled primary action says why beside it, and names that reason as its
+// description, so nobody is left guessing what to do first.
+function NewStockButton({
+  blocker,
+  onClick,
+}: {
+  blocker: string;
+  onClick: () => void;
+}) {
+  const reasonId = useId();
+  return (
+    <>
+      <button
+        className="button primary"
+        disabled={!!blocker}
+        aria-describedby={blocker ? reasonId : undefined}
+        onClick={onClick}
+      >
+        <Plus size={18} aria-hidden="true" />
+        New stock item
+      </button>
+      {blocker && (
+        <p className="mx-inv-blocker">
+          <span id={reasonId}>{blocker}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
+// Stock is received into a storage location, so one must exist first.
+function newStockBlocker(writable: boolean, hasLocations: boolean): string {
+  if (!writable) return "Reconnect to add stock.";
+  if (!hasLocations) return "Add a storage location first.";
+  return "";
 }
 
 // The item may belong to another program the user can open.
@@ -1648,8 +1795,7 @@ function LinkedItemNotice({ s, writable, backend, link }: InventoryProps) {
   return (
     <NoticeBar tone="warn" icon={Warning} role="status">
       <p>
-        This inventory item is not available in the active Flight Program.
-        Select its Flight Program or check your access.
+        Not in the active Flight Program. Switch programs or check your access.
       </p>
       {program &&
         program !== s.activeProgramUuid &&
@@ -1741,13 +1887,10 @@ function InventoryList(props: InventoryProps & { stock: InventoryStock }) {
 
 const INVENTORY_COLUMNS = [
   "Part / supply / component",
-  "Location",
-  "Condition",
-  "Qty",
-  "Vendor",
-  "Invoice #",
-  "PO Ref",
-  "Cost",
+  "Qty and status",
+  "Stock",
+  "Where & condition",
+  "Purchase",
   "Actions",
 ];
 
@@ -1758,6 +1901,13 @@ function InventoryTable(
   },
 ) {
   const plans = maintenancePartsPlans(props.s);
+  const { view, rows } = props;
+  // Stock first, then stored components, as before paging. The tbody is not
+  // keyed by page: a row's own dialogs hold state.
+  const page = usePagedList<Stock | Component>(
+    [...rows.stockRows, ...rows.componentRows],
+    `${view.search}|${view.shelfLife}`,
+  );
   return (
     <ListCard className="mx-records-card">
       <table
@@ -1765,25 +1915,37 @@ function InventoryTable(
         role="table"
         aria-label="Inventory items"
       >
-        <thead className="sr-only" role="rowgroup">
-          <tr role="row">
-            {INVENTORY_COLUMNS.map((h) => (
-              <th role="columnheader" scope="col" key={h}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        <InventoryHead />
         <tbody role="rowgroup">
-          {props.rows.stockRows.map((r) => (
-            <StockRow key={r.uuid} {...props} item={r} plans={plans} />
-          ))}
-          {props.rows.componentRows.map((c) => (
-            <ComponentRow key={c.uuid} {...props} component={c} />
-          ))}
+          {page.items.map((r) =>
+            r.kind === "stock" ? (
+              <StockRow key={r.uuid} {...props} item={r} plans={plans} />
+            ) : (
+              <ComponentRow key={r.uuid} {...props} component={r} />
+            ),
+          )}
         </tbody>
       </table>
+      <Pager
+        {...page.pager}
+        label="Inventory pages"
+        className="mx-records-pager"
+      />
     </ListCard>
+  );
+}
+
+function InventoryHead() {
+  return (
+    <thead className="sr-only" role="rowgroup">
+      <tr role="row">
+        {INVENTORY_COLUMNS.map((h) => (
+          <th role="columnheader" scope="col" key={h}>
+            {h}
+          </th>
+        ))}
+      </tr>
+    </thead>
   );
 }
 
@@ -1803,53 +1965,59 @@ type Plans = ReturnType<typeof maintenancePartsPlans>;
 function StockRow(
   props: InventoryProps & { stock: InventoryStock; item: Stock; plans: Plans },
 ) {
-  const { item: r } = props;
+  const { s, stock, item: r } = props;
   const reorder = needsReorder(r);
   return (
     <tr role="row" className="mx-inv-row">
       <StockMainCell item={r} reorder={reorder} />
-      <FactCell label="Location">
-        {props.stock.locationName(r.locationUuid)}
-      </FactCell>
-      <StockConditionCell item={r} />
-      <StockQtyCell
-        s={props.s}
-        item={r}
-        reorder={reorder}
-        plans={props.plans}
+      <QtyCell
+        quantity={r.quantity}
+        tone={reorder ? "warn" : "good"}
+        status={reorder ? "Reorder" : "In stock"}
       />
-      <FactCell label="Vendor">{r.vendor || "—"}</FactCell>
-      <FactCell label="Invoice #">{r.invoiceNumber || "—"}</FactCell>
-      <FactCell label="PO Ref">{r.poRef || "—"}</FactCell>
-      <FactCell label="Cost" numeric>
-        {r.cost === undefined ? "—" : r.cost.toFixed(2)}
-      </FactCell>
+      <FactGroup area="stock" title="Stock" facts={stockLevelFacts(s, r)}>
+        <PlannedNeeds item={r} plans={props.plans} />
+      </FactGroup>
+      <FactGroup
+        area="where"
+        title="Where & condition"
+        facts={[
+          ["Location", stock.locationName(r.locationUuid)],
+          ["Condition", r.condition],
+          ...expirationFacts(r.expirationDate),
+        ]}
+      />
+      <FactGroup area="purchase" title="Purchase" facts={purchaseFacts(r)} />
       <StockActionsCell {...props} />
     </tr>
   );
 }
 
+// Moving stock is the everyday job, so it is the one filled button; printing
+// and requests read as quiet tools beside Details.
 function StockActionsCell(props: InventoryProps & { item: Stock }) {
   const { item: r, writable } = props;
   return (
     <td role="cell" className="mx-cell-actions">
+      <button
+        className="button small primary"
+        disabled={!writable}
+        onClick={() => openRecord(props, r, true)}
+      >
+        Move stock
+      </button>
       <button
         className="button small"
         onClick={() => openRecord(props, r, false)}
       >
         Details
       </button>
-      <InventoryPrintButtons item={r} />
-      <button
-        className="button small"
-        disabled={!writable}
-        onClick={() => openRecord(props, r, true)}
-      >
-        Move stock
-      </button>
-      <RequestPartsButton
-        source={{ kind: "stock", uuid: r.uuid, workOrderUuid: "" }}
-      />
+      <span className="mx-inv-tools">
+        <InventoryPrintButtons item={r} />
+        <RequestPartsButton
+          source={{ kind: "stock", uuid: r.uuid, workOrderUuid: "" }}
+        />
+      </span>
     </td>
   );
 }
@@ -1867,87 +2035,110 @@ function StockMainCell({
       <span className="mx-main-text">
         <strong className="mx-main-title">{r.partNumber}</strong>
         <span className="mx-main-sub">{r.description}</span>
-        <span className="mx-main-note mx-capitalize">
-          {r.category} · Alternates: {r.alternates || "—"}
+        <span className="mx-main-note">
+          {r.category}
+          {r.alternates && ` · Alternates: ${r.alternates}`}
         </span>
       </span>
     </td>
   );
 }
 
-function FactCell({
-  label,
-  numeric = false,
-  children,
+function QtyCell({
+  quantity,
+  tone,
+  status,
 }: {
-  label: string;
-  numeric?: boolean;
-  children: ReactNode;
+  quantity: number;
+  tone: Tone;
+  status: string;
 }) {
-  return (
-    <td role="cell" className="mx-fact">
-      <FactLabel>{label}</FactLabel>
-      <span className={"mx-fact-value" + (numeric ? " mx-num" : "")}>
-        {children}
-      </span>
-    </td>
-  );
-}
-
-function StockConditionCell({ item: r }: { item: Stock }) {
-  return (
-    <td role="cell" className="mx-fact">
-      <FactLabel>Condition</FactLabel>
-      <span className="mx-fact-value mx-capitalize">{r.condition}</span>
-      <ExpirationNote date={r.expirationDate} />
-      <span className="mx-fact-note">
-        Reserved{" "}
-        {r.reservedQuantity ?? 0} · Available{" "}
-        {usableQuantity(r)}
-      </span>
-    </td>
-  );
-}
-
-function ExpirationNote({ date }: { date?: string }) {
-  return (
-    <span className="mx-fact-note">
-      Exp. date:{" "}
-      <span className="mx-nowrap">{date || "—"}</span>{" "}
-      <ShelfLifeBadge date={date} today={today()} />
-    </span>
-  );
-}
-
-function StockQtyCell({
-  s,
-  item: r,
-  reorder,
-  plans,
-}: {
-  s: Snapshot;
-  item: Stock;
-  reorder: boolean;
-  plans: Plans;
-}) {
-  const orders = (s.partsOnOrder ?? []).filter((x) => x.stockUuid === r.uuid);
   return (
     <td role="cell" className="mx-cell-qty">
       <FactLabel>Qty</FactLabel>
       <span className="mx-qty">
-        <strong>{r.quantity}</strong>
-        <StatusPill tone={reorder ? "warn" : "good"} dot={false}>
-          {reorder ? "Reorder" : "In stock"}
+        <StatusPill tone={tone} dot={false}>
+          {status}
         </StatusPill>
+        <strong>{quantity}</strong>
       </span>
-      <span className="mx-fact-note">Minimum {r.minimum}</span>
-      <span className="mx-fact-note">
-        On order {orders.reduce((n, x) => n + x.quantity, 0)} · Shipped{" "}
-        {orders.reduce((n, x) => n + x.shipped, 0)}
-      </span>
-      <PlannedNeeds item={r} plans={plans} />
     </td>
   );
+}
+
+/** A labelled fact on an inventory card; numbers align as tabular figures. */
+type Fact = readonly [label: string, value: ReactNode];
+
+// The title repeats the column header a screen reader already announces, so
+// it is hidden from one; the facts are a real description list.
+function FactGroup({
+  area,
+  title,
+  facts,
+  children,
+}: {
+  area: "stock" | "where" | "purchase";
+  title: string;
+  facts: Fact[];
+  children?: ReactNode;
+}) {
+  return (
+    <td role="cell" className={`mx-inv-group mx-inv-${area}`}>
+      <FactLabel>{title}</FactLabel>
+      {facts.length ? (
+        <dl className="mx-inv-facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={typeof value === "number" ? "mx-num" : undefined}>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <span className="mx-inv-none">Not recorded</span>
+      )}
+      {children}
+    </td>
+  );
+}
+
+function stockLevelFacts(s: Snapshot, r: Stock): Fact[] {
+  const orders = (s.partsOnOrder ?? []).filter((x) => x.stockUuid === r.uuid);
+  const onOrder = orders.reduce((n, x) => n + x.quantity, 0);
+  const shipped = orders.reduce((n, x) => n + x.shipped, 0);
+  return [
+    ["Available", usableQuantity(r)],
+    ["Reserved", r.reservedQuantity ?? 0],
+    ["Reorder at", r.minimum],
+    ["On order", shipped ? `${onOrder} · ${shipped} shipped` : onOrder],
+  ];
+}
+
+// Purchase details are optional, so only recorded ones show and a lot with
+// none says "Not recorded" once. Cost is stored in dollars per unit.
+function purchaseFacts(r: Stock): Fact[] {
+  const text: Fact[] = [
+    ["Vendor", r.vendor],
+    ["PO Ref", r.poRef],
+    ["Invoice #", r.invoiceNumber],
+  ];
+  const facts = text.filter(([, value]) => value);
+  if (r.cost === undefined) return facts;
+  const cost = formatCents(Math.round(r.cost * CENTS_PER_DOLLAR));
+  return [...facts, ["Unit cost", cost]];
+}
+
+function expirationFacts(date: string | undefined): Fact[] {
+  if (!date) return [];
+  const value = (
+    <>
+      <span className="mx-nowrap">{date}</span>{" "}
+      <ShelfLifeBadge date={date} today={today()} />
+    </>
+  );
+  return [["Exp. date", value]];
 }
 
 function PlannedNeeds({ item: r, plans }: { item: Stock; plans: Plans }) {
@@ -1959,31 +2150,32 @@ function PlannedNeeds({ item: r, plans }: { item: Stock; plans: Plans }) {
   ));
 }
 
+// A stored component's condition is its status pill, so the location group
+// holds where it is; it carries no lot purchase details.
 function ComponentRow(props: InventoryProps & { component: Component }) {
   const { s, component: c } = props;
   return (
     <tr role="row" className="mx-inv-row">
       <ComponentMainCell component={c} />
-      <FactCell label="Location">{componentStorage(s, c)}</FactCell>
-      <td role="cell" className="mx-fact">
-        <FactLabel>Condition</FactLabel>
-        <span className="mx-fact-value">
-          {c.outForRepair ? "Out for repair" : "In storage"}
-        </span>
-        <ExpirationNote date={c.expirationDate} />
-      </td>
-      <td role="cell" className="mx-cell-qty">
-        <FactLabel>Qty</FactLabel>
-        <span className="mx-qty">
-          <strong>1</strong>
-        </span>
-        <span className="mx-fact-note">Tracked individually</span>
-      </td>
-      {(["Vendor", "Invoice #", "PO Ref", "Cost"] as const).map((label) => (
-        <FactCell key={label} label={label}>
-          —
-        </FactCell>
-      ))}
+      <QtyCell
+        quantity={1}
+        tone={c.outForRepair ? "warn" : "blue"}
+        status={c.outForRepair ? "Out for repair" : "In storage"}
+      />
+      <FactGroup
+        area="stock"
+        title="Stock"
+        facts={[["Tracking", "Individually, by serial"]]}
+      />
+      <FactGroup
+        area="where"
+        title="Where & condition"
+        facts={[
+          ["Location", componentStorage(s, c)],
+          ...expirationFacts(c.expirationDate),
+        ]}
+      />
+      <FactGroup area="purchase" title="Purchase" facts={[]} />
       <ComponentActionsCell {...props} />
     </tr>
   );
@@ -1996,25 +2188,27 @@ function ComponentActionsCell(
   const movable = mayMaintain(s, c.aircraftUuid);
   return (
     <td role="cell" className="mx-cell-actions">
-      <button
-        className="button small"
-        onClick={() => openRecord(props, c, false)}
-      >
-        Details
-      </button>
-      <InventoryPrintButtons item={c} />
       {movable ? (
         <button
-          className="button small"
+          className="button small primary"
           disabled={!writable}
           onClick={() => openRecord(props, c, true)}
         >
           Install / service
         </button>
       ) : null}
-      <RequestPartsButton
-        source={{ kind: "component", uuid: c.uuid, workOrderUuid: "" }}
-      />
+      <button
+        className="button small"
+        onClick={() => openRecord(props, c, false)}
+      >
+        Details
+      </button>
+      <span className="mx-inv-tools">
+        <InventoryPrintButtons item={c} />
+        <RequestPartsButton
+          source={{ kind: "component", uuid: c.uuid, workOrderUuid: "" }}
+        />
+      </span>
     </td>
   );
 }
@@ -2171,10 +2365,7 @@ function InventoryDialogBody(props: DialogProps) {
         inventoryOnly
         review={
           <>
-            <p>
-              Each component is tracked individually by serial number, hours,
-              cycles and maintenance history.
-            </p>
+            <p>Tracked by serial, hours, cycles and history.</p>
           </>
         }
         onDone={done}
@@ -2304,7 +2495,7 @@ async function uploadPendingFiles(
       files.setPendingFiles(pendingFiles.slice(index));
       view.setSelected({ ...stockRecord, version: stockRecord.version + 1 });
       files.setUploadIssue(
-        "The stock item was saved. Some attachments could not be uploaded. Retry the remaining files below.",
+        "Item saved, but some files failed to upload. Retry them below.",
       );
       return false;
     }
@@ -2389,8 +2580,8 @@ function StockFields({ stock, files, view }: DialogProps) {
       <PurchaseFields item={item} />
       {!record && <NewStockAttachments files={files} />}
       <p className="muted">
-        Qty is the current counted balance. Use Move stock to record receipts or
-        issues. Quantity changes are saved in history.
+        Qty is the counted balance. Use Move stock for receipts and issues;
+        changes are logged.
       </p>
     </>
   );
@@ -2448,7 +2639,7 @@ function StockCategoryFields({
           name="oil"
           defaultChecked={record?.kind === "stock" && !!record.oil}
         />{" "}
-        Engine oil (flight users can draw it down when logging oil added)
+        Engine oil (drawn down when flights log oil)
       </label>
     </>
   );
@@ -2470,7 +2661,9 @@ function StockConditionFields({
           defaultValue={record?.kind === "stock" ? record.condition : "new"}
         >
           {stockSchema.shape.condition.options.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>
+              {c}
+            </option>
           ))}
         </select>
       </Field>
@@ -2528,10 +2721,7 @@ function NewStockAttachments({ files }: { files: Files }) {
   return (
     <section aria-label="New stock attachments">
       <h3>Attachments</h3>
-      <p>
-        Choose images and PDFs to upload when you save this item. Up to 7 MiB
-        per file.
-      </p>
+      <p>Images and PDFs upload on save. Up to 7 MiB each.</p>
       <InventoryFilePicker
         files={files.pendingFiles}
         onChange={files.setPendingFiles}

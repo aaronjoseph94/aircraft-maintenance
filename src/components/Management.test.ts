@@ -1,6 +1,7 @@
 /**
- * Responsibility: Pins the inspections and inventory screens: sorting,
- *   filters and due lines, an aircraft without a meter reading, saving and
+ * Responsibility: Pins the inspections and inventory screens: sorting by
+ *   select or column header, status counts, filters, paging, a row's heading
+ *   and facts, due lines, an aircraft without a meter reading, saving and
  *   completing a schedule, inventory rows and counts, a new item's
  *   attachments, and items opened from a link.
  * Layer: Test. Vitest suite; never shipped in the build.
@@ -31,7 +32,7 @@ import { Inspections, Inventory } from "./Management";
 type Props = Record<string, unknown>;
 type Handler = (event?: unknown) => unknown;
 const ui = vi.hoisted(() => {
-  const tracked = new Set(["Inspections", "Inventory"]);
+  const tracked = new Set(["Inspections", "Inventory", "InspectionList"]);
   const frames: { id: string; next: number }[] = [];
   const wrappers = new Map<unknown, unknown>();
   // Runs a tracked component inside a frame, so its useState calls are kept.
@@ -224,6 +225,62 @@ describe("inspections", () => {
     expect(act(inspections, "Show archived", true)).toContain(">Old<");
   });
 
+  it("sorts from the column headers and keeps the sort selects in step", () => {
+    const selected = (value: string) => `<option value="${value}" selected="">`;
+    let html = act(inspections, "Next due");
+    expect(html).toContain(selected("date"));
+    expect(html).toContain('aria-sort="ascending"');
+    html = act(inspections, "Next due");
+    expect(html).toContain(selected("descending"));
+    html = act(inspections, "Next due");
+    expect(html).toContain(selected("phase"));
+    expect(html).toContain(selected("ascending"));
+    html = act(inspections, "Inspection");
+    expect(titles(html)).toEqual(["Annual", "Phase 10", "Phase 2"]);
+    act(inspections, "Sort inspections by", "hours");
+    expect(inspections()).toMatch(
+      /aria-sort="descending"[^>]*><button[^>]*>Next due/,
+    );
+  });
+
+  it("counts each status and lists only the one chosen", () => {
+    const html = inspections();
+    expect(html).toContain(
+      'Overdue</span><strong class="ds-stat-value">1</strong>',
+    );
+    expect(html).toContain(
+      'Schedules</span><strong class="ds-stat-value">3</strong>',
+    );
+    expect(titles(act(inspections, "Filter by status", "overdue"))).toEqual([
+      "Phase 2",
+    ]);
+    // The chosen status empties once its only schedule is no longer overdue.
+    s.inspections = [inspection({ reference: "Later", dueSeconds: 1e9 })];
+    expect(inspections()).toContain("No inspections match these filters");
+    expect(titles(act(inspections, "Show all"))).toEqual(["Later"]);
+  });
+
+  it("shows ten schedules a page with every overdue one counted and reachable", () => {
+    const due = (h: number) => ({ dueSeconds: h * 3600 });
+    s.inspections = Array.from({ length: 12 }, (_, n) =>
+      inspection({
+        reference: `Phase ${n + 1}`,
+        ...due(n === 11 ? 2300 : 2900),
+      }),
+    );
+    const first = inspections();
+    expect(titles(first)).toHaveLength(10);
+    expect(first).toContain("Showing 1–10 of 12");
+    expect(first).not.toContain(">Phase 12<");
+    expect(first).toContain(
+      'Overdue<span class="ds-seg-count" aria-hidden="true">1</span>',
+    );
+    expect(titles(act(inspections, "Next"))).toEqual(["Phase 11", "Phase 12"]);
+    expect(titles(act(inspections, "Filter by status", "overdue"))).toEqual([
+      "Phase 12",
+    ]);
+  });
+
   it("labels what remains and leads with the limit past due", () => {
     s.inspections = [
       inspection({
@@ -254,6 +311,30 @@ describe("inspections", () => {
     const html = inspections();
     expect(html).toContain('<span class="mx-due-basis">Total time</span>');
     expect(html).not.toMatch(/mx-due-basis">(Hobbs|Tach)/);
+  });
+
+  it("heads a row with its aircraft and status, then lists its facts", () => {
+    s.inspections = [
+      inspection({
+        reference: "C441 Phase 2",
+        description:
+          "Repeat: 100 hours or 12 months. Whichever occurs first. Source: 5-10-00, TR 5-3.",
+        intervalSeconds: 100 * 3600,
+        intervalMonths: 12,
+        materials: "Oil filter",
+      }),
+    ];
+    const html = inspections();
+    expect(html).toMatch(
+      /class="mx-insp-title">C441 Phase 2<\/strong><span class="mx-insp-chip">.*?N206DF<\/span><span class="ds-pill[^"]*">.*?Unknown<\/span>/,
+    );
+    const facts = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
+    expect(facts.map((m) => `${m[1]}: ${m[2]}`)).toEqual([
+      "Interval: Every 100 h or 12 months, whichever first",
+      "Source: 5-10-00, TR 5-3.",
+      "Materials: Oil filter",
+    ]);
+    expect(html).not.toContain("mx-insp-notes");
   });
 
   it("needs a connection to create a schedule", () => {
@@ -406,6 +487,41 @@ describe("inventory", () => {
     expect(inventory()).toContain("No matching items");
   });
 
+  // Characterizes current behaviour: category and condition show as stored;
+  // capitalised option names are not ported.
+  it("shows a lot's category, condition and part number as stored", () => {
+    s.management = [
+      location,
+      stock({ partNumber: "an-960-10", condition: "as removed" }),
+    ];
+    const html = inventory();
+    expect(rows(html)).toEqual(["an-960-10"]);
+    expect(html).toContain('<span class="mx-main-note">part</span>');
+    expect(html).toContain("<dt>Condition</dt><dd>as removed</dd>");
+    expect(html).not.toContain("Exp. date");
+  });
+
+  it("shows only recorded purchase facts, with the unit cost as money", () => {
+    s.management = [
+      location,
+      stock({ partNumber: "PUMP-1", vendor: "Acme", cost: 1025 }),
+      stock({ partNumber: "BARE-1", alternates: "BARE-2" }),
+    ];
+    const html = inventory();
+    const purchase = [...html.matchAll(/mx-inv-purchase">(.*?)<\/td>/g)].map(
+      (m) =>
+        m[1]
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+    );
+    expect(purchase).toEqual([
+      "Purchase Vendor Acme Unit cost $1,025.00",
+      "Purchase Not recorded",
+    ]);
+    expect(html).toContain("part · Alternates: BARE-2</span>");
+  });
+
   it("keeps a new item open on the files left when an upload fails", async () => {
     act(inventory, "New stock item");
     const files = [
@@ -435,7 +551,7 @@ describe("inventory", () => {
       }),
     );
     const html = inventory();
-    expect(html).toContain("Some attachments could not be uploaded.");
+    expect(html).toContain("some files failed to upload.");
     expect(html).toContain("[retry b.pdf]");
   });
 
@@ -456,7 +572,7 @@ describe("inventory", () => {
     ];
     ui.search = { item: "elsewhere", program: "other" };
     const html = inventory();
-    expect(html).toContain("This inventory item is not available");
+    expect(html).toContain("Not in the active Flight Program");
     // errorText reads a ConvexError's data, which error.message did not.
     backend.selectProgram.mockRejectedValue(
       new ConvexError({ message: "No access to Other." }),
