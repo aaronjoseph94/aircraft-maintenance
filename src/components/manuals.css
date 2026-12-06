@@ -125,6 +125,16 @@
 .manual-keep-summary[data-tone="warn"] > svg {
   color: var(--warn-dot);
 }
+/* At risk of clean-up the chip takes the warn surface and says why in words,
+ * so it reads without hover or colour. The words may wrap on a phone. */
+.manual-keep-summary[data-tone="warn"] {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.manual-keep-warning {
+  white-space: normal;
+}
 
 /* The viewer's device controls continue the PDF buttons' row. */
 .manual-keep-inline {
