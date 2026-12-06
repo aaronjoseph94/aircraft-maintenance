@@ -548,9 +548,15 @@ function useTrendView(
 const flagText = (t: TableTrend, limits: EngineLimits) =>
   engineFlags(t, limits).join(" ");
 
-// Date, file, duration and flags, then one number column per series line,
-// keyed by the column's label.
-function trendSorts(seriesKeys: string, limits: EngineLimits) {
+/**
+ * How each sortable column of the engine trend table orders its flights.
+ *
+ * @param seriesKeys - The shown series' keys, joined by the separator.
+ * @param limits - The engine limits the Flags column is judged against.
+ * @returns Date, File, Duration and Flags, then one number column per
+ *   series line, each keyed by its column label.
+ */
+export function trendSorts(seriesKeys: string, limits: EngineLimits) {
   const keys = seriesKeys.split(SERIES_KEY_SEPARATOR);
   const columns = tableColumns(
     engineSeries.filter((se) => keys.includes(se.key)),
