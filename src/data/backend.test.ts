@@ -1174,8 +1174,25 @@ it.each(CASES)(
   },
 );
 
+// Resolves with nothing: the server's answer to a void action is null, which
+// the contract does not pass on.
+it("changeMyPassword calls the action passwordChange:changeMyPassword with both passwords and no user", async () => {
+  const { backend, calls } = recordingBackend();
+  await expect(
+    backend.changeMyPassword("old-pw", "new-pw"),
+  ).resolves.toBeUndefined();
+  expect(calls).toEqual([
+    {
+      kind: "action",
+      name: "passwordChange:changeMyPassword",
+      args: { currentPassword: "old-pw", newPassword: "new-pw" },
+    },
+  ]);
+});
+
 it("covers every adapter method", () => {
   const covered = new Set<string>(CASES.map((c) => c.method));
+  covered.add("changeMyPassword");
   covered.add("uploadManual");
   covered.add("openManual");
   covered.add("certificationFileUrl");

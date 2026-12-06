@@ -17,6 +17,7 @@ import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { LEGAL_PUBLISH_NEEDS_SERVER } from "../domain/legalTexts";
 import {
   ADD_EXISTING_RESULT,
+  DEMO_HAS_NO_PASSWORDS,
   EMAIL_UNAVAILABLE,
   assertAccountAdministrator,
   assertAdministratorRemains,
@@ -1319,6 +1320,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     },
     ...demoHistoryCalls(readFull),
     ...demoTrackingCalls(modify, readFull),
+    changeMyPassword: () => Promise.reject(new Error(DEMO_HAS_NO_PASSWORDS)),
     ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
     auditSummary: async (period) => {
@@ -1395,9 +1397,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
         });
       }),
     resetPassword: async () => {
-      throw new Error(
-        "The local demo has no real accounts or passwords. Configure Convex to manage credentials.",
-      );
+      throw new Error(DEMO_HAS_NO_PASSWORDS);
     },
     alertReads: async (programUuid) =>
       (await local.readFavorites(demoAlertReadsKey(workspace, programUuid))) ??
