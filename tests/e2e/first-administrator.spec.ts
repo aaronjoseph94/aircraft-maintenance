@@ -24,7 +24,7 @@ import { FIRST_ADMIN, wrongVerifier } from "../fixtures/setupClaim";
 const ENV_FILE = ".env.local";
 // Read by npm run test:local and live.spec.ts.
 const LOCAL_ADMIN_FILE = ".env.local-admin.json";
-const OVERVIEW_HEADING = "Your fleet, at a glance.";
+const OVERVIEW_HEADING = "Fleet overview";
 // Never a real deployment: only the loopback backend npm run dev:local serves.
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // A code's selector, the first 15 of its 25 characters, never leaves the
