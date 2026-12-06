@@ -1,15 +1,22 @@
 /**
- * Responsibility: The Summary tab of Change history: a period picker,
- *   the period's changes by kind of work as one bar, the per-actor table by
- *   action family, the notable events with links to their screens, and the
- *   CSV export.
+ * Responsibility: The Summary tab of Change history: a period picker, the
+ *   period's figures, its changes by kind of work as one bar, the sortable
+ *   per-actor table by action family, the notable events with links to
+ *   their screens, and the CSV export.
  * Layer: UI. React components; the summary itself comes from the backend
  *   (src/domain/auditSummary on the server or in the demo).
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (auditSummary, auditHistory, csv, model,
- *   recordsSettings), ./design, ./charts, ./ui.
+ *   recordsSettings), ./design, ./DataTable, ./charts, ./ui.
  */
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import { Warning, WifiSlash } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
@@ -22,6 +29,8 @@ import {
   FAMILY_ORDER,
   summaryPeriod,
   withZoneBounds,
+  type ActionFamily,
+  type ActorSummary,
   type AuditSummary,
   type AuditSummaryResult,
   type NotableEvent,
@@ -44,10 +53,21 @@ import {
   NoticeBar,
   SectionHeading,
   Segmented,
+  StatsStrip,
+  StatTile,
   StatusPill,
   Toolbar,
   type Tone,
 } from "./design";
+import {
+  Pager,
+  SortableTh,
+  usePagedList,
+  useTableView,
+  type ColumnSort,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import { StackedBar } from "./charts";
 import { download } from "./ui";
 
@@ -65,6 +85,14 @@ const NOTABLE_LABELS: Record<NotableKind, { label: string; tone: Tone }> = {
   "account-change": { label: "Account change", tone: "warn" },
   archive: { label: "Archived or deleted", tone: "neutral" },
   correction: { label: "Correction", tone: "blue" },
+};
+/** An actor's row with the name the table shows and sorts by. */
+type ActorRowData = ActorSummary & { name: string };
+type ActorSortKey = "name" | "total" | ActionFamily;
+const ACTOR_SORTS: TableSorts<ActorRowData, ActorSortKey> = {
+  name: { type: "text", value: (row) => row.name },
+  total: { type: "number", value: (row) => row.total },
+  ...familySorts(),
 };
 // Where a notable entry's record lives, by its action type; records without
 // a screen of their own stay unlinked.
@@ -276,6 +304,7 @@ function SummaryBody({
           it are not counted; choose a shorter period.
         </NoticeBar>
       )}
+      <SummaryFigures summary={summary} />
       <p className="muted">
         {summary.period.from} to {summary.period.to}: {summary.total}{" "}
         {summary.total === 1 ? "entry" : "entries"}
@@ -295,6 +324,20 @@ function SummaryBody({
   );
 }
 
+function SummaryFigures({
+  summary,
+}: {
+  summary: AuditSummaryResult["summary"];
+}) {
+  return (
+    <StatsStrip className="rise">
+      <StatTile label="Entries" value={summary.total.toLocaleString()} />
+      <StatTile label="People" value={summary.actors.length} />
+      <StatTile label="Notable events" value={summary.notable.length} />
+    </StatsStrip>
+  );
+}
+
 // The same counts as the table's column totals, so nothing here is new.
 function FamilyBar({ summary }: { summary: AuditSummaryResult["summary"] }) {
   const shares = familyShares(summary.families);
@@ -310,6 +353,7 @@ function FamilyBar({ summary }: { summary: AuditSummaryResult["summary"] }) {
   );
 }
 
+// Unsorted, the rows keep the summary's order: most active first.
 function ActorTable({
   s,
   summary,
@@ -317,7 +361,14 @@ function ActorTable({
   s: Snapshot;
   summary: AuditSummaryResult["summary"];
 }) {
-  if (!summary.actors.length)
+  const rows = useMemo(
+    () => summary.actors.map((a) => ({ ...a, name: actorName(s, a.actorId) })),
+    [s, summary.actors],
+  );
+  const view = useTableView(rows, ACTOR_SORTS, {
+    resetKey: `${summary.period.from}/${summary.period.to}`,
+  });
+  if (!rows.length)
     return (
       <EmptyState title="No changes in this period">
         Entries recorded in the period will be counted here by who made them.
@@ -326,48 +377,43 @@ function ActorTable({
   return (
     <div className="ds-rows rec-table-card">
       <div className="rec-table-scroll">
-        <table className="rec-table rec-summary-table">
-          <caption className="rec-cap">Changes by person</caption>
-          <ActorHeader />
-          <tbody>
-            {summary.actors.map((actor) => (
-              <ActorRow key={actor.actorId} s={s} actor={actor} />
+        <table className="rec-table rec-summary-table data-table">
+          <caption>Changes by person</caption>
+          <ActorHeader th={view.th} />
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((actor) => (
+              <ActorRow key={actor.actorId} actor={actor} />
             ))}
           </tbody>
         </table>
       </div>
+      <Pager {...view.pager} label="Changes by person pages" />
     </div>
   );
 }
 
-function ActorHeader() {
+function ActorHeader({ th }: { th: (key: ActorSortKey) => ThSortProps }) {
   return (
     <thead>
       <tr>
-        <th scope="col">Person</th>
+        <SortableTh {...th("name")}>Person</SortableTh>
         {FAMILY_ORDER.map((f) => (
-          <th key={f} scope="col" className="rec-num">
+          <SortableTh key={f} {...th(f)} numeric className="rec-num">
             {FAMILY_LABELS[f]}
-          </th>
+          </SortableTh>
         ))}
-        <th scope="col" className="rec-num">
+        <SortableTh {...th("total")} numeric className="rec-num">
           Total
-        </th>
+        </SortableTh>
       </tr>
     </thead>
   );
 }
 
-function ActorRow({
-  s,
-  actor,
-}: {
-  s: Snapshot;
-  actor: AuditSummaryResult["summary"]["actors"][number];
-}) {
+function ActorRow({ actor }: { actor: ActorRowData }) {
   return (
     <tr>
-      <th scope="row">{actorName(s, actor.actorId)}</th>
+      <th scope="row">{actor.name}</th>
       {FAMILY_ORDER.map((f) => (
         <td key={f} className="rec-num">
           {actor.counts[f] || ""}
@@ -381,11 +427,13 @@ function ActorRow({
 }
 
 function NotableList({ s, events }: { s: Snapshot; events: NotableEvent[] }) {
+  const paged = usePagedList(events);
   return (
     <ListCard title="Notable events" className="rec-list-card">
-      {events.map((event) => (
+      {paged.items.map((event) => (
         <NotableRow key={event.uuid} s={s} event={event} />
       ))}
+      <Pager {...paged.pager} label="Notable events pages" />
       {!events.length && (
         <EmptyState title="Nothing notable">
           No dispatch override, permission or account change, archive or
@@ -426,6 +474,15 @@ function NotableRow({ s, event }: { s: Snapshot; event: NotableEvent }) {
       }
     />
   );
+}
+
+function familySorts() {
+  return Object.fromEntries(
+    FAMILY_ORDER.map((family) => [
+      family,
+      { type: "number", value: (row: ActorRowData) => row.counts[family] },
+    ]),
+  ) as Record<ActionFamily, ColumnSort<ActorRowData>>;
 }
 
 function actorName(s: Snapshot, actorId: string) {
