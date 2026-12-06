@@ -171,11 +171,12 @@ test("program administrators get Flight Program settings but not System", async 
     .getByRole("button", { name: "Download flights.csv", exact: true })
     .click();
   expect((await download).suggestedFilename()).toBe("demo-program-flights.csv");
-  await page.getByRole("link", { name: "Users and access" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
-  await expect(
-    page.getByRole("heading", { name: "Administration", exact: true }),
-  ).toBeVisible();
+  // The page has no list of links to other screens: the menu reaches them.
+  for (const name of ["Users and access", "Manuals", "Saved addresses"])
+    await expect(
+      page.locator("#program").getByRole("link", { name }),
+    ).toHaveCount(0);
+  await expect(page.getByText("Related pages")).toHaveCount(0);
 });
 
 test("pilots see only My account, Alerts and This device", async ({ page }) => {

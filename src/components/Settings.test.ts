@@ -302,6 +302,38 @@ function asMember(changes: Partial<Snapshot["user"]>) {
   s.user = { ...s.user, isAdmin: false, ...changes };
 }
 
+function asProgramAdmin() {
+  asMember({ groupIds: ["demo-pilots"] });
+  s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+}
+
+function blockIds(html: string) {
+  return [...html.matchAll(/<div id="([a-z-]+)" class="set-block/g)].map(
+    (m) => m[1],
+  );
+}
+
+function blockTitles(html: string) {
+  return [...html.matchAll(/<h3[^>]*>([^<]*)/g)].map((m) => m[1]);
+}
+
+// What every viewer of Settings is offered, in page order.
+const MEMBER_TITLES = [
+  "Password",
+  "Certifications",
+  "Help",
+  "Alert email",
+  "Alerts on this device",
+  "Theme",
+  "Larger text",
+  "Offline data",
+];
+const PROGRAM_TITLES = [
+  "Program details",
+  "Default labor rate",
+  "Program expiring dates",
+];
+
 describe("settings", () => {
   it("shows each section only to those who may use it", () => {
     expect(sections(render(h(Settings)))).toEqual([
@@ -353,6 +385,86 @@ describe("settings", () => {
     asMember({ groupIds: ["demo-pilots"] });
     ui.workspace.hash = "organization-flight-types";
     expect(render()).toContain('href="#account" aria-current="location"');
+  });
+
+  it("shows a system administrator every block, the fork's own included", () => {
+    const html = render(h(Settings));
+    // Organization's blocks in anchor order, then System's.
+    expect(blockIds(html)).toEqual([
+      ...ORGANIZATION_ANCHORS,
+      "offsite-backups",
+      "email-sending",
+    ]);
+    const titles = blockTitles(html);
+    for (const title of [
+      ...MEMBER_TITLES,
+      ...PROGRAM_TITLES,
+      "Records time zone",
+      "Privacy and terms",
+      "Email sending",
+      "Deployment status",
+      "Off-site backups",
+      "Deployment expiring dates",
+    ])
+      expect(titles).toContain(title);
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("keeps Organization and System blocks from a Flight Program administrator", () => {
+    asProgramAdmin();
+    const html = render(h(Settings));
+    expect(blockIds(html)).toEqual([]);
+    expect(blockTitles(html)).toEqual([...MEMBER_TITLES, ...PROGRAM_TITLES]);
+    // The same rule as the Flight Programs screen's button.
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("offers a member without program administration only the account, alert and device blocks", () => {
+    asMember({ groupIds: ["demo-pilots"] });
+    const html = render(h(Settings));
+    expect(blockIds(html)).toEqual([]);
+    expect(blockTitles(html)).toEqual(MEMBER_TITLES);
+    expect(ui.buttons.map((b) => b.text)).not.toContain(
+      "Edit Flight Program details",
+    );
+    // Every signed-in view reaches the page that says how records are kept.
+    expect(html).toContain('data-to="/about"');
+  });
+
+  it("asks a system administrator with no Flight Program chosen to choose one", () => {
+    s.user = { ...s.user, activeProgramUuid: "" };
+    const html = render(h(Settings));
+    expect(html).toContain("Choose a Flight Program in the program selector.");
+    expect(blockTitles(html)).not.toContain("Program details");
+    expect(blockTitles(html)).not.toContain("Default labor rate");
+    s.user = { ...s.user, activeProgramUuid: "demo-program" };
+    expect(render()).not.toContain("Choose a Flight Program");
+  });
+
+  it("shows no line under a section heading and no block that only links", () => {
+    const html = render(h(Settings));
+    // Each section's heading is followed at once by its card.
+    expect(
+      html.match(/<\/h2>(?:<\/header>)?<div class="set-card">/g),
+    ).toHaveLength(6);
+    for (const gone of [
+      "Related pages",
+      "Under the bell",
+      "Open Alerts",
+      "Open Manuals",
+      ">Manuals<",
+    ])
+      expect(html).not.toContain(gone);
+    // Characterizes current behaviour: About these records and the Sync
+    // center are the only links to other pages left in Settings.
+    expect([...html.matchAll(/data-to="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "/about",
+      "/sync",
+    ]);
   });
 
   it("renders the Organization blocks in the order of ORGANIZATION_ANCHORS", () => {

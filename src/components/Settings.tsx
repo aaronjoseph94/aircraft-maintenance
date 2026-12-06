@@ -45,13 +45,11 @@ import {
   HardDrives,
   IdentificationCard,
   Info,
-  MapPin,
   Moon,
   PencilSimple,
   Sun,
   TreeStructure,
   UserCircle,
-  Users,
   WifiSlash,
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
@@ -63,7 +61,6 @@ import { jobTimeText } from "../domain/recordsDay";
 import { recordsZoneOf } from "../domain/recordsSettings";
 import { deviceOffsetNote } from "../domain/recordsTimeZone";
 import {
-  ALERT_KINDS_SUMMARY,
   IMMEDIATE_EMAILS_PER_DAY,
   wantsAlertEmails,
   wantsUrgentAlertEmails,
@@ -122,41 +119,13 @@ import "../styles/screens/settings.css";
 
 type SectionKey =
   "account" | "alerts" | "device" | "program" | "organization" | "system";
-const SECTION_META: Record<
-  SectionKey,
-  { label: string; icon: IconType; description: string }
-> = {
-  account: {
-    label: "My account",
-    icon: UserCircle,
-    description:
-      "Your name and email are set by a system administrator; your access by your Flight Program administrator.",
-  },
-  alerts: {
-    label: "Alerts",
-    icon: Bell,
-    description: "The bell, email and device alerts.",
-  },
-  device: {
-    label: "This device",
-    icon: DeviceMobile,
-    description: "Kept on this device only, like theme and text size.",
-  },
-  program: {
-    label: "Flight Program",
-    icon: Buildings,
-    description: "Settings for the active Flight Program.",
-  },
-  organization: {
-    label: "Organization",
-    icon: TreeStructure,
-    description: "Install-wide settings every Flight Program shares.",
-  },
-  system: {
-    label: "System",
-    icon: HardDrives,
-    description: "Deployment features, shared keys and backups.",
-  },
+const SECTION_META: Record<SectionKey, { label: string; icon: IconType }> = {
+  account: { label: "My account", icon: UserCircle },
+  alerts: { label: "Alerts", icon: Bell },
+  device: { label: "This device", icon: DeviceMobile },
+  program: { label: "Flight Program", icon: Buildings },
+  organization: { label: "Organization", icon: TreeStructure },
+  system: { label: "System", icon: HardDrives },
 };
 // The block anchors each section holds, so a link to a block marks its
 // section current.
@@ -302,7 +271,7 @@ function Section({
   index: number;
   children: ReactNode;
 }) {
-  const { label, description } = SECTION_META[id];
+  const { label } = SECTION_META[id];
   return (
     <section
       id={id}
@@ -312,7 +281,6 @@ function Section({
     >
       <header className="set-section-head">
         <h2 id={`${id}-title`}>{label}</h2>
-        <p>{description}</p>
       </header>
       <div className="set-card">{children}</div>
     </section>
@@ -423,16 +391,6 @@ function CertificationsBlock({ s }: { s: Snapshot }) {
 function AlertsSection({ email }: { email?: boolean }) {
   return (
     <Section id="alerts" index={1}>
-      <Block
-        title="Under the bell"
-        description={ALERT_KINDS_SUMMARY}
-        side={
-          <Link to="/alerts" className="button small">
-            Open Alerts
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        }
-      />
       <AlertEmailBlock email={email} />
       <DeviceAlertsBlock />
     </Section>
@@ -602,16 +560,6 @@ function DeviceSection() {
       <ThemeBlock />
       <LargeTextBlock />
       <OfflineDataBlock s={s} pending={pending} />
-      <Block
-        title="Manuals"
-        description="Manuals saved on this device for offline reading."
-        side={
-          <Link to="/manuals" className="button small">
-            Open Manuals
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        }
-      />
     </Section>
   );
 }
@@ -697,7 +645,6 @@ function ProgramSection() {
           onEdit={() => setEditing(true)}
         />
       )}
-      <RelatedPages program={Boolean(program)} />
       {editing && program && (
         <ProgramDialog program={program} onClose={() => setEditing(false)} />
       )}
@@ -799,37 +746,13 @@ function ProgramFacts({ program }: { program: Program }) {
   );
 }
 
-// Saved addresses belong to a program, so they need one chosen.
-function RelatedPages({ program }: { program: boolean }) {
-  return (
-    <Block title="Related pages">
-      <nav aria-label="Flight Program pages" className="set-links">
-        <SettingsLink
-          to="/admin"
-          icon={Users}
-          title="Users and access"
-          sub="People, groups and aircraft access."
-        />
-        {program && (
-          <SettingsLink
-            to="/saved-addresses"
-            icon={MapPin}
-            title="Saved addresses"
-            sub="Shipping and receiving addresses for this Flight Program."
-          />
-        )}
-      </nav>
-    </Block>
-  );
-}
-
 function SettingsLink({
   to,
   icon,
   title,
   sub,
 }: {
-  to: "/saved-addresses" | "/admin" | typeof ABOUT_PATH;
+  to: typeof ABOUT_PATH;
   icon: IconType;
   title: string;
   sub: string;
