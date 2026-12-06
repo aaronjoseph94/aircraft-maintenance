@@ -1,11 +1,11 @@
 /**
  * Responsibility: Pins the Summary tab of Change history in the demo:
  *   a change made in the session is counted for its author, the period
- *   switches, account-wide entries are pointed to rather than counted, no
- *   refused sign-ins count is shown, the table exports as CSV, and a
- *   reversed custom range is refused.
+ *   switches, the table's headers sort it, account-wide entries are pointed
+ *   to rather than counted, no refused sign-ins count is shown, the table
+ *   exports as CSV, and a reversed custom range is refused.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, node:fs.
+ * Dependencies: @playwright/test, node:fs, tests/fixtures/shell.ts.
  */
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -38,6 +38,14 @@ test("the Summary tab counts the session's changes by person and exports CSV", a
   const row = table.getByRole("row", { name: /Alex Morgan/ });
   await expect(row).toBeVisible();
   await expect(row.getByRole("cell").last()).toHaveText(/^[1-9]\d*$/);
+  // A header sorts ascending, then descending, then back to most active
+  // first.
+  const total = table.getByRole("columnheader", { name: "Total" });
+  await expect(total).toHaveAttribute("aria-sort", "none");
+  for (const sort of ["ascending", "descending", "none"]) {
+    await total.getByRole("button").click();
+    await expect(total).toHaveAttribute("aria-sort", sort);
+  }
   // The refused sign-ins count went with Google and Microsoft sign-in
   // (ADR-0015); account-wide entries are pointed to instead.
   await expect(page.getByText(/refused sign-in/i)).toHaveCount(0);
