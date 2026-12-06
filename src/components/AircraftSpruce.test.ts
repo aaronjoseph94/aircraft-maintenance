@@ -399,7 +399,7 @@ describe("SpruceProductPicker", () => {
     expect(button("Search supplier catalog").disabled).toBe(false);
     const html = await click("Search supplier catalog");
     expect(calls).toEqual([["search", PROGRAM, " filter "]]);
-    expect(html).toContain("Showing up to 30 matches.");
+    expect(html).toContain("Up to 30 matches.");
     expect(html).toContain("05-01234 · Oil filter");
     expect(html).toContain(" · USD 12.50 / EA");
     products = [];
@@ -422,7 +422,7 @@ describe("SpruceProductPicker", () => {
     const html = await click("05-01234 · Oil filter");
     expect(html).toContain("GA: 3 · CA: unknown (due 2026-12-01)");
     expect(html).toContain('href="https://www.aircraftspruce.com/catalog');
-    expect(html).toContain("Currency differs from this document.");
+    expect(html).toContain("Different currency; price not copied.");
     expect(button("Use selected supplier part").disabled).toBe(true);
     expect(await click("Search supplier catalog")).not.toContain(
       "Use selected supplier part",
@@ -463,6 +463,8 @@ describe("SpruceOrderProgress", () => {
     );
     expect(html).toContain("<td>Unknown / —</td>");
     expect(html).toContain("<td>2026-10-02 UPS<br/>—</td>");
+    // Order, status and part sort; the counts and shipping do not.
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(3);
     type("Aircraft Spruce order number (optional manual link)", "B-1");
     await submit("Sync Aircraft Spruce order");
     expect(calls).toEqual([["sync", PROGRAM, "po-1", "B-1"]]);

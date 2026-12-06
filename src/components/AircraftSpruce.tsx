@@ -5,8 +5,8 @@
  * Layer: UI. React components; the supplier is reached only through the
  *   workspace backend.
  * Dependencies: react, @tanstack/react-router, src/data/store.ts,
- *   src/domain/programs.ts, src/domain/aircraftSpruce.ts, ./ui.tsx,
- *   ./SettingsBlock.tsx, ./demoNotice.
+ *   src/domain/programs.ts, src/domain/aircraftSpruce.ts, ./DataTable.tsx,
+ *   ./ui.tsx, ./SettingsBlock.tsx, ./demoNotice.
  */
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -26,6 +26,7 @@ import {
   type SpruceOrderSnapshot,
   type SpruceOrderRow,
 } from "../domain/aircraftSpruce";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import { AsyncForm, Field, Modal, errorText, safeHref } from "./ui";
 import {
   IntegrationRow,
@@ -64,15 +65,11 @@ const CREDENTIAL_FIELDS = [
 ] as const;
 const DISCONNECT_QUESTION =
   "Disconnect Aircraft Spruce for this Flight Program? Saved purchase orders stay unchanged.";
-const ORDER_COLUMNS = [
-  "Order / PO",
-  "Status / invoice",
-  "Part",
-  "Ordered",
-  "Shipped",
-  "Backordered",
-  "Shipping / tracking",
-];
+const ORDER_SORTS = {
+  order: { type: "text", value: (r) => r.ORN },
+  status: { type: "text", value: (r) => orderStatus(r.STATUS) },
+  part: { type: "text", value: (r) => r.PARTS },
+} satisfies TableSorts<SpruceOrderRow>;
 
 type Credentials = Record<(typeof CREDENTIAL_FIELDS)[number]["key"], string> & {
   currency: string;
@@ -563,7 +560,7 @@ function ProductResults({
     <>
       {results.length > 0 && (
         <p>
-          {`Showing up to ${SEARCH_RESULT_LIMIT} matches. Supplier availability is separate from your inventory.`}
+          {`Up to ${SEARCH_RESULT_LIMIT} matches. Supplier stock is not your inventory.`}
         </p>
       )}
       {results.map((p) => (
@@ -611,9 +608,7 @@ function ChosenProduct({
           onChange={(e) => onConfirm(e.target.checked)}
         />
       </Field>
-      {!sameCurrency && (
-        <p>Currency differs from this document. Price will not be copied.</p>
-      )}
+      {!sameCurrency && <p>Different currency; price not copied.</p>}
       <button
         type="button"
         className="button"
@@ -668,9 +663,8 @@ function OrderProgress({
     <details className="panel">
       <summary>Aircraft Spruce order progress</summary>
       <p>
-        Place the order with Aircraft Spruce and supply this PO's number. Sync
-        matches that number exactly, or enter a specific supplier order number
-        to link it manually.
+        Order using this PO number; Sync matches it. Or enter their order number
+        to link.
       </p>
       <AsyncForm
         submitLabel="Sync Aircraft Spruce order"
@@ -722,28 +716,34 @@ function useSpruceOrders(programUuid: string, poUuid: string) {
 }
 
 function OrderLines({ snapshot }: { snapshot: SpruceOrderSnapshot }) {
+  const view = useTableView(snapshot.rows, ORDER_SORTS);
   return (
     <>
       <p>
-        Supplier snapshot · {new Date(snapshot.fetchedAt).toLocaleString()}.
-        Confirm arrivals with Receive parts to update inventory.
+        Supplier snapshot · {new Date(snapshot.fetchedAt).toLocaleString()}. Use
+        Receive parts to add arrivals to stock.
       </p>
       <div className="table-wrap">
-        <table>
+        <table className="data-table">
           <thead>
             <tr>
-              {ORDER_COLUMNS.map((h) => (
-                <th key={h}>{h}</th>
-              ))}
+              <SortableTh {...view.th("order")}>Order / PO</SortableTh>
+              <SortableTh {...view.th("status")}>Status / invoice</SortableTh>
+              <SortableTh {...view.th("part")}>Part</SortableTh>
+              <SortableTh>Ordered</SortableTh>
+              <SortableTh>Shipped</SortableTh>
+              <SortableTh>Backordered</SortableTh>
+              <SortableTh>Shipping / tracking</SortableTh>
             </tr>
           </thead>
-          <tbody>
-            {snapshot.rows.map((r, i) => (
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((r, i) => (
               <OrderLine key={i} row={r} />
             ))}
           </tbody>
         </table>
       </div>
+      <Pager {...view.pager} label="Supplier order line pages" />
     </>
   );
 }
