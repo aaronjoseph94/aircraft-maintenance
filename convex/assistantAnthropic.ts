@@ -1,0 +1,216 @@
+/**
+ * Responsibility: Ask AI's adapter for the Messages API, through the
+ *   provider's official SDK: tools, adaptive thinking, server-side fallback,
+ *   and each stop reason mapped to a turn.
+ * Layer: Server. Plain helper for convex/assistant.ts; no Convex functions.
+ * Dependencies: @anthropic-ai/sdk (imported here only),
+ *   convex/assistantAdapter.ts, convex/assistantFetch.ts.
+ *
+ * The SDK is called without streaming: a turn is capped at
+ * ASSISTANT_MAX_OUTPUT_TOKENS, well inside one request's timeout. Its only
+ * way to the network is the pinned fetch, its logging is off, and the root is
+ * the provider table's fixed one, never a setting. The assistant's content
+ * goes back verbatim on the next call, since thinking blocks must accompany
+ * the tool calls they led to.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import type {
+  BetaContentBlock,
+  BetaMessage,
+  BetaMessageParam,
+  BetaTool,
+  BetaUsage,
+  MessageCreateParamsNonStreaming,
+} from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import {
+  ASSISTANT_MAX_OUTPUT_TOKENS,
+  ASSISTANT_REQUEST_TIMEOUT_MS,
+  meteredUsage,
+  providerFailure,
+  unusableTurn,
+  type AssistantConversation,
+  type AssistantTurn,
+  type ConversationStart,
+  type ToolCall,
+  type TurnStop,
+} from "./assistantAdapter";
+import { pinnedFetch } from "./assistantFetch";
+
+/** The beta that lets a declined request retry on a fallback model. */
+export const ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01";
+// A help desk's questions rarely need deep reasoning; medium keeps answers
+// quick and cheap without losing the tool planning.
+const EFFORT = "medium";
+// One retry rides out a dropped connection; more would multiply the wait
+// past the action's limit.
+const MAX_RETRIES = 1;
+
+type RequestBody = Omit<MessageCreateParamsNonStreaming, "betas">;
+
+/**
+ * Starts a conversation with a model through the Messages API.
+ *
+ * @param start - The key, model, prompt, question and tools, and the API
+ *   root, which is the only host the SDK may reach.
+ * @returns The conversation; each `next` is one billed Messages API call.
+ */
+export function anthropicConversation(
+  start: ConversationStart,
+): AssistantConversation {
+  const client = new Anthropic({
+    apiKey: start.apiKey,
+    baseURL: start.baseUrl,
+    fetch: pinnedFetch(start.baseUrl),
+    timeout: ASSISTANT_REQUEST_TIMEOUT_MS,
+    maxRetries: MAX_RETRIES,
+    logLevel: "off",
+  });
+  const tools = start.tools.map(toAnthropicTool);
+  const messages: BetaMessageParam[] = [
+    { role: "user", content: start.question },
+  ];
+  return {
+    async next(allowTools) {
+      const body = requestBody(start, tools, messages, allowTools);
+      const message = await createMessage(client, body);
+      const turn = readMessage(message, JSON.stringify(body).length);
+      if (turn.stop !== "unusable")
+        messages.push({ role: "assistant", content: message.content });
+      return turn;
+    },
+    addResults(results) {
+      messages.push({
+        role: "user",
+        content: results.map((r) => ({
+          type: "tool_result",
+          tool_use_id: r.id,
+          content: r.content,
+          is_error: r.isError,
+        })),
+      });
+    },
+  };
+}
+
+function requestBody(
+  start: ConversationStart,
+  tools: BetaTool[],
+  messages: BetaMessageParam[],
+  allowTools: boolean,
+): RequestBody {
+  return {
+    model: start.model,
+    max_tokens: ASSISTANT_MAX_OUTPUT_TOKENS,
+    // The prompt and tools are the same on every call, so they are cached.
+    system: [
+      {
+        type: "text",
+        text: start.system,
+        cache_control: { type: "ephemeral" },
+      },
+    ],
+    tools,
+    tool_choice: allowTools ? { type: "auto" } : { type: "none" },
+    messages,
+    thinking: { type: "adaptive" },
+    output_config: { effort: EFFORT },
+    fallbacks: "default",
+  };
+}
+
+async function createMessage(
+  client: Anthropic,
+  body: RequestBody,
+): Promise<BetaMessage> {
+  try {
+    return await client.beta.messages.create({
+      ...body,
+      betas: [ANTHROPIC_FALLBACK_BETA],
+    });
+  } catch (error) {
+    // Every SDK error, a refused address or a body that was too large
+    // included, is a provider failure shown by its fixed text; the SDK's own
+    // message can quote the request. Anything else is a bug and is rethrown.
+    if (error instanceof Anthropic.AnthropicError)
+      throw providerFailure(
+        error instanceof Anthropic.APIError ? error.status : undefined,
+      );
+    throw error;
+  }
+}
+
+function toAnthropicTool(spec: ConversationStart["tools"][number]): BetaTool {
+  return {
+    name: spec.name,
+    description: spec.description,
+    input_schema: { ...spec.inputSchema, type: "object" },
+  };
+}
+
+function readMessage(
+  message: BetaMessage,
+  requestChars: number,
+): AssistantTurn {
+  // A provider's answer may lack what its type promises.
+  const usage: BetaUsage | undefined = message.usage;
+  const metered = meteredUsage(
+    billedInputTokens(usage),
+    usage?.output_tokens,
+    requestChars,
+  );
+  if (!metered.reported || !Array.isArray(message.content))
+    return unusableTurn(metered.usage);
+  return {
+    text: textOf(message.content),
+    toolCalls: toolCallsOf(message.content),
+    stop: stopOf(message.stop_reason),
+    usage: metered.usage,
+  };
+}
+
+// Cache writes and reads are billed as input too; counting them at the full
+// input price can only overstate spend, never let a call past the cap. A
+// count that is not a number makes the sum unusable, so the caller estimates.
+function billedInputTokens(usage: BetaUsage | undefined): number | undefined {
+  const counts: unknown[] = [
+    usage?.input_tokens,
+    usage?.cache_creation_input_tokens ?? 0,
+    usage?.cache_read_input_tokens ?? 0,
+  ];
+  let total = 0;
+  for (const count of counts) {
+    if (typeof count !== "number") return undefined;
+    total += count;
+  }
+  return total;
+}
+
+function toolCallsOf(content: BetaContentBlock[]): ToolCall[] {
+  return content.flatMap((block) =>
+    block.type === "tool_use"
+      ? [
+          {
+            id: block.id,
+            name: block.name,
+            inputJson: JSON.stringify(block.input) ?? "{}",
+          },
+        ]
+      : [],
+  );
+}
+
+function textOf(content: BetaContentBlock[]): string {
+  return content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n\n")
+    .trim();
+}
+
+// pause_turn only follows server tools, which Ask AI does not use; like a
+// full context window it leaves the answer unfinished.
+function stopOf(reason: BetaMessage["stop_reason"]): TurnStop {
+  if (reason === "tool_use") return "tools";
+  if (reason === "refusal") return "refused";
+  if (reason === "end_turn" || reason === "stop_sequence") return "done";
+  return "truncated";
+}
