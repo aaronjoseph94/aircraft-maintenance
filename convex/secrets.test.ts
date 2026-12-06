@@ -14,6 +14,7 @@ import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import { demoSnapshot } from "../src/data/demo";
+import { DEFAULT_ASSISTANT_SETTINGS } from "../src/domain/assistantSettings";
 import {
   activeKeyId,
   fileLinkKey,
@@ -292,6 +293,44 @@ it("re-seals every credential, the email key included, under the new key after a
     }),
   ).rejects.toThrow(/not encrypted/);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("re-seals the Ask AI key under the new key after a rotation", async () => {
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", K1);
+  const t = convexTest(schema, modules);
+  const plain = "test-key-not-a-real-secret-0001";
+  const assistantKey: SecretContext = {
+    table: "assistantSettings",
+    programUuid: "",
+    field: "key",
+  };
+  await t.run(async (ctx) =>
+    ctx.db.insert("assistantSettings", {
+      settings: DEFAULT_ASSISTANT_SETTINGS,
+      key: await sealSecret(plain, assistantKey),
+      keyProvider: "anthropic",
+      keyBaseUrl: "https://api.anthropic.com",
+      updatedAt: 0,
+    }),
+  );
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEYS", `k2=${K2}`);
+  vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_ID", "k2");
+  expect(await t.action(internal.secretsMigration.reseal, {})).toEqual({
+    resealed: 1,
+    remaining: 0,
+    complete: true,
+  });
+  const row = await t.run((ctx) => ctx.db.query("assistantSettings").unique());
+  expect(row?.key).toMatch(/^enc:v2:k2:/);
+  expect(await openSecret(row!.key!, assistantKey)).toBe(plain);
+  // The re-seal keeps the key bound to its own row and field.
+  await expect(
+    openSecret(row!.key!, { ...assistantKey, table: "trackingSettings" }),
+  ).rejects.toThrow(/could not be decrypted/);
+  expect(row).toMatchObject({
+    keyProvider: "anthropic",
+    keyBaseUrl: "https://api.anthropic.com",
+  });
 });
 
 it("saves only sealed FAA and Geoapify keys, never echoing a refused one", async () => {
