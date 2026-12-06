@@ -30,6 +30,7 @@ export const permission = v.union(
   v.literal("discrepancy"),
   v.literal("resolve"),
   v.literal("maintenance"),
+  v.literal("tracking"),
 );
 
 /**
