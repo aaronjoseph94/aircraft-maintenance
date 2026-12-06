@@ -79,7 +79,7 @@ test("location addresses retain separate contact fields and autofill PO shipping
   await expect(shipping.getByRole("status")).toContainText("Confirmed by you");
   await dialog.getByLabel("Shipping address — Phone").fill("+1 202 555 0199");
   await expect(shipping.getByRole("status")).toContainText(
-    "Review the full address",
+    "Review address and contact",
   );
   await shipping
     .getByRole("button", { name: "Look up address", exact: true })

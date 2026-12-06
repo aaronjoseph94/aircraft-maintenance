@@ -353,6 +353,9 @@ async function transferN206ToSecondProgram(page: Page) {
   await page.goto("/programs");
   const transfer = page.locator("section[aria-labelledby=ops-transfer-title]");
   await transfer
+    .getByText("Transfer records between Flight Programs", { exact: true })
+    .click();
+  await transfer
     .getByLabel("Record to transfer")
     .selectOption({ label: "N206DF" });
   await transfer
