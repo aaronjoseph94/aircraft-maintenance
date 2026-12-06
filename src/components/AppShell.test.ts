@@ -215,7 +215,9 @@ describe("AppShell", () => {
       "Maintain",
       "Manage",
     ]);
-    expect(render()).toContain('aria-label="Account"');
+    expect(render()).toContain(
+      `aria-label="Account: ${base.user.name} (AM)"`,
+    );
   });
 
   it("leaves out the button of a group with no screen to show", () => {

@@ -40,10 +40,12 @@ const REDUCED_VIEW_NOTE =
   "Theme: the sun and moon button. Other changes: ask an administrator.";
 
 /**
- * The avatar button on the tablet and desktop top bar and the account panel it opens:
- * who is signed in, the Flight Program switcher, My certifications and
- * Settings (owners and board members get {@link ReducedViewNote} instead),
- * the demo's previews, and Sign out. Escape, a click outside or tabbing out closes the panel.
+ * The avatar button on the tablet and desktop top bar and the account panel
+ * it opens: who is signed in, the Flight Program switcher, My certifications
+ * and Settings (owners and board members get {@link ReducedViewNote}
+ * instead), the demo's previews, and Sign out. Escape, a click outside or
+ * tabbing out closes the panel. The button is named "Account: <name>
+ * (<initials>)", so the initials it shows are in its name (WCAG 2.5.3).
  *
  * @param props.exit - Signs out.
  */
@@ -52,6 +54,7 @@ export function AccountMenu({ exit }: { exit: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const shown = initials(s.user.name);
   const close = (returnFocus: boolean) => {
     if (returnFocus) trigger.current?.focus();
     setOpen(false);
@@ -63,13 +66,13 @@ export function AccountMenu({ exit }: { exit: () => void }) {
         ref={trigger}
         type="button"
         className="account-button"
-        aria-label="Account"
+        aria-label={`Account: ${s.user.name} (${shown})`}
         aria-expanded={open}
         aria-controls={open ? PANEL_ID : undefined}
         onClick={() => setOpen(!open)}
       >
         <span className="avatar" aria-hidden="true">
-          {initials(s.user.name)}
+          {shown}
         </span>
       </button>
       {open && <AccountPanel exit={exit} onNavigate={() => close(false)} />}
