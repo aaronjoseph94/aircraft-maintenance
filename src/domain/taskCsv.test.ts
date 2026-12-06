@@ -107,7 +107,10 @@ it("imports one complete batch to an inspection with no duplicates or partial wr
   expect(s.taskCards).toHaveLength(14);
   expect(
     s.taskCards!.every(
-      (t) => t.inspectionUuid === request.targetUuid && t.status === "draft",
+      (t) =>
+        t.inspectionUuid === request.targetUuid &&
+        t.status === "draft" &&
+        t.completionDate === "",
     ),
   ).toBe(true);
   const before = structuredClone(s);

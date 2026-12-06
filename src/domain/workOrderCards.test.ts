@@ -52,12 +52,15 @@ it("copies reusable tasks into separate work orders and preserves source definit
     expect(card).toMatchObject({
       sourceTaskCardUuid: template.uuid,
       sourceTaskCardVersion: template.version,
-      status: "draft",
+      // Ready to sign in one click; undated until someone saves or signs it.
+      status: "ready",
+      completionDate: "",
       technicianSignoff: null,
       inspectionSignoff: null,
       findings: "",
       actualLabor: null,
     });
+    expect(card.completionDateFilled).toBeUndefined();
     expect(card.steps[0].uuid).not.toBe(template.steps[0].uuid);
     expect(isTaskTemplate(card)).toBe(false);
   }
@@ -483,7 +486,7 @@ describe("job cards for one work order", () => {
     );
     const copies = s.taskCards!.filter((t) => t.workOrderUuid === order.uuid);
     expect(copies.map((t) => [t.workTaskUuid, t.status])).toEqual([
-      [order.tasks[0].uuid, "draft"],
+      [order.tasks[0].uuid, "ready"],
     ]);
   });
 

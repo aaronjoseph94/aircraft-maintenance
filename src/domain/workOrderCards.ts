@@ -29,8 +29,10 @@ const TEMPLATE_SOURCE_KINDS = [
 ] as const;
 
 /**
- * Copies the aircraft's task-card templates into draft job cards for the work
- * items a save adds, at most once per template per order.
+ * Copies the aircraft's task-card templates into job cards for the work items
+ * a save adds, at most once per template per order. A copy starts Ready, so
+ * it can be signed at once, with no completion date until someone saves or
+ * signs it.
  *
  * @param s - The working snapshot. It gains each copy and a
  *   "taskCard.created_from_template" audit entry; a throw leaves it
@@ -168,19 +170,23 @@ function createJobCard(
   today: string | undefined,
   link: { uuid: string; workTaskUuid: string },
 ) {
-  const task = saveTaskCard(
+  const { completionDateFilled: _filled, ...task } = saveTaskCard(
     s,
     {
       action: "save",
       uuid: link.uuid,
       version: 0,
-      fields: draftJobCardFields(original, order),
+      fields: copiedJobCardFields(original, order),
     },
     now,
     { today },
   );
   const copy = taskCardSchema.parse({
     ...task,
+    // A save dates a job card and marks the date as filled in; a copy is
+    // made before any work, so it stays undated, as the server's batch
+    // copies are (convex/workOrderCopies.ts).
+    completionDate: "",
     sourceTaskCardUuid: original.uuid,
     sourceTaskCardVersion: original.version,
     workTaskUuid: link.workTaskUuid,
@@ -191,7 +197,7 @@ function createJobCard(
 
 // The template's instructions with none of its recorded work, so a legacy
 // template that holds results never passes them on.
-function draftJobCardFields(
+function copiedJobCardFields(
   original: TaskCard,
   order: WorkOrder,
 ): TaskCardFields {
@@ -200,7 +206,7 @@ function draftJobCardFields(
     ...fields,
     workOrderUuid: order.uuid,
     cardNumber: "",
-    status: "draft",
+    status: "ready",
     assignedTechnician: "",
     findings: "",
     actualWork: "",
