@@ -138,6 +138,8 @@ const DATE_ENTERED_HINT =
   "Entered by hand; signing won’t change it. Clear it to auto-fill.";
 const DATE_SIGNED_HINT =
   "Set when the technician signed; signing again won’t change it.";
+const DATE_RESIGN_HINT =
+  "Your changes clear the signoffs, so signing again moves this date to the signing day unless you choose Keep this date.";
 const OLDER_REPORT_OFFLINE = "Older problem report: reconnect to see which one";
 const REPORT_UNAVAILABLE = "Problem report not available";
 // A longer description shows its first 157 characters and an ellipsis.
@@ -1318,13 +1320,22 @@ function useKeptDate(e: {
       e.writable &&
       filled &&
       !kept &&
-      !e.initial?.technicianSignoff &&
+      !signoffStays(e.f, e.initial) &&
       date <= localDate(),
     keepDate: () => {
       e.signoff.clearReason();
       setKept(true);
     },
   };
+}
+
+// Whether saving the form keeps the stored technician signoff, and so the
+// date it set: as saveTaskCard decides, only a status change other than back
+// to Draft keeps it.
+function signoffStays(f: TaskCardFields, initial: TaskCard | undefined) {
+  if (!initial?.technicianSignoff || f.status === "draft") return false;
+  const stored = { ...taskCardFieldsSchema.parse(initial), status: f.status };
+  return JSON.stringify(stored) === JSON.stringify(f);
 }
 
 const fieldsChanged = (f: TaskCardFields, initial: TaskCard | undefined) =>
@@ -2028,12 +2039,9 @@ function CompletionDateField({ e }: { e: Editor }) {
 function completionDateHint(e: Editor) {
   if (e.keepsDate || hasEnteredCompletionDate(e.f, e.initial))
     return DATE_ENTERED_HINT;
-  if (
-    e.initial?.technicianSignoff &&
-    e.f.completionDate === e.initial.completionDate
-  )
-    return DATE_SIGNED_HINT;
-  return e.canKeepDate ? DATE_KEEP_HINT : DATE_FILLED_HINT;
+  if (signoffStays(e.f, e.initial)) return DATE_SIGNED_HINT;
+  if (!e.canKeepDate) return DATE_FILLED_HINT;
+  return e.initial?.technicianSignoff ? DATE_RESIGN_HINT : DATE_KEEP_HINT;
 }
 
 function VerificationPanel({ e }: { e: Editor }) {
