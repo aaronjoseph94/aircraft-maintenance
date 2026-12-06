@@ -106,8 +106,10 @@ export function fleetReport(position?: TrackingPosition): FleetReport | null {
 /**
  * Whether All aircraft lists an aircraft to the user: an active system
  * administrator sees every one; anyone else only an aircraft one of their
- * own groups may read, in its Flight Program and covering it. Owner and
- * board groups don't count: their reduced views carry no tracking.
+ * own groups covers in its Flight Program with `read` and See flight
+ * tracking (or as its program administrator), the rule `canSeeTracking`
+ * applies in the active program. Owner and board groups don't count: their
+ * reduced views carry no tracking.
  *
  * @param s - The user and every group (the full list or the user's own).
  * @param a - The aircraft, with its Flight Program.
@@ -124,6 +126,7 @@ export function fleetAircraftVisible(
       s.user.groupIds.includes(g.id) &&
       g.programUuid === a.programUuid &&
       g.permissions.includes("read") &&
+      (g.programAdmin || g.permissions.includes("tracking")) &&
       !g.owner &&
       !g.board &&
       groupCoversAircraft(g, a.uuid),

@@ -14,7 +14,7 @@ import {
   demoTrackingState,
   withDemoTracking,
 } from "./demoTracking";
-import type { Snapshot } from "../domain/model";
+import type { Permission, Snapshot } from "../domain/model";
 import { scopedSnapshot } from "../domain/programs";
 import {
   DEFAULT_TRACKING_SETTINGS,
@@ -166,6 +166,26 @@ describe("All aircraft and views", () => {
       user: { ...h.get().user, isAdmin: false, groupIds: [] },
     });
     expect(await h.calls.trackingFleet()).toEqual([]);
+  });
+
+  it("needs See flight tracking as well as read for a member", async () => {
+    const h = await switchedOn();
+    await h.calls.trackingLocate("demo-206");
+    const member = (permissions: Permission[]) => {
+      const s = h.get();
+      h.set({
+        ...s,
+        user: { ...s.user, isAdmin: false, groupIds: ["demo-pilots"] },
+        groups: s.groups.map((g) =>
+          g.id === "demo-pilots" ? { ...g, permissions, aircraftIds: [] } : g,
+        ),
+      });
+    };
+    member(["read", "flight"]);
+    expect(await h.calls.trackingFleet()).toEqual([]);
+    member(["read", "tracking"]);
+    const fleet = await h.calls.trackingFleet();
+    expect(fleet.map((f) => f.registration)).toContain("N206DF");
   });
 
   it("never puts the demo's provider state in a view", async () => {

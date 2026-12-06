@@ -154,8 +154,8 @@ describe("fleetAircraftVisible", () => {
     expect(fleetAircraftVisible(s, aircraft)).toBe(false);
   });
 
-  it("lists only aircraft a member's own read group covers, in its program", () => {
-    const s = pilot({ permissions: ["read"], aircraftIds: ["demo-208"] });
+  it("lists only aircraft a member's own tracking group covers, in its program", () => {
+    const s = pilot({ ...tracker, aircraftIds: ["demo-208"] });
     const program = s.aircraft[0].programUuid;
     expect(
       fleetAircraftVisible(s, { uuid: "demo-208", programUuid: program }),
@@ -168,12 +168,37 @@ describe("fleetAircraftVisible", () => {
     ).toBe(false);
   });
 
+  it("needs See flight tracking or program administration besides read", () => {
+    const program = demoSnapshot().aircraft[0].programUuid;
+    const a = { uuid: AIRCRAFT, programUuid: program };
+    expect(fleetAircraftVisible(pilot({ permissions: ["read"] }), a)).toBe(
+      false,
+    );
+    expect(
+      fleetAircraftVisible(
+        pilot({ permissions: ["read", "flight", "maintenance"] }),
+        a,
+      ),
+    ).toBe(false);
+    expect(fleetAircraftVisible(pilot(tracker), a)).toBe(true);
+    expect(
+      fleetAircraftVisible(
+        pilot({ permissions: ["read"], programAdmin: true }),
+        a,
+      ),
+    ).toBe(true);
+  });
+
   it("does not count owner or board groups, nor an inactive user", () => {
     const program = demoSnapshot().aircraft[0].programUuid;
     const a = { uuid: AIRCRAFT, programUuid: program };
-    expect(fleetAircraftVisible(pilot({ owner: true }), a)).toBe(false);
-    expect(fleetAircraftVisible(pilot({ board: true }), a)).toBe(false);
-    const inactive = pilot({});
+    expect(fleetAircraftVisible(pilot({ ...tracker, owner: true }), a)).toBe(
+      false,
+    );
+    expect(fleetAircraftVisible(pilot({ ...tracker, board: true }), a)).toBe(
+      false,
+    );
+    const inactive = pilot(tracker);
     expect(
       fleetAircraftVisible(
         { ...inactive, user: { ...inactive.user, active: false } },
