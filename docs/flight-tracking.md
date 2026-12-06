@@ -32,7 +32,7 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 Every paid call is admitted by the server in one transaction:
 
 - **Free for 5 minutes.** A position looked up in the last 5 minutes is served to anyone without a call.
-- **Monthly budget**, in the provider's unit (dollars or credits), worth at most **$50 a month**. A warning shows at 80%; at 100% lookups stop until the month turns.
+- **Monthly budget**, in the provider's unit (dollars or credits), worth at most **$50 a month**. A credit budget is a whole number of credits. Choosing another provider resets the budget to that provider's default, $50 in its unit (for example 166,666 Flightradar24 credits), and the form says so. A warning shows at 80%; at 100% lookups stop until the month turns.
 - **An equal share per Flight Program**, so one program cannot spend another's.
 - **Per person:** one lookup a minute and 30 a day; a Refresh positions press counts once.
 - **Per aircraft:** one lookup at a time.

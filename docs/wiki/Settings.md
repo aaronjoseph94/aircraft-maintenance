@@ -149,7 +149,9 @@ nothing, until you save a key and switch it on.
    account with, enter the key under **New API key** and choose **Save key**.
    The key is never shown again.
 2. Choose the **Provider**, set the **Monthly budget** (worth at most $50 a
-   month) and check the prices against your plan.
+   month) and check the prices against your plan. Choosing a provider resets
+   the budget to its default, $50 in its unit: dollars for FlightAware,
+   whole credits for AirNav Radar and Flightradar24.
 3. Tick **Tracking on** and choose **Save tracking settings**.
 
 Program managers see it at once. Give any other group that should see it
