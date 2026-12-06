@@ -122,7 +122,7 @@ test("a recent order names an older request, which loads on demand", async ({
   await page.reload();
   const offline = await openOrder(page, "PO-LATE-0001");
   await expect(offline).toContainText("Request not loaded · Allocated 1");
-  await expect(offline).toContainText("Reconnect to show them");
+  await expect(offline).toContainText("Reconnect to print.");
   await expect(
     offline.getByRole("button", { name: "Print PO" }),
   ).toBeDisabled();

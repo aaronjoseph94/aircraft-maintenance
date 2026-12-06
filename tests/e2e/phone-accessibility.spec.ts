@@ -48,7 +48,7 @@ const WHOLE_WORD_CHECKS: WholeWordCheck[] = [
       "/planning",
       "/inventory",
       "/work-orders",
-      "/purchase-orders",
+      "/parts-requests",
       "/costs",
     ],
     blocks: ".ds-stat-label",
