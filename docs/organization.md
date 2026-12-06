@@ -79,7 +79,7 @@ before the update keep the old blue until they are generated again.
 **Where it shows.** Buttons, links, focus rings, tabs, charts and the
 header band, with the phone browser's bar over it, in every view and on the
 sign-in screen, in the light and dark themes. Status keeps
-its own colors (green, amber and red), and PDFs, email and the home-screen
+its own colors (green, gold and red), and PDFs, email and the home-screen
 icon's theme color keep the standard look.
 
 **Contrast.** Every preset keeps text at 4.5:1 or more and the accent at
@@ -110,8 +110,9 @@ transparency; the server then checks the PNG by its bytes (at most 1 MiB)
 before storing anything. SVG is refused everywhere. Anyone who opens the
 app's address sees the logo.
 
-The logo replaces the name in the sidebar and the phone's top bar, with the
-name as its text alternative; in the dark theme it sits on a white tile. If
+The logo replaces the name on the top bar (up to 54px tall, 32px on a
+phone), with the name as its text alternative; in the dark theme it sits on
+a white tile. If
 it cannot load, for example offline before the device has fetched a new
 version, the name shows instead, never a broken image. **Remove logo**
 returns to the name and keeps the file, so the change history still names

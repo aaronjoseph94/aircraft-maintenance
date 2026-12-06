@@ -15,8 +15,9 @@ Unsure of a word? See the [Glossary](../handbook/1-start-here/glossary.md).
 ## Roles
 
 **Find your role.** What you see depends on your permission groups in the
-active Flight Program. Your role shows under your name at the bottom of the
-sidebar.
+active Flight Program. Your role shows under your name in the account panel
+(your initials at the right of the top bar; on a phone, at the bottom of
+**All sections**).
 
 | If you are a...              | Start with                            |
 | ---------------------------- | ------------------------------------- |
@@ -90,10 +91,13 @@ Phones and tablets used for the app must have a screen lock.
 
 ### The menu
 
-On a computer, the sidebar groups screens under **Fly**, **Maintain** and
-**Manage**. On a phone, the bottom bar has **Overview**, **Flight log**,
-**Log flight**, **Inspections** (not in the pilot view) and **More**. Tap
-**More** to open **All sections**.
+On a computer or tablet, the top bar has **Overview**, **Fly**, **Maintain**
+and **Manage**. Each group opens a panel of screens in named columns; the
+arrow keys move between them and Escape closes the panel. **Log flight** and
+your initials, which open the account panel, sit at the right. On a phone,
+the bottom bar has **Overview**, **Flight log**, **Log flight**,
+**Inspections** (not in the pilot view) and **More**. Tap **More** to open
+**All sections**.
 
 ![The All sections menu on a phone](images/home-all-sections.png)
 
@@ -109,8 +113,9 @@ flight** here to start a flight.
 ### Switch Flight Programs
 
 A **Flight Program** is the group that owns aircraft, people and stock. If you
-belong to more than one, pick one in the box at the top of the sidebar. On a
-phone it is at the top of **All sections**, as in the picture above.
+belong to more than one, pick one in the account panel (your initials at the
+right of the top bar). On a phone it is at the top of **All sections**, as in
+the picture above.
 
 You need a connection to switch. Entries saved offline sync when you switch
 back to the program they were made in.
@@ -118,8 +123,8 @@ back to the program they were made in.
 ### Search
 
 Most lists have a search box above them, such as **Search aircraft** or
-**Search alerts**. On a computer, press **/** to jump to it. Type part of a
-registration or title, and the list narrows as you type.
+**Search alerts**. Type part of a registration or title, and the list
+narrows as you type.
 
 ![Searching alerts for N206DF](images/home-search.png)
 
@@ -134,8 +139,8 @@ text**. Both choices stay on this device.
 
 ![The Overview with larger text on a phone](images/home-large-text.png)
 
-Other shortcuts on a computer: **N** opens the flight form if you may log
-flights, and **?** lists them all.
+The keyboard shortcuts (**/**, **N** and **?**) are gone. Use **Log flight**
+in the top bar to open the flight form.
 
 ## Words you will see
 
