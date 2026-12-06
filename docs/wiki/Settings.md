@@ -35,7 +35,7 @@ right; on a phone the button drops under the name.
 | Item              | What you can do                                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Name, email, role | Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.  |
-| Password          | You sign in with your email and password. Ask a system administrator to reset it.                                |
+| Password          | **Change password**: other devices sign out, alerts turn off. A system administrator resets a forgotten one.     |
 | Certifications    | **Edit my certifications**: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization |
 | Help              | **About these records**: how this install keeps its maintenance records                                          |
 
