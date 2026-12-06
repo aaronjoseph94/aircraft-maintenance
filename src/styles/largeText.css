@@ -27,11 +27,6 @@ html.large-text .ds-page-header::after {
   left: calc(50% - 50vw / var(--text-zoom));
   width: calc(100vw / var(--text-zoom));
 }
-/* Legacy: the sidebar and rail of the shell before the top bar. */
-html.large-text .sidebar,
-html.large-text .rail {
-  height: calc(100dvh / var(--text-zoom));
-}
 html.large-text .menu-panel {
   max-height: calc(100dvh / var(--text-zoom) - var(--topbar-h) - 28px);
 }
@@ -46,7 +41,7 @@ html.large-text .ds-dialog.work-order-modal .ds-dialog-panel {
   max-height: calc(94vh / var(--text-zoom));
 }
 html.large-text .more-sheet .ds-dialog-panel {
-  max-height: calc(84vh / var(--text-zoom));
+  max-height: calc(86vh / var(--text-zoom));
 }
 html.large-text .lp-full {
   max-height: calc(70vh / var(--text-zoom));
@@ -65,33 +60,9 @@ html.large-text .pdf-reader-viewport {
 /*
  * The breakpoints still read the real screen width, so each layout keeps its
  * form with about a sixth less room, and list figures may wrap on phones
- * rather than push the page sideways. The demo's preview buttons give way
- * until the page is as wide as the 1100 px desktop (1299 px / 1.18 is about
- * 1100 px): at 1100 px of screen the demo's full top bar ran 9 px past it
- * and hid the page title. On tablets the connection pill also shrinks to its
- * dot; on desktops it keeps the word, so its state is not colour alone.
+ * rather than push the page sideways. The top bar steps down by container
+ * queries on its own width (shell.css), which zoom shrinks too.
  */
-@media (max-width: 1299px) {
-  html.large-text .topbar .owner-preview-button {
-    display: none;
-  }
-}
-@media (max-width: 1099px) {
-  html.large-text .connection {
-    padding: 0;
-    width: 32px;
-    height: 32px;
-    justify-content: center;
-  }
-  html.large-text .connection-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-}
 /* A sixth less room cut "ADs needing review" to "ADs needi…" on phones, so a
    figure's label wraps between words; a word too wide for its tile still
    ends in an ellipsis. */
@@ -131,7 +102,7 @@ html.large-text .ds-stat-label {
     font-size: 17px;
   }
 }
-/* The tab bar's narrowest-phone labels (styles.css, 340 px and under) cover
+/* The tab bar's narrowest-phone labels (shell.css, 340 px and under) cover
    the same layout width here: 401 px / 1.18 is about 340 px. Without them
    "Inspections" ended in an ellipsis at 360 px. */
 @media (max-width: 401px) {
