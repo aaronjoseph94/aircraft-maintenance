@@ -53,7 +53,8 @@ record the work and sign. A second qualified person signs as inspector.
 3. Under **Execution**, enter **Actual work performed** (optional). If the
    work finished on another day, enter that day as the **Completion date**;
    if the filled-in date is right, choose **Keep this date**. Otherwise the
-   technician's signoff moves the date to the day of signing.
+   first technician signoff moves the date to the day of signing; signing
+   again later keeps it.
 4. Record parts under **Parts used and component changes** with **Add part
    used**: a **Non-stock item**, or **Inventory stock** from a location.
 5. Upload evidence (photos, documents or parts traceability; PDF, JPEG or PNG,

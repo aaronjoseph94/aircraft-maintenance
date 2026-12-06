@@ -13,7 +13,8 @@ them again whatever the screen allowed.
 | Message                                                                                                                                                            | Fix                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | "Make the task ready before signing."                                                                                                                              | Set the status past draft and save                               |
-| "Completion date cannot be in the future."                                                                                                                         | Enter the day the work was finished                              |
+| "Enter a completion date (today or earlier) before signing or completing this job card."                                                                           | Enter the day the work was finished                              |
+| "Someone else changed this job card, so it was not signed. Reload it and sign again."                                                                              | Reload, check their changes and sign again                       |
 | "Technician signoff is required before inspection signoff."                                                                                                        | The technician signs first                                       |
 | "Inspection signoff must be by a different person than the technician."                                                                                            | Ask another qualified person                                     |
 | "Add your certificate type and number under My certifications to sign as inspector."                                                                               | File your certificate ([Mechanic](Mechanic.md#your-certificate)) |
@@ -34,7 +35,9 @@ them again whatever the screen allowed.
 | Back to draft                                           | Cleared                       |
 | The completion date filled in, kept or moved at signoff | Kept                          |
 | A new technician signoff                                | Clears the inspection signoff |
+| A repeat technician signoff                             | Keeps the completion date     |
 
 In the card form a signoff button saves your unsaved changes first; nothing is
-saved if the signoff could not follow. A cleared signoff stays in the card's
-history.
+saved if the app can tell the signoff could not follow. If the server refuses
+the signoff after the save, the message starts "Your changes were saved but
+not signed." A cleared signoff stays in the card's history.
