@@ -128,6 +128,7 @@ describe("weekly summary", () => {
           after: JSON.stringify({ active: false, groupIds: [] }),
         }),
         entry("user.password_reset", { day: "2026-11-03" }),
+        entry("user.password_changed", { day: "2026-11-03" }),
         entry("aircraft.file_archived", { day: "2026-11-08", reason: "Dup" }),
         entry("ad.correct", { day: "2026-11-09", reason: "Wrong date" }),
         entry("inspection.completed", { day: "2026-11-09" }),
@@ -143,6 +144,7 @@ describe("weekly summary", () => {
       ["group.saved", "permission-change"],
       ["flight.dispatch_override", "dispatch-override"],
       ["user.password_reset", "account-change"],
+      ["user.password_changed", "account-change"],
     ]);
     expect(summary.notable[0].reason).toBe("Wrong date");
     expect(summary.notable[0]).not.toHaveProperty("after");

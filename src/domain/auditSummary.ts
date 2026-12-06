@@ -145,6 +145,7 @@ const DISPATCH_OVERRIDE = "flight.dispatch_override";
 const ACCOUNT_ACTIONS: readonly string[] = [
   "user.created",
   "user.password_reset",
+  "user.password_changed",
   "user.sessions_ended",
 ];
 const PERMISSION_ACTIONS: readonly string[] = [
