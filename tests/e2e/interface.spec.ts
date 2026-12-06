@@ -197,7 +197,7 @@ test("the account panel opens from the keyboard and Escape returns to its button
 }) => {
   await page.setViewportSize(DESKTOP);
   await demo(page);
-  const button = page.getByRole("button", { name: "Account", exact: true });
+  const button = page.getByRole("button", { name: /^Account: / });
   await button.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("group", { name: "Account", exact: true });

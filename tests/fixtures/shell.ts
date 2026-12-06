@@ -87,7 +87,7 @@ export function menuLink(scope: Page | Locator, name: string): Locator {
  * @returns The panel, which exists only while it is open.
  */
 export async function openAccount(page: Page): Promise<Locator> {
-  const button = page.getByRole("button", { name: "Account", exact: true });
+  const button = page.getByRole("button", { name: /^Account: / });
   await shellReady(page);
   if (await isCollapsed(button)) await button.click();
   return page.getByRole("group", { name: "Account", exact: true });

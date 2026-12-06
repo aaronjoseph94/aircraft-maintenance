@@ -77,7 +77,7 @@ for (const width of LARGE_TEXT_BARS)
     for (const control of [
       logFlightButton(page),
       page.locator(".connection"),
-      page.getByRole("button", { name: "Account", exact: true }),
+      page.getByRole("button", { name: /^Account: / }),
     ])
       expect(await insideOf(control, bar)).toBe(true);
     expect(await menuOverlap(page)).toBeLessThanOrEqual(0);
