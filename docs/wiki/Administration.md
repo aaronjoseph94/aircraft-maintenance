@@ -15,8 +15,9 @@ checks which aircraft Jordan can see. The short version is on the
 ## Flight Programs and switching
 
 A **Flight Program** owns aircraft, people, storage locations and stock.
-Everything you see belongs to the **active** program, chosen at the top of the
-sidebar (or under **All sections** on a phone).
+Everything you see belongs to the **active** program, chosen in the account
+panel (your initials at the right of the top bar), or under **All sections**
+on a phone.
 
 - With one program, you enter it automatically. The last one you chose is
   remembered on your account.

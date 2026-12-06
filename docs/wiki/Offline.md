@@ -150,8 +150,9 @@ waits until you are online and your entries have synced. See
 ## Install for offline use
 
 Install the app ([Home](Home.md#install-it-on-a-phone)) and open it online once
-so it can save itself for offline use. The notice "App installed for offline
-use." confirms it.
+so it can save itself for offline use. The cloud icon in the top bar then
+reads "Connected · Ready offline" (point at it, or a screen reader reads it).
+Offline, the icon becomes an **Offline** chip.
 
 The first time the app opens on a device, it needs a connection to get your
 organization's settings. Without one it shows **Time to connect.**: connect,

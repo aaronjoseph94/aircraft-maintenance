@@ -21,8 +21,8 @@ Your permission groups decide your menu ([roles](Home.md#roles)). Ask your
 Flight Program administrator.
 
 **How do I switch Flight Program?**
-Use the selector at the top of the sidebar, or under **All sections** on a
-phone. It needs a connection.
+Use the selector in the account panel (your initials at the right of the top
+bar), or under **All sections** on a phone. It needs a connection.
 
 **Where do I change my name, email or password?**
 Ask a system administrator. There is no self-service reset, and you cannot
