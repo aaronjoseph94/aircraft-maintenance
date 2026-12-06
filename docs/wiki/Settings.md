@@ -11,6 +11,10 @@ Morgan stores the program's labor rate.
 Each section shows only to those allowed to change it. Owners and board
 members have no Settings page.
 
+On a wide screen the sections are listed down the left, stay in view while
+you scroll and mark the section you are reading; on a narrower one they are a
+row of links above the first section.
+
 ![Settings](images/settings.png)
 
 | Section        | Who                           |
@@ -57,7 +61,7 @@ These settings stay on this device and do not follow your account.
 | Setting                     | Does                                                                                               |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
 | Theme                       | **Light**, **Dark** or **Match this device**. The sun and moon button in the top bar switches too. |
-| Text size → **Larger text** | Makes everything about a fifth larger, for reading and gloved hands                                |
+| **Larger text**             | Makes everything about a fifth larger, for reading and gloved hands                                |
 | Offline data                | When your offline access ends, the last sync, pending entries, and **Open Sync center**            |
 | Manuals kept on this device | Manuals saved for offline reading ([Reference library](Reference-Library.md#keep-on-this-device))  |
 
