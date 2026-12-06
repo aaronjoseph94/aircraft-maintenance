@@ -130,7 +130,28 @@ function RouteAnswer({
   if (view.state === "busy") return <p role="status">Looking up the route…</p>;
   if (view.state === "failed") return <p role="alert">{view.message}</p>;
   if (view.state !== "shown") return null;
-  if (!view.track.found)
+  return <RouteDetails track={view.track} flight={flight} />;
+}
+
+/**
+ * The route dialog's body for a stored route: the legs in one line, the
+ * logged and tracked times side by side, and each leg.
+ *
+ * @param props.track - The stored route; `found: false` says the provider
+ *   never saw the flight, and otherwise it holds at least one leg.
+ * @param props.flight - The logged flight it cross-checks.
+ * @returns "No tracked flight found." with when to try again, or the route.
+ *   A time the provider did not give reads "Not tracked", an airport
+ *   "unknown airport".
+ */
+export function RouteDetails({
+  track,
+  flight,
+}: {
+  track: FlightTrack;
+  flight: TrackableFlight;
+}) {
+  if (!track.found)
     return (
       <div className="tracking-route">
         <p>No tracked flight found.</p>
@@ -139,7 +160,7 @@ function RouteAnswer({
         </p>
       </div>
     );
-  const { legs } = view.track;
+  const { legs } = track;
   return (
     <div className="tracking-route">
       <p className="tracking-route-line">{routeSummary(legs)}</p>

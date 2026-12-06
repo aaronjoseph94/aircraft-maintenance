@@ -48,6 +48,10 @@
   text-align: left;
   vertical-align: top;
 }
+/* The dialog's edge ends the table, so its last row needs no rule. */
+.tracking-times tbody tr:last-child > * {
+  border-bottom: 0;
+}
 .tracking-times thead th,
 .tracking-times tbody th {
   color: var(--muted);
