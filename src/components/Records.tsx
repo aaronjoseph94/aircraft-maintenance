@@ -1,12 +1,13 @@
 /**
  * Responsibility: The flight log, Sync center and change history screens.
  * Layer: UI. Screens over the workspace snapshot; holds no business rules.
- * Dependencies: src/data (store, auditHistory, pendingEntries,
+ * Dependencies: src/data (store, auditHistory, historyPages, pendingEntries,
  *   logbookPhotos), src/domain (model, programs, flights, flightLog,
- *   flightFluids, auditHistory), ./design, ./ui, ./recordDates, ./AuditValues,
- *   ./Discrepancies (the report dialog), ./StrandedWork (work from an earlier
- *   server), and the flight, logbook photo, paper check, chart, summary and
- *   records package components.
+ *   flightFluids, auditHistory, optionLabels, retention), ./design,
+ *   ./statusTone, ./DataTable, ./HistoryPager, ./ui, ./recordDates,
+ *   ./AuditValues, ./Discrepancies (the report dialog), ./StrandedWork (work
+ *   from an earlier server), and the flight, logbook photo, paper check,
+ *   chart, summary and records package components.
  */
 import "../styles/screens/records.css";
 import { ReportDialog } from "./Discrepancies";
@@ -16,7 +17,8 @@ import { FlightFluidSummary } from "./FlightFluids";
 import { WeeklySummary } from "./AuditSummary";
 import { AuditValues } from "./AuditValues";
 import { programPermission } from "../domain/programs";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { optionLabel } from "../domain/optionLabels";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Airplane,
@@ -52,7 +54,6 @@ import {
   HistoryRecordsContext,
   useHistoryPages,
   withHistory,
-  type HistoryPages,
 } from "../data/historyPages";
 import { ownEntries, pendingEntriesFile } from "../data/pendingEntries";
 import {
@@ -63,7 +64,6 @@ import { previousFlights } from "../domain/flightFluids";
 import { auditEntryTitle } from "../domain/auditHistory";
 import { flightStatusLabels } from "../domain/flights";
 import {
-  FLIGHT_LOG_PAGE_SIZE,
   flightLogRows,
   type FlightLogFilters,
   type FlightStatusFilter,
@@ -74,7 +74,7 @@ import {
   HistoryPager,
   windowSummary,
 } from "./HistoryPager";
-import { HISTORY_PAGE_SIZE, historyWindowMonths } from "../domain/retention";
+import { historyWindowMonths } from "../domain/retention";
 import { ExportRecordsPackage } from "./ExportRecordsPackage";
 import {
   can,
@@ -103,8 +103,17 @@ import {
   type IconType,
   type Tone,
 } from "./design";
+import { flightTone } from "./statusTone";
 import { FlightForm } from "./FlightForm";
-import { FlightLogCharts } from "./FlightLogCharts";
+import {
+  Pager,
+  SortableTh,
+  usePagedList,
+  useTableView,
+  type TableSorts,
+  type TableView,
+} from "./DataTable";
+import { FlightLogCharts, FlightLogSummary } from "./FlightLogCharts";
 import { FlightSessions } from "./FlightSession";
 import { FlightLogImportButton } from "./FlightLogImport";
 import {
@@ -128,10 +137,10 @@ const FLIGHT_FILTERS: { value: FlightStatusFilter; label: string }[] = [
   { value: "review", label: "Needs review" },
   { value: "rejected", label: "Rejected" },
 ];
-const FLIGHT_LOOKS: Record<Flight["status"], { tone: Tone; icon: IconType }> = {
-  accepted: { tone: "good", icon: CheckCircle },
-  review: { tone: "warn", icon: WarningCircle },
-  rejected: { tone: "neutral", icon: XCircle },
+const FLIGHT_ICONS: Record<Flight["status"], IconType> = {
+  accepted: CheckCircle,
+  review: WarningCircle,
+  rejected: XCircle,
 };
 const ENGINE_LABELS: Record<EngineStart["engine"], string> = {
   single: "Engine",
@@ -164,8 +173,10 @@ const AUDIT_ICONS: Record<string, IconType> = {
 /** The flight log's rows and the columns and actions they show. */
 interface FlightLog {
   s: Snapshot;
-  /** The matching flights shown so far. */
+  /** The page of matching flights shown, in the chosen order. */
   flights: Flight[];
+  /** The table's sort and pager over every matching flight. */
+  table: FlightTableView;
   /** Whether the program has any flight, matching or not. */
   anyFlights: boolean;
   /** Each flight's previous accepted or held flight on its aircraft, by start
@@ -183,6 +194,9 @@ interface CorrectAction {
   open: (flight: Flight) => void;
 }
 type FlightProps = { log: FlightLog; flight: Flight };
+type FlightSortKey =
+  "aircraft" | "route" | "pilot" | "hobbs" | "tach" | "landings" | "status";
+type FlightTableView = TableView<Flight, FlightSortKey>;
 type FlightLogView = ReturnType<typeof useFlightLogView>;
 type QueuedEntry = Workspace["queue"][number];
 
@@ -191,20 +205,17 @@ type QueuedEntry = Workspace["queue"][number];
  * an aircraft and a status, with a link to the Sync center while the user's
  * flights wait on this device.
  *
- * @returns Stacked rows on a phone, otherwise a table, of the first 50
- *   matching flights; Show more adds 50 at a time, and changing a filter
- *   starts again at 50. Under the last row, Load older adds the flights the
- *   workspace's window leaves out, filtered by aircraft and status on the
- *   server (H2); the search, the status counts and the charts cover the
- *   flights loaded, and a line under the search says so. The status counts
- *   cover every loaded flight matching the search and aircraft. Above a
- *   phone's width, two charts show the matching flights' Hobbs hours and
- *   count by week. The collective, flight time log, cycles and engine start
- *   readings show only when an aircraft or a matching flight has them. Each
- *   flight shows its logbook page photos and, with flight permission, the
- *   control to add one; a flight just saved is offered one at the top.
- *   Administrators can correct a flight, or review a held one, while
- *   connected.
+ * @returns Summary figures, two weekly charts (Hobbs hours and count) above
+ *   a phone's width, then the flights, 10 a page: stacked rows on a phone,
+ *   otherwise a sortable table; a filter or sort change returns to page 1.
+ *   Load older adds the flights the workspace's window leaves out, filtered
+ *   by aircraft and status on the server (H2). The search, figures, charts
+ *   and status counts (by search and aircraft) cover the flights loaded, as a
+ *   line under the search says. Collective, flight time log, cycles and
+ *   engine start readings show only when an aircraft or a matching flight has
+ *   them. Each flight shows its logbook photos and, with flight permission,
+ *   the control to add one; a flight just saved is offered one at the top.
+ *   Administrators correct a flight, or review a held one, while connected.
  */
 export function Flights() {
   const { snapshot: s, queue, online, connected } = useWorkspace();
@@ -228,6 +239,7 @@ export function Flights() {
         <LogbookPhotoPrompt target={saved} onDismiss={() => setSaved(null)} />
       )}
       <FlightSessions onFlightSaved={offerPhoto} />
+      <FlightLogSummary flights={view.rows.flights} />
       <FlightToolbar
         s={s!}
         pending={pendingFlightCount(s!, queue)}
@@ -245,7 +257,8 @@ export function Flights() {
   );
 }
 
-// Load older waits under the last loaded flight, after any Show more.
+// Load older stays under the pager on every page, so the flights the
+// workspace leaves out are always one press away.
 function FlightLogBody({ view, log }: { view: FlightLogView; log: FlightLog }) {
   const phone = useBreakpoint() === "phone";
   return (
@@ -253,23 +266,18 @@ function FlightLogBody({ view, log }: { view: FlightLogView; log: FlightLog }) {
       {!!view.filters.search && <SearchScope view={view} />}
       {!phone && <FlightLogCharts flights={view.rows.flights} />}
       <FlightList log={log} phone={phone} />
-      <ShowMoreFlights view={view} />
-      {view.limit >= view.rows.flights.length && (
-        <HistoryPager
-          pages={view.older}
-          summary={windowSummary("flights", view.olderCount, "flight")}
-        />
-      )}
+      <HistoryPager
+        pages={view.older}
+        summary={windowSummary("flights", view.olderCount, "flight")}
+      />
     </>
   );
 }
 
 // Changing a filter starts the list again at its first page, and the
-// aircraft and status choose the older flights the server pages (H2). A page
-// loaded is shown at once rather than behind another Show more.
+// aircraft and status choose the older flights the server pages (H2).
 function useFlightLogView(workspace: Snapshot) {
-  const [filters, setFilters] = useState(NO_FLIGHT_FILTERS),
-    [limit, setLimit] = useState(FLIGHT_LOG_PAGE_SIZE);
+  const [filters, setFilters] = useState(NO_FLIGHT_FILTERS);
   const pages = useHistoryPages({
     kind: "flights",
     aircraftUuid: filters.aircraftUuid || undefined,
@@ -280,29 +288,46 @@ function useFlightLogView(workspace: Snapshot) {
     [workspace, pages.records, pages.members],
   );
   const rows = flightLogRows(s, filters);
-  const older: HistoryPages = {
-    ...pages,
-    loadOlder: () => {
-      setLimit(rows.flights.length + HISTORY_PAGE_SIZE);
-      pages.loadOlder();
-    },
-  };
+  const sorts = useMemo(() => flightSorts(s), [s]);
+  const table = useTableView(rows.flights, sorts, {
+    resetKey: [filters.search, filters.aircraftUuid, filters.status].join("|"),
+  });
   return {
     s,
     filters,
-    limit,
     rows,
-    older,
+    table,
+    older: pages,
     olderCount: s.flights.length - workspace.flights.length,
-    change: (patch: Partial<FlightLogFilters>) => {
-      setFilters({ ...filters, ...patch });
-      setLimit(FLIGHT_LOG_PAGE_SIZE);
-    },
-    showMore: () => setLimit(limit + FLIGHT_LOG_PAGE_SIZE),
+    change: (patch: Partial<FlightLogFilters>) =>
+      setFilters({ ...filters, ...patch }),
   };
 }
 
-// Columns follow every matching flight, so they stay put on Show more.
+// "Aircraft · date" orders by registration and then by start time, as the
+// heading reads; with one aircraft chosen that is a sort by date.
+function flightSorts(s: Snapshot): TableSorts<Flight, FlightSortKey> {
+  const registration = (f: Flight) => aircraftOf(s, f)?.registration ?? "";
+  return {
+    aircraft: {
+      type: "custom",
+      compare: (a, b) =>
+        registration(a).localeCompare(registration(b)) ||
+        a.startTime.localeCompare(b.startTime),
+    },
+    route: { type: "text", value: (f) => `${f.origin} ${f.destination}` },
+    pilot: { type: "text", value: (f) => pilotOf(s, f) },
+    hobbs: { type: "number", value: (f) => f.hobbsOn },
+    tach: { type: "number", value: (f) => f.tachOn },
+    landings: { type: "number", value: (f) => f.landings },
+    status: {
+      type: "text",
+      value: (f) => optionLabel(flightStatusLabels[f.status]),
+    },
+  };
+}
+
+// Columns follow every matching flight, so they stay put from page to page.
 function flightLog(
   s: Snapshot,
   view: FlightLogView,
@@ -311,7 +336,8 @@ function flightLog(
   const { flights } = view.rows;
   return {
     s,
-    flights: flights.slice(0, view.limit),
+    flights: view.table.rows,
+    table: view.table,
     anyFlights: s.flights.length > 0,
     previous: previousFlights(s.flights),
     columns: {
@@ -363,8 +389,7 @@ function FlightLogHeader({ s, onNew }: { s: Snapshot; onNew: () => void }) {
             <>
               <FlightLogImportButton />
               <button type="button" className="button primary" onClick={onNew}>
-                <Plus size={18} weight="bold" aria-hidden="true" /> Log a
-                completed flight
+                <Plus size={18} aria-hidden="true" /> Log a completed flight
               </button>
             </>
           )}
@@ -422,8 +447,7 @@ function SearchScope({ view }: { view: FlightLogView }) {
   const older = view.olderCount ? ` and ${view.olderCount} older` : "";
   return (
     <p className="rec-search-scope muted">
-      Search covers the flights loaded here: the last {months} months{older}.
-      Load older to search further back.
+      Searches the last {months} months{older}. Load older for more.
     </p>
   );
 }
@@ -452,37 +476,14 @@ function FlightList({ log, phone }: { log: FlightLog; phone: boolean }) {
   if (!phone) return <FlightTable log={log} />;
   return (
     <div className="ds-rows rec-flight-cards rise">
-      {log.flights.map((f) => (
-        <article className="rec-flight-card" key={f.uuid}>
-          <FlightCard log={log} flight={f} />
-        </article>
-      ))}
-    </div>
-  );
-}
-
-// The count line stays once the list was long enough to page, and takes focus
-// when the last Show more removes the button, so keyboard focus is not lost.
-function ShowMoreFlights({ view }: { view: FlightLogView }) {
-  const status = useRef<HTMLParagraphElement>(null);
-  const total = view.rows.flights.length;
-  const shown = Math.min(view.limit, total);
-  if (total <= FLIGHT_LOG_PAGE_SIZE) return null;
-  const showMore = () => {
-    view.showMore();
-    if (shown + FLIGHT_LOG_PAGE_SIZE >= total)
-      requestAnimationFrame(() => status.current?.focus());
-  };
-  return (
-    <div className="rec-pager">
-      <p ref={status} role="status" tabIndex={-1}>
-        Showing {shown} of {total} flights
-      </p>
-      {shown < total && (
-        <button type="button" className="button" onClick={showMore}>
-          Show more
-        </button>
-      )}
+      <div key={log.table.motionKey} className="dt-body">
+        {log.flights.map((f) => (
+          <article className="rec-flight-card" key={f.uuid}>
+            <FlightCard log={log} flight={f} />
+          </article>
+        ))}
+      </div>
+      <Pager {...log.table.pager} label="Flight pages" />
     </div>
   );
 }
@@ -585,46 +586,37 @@ function FlightTable({ log }: { log: FlightLog }) {
   return (
     <section className="ds-rows rec-table-card rise">
       <div className="rec-table-scroll">
-        <table className="rec-table">
+        <table className="rec-table data-table">
           <FlightTableHead log={log} />
-          <tbody>
+          <tbody key={log.table.motionKey} className="dt-body">
             {log.flights.map((f) => (
               <FlightRow key={f.uuid} log={log} flight={f} />
             ))}
           </tbody>
         </table>
       </div>
+      <Pager {...log.table.pager} label="Flight pages" />
     </section>
   );
 }
 
 function FlightTableHead({ log }: { log: FlightLog }) {
-  const { columns } = log;
+  const { th } = log.table;
   return (
     <thead>
       <tr>
-        <th scope="col">Aircraft · date</th>
-        <th scope="col">Route · operation</th>
-        <th scope="col">Pilot</th>
-        <NumberHeading>Hobbs</NumberHeading>
-        <NumberHeading>Tach</NumberHeading>
-        {columns.collective && (
-          <NumberHeading>Collective hourmeter</NumberHeading>
-        )}
-        {columns.flightTimeLog && (
-          <NumberHeading>Flight time log</NumberHeading>
-        )}
-        <NumberHeading>
-          {columns.cycles ? "Landings / cycles" : "Landings"}
-        </NumberHeading>
-        {columns.engineStarts && <th scope="col">Engine starts</th>}
+        <SortableTh {...th("aircraft")}>Aircraft · date</SortableTh>
+        <SortableTh {...th("route")}>Route · operation</SortableTh>
+        <SortableTh {...th("pilot")}>Pilot</SortableTh>
+        <ReadingHeadings log={log} />
+        {log.columns.engineStarts && <th scope="col">Engine starts</th>}
         <th scope="col" className="rec-wrap">
           Fuel / oil / checklist
         </th>
         <th scope="col">Logbook page</th>
-        <th scope="col" className={statusClass(log)}>
+        <SortableTh className={statusClass(log)} {...th("status")}>
           Status
-        </th>
+        </SortableTh>
         {log.correct && (
           <th scope="col" className="rec-actions">
             <span className="sr-only">Actions</span>
@@ -635,9 +627,31 @@ function FlightTableHead({ log }: { log: FlightLog }) {
   );
 }
 
+function ReadingHeadings({ log }: { log: FlightLog }) {
+  const { columns } = log;
+  const { th } = log.table;
+  return (
+    <>
+      <SortableTh numeric {...th("hobbs")}>
+        Hobbs
+      </SortableTh>
+      <SortableTh numeric {...th("tach")}>
+        Tach
+      </SortableTh>
+      {columns.collective && (
+        <NumberHeading>Collective hourmeter</NumberHeading>
+      )}
+      {columns.flightTimeLog && <NumberHeading>Flight time log</NumberHeading>}
+      <SortableTh numeric {...th("landings")}>
+        {columns.cycles ? "Landings / cycles" : "Landings"}
+      </SortableTh>
+    </>
+  );
+}
+
 function NumberHeading({ children }: { children: ReactNode }) {
   return (
-    <th scope="col" className="rec-num">
+    <th scope="col" className="rec-num dt-num">
       {children}
     </th>
   );
@@ -654,7 +668,7 @@ function FlightRow({ log, flight: f }: FlightProps) {
       <RouteCell flight={f} />
       <td>{pilotOf(log.s, f)}</td>
       <ReadingCells log={log} flight={f} />
-      <td className="rec-num">
+      <td className="rec-num dt-num">
         <Landings flight={f} aircraft={aircraft} />
       </td>
       {log.columns.engineStarts && (
@@ -701,19 +715,19 @@ function RouteCell({ flight: f }: { flight: Flight }) {
 function ReadingCells({ log, flight: f }: FlightProps) {
   return (
     <>
-      <td className="rec-num">
+      <td className="rec-num dt-num">
         <Reading start={f.hobbsOff} end={f.hobbsOn} />
       </td>
-      <td className="rec-num">
+      <td className="rec-num dt-num">
         <Reading start={f.tachOff} end={f.tachOn} />
       </td>
       {log.columns.collective && (
-        <td className="rec-num">
+        <td className="rec-num dt-num">
           <Reading start={f.cyclicHobbsOff} end={f.cyclicHobbsOn} />
         </td>
       )}
       {log.columns.flightTimeLog && (
-        <td className="rec-num">
+        <td className="rec-num dt-num">
           <Reading start={f.flightTimeLogOff} end={f.flightTimeLogOn} />
         </td>
       )}
@@ -786,8 +800,11 @@ function FlightDialog({
 
 function FlightStatus({ flight }: { flight: Flight }) {
   return (
-    <StatusPill {...FLIGHT_LOOKS[flight.status]}>
-      <span className="rec-cap">{flightStatusLabels[flight.status]}</span>
+    <StatusPill
+      tone={flightTone(flight.status)}
+      icon={FLIGHT_ICONS[flight.status]}
+    >
+      {optionLabel(flightStatusLabels[flight.status])}
     </StatusPill>
   );
 }
@@ -847,8 +864,9 @@ function EngineStarts({ flight: f }: { flight: Flight }) {
 }
 
 /**
- * The Sync center: the signed-in user's entries waiting on this device,
- * oldest first, until the server acknowledges them.
+ * The Sync center: the signed-in user's entries waiting on this device until
+ * the server acknowledges them; entries needing attention first, all of them,
+ * then the waiting ones oldest first, 10 a page.
  *
  * @returns The entries with their errors, and Export and Sync now; syncing
  *   needs a connection, and an entry from another program syncs only from
@@ -874,7 +892,7 @@ export function SyncCenter() {
         eyebrow="DEVICE"
         title="Sync"
         accent="center"
-        description="Entries recorded on this device wait here until the server acknowledges them."
+        description="Entries waiting to reach the server."
         actions={<SyncActions own={own} live={live} />}
       />
       <SyncStats s={s!} own={own} photos={photos} />
@@ -893,6 +911,8 @@ export function SyncCenter() {
   );
 }
 
+// Entries needing attention are listed first and never paged: a failed record
+// must stay in sight. Only the entries still waiting their turn are paged.
 function SyncList({
   s,
   own,
@@ -906,27 +926,61 @@ function SyncList({
   live: boolean;
   onEdit: (entry: QueuedEntry) => void;
 }) {
+  const { queue } = useWorkspace();
+  const rows = syncRows(s, queue, own, photos);
+  const waiting = usePagedList(rows.filter((row) => !row.attention));
+  const renderRow = (row: SyncRow) =>
+    row.kind === "entry" ? (
+      <QueuedEntryRow
+        key={row.entry.operation.uuid}
+        s={s}
+        entry={row.entry}
+        onEdit={() => onEdit(row.entry)}
+      />
+    ) : (
+      <PendingPhotoRow key={row.photo.key} s={s} photo={row.photo} />
+    );
   return (
     <ListCard className="rec-list-card">
-      <SyncListHead s={s} count={own.length + photos.length} live={live} />
-      {own.map((q) => (
-        <QueuedEntryRow
-          key={q.operation.uuid}
-          s={s}
-          entry={q}
-          onEdit={() => onEdit(q)}
-        />
-      ))}
-      {photos.map((p) => (
-        <PendingPhotoRow key={p.key} s={s} photo={p} />
-      ))}
-      {!own.length && !photos.length && (
-        <EmptyState title="Everything is synchronized">
-          There are no pending entries for this account.
-        </EmptyState>
-      )}
+      <SyncListHead s={s} count={rows.length} live={live} />
+      {rows.filter((row) => row.attention).map(renderRow)}
+      {waiting.items.map(renderRow)}
+      <Pager {...waiting.pager} label="Waiting entries" />
+      {!rows.length && <AllSynced />}
     </ListCard>
   );
+}
+
+function AllSynced() {
+  return (
+    <EmptyState title="Everything is synchronized">
+      There are no pending entries for this account.
+    </EmptyState>
+  );
+}
+
+type SyncRow =
+  | { kind: "entry"; entry: QueuedEntry; attention: boolean }
+  | { kind: "photo"; photo: PendingLogbookPhoto; attention: boolean };
+
+function syncRows(
+  s: Snapshot,
+  queue: QueuedEntry[],
+  own: QueuedEntry[],
+  photos: PendingLogbookPhoto[],
+): SyncRow[] {
+  return [
+    ...own.map((entry) => ({
+      kind: "entry" as const,
+      entry,
+      attention: !!entry.error,
+    })),
+    ...photos.map((photo) => ({
+      kind: "photo" as const,
+      photo,
+      attention: !!photo.error || isOrphanPhoto(s, queue, photo),
+    })),
+  ];
 }
 
 // Edit and retry: the failed entry's form, prefilled, saving a new entry in
@@ -994,7 +1048,6 @@ function SyncActions({ own, live }: { own: QueuedEntry[]; live: boolean }) {
       >
         <ArrowsClockwise
           size={18}
-          weight="bold"
           className={syncing ? "spin" : undefined}
           aria-hidden="true"
         />{" "}
@@ -1016,7 +1069,7 @@ function SyncStats({
   const synced = new Date(s.syncedAt);
   const failed = [...own, ...photos].filter((q) => q.error).length;
   return (
-    <StatsStrip>
+    <StatsStrip className="rec-sync-stats">
       <StatTile label="Pending upload" value={own.length + photos.length} />
       <StatTile label="Needs attention" value={failed} />
       <StatTile
@@ -1318,10 +1371,11 @@ export function History() {
         eyebrow="AUDIT"
         title="Change"
         accent="history"
-        description="An append-only record of submissions, corrections, and administrative changes."
+        description="An append-only record of every change."
         actions={
           admin && (
             <Segmented
+              className="rec-history-view"
               label="History view"
               options={[
                 { value: "log", label: "Change log" },
@@ -1350,8 +1404,7 @@ function ChangeLog({ s }: { s: Snapshot }) {
       />
       {history.offline && (
         <NoticeBar tone="warn" icon={WifiSlash}>
-          Showing recent changes saved on this device. Reconnect to load the
-          full history.
+          Showing changes on this device. Reconnect for full history.
         </NoticeBar>
       )}
       <ListCard className="rec-list-card">
