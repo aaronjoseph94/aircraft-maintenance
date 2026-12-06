@@ -147,10 +147,29 @@ it("counts only open discrepancies and open work orders on this aircraft", () =>
     order("WO-ELSEWHERE", "open", "other"),
   ];
   const html = summary(a, s);
-  expect(html).toContain("<span>Open discrepancies</span><strong>1</strong>");
+  expect(html).toContain(
+    '<span class="ds-pill-dot" aria-hidden="true"></span>Open discrepancies</dt><dd>1</dd>',
+  );
   expect(html).toContain("Open work orders (2)");
   expect(html).toContain("<strong>WO-DELAY</strong> · Parts delay · 0 tasks");
   expect(html).not.toMatch(/WO-DONE|WO-VOID|WO-ELSEWHERE/);
+});
+
+it("folds each review list into a disclosure: title, caret, then its body", () => {
+  const { s, a } = emptyProgram();
+  const discrepancy = demoSnapshot().discrepancies[0];
+  s.discrepancies = [
+    { ...discrepancy, uuid: "d1", aircraftUuid: a.uuid, status: "open" },
+  ];
+  const html = summary(a, s);
+  expect(html).toMatch(
+    new RegExp(
+      '<details class="preflight-review-details"><summary>' +
+        "<span>Open discrepancies \\(1\\)</span>" +
+        '<svg[^>]*class="preflight-review-caret"[^>]*>.*?</svg>' +
+        '</summary><div class="preflight-review-body"><p>',
+    ),
+  );
 });
 
 it("shows a tile only for what needs review", () => {
@@ -166,7 +185,7 @@ it("shows a tile only for what needs review", () => {
   ];
   const html = summary({ ...a, operationalStatus: "grounded" }, s);
   expect(html).toContain(
-    '<div class="preflight-metrics"><div class="preflight-metric attention"><span>Recorded status (manual)</span><strong>Grounded</strong></div><div class="preflight-metric attention"><span>Overdue inspections</span><strong>1</strong></div></div>',
+    '<dl class="flight-readings preflight-metrics"><div class="preflight-metric attention"><dt><span class="ds-pill-dot" aria-hidden="true"></span>Recorded status (manual)</dt><dd>Grounded</dd></div><div class="preflight-metric attention"><dt><span class="ds-pill-dot" aria-hidden="true"></span>Overdue inspections</dt><dd>1</dd></div></dl>',
   );
   expect(summary(a, s)).not.toContain("Recorded status (manual)");
 });
