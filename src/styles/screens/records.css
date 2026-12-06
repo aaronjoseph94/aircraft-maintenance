@@ -68,6 +68,17 @@
 .rec-search {
   flex-basis: 340px;
 }
+/* Phones: the search and aircraft each take the full width, then the status
+ * chips, so the three never squeeze onto one ragged line. */
+@media (max-width: 759px) {
+  .rec-toolbar > :is(.rec-search, .rec-select) {
+    flex: 1 1 100%;
+  }
+  .rec-toolbar > .ds-toolbar-end {
+    width: 100%;
+    margin-left: 0;
+  }
+}
 .rec-select {
   display: inline-flex;
   align-items: center;
@@ -115,7 +126,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-  margin-bottom: 22px;
+  margin-block: var(--space-6) 22px;
 }
 .rec-charts > .ds-card,
 .rec-family-bar {
@@ -230,6 +241,29 @@
   color: var(--muted);
   flex: none;
 }
+/* Show route sits under the airports and the type of operation, so the
+ * column stays narrow. Like the photo control it reads as a link, so the row
+ * keeps one button. */
+.rec-route-cell > .button,
+.rec-photos .lp-button.button {
+  min-height: 0;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--blue-ink);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  transform: none;
+}
+:is(.rec-route-cell > .button, .rec-photos .lp-button.button):hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .rec-unset {
   color: var(--muted);
 }
@@ -259,26 +293,22 @@
 .rec-fluids > div + small {
   margin-top: 8px;
 }
-/* In a table row the photo control reads as a link, so the row keeps one
- * button: Correct or Review. */
-.rec-photos .lp-button.button {
-  min-height: 0;
-  width: 124px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--blue-ink);
-  font-size: 13.5px;
-  line-height: 1.35;
-  text-align: left;
-  white-space: normal;
-  transform: none;
+/* Tablets are touch screens too: the links keep a full tap target. */
+@media (pointer: coarse) {
+  .rec-route-cell > .button,
+  .rec-photos .lp-button.button {
+    min-height: var(--control-h-touch);
+  }
 }
-.rec-photos .lp-button.button:hover {
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Narrow enough that the long label wraps beside its camera icon. */
+.rec-photos .lp-button.button {
+  align-items: flex-start;
+  width: 124px;
+  margin-top: 0;
+}
+.rec-photos .lp-button.button > svg {
+  flex: none;
+  margin-top: 1px;
 }
 .rec-summary-table {
   min-width: 860px;
@@ -360,15 +390,12 @@
 .rec-flight-card-head > .ds-pill {
   flex: none;
 }
-/* An inset tile of readings, two across on a phone. */
+/* Readings two across on a phone, flat on the card: no inset tile. */
 .rec-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-  gap: 12px 14px;
+  gap: var(--space-3) var(--space-4);
   margin: 0;
-  padding: 14px;
-  border-radius: var(--radius-tile);
-  background: var(--surface2);
   font-variant-numeric: tabular-nums;
 }
 .rec-facts > div {
@@ -395,8 +422,16 @@
 .rec-card-extra .rec-fluids {
   max-width: none;
 }
-.rec-card-action.button {
-  justify-self: stretch;
+.rec-card-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.rec-card-actions:empty {
+  display: none;
+}
+.rec-card-actions > .button {
+  flex: 1 1 0;
+  justify-content: center;
   min-height: var(--control-h-touch);
 }
 

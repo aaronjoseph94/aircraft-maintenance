@@ -353,6 +353,42 @@ describe("Flights columns and actions", () => {
     expect(card).toContain("<dd>Maintenance/ferry</dd>");
   });
 
+  it("lists the flights before the weekly charts, and shows no charts on a phone", () => {
+    setWorkspace(withFlights(flight("a", "2026-10-01")));
+    const html = render(Flights);
+    expect(html).toContain("rec-table-card");
+    expect(html.indexOf("rec-table-card")).toBeLessThan(
+      html.indexOf("rec-charts"),
+    );
+    ui.breakpoint = "phone";
+    expect(render(Flights)).not.toContain("rec-charts");
+  });
+
+  it("puts the status chips at the toolbar's end, after the search and aircraft", () => {
+    const html = render(Flights);
+    const end = html.indexOf('<div class="ds-toolbar-end">');
+    expect(end).toBeGreaterThan(html.indexOf("Search flights"));
+    expect(html.indexOf("Flight status")).toBeGreaterThan(end);
+  });
+
+  it("ends a card with one row of actions, empty for a pilot", () => {
+    ui.breakpoint = "phone";
+    const s = withFlights(flight("a", "2026-10-01"));
+    setWorkspace(s);
+    expect(render(Flights)).toMatch(
+      /<div class="rec-card-actions"><button[^>]*class="button"[^>]*>Correct</,
+    );
+    setWorkspace(asPilot(s));
+    expect(render(Flights)).toContain('<div class="rec-card-actions"></div>');
+  });
+
+  it("keeps Show route in the route cell, under the type of operation", () => {
+    setWorkspace(withFlights(flight("a", "2026-10-01")));
+    expect(render(Flights)).toMatch(
+      /<td class="rec-route-cell">.*rec-operation.*ROUTE:a<\/td>/s,
+    );
+  });
+
   it("offers a route for accepted flights only", () => {
     setWorkspace(
       withFlights(

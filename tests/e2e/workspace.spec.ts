@@ -230,7 +230,8 @@ test("starting readings follow aircraft selection and show historical values whe
     await expect(
       page.getByRole("columnheader", { name: heading, exact: true }),
     ).toBeVisible();
-  const firstFlight = page.locator("tbody tr").last();
+  // The flight table: the weekly charts below it have data tables too.
+  const firstFlight = page.locator(".rec-table tbody tr").last();
   await expect(
     firstFlight.getByRole("cell", {
       name: "2,342.2 from 2,341.2",
