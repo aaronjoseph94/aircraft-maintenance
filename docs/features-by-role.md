@@ -8,6 +8,10 @@
   <img src="previews/flight-entry.png" alt="The Log a flight form on a phone" width="260">
 </p>
 
+## Everyone
+
+- **Change your own password** in Settings → My account: the current password, then a new one. Other devices sign out and alerts turn off on every device. A system administrator resets a forgotten one, and owners and board members, who have no Settings page, ask one ([sign-in](handbook/2-how-it-works/how-it-works.md#sign-in), [ADR-0009](adr/0009-password-for-everyone-plus-google-and-microsoft.md#amendment-2026-12-06-people-change-their-own-password)).
+
 ## Pilots
 
 - **Log a flight** on a phone, online or offline. The form shows the starting Hobbs and tach for the pilot to verify, and pending entries sync by themselves ([offline entries](offline.md)).
