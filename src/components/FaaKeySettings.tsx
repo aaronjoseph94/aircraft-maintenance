@@ -107,10 +107,7 @@ export function FaaKeySettings({ level = 2 }: { level?: 2 | 3 }) {
       action={<FaaKeyUpdateButton label="Update FAA API key" compact />}
     >
       <p className="set-hint">
-        From {RENEWAL_WARNING_DAYS} days before the key expires, system
-        administrators get an alert under the bell and in the daily email, and
-        an urgent alert once it has expired. Renew the key on the FAA website,
-        then enter the new key and its expiration date here.
+        Alerts start {RENEWAL_WARNING_DAYS} days before expiry.
       </p>
       <p>
         <a
@@ -171,7 +168,7 @@ export function FaaKeyUpdateButton({
           onSaved={() => {
             setOpen(false);
             setNotice(
-              "Replacement key verified with FAA and saved. Its expiring date and alerts now follow the new expiration date.",
+              "New key verified and saved; alerts follow its expiry date.",
             );
           }}
         />
@@ -244,9 +241,8 @@ function KeyFields({
   return (
     <>
       <p>
-        This updates the shared key used by all aircraft. The new key is
-        verified with FAA before replacing the current one. Stored keys are
-        never displayed or included in offline data.
+        Replaces the shared key for all aircraft once the FAA verifies it. Keys
+        are never shown or kept offline.
       </p>
       <Field label="New FAA API key">
         <input
@@ -304,11 +300,11 @@ function useKeyReplacement(onSaved: () => void) {
       onSaved();
     } catch (error) {
       // A refusal shows the server's reason; a fault that production hides
-      // gets advice naming every likely cause.
+      // gets advice naming the likely causes.
       setError(
         errorText(
           error,
-          "Unable to confirm the update. Check the key, future expiration date, connection, and administrator access. Refresh to check the saved expiration date before retrying.",
+          "Update not confirmed. Check the key, date, connection and access; refresh before retrying.",
         ),
       );
     } finally {

@@ -74,7 +74,7 @@ type FormSubmit = Pick<
 const DAY_MS = 86_400_000;
 const ONLINE = { online: true, connected: true, demo: false };
 const UNCONFIRMED =
-  "Unable to confirm the update. Check the key, future expiration date, connection, and administrator access. Refresh to check the saved expiration date before retrying.";
+  "Update not confirmed. Check the key, date, connection and access; refresh before retrying.";
 
 beforeEach(() => {
   hooks.states = [];
