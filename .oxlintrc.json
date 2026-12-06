@@ -25,6 +25,7 @@
       // drop table semantics when display changes on table elements.
       "files": [
         "src/components/Components.tsx",
+        "src/components/InspectionRowCells.tsx",
         "src/components/Management.tsx",
         "src/components/RequiredParts.tsx"
       ],
