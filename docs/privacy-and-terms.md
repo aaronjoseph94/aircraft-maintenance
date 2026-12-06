@@ -109,6 +109,17 @@ pending legal review", and the facts the vendor has not settled yet show as
 their placeholders (`<vendor name>`, `<Sentry data region>`,
 `<retention period>`).
 
+## Ask AI
+
+Ask AI is off until a system administrator switches it on. While it is on,
+each question a person asks, and the record text the app needs to answer it,
+go to the provider the organization chose, using a key the organization owns.
+The app keeps no question or answer. What the provider keeps, and for how long,
+is set by the organization's own terms with that provider
+([ADR-0024](adr/0024-ask-ai-sends-questions-to-an-outside-provider.md)). The
+shipped outline does not mention Ask AI, so the organization's lawyer adds it to
+the privacy notice before it is switched on.
+
 ## Before a customer release
 
 The vendor releases to a customer install only once a lawyer has approved the
