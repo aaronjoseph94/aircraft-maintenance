@@ -364,12 +364,14 @@ describe("work order form", () => {
   );
 
   it("labels priority and status options, keeping the stored values", () => {
-    order(["Wash"]);
+    const open = order(["Wash"]);
+    open.tasks = [{ ...open.tasks[0], status: "parts-delay" }];
     const html = act("Details");
     expect(html).toContain(
       '<option value="routine" selected="">Routine</option>',
     );
-    // Each task's status select shares these values, so look in the order's.
+    // The order's select and each task's share these values, so each is read
+    // on its own.
     const status = html.match(
       /<select[^>]*aria-label="Work order status"[^>]*>.*?<\/select>/s,
     )?.[0];
@@ -379,6 +381,25 @@ describe("work order form", () => {
     expect(status).toContain(
       '<option value="parts-delay">Parts delay</option>',
     );
+    const task = html.match(
+      />Task 1 status<\/label><select[^>]*>.*?<\/select>/s,
+    )?.[0];
+    expect(task).toContain(
+      '<option value="parts-delay" selected="">Parts delay',
+    );
+    expect(task).toContain('<option value="in-progress">In progress</option>');
+  });
+
+  it("labels an archived task's status at removal", () => {
+    const open = order(["Wash"]);
+    open.archivedTasks = [
+      {
+        task: { ...open.tasks[0], status: "parts-delay" },
+        ...{ cardUuids: [], removedAt: now, removedBy: "u1" },
+        removedByName: "Pat",
+      },
+    ];
+    expect(act("Details")).toContain("Task status at removal: Parts delay<");
   });
 
   it("shows a saved order's number read-only", () => {
