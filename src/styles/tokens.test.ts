@@ -164,6 +164,12 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
     expect(below(palette, LABELS_ON_FILLS, TEXT_MIN_CONTRAST)).toEqual([]);
   });
 
+  it("draws a focused field's border in the accent, at 3:1 on every surface", () => {
+    expect(palette.get("field-focus-border")).toBe("var(--blue)");
+    const pairs = SURFACES.map((back): Pair => ["field-focus-border", back]);
+    expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+
   it("keeps white text at 4.5:1 along the header band", () => {
     const pairs = BAND_TEXT_STOPS.map((stop): Pair => ["on-band", stop]);
     expect(below(palette, pairs, TEXT_MIN_CONTRAST)).toEqual([]);
