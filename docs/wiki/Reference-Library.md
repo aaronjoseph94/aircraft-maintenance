@@ -72,9 +72,11 @@ stops the download.
 
 **What you'll see.** The manual opens offline from the library, the viewer
 and every reference. At the end of the search bar, a small chip shows how many
-manuals are kept and how much space is left; hover over it, or use a screen
-reader, for the space they use and whether the browser protects them from
-clean-up. **Remove from this device** deletes the copy.
+manuals are kept and how much space is left. When the browser may clear them if
+storage runs low, the chip says **May be cleared if storage runs low** beside
+its warning icon, at every screen width. When the browser protects them, a
+shield icon says so; hover over the chip, or use a screen reader, for that and
+for the space the manuals use. **Remove from this device** deletes the copy.
 
 A kept copy is removed when you sign out, when your access to it ends, or when
 another Flight Program is chosen. The browser may also remove it when storage
