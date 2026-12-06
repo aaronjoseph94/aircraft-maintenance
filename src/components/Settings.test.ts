@@ -651,7 +651,7 @@ describe("settings", () => {
       expect(
         renderToStaticMarkup(h("p", null, card.props.children as never)),
       ).toContain(
-        `Not a backup; change log: ${s.audit.length} newest entries.`,
+        `It is not a backup: work orders, job cards, AD compliance, costs, purchasing and files are not included, and the change log holds only the ${s.audit.length} newest entries this device has.`,
       );
     }
   });

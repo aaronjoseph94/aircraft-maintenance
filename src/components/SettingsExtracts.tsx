@@ -75,7 +75,10 @@ export function ProgramExtract({
           )
         }
       >
-        Some tables, from this device. {extractLimits(s)}
+        A spreadsheet extract of some of this Flight Program&apos;s tables, from
+        this device&apos;s snapshot. {extractLimits(s)} For one aircraft&apos;s
+        complete record, export its records package from Change history or the
+        aircraft on Overview.
       </CsvExportCard>
     </div>
   );
@@ -100,7 +103,9 @@ export function SystemExtract({ s }: { s: Snapshot }) {
           )
         }
       >
-        Some tables, from this device. {extractLimits(s)}
+        A spreadsheet extract of some tables in this device&apos;s snapshot, for
+        analysis. {extractLimits(s)} The off-site copies are the backups.
+        Pending entries are exported in Sync center.
       </CsvExportCard>
     </div>
   );
@@ -113,7 +118,7 @@ function csvFileName(table: string) {
 // The snapshot's change log is the newest entries only; the rest is in
 // Change history and the backups.
 function extractLimits(s: Snapshot) {
-  return `Not a backup; change log: ${s.audit.length} newest entries.`;
+  return `It is not a backup: work orders, job cards, AD compliance, costs, purchasing and files are not included, and the change log holds only the ${s.audit.length} newest entries this device has.`;
 }
 
 // The change log stores its times as epoch milliseconds, which a spreadsheet
