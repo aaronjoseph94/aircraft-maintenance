@@ -53,7 +53,7 @@ test("offline flight and discrepancy persist across reload and synchronize once"
   ).toBeVisible();
   await openScreen(page, "Flight log");
   await expect(
-    page.getByRole("cell", { name: "accepted", exact: true }),
+    page.getByRole("cell", { name: "Accepted", exact: true }),
   ).toHaveCount(1);
   await openScreen(page, "Discrepancies");
   await expect(
@@ -90,7 +90,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   // The first leg is accepted; the second is held as backdated, never for a
   // changed aircraft version.
   await expect(
-    page.getByRole("cell", { name: "accepted", exact: true }),
+    page.getByRole("cell", { name: "Accepted", exact: true }),
   ).toHaveCount(1);
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(
@@ -110,7 +110,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
     .fill("Verified sequence against the pilot log.");
   await page.getByRole("button", { name: "Record review" }).click();
   await expect(
-    page.getByRole("cell", { name: "accepted", exact: true }),
+    page.getByRole("cell", { name: "Accepted", exact: true }),
   ).toHaveCount(2);
   await openScreen(page, "Change history");
   await expect(

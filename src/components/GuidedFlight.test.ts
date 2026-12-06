@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins where the guided flight keeps and exports its draft,
- *   how a new flight picks its sections and follows the open checklist, and
- *   how a plan's flight rules and the install's default type of operation
- *   reach the flight log. Pausing, readings and saving need a browser:
+ *   how a new flight picks its sections and follows the open checklist, how
+ *   a plan's flight rules and the install's default type of operation reach
+ *   the flight log, and how a recorded flight is named. Pausing, readings
+ *   and saving need a browser:
  *   tests/e2e/guided-flight.spec.ts covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/GuidedFlight.tsx, src/data/demo.ts
@@ -17,7 +18,7 @@ import { demoSnapshot } from "../data/demo";
 import type { ChecklistRecord } from "../domain/checklists";
 import type { FlightPlan } from "../domain/flightPlans";
 import type { GuidedDraft } from "../domain/guidedFlight";
-import type { FlightInput } from "../domain/model";
+import type { Flight, FlightInput } from "../domain/model";
 import { GuidedFlight } from "./GuidedFlight";
 
 // The panel's fifteen states, in the order it declares them. Unseeded states
@@ -60,7 +61,8 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
   };
   return { ...runtime, jsxDEV };
 });
-vi.mock("../domain/flights", () => ({
+vi.mock("../domain/flights", async (original) => ({
+  ...(await original<typeof import("../domain/flights")>()),
   validateFlight: (_aircraft: unknown, input: FlightInput) =>
     (hooks.validated = input),
 }));
@@ -254,6 +256,20 @@ it("keeps no type through its review, so a default retired meanwhile is refused"
   render({ enabled: true, draft: draft("V"), review }, {});
   expect(hooks.flightForm).toBeDefined();
   expect(hooks.flightForm).not.toHaveProperty("keptType");
+});
+
+it("says a flight is already recorded, with its status in the app's words", () => {
+  const snapshot = workspace.snapshot;
+  const notice = (status: Flight["status"]) => {
+    const flight = { uuid: draft("I").uuid, status } as Flight;
+    workspace.snapshot = { ...snapshot, flights: [flight] };
+    const html = render({ enabled: true, draft: draft("I") }, {});
+    workspace.snapshot = snapshot;
+    return html.match(/This flight is already (.*?)\./)?.[1];
+  };
+  expect(notice("accepted")).toBe("recorded (accepted)");
+  expect(notice("review")).toBe("recorded (needs review)");
+  expect(notice("rejected")).toBe("recorded (rejected)");
 });
 
 it("exports the open draft, else the stored one, as guided-flight-draft.json", async () => {

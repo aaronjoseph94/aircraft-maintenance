@@ -154,8 +154,7 @@ export function LogbookPhotoPrompt({
 }) {
   return (
     <NoticeBar tone="good" icon={Camera} className="lp-prompt">
-      <strong>Flight saved.</strong> Add a photo of the paper logbook line now,
-      or later from the flight log.
+      <strong>Flight saved.</strong> Photo the paper logbook line now or later.
       <LogbookPhotoStrip
         target={target}
         label="Add a photo of the logbook line"
@@ -234,23 +233,7 @@ function LogbookPhotoThumbnails({
   return (
     <>
       {photos.map((p) => (
-        <button
-          key={p.uuid}
-          type="button"
-          className="lp-thumb"
-          aria-label={`Open logbook photo ${p.name}`}
-          onClick={() => setOpen(p)}
-        >
-          {p.type === PDF_TYPE ? (
-            <FileText size={28} aria-hidden="true" />
-          ) : (
-            <LinkedImage
-              file={{ kind: "aircraftFile", id: p.uuid }}
-              alt=""
-              fallback={<Camera size={28} aria-hidden="true" />}
-            />
-          )}
-        </button>
+        <PhotoThumbnail key={p.uuid} photo={p} onOpen={() => setOpen(p)} />
       ))}
       {shown && (
         <PhotoDialog
@@ -261,6 +244,33 @@ function LogbookPhotoThumbnails({
         />
       )}
     </>
+  );
+}
+
+function PhotoThumbnail({
+  photo,
+  onOpen,
+}: {
+  photo: AircraftFile;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="lp-thumb"
+      aria-label={`Open logbook photo ${photo.name}`}
+      onClick={onOpen}
+    >
+      {photo.type === PDF_TYPE ? (
+        <FileText size={28} aria-hidden="true" />
+      ) : (
+        <LinkedImage
+          file={{ kind: "aircraftFile", id: photo.uuid }}
+          alt=""
+          fallback={<Camera size={28} aria-hidden="true" />}
+        />
+      )}
+    </button>
   );
 }
 

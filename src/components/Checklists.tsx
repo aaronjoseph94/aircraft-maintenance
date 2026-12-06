@@ -4,7 +4,8 @@
  * Layer: UI. React components; .fmd files are read and written in src/data.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
  *   src/data/fmd.ts, src/domain/checklists.ts, src/domain/model.ts (types),
- *   src/domain/programs.ts, ./GuidedFlight, ./ChecklistEditor, ./OpsList,
+ *   src/domain/optionLabels.ts, src/domain/programs.ts, ./GuidedFlight,
+ *   ./ChecklistEditor, ./OpsList, ./DataTable (the library's pager),
  *   ./checklistProgress, ./charts, ./design, ./ui, ./checklists.css.
  */
 import { GuidedFlight } from "./GuidedFlight";
@@ -34,6 +35,7 @@ import {
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { activeProgram } from "../domain/programs";
+import { optionLabel } from "../domain/optionLabels";
 import {
   checklistCounts,
   checklistEditable,
@@ -48,6 +50,7 @@ import type { Snapshot } from "../domain/model";
 import { importFmd, exportFmd } from "../data/fmd";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { Meter } from "./charts";
+import { Pager, usePagedList } from "./DataTable";
 import { setTotals, type Progress, type SetTotals } from "./checklistProgress";
 import {
   EmptyState,
@@ -63,6 +66,7 @@ import "./checklists.css";
 // importFmd's limit, checked before the file is read.
 const FMD_MAX_BYTES = 2 * 1024 * 1024;
 
+/** A set's check and skip marks, re-exported for the reader's callers. */
 export type { Progress };
 // Categories come from the .fmd file; one it does not name takes the list icon.
 const CATEGORY_ICONS: Record<string, IconType> = {
@@ -139,8 +143,8 @@ export function ChecklistReader(props: ReaderProps) {
 
 /**
  * The Checklists screen: the active program's readable checklist sets, with a
- * searchable library, guided flight, and (connected, with edit access) new
- * and imported .fmd checklists for the editor.
+ * searchable library of 10 sets a page, guided flight, and (connected, with
+ * edit access) new and imported .fmd checklists for the editor.
  */
 export function Checklists() {
   const { snapshot, online, connected, namespace } = useWorkspace();
@@ -424,12 +428,12 @@ function CategoryChip({ r, category: c }: { r: Reader; category: Category }) {
   const Icon = CATEGORY_ICONS[c.groupType] ?? ListChecks;
   return (
     <button
-      className="ds-chip checklist-category"
+      className="ds-chip"
       aria-pressed={c.objectId === r.categoryId}
       onClick={() => r.chooseCategory(c)}
     >
       <Icon size={16} aria-hidden="true" />
-      {c.groupType}
+      {optionLabel(c.groupType)}
       <span className="ds-seg-count">
         {c.items.reduce((n, g) => n + g.items.length, 0)}
       </span>
@@ -487,7 +491,7 @@ function SectionButton({ r, list: l }: { r: Reader; list: ChecklistList }) {
 function SectionDone() {
   return (
     <>
-      <CheckCircle size={17} weight="fill" aria-hidden="true" />
+      <CheckCircle size={17} aria-hidden="true" />
       <span className="sr-only"> complete</span>
     </>
   );
@@ -560,7 +564,7 @@ function QuickActions({ r }: { r: Reader }) {
         disabled={!next}
         onClick={() => next && r.toggle(next.objectId, "checked")}
       >
-        <Check size={18} weight="bold" aria-hidden="true" /> Check next item
+        <Check size={18} aria-hidden="true" /> Check next item
       </button>
     </div>
   );
@@ -599,7 +603,7 @@ function ChecklistCheck({ r, item }: { r: Reader; item: ChecklistItem }) {
       >
         <span className="checklist-box" aria-hidden="true">
           {mark === "checked" ? (
-            <CheckCircle size={28} weight="fill" aria-hidden="true" />
+            <CheckCircle size={28} aria-hidden="true" />
           ) : (
             <Circle size={28} aria-hidden="true" />
           )}
@@ -667,7 +671,7 @@ function SkipButton({ r, item }: { r: Reader; item: ChecklistItem }) {
       aria-pressed={skipped}
       onClick={() => r.toggle(item.objectId, "skipped")}
     >
-      {skipped && <SkipForward size={16} weight="fill" aria-hidden="true" />}
+      {skipped && <SkipForward size={16} aria-hidden="true" />}
       {skipped ? "Skipped" : "Skip"}
     </button>
   );
@@ -691,7 +695,7 @@ function ListPager({ r: { lists, index, setList } }: { r: Reader }) {
         disabled={index >= lists.length - 1}
         onClick={() => setList(lists[index + 1].objectId)}
       >
-        Next checklist <CaretRight size={17} weight="bold" aria-hidden="true" />
+        Next checklist <CaretRight size={17} aria-hidden="true" />
       </button>
     </footer>
   );
@@ -828,7 +832,7 @@ function ChecklistsHeader({
     <PageHeader
       eyebrow="FLIGHT OPERATIONS"
       title="Checklists"
-      description="Aircraft-specific checklists pilots run before, during and after each flight."
+      description="Before, during and after each flight."
       actions={
         <>
           <button
@@ -844,7 +848,7 @@ function ChecklistsHeader({
             disabled={!writable}
             onClick={onNew}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" /> New checklist
+            <Plus size={18} aria-hidden="true" /> New checklist
           </button>
         </>
       }
@@ -924,6 +928,7 @@ function ChecklistLibrary({
   view: LibraryView;
 }) {
   const shown = libraryRecords(s, view.filter, view.search);
+  const paged = usePagedList(shown, `${view.filter}|${view.search}`);
   return (
     <div className="checklist-library-list">
       <h3>Checklists</h3>
@@ -934,7 +939,7 @@ function ChecklistLibrary({
         placeholder="Name or registration"
       />
       <AircraftFilter s={s} value={view.filter} onChange={view.setFilter} />
-      {shown.map((r) => (
+      {paged.items.map((r) => (
         <LibraryEntry
           key={r.uuid}
           s={s}
@@ -946,6 +951,7 @@ function ChecklistLibrary({
       {!shown.length && (
         <p className="checklist-library-empty">No matching checklists.</p>
       )}
+      <Pager {...paged.pager} label="Checklist pages" />
     </div>
   );
 }

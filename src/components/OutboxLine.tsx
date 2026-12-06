@@ -43,7 +43,7 @@ export function OutboxLine() {
   const text = waitingText(count, !live);
   return (
     <div className={"outbox-line" + (text ? "" : " empty")}>
-      {text && <CloudArrowUp size={18} weight="bold" aria-hidden="true" />}
+      {text && <CloudArrowUp size={18} aria-hidden="true" />}
       <span aria-live="polite" aria-atomic="true" className="outbox-line-text">
         {text}
       </span>

@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins the list searches: the flight log's search, aircraft
- *   filter, status counts and Show more over 120 stored flights, and the
+ *   filter, status counts and pages over 120 stored flights, and the
  *   discrepancy search, at desktop and phone sizes.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
@@ -10,50 +10,44 @@ import { test, expect, type Page } from "@playwright/test";
 const PHONE = { width: 390, height: 844 };
 const FLIGHTS = 120;
 
-test("flight log searches, filters by aircraft and shows 50 flights at a time", async ({
+test("flight log searches, filters by aircraft and shows 10 flights a page", async ({
   page,
 }) => {
   await demo(page);
   await storeFlights(page, FLIGHTS);
   await page.goto("/flights");
   const rows = page.locator(".rec-table tbody tr");
-  // The Show more count, not the older-history pager's "Showing the last".
-  const pager = page
-    .getByRole("status")
-    .filter({ hasText: /^Showing \d+ of \d+ flights/ });
-  const more = page.getByRole("button", { name: "Show more", exact: true });
-  await expect(rows).toHaveCount(50);
-  await expect(pager).toHaveText("Showing 50 of 120 flights");
+  const pages = page.getByRole("navigation", { name: "Flight pages" });
+  await expect(rows).toHaveCount(10);
+  await expect(pages).toContainText("Showing 1–10 of 120");
   // Newest first: flight 120 starts last.
   await expect(rows.first()).toContainText("KF120");
-  await more.click();
-  await expect(rows).toHaveCount(100);
-  await more.click();
-  await expect(rows).toHaveCount(120);
-  await expect(more).toHaveCount(0);
-  await expect(pager).toBeFocused();
+  await pages.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(pages).toContainText("Showing 11–20 of 120");
+  await expect(rows.first()).toContainText("KF110");
 
+  // A new search starts again from page 1.
   const search = page.getByRole("searchbox", { name: "Search flights" });
   await search.fill("kpae");
-  await expect(rows).toHaveCount(12);
-  await expect(pager).toHaveCount(0);
+  await expect(rows).toHaveCount(10);
+  await expect(pages).toContainText("Showing 1–10 of 12");
   await expect(statusChoice(page, "All flights")).toContainText("12");
   await search.fill("Ferry");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("KF007");
+  await expect(pages).toHaveCount(0);
   await search.fill("Jordan");
-  await expect(rows).toHaveCount(50);
-  await expect(pager).toHaveText("Showing 50 of 60 flights");
+  await expect(pages).toContainText("Showing 1–10 of 60");
   await search.fill("");
 
   const aircraft = page.getByLabel("Aircraft", { exact: true });
   await aircraft.selectOption({ label: "N208DF" });
-  await expect(pager).toHaveText("Showing 50 of 60 flights");
+  await expect(pages).toContainText("Showing 1–10 of 60");
   await expect(statusChoice(page, "All flights")).toContainText("60");
   // Every tenth flight is even, so on N208DF, and held for review.
   await expect(statusChoice(page, "Needs review")).toContainText("12");
   await statusChoice(page, "Needs review").click();
-  await expect(rows).toHaveCount(12);
+  await expect(pages).toContainText("Showing 1–10 of 12");
   await search.fill("no flight matches this");
   await expect(
     page.getByText("Try another search, aircraft or status."),
@@ -66,7 +60,7 @@ test("flight log search works on the phone cards", async ({ page }) => {
   await storeFlights(page, FLIGHTS);
   await page.goto("/flights");
   const cards = page.locator(".rec-flight-card");
-  await expect(cards).toHaveCount(50);
+  await expect(cards).toHaveCount(10);
   await page.getByRole("searchbox", { name: "Search flights" }).fill("KF042");
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("KF042");

@@ -4,7 +4,7 @@
  * Layer: UI. React component; parsing and planning live in src/domain.
  * Dependencies: react, @phosphor-icons/react, src/data (store,
  *   historyPages, historyLoads), src/domain (model, flightLogImport,
- *   flightTypes, retention), ./ui, ./design, ./engineTrends.css.
+ *   flightTypes, retention), ./ui, ./design, ./statusTone, ./engineTrends.css.
  */
 import "./engineTrends.css";
 import { useState } from "react";
@@ -37,6 +37,7 @@ import {
 } from "../domain/flightTypes";
 import { AsyncForm, Field, errorText, value } from "./ui";
 import { Dialog, StatusPill } from "./design";
+import { flightTone } from "./statusTone";
 
 const PAGE_SIZE = 200;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -348,13 +349,13 @@ function PreviewSummary({ preview, held }: { preview: Preview; held: number }) {
   return (
     <p role="status">
       <strong>{preview.fileName}</strong> ({logbookFormatLabels[preview.format]}
-      ): {preview.rows.length} rows for aircraft in this Flight Program,{" "}
-      {errors} with errors, {duplicates} possible duplicates.{" "}
-      {preview.otherAircraft} rows for other aircraft were skipped.
+      ): {preview.rows.length} rows for this program, {errors} with errors,{" "}
+      {duplicates} possible duplicates. {preview.otherAircraft} for other
+      aircraft skipped.
       {held > 0 &&
         ` ${held} selected flights predate existing records or readings and will be held for administrator review.`}
       {preview.deviceOnly &&
-        " Offline, older rows were checked for duplicates against the flights on this device only."}
+        " Offline: duplicates checked against this device only."}
     </p>
   );
 }
@@ -454,7 +455,8 @@ function RowStatus({
   if (review)
     return (
       <>
-        <StatusPill tone="warn">Held for review</StatusPill> {review}
+        <StatusPill tone={flightTone("review")}>Held for review</StatusPill>{" "}
+        {review}
       </>
     );
   if (selected) return <StatusPill tone="good">Ready</StatusPill>;

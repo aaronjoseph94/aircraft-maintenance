@@ -23,7 +23,6 @@
 /* ───────────────────────────── Reader card ───────────────────────────── */
 
 .checklist-reader {
-  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
@@ -51,7 +50,7 @@
 .checklist-head h2 {
   margin: 0;
   font-size: clamp(24px, 2.4vw, 30px);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   letter-spacing: -0.02em;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -59,9 +58,9 @@
 .checklist-head p {
   margin: 6px 0 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 15px;
-  font-weight: var(--fw-light);
 }
 .checklist-head p:empty {
   display: none;
@@ -83,12 +82,9 @@
 }
 
 .checklist-categories.ds-chips {
-  margin: 0;
+  --chip-bleed: 0px;
   padding: 4px 28px 20px;
   border-bottom: 1px solid var(--border);
-}
-.checklist-category {
-  text-transform: capitalize;
 }
 
 .checklist-workspace {
@@ -104,10 +100,8 @@
 }
 .checklist-nav h3 {
   margin: 10px 12px 8px;
-  font-size: var(--fs-eyebrow);
+  font-size: 13px;
   font-weight: var(--fw-regular);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .checklist-nav button:not(.text-button) {
@@ -128,7 +122,11 @@
   cursor: pointer;
   transition:
     background-color var(--dur-fast),
-    color var(--dur-fast);
+    color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
+}
+.checklist-nav button:not(.text-button):active {
+  transform: scale(var(--press-scale));
 }
 .checklist-nav button:not(.text-button) > span:first-child {
   flex: 1;
@@ -139,14 +137,14 @@
   background: var(--surface2);
 }
 .checklist-nav button[aria-current="page"] {
-  background: var(--blue-soft);
-  color: var(--blue-on-soft);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  color: var(--text);
   font-weight: var(--fw-medium);
 }
 .checklist-nav small {
   white-space: nowrap;
   font-size: 13px;
-  font-weight: var(--fw-light);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -155,7 +153,7 @@
 }
 .checklist-nav button > svg {
   flex: none;
-  color: var(--good);
+  color: var(--good-dot);
 }
 .checklist-nav .checklist-reset-all {
   margin: 14px 12px 4px;
@@ -200,7 +198,13 @@
   margin: 12px;
   color: var(--muted);
   font-size: 14px;
-  font-weight: var(--fw-light);
+}
+/* The library's pager sits in the narrow nav column: no rule above it, and
+ * its buttons wrap under the range. */
+.checklist-library-list > .dt-pager {
+  justify-content: center;
+  padding: var(--space-3) 0 0;
+  border-top: 0;
 }
 
 /* ───────────────────────────── Checklist ─────────────────────────────── */
@@ -227,42 +231,41 @@
 .checklist-list-heading p {
   margin: 0 0 14px;
   font-size: 14px;
-  font-weight: var(--fw-light);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .checklist-content progress {
   display: block;
   width: 100%;
-  height: 5px;
+  height: 10px;
   margin: 0 0 20px;
   appearance: none;
   -webkit-appearance: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: 5px;
   overflow: hidden;
-  background: var(--surface2);
-  accent-color: var(--blue);
+  background: var(--border);
+  accent-color: var(--blue-fill);
 }
 .checklist-content progress::-webkit-progress-bar {
-  background: var(--surface2);
-  border-radius: 3px;
+  background: var(--border);
+  border-radius: 5px;
 }
 .checklist-content progress::-webkit-progress-value {
-  background: var(--blue);
-  border-radius: 3px;
+  background: var(--blue-fill);
+  border-radius: 5px;
   transition: width var(--dur-bar) var(--ease);
 }
 .checklist-content progress::-moz-progress-bar {
-  background: var(--blue);
-  border-radius: 3px;
+  background: var(--blue-fill);
+  border-radius: 5px;
 }
 
-/* Sticky "next item" bar; 76px clears the 64px top bar. Solid, so entries
+/* Sticky "next item" bar, 12px clear of the top bar. Solid, so entries
  * scrolling under it never show through. */
 .checklist-quick-actions {
   position: sticky;
-  top: 76px;
+  top: calc(var(--topbar-h) + 12px);
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -272,7 +275,7 @@
   padding: 10px 10px 10px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-tile);
   box-shadow: var(--shadow);
 }
 .checklist-quick-actions > span {
@@ -343,7 +346,6 @@
   min-width: 3.4em;
   text-align: right;
   font-size: 13px;
-  font-weight: var(--fw-light);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -371,24 +373,27 @@
   background: var(--surface2);
   color: var(--text);
 }
-/* Done: the text steps back and the mark and word turn green. */
+/* Done: the text steps back and the mark turns green; the word beside it
+ * stays ink, as status words are never coloured. */
 .checklist-check.checked .checklist-challenge {
   color: var(--muted);
 }
-.checklist-check.checked :is(.checklist-box, .checklist-state) {
-  color: var(--good);
-}
-.checklist-check.checked .checklist-state {
-  font-weight: var(--fw-medium);
+.checklist-check.checked .checklist-box {
+  color: var(--good-dot);
 }
 .checklist-check.skipped .checklist-skip {
   background: var(--warn-bg);
-  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+  color: var(--text);
 }
-.checklist-check.next-item :is(.checklist-box, .checklist-state) {
-  color: var(--blue-ink);
+.checklist-check.skipped .checklist-skip > svg {
+  color: var(--warn-icon);
 }
-.checklist-check.next-item .checklist-state {
+.checklist-check.next-item .checklist-box {
+  color: var(--blue);
+}
+.checklist-check:is(.checked, .next-item) .checklist-state {
+  color: var(--text);
   font-weight: var(--fw-medium);
 }
 .checklist-check.next-item .checklist-challenge {
@@ -400,7 +405,6 @@
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-weight: var(--fw-light);
   color: var(--muted);
 }
 .checklist-note h4 {
@@ -421,7 +425,6 @@
   grid-column: 1 / -1;
   margin: -4px 12px 16px 46px;
   font-size: 14px;
-  font-weight: var(--fw-light);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -437,7 +440,6 @@
 }
 .checklist-next > span {
   font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -446,7 +448,6 @@
   padding: 15px 28px;
   border-top: 1px solid var(--border);
   font-size: 13px;
-  font-weight: var(--fw-light);
   color: var(--muted);
 }
 
@@ -456,14 +457,13 @@
   margin: 0 0 20px;
   color: var(--muted);
   font-size: 14.5px;
-  font-weight: var(--fw-light);
   line-height: 1.55;
 }
 .checklist-editor-section {
   margin: 14px 0;
   padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
 }
 .checklist-edit-items {
   margin: 20px 0;
@@ -508,13 +508,6 @@
 .guided-flight > .management-actions {
   margin-block: 1rem;
 }
-.guided-readings {
-  padding: 1rem;
-  margin-bottom: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-}
 .flight-fluid-fields p,
 .guided-flight > p {
   font-size: 0.9rem;
@@ -533,6 +526,9 @@
 @media (hover: hover) and (pointer: fine) {
   .checklist-reader {
     animation: rise 0.5s 0.08s var(--ease) both;
+  }
+  .checklist-check-button:active .checklist-box > svg {
+    transform: scale(var(--press-scale));
   }
   .checklist-check-button {
     transition: background-color var(--dur-fast);
@@ -640,7 +636,7 @@
   }
   .checklist-quick-actions .button {
     flex: 1;
-    min-height: 52px;
+    min-height: 48px;
   }
   .checklist-next > span {
     display: none;

@@ -331,10 +331,7 @@ function SessionHead({ flow }: FlowProps) {
       <IconTile icon={AirplaneTakeoff} tone="blue" />
       <div className="flight-session-intro">
         <h2>Start flight / End flight</h2>
-        <p>
-          Verify aircraft → flight details → preflight fuel and oil → save → end
-          flight.
-        </p>
+        <p>Verify → details → fuel and oil → save → end.</p>
       </div>
       <button
         className="button primary"
@@ -344,8 +341,7 @@ function SessionHead({ flow }: FlowProps) {
           flow.setStarting(true);
         }}
       >
-        <AirplaneTakeoff size={17} weight="bold" aria-hidden="true" /> Start
-        flight
+        <AirplaneTakeoff size={17} aria-hidden="true" /> Start flight
       </button>
     </div>
   );
@@ -374,8 +370,7 @@ function SessionRow({ flow, session }: SessionProps) {
           disabled={!a}
           onClick={() => flow.setEnding(session)}
         >
-          <AirplaneLanding size={16} weight="bold" aria-hidden="true" /> End
-          flight
+          <AirplaneLanding size={16} aria-hidden="true" /> End flight
         </button>
         <button
           className="button small"
@@ -456,7 +451,7 @@ function PlanNotice({ plan }: { plan: FlightPlan }) {
       Planned flight: {plan.origin} → {plan.destination} ·{" "}
       {new Date(plan.departureAt).toLocaleString()}.{" "}
       {plan.pilotText && `Planned pilot: ${plan.pilotText}. `}
-      Verify the aircraft first, then confirm the prefilled flight details.
+      Verify the aircraft, then confirm the details.
     </NoticeBar>
   );
 }

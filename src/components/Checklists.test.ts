@@ -314,7 +314,7 @@ describe("ChecklistReader", () => {
     expect(
       ui.buttons.find((b) => b.text === "Next checklist")!.props.disabled,
     ).toBe(true);
-    expect(click("abnormal0")).toContain("No checklists in this category");
+    expect(click("Abnormal0")).toContain("No checklists in this category");
     expect(render()).toContain("Choose another category.");
     ui.states.clear();
     expect(render(reader({ initialList: "l2", onEdit: () => {} }))).toContain(
@@ -381,6 +381,15 @@ describe("Checklists", () => {
     const filtered = render();
     expect(filtered).toContain("Flight Program library ·");
     expect(filtered).not.toContain("N208DF ·");
+  });
+
+  it("lists the library 10 sets a page, with a pager", () => {
+    s.checklists = Array.from({ length: 12 }, (_, i) =>
+      record({ uuid: `c${i}` }),
+    );
+    const html = render(h(Checklists));
+    expect(html.match(/Flight Program library ·/g)).toHaveLength(10);
+    expect(html).toContain('aria-label="Checklist pages"');
   });
 
   it("drafts a new checklist for the program library or a matching aircraft", () => {

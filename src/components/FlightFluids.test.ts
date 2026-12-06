@@ -100,6 +100,20 @@ describe("FlightFluidSummary", () => {
     expect(summary(ACCEPTED, false)).not.toContain("/hr");
   });
 
+  it("names each engine's oil as the flight form does", () => {
+    const oil = (engine: "single" | "left") => ({
+      engine,
+      unit: "US qt" as const,
+      start: 6,
+    });
+    expect(summary({ ...ACCEPTED, oil: [oil("single")] })).toContain(
+      "<strong>Engine oil: preflight</strong>",
+    );
+    expect(summary({ ...ACCEPTED, oil: [oil("left")] })).toContain(
+      "<strong>Left engine oil: preflight</strong>",
+    );
+  });
+
   it("shows a dash when no fluids were recorded", () => {
     const flight = { ...ACCEPTED, fuel: undefined, oil: undefined };
     expect(summary({ ...flight, checklistRun: undefined })).toBe("—");

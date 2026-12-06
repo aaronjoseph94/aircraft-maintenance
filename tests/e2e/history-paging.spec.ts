@@ -4,8 +4,9 @@
  *   reach the server, a write of the kind reloads the pages, offline it
  *   needs a connection, an older record's job card and photo work, the
  *   records package pages full history in, a plan flown long ago and a job
- *   card's older report load on demand, and the windowed copy on the device
- *   is enough to log a flight offline.
+ *   card's older report load on demand, the windowed copy on the device is
+ *   enough to log a flight offline, and a paged list keeps its page when
+ *   Load older adds rows.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, fflate, node:fs, node:path,
  *   tests/fixtures/samplePhoto, src/domain (workOrders, taskCards,
@@ -56,9 +57,7 @@ test("the Flight log loads older flights, filtered by aircraft on the server", a
   await expect(flightRow(page, "KOLA")).toHaveCount(0);
 
   await page.getByRole("searchbox", { name: "Search flights" }).fill("KOL");
-  await expect(
-    page.getByText("Search covers the flights loaded here"),
-  ).toBeVisible();
+  await expect(page.getByText("Searches the last")).toBeVisible();
 
   const row = flightRow(page, "KOLB");
   await row.locator("input[type=file]").setInputFiles(PHOTO);
@@ -87,7 +86,7 @@ test("Discrepancies load older reports under All and reload them after a write",
   await expect(pager).toContainText(/\d+ reports? in the last 3 months/);
   await expect(page.getByText("OLD-REPORT")).toHaveCount(0);
   await pager.getByRole("button", { name: "Load older" }).click();
-  const old = page.getByRole("article").filter({ hasText: "OLD-REPORT" });
+  const old = page.getByRole("row").filter({ hasText: "OLD-REPORT" });
   await expect(old).toContainText("Replaced the bulb");
   await expect(pager).toContainText("and 1 older");
 
@@ -99,6 +98,58 @@ test("Discrepancies load older reports under All and reload them after a write",
   await page.getByLabel("What did you observe?").fill("Cabin light dim");
   await page.getByRole("button", { name: "Save report" }).click();
   await expect(old).toContainText("Replaced the bulb and the socket");
+});
+
+// Load older appends rows; the table stays on the page the person chose,
+// and a header still sorts ascending, then descending, then newest first.
+test("the Flight log keeps its page after Load older and sorts by a header", async ({
+  page,
+}) => {
+  await openDemo(page, "/flights");
+  await storeOlderRecords(page, {
+    flights: [...recentFlights(), ...olderFlights()],
+  });
+  const pages = page.getByRole("navigation", { name: "Flight pages" });
+  await expect(pages).toBeVisible();
+  const newest = await bodyRows(page).first().textContent();
+  await pages.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(pages).toContainText("Showing 11–");
+  await historyPager(page).getByRole("button", { name: "Load older" }).click();
+  await expect(historyPager(page)).toContainText("and 2 older flights");
+  await expect(pages).toContainText("Showing 11–");
+  await expect(
+    pages.getByRole("button", { name: "Page 2", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  const hobbs = page.getByRole("columnheader", { name: "Hobbs", exact: true });
+  await hobbs.getByRole("button").click();
+  await expect(hobbs).toHaveAttribute("aria-sort", "ascending");
+  await expect(pages).toContainText("Showing 1–10");
+  await hobbs.getByRole("button").click();
+  await expect(hobbs).toHaveAttribute("aria-sort", "descending");
+  await expect(bodyRows(page).first()).toContainText(`KR${RECENT_FLIGHTS}`);
+  await hobbs.getByRole("button").click();
+  await expect(hobbs).toHaveAttribute("aria-sort", "none");
+  await expect(bodyRows(page).first()).toHaveText(newest ?? "");
+});
+
+test("Discrepancies keep their page under All after Load older", async ({
+  page,
+}) => {
+  await openDemo(page, "/discrepancies");
+  await storeOlderRecords(page, {
+    discrepancies: [...recentResolvedReports(), olderReport()],
+  });
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  const pages = page.getByRole("navigation", { name: "Report pages" });
+  await pages.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(pages).toContainText("Showing 11–");
+  await historyPager(page).getByRole("button", { name: "Load older" }).click();
+  await expect(historyPager(page)).toContainText("and 1 older");
+  await expect(pages).toContainText("Showing 11–");
+  await expect(
+    pages.getByRole("button", { name: "Page 2", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("Work orders load older closed orders, whose archived job cards open", async ({
@@ -173,7 +224,9 @@ test("a pilot logs a flight offline from the windowed copy, with plans, crew and
     page.getByRole("button", { name: "Start / resume flight" }),
   ).toBeVisible();
   await openScreen(page, "Discrepancies");
-  await expect(page.getByRole("article").first()).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Discrepancy reports" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByText("OLD-REPORT")).toHaveCount(0);
   await openScreen(page, "Flight log");
@@ -227,7 +280,7 @@ test("a plan flown long ago leaves the queue and says Logged once its flight loa
     .getByText(/Logged and removed/)
     .click();
   await expect(page.locator(".ops-plan-history")).toContainText(
-    "whether it flew needs a connection",
+    "Departed 6+ months ago; reconnect to check",
   );
 });
 
@@ -388,11 +441,58 @@ function daysAgo(days: number): number {
   return Date.now() - days * DAY_MS;
 }
 
+// Enough recent flights for a second page, each with more Hobbs hours
+// than the last, so the newest-stored one has the highest reading.
+const RECENT_FLIGHTS = 12;
+const RECENT_HOBBS_START = 90_000;
+
+function bodyRows(page: Page): Locator {
+  return page
+    .locator("table.rec-table")
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell") });
+}
+
+function recentFlights() {
+  return Array.from({ length: RECENT_FLIGHTS }, (_, i) =>
+    storedFlight({
+      origin: `KR${i + 1}`,
+      aircraftUuid: N206,
+      age: i + 1,
+      hobbsOn: RECENT_HOBBS_START + i + 1,
+    }),
+  );
+}
+
+function recentResolvedReports() {
+  return Array.from({ length: RECENT_FLIGHTS }, (_, i) => ({
+    ...olderReport(),
+    uuid: crypto.randomUUID(),
+    description: `RECENT-REPORT-${i + 1}`,
+    createdAt: daysAgo(i + 2),
+    resolvedAt: daysAgo(i + 1),
+  }));
+}
+
 function olderFlights() {
   return [
-    { origin: "KOLA", aircraftUuid: N206, age: AGE_DAYS },
-    { origin: "KOLB", aircraftUuid: N208, age: AGE_DAYS + 10 },
-  ].map(({ origin, aircraftUuid, age }) => ({
+    { origin: "KOLA", aircraftUuid: N206, age: AGE_DAYS, hobbsOn: 101 },
+    { origin: "KOLB", aircraftUuid: N208, age: AGE_DAYS + 10, hobbsOn: 101 },
+  ].map(storedFlight);
+}
+
+function storedFlight({
+  origin,
+  aircraftUuid,
+  age,
+  hobbsOn,
+}: {
+  origin: string;
+  aircraftUuid: string;
+  age: number;
+  hobbsOn: number;
+}) {
+  return {
     uuid: crypto.randomUUID(),
     aircraftUuid,
     authorId: "demo-admin",
@@ -400,8 +500,8 @@ function olderFlights() {
     submittedAt: daysAgo(age),
     status: "accepted",
     startTime: new Date(daysAgo(age)).toISOString(),
-    hobbsOff: 100 * HOUR_SECONDS,
-    hobbsOn: 101 * HOUR_SECONDS,
+    hobbsOff: (hobbsOn - 1) * HOUR_SECONDS,
+    hobbsOn: hobbsOn * HOUR_SECONDS,
     landings: 1,
     cycles: 0,
     origin,
@@ -410,7 +510,7 @@ function olderFlights() {
     flightRules: "VFR",
     remarks: "",
     discrepancy: "",
-  }));
+  };
 }
 
 function olderReport() {

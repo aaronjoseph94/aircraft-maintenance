@@ -212,7 +212,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   ).toBeVisible();
   await openScreen(page, "Flight log");
   await expect(
-    page.getByRole("cell", { name: "accepted", exact: true }),
+    page.getByRole("cell", { name: "Accepted", exact: true }),
   ).toHaveCount(1);
   // The retried flight filed the pilot's defect as an open report.
   await openScreen(page, "Discrepancies");

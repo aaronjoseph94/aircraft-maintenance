@@ -44,7 +44,7 @@ for (const size of SIZES) {
       "KMYL",
     );
     await expect(
-      form.getByText(/filled from N206DF's last flight/),
+      form.getByText(/Filled from N206DF's last flight/),
     ).toBeVisible();
     // Readings and the date are the new flight's own.
     await expect(

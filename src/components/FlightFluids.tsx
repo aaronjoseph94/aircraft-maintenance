@@ -137,7 +137,10 @@ export function FlightFluidSummary({
   const duration = meteredSeconds(flight, meter);
   const rows = [
     ...(flight.fuel ? [{ label: "Fuel", ...flight.fuel }] : []),
-    ...(flight.oil ?? []).map((o) => ({ label: `${o.engine} oil`, ...o })),
+    ...(flight.oil ?? []).map((o) => ({
+      label: `${ENGINE_LABELS[o.engine]} oil`,
+      ...o,
+    })),
   ];
   return (
     <>
@@ -167,7 +170,7 @@ function FluidFields({ row, options }: { row: FluidRow; options: Options }) {
   return (
     <div className="flight-fluid">
       <h4 className="flight-fluid-title">
-        <Icon size={18} weight="duotone" aria-hidden="true" />
+        <Icon size={18} aria-hidden="true" />
         {label}
       </h4>
       {reading.unit === "range" && (

@@ -19,8 +19,8 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-xs);
   overflow: hidden;
   background: var(--surface2);
@@ -93,7 +93,7 @@
   max-width: 100%;
   max-height: 70vh;
   margin: 0 auto 12px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
 }
 .lp-dialog .button {
   margin-bottom: 8px;
@@ -108,5 +108,8 @@
   button.lp-thumb:hover {
     transform: translateY(var(--lift-button));
     box-shadow: var(--shadow);
+  }
+  button.lp-thumb:active {
+    transform: scale(var(--press-scale));
   }
 }

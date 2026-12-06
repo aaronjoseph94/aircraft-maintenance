@@ -104,6 +104,27 @@ export function listedReports(
 }
 
 /**
+ * Orders reports for a paged list so that every report grounding its
+ * aircraft, undeferred or with an expired deferral, comes before the rest,
+ * and so sits on the first page whenever there are no more than a page of
+ * them.
+ *
+ * @param reports - The reports to order; not changed.
+ * @param today - The day to judge a deferral's expiry on (YYYY-MM-DD).
+ * @returns A new array: grounding and expired reports, then the others, each
+ *   group newest first; reports created at the same time keep their order.
+ */
+export function safetyFirst(
+  reports: readonly Discrepancy[],
+  today: string,
+): Discrepancy[] {
+  const rank = (d: Discrepancy) => (groundsAircraft(d, today) ? 0 : 1);
+  return [...reports].sort(
+    (a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt,
+  );
+}
+
+/**
  * The work orders that cover a report, as an item or through one of their
  * job cards (the rule workOrderProgress counts by).
  *
@@ -140,4 +161,9 @@ export function mayHaveOlderWorkOrders(
   now = Date.now(),
 ): boolean {
   return d.createdAt < retentionCutoff(now, RETENTION_DAYS);
+}
+
+function groundsAircraft(d: Discrepancy, today: string): boolean {
+  const standing = reportStanding(d, today);
+  return standing === "grounding" || standing === "expired";
 }

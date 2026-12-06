@@ -38,18 +38,10 @@ const ICON_SIZE = 16;
  *   words it; announced as it changes.
  * @param props.className - Placement within the list's card.
  */
-export function HistoryPager({
-  pages,
-  summary,
-  className,
-}: {
-  pages: PagerState;
-  summary: string;
-  className?: string;
-}) {
+export function HistoryPager({ pages, summary, className }: HistoryPagerProps) {
   const noteId = useId();
   const [statusRef, markAsked] = useFocusWhenDone(pages.isDone);
-  const { isDone, loading, offline, error } = pages;
+  const { isDone, offline, error } = pages;
   return (
     <div className={className ? `history-pager ${className}` : "history-pager"}>
       <p
@@ -63,19 +55,7 @@ export function HistoryPager({
         {isDone && <AllLoaded />}
       </p>
       {!isDone && (
-        <button
-          type="button"
-          className="history-pager-load"
-          disabled={offline || loading}
-          aria-describedby={offline ? noteId : undefined}
-          onClick={() => {
-            markAsked();
-            pages.loadOlder();
-          }}
-        >
-          <ClockCounterClockwise size={ICON_SIZE} aria-hidden="true" />
-          {loading ? "Loading older records…" : "Load older"}
-        </button>
+        <LoadOlderButton pages={pages} noteId={noteId} onAsk={markAsked} />
       )}
       {offline && !isDone && (
         <p id={noteId} className="history-pager-note">
@@ -135,6 +115,39 @@ export function changeHistoryPages(history: {
 
 /** What a change history lists, beside its pager. */
 export const CHANGE_HISTORY_SUMMARY = "Newest changes first";
+
+interface HistoryPagerProps {
+  pages: PagerState;
+  summary: string;
+  className?: string;
+}
+
+function LoadOlderButton({
+  pages,
+  noteId,
+  onAsk,
+}: {
+  pages: PagerState;
+  noteId: string;
+  onAsk: () => void;
+}) {
+  const { loading, offline } = pages;
+  return (
+    <button
+      type="button"
+      className="history-pager-load"
+      disabled={offline || loading}
+      aria-describedby={offline ? noteId : undefined}
+      onClick={() => {
+        onAsk();
+        pages.loadOlder();
+      }}
+    >
+      <ClockCounterClockwise size={ICON_SIZE} aria-hidden="true" />
+      {loading ? "Loading older records…" : "Load older"}
+    </button>
+  );
+}
 
 function AllLoaded() {
   return (

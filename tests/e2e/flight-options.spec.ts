@@ -72,7 +72,9 @@ test("preserves both turbine starts and sea/land landings through offline sync, 
     .getByLabel("Landing surface", { exact: true })
     .selectOption("sea");
   await context.setOffline(true);
-  await expect(dialog.getByText(/Offline · This entry/)).toBeVisible();
+  await expect(
+    dialog.getByText(/Offline · Saved on this device/),
+  ).toBeVisible();
   await dialog
     .getByRole("button", { name: "Save flight", exact: true })
     .click();

@@ -165,6 +165,30 @@ describe("Flights", () => {
     });
     expect(render(Flights)).toContain("1 flight entry awaiting sync");
   });
+
+  it("words each flight's status with a capital first letter", () => {
+    setWorkspace(
+      withFlights(
+        flight("a", "2026-01-01"),
+        flight("b", "2026-01-02", { status: "review" }),
+        flight("c", "2026-01-03", { status: "rejected" }),
+      ),
+    );
+    const pills = render(Flights)
+      .split('class="rec-table data-table"')[1]
+      .match(/<\/svg>[^<]+<\/span>/g);
+    expect(pills).toEqual([
+      "</svg>Rejected</span>",
+      "</svg>Needs review</span>",
+      "</svg>Accepted</span>",
+    ]);
+  });
+
+  it("tones a flight held for review purple, like other sign-off waits", () => {
+    setWorkspace(withFlights(flight("b", "2026-01-02", { status: "review" })));
+    const table = render(Flights).split('class="rec-table data-table"')[1];
+    expect(table).toMatch(/ds-tone-review"><svg.*?<\/svg>Needs review</);
+  });
 });
 
 describe("Flights search and paging", () => {
@@ -201,30 +225,38 @@ describe("Flights search and paging", () => {
     );
   });
 
-  it("shows 50 flights, adds 50 with Show more and starts again on a new filter", () => {
-    const days = Array.from({ length: 120 }, (_, i) =>
+  it("shows 10 flights a page and starts again at page 1 on a new filter", () => {
+    const days = Array.from({ length: 25 }, (_, i) =>
       new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
     );
     setWorkspace(withFlights(...days.map((day) => flight(day, day))));
-    const focusLater = vi.fn();
-    vi.stubGlobal("requestAnimationFrame", focusLater);
-    // The flight table only: the weekly charts above it carry data tables
-    // of their own.
-    const rows = (html: string) =>
-      html.split('class="rec-table"')[1].match(/<tr>/g)!.length - 1;
-    expect(rows(render(Flights))).toBe(50);
-    expect(render(Flights)).toContain("Showing 50 of 120 flights");
-    handler("button Show more")();
-    expect(rows(render(Flights))).toBe(100);
-    expect(focusLater).not.toHaveBeenCalled();
-    handler("button Show more")();
-    expect(focusLater).toHaveBeenCalledOnce();
-    const all = render(Flights);
-    expect(rows(all)).toBe(120);
-    expect(all).toContain("Showing 120 of 120 flights");
-    expect(all).not.toContain(">Show more<");
+    const first = render(Flights);
+    expect(flightRows(first)).toBe(10);
+    expect(first).toContain("Showing 1–10 of 25");
+    expect(first).toContain("2026-01-25");
+    handler("button 3")();
+    const last = render(Flights);
+    expect(flightRows(last)).toBe(5);
+    expect(last).toContain("Showing 21–25 of 25");
+    expect(last).toContain("2026-01-01");
     handler("Segmented Flight status")("accepted");
-    expect(rows(render(Flights))).toBe(50);
+    expect(render(Flights)).toContain("Showing 1–10 of 25");
+  });
+
+  it("sums the matching flights, not the page, in the summary figures", () => {
+    const days = Array.from({ length: 12 }, (_, i) =>
+      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+    setWorkspace(
+      withFlights(
+        ...days.map((day, i) =>
+          flight(day, day, i ? {} : { status: "review" }),
+        ),
+      ),
+    );
+    const html = render(Flights);
+    expect(figure(html, "Flights in this view")).toBe("12");
+    expect(html).toMatch(/Awaiting review<.*?rec-summary-flag">1</s);
   });
 });
 
@@ -260,25 +292,19 @@ describe("Flights older history", () => {
     setWorkspace(withFlights(flight("a", "2026-10-01")));
     render(Flights);
     handler("SearchField Search flights")("kpae");
-    expect(render(Flights)).toContain(
-      "Search covers the flights loaded here: the last 6 months.",
-    );
+    expect(render(Flights)).toContain("Searches the last 6 months.");
   });
 
-  it("shows a page loaded at once instead of behind Show more", () => {
-    const days = Array.from({ length: 60 }, (_, i) =>
+  it("offers Load older on the first page of a paged log", () => {
+    const days = Array.from({ length: 25 }, (_, i) =>
       new Date(Date.UTC(2026, 6, 1 + i)).toISOString().slice(0, 10),
     );
     setWorkspace(withFlights(...days.map((day) => flight(day, day))));
     const loadOlder = vi.fn();
     ui.pages = { ...olderFlights([]), loadOlder };
-    vi.stubGlobal("requestAnimationFrame", vi.fn());
-    expect(render(Flights)).not.toContain(">Load older<");
-    handler("button Show more")();
     expect(render(Flights)).toContain(">Load older<");
     handler("button Load older")();
     expect(loadOlder).toHaveBeenCalledOnce();
-    expect(ui.states).toContain(110);
   });
 });
 
@@ -313,7 +339,9 @@ describe("Flights columns and actions", () => {
       ),
     );
     const row = render(Flights);
-    expect(row).toContain('<th scope="col">Route · operation</th>');
+    expect(row).toContain(
+      '<button type="button" class="dt-sort">Route · operation<',
+    );
     expect(row).toMatch(/2026-10-01.*<span class="rec-operation">Banner tow</s);
     expect(row).toContain("Maintenance/ferry");
     ui.breakpoint = "phone";
@@ -337,9 +365,12 @@ describe("Flights columns and actions", () => {
 });
 
 describe("Discrepancies", () => {
-  it("shows open reports newest first, and resolved ones on request", () => {
+  it("shows grounding reports first, then the rest newest first, and resolved ones on request", () => {
     setWorkspace({ ...ADMIN, discrepancies: REPORTS });
     const html = render(Discrepancies);
+    expect(html.indexOf("Report grounds")).toBeLessThan(
+      html.indexOf("Report deferred"),
+    );
     expect(html.indexOf("Report deferred")).toBeLessThan(
       html.indexOf("Report old"),
     );
@@ -348,6 +379,31 @@ describe("Discrepancies", () => {
     expect(render(Discrepancies)).toContain("Report fixed");
     handler("Segmented Show")("open");
     expect(render(Discrepancies)).not.toContain("Report fixed");
+  });
+
+  it("keeps the oldest grounding report on page 1 of 12 open reports", () => {
+    const newer = Array.from({ length: 12 }, (_, i) =>
+      report(`n${String(i).padStart(2, "0")}`, 10 + i),
+    );
+    setWorkspace({
+      ...ADMIN,
+      discrepancies: [...newer, report("grounds", 0, { grounding: true })],
+    });
+    const html = render(Discrepancies);
+    expect(html).toContain("Report grounds");
+    expect(html).toContain("Showing 1–10 of 13");
+    expect(html).not.toContain("Report n02");
+  });
+
+  it("gives every report row the header's four cells", () => {
+    setWorkspace({ ...ADMIN, discrepancies: REPORTS });
+    const html = render(Discrepancies);
+    const table = html.split('aria-label="Discrepancy reports"')[1];
+    const rows = table.split('role="row"').slice(1);
+    expect(rows[0].match(/role="columnheader"/g)).toHaveLength(4);
+    for (const row of rows.slice(1))
+      expect(row.match(/role="cell"/g)).toHaveLength(4);
+    expect(rows).toHaveLength(1 + 3);
   });
 
   it("lists older reports under All, with the total in the last 3 months", () => {
@@ -449,7 +505,7 @@ describe("Discrepancy actions", () => {
     setWorkspace(ADMIN, { online: false });
     render(Discrepancies);
     handler("button Report a problem")();
-    expect(render(Discrepancies)).toContain("synced when connected");
+    expect(render(Discrepancies)).toContain("syncs when connected");
     const data = new FormData();
     data.set("aircraft", N208.uuid);
     data.set("description", " Oil leak ");
@@ -494,6 +550,55 @@ describe("SyncCenter", () => {
     expect(html.indexOf("First")).toBeLessThan(html.indexOf("EARLIER SERVER"));
   });
 
+  it("lists every failed entry first and pages only the waiting ones", () => {
+    const waiting = Array.from({ length: 11 }, (_, i) =>
+      queued(`wait-${i}`, "discrepancy", {
+        description: `Waiting ${String(i).padStart(2, "0")}`,
+      }),
+    );
+    setWorkspace(ADMIN, {
+      queue: [
+        ...waiting,
+        queued("bad", "discrepancy", { description: "Failed" }, "Refused"),
+      ],
+    });
+    const html = render(SyncCenter);
+    expect(html).toContain("12 pending entries");
+    expect(html).toContain("Refused");
+    expect(html.indexOf("Failed")).toBeLessThan(html.indexOf("Waiting 00"));
+    expect(html).toContain("Waiting 09");
+    expect(html).not.toContain("Waiting 10");
+    expect(html).toContain("Showing 1–10 of 11");
+  });
+
+  it("lists a failed photo and an orphan photo first, above the waiting ones", () => {
+    const waiting = Array.from({ length: 11 }, (_, i) =>
+      queued(`wait-${i}`, "discrepancy", {
+        description: `Waiting ${String(i).padStart(2, "0")}`,
+      }),
+    );
+    setWorkspace(ADMIN, {
+      queue: waiting,
+      pendingPhotos: [
+        pendingPhoto("failed.jpg", "wait-0", "Refused"),
+        pendingPhoto("orphan.jpg", "no-such-record"),
+      ],
+    });
+    const html = render(SyncCenter);
+    const firstWaiting = html.indexOf("Waiting 00");
+    expect(html.indexOf("failed.jpg")).toBeGreaterThan(-1);
+    expect(html.indexOf("failed.jpg")).toBeLessThan(firstWaiting);
+    expect(html.indexOf("orphan.jpg")).toBeGreaterThan(-1);
+    expect(html.indexOf("orphan.jpg")).toBeLessThan(firstWaiting);
+    expect(html).toContain("Showing 1–10 of 11");
+  });
+
+  it("says entries wait on this device until the server acknowledges them", () => {
+    expect(render(SyncCenter)).toContain(
+      "Entries recorded on this device wait here until the server acknowledges them.",
+    );
+  });
+
   it("discards a failed entry only when confirmed, and says so if it fails", async () => {
     setWorkspace(ADMIN, {
       queue: [queued("bad", "discrepancy", {}, "Refused")],
@@ -519,7 +624,7 @@ describe("History", () => {
     expect(ui.historyFilter).toEqual({ aircraftUuid: undefined });
     handler("select")({ target: { value: N206.uuid } });
     ui.history = { entries: [], offline: true, isDone: true };
-    expect(render(History)).toContain("Reconnect to load the full history.");
+    expect(render(History)).toContain("Reconnect for full history.");
     expect(ui.historyFilter).toEqual({ aircraftUuid: N206.uuid });
   });
 
@@ -630,6 +735,13 @@ function setWorkspace(snapshot: Snapshot, over: Record<string, unknown> = {}) {
   };
 }
 
+// Body rows of the flight table only: the weekly charts above it carry data
+// tables of their own.
+function flightRows(html: string) {
+  const table = html.split('class="rec-table data-table"')[1];
+  return table.split("</table>")[0].match(/<tr>/g)!.length - 1;
+}
+
 // The count a status choice shows beside its label.
 function statusCount(html: string, label: string) {
   const choice = new RegExp(`${label}<[^]*?>(\\d+)<`);
@@ -674,6 +786,23 @@ function report(uuid: string, createdAt: number, over: object = {}) {
     createdAt,
     ...over,
   } as Discrepancy;
+}
+
+// A logbook photo by the administrator waiting to upload for a flight.
+function pendingPhoto(name: string, linkedUuid: string, error?: string) {
+  return {
+    key: `${linkedUuid}:${name}`,
+    linkedKind: "flight",
+    linkedUuid,
+    aircraftUuid: N206.uuid,
+    authorId: ADMIN.user.id,
+    name,
+    type: "image/jpeg",
+    size: 1,
+    queuedAt: 0,
+    error,
+    blob: new Blob(),
+  };
 }
 
 function queued(

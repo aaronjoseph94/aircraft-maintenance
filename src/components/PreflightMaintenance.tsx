@@ -7,7 +7,8 @@
  * Dependencies: src/domain/model.ts (types), src/domain/management.ts
  *   (inspection counters), src/domain/maintenance.ts (due date and status),
  *   src/domain/workOrders.ts (open work orders), src/domain/fleet.ts
- *   (manual status labels).
+ *   (manual status labels), src/domain/optionLabels.ts, ./design.tsx
+ *   (NoticeBar), @phosphor-icons/react.
  */
 import type {
   Aircraft,
@@ -19,6 +20,9 @@ import { inspectionCounters } from "../domain/management";
 import { inspectionDueDate, inspectionStatus } from "../domain/maintenance";
 import { isOpenWorkOrder, type WorkOrder } from "../domain/workOrders";
 import { operationalStatusLabels } from "../domain/fleet";
+import { optionLabel } from "../domain/optionLabels";
+import { CheckCircle } from "@phosphor-icons/react";
+import { NoticeBar } from "./design";
 
 type InspectionReview = ReturnType<typeof inspectionStatus> & {
   inspection: Inspection;
@@ -79,10 +83,10 @@ export function PreflightMaintenance({
         ))}
       </div>
       {isAllClear(aircraft, summary) && (
-        <p className="callout">
+        <NoticeBar tone="good" icon={CheckCircle}>
           No due inspections or items needing review in the recorded maintenance
           data.
-        </p>
+        </NoticeBar>
       )}
       <InspectionDetails summary={summary} />
       <DiscrepancyDetails discrepancies={summary.discrepancies} />
@@ -257,7 +261,8 @@ function WorkOrderDetails({ orders }: { orders: WorkOrder[] }) {
       <summary>Open work orders ({orders.length})</summary>
       {orders.map((w) => (
         <p key={w.uuid}>
-          <strong>{w.number}</strong> · {w.status} · {w.tasks.length} tasks
+          <strong>{w.number}</strong> · {optionLabel(w.status)} ·{" "}
+          {w.tasks.length} tasks
         </p>
       ))}
     </details>

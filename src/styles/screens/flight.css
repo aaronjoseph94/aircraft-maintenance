@@ -71,9 +71,16 @@
     fill 0 / 0 / 0 100vw 100vw;
 }
 .flight-form > form > .form-footer > .button {
-  min-height: 48px;
-  padding-inline: 20px;
-  font-size: 16px;
+  border-radius: var(--radius-pill);
+}
+/* A flight is often logged at the aircraft with gloves on, so phones and
+ * touch screens get larger buttons than the shared ones; a mouse at a desk
+ * keeps the app's standard size. */
+@media (max-width: 759px), (pointer: coarse) {
+  .flight-form > form > .form-footer > .button {
+    padding-inline: 21px;
+    font-size: 15px;
+  }
 }
 @container flight (max-width: 539px) {
   .flight-form > form > .form-footer > .button {
@@ -81,18 +88,19 @@
   }
 }
 /* In a dialog the footer sticks to the scrolling body's content edge, so it
- * covers its own height (16px + 2px padding plus the safe area, and a 48px
- * button row) and the body's bottom padding below it. A field reached with
- * Tab (or scrolled into view) stops 16px above that. */
+ * covers its own height (16px + 2px padding plus the safe area, and a row
+ * of buttons) and the body's bottom padding below it. A field
+ * reached with Tab (or scrolled into view) stops 16px above that. */
 .ds-dialog-body:has(.flight-form > form > .form-footer) {
   scroll-padding-bottom: calc(
-    18px + env(safe-area-inset-bottom) + 48px + 30px + 16px
+    18px + env(safe-area-inset-bottom) + var(--control-h) + 30px + 16px
   );
 }
 @media (max-width: 759px) {
   .ds-dialog-body:has(.flight-form > form > .form-footer) {
     scroll-padding-bottom: calc(
-      18px + 48px + 24px + 2 * env(safe-area-inset-bottom) + 16px
+      18px + var(--control-h-touch) + 24px + 2 * env(safe-area-inset-bottom) +
+        16px
     );
   }
 }
@@ -101,7 +109,8 @@
 @media (max-width: 340px) {
   .ds-dialog-body:has(.flight-form > form > .form-footer) {
     scroll-padding-bottom: calc(
-      18px + 48px * 2 + 10px + 24px + 2 * env(safe-area-inset-bottom) + 16px
+      18px + var(--control-h-touch) * 2 + 10px + 24px + 2 *
+        env(safe-area-inset-bottom) + 16px
     );
   }
 }
@@ -147,22 +156,23 @@
 .flight-section-head > .flight-section-title,
 .flight-paused > .flight-section-title {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: 0.08em;
-  font-weight: var(--fw-regular);
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--fs-sub);
+  line-height: 1.35;
+  font-weight: var(--fw-medium);
+  color: var(--text);
 }
+/* The hint wraps under its icon's line on a narrow phone, never off it. */
 .flight-section-hint {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
+  min-width: 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--muted);
 }
 .flight-section-hint svg {
+  margin-top: 2px;
   flex: none;
 }
 
@@ -228,9 +238,9 @@
   width: 100%;
   min-height: 48px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   box-shadow: var(--shadow-xs);
   color: var(--text);
   font: inherit;
@@ -247,6 +257,12 @@
   line-height: 1.5;
   resize: vertical;
 }
+/* A long plan or section name ends in an ellipsis, never a hard cut, and
+   never runs under the shared chevron (src/styles.css). */
+.field.flight-field select {
+  padding-right: 36px;
+  text-overflow: ellipsis;
+}
 .field.flight-field input[type="number"] {
   font-variant-numeric: tabular-nums;
 }
@@ -260,16 +276,18 @@
 }
 .field.flight-field :is(input, select, textarea):disabled,
 .field.flight-field input[readonly] {
-  background: var(--surface2);
+  background-color: var(--surface2);
   color: var(--muted);
   cursor: not-allowed;
 }
+/* Caution icons take --warn-icon (docs/wiki/Colours.md); the border keeps
+ * the gold. */
 .flight-discrepancy-icon {
   flex: none;
-  color: var(--warn);
+  color: var(--warn-icon);
 }
 .field.flight-field.flight-discrepancy textarea:focus {
-  border-color: var(--warn);
+  border-color: var(--warn-dot);
   box-shadow: 0 0 0 3px var(--warn-bg);
 }
 
@@ -278,7 +296,7 @@
   display: flex;
   gap: 2px;
   padding: 4px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   background: var(--surface2);
 }
 .flight-segmented > label {
@@ -299,14 +317,18 @@
   flex: 1;
   display: grid;
   place-items: center;
-  min-height: 40px;
-  border-radius: 9px;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
   font-size: 15px;
   font-weight: var(--fw-medium);
   color: var(--muted);
   transition:
     background var(--dur-fast),
-    color var(--dur-fast);
+    color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
+}
+.flight-segmented input:active + span {
+  transform: scale(var(--press-scale));
 }
 .flight-segmented input:checked + span {
   background: var(--blue-fill);
@@ -338,7 +360,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
   gap: 8px;
-  padding: 14px;
+  padding: 16px;
   border-radius: var(--radius-tile);
   background: var(--surface2);
   min-width: 0;
@@ -356,11 +378,9 @@
 .flight-meter-label {
   display: block;
   text-wrap: balance;
-  font-size: 12px;
-  line-height: 1.3;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  line-height: 1.35;
   font-weight: var(--fw-regular);
-  text-transform: uppercase;
   color: var(--muted);
 }
 .flight-meter-readout {
@@ -382,8 +402,9 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 22px;
-  font-weight: var(--fw-medium);
+  font-size: 26px;
+  font-weight: var(--fw-light);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   field-sizing: content;
@@ -403,10 +424,10 @@
 }
 .flight-meter .flight-meter-end input {
   width: 100%;
-  min-height: 46px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
   color: var(--text);
@@ -446,41 +467,50 @@
   color: var(--muted);
 }
 
-/* ---------- Live flight time ---------- */
+/* ---------- Live flight time ----------
+ * A tinted tile with ink text: the wash and the icon carry the status, the
+ * words say it. */
 .flight-delta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 10px;
-  padding: 10px 14px;
-  border-radius: var(--radius-control);
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: var(--radius-tile);
   background: var(--surface2);
   color: var(--muted);
   font-size: 14.5px;
-  transition:
-    background var(--dur),
-    color var(--dur);
+  transition: background var(--dur);
 }
 .flight-delta.good {
   background: var(--good-bg);
-  color: var(--good);
+  color: var(--text);
 }
 .flight-delta.danger {
   background: var(--danger-bg);
-  color: var(--danger);
+  color: var(--text);
 }
 .flight-delta-label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.flight-delta.good .flight-delta-label > svg {
+  color: var(--good-dot);
+}
+.flight-delta.danger .flight-delta-label > svg {
+  color: var(--danger-dot);
 }
 .flight-delta-meter {
   font-size: 13px;
 }
 .flight-delta strong {
-  font-size: 17px;
-  font-weight: var(--fw-medium);
+  font-size: 20px;
+  font-weight: var(--fw-light);
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -490,9 +520,8 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-tile);
-  background: var(--surface);
+  background: var(--surface2);
   min-width: 0;
 }
 .flight-fluid > .flight-fluid-title {
@@ -510,10 +539,10 @@
 .flight-fluid
   .field.flight-field
   :where(input:not([type="checkbox"]):not([type="radio"]), select) {
-  background: var(--surface);
+  background-color: var(--surface);
 }
 .flight-fluid .field.flight-field :where(input, select):disabled {
-  background: var(--surface2);
+  background-color: var(--surface2);
 }
 .flight-oil-inventory {
   display: flex;
@@ -530,8 +559,7 @@
 }
 /* Keep the native checkbox above the decorative track so it is the element
  * that receives the pointer (the shared Switch paints its track on top). */
-.ds-switch.flight-switch input,
-.ds-switch.flight-guided-switch input {
+.ds-switch.flight-switch input {
   z-index: 1;
 }
 
@@ -540,10 +568,10 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  min-height: 48px;
+  min-height: 52px;
   margin: 0;
-  padding: 13px 14px;
-  border-radius: var(--radius-control);
+  padding: 14px 16px;
+  border-radius: var(--radius-tile);
   background: var(--surface2);
   color: var(--text);
   font-size: 15px;
@@ -553,9 +581,9 @@
 }
 .flight-attest > input[type="checkbox"] {
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 1px 0 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
   accent-color: var(--blue-fill);
   cursor: pointer;
 }
@@ -582,19 +610,18 @@
   min-width: 0;
 }
 .flight-readings dt {
-  font-size: 11.5px;
-  line-height: 1.3;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  line-height: 1.35;
   font-weight: var(--fw-regular);
-  text-transform: uppercase;
   color: var(--muted);
 }
 .flight-readings dd {
   margin: 0;
-  font-size: 19px;
-  font-weight: var(--fw-medium);
+  font-size: 22px;
+  font-weight: var(--fw-light);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--text);
 }
 
@@ -617,7 +644,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: var(--control-h);
 }
 .flight-actions-quiet {
   padding-top: 18px;
@@ -632,17 +659,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-.flight-guided-intro {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.ds-switch.flight-guided-switch {
-  align-self: flex-start;
-  color: var(--text);
-  font-size: 16.5px;
-  font-weight: var(--fw-medium);
 }
 .flight-guided-setup,
 .flight-guided-draft {
@@ -664,17 +680,18 @@
 .flight-guided .flight-guided-title > h2 {
   margin: 0 0 2px;
   font-size: var(--fs-h2);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   letter-spacing: -0.01em;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .flight-paused {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
 }
 .flight-paused-row {
   display: grid;
@@ -701,8 +718,7 @@
   flex-direction: column;
   gap: 14px;
   margin: 16px 0;
-  padding: 20px;
-  border: 1px solid var(--border);
+  padding: var(--card-pad);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -727,7 +743,7 @@
 .flight-session .flight-session-intro > h2 {
   margin: 0;
   font-size: var(--fs-h2);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
@@ -808,7 +824,41 @@
   }
 }
 
+/* Phones: the form's fields and buttons fill the sheet's width, and the
+ * guided panels give their padding back to the content. */
+@container flight (max-width: 419px) {
+  .flight-actions > .button,
+  .flight-guided-steps > .button {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: var(--control-h-touch);
+  }
+  .flight-guided-readings {
+    padding: 16px;
+  }
+  .flight-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Entry motion for mouse-and-keyboard screens only; tokens.css stops it
+ * under prefers-reduced-motion. A touch screen gets the content at once. */
+@media (hover: hover) and (pointer: fine) {
+  .flight-session-row,
+  .flight-paused-row,
+  .flight-guided-draft,
+  .flight-guided-readings {
+    animation: rise var(--dur-slow) var(--ease) both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .flight-session-row,
+  .flight-paused-row,
+  .flight-guided-draft,
+  .flight-guided-readings {
+    animation: none;
+  }
   .flight-delta,
   .flight-attest,
   .flight-segmented span,

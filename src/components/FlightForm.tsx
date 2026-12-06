@@ -350,7 +350,7 @@ function GroundedInFlightNotice({ m }: { m: Model }) {
 function OfflineNotice() {
   return (
     <NoticeBar tone="neutral" icon={CloudSlash} className="flight-notice">
-      Offline · This entry will be saved on this device until it can sync.
+      Offline · Saved on this device until it syncs.
     </NoticeBar>
   );
 }
@@ -484,7 +484,7 @@ function FlightTimeField({ m }: { m: Model }) {
   return (
     <FlightField
       label="Flight date & time"
-      hint={`Your timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Stored with a UTC timestamp.`}
+      hint={`Time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}; stored in UTC.`}
     >
       <input
         name="time"
@@ -565,7 +565,7 @@ function MeterBoxes({ m, hintId }: { m: Model; hintId: string }) {
           endSrSuffix=" (hours)"
           hint={
             m.phase !== "preflight"
-              ? "Enter the updated cumulative takeoff-to-touchdown hours from the flight-time log. Verify the start against the aircraft flight-time log."
+              ? "New cumulative takeoff-to-touchdown hours; check the start against the log."
               : "Read-only · verify against the aircraft flight-time log"
           }
         />
@@ -783,7 +783,6 @@ function DiscrepancyField({ defaultValue }: { defaultValue?: string }) {
         <>
           <Warning
             size={16}
-            weight="bold"
             className="flight-discrepancy-icon"
             aria-hidden="true"
           />

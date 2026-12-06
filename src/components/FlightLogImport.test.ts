@@ -181,7 +181,7 @@ describe("FlightLogImportButton", () => {
     const offline = await preview(older);
     expect(offline).toContain("0 possible duplicates");
     expect(offline).toContain(
-      "Offline, older rows were checked for duplicates against the flights on this device only.",
+      "Offline: duplicates checked against this device only.",
     );
   });
 

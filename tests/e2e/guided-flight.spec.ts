@@ -183,7 +183,7 @@ for (const rangeOil of [false, true])
       .getByRole("button", { name: "Save flight", exact: true })
       .click();
     await expect(dialog).not.toBeVisible();
-    await expect(guided).toContainText("Flight saved on this device");
+    await expect(guided).toContainText("Saved on this device");
     await context.setOffline(false);
     await openScreen(page, "Flight log");
     // 30 US gal at the start, 10 added and 25 at shutdown, over 1.0 hour.
@@ -198,7 +198,7 @@ for (const rangeOil of [false, true])
     expect(await readOilStock(page)).toBe(2);
     await expect(row).toContainText("32 s · max EGT 680 °C");
     if (rangeOil) {
-      await expect(row).toContainText("single oil: range only");
+      await expect(row).toContainText("Engine oil: range only");
       await expect(row).toContainText("Start 25% above Add · added 1 US qt");
       await expect(row).toContainText("added 1 US qt");
       await expect(row).not.toContainText("US qt/hr");

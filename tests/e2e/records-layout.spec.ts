@@ -68,7 +68,7 @@ test("flight log filters by status, links pending entries to Sync center and sta
   await expect(page.getByText("No flights in this view")).toBeVisible();
   await filters.getByRole("button", { name: "Accepted", exact: true }).click();
   await expect(
-    page.getByRole("cell", { name: "accepted", exact: true }),
+    page.getByRole("cell", { name: "Accepted", exact: true }),
   ).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Correct", exact: true }),

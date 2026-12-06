@@ -198,7 +198,7 @@ function QuantityField({ label, use, onChange }: UseFieldProps) {
   return (
     <FlightField
       label={`${label} stock units used`}
-      hint="Whole stock items, such as bottles. This is separate from the volume of oil added."
+      hint="Whole items, like bottles, not the oil volume."
     >
       <input
         type="number"

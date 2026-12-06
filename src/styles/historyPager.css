@@ -1,71 +1,116 @@
 /*
  * Responsibility: The pager under a list that keeps only recent history.
  * Layer: UI. Styles for src/components/HistoryPager.tsx.
- * Dependencies: src/styles/tokens.css (colours, type, spacing, motion).
+ * Dependencies: src/styles/tokens.css (colours, type, spacing, radii,
+ *   motion).
  *
- * A quiet line, not a card: muted text and one cobalt text button, so the
- * list stays the page's subject. No status colour: loading older records is
- * not a status.
+ * Laid out as the table pager is (.dt-pager in dataTable.css): what the list
+ * covers at the left, one pill at the right, a hairline above, and both
+ * centred on a phone. It loads older records from the server rather than
+ * turning pages, so it has no page numbers. No status colour: loading older
+ * records is not a status.
  */
 .history-pager {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-4) var(--space-6);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
-  text-align: center;
 }
 .history-pager p {
   margin: 0;
 }
 .history-pager-summary {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  /* As tall as the pill, so the bar keeps its height once it is gone. */
+  min-height: var(--control-h);
+  font-variant-numeric: tabular-nums;
 }
 .history-pager-summary:focus {
   outline: none;
 }
+/* The dot joins the summary to "All records loaded". While the pill is
+ * there instead it trails off at the far side of the bar, so it hides. */
+.history-pager-summary > span:last-child {
+  display: none;
+}
+.history-pager-summary > svg {
+  flex: none;
+  color: var(--good-dot);
+}
 .history-pager-load {
   display: inline-flex;
+  justify-content: center;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--blue-ink);
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   font-weight: var(--fw-medium);
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    transform var(--dur-fast) var(--ease);
+}
+.history-pager-load > svg {
+  flex: none;
+  color: var(--blue-ink);
 }
 .history-pager-load:hover:not(:disabled) {
   background: var(--tint);
+}
+.history-pager-load:active:not(:disabled) {
+  transform: scale(var(--press-scale));
 }
 .history-pager-load:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 .history-pager-load:disabled {
+  border-color: var(--border);
+  background: none;
   color: var(--muted);
   cursor: not-allowed;
+}
+.history-pager-load:disabled > svg {
+  color: inherit;
 }
 .history-pager-note {
   display: inline-flex;
   flex-basis: 100%;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
 }
 .history-pager .error {
   flex-basis: 100%;
+}
+@media (max-width: 560px) {
+  .history-pager {
+    justify-content: center;
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+    text-align: center;
+  }
+  .history-pager-summary {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .history-pager-note {
+    justify-content: center;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .history-pager-load {
