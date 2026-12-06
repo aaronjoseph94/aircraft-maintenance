@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins short-lived file links: issued for exactly the aircraft
  *   documents each reader's snapshot lists, refused without a session or in
- *   another program, and served only while signed, unexpired and unaltered.
+ *   another program, and served, whole or by byte range, only while signed,
+ *   unexpired and unaltered.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/fileLinks, convex/fileTokens, convex/operations
  *   (snapshot), convex/schema, convex/_generated, src/domain/fileLinks,
@@ -284,6 +285,210 @@ describe("serving a link", () => {
     expect(gone).toBeNull();
   });
 });
+
+describe("serving a link in parts", () => {
+  const CONTENT = "337 alteration.pdf";
+  const MIB = 1024 * 1024;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function issued() {
+    const { t, files, as } = await fixture();
+    const [link] = await as("reader").mutation(links, {
+      programUuid: PROGRAM,
+      files: refs([files.current]),
+    });
+    return { t, files, url: path(link!.url) };
+  }
+
+  const ranged = (range: string) => ({
+    method: "GET",
+    headers: { Range: range },
+  });
+
+  it("serves one range from storage, readable by the page", async () => {
+    const { t, url } = await issued();
+    const asked = stubStorage(CONTENT);
+    const response = await t.fetch(url, ranged("bytes=4-13"));
+    expect(response.status).toBe(206);
+    expect(await response.text()).toBe("alteration");
+    expect(asked).toEqual(["bytes=4-13"]);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "content-range": `bytes 4-13/${CONTENT.length}`,
+      "content-length": "10",
+      "content-type": "application/pdf",
+      "cache-control": "private, no-store",
+      "accept-ranges": "bytes",
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "Content-Range",
+    });
+  });
+
+  it("serves a suffix range, and a range clamped to the file's end", async () => {
+    const { t, url } = await issued();
+    const asked = stubStorage(CONTENT);
+    expect(await (await t.fetch(url, ranged("bytes=-3"))).text()).toBe("pdf");
+    expect(await (await t.fetch(url, ranged("bytes=14-999"))).text()).toBe(
+      ".pdf",
+    );
+    expect(asked).toEqual([
+      `bytes=${CONTENT.length - 3}-${CONTENT.length - 1}`,
+      `bytes=14-${CONTENT.length - 1}`,
+    ]);
+  });
+
+  it("refuses a range past the end or an empty suffix with 416", async () => {
+    const { t, url } = await issued();
+    const asked = stubStorage(CONTENT);
+    for (const range of [`bytes=${CONTENT.length}-`, "bytes=-0"]) {
+      const response = await t.fetch(url, ranged(range));
+      expect(response.status, range).toBe(416);
+      expect(response.headers.get("content-range")).toBe(
+        `bytes */${CONTENT.length}`,
+      );
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("serves several ranges or a malformed one as the whole file", async () => {
+    const { t, url } = await issued();
+    const asked = stubStorage(CONTENT);
+    for (const range of ["bytes=0-1,4-5", "bytes=5-1", "bytes=x-y"]) {
+      const response = await t.fetch(url, ranged(range));
+      expect(response.status, range).toBe(200);
+      expect(await response.text()).toBe(CONTENT);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("checks the link before the range: an expired or altered one gets 403", async () => {
+    const { t, files, url } = await issued();
+    const asked = stubStorage(CONTENT);
+    const storageId = await t.run(
+      async (ctx) => (await ctx.db.get(files.foreign))!.storageId,
+    );
+    const file = { storageId, type: "application/pdf", name: "a.pdf" };
+    const expired = await issueFileLink(
+      { ...file, size: CONTENT.length },
+      Date.now() - FILE_LINK_TTL_MS - 1,
+    );
+    // The reader's own link, re-pointed at another program's file.
+    const [version, keyId, , signature] = url.split("/").at(-1)!.split(".");
+    const swapped = toBase64Url({
+      s: storageId,
+      e: Date.now() + FILE_LINK_TTL_MS,
+      t: "application/pdf",
+      n: "foreign-337.pdf",
+      z: CONTENT.length,
+    });
+    for (const forged of [
+      path(expired.url),
+      `/files/v1/${version}.${keyId}.${swapped}.${signature}`,
+    ]) {
+      const response = await t.fetch(forged, ranged("bytes=0-3"));
+      expect(response.status, forged).toBe(403);
+      expect(await response.text()).toBe(EXPIRED);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses storage that ignores the range, or answers for another size", async () => {
+    const { t, url } = await issued();
+    for (const answer of [
+      new Response(CONTENT),
+      new Response("337 ", {
+        status: 206,
+        headers: { "Content-Range": "bytes 0-3/999" },
+      }),
+    ]) {
+      vi.stubGlobal("fetch", async () => answer);
+      const response = await t.fetch(url, ranged("bytes=0-3"));
+      expect(response.status).toBe(502);
+      expect(await response.text()).toBe(
+        "This file could not be read. Try again.",
+      );
+    }
+  });
+
+  it("logs a failed storage read without its address", async () => {
+    const { t, url } = await issued();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async (storageUrl: string) => {
+      throw new TypeError(`fetch failed: ${storageUrl}`);
+    });
+    const response = await t.fetch(url, ranged("bytes=0-3"));
+    expect(response.status).toBe(502);
+    expect(logged).toHaveBeenCalledOnce();
+    const printed = logged.mock.calls
+      .flat()
+      .map((arg) => (arg instanceof Error ? arg.message : JSON.stringify(arg)));
+    expect(printed).toEqual([
+      JSON.stringify("File link: storage range read failed"),
+      JSON.stringify({ start: 0, end: 3 }),
+      JSON.stringify("TypeError"),
+    ]);
+  });
+
+  it("sends at most 100 MiB a response, and never a larger file whole", async () => {
+    const { t } = await fixture();
+    const size = 100 * MIB + 1;
+    const storageId = await t.run((ctx) =>
+      ctx.storage.store(new Blob([new Uint8Array(size)])),
+    );
+    const file = { storageId, type: "application/pdf", name: "big.pdf", size };
+    const link = await issueFileLink(file, Date.now());
+    const asked = stubStorage("x".repeat(size));
+    const part = await t.fetch(path(link.url), ranged("bytes=0-"));
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe(
+      `bytes 0-${100 * MIB - 1}/${size}`,
+    );
+    expect(asked).toEqual([`bytes=0-${100 * MIB - 1}`]);
+    const whole = await t.fetch(path(link.url), { method: "GET" });
+    expect(whole.status).toBe(413);
+    expect(whole.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  it("serves a link signed without a size whole, ignoring its range", async () => {
+    const { t, files } = await fixture();
+    const storageId = await t.run(
+      async (ctx) => (await ctx.db.get(files.current))!.storageId,
+    );
+    const link = await issueFileLink(
+      { storageId, type: "application/pdf", name: "a.pdf" },
+      Date.now(),
+    );
+    const response = await t.fetch(path(link.url), ranged("bytes=0-3"));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(CONTENT);
+  });
+});
+
+// Answers the HTTP action's ranged reads of a storage URL from `content`, as
+// Convex storage does, and records each Range asked for.
+function stubStorage(content: string) {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    const range = new Headers(init?.headers).get("Range") ?? "";
+    asked.push(range);
+    const [start, end] = range.slice("bytes=".length).split("-").map(Number);
+    return new Response(content.slice(start, end + 1), {
+      status: 206,
+      headers: { "Content-Range": `bytes ${start}-${end}/${content.length}` },
+    });
+  });
+  return asked;
+}
+
+function toBase64Url(value: object) {
+  return btoa(JSON.stringify(value))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
 
 function path(url: string) {
   return new URL(url).pathname;

@@ -127,7 +127,7 @@ async function linkTo(
   if (!stored) return null;
   const type = file.type ?? stored.contentType ?? UNKNOWN_TYPE;
   return issueFileLink(
-    { storageId: file.storageId, name: file.name, type },
+    { storageId: file.storageId, name: file.name, type, size: stored.size },
     issuedAt,
   );
 }
