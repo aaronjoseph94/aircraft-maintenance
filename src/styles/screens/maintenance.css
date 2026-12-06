@@ -50,7 +50,10 @@
   margin-right: 8px;
   border-radius: 50%;
   background: var(--mx-dot);
-  vertical-align: 1px;
+  /* Lifted by position, not vertical-align, so the dot never grows its
+   * label's line and the tiles' values stay level with an undotted tile. */
+  position: relative;
+  top: -1px;
 }
 @media (hover: hover) and (pointer: fine) {
   .mx-stats > .ds-stat-tile {
