@@ -4,13 +4,16 @@
  * Layer: Server. Network helper for actions only; no Convex functions.
  * Dependencies: src/domain/trackingProviders, src/domain/trackingTypes.
  *
- * Provider text and the key never reach an error: every failure after the
- * request leaves is a TrackingUnavailable with a reason for logs, and its
- * message is the same generic sentence. No address comes from a person or
- * an answer, and a redirect is refused, so no call can be steered elsewhere.
+ * Provider text and the key never reach an error. A failure before the
+ * request leaves is a TrackingRequestRefused (refunded); every failure after
+ * it, a broken or slow body included, is a TrackingUnavailable with a reason
+ * for logs (kept unless the adapter knows it unbilled). Both carry the same
+ * generic message. No address comes from a person or an answer, and a
+ * redirect is refused, so no call can be steered elsewhere.
  */
 import {
   TRACKING_TIMEOUT_MS,
+  TrackingRequestRefused,
   TrackingUnavailable,
   providerRefused,
   trackingRequest,
@@ -39,12 +42,14 @@ export const MAX_ANSWER_BYTES = 4_000_000;
  * @param params - Its inputs, checked by the adapter before any request.
  * @param key - The opened provider key; sent in one header only.
  * @returns The answer, unvalidated: the adapters' readers validate it.
- * @throws {Error} The adapter's caller fault, or "Tracking may call only
- *   its providers' hosts.", before any request (refundable).
- * @throws {TrackingUnavailable} With reason "network" (no answer, or a
- *   redirect), "timeout" after `TRACKING_TIMEOUT_MS`, "HTTP <status>",
- *   "unreadable" (not JSON, or over `MAX_ANSWER_BYTES`) or "refused" (a
- *   success status that is a refusal).
+ * @throws {TrackingRequestRefused} Before any request: the adapter's caller
+ *   fault, or a URL off `TRACKING_HOSTS` ("Tracking may call only its
+ *   providers' hosts." as its cause).
+ * @throws {TrackingUnavailable} With reason "network" (no answer, a
+ *   redirect, or a body that broke off), "timeout" once `TRACKING_TIMEOUT_MS`
+ *   passes before the whole answer arrives, "HTTP <status>", "unreadable"
+ *   (not JSON, or over `MAX_ANSWER_BYTES`) or "refused" (a success status
+ *   that is a refusal).
  */
 export async function fetchTracking(
   provider: TrackingProvider,
@@ -52,18 +57,35 @@ export async function fetchTracking(
   params: TrackingParams,
   key: string,
 ): Promise<unknown> {
-  const request = trackingRequest(provider, call, params, key);
-  assertProviderHost(request.url);
+  const request = checkedRequest(provider, call, params, key);
   const fail = (reason: TrackingUnavailable["reason"]) =>
     new TrackingUnavailable(provider, call, reason);
-  const response = await send(request, fail);
+  const signal = AbortSignal.timeout(TRACKING_TIMEOUT_MS);
+  const response = await send(request, signal, fail);
   if (!response.ok) {
     await response.body?.cancel();
     throw fail(`HTTP ${response.status}`);
   }
-  const json = await readJson(response, fail);
+  const json = await readJson(response, signal, fail);
   if (providerRefused(provider, json)) throw fail("refused");
   return json;
+}
+
+// The adapter's request on an allowed host; anything refused here is
+// raised before a byte leaves, so its reservation is refunded.
+function checkedRequest(
+  provider: TrackingProvider,
+  call: TrackingCall,
+  params: TrackingParams,
+  key: string,
+): ReturnType<typeof trackingRequest> {
+  try {
+    const request = trackingRequest(provider, call, params, key);
+    assertProviderHost(request.url);
+    return request;
+  } catch (error) {
+    throw new TrackingRequestRefused(provider, call, error);
+  }
 }
 
 function assertProviderHost(url: string): void {
@@ -81,6 +103,7 @@ function assertProviderHost(url: string): void {
 // (a redirect refused counts here: the provider may still have billed).
 async function send(
   request: ReturnType<typeof trackingRequest>,
+  signal: AbortSignal,
   fail: (reason: TrackingUnavailable["reason"]) => TrackingUnavailable,
 ): Promise<Response> {
   try {
@@ -89,19 +112,32 @@ async function send(
       headers: request.headers,
       body: request.body,
       redirect: "error",
-      signal: AbortSignal.timeout(TRACKING_TIMEOUT_MS),
+      signal,
     });
   } catch (error) {
-    const timedOut = error instanceof Error && error.name === "TimeoutError";
-    throw fail(timedOut ? "timeout" : "network");
+    throw fail(timedOut(error, signal) ? "timeout" : "network");
   }
+}
+
+function timedOut(error: unknown, signal: AbortSignal): boolean {
+  return (
+    signal.aborted || (error instanceof Error && error.name === "TimeoutError")
+  );
 }
 
 async function readJson(
   response: Response,
+  signal: AbortSignal,
   fail: (reason: TrackingUnavailable["reason"]) => TrackingUnavailable,
 ): Promise<unknown> {
-  const text = await readUpTo(response, MAX_ANSWER_BYTES);
+  let text: string | undefined;
+  try {
+    text = await readUpTo(response, MAX_ANSWER_BYTES);
+  } catch (error) {
+    // The provider answered with a success status, so it may have billed:
+    // a body that breaks off or outlasts the timeout is kept, not refunded.
+    throw fail(timedOut(error, signal) ? "timeout" : "network");
+  }
   if (text === undefined) throw fail("unreadable");
   try {
     return JSON.parse(text);

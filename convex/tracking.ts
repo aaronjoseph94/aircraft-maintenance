@@ -57,6 +57,7 @@ import {
 } from "../src/domain/tracking";
 import {
   TRACKING_UNAVAILABLE_MESSAGE,
+  TrackingRequestRefused,
   TrackingUnavailable,
   parseProviderFlights,
   parseProviderPosition,
@@ -354,15 +355,27 @@ export async function callProviderFor(
 ): Promise<unknown> {
   const { provider } = reservations[0];
   try {
-    const key = await openKey(ctx, provider);
+    const key = await openKey(ctx, provider).catch((error: unknown) => {
+      throw new TrackingRequestRefused(provider, call, error);
+    });
     return await fetchTracking(provider, call, params, key);
   } catch (error) {
     if (failedCallRefundable(error))
-      await refundAll(ctx, reservations, call, error);
-    throw error instanceof TrackingUnavailable
-      ? new ConvexError(TRACKING_UNAVAILABLE_MESSAGE)
-      : error;
+      await refundAll(ctx, reservations, call, unwrapped(error));
+    throw publicFailure(error);
   }
+}
+
+// What a caller sees of a failed call: the generic sentence for a provider
+// failure, and the refusal itself (such as "switched off") from before it.
+function publicFailure(error: unknown): unknown {
+  if (error instanceof TrackingUnavailable)
+    return new ConvexError(TRACKING_UNAVAILABLE_MESSAGE);
+  return unwrapped(error);
+}
+
+function unwrapped(error: unknown): unknown {
+  return error instanceof TrackingRequestRefused ? error.cause : error;
 }
 
 // Every refund is tried, so one that throws cannot leave the others charged;

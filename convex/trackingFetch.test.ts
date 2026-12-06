@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the one provider HTTP call: its fixed hosts, the
- *   redirect refusal, the timeout, the size limit, and that each failure is
- *   reported by reason with the same generic message.
+ *   redirect refusal, the timeout, the size limit, that each failure is
+ *   reported by reason with the same generic message, and which failures
+ *   came before the request.
  * Layer: Test. Vitest suite with fetch stubbed; never shipped.
  * Dependencies: convex/trackingFetch.ts, src/domain/trackingProviders.ts.
  */
@@ -13,6 +14,7 @@ import {
 } from "./trackingFetch";
 import {
   TRACKING_UNAVAILABLE_MESSAGE,
+  TrackingRequestRefused,
   TrackingUnavailable,
 } from "../src/domain/trackingProviders";
 
@@ -67,6 +69,22 @@ describe("fetchTracking", () => {
     expect(unreadable.message).toBe(TRACKING_UNAVAILABLE_MESSAGE);
   });
 
+  it("reads a body that breaks off or times out after a 200 as billed", async () => {
+    const brokenBody = (error: Error) => async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"flights":'));
+            controller.error(error);
+          },
+        }),
+      );
+    stubFetch(brokenBody(new TypeError("connection reset")));
+    expect((await failure()).reason).toBe("network");
+    stubFetch(brokenBody(new DOMException("late", "TimeoutError")));
+    expect((await failure()).reason).toBe("timeout");
+  });
+
   it("stops reading an answer over the size limit", async () => {
     const big = "x".repeat(MAX_ANSWER_BYTES + 1);
     stubFetch(async () => new Response(`"${big}"`));
@@ -84,9 +102,16 @@ describe("fetchTracking", () => {
 
   it("refuses a bad registration before any request", async () => {
     const request = stubFetch(async () => new Response("{}"));
-    await expect(
-      fetchTracking("flightaware", "position", { registration: "N1/x" }, KEY),
-    ).rejects.toThrow("Tracking needs a registration");
+    const error = await fetchTracking(
+      "flightaware",
+      "position",
+      { registration: "N1/x" },
+      KEY,
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TrackingRequestRefused);
+    expect(String((error as Error).cause)).toContain(
+      "Tracking needs a registration",
+    );
     expect(request).not.toHaveBeenCalled();
   });
 });
