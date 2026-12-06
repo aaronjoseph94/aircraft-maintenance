@@ -1,8 +1,8 @@
 # Parts and repair requests
 
-> **In short:** a parts or repair request is raised from the sidebar or from the record that needs it, and followed through purchase orders and receiving to fulfilment.
+> **In short:** a parts or repair request is raised from the menu or from the record that needs it, and followed through purchase orders and receiving to fulfilment.
 
-Use **Parts & repair requests** in the sidebar, or the **Parts / repair requests** button on a discrepancy, inspection, saved work-order task, job card, component, component requirement, or inventory stock item.
+Use **Parts & repair requests** in the menu (**Maintain** → **Parts**), or the **Parts / repair requests** button on a discrepancy, inspection, saved work-order task, job card, component, component requirement, or inventory stock item.
 
 1. Create a request. The source and aircraft identity are carried into the request; existing required-parts lists and manual references prefill where available. Review quantities, priority, needed date, vendor and delivery address.
 2. Check on-hand, reserved and available stock by location. Stock past its expiration date is never available: it cannot be reserved or issued, so it counts toward the shortage and its quantity is shown as expired. A Flight Program administrator (the app's messages say "inventory administrator") can reserve stock, release a reservation, or issue reserved parts. A listed alternate requires explicit confirmation. Each reservation, release and issue is also recorded in the stock item's Record history, naming the request. An issue stores the calendar date on the device that made it (it must be today's date). Work-order costs, the Costs screen and the board view count the issued part on that date, so they agree on its quarter and year whatever time zone they are computed in; an issue stored without a date counts on the UTC date it was made.
