@@ -68,6 +68,7 @@ test("creates a recurring inspection, completes it, and preserves history", asyn
   await expect(
     page.getByLabel("ATA Chapter", { exact: true }).locator("option:checked"),
   ).toHaveText("ATA 05: Time Limits / Maintenance Checks");
+  await page.getByText("Record history", { exact: true }).click();
   await expect(
     page.getByText("Inspection completed and signed", { exact: true }),
   ).toBeVisible();
@@ -167,6 +168,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   await expect(page.getByLabel("Cost", { exact: true })).toHaveValue("123.45");
   await expect(page.getByLabel("Qty", { exact: true })).toHaveValue("7");
   // The record's history names each change in words, not by its stored key.
+  await page.getByText("Record history", { exact: true }).click();
   const history = page.getByRole("dialog").locator(".management-event");
   await expect(history.first()).toContainText("Record · save");
   await expect(history.getByText("record.save")).toHaveCount(0);

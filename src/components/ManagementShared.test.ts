@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManagementCommand } from "../domain/management";
 import {
   History,
+  HistoryEntries,
   NumberField,
   num,
   Reason,
@@ -29,9 +30,15 @@ vi.mock("../data/store", () => ({
     setState: workspace.setState,
   }),
 }));
-const audit = vi.hoisted(() => ({ history: {} as Record<string, unknown> }));
+const audit = vi.hoisted(() => ({
+  history: {} as Record<string, unknown>,
+  reads: 0,
+}));
 vi.mock("../data/auditHistory", () => ({
-  useAuditHistory: () => audit.history,
+  useAuditHistory: () => {
+    audit.reads += 1;
+    return audit.history;
+  },
 }));
 
 const render = (element: ReactElement) => renderToStaticMarkup(element);
@@ -95,9 +102,18 @@ describe("fields", () => {
 });
 
 describe("change history", () => {
+  it("starts folded and reads nothing until opened", () => {
+    audit.history = page({ isDone: true });
+    audit.reads = 0;
+    const html = render(h(History, { uuid: "r1" }));
+    expect(html).toContain("Record history");
+    expect(html).not.toContain("No recorded changes.");
+    expect(audit.reads).toBe(0);
+  });
+
   it("says when a record has no changes", () => {
     audit.history = page({ isDone: true });
-    expect(render(h(History, { uuid: "r1" }))).toContain(
+    expect(render(h(HistoryEntries, { uuid: "r1" }))).toContain(
       "No recorded changes.",
     );
   });
@@ -118,7 +134,7 @@ describe("change history", () => {
         { uuid: "e2", action: "record.save", at: 0, after: '{"a":1}' },
       ],
     });
-    const html = render(h(History, { uuid: "r1" }));
+    const html = render(h(HistoryEntries, { uuid: "r1" }));
     expect(html).toContain("<strong>Record · save</strong>");
     expect(html).not.toContain("<strong>record.save</strong>");
     expect(html).toContain("<p>Fix</p>");
@@ -130,14 +146,16 @@ describe("change history", () => {
 
   it("pages with Load older until the last page", () => {
     audit.history = page({ entries: [] });
-    expect(render(h(History, { uuid: "r1" }))).toContain("Load older");
+    expect(render(h(HistoryEntries, { uuid: "r1" }))).toContain("Load older");
     audit.history = page({ isDone: true });
-    expect(render(h(History, { uuid: "r1" }))).toContain("All records loaded");
+    expect(render(h(HistoryEntries, { uuid: "r1" }))).toContain(
+      "All records loaded",
+    );
   });
 
   it("needs a connection for older entries while offline", () => {
     audit.history = page({ isDone: true, offline: true });
-    const html = render(h(History, { uuid: "r1" }));
+    const html = render(h(HistoryEntries, { uuid: "r1" }));
     expect(html).toContain("Older records need a connection");
     expect(html).not.toContain("All records loaded");
   });

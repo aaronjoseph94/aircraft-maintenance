@@ -2,10 +2,13 @@
  * Responsibility: Form fields, form readers and change-history views shared
  *   by the management screens.
  * Layer: UI. Shared components and form helpers.
- * Dependencies: src/data/store.ts, src/data/auditHistory.ts,
- *   src/domain/model.ts, src/domain/auditHistory.ts, src/domain/management.ts
- *   (types), ./ui.tsx, ./HistoryPager.tsx, ./AuditValues.tsx.
+ * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
+ *   src/data/auditHistory.ts, src/domain/model.ts, src/domain/auditHistory.ts,
+ *   src/domain/management.ts (types), ./ui.tsx, ./HistoryPager.tsx,
+ *   ./AuditValues.tsx.
  */
+import { useState } from "react";
+import { CaretDown } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { useAuditHistory } from "../data/auditHistory";
 import { localDate, parseHours } from "../domain/model";
@@ -21,6 +24,7 @@ import {
 
 // Management commands refuse a longer reason (src/domain/management.ts).
 const REASON_MAX_LENGTH = 2000;
+const CARET_SIZE = 18;
 
 /** Today's date on this device, as YYYY-MM-DD. */
 export const today = () => localDate();
@@ -74,17 +78,41 @@ export const num = (d: FormData, k: string) =>
 export const secs = (d: FormData, k: string) => parseHours(value(d, k));
 
 /**
+ * The change history of the record `uuid`, folded closed. It asks for the
+ * history only once opened, so a dialog opens without that read; the fold
+ * opens by keyboard and says whether it is open, as a details element does.
+ *
+ * @param props.uuid - The record whose change log is shown.
+ * @returns The fold, with the entries inside once it has been opened.
+ */
+export function History({ uuid }: { uuid: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="record-history">
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>
+          <h3>Record history</h3>
+          <CaretDown size={CARET_SIZE} aria-hidden="true" />
+        </summary>
+        {open && <HistoryEntries uuid={uuid} />}
+      </details>
+    </section>
+  );
+}
+
+/**
  * The change history of the record `uuid`: each entry's action label, time,
  * reason and values before and after, as the Change history screen shows
  * them, in the order the audit history pages them, with Load older until the
- * last page.
+ * last page. Reads the history as soon as it mounts.
+ *
+ * @param props.uuid - The record whose change log is shown.
  */
-export function History({ uuid }: { uuid: string }) {
+export function HistoryEntries({ uuid }: { uuid: string }) {
   const history = useAuditHistory({ entityUuid: uuid });
   const entries = history.entries;
   return (
-    <section>
-      <h3>Record history</h3>
+    <>
       {entries.length === 0 && history.isDone ? (
         <p className="muted">No recorded changes.</p>
       ) : (
@@ -101,7 +129,7 @@ export function History({ uuid }: { uuid: string }) {
         pages={changeHistoryPages(history)}
         summary={CHANGE_HISTORY_SUMMARY}
       />
-    </section>
+    </>
   );
 }
 
