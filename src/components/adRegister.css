@@ -249,3 +249,12 @@
     margin-left: 0;
   }
 }
+
+/* Phones and touch screens: an AD number and its FAA link are 44px tap
+ * targets. */
+@media (max-width: 759px), (pointer: coarse) {
+  .ad-register-link,
+  .ad-register-meta a {
+    min-height: var(--control-h-touch);
+  }
+}

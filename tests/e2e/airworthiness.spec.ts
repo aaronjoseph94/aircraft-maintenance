@@ -23,6 +23,10 @@ const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const DOCX_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+const PHONE = { width: 390, height: 844 };
+// The smallest tap target the owner's standard allows on phones.
+const MIN_TARGET = 44;
+
 /** A report to upload: its file name and its bytes. */
 interface Report {
   name: string;
@@ -105,7 +109,7 @@ test("sorts a register group by column, then back to the records' order", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   const dialog = await fillRecurringHoursAD(
     page,
-    "2026-01-01",
+    "2010-01-01",
     "Inspect attachment fittings",
   );
   await saveAD(dialog);
@@ -121,6 +125,10 @@ test("sorts a register group by column, then back to the records' order", async 
   const recordsOrder = await listed();
   expect(recordsOrder.length).toBeGreaterThan(1);
   const ascending = [...recordsOrder].sort();
+  // The AD added above is stored after the demo's 2019 AD but sorts before
+  // it, so ascending by number is a different order and the first click can
+  // fail.
+  expect(recordsOrder).not.toEqual(ascending);
   await expect(directive).toHaveAttribute("aria-sort", "none");
 
   await directive.getByRole("button").click();
@@ -378,6 +386,15 @@ test("saves a superseded AD and its replacement reference", async ({
   await openFirstRegisterGroup(page);
   await expect(page.getByText("Superseded", { exact: true })).toBeVisible();
   await expect(page.getByText(/Superseded by: 2026-03-01/)).toBeVisible();
+});
+
+test("AD numbers are 44 px tap targets on a phone", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openFirstRegisterGroup(page);
+  const view = page.getByRole("button", { name: /^View AD / }).first();
+  await expect(view).toBeVisible();
+  const box = await view.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
 });
 
 /** Opens a new AD with one recurring action due at 2300 hours, every 100. */
