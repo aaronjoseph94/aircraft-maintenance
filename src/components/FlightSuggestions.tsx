@@ -63,8 +63,8 @@ export function SameAsLastFlight({
       </button>
       <small id={hintId} role="status">
         {done
-          ? `Pilot, copilot and route filled from ${registration}'s last flight. Check them before saving.`
-          : `Fills pilot, copilot and route from ${registration}'s last flight.`}
+          ? `Filled from ${registration}'s last flight. Check before saving.`
+          : `Copies pilot, copilot and route.`}
       </small>
     </div>
   );
