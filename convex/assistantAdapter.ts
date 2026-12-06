@@ -1,8 +1,8 @@
 /**
  * Responsibility: The one small interface Ask AI talks to a model provider
- *   through, the request limits every provider call keeps, the token counts
- *   a call is metered by, and the user-facing failures shared by both
- *   adapters.
+ *   through, the limits on what a call may take and what a provider may write
+ *   back, the token counts a call is metered by, and the user-facing failures
+ *   shared by both adapters.
  * Layer: Server. Plain helpers for convex/assistant.ts; no Convex functions,
  *   no network.
  * Dependencies: convex/values, src/domain/assistantCap.ts and
@@ -15,12 +15,21 @@
  */
 import { ConvexError } from "convex/values";
 import type { TokenUsage } from "../src/domain/assistantCap";
-import type { AssistantToolSpec } from "../src/domain/assistantTools";
+import {
+  MAX_TOOL_RESULT_CHARS,
+  type AssistantToolSpec,
+} from "../src/domain/assistantTools";
 
 /** The longest answer, thinking included, one provider call may write. */
 export const ASSISTANT_MAX_OUTPUT_TOKENS = 4096;
 /** How long one provider call may take before it is abandoned. */
 export const ASSISTANT_REQUEST_TIMEOUT_MS = 60_000;
+/**
+ * The longest answer, in characters, sent to the browser: the size of one tool
+ * result. A call writes at most ASSISTANT_MAX_OUTPUT_TOKENS, about 16,000
+ * characters, so more means the provider ignored its limit.
+ */
+export const MAX_ANSWER_CHARS = MAX_TOOL_RESULT_CHARS;
 /**
  * The most tokens, input or output, one call may report. Far above any real
  * call: a larger count is a broken or hostile answer, so it is replaced by the
@@ -31,6 +40,10 @@ export const MAX_REPORTED_TOKENS = 10_000_000;
 // JSON, ids and tool results take more tokens per character, so a call whose
 // usage cannot be trusted is rarely undercounted.
 const ESTIMATE_CHARS_PER_TOKEN = 3;
+
+// UTF-16 code units 0xD800 to 0xDBFF open a two-unit character.
+const HIGH_SURROGATE_MIN = 0xd800;
+const HIGH_SURROGATE_MAX = 0xdbff;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -158,6 +171,24 @@ export function meteredUsage(
     usage: estimatedUsage(requestChars),
     reported: false,
   };
+}
+
+/**
+ * Cuts text to at most `max` characters without splitting a character that
+ * takes two UTF-16 units, which would leave an unpaired surrogate that
+ * cannot be sent as text.
+ *
+ * @param text - The text to cut.
+ * @param max - The most characters to keep.
+ * @returns The text itself when it fits, else its first `max` characters, one
+ *   fewer when the cut would fall inside a pair.
+ */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const lastKept = text.charCodeAt(max - 1);
+  const splitsPair =
+    lastKept >= HIGH_SURROGATE_MIN && lastKept <= HIGH_SURROGATE_MAX;
+  return text.slice(0, splitsPair ? max - 1 : max);
 }
 
 /**

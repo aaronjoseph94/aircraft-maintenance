@@ -19,6 +19,8 @@ import { ConvexError, v } from "convex/values";
 import { action, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
+  MAX_ANSWER_CHARS,
+  clipText,
   providerFailure,
   type AssistantConversation,
   type AssistantTurn,
@@ -65,7 +67,8 @@ const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
  * @param programUuid - The Flight Program the panel was opened in; none for
  *   a system administrator in the unassigned records.
  * @param question - The question, up to 2,000 characters.
- * @returns The answer as plain text, and whether the month's spend has
+ * @returns The answer as plain text, at most MAX_ANSWER_CHARS characters
+ *   and then a note that it was cut short, and whether the month's spend has
  *   reached 80% of its cap.
  * @throws {ConvexError} The refusals of `assistantUsage.admit`, in its order
  *   (session, program, "Ask a question of up to 2,000 characters.", not set up,
@@ -137,11 +140,10 @@ async function runLoop(
     // The call was metered above, by estimate: it got an answer.
     if (turn.stop === "unusable") throw providerFailure();
     const { nearCap } = meter;
-    if (turn.stop !== "tools") return { answer: answerOf(turn), nearCap };
     // A model that asks for tools on the last round, when they are off, has
-    // no answer to give.
-    if (round >= MAX_TOOL_ROUNDS)
-      return { answer: turn.text || EMPTY_ANSWER, nearCap };
+    // only what it said to give.
+    if (turn.stop !== "tools" || round >= MAX_TOOL_ROUNDS)
+      return { answer: answerOf(turn), nearCap };
     if (meter.stopped) throw new ConvexError(ASSISTANT_OFF_MESSAGE);
     if (meter.capReached) return { answer: CAP_REACHED_ANSWER, nearCap };
     conversation.addResults(await runTools(ctx, turn));
@@ -174,7 +176,8 @@ async function runTools(
 
 function answerOf(turn: AssistantTurn): string {
   if (turn.stop === "refused") return REFUSED_ANSWER;
-  if (turn.stop === "truncated")
-    return turn.text ? `${turn.text}\n\n${TRUNCATED_NOTE}` : EMPTY_ANSWER;
-  return turn.text || EMPTY_ANSWER;
+  if (!turn.text) return EMPTY_ANSWER;
+  const text = clipText(turn.text, MAX_ANSWER_CHARS);
+  const cutShort = turn.stop === "truncated" || text !== turn.text;
+  return cutShort ? `${text}\n\n${TRUNCATED_NOTE}` : text;
 }

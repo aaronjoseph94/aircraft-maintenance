@@ -79,6 +79,8 @@ const CAP_REACHED_ANSWER =
   "This month's Ask AI budget ran out before the answer was finished.";
 const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
 const CUT_SHORT = "(The answer was cut short.)";
+// The longest answer sent to the browser.
+const MAX_ANSWER_CHARS = 20_000;
 const NO_AIRCRAFT =
   '{"error":"No aircraft with that registration in your workspace."}';
 const TOO_MANY = '{"error":"Only 8 tool calls run per turn; ask for fewer."}';
@@ -741,6 +743,44 @@ describe("ask: what each answer says", () => {
     expect((await ask()).answer).toBe(answer);
   });
 
+  describe("an answer over 20,000 characters", () => {
+    const clipped = (chars: number) => `${"a".repeat(chars)}\n\n${CUT_SHORT}`;
+
+    it("keeps an answer of exactly 20,000 characters whole", async () => {
+      stubModel([{ text: "a".repeat(MAX_ANSWER_CHARS) }]);
+      expect((await ask()).answer).toBe("a".repeat(MAX_ANSWER_CHARS));
+    });
+
+    it("clips an answer of 20,001 characters and says it was cut short", async () => {
+      stubModel([{ text: "a".repeat(MAX_ANSWER_CHARS + 1) }]);
+      expect((await ask()).answer).toBe(clipped(MAX_ANSWER_CHARS));
+    });
+
+    it("clips a cut-off answer once, with one note", async () => {
+      stubModel([{ text: "a".repeat(MAX_ANSWER_CHARS + 1), finish: "length" }]);
+      expect((await ask()).answer).toBe(clipped(MAX_ANSWER_CHARS));
+    });
+
+    it("clips what a model said when it asked for tools on the last round", async () => {
+      stubModel((i) =>
+        i < 4
+          ? { tools: [{ name: "list_aircraft" }] }
+          : {
+              text: "a".repeat(MAX_ANSWER_CHARS + 1),
+              tools: [{ name: "list_aircraft" }],
+            },
+      );
+      expect((await ask()).answer).toBe(clipped(MAX_ANSWER_CHARS));
+    });
+
+    it("never cuts a character in two", async () => {
+      const emoji = "\u{1F600}";
+      stubModel([{ text: `${"a".repeat(MAX_ANSWER_CHARS - 1)}${emoji}tail` }]);
+      const { answer } = await ask();
+      expect(answer).toBe(clipped(MAX_ANSWER_CHARS - 1));
+    });
+  });
+
   it("reports when the month's spend nears its cap", async () => {
     await saveAssistantSettings(world, { monthlyCapUsd: 1 });
     // 212,500 input tokens at $4 a million is $0.85: past 80% of $1, under it.
@@ -943,7 +983,10 @@ describe("ask: when the provider fails", () => {
 
 describe("ask: the model provider's own protocol", () => {
   // Replaces fetch with the default provider's Messages API, answering once.
-  function stubMessages(usage: object) {
+  function stubMessages(
+    usage: object,
+    content: object[] = [{ type: "text", text: "N206MA." }],
+  ) {
     const stub = vi.fn<typeof fetch>(async (input, init) => {
       calls.push({
         url: String(input),
@@ -955,7 +998,7 @@ describe("ask: the model provider's own protocol", () => {
         type: "message",
         role: "assistant",
         model: "test-model",
-        content: [{ type: "text", text: "N206MA." }],
+        content,
         stop_reason: "end_turn",
         stop_sequence: null,
         usage,
@@ -986,5 +1029,15 @@ describe("ask: the model provider's own protocol", () => {
     expect(await ledger()).toMatchObject([
       { inputTokens: 100 + 1250 + 400, outputTokens: 20 },
     ]);
+  });
+
+  it("clips an answer over 20,000 characters, as the chat path does", async () => {
+    await switchAssistantOn(world);
+    stubMessages({ input_tokens: 100, output_tokens: 20 }, [
+      { type: "text", text: "a".repeat(MAX_ANSWER_CHARS + 1) },
+    ]);
+    expect((await ask()).answer).toBe(
+      `${"a".repeat(MAX_ANSWER_CHARS)}\n\n${CUT_SHORT}`,
+    );
   });
 });
