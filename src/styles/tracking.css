@@ -20,6 +20,11 @@
   font-size: var(--fs-meta);
 }
 
+/* Show route, under a flight log line's airports. */
+.tracking-route-button {
+  margin-top: var(--space-1);
+}
+
 /* A route: its airports, the times table and the legs. */
 .tracking-route {
   display: grid;
