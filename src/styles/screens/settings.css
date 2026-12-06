@@ -353,6 +353,20 @@
 .set-look-image > h3 {
   margin: 0;
 }
+/* A file picker's button is a secondary pill, like .button, so it is as tall
+ * as the other controls and the 44px phone tap target. */
+.set-look-image input[type="file"]::file-selector-button {
+  min-height: var(--control-h);
+  margin-right: var(--space-3);
+  padding: var(--control-pad-y) var(--control-pad-x);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
 .set-look-preview {
   max-width: 280px;
 }
