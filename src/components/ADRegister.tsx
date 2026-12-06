@@ -2,13 +2,14 @@
  * Responsibility: The AD register: an aircraft's airworthiness directives
  *   grouped into the airframe and each component, one table row per AD.
  * Layer: UI. React component; actions are handed to the parent screen.
- * Dependencies: @phosphor-icons/react, src/domain/airworthiness.ts,
+ * Dependencies: react, @phosphor-icons/react, src/domain/airworthiness.ts,
  *   src/domain/model.ts (types), ./adRegister.css, ./ADWorkOrderButton,
- *   ./MaintenanceUi, ./design, ./ui.
+ *   ./MaintenanceUi, ./DataTable, ./design, ./statusTone, ./ui.
  *
  * Each group is a table built from ARIA roles on plain elements, so its rows
  * can restack on a phone without losing the table a screen reader hears.
  */
+import { useMemo } from "react";
 import {
   ArrowSquareOut,
   CalendarCheck,
@@ -30,23 +31,39 @@ import type { Snapshot } from "../domain/model";
 import "./adRegister.css";
 import { ADWorkOrderButton } from "./ADWorkOrderButton";
 import { FactLabel } from "./MaintenanceUi";
-import { StatusPill, type IconType, type Tone } from "./design";
+import {
+  Pager,
+  SortableColumnHeader,
+  useTableView,
+  type TableSorts,
+} from "./DataTable";
+import { StatusPill, useBreakpoint, type IconType } from "./design";
+import { adStatusTone } from "./statusTone";
 import { safeHref } from "./ui";
 
-const COLUMNS = ["Directive", "Issued", "Effective", "Status", "Actions"];
+/** A sortable column of the AD register. */
+export type ADSortKey = "directive" | "issued" | "effective" | "status";
+const COLUMNS: readonly { label: string; sort?: ADSortKey }[] = [
+  { label: "Directive", sort: "directive" },
+  { label: "Issued", sort: "issued" },
+  { label: "Effective", sort: "effective" },
+  { label: "Status", sort: "status" },
+  { label: "Actions" },
+];
 // Statuses not listed here (closed applicability, a removed component) are
-// settled and read as neutral.
-const STATUS_LOOKS: Record<string, { tone: Tone; icon: IconType }> = {
-  Overdue: { tone: "danger", icon: Warning },
-  "Due soon": { tone: "warn", icon: Clock },
-  "Needs review": { tone: "warn", icon: WarningCircle },
-  "Counter unavailable": { tone: "neutral", icon: Question },
-  "Due not set": { tone: "neutral", icon: Question },
-  Scheduled: { tone: "blue", icon: CalendarCheck },
-  Complied: { tone: "good", icon: CheckCircle },
-  "Previously Complied With (PCW)": { tone: "good", icon: CheckCircle },
+// settled and take the settled icon.
+const STATUS_ICONS: Record<string, IconType> = {
+  Overdue: Warning,
+  "Due soon": Clock,
+  "Needs review": WarningCircle,
+  "Counter unavailable": Question,
+  "Due not set": Question,
+  Scheduled: CalendarCheck,
+  Complied: CheckCircle,
+  "Previously Complied With (PCW)": CheckCircle,
 };
-const SETTLED_LOOK = { tone: "neutral", icon: MinusCircle } as const;
+// STATUS_ICONS lists the statuses most urgent first.
+const STATUS_URGENCY = Object.keys(STATUS_ICONS);
 const CARET_SIZE = 18;
 const LINK_ICON_SIZE = 14;
 
@@ -67,7 +84,8 @@ type RowProps = Omit<RegisterProps, "records" | "aircraftUuid" | "expanded"> & {
 /**
  * The AD register for one aircraft: a collapsible group for the airframe and
  * for each component with ADs, in the order the records first name them, each
- * counting its ADs, those needing review and stale one-time limits.
+ * counting its ADs, those overdue, due soon or needing review, and stale
+ * one-time limits. A group shows ten ADs a page; its counts cover them all.
  *
  * @param props.records - The aircraft's AD records.
  * @param props.expanded - Opens every group; otherwise each starts closed.
@@ -114,12 +132,6 @@ function ADGroup(
 ) {
   const { state, entries } = props;
   const { title, detail } = groupHeading(state, props);
-  const needsReview = entries.filter(
-    (record) => adStatus(state, record) === "Needs review",
-  ).length;
-  const staleLimits = entries.filter(
-    (record) => staleInitialLimits(record).length,
-  ).length;
   return (
     <details className="ad-register-group" open={props.open || undefined}>
       <summary>
@@ -130,55 +142,126 @@ function ADGroup(
         />
         <strong>{title}</strong>
         <span>{detail}</span>
-        <b>
-          {entries.length} AD{entries.length === 1 ? "" : "s"}
-          <span
-            className={
-              needsReview ? "ad-review-count pending" : "ad-review-count"
-            }
-          >
-            Needs review: {needsReview}
-          </span>
-          {staleLimits > 0 && (
-            <span className="ad-review-count pending">
-              One-time limits to check: {staleLimits}
-            </span>
-          )}
-        </b>
+        <GroupCounts state={state} entries={entries} />
       </summary>
       <ADTable {...props} title={title} />
     </details>
   );
 }
 
+function GroupCounts({ state, entries }: { state: Snapshot; entries: AD[] }) {
+  const statuses = entries.map((record) => adStatus(state, record));
+  const count = (status: string) => statuses.filter((x) => x === status).length;
+  const needsReview = count("Needs review");
+  const staleLimits = entries.filter(
+    (record) => staleInitialLimits(record).length,
+  ).length;
+  return (
+    <b>
+      {entries.length} AD{entries.length === 1 ? "" : "s"}
+      <UrgentCount tone="alert" label="Overdue" count={count("Overdue")} />
+      <UrgentCount tone="pending" label="Due soon" count={count("Due soon")} />
+      <span
+        className={needsReview ? "ad-review-count review" : "ad-review-count"}
+      >
+        Needs review: {needsReview}
+      </span>
+      {staleLimits > 0 && (
+        <span className="ad-review-count pending">
+          One-time limits to check: {staleLimits}
+        </span>
+      )}
+    </b>
+  );
+}
+
+// Shown only when there is something to act on: a zero would bury the
+// counts that matter on a group with nothing due.
+function UrgentCount(props: {
+  tone: "alert" | "pending";
+  label: string;
+  count: number;
+}) {
+  if (props.count === 0) return null;
+  return (
+    <span className={"ad-review-count " + props.tone}>
+      {props.label}: {props.count}
+    </span>
+  );
+}
+
+// The rows are not keyed by the view's motion key: a row's work-order
+// dialog holds state.
 function ADTable(
   props: Omit<RowProps, "record"> & {
     entries: AD[];
     title: string;
   },
 ) {
+  const { state, entries } = props;
+  const sorts = useMemo(
+    () => adRegisterSorts(state, entries),
+    [state, entries],
+  );
+  const view = useTableView(entries, sorts);
+  // Below desktop width the header row is visually hidden, and a focusable
+  // button there would take keyboard focus out of sight.
+  const sortable = useBreakpoint() === "desktop";
   return (
-    <div
-      className="ad-register-table"
-      role="table"
-      aria-label={`${props.title} airworthiness directives`}
-    >
-      <div role="rowgroup" className="ad-register-head">
-        <div role="row" className="ad-register-row">
-          {COLUMNS.map((column) => (
-            <span role="columnheader" key={column}>
-              {column}
-            </span>
+    <div className="ad-register-table">
+      <div role="table" aria-label={`${props.title} airworthiness directives`}>
+        <div role="rowgroup" className="ad-register-head">
+          <div role="row" className="ad-register-row">
+            {COLUMNS.map(({ label, sort }) => (
+              <SortableColumnHeader
+                key={label}
+                {...(sortable && sort && view.th(sort))}
+              >
+                {label}
+              </SortableColumnHeader>
+            ))}
+          </div>
+        </div>
+        <div role="rowgroup">
+          {view.rows.map((r) => (
+            <ADRow key={r.uuid} {...props} record={r} />
           ))}
         </div>
       </div>
-      <div role="rowgroup">
-        {props.entries.map((r) => (
-          <ADRow key={r.uuid} {...props} record={r} />
-        ))}
-      </div>
+      <Pager {...view.pager} label={`${props.title} AD pages`} />
     </div>
   );
+}
+
+/**
+ * How the register's columns sort a group's ADs: Directive by number,
+ * Issued and Effective by date, Status by urgency.
+ *
+ * @param state - The workspace each AD's status is read from.
+ * @param entries - The group's ADs; each status is worked out once here,
+ *   not on every comparison.
+ * @returns Sort rules for {@link useTableView}. Ascending Status runs
+ *   Overdue, Due soon, Needs review, Counter unavailable, Due not set,
+ *   Scheduled, Complied, PCW, then settled statuses.
+ */
+export function adRegisterSorts(
+  state: Snapshot,
+  entries: readonly AD[],
+): TableSorts<AD, ADSortKey> {
+  const urgency = new Map(
+    entries.map((r) => [r.uuid, statusUrgency(adStatus(state, r))]),
+  );
+  return {
+    directive: { type: "text", value: (r) => r.source.number },
+    issued: { type: "date", value: (r) => r.source.issued },
+    effective: { type: "date", value: (r) => r.source.effective },
+    status: { type: "number", value: (r) => urgency.get(r.uuid) },
+  };
+}
+
+function statusUrgency(status: string): number {
+  const rank = STATUS_URGENCY.indexOf(status);
+  return rank === -1 ? STATUS_URGENCY.length : rank;
 }
 
 function ADRow(props: RowProps) {
@@ -239,10 +322,12 @@ function ADStatusCell(props: {
   stale: StaleInitialLimit[];
 }) {
   const { record: r, status } = props;
-  const look = STATUS_LOOKS[status] ?? SETTLED_LOOK;
   return (
     <div role="cell" className="ad-register-status">
-      <StatusPill tone={look.tone} icon={look.icon}>
+      <StatusPill
+        tone={adStatusTone(status)}
+        icon={STATUS_ICONS[status] ?? MinusCircle}
+      >
         {status}
       </StatusPill>
       {r.applicability !== status && <small>{r.applicability}</small>}

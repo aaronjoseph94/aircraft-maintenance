@@ -1,0 +1,445 @@
+/*
+ * Responsibility: Lays out the work order and job card editor dialogs, the
+ *   job card list rows and the job cards linked under a work item.
+ * Layer: UI. Screen styles, loaded with src/components/ShopList.tsx by the
+ *   screens that open these editors; every selector names a `work-order-`
+ *   or `job-card-` class.
+ * Dependencies: src/styles/tokens.css, src/styles.css (.field, .panel).
+ *
+ * The Sky look of both dialogs is in src/styles/screens/work-orders.css,
+ * whose rules carry the dialog's class and so win whatever the order.
+ */
+.ds-dialog.job-card-modal .ds-dialog-panel,
+.ds-dialog.work-order-modal .ds-dialog-panel {
+  width: min(1480px, 100%);
+  max-height: 94vh;
+}
+.work-item-job-cards {
+  margin: 1rem 0 0 1rem;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--border);
+}
+.work-item-job-cards h5 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.work-item-job-cards ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.work-item-job-cards li + li {
+  margin-top: 0.75rem;
+}
+/* Job card workspace */
+.job-card-help {
+  margin: -10px 0 18px;
+}
+.job-card-help summary {
+  color: var(--blue-ink);
+  font-size: 14px;
+}
+:is(.job-card-header-fields, .work-order-header-fields) {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 2.2fr)
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px;
+  background: var(--surface2);
+  border-radius: var(--radius-tile);
+}
+:is(.job-card-header-fields, .work-order-header-fields) > .field {
+  min-width: 0;
+  margin: 0;
+}
+:is(.job-card-header-fields, .work-order-header-fields) > .field + .field {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+:is(.job-card-header-fields, .work-order-header-fields) label {
+  min-height: 30px;
+}
+:is(.job-card-workspace, .work-order-workspace) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+}
+:is(.job-card-panel, .work-order-panel) {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+}
+:is(.job-card-panel, .work-order-panel) > summary {
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+/* The sections under the two-column workspace take the full width. */
+.job-card-section {
+  margin-top: 16px;
+}
+:is(.job-card-panel, .work-order-panel)[open] > summary {
+  margin-bottom: 18px;
+}
+:is(.job-card-panel, .work-order-panel) .field {
+  min-width: 0;
+}
+.job-card-instructions > .field:first-of-type textarea {
+  min-height: 180px;
+}
+.job-card-linked-fields > .field:last-child {
+  margin-bottom: 0;
+}
+/* "Keep this date" belongs to the completion date: it sits close under the
+   field's hint, and the pair takes one field's space below. */
+.job-card-completion-date {
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.job-card-completion-date > .field {
+  margin-bottom: 0;
+}
+.job-card-completion-date > .button {
+  margin-top: 8px;
+}
+@media (max-width: 1100px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :is(.job-card-header-fields, .work-order-header-fields) > .field + .field {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+  :is(.job-card-workspace, .work-order-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.job-card-panel, .work-order-panel) {
+    padding: 14px;
+  }
+}
+@media (max-width: 420px) {
+  :is(.job-card-header-fields, .work-order-header-fields) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.job-card-header-fields, .work-order-header-fields) label {
+    min-height: auto;
+  }
+}
+.work-order-header-fields {
+  grid-template-columns:
+    minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr)
+    minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+}
+.work-order-panel > .field:first-child textarea {
+  min-height: 110px;
+}
+.work-order-readings > .panel {
+  padding: 0;
+  border: 0;
+  margin-top: 0;
+  background: transparent;
+}
+.work-order-readings .block {
+  overflow-wrap: anywhere;
+}
+.work-order-closeout {
+  margin-top: 18px;
+}
+@media (max-width: 1100px) {
+  .work-order-header-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .work-order-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .work-order-header-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .work-order-header-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Compact work order header */
+.work-order-header-fields {
+  padding: 10px 12px;
+  gap: 10px;
+}
+.work-order-header-fields > .field {
+  gap: 4px;
+}
+.work-order-header-fields > .field + .field {
+  padding-left: 10px;
+}
+.work-order-header-fields label {
+  min-height: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.work-order-header-fields input,
+.work-order-header-fields select {
+  min-width: 0;
+  min-height: 34px;
+  padding-block: 6px;
+}
+/* A select keeps the shared chevron's room on its right. */
+.work-order-header-fields input {
+  padding-inline: 8px;
+}
+.work-order-workspace {
+  margin-top: 12px;
+}
+@media (max-width: 1100px) {
+  .work-order-header-fields > .field + .field {
+    padding-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  .work-order-header-fields input,
+  .work-order-header-fields select {
+    min-height: 40px;
+  }
+}
+.work-order-task-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The editors' dense in-row buttons keep their small type; their height is
+ * the small control size, and 44px on touch screens. */
+.work-order-task-move > .button {
+  padding: 4px 9px;
+  min-height: var(--control-h-small);
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  :is(.work-order-task-move, .job-card-summary-signoffs) > .button {
+    min-height: var(--control-h-touch);
+  }
+}
+.work-order-task-move + .muted {
+  margin: 5px 0 14px;
+  font-size: 11px;
+}
+.job-card-summary-list > li:nth-child(odd) {
+  background: var(--surface2);
+}
+.job-card-summary-list > li:nth-child(even) {
+  background: var(--surface);
+}
+ul.job-card-summary-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.job-card-summary-list > li {
+  display: grid;
+  grid-template-columns: 115px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.job-card-summary-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The card's text reads as lines of its own at every width, most of all in
+   the narrow column a phone leaves it: zone, description, then who signed
+   off and when. */
+.job-card-summary-content > small,
+.job-card-signoff-line > span {
+  display: block;
+}
+.job-card-signoff-summary {
+  margin-top: 4px;
+}
+.job-card-signoff-summary > .job-card-signoff-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.job-card-signoff-line.pending {
+  color: var(--muted);
+}
+.job-card-signoffs > .job-card-signoff-line {
+  margin-bottom: 6px;
+}
+.job-card-signoffs > .error {
+  white-space: pre-line;
+}
+.job-card-summary-status .badge {
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .job-card-summary-list > li {
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+.job-card-summary-status {
+  min-width: 0;
+}
+.job-card-status-select {
+  display: block;
+  width: 115px;
+  max-width: 100%;
+  min-height: var(--control-h);
+  padding-block: 6px;
+  padding-left: 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+}
+.job-card-status-select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.job-card-status-error {
+  display: block;
+  max-width: 180px;
+  margin-top: 6px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.job-card-summary-list > li {
+  grid-template-columns: 115px minmax(0, 1fr) 140px;
+  align-items: start;
+}
+.job-card-summary-signoffs {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: 140px;
+  max-width: 100%;
+}
+.job-card-summary-signoffs > .button {
+  padding: 4px 8px;
+  min-height: var(--control-h-small);
+  font-size: 11px;
+  white-space: normal;
+}
+.job-card-summary-signoffs > .error {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .job-card-summary-list > li {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+  .job-card-summary-list > li > .job-card-summary-signoffs {
+    grid-column: 2;
+  }
+}
+.job-card-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.job-card-order {
+  width: 150px;
+  max-width: 100%;
+}
+.job-card-order .field {
+  margin-bottom: 0;
+  gap: 4px;
+}
+.job-card-order select {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+.job-card-remove-controls {
+  margin: 12px 0;
+}
+.job-card-remove-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.job-card-remove-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.work-order-remove-tasks {
+  margin: 12px 0;
+}
+.work-order-task-details {
+  margin-top: 0;
+}
+.work-order-task-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--blue);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  list-style: none;
+}
+.work-order-task-summary::-webkit-details-marker {
+  display: none;
+}
+.work-order-task-summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+}
+.work-order-task-details[open] > .work-order-task-summary::before {
+  content: "▾";
+}
+.work-order-task-number,
+.work-order-task-summary > .badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.work-order-task-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.work-order-task-body {
+  padding: 12px;
+}
+.work-order-task-card > .job-card-remove-choice {
+  padding: 10px 12px;
+  margin: 0;
+}
+.work-order-task-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.work-item-job-cards > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 14.5px;
+  font-weight: var(--fw-medium);
+}
+.work-item-job-cards > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}

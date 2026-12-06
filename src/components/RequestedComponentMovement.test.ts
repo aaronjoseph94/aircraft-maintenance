@@ -84,6 +84,13 @@ describe("RequestedComponentMovement", () => {
     expect(render(snapshot(true), work("service"))).toContain("P-ON");
   });
 
+  it("says the move waits for a finished order, not just a closed one", () => {
+    // A cancelled order closes without moving the component (workOrders.ts).
+    expect(render(snapshot(true), [])).toContain(
+      "The movement takes effect when the work order is finished.",
+    );
+  });
+
   it("needs a reason before a movement can be added", () => {
     const s = snapshot(false);
     expect(addDisabled(s, draft({ shelf: "B1", description: " " }))).toBe(true);

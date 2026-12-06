@@ -3,7 +3,7 @@
  *   work from the Inspections, Components and Discrepancies screens, task
  *   status and parts delays, a record attachment, the number kept once
  *   saved, closing with review, and the component times shown when the
- *   order opens.
+ *   order opens, and the task count toggle's phone tap size.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, src/domain/model (localDate),
  *   tests/fixtures (workOrders, workOrderTasks).
@@ -25,6 +25,8 @@ import { openScreen } from "../fixtures/shell";
 // Columns of the work-order list; the scope column was removed.
 const OUTSTANDING_DISCREPANCIES_COLUMN = 4;
 const PARTS_DELAYS_COLUMN = 5;
+// WCAG 2.5.5 target size, as phone-accessibility pins for other controls.
+const MIN_TARGET = 44;
 
 test("opens an order, adds an inspection, tracks tasks, attaches a record and closes with review", async ({
   page,
@@ -81,7 +83,7 @@ test("opens an order, adds an inspection, tracks tasks, attaches a record and cl
   await closeOrder(page, dialog);
   await expect(row).toHaveCount(0);
   await page.getByLabel("Include closed work orders").check();
-  await expect(row.locator(".shop-order-status")).toHaveText("Completed");
+  await expect(row.locator(".wo-status")).toHaveText("Completed");
   await expect(row).toContainText("2 of 2 tasks");
   await row.getByRole("button", { name: "Details", exact: true }).click();
   await expect(saveOrderButton(dialog)).toBeDisabled();
@@ -146,6 +148,76 @@ test("selects component times and adds component service and discrepancy records
     dialog.getByText("Work order oil leak test", { exact: true }),
   ).toBeVisible();
 });
+
+test("sorts the list by column and back, and filters it by a stage pill", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openWorkOrders(page);
+  for (const number of ["WO-SORT-A", "WO-SORT-B"])
+    await openOrder(page, number);
+  const header = page.getByRole("columnheader", {
+    name: "Work order",
+    exact: true,
+  });
+  const numbers = page.locator("td.wo-lead strong");
+  const listed = async () =>
+    (await numbers.allTextContents()).map((text) => text.trim());
+  const screenOrder = await listed();
+  const ascending = [...screenOrder].sort();
+  expect(screenOrder).not.toEqual(ascending);
+  await expect(header).toHaveAttribute("aria-sort", "none");
+
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  expect(await listed()).toEqual(ascending);
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  expect(await listed()).toEqual([...ascending].reverse());
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "none");
+  expect(await listed()).toEqual(screenOrder);
+
+  const stages = page.getByRole("group", {
+    name: "Filter by status",
+    exact: true,
+  });
+  await expect(stages.getByRole("button")).toHaveText([
+    /^All\s*2$/,
+    /^Open\s*2$/,
+  ]);
+  await stages.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(numbers).toHaveCount(2);
+});
+
+test("the task count toggle is a 44 px tap target on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkOrders(page);
+  await openOrder(page, "WO-TAP-A");
+  const toggle = page.locator(".wo-tasks-toggle").first();
+  await expect(toggle).toBeVisible();
+  const box = await toggle.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(MIN_TARGET);
+});
+
+/** Opens an order with one requested task from the list's button. */
+async function openOrder(page: Page, number: string) {
+  await page
+    .getByRole("button", { name: "Open work order", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Work order number").fill(number);
+  await dialog.getByLabel("Additional requested work").fill("Wash");
+  await dialog
+    .getByRole("button", { name: "Add requested work", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Open work order", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+}
 
 async function openWorkOrders(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));

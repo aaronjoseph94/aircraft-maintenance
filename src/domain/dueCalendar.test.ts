@@ -1,13 +1,13 @@
 /**
  * Responsibility: Pins the due calendar's month layout: Monday-first whole
  *   weeks, month edges, leap day, daylight-saving months, agenda and undated
- *   items, and month arithmetic.
+ *   items, month arithmetic, and the least-usage-left order.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/dueCalendar.ts, ./forecast (types).
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { dueMonth, monthOf, shiftMonth } from "./dueCalendar";
-import type { Projection } from "./forecast";
+import { compareUsageLeft, dueMonth, monthOf, shiftMonth } from "./dueCalendar";
+import type { Projection, Remaining } from "./forecast";
 
 type Item = { key: string; projection?: Projection };
 const ORIGINAL_TZ = process.env.TZ;
@@ -116,3 +116,49 @@ function keysOn(month: ReturnType<typeof dueMonth<Item>>, date: string) {
   const day = month.weeks.flat().find((d) => d.date === date);
   return day?.items.map((i) => i.key);
 }
+
+describe("compareUsageLeft", () => {
+  const H = 3600;
+  // Wrapped, because Array#sort moves undefined entries last unasked.
+  const sorted = (items: (Remaining | undefined)[]) =>
+    items
+      .map((r) => ({ r }))
+      .sort((a, b) => compareUsageLeft(a.r, b.r))
+      .map(({ r }) => r);
+
+  it("puts overdue first, then hours, cycles and landings, least first", () => {
+    const unreadable = undefined;
+    const calendarOnly = { dueDate: "2027-01-01" };
+    const landings = { landings: 2 };
+    const cycles = { cycles: 5 };
+    const manyHours = { seconds: 80 * H, cycles: 1 };
+    const fewHours = { seconds: 10 * H };
+    const overdueCycles = { seconds: 50 * H, cycles: -3 };
+    const veryOverdue = { seconds: -9 * H };
+    expect(
+      sorted([
+        unreadable,
+        calendarOnly,
+        landings,
+        cycles,
+        manyHours,
+        fewHours,
+        overdueCycles,
+        veryOverdue,
+      ]),
+    ).toStrictEqual([
+      veryOverdue,
+      overdueCycles,
+      fewHours,
+      manyHours,
+      cycles,
+      landings,
+      unreadable,
+      calendarOnly,
+    ]);
+  });
+
+  it("counts a limit at exactly 0 as overdue", () => {
+    expect(compareUsageLeft({ cycles: 0 }, { seconds: H })).toBeLessThan(0);
+  });
+});

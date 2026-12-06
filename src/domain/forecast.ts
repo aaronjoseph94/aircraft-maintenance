@@ -112,6 +112,8 @@ export interface ForecastItem {
   detail: string;
   status: string;
   remaining: string;
+  /** What `remaining` says, as numbers; undefined when totals are unreadable. */
+  remainingValues?: Remaining;
   projection?: Projection;
   note: string;
 }
@@ -431,6 +433,7 @@ function projectItem(
   return {
     ...base,
     remaining: remainingText(remaining),
+    remainingValues: remaining,
     projection,
     note: projectionNote(use, usageLimited, !!projection),
   };

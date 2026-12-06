@@ -268,6 +268,25 @@ describe("listing", () => {
     expect(counts.map((m) => m[1])).toEqual(["0", "0", "0"]);
   });
 
+  it("filters the list by a stage pill, and lists every stage once none is left", () => {
+    const waiting = order(["A"], now - 1000);
+    const working = order(["B"], now);
+    Object.assign(working, { status: "in-progress" });
+    const pills = (html: string) =>
+      [
+        ...html.matchAll(
+          /aria-pressed="(true|false)">([^<]+)<span[^>]*>(\d+)/g,
+        ),
+      ].map((m) => `${m[2]} ${m[3]}${m[1] === "true" ? " *" : ""}`);
+    expect(pills(render())).toEqual(["All 2 *", "Open 1", "In progress 1"]);
+    ui.states.set("WorkOrders", [null, "", false, "", "in-progress"]);
+    const html = render();
+    expect(html.match(/WO-\d{4}-\d{4}/g)).toEqual([working.number]);
+    expect(pills(html)).toContain("In progress 1 *");
+    Object.assign(working, { status: "cancelled" });
+    expect(render().match(/WO-\d{4}-\d{4}/g)).toEqual([waiting.number]);
+  });
+
   it("explains an empty list, and needs a connection to open an order", () => {
     ui.workspace = { ...ui.workspace, connected: false };
     const html = render();

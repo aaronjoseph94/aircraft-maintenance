@@ -36,7 +36,7 @@ test("selects templates, previews the cascade, cancels safely and deletes associ
     name: "Delete selected templates",
     exact: true,
   });
-  await expect(dialog).toContainText("1 associated reusable job cards");
+  await expect(dialog).toContainText("1 linked job cards and files");
   await expect(dialog).not.toContainText("Keep phase");
   await dialog
     .getByRole("button", { name: "Close dialog", exact: true })

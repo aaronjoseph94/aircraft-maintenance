@@ -66,7 +66,7 @@ export function ReleaseStatements({
       )}
       <Field
         label="Release outcome"
-        hint="This text is the closing release statement in the log book entry."
+        hint="The log book entry’s closing release statement."
       >
         <textarea
           name="releaseOutcome"
@@ -152,7 +152,7 @@ function StatementPicker({
   return (
     <Field
       label="Release statement"
-      hint="Choose a closing statement, then adjust the wording or dates below for this work order."
+      hint="Pick a statement, then edit its wording or dates below."
     >
       <select
         value={statements.findIndex((item) => item.text === value)}
@@ -178,15 +178,16 @@ function StatementEditor({ editor, draft }: EditorProps) {
   return (
     <div className="panel" aria-label="Manage release statements">
       <h4>My release statements</h4>
-      <p>
-        Add or edit reusable statements for your account. Saved work-order
-        statements keep their recorded wording.
-      </p>
+      <p>Your reusable statements. Saved orders keep their recorded wording.</p>
       {draft.map((item, index) => (
         <DraftRow key={item.id} index={index} editor={editor} draft={draft} />
       ))}
       <EditorActions editor={editor} draft={draft} />
-      {editor.error && <p role="alert">{editor.error}</p>}
+      {editor.error && (
+        <p role="alert" className="error">
+          {editor.error}
+        </p>
+      )}
     </div>
   );
 }
@@ -227,7 +228,7 @@ function DraftRow({ index, editor, draft }: EditorProps & { index: number }) {
 function EditorActions({ editor, draft }: EditorProps) {
   const { busy } = editor;
   return (
-    <>
+    <div className="release-statement-actions">
       <button
         type="button"
         className="button"
@@ -237,7 +238,7 @@ function EditorActions({ editor, draft }: EditorProps) {
         }
       >
         Add release statement
-      </button>{" "}
+      </button>
       <button
         type="button"
         className="button"
@@ -245,7 +246,7 @@ function EditorActions({ editor, draft }: EditorProps) {
         onClick={editor.save}
       >
         {busy ? "Saving…" : "Save release statements"}
-      </button>{" "}
+      </button>
       <button
         type="button"
         className="button"
@@ -254,6 +255,6 @@ function EditorActions({ editor, draft }: EditorProps) {
       >
         Cancel statement edits
       </button>
-    </>
+    </div>
   );
 }

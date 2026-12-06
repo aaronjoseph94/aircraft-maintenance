@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the maintenance filter select's accessible name and
  *   change, the fact caption's hiding from assistive technology, and the
- *   rows table's roles, header and cell captions.
+ *   rows table's roles, header, sort buttons and cell captions.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/MaintenanceUi.tsx, react-dom/server.
  */
@@ -100,6 +100,21 @@ describe("RowsTable", () => {
     );
   });
 
+  it("puts a footer inside the card, under the table and outside it", () => {
+    const html = renderToStaticMarkup(
+      createElement(RowsTable, {
+        label: "Templates",
+        columns: ["Name"],
+        cols: "1fr",
+        footer: createElement("nav", null, "Pages"),
+        children: null,
+      }),
+    );
+    expect(html).toMatch(
+      /^<div class="mx-rt ds-rows"><div role="table" aria-label="Templates".*<\/div><nav>Pages<\/nav><\/div>$/,
+    );
+  });
+
   it("heads every column, showing only those not hidden", () => {
     const headers = [
       ...table().matchAll(
@@ -111,6 +126,24 @@ describe("RowsTable", () => {
       ["Interval", ""],
       ["Actions", "sr-only"],
     ]);
+  });
+
+  it("puts a sort button and aria-sort only on the columns given sorts", () => {
+    const html = renderToStaticMarkup(
+      createElement(RowsTable, {
+        label: "Templates",
+        columns: ["Name", "Actions"],
+        cols: "1fr auto",
+        sorts: { Name: { sort: "asc", onSort: () => {} } },
+        children: null,
+      }),
+    );
+    expect(html).toContain(
+      '<span role="columnheader" aria-sort="ascending"><button type="button" class="dt-sort"><span class="">Name</span>',
+    );
+    expect(html).toContain(
+      '<span role="columnheader"><span class="">Actions</span></span>',
+    );
   });
 
   it("captions a cell for sighted readers only and marks its kind", () => {

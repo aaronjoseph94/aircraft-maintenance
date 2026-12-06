@@ -83,7 +83,7 @@ for (const scenario of ["/components", "/inventory", "retry"]) {
       .click();
     if (scenario === "retry") {
       await expect(dialog.getByRole("alert")).toContainText(
-        "component was saved",
+        "Component saved, but some files",
       );
       await expect(
         dialog.getByRole("button", { name: "Save component", exact: true }),

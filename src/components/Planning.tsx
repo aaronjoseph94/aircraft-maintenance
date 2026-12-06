@@ -3,8 +3,9 @@
  *   and ADs across the fleet, projected from recent utilization.
  * Layer: UI. Read-only; projections come from src/domain/forecast.ts.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
- *   (csv, forecast, maintenanceCharts, model, programs, recordsSettings),
- *   ./ui, ./design, ./charts, ./OpsList, ./planning.css.
+ *   (csv, dueItems, forecast, maintenance, model, programs,
+ *   recordsSettings), ./ui, ./design, ./statusTone, ./DataTable, ./OpsList,
+ *   ./planning.css.
  *
  * Projections count from the records date, as the board and the exports do,
  * so the screen, its print and its CSV agree with them.
@@ -29,8 +30,9 @@ import {
   weekOf,
   type ForecastItem,
 } from "../domain/forecast";
-import { WORKLOAD_MONTHS, monthlyWorkload } from "../domain/maintenanceCharts";
 import { can, type Snapshot } from "../domain/model";
+import { adLevel, requirementLevel } from "../domain/dueItems";
+import { inspectionStatusLabels } from "../domain/maintenance";
 import { programPermission } from "../domain/programs";
 import {
   recordsOf,
@@ -39,18 +41,23 @@ import {
   timeZoneCsvNoteLines,
 } from "../domain/recordsSettings";
 import { download } from "./ui";
-import { BarChart, type ChartSeries } from "./charts";
+import { Pager, usePagedList } from "./DataTable";
 import {
   EmptyState,
   ListCard,
   PageHeader,
-  SectionHeading,
   StatsStrip,
   StatTile,
   StatusPill,
   Toolbar,
 } from "./design";
 import { OpsList, OpsMeters, OpsRow, OpsSelect } from "./OpsList";
+import {
+  dueTone,
+  type DueState,
+  type DueTone,
+  type InspectionState,
+} from "./statusTone";
 
 // Horizon choices in days; the first is the default.
 const HORIZONS = [30, 60, 90];
@@ -64,12 +71,6 @@ const KIND_ICONS = {
   component: Fan,
   ad: ShieldCheck,
 } as const;
-// Blues and a grey: the kinds are categories, not statuses.
-const WORKLOAD_SERIES: (ChartSeries & { key: ForecastItem["kind"] })[] = [
-  { key: "inspection", label: "Inspections", tone: "1" },
-  { key: "component", label: "Component requirements", tone: "2" },
-  { key: "ad", label: "Airworthiness directives", tone: "4" },
-];
 // forecastCsvRows' keys, in order, for a CSV with no items to show them.
 const FORECAST_CSV_COLUMNS = [
   "Aircraft",
@@ -94,16 +95,16 @@ type Plan = ReturnType<typeof usePlanning>;
 type PlanProps = { plan: Plan };
 
 /**
- * The tone of a forecast item's status pill.
+ * The tone of a forecast item's status pill: its due level's tone, as on the
+ * item's own screen.
  *
  * @param item - The item; an overdue projection counts whatever its status.
- * @returns "danger" when overdue or past due, "warning" when due soon or due
- *   now, else "neutral".
+ * @returns "danger" when overdue (a component's Past due or Due now
+ *   included), "warn" when due soon, else "neutral" (scheduled, complied or
+ *   not judged).
  */
-export function statusTone(item: ForecastItem) {
-  if (item.projection?.overdue || /overdue|past due/i.test(item.status))
-    return "danger" as const;
-  return /due.soon|due now/i.test(item.status) ? "warning" : "neutral";
+export function forecastTone(item: ForecastItem): DueTone {
+  return dueTone(item.projection?.overdue ? "overdue" : itemLevel(item));
 }
 
 /**
@@ -148,7 +149,7 @@ export function Planning() {
       <PageHeader
         eyebrow="MAINTENANCE"
         title="Planning"
-        description="Upcoming maintenance across the fleet, projected from recent utilization — whichever limit comes first."
+        description="Upcoming maintenance, projected from recent flying."
         actions={<PlanningActions plan={plan} />}
       />
       <PlanningFilters plan={plan} />
@@ -159,7 +160,6 @@ export function Planning() {
         history when that is too thin). They are estimates for planning, not
         compliance records.
       </p>
-      <PlanningWorkload plan={plan} />
       <PlanningWeeks plan={plan} />
     </div>
   );
@@ -189,7 +189,6 @@ function usePlanning() {
     setAircraftFilter,
     kindFilter,
     setKindFilter,
-    workload: monthlyWorkload(items, today),
     planned: items.filter((i) => i.projection && i.projection.date <= end),
     unprojected: items.filter((i) => !i.projection),
     registration: (i: ForecastItem) =>
@@ -215,7 +214,7 @@ function PlanningActions({ plan }: PlanProps) {
         disabled={!plan.planned.length && !plan.unprojected.length}
         onClick={() => exportCsv(plan)}
       >
-        <DownloadSimple size={18} weight="bold" aria-hidden="true" /> Export CSV
+        <DownloadSimple size={18} aria-hidden="true" /> Export CSV
       </button>
     </div>
   );
@@ -289,37 +288,6 @@ function PlanningStats({ plan: { planned, unprojected, horizon } }: PlanProps) {
   );
 }
 
-// Looks past the horizon: the filtered items due in each of the next twelve
-// months, whatever horizon the list below shows.
-function PlanningWorkload({ plan }: PlanProps) {
-  const series = WORKLOAD_SERIES.filter(
-    (kind) => !plan.kindFilter || kind.key === plan.kindFilter,
-  );
-  return (
-    <section className="ds-section planning-workload no-print">
-      <SectionHeading
-        title="Projected workload"
-        note={`Items due per month, next ${WORKLOAD_MONTHS} months`}
-      />
-      <div className="ds-card">
-        <BarChart
-          label={`Items projected to fall due in each of the next ${WORKLOAD_MONTHS} months`}
-          categoryLabel="Month"
-          rows={plan.workload}
-          series={series}
-          format={wholeCount}
-          stacked
-        />
-      </div>
-    </section>
-  );
-}
-
-// Counts are whole, so the axis leaves its in-between ticks unlabelled.
-function wholeCount(count: number) {
-  return Number.isInteger(count) ? count.toLocaleString("en-US") : "";
-}
-
 function PlanningWeeks({ plan }: PlanProps) {
   const { planned, unprojected, registration } = plan;
   const weeks = [...new Set(planned.map((i) => weekOf(i.projection!.date)))];
@@ -338,7 +306,7 @@ function PlanningWeeks({ plan }: PlanProps) {
         <EmptyState
           title={`Nothing projected in the next ${plan.horizon} days`}
         >
-          Items beyond the horizon or without enough data are not shown here.
+          Later items and those without data aren’t shown.
         </EmptyState>
       )}
       {unprojected.length > 0 && (
@@ -364,13 +332,18 @@ type ListProps = {
   registration: (i: ForecastItem) => string;
 };
 
+// Each week, and the insufficient-data group, pages ten rows at a time.
 function ForecastList({ label, items, registration }: ListProps) {
+  const page = usePagedList(items);
   return (
-    <OpsList label={label}>
-      {items.map((i) => (
-        <ForecastRow key={i.key} item={i} registration={registration} />
-      ))}
-    </OpsList>
+    <>
+      <OpsList label={label}>
+        {page.items.map((i) => (
+          <ForecastRow key={i.key} item={i} registration={registration} />
+        ))}
+      </OpsList>
+      <Pager {...page.pager} label={`${label} pages`} className="no-print" />
+    </>
   );
 }
 
@@ -378,17 +351,15 @@ function ForecastRow({
   item: i,
   registration,
 }: Pick<ListProps, "registration"> & { item: ForecastItem }) {
-  const tone = statusTone(i);
+  const tone = forecastTone(i);
   return (
     <OpsRow
       icon={KIND_ICONS[i.kind]}
       tone={tone === "neutral" ? "blue" : tone}
       title={i.title}
-      sub={
-        <>
-          {registration(i)} · {KIND_LABELS[i.kind]} · {i.detail}
-        </>
-      }
+      // A string sub-line also becomes its hover title, so the manual text
+      // the row cuts short stays readable in full.
+      sub={`${registration(i)} · ${KIND_LABELS[i.kind]} · ${i.detail}`}
       meta={i.projection?.date ?? "Not projected"}
       badge={<StatusPill tone={tone}>{statusText(i)}</StatusPill>}
     >
@@ -457,11 +428,29 @@ function exportCsv({ s, today, planned, unprojected, registration }: Plan) {
   );
 }
 
-// Status codes such as "due-soon" read as "Due soon".
-function statusText(item: ForecastItem) {
+/**
+ * A forecast item's status as the screen and the CSV word it.
+ *
+ * @param item - The item; an overdue projection reads "Overdue".
+ * @returns The status code in sentence case, hyphens as spaces: "due-soon"
+ *   reads "Due soon".
+ */
+export function statusText(item: ForecastItem) {
   const text = (item.projection?.overdue ? "overdue" : item.status).replace(
     /-/g,
     " ",
   );
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Each kind words its status its own way; the level it maps to is the one
+// its own screen colours it by.
+function itemLevel({ kind, status }: ForecastItem): DueState {
+  if (kind === "component") return requirementLevel(status);
+  if (kind === "ad") return adLevel(status);
+  return isInspectionState(status) ? status : "unknown";
+}
+
+function isInspectionState(status: string): status is InspectionState {
+  return Object.hasOwn(inspectionStatusLabels, status);
 }

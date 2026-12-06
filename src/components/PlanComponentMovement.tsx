@@ -1,6 +1,6 @@
 /**
  * Responsibility: Plans a component's installation or removal as work on a
- *   new or open work order; the component moves when that order closes.
+ *   new or open work order; the component moves when that order is completed.
  * Layer: UI. React component; work order rules live in src/domain.
  * Dependencies: src/data/store.ts, src/domain (model, programs, components,
  *   workOrders, requiredParts), ./ui.tsx.
@@ -97,13 +97,9 @@ function useMovementTarget(s: Snapshot, c: Component) {
 
 function assertCanAdd(c: Component, orderUuid: string, order?: WorkOrder) {
   if (orderUuid && !order)
-    throw new Error(
-      "This work order is no longer open. Select another work order or create a new one.",
-    );
+    throw new Error("This work order is closed. Pick or create another.");
   if (order?.componentWork?.some((w) => w.componentUuid === c.uuid))
-    throw new Error(
-      "This component is already included. Review its work in that work order.",
-    );
+    throw new Error("Already in that work order. Review it there.");
 }
 
 function movementCommand(
@@ -202,9 +198,7 @@ function OrderField({ target }: { target: Target }) {
         </select>
       </Field>
       {!orders.length && (
-        <p className="muted">
-          No open work orders are available. Create a new work order below.
-        </p>
+        <p className="muted">No open work orders. Create one below.</p>
       )}
     </>
   );
@@ -279,7 +273,7 @@ function MovementNotes() {
       </Field>
       <Field
         label="Supporting document / reference"
-        hint="Attach an 8130 or other supporting document in the inventory item’s attachments."
+        hint="Attach the 8130 to the inventory item."
       >
         <input name="reference" maxLength={REFERENCE_MAX_LENGTH} />
       </Field>

@@ -5,31 +5,38 @@
  */
 .faa-search-form fieldset,
 .faa-search-results fieldset {
+  min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
   padding: 16px 18px;
   margin: 16px 0;
 }
 .faa-search-form legend,
 .faa-search-results legend {
+  max-width: 100%;
   padding: 0 6px;
   font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
 }
 .faa-search-form fieldset > label,
 .faa-search-results fieldset > label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 6px 18px 10px 0;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0 18px 4px 0;
 }
 .faa-search-form button,
 .faa-search-results button {
   margin: 8px 8px 0 0;
 }
 .faa-search-results fieldset > a {
-  display: inline-block;
-  margin: 8px 16px 8px 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 16px 0 0;
   color: var(--blue-ink);
+  overflow-wrap: anywhere;
   font-weight: var(--fw-medium);
   text-decoration: underline;
   text-underline-offset: 3px;

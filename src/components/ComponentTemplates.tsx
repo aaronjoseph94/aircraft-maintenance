@@ -6,13 +6,19 @@
  * Dependencies: react, @tanstack/react-router, src/data/store.ts,
  *   src/data/backend.ts (types), src/domain (model, programs, components,
  *   componentTemplates, csv, maintenanceCsv), @phosphor-icons/react,
- *   ./Components, ./MaintenanceUi, ./design, ./ui.
+ *   ./Components, ./MaintenanceUi, ./DataTable, ./design, ./ui.
  */
 import { CaretDown } from "@phosphor-icons/react";
 import { PageHeader } from "./design";
 import { RowsCell, RowsRow, RowsTable } from "./MaintenanceUi";
+import {
+  Pager,
+  usePagedList,
+  useTableView,
+  type TableSorts,
+} from "./DataTable";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useWorkspace } from "../data/store";
 import type { Backend } from "../data/backend";
 import { can, type Snapshot } from "../domain/model";
@@ -124,7 +130,7 @@ export function ImportedComponents() {
         eyebrow="MAINTENANCE"
         title="Imported"
         accent="components"
-        description="Import component templates and complete verified setup before tracking components."
+        description="Import and verify components before tracking."
         actions={
           <Link className="button" to="/components">
             Back to components
@@ -195,8 +201,8 @@ export function PendingSetups({
         Setup incomplete — {pending.length} recommended components
       </summary>
       <p className="mx-tpl-intro">
-        Serial numbers, installation dates and opening readings are unknown
-        until verified. These entries are not yet installed component records.
+        Serials, install dates and readings are unverified. These are not
+        installed components yet.
       </p>
       <PendingTable
         s={s}
@@ -234,14 +240,22 @@ function PendingTable({
   pending: ComponentSetup[];
   onComplete: (setup: ComponentSetup) => void;
 }) {
+  const sorts = useMemo(() => pendingSorts(s.aircraft), [s.aircraft]);
+  const view = useTableView(pending, sorts);
   return (
     <RowsTable
       label="Components with setup incomplete"
       columns={PENDING_COLUMNS}
       cols="minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr)"
       hiddenColumns={["Actions"]}
+      sorts={{
+        Component: view.th("component"),
+        Aircraft: view.th("aircraft"),
+        "Part / position": view.th("part"),
+      }}
+      footer={<Pager {...view.pager} label="Setup incomplete pages" />}
     >
-      {pending.map((d) => (
+      {view.rows.map((d) => (
         <PendingRow
           key={d.uuid}
           s={s}
@@ -252,6 +266,22 @@ function PendingTable({
       ))}
     </RowsTable>
   );
+}
+
+/**
+ * How each sortable column of the component setup list orders its rows.
+ *
+ * @param aircraft - The aircraft whose registrations name the rows.
+ * @returns Sorts by component model, aircraft registration and part number.
+ */
+export function pendingSorts(aircraft: Snapshot["aircraft"]) {
+  const registration = (d: ComponentSetup) =>
+    aircraft.find((a) => a.uuid === d.aircraftUuid)?.registration;
+  return {
+    component: { type: "text", value: (d) => d.row.model },
+    aircraft: { type: "text", value: registration },
+    part: { type: "text", value: (d) => d.row.partNumber },
+  } satisfies TableSorts<ComponentSetup>;
 }
 
 function PendingRow({
@@ -342,11 +372,12 @@ function LibraryWindow({
   card: Omit<CardProps, "template">;
   onClose: () => void;
 }) {
+  const page = usePagedList(templates);
   return (
     <Modal title="Component templates" onClose={onClose}>
       <p className="mx-tpl-intro">
-        Create reusable recommended-component lists for an aircraft make and
-        model. Importing adds entries to Setup incomplete for verification.
+        Reusable component lists per make and model. Imports land in Setup
+        incomplete to verify.
       </p>
       <div className="mx-tpl-buttons">
         <button className="button" onClick={downloadSample}>
@@ -361,10 +392,11 @@ function LibraryWindow({
         </button>
       </div>
       <div className="mx-tpl-cards">
-        {templates.map((t) => (
+        {page.items.map((t) => (
           <TemplateCard key={t.uuid} template={t} {...card} />
         ))}
       </div>
+      <Pager {...page.pager} label="Component template pages" />
     </Modal>
   );
 }
@@ -533,15 +565,14 @@ function CsvHelp() {
   return (
     <>
       <p className="mx-tpl-intro">
-        Make and model must match the aircraft profile. Required columns:
-        Component type, ATA chapter, Part number, Component Name. Optional:
-        Manufacturer, Position, ID, Parent ID. Use unique IDs to connect child
-        parts to a parent row.
+        Make and model must match the aircraft. Required: Component type, ATA
+        chapter, Part number, Component Name. Optional: Manufacturer, Position,
+        ID, Parent ID (links child parts).
       </p>
       <p className="mx-tpl-intro">
         Types: Appliance, Engine, Propeller, Main Rotor, Tail Rotor. Positions:
-        LEFT, RIGHT, NUMBER 1, NUMBER 2, MAIN, AUX. ATA chapter and part number
-        cells may be blank.
+        LEFT, RIGHT, NUMBER 1, NUMBER 2, MAIN, AUX. ATA and part number may be
+        blank.
       </p>
     </>
   );
@@ -640,10 +671,7 @@ function TargetAircraft({
         </select>
       </Field>
       {!eligible.length && (
-        <p>
-          No aircraft with maintenance access matches this template’s
-          make/model.
-        </p>
+        <p>No aircraft you can maintain matches this make/model.</p>
       )}
     </>
   );
@@ -772,8 +800,8 @@ export function SetupWindow({
         defaults={{ ...setup.row, uuid: setup.uuid }}
         review={
           <p className="notice">
-            Verify this component is installed and enter its opening readings
-            from maintenance records. Serial number may remain blank if unknown.
+            Verify it’s installed and enter readings from the records. Serial
+            may stay blank.
           </p>
         }
         onDone={onClose}

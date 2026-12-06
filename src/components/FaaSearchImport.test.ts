@@ -23,7 +23,7 @@ const render = () =>
 describe("FaaSearchImport", () => {
   it("offers the search to a user with maintenance permission", () => {
     expect(render()).toBe(
-      '<button class="button primary">Search FAA ADs &amp; Import</button>',
+      '<button class="button">Search FAA ADs &amp; Import</button>',
     );
   });
 

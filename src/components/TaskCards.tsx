@@ -7,8 +7,9 @@
  *   src/domain (model, ata, management, programs, shelfLife,
  *   taskCardValidation, taskCardZone, taskCards, workOrderCards, workOrders,
  *   listSearch), ./PartsRequests, ./WorkOrderRevisions, ./LogbookWording,
- *   ./TaskCsvImport, ./Manuals, ./NumberInput, ./design, ./FileLink,
- *   ./ShopList, ./ui, @phosphor-icons/react.
+ *   ./TaskCsvImport, ./Manuals, ./NumberInput, ./design, ./DataTable,
+ *   ./FileLink, ./ShopList, ./ui, @phosphor-icons/react,
+ *   src/styles/screens (work-orders.css, job-card.css).
  *
  * A template holds instructions only: results, parts and signoffs go on the
  * job card a work order copies from it.
@@ -34,10 +35,21 @@ import {
   NoticeBar,
   PageHeader,
   SearchField,
+  StatTile,
+  StatsStrip,
   Toolbar,
 } from "./design";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type TableView,
+} from "./DataTable";
 import { NamedFileLink } from "./FileLink";
-import { ShopSelect, ShopTableCard } from "./ShopList";
+import { ShopSelect } from "./ShopList";
+import "../styles/screens/work-orders.css";
+import "../styles/screens/job-card.css";
 import {
   Airplane,
   Funnel,
@@ -48,7 +60,7 @@ import {
 import type { WorkOrder, WorkTask } from "../domain/workOrders";
 import { TaskCsvImportButton } from "./TaskCsvImport";
 import { ManualReferenceFields } from "./Manuals";
-import { useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspace, type Workspace } from "../data/store";
 import {
@@ -114,6 +126,22 @@ const PART_TEXT_FIELDS = [
   ["Installed component details", "installedComponent"],
 ] as const;
 
+/**
+ * How each sortable column of the job cards list orders its rows.
+ *
+ * @returns Status by its words, card number in natural order (TC-2 before
+ *   TC-10), aircraft by registration and ATA chapter by its label.
+ */
+export const CARD_SORTS = {
+  status: { type: "text", value: (l) => label(l.card.status) },
+  card: {
+    type: "custom",
+    compare: (a, b) => compareCardNumbers(a.card, b.card),
+  },
+  aircraft: { type: "text", value: (l) => l.registration },
+  ata: { type: "text", value: (l) => ataLabel(l.card.ataChapter) },
+} satisfies TableSorts<CardLine>;
+
 /** The card to open, with its work order to load it by when it is older
  * than the workspace keeps; or a new card's defaults. */
 type Selection = {
@@ -124,6 +152,13 @@ type Selection = {
   defaults?: TaskCardFields;
 };
 type CardOrder = "zone" | "number";
+/** A job card with the names its row shows and sorts by. */
+export type CardLine = {
+  card: TaskCard;
+  registration: string;
+  orderNumber: string;
+};
+type CardView = TableView<CardLine, keyof typeof CARD_SORTS>;
 type SignKind = "technician" | "inspection";
 type Choice = { uuid: string; name: string };
 type Filters = { aircraft: string; status: string; search: string };
@@ -169,7 +204,21 @@ export function TaskCards() {
   return (
     <>
       <JobCardsTitle s={s} live={live} onCreate={() => setSelected({})} />
-      <Toolbar className="shop-toolbar">
+      <JobCardCounts s={s} aircraft={filters.aircraft} />
+      <Toolbar
+        className="wo-toolbar"
+        end={
+          <ShopSelect
+            label="Order by"
+            icon={SortAscending}
+            value={orderBy}
+            onChange={(v) => setOrderBy(v as CardOrder)}
+          >
+            <option value="zone">Order by zone</option>
+            <option value="number">Order by card number</option>
+          </ShopSelect>
+        }
+      >
         <SearchField
           label="Search job cards"
           placeholder="Card, title, aircraft or work order"
@@ -177,15 +226,6 @@ export function TaskCards() {
           onChange={filters.setSearch}
         />
         <CardFilters s={s} filters={filters} />
-        <ShopSelect
-          label="Order by"
-          icon={SortAscending}
-          value={orderBy}
-          onChange={(v) => setOrderBy(v as CardOrder)}
-        >
-          <option value="zone">Order by zone</option>
-          <option value="number">Order by card number</option>
-        </ShopSelect>
       </Toolbar>
       {!live && (
         <NoticeBar tone="warn" icon={WifiSlash}>
@@ -197,6 +237,7 @@ export function TaskCards() {
         s={s}
         rows={rows}
         anyCards={!!s.taskCards?.length}
+        resetKey={[filters.aircraft, filters.status, filters.search].join("|")}
         onSelect={setSelected}
       />
       <SelectionDialog selected={selected} onSelect={setSelected} />
@@ -340,7 +381,7 @@ function JobCardsTitle(props: {
       eyebrow="MAINTENANCE"
       title="Job"
       accent="cards"
-      description="Instructions, notes, work results, parts and signoffs for individual maintenance tasks."
+      description="Steps, parts and signoffs for each task."
       actions={
         <>
           <TaskCsvImportButton />
@@ -352,12 +393,32 @@ function JobCardsTitle(props: {
             }
             onClick={props.onCreate}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
             New job card
           </button>
         </>
       }
     />
+  );
+}
+
+// Job cards only: a template is never worked, so it has no stage to count.
+function JobCardCounts({ s, aircraft }: { s: Snapshot; aircraft: string }) {
+  const cards = (s.taskCards ?? [])
+    .filter((t) => !aircraft || t.aircraftUuid === aircraft)
+    .filter((t) => !isTaskTemplate(t));
+  const inStage = (status: TaskCard["status"]) =>
+    cards.filter((t) => t.status === status).length;
+  return (
+    <StatsStrip className="wo-stats jc-stats">
+      <StatTile label="Job cards" value={cards.length} />
+      <StatTile label="In progress" value={inStage("in-progress")} />
+      <StatTile label="Awaiting parts" value={inStage("awaiting-parts")} />
+      <StatTile
+        label="Awaiting inspection"
+        value={inStage("awaiting-inspection")}
+      />
+    </StatsStrip>
   );
 }
 
@@ -404,63 +465,88 @@ function CardFilters({ s, filters: f }: { s: Snapshot; filters: FilterState }) {
 
 function CardRows({
   anyCards,
+  resetKey,
   ...props
 }: {
   s: Snapshot;
   rows: TaskCard[];
   anyCards: boolean;
+  resetKey: string;
   onSelect: (selection: Selection) => void;
 }) {
-  if (!props.rows.length)
-    // Without rows the table would still scroll sideways at narrow widths
-    // with nothing focusable in it, so show only the empty state.
-    return anyCards ? (
-      <EmptyState title="No matching job cards">
-        Try another search, aircraft or status.
-      </EmptyState>
-    ) : (
-      <EmptyState title="No job cards">
-        Create a card here or add one from an inspection, service requirement or
-        discrepancy.
-      </EmptyState>
-    );
+  const { s, rows } = props;
+  const lines = useMemo(() => rows.map((t) => cardLine(s, t)), [s, rows]);
+  const view = useTableView(lines, CARD_SORTS, { resetKey });
+  // Without rows the table would still scroll sideways at narrow widths
+  // with nothing focusable in it, so show only the empty state.
+  if (!rows.length) return <NoCardRows anyCards={anyCards} />;
   return (
-    <ShopTableCard label="Job cards" className="shop-jobs" stack>
-      <table className="shop-table">
-        <thead>
-          <tr>
-            <th>Task status</th>
-            <th>Card / title</th>
-            <th>Aircraft / work order</th>
-            <th>ATA chapter</th>
-            <th>Signoffs</th>
-          </tr>
-        </thead>
-        <tbody>
-          {props.rows.map((t) => (
-            <CardRow key={t.uuid} {...props} card={t} />
-          ))}
-        </tbody>
-      </table>
-    </ShopTableCard>
+    <section className="wo-list jc-cards" aria-label="Job cards">
+      <p className="wo-list-note">
+        <strong>{rows.length}</strong>{" "}
+        {rows.length === 1 ? "job card" : "job cards"}
+      </p>
+      <div className="wo-scroll">
+        <table className="data-table">
+          <CardHead th={view.th} />
+          {/* Not keyed by the view's motion key: a row holds a status change
+              or signoff in flight. */}
+          <tbody>
+            {view.rows.map((line) => (
+              <CardRow
+                key={line.card.uuid}
+                line={line}
+                onSelect={props.onSelect}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Job card pages" />
+    </section>
+  );
+}
+
+function CardHead({ th }: { th: CardView["th"] }) {
+  return (
+    <thead>
+      <tr>
+        <SortableTh {...th("status")}>Task status</SortableTh>
+        <SortableTh {...th("card")}>Card / title</SortableTh>
+        <SortableTh {...th("aircraft")}>Aircraft / work order</SortableTh>
+        <SortableTh {...th("ata")}>ATA chapter</SortableTh>
+        <SortableTh>Signoffs</SortableTh>
+      </tr>
+    </thead>
+  );
+}
+
+function NoCardRows({ anyCards }: { anyCards: boolean }) {
+  return anyCards ? (
+    <EmptyState title="No matching job cards">
+      Try another search, aircraft or status.
+    </EmptyState>
+  ) : (
+    <EmptyState title="No job cards">
+      Create one here or from an inspection, requirement or discrepancy.
+    </EmptyState>
   );
 }
 
 function CardRow(props: {
-  s: Snapshot;
-  card: TaskCard;
+  line: CardLine;
   onSelect: (selection: Selection) => void;
 }) {
-  const { s, card: t } = props;
+  const { card: t, registration, orderNumber } = props.line;
   return (
     <tr>
-      <td className="shop-wide" data-label="Task status">
+      <td className="jc-status" data-label="Task status">
         <JobCardStatus card={t} />
       </td>
-      <td className="shop-wide">
+      <td className="jc-main">
         <button
           type="button"
-          className="shop-title-button"
+          className="jc-title"
           aria-label={`Details for ${t.cardNumber}`}
           onClick={() =>
             props.onSelect({ uuid: t.uuid, workOrderUuid: t.workOrderUuid })
@@ -471,14 +557,11 @@ function CardRow(props: {
         <CardPreview card={t} />
       </td>
       <td data-label="Aircraft / work order">
-        {s.aircraft.find((a) => a.uuid === t.aircraftUuid)?.registration}
-        <small>
-          {s.workOrders?.find((w) => w.uuid === t.workOrderUuid)?.number ??
-            "Unassigned"}
-        </small>
+        {registration}
+        <small>{orderNumber || "Unassigned"}</small>
       </td>
       <td data-label="ATA chapter">{ataLabel(t.ataChapter)}</td>
-      <td className="shop-wide" data-label="Signoffs">
+      <td className="jc-signoffs" data-label="Signoffs">
         <JobCardSignoffs card={t} />
       </td>
     </tr>
@@ -1969,6 +2052,16 @@ function EvidenceUpload(props: {
 
 const label = (s: string) => s.replaceAll("-", " ");
 const nullableNumber = (s: string) => (s === "" ? null : Number(s));
+
+function cardLine(s: Snapshot, card: TaskCard): CardLine {
+  const aircraft = s.aircraft.find((a) => a.uuid === card.aircraftUuid);
+  const order = s.workOrders?.find((w) => w.uuid === card.workOrderUuid);
+  return {
+    card,
+    registration: aircraft?.registration ?? "",
+    orderNumber: order?.number ?? "",
+  };
+}
 
 function cardOrder(orderBy: CardOrder) {
   return orderBy === "zone" ? compareCardZones : compareCardNumbers;

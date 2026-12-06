@@ -55,6 +55,8 @@ export function OpsList({
  * status badge, actions, a details block and a row of secondary actions.
  *
  * @param props.tone - Icon tile tone; blue when omitted.
+ * @param props.sub - The sub-line. Wide rows cut it to one line, so a string
+ *   sub-line also becomes the line's `title`, the full text on hover.
  * @param props.meta - Text before the badge; left out when undefined, null or
  *   "" (0 still shows).
  * @param props.children - Details under the text: meters, reasons, notes.
@@ -76,13 +78,7 @@ export function OpsRow({
   const hasMeta = meta !== undefined && meta !== null && meta !== "";
   return (
     <li className={joinClassNames("ops-row", className)}>
-      <div className="ops-row-lead">
-        {icon && <IconTile icon={icon} tone={tone ?? "blue"} />}
-        <div className="ops-row-text">
-          <strong className="ops-row-title">{title}</strong>
-          {sub && <span className="ops-row-sub">{sub}</span>}
-        </div>
-      </div>
+      <OpsRowLead icon={icon} tone={tone} title={title} sub={sub} />
       {(hasMeta || badge) && (
         <div className="ops-row-status">
           {hasMeta && <span className="ops-row-meta">{meta}</span>}
@@ -164,6 +160,30 @@ export function OpsSelect({
       </select>
       <CaretDown className="ops-select-caret" size={14} aria-hidden="true" />
     </label>
+  );
+}
+
+function OpsRowLead({
+  icon,
+  tone,
+  title,
+  sub,
+}: Pick<OpsRowProps, "icon" | "tone" | "title" | "sub">) {
+  return (
+    <div className="ops-row-lead">
+      {icon && <IconTile icon={icon} tone={tone ?? "blue"} />}
+      <div className="ops-row-text">
+        <strong className="ops-row-title">{title}</strong>
+        {sub && (
+          <span
+            className="ops-row-sub"
+            title={typeof sub === "string" ? sub : undefined}
+          >
+            {sub}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

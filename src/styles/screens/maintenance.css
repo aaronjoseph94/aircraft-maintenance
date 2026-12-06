@@ -19,25 +19,55 @@
 .mx-nowrap {
   white-space: nowrap;
 }
-.mx-capitalize::first-letter {
-  text-transform: uppercase;
-}
+/* A tone sets the status dot, which also colours an alert's icon, as on every
+ * other screen. Caution has no text colour at all: gold is unreadable as
+ * text. */
 .mx-tone-warn,
 .mx-tone-warning {
-  --mx-tone: var(--warn);
-  --mx-tone-bg: var(--warn-bg);
+  --mx-dot: var(--warn-dot);
 }
 .mx-tone-danger {
-  --mx-tone: var(--danger);
-  --mx-tone-bg: var(--danger-bg);
+  --mx-dot: var(--danger-dot);
 }
 .mx-tone-good {
-  --mx-tone: var(--good);
-  --mx-tone-bg: var(--good-bg);
+  --mx-dot: var(--good-dot);
+}
+.mx-tone-blue {
+  --mx-dot: var(--active-dot);
+}
+.mx-tone-review {
+  --mx-dot: var(--review-dot);
 }
 .mx-tone-neutral {
-  --mx-tone: var(--muted);
-  --mx-tone-bg: var(--surface2);
+  --mx-dot: var(--neutral-dot);
+}
+
+/* ---------- Summary strip ---------- */
+.mx-stat-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--mx-dot);
+  /* Lifted by position, not vertical-align, so the dot never grows its
+   * label's line and the tiles' values stay level with an undotted tile. */
+  position: relative;
+  top: -1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mx-stats > .ds-stat-tile {
+    animation: rise 0.5s var(--ease) both;
+  }
+  .mx-stats > .ds-stat-tile:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+  .mx-stats > .ds-stat-tile:nth-child(3) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+  .mx-stats > .ds-stat-tile:nth-child(n + 4) {
+    animation-delay: calc(3 * var(--stagger));
+  }
 }
 
 /* ---------- Filter row ---------- */
@@ -50,14 +80,14 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
+  min-height: var(--control-h);
+  padding: 0 13px;
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
   color: var(--muted);
-  font-size: 14.5px;
+  font-size: var(--control-fs);
   cursor: pointer;
   transition: border-color var(--dur-fast);
 }
@@ -74,14 +104,14 @@
   -webkit-appearance: none;
   min-width: 0;
   max-width: 100%;
-  min-height: 42px;
+  min-height: calc(var(--control-h) - 2px);
   margin: 0;
   padding: 0 22px 0 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--control-fs);
   font-weight: var(--fw-regular);
   text-overflow: ellipsis;
   cursor: pointer;
@@ -103,6 +133,22 @@
   flex: 1 1 340px;
   max-width: 520px;
 }
+/* Phones keep the shared, smaller chips (design.css). */
+@media (min-width: 760px) {
+  .mx-status-filter > button {
+    min-height: var(--control-h);
+  }
+}
+/* Inspections: the status pills share the row with the selects. When both
+ * no longer fit, the selects wrap below, still on the right; on a phone the
+ * pills scroll inside their own line, so they never widen the page. */
+.mx-insp-filters > .mx-status-filter {
+  flex: 0 1 auto;
+}
+.mx-insp-filters > .ds-toolbar-end {
+  gap: 12px;
+  justify-content: flex-end;
+}
 @media (max-width: 759px) {
   .mx-filters > .mx-select {
     flex: 1 1 calc(50% - 6px);
@@ -120,38 +166,33 @@
     margin-left: 0;
     max-width: 100%;
   }
+  .mx-insp-filters > .ds-toolbar-end {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .mx-insp-filters > .ds-toolbar-end > .mx-select {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+  }
+  .mx-insp-filters > .ds-toolbar-end > .mx-select:first-child {
+    flex-basis: 100%;
+  }
+  .mx-insp-filters > .ds-toolbar-end > .mx-select select {
+    flex: 1;
+  }
   .mx-stats.ds-stats-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .mx-stats .ds-stat-tile {
-    padding: 16px 18px;
-  }
-  .mx-stats .ds-stat-value {
-    font-size: 26px;
-  }
-}
-
-/* ---------- Inspections: status share ---------- */
-.mx-insp-summary {
-  max-width: 480px;
-  margin-bottom: 24px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .mx-insp-summary {
-    animation: rise 0.5s 0.08s var(--ease) both;
-  }
-}
-/* The donut is left out on phones, where each row already says its status. */
-@media (max-width: 759px) {
-  .mx-insp-summary {
-    display: none;
   }
 }
 
 /* ---------- Inspections: one row per schedule, in one card ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .mx-insp-card {
+    animation: rise 0.5s 0.12s var(--ease) both;
+  }
+}
 table.mx-insp-table {
-  --cols: minmax(0, 1.2fr) minmax(0, 1.2fr) 336px;
-  container: mx-insp / inline-size;
+  --cols: minmax(0, 1.6fr) minmax(0, 1fr);
   display: block;
   width: 100%;
   white-space: normal;
@@ -160,18 +201,19 @@ table.mx-insp-table {
 .mx-insp-table > :is(thead, tbody) {
   display: block;
 }
-/* Same look as .ds-row-head, which cannot be used here: it leaves the
- * accessibility tree on phones, and this header must stay readable there. */
+/* The .data-table header look: 44px tall, so a sort button fills it. Narrower
+ * screens only hide it visually (below), so screen readers keep the column
+ * names. */
 .mx-insp-head > tr {
   display: grid;
   grid-template-columns: var(--cols);
-  gap: 0 24px;
-  padding: 13px 24px;
+  align-items: center;
+  gap: 0 40px;
+  min-height: 44px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
 }
 .mx-insp-head > tr > th {
   font-weight: var(--fw-regular);
@@ -183,13 +225,28 @@ table.mx-insp-table {
   letter-spacing: inherit;
   text-align: left;
 }
+/* One card per schedule: what it is and its facts, any parts shortage, and
+ * every action on one line, all beside the due meters, so each row reads
+ * the same whatever it holds. The last row takes any spare height, keeping
+ * the actions right under the facts. */
 .mx-insp-row {
   display: grid;
   grid-template-columns: var(--cols);
-  gap: 12px 24px;
-  align-items: center;
-  padding: 20px 24px;
+  grid-template-areas:
+    "main due"
+    "parts due"
+    "actions due";
+  grid-template-rows: auto auto 1fr;
+  gap: 12px 40px;
+  padding: 18px 24px;
   border-top: 1px solid var(--border);
+}
+/* Without parts the empty area would still add a row gap. */
+.mx-insp-row:has(> .mx-insp-parts:empty) {
+  grid-template-areas:
+    "main due"
+    "actions due";
+  grid-template-rows: auto 1fr;
 }
 .mx-insp-row:first-child {
   border-top: 0;
@@ -201,11 +258,17 @@ table.mx-insp-table {
   border: 0;
   font-size: 15px;
 }
-.mx-insp-text {
+.mx-insp-row > .mx-insp-main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: 6px;
+}
+.mx-insp-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 .mx-insp-title {
   font-size: 16px;
@@ -213,44 +276,74 @@ table.mx-insp-table {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.mx-insp-sub,
-.mx-insp-note {
-  font-size: 13px;
-  font-weight: var(--fw-light);
+.mx-insp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   color: var(--muted);
+  font-size: 12.5px;
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+.mx-insp-notes {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: var(--fw-light);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.mx-insp-note:empty {
+/* Label and value pairs in two aligned columns. */
+.mx-insp-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.mx-insp-facts:empty {
   display: none;
 }
+.mx-insp-fact {
+  display: contents;
+}
+.mx-insp-fact > dt {
+  color: var(--muted);
+  font-weight: var(--fw-light);
+}
+.mx-insp-fact > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .mx-insp-row > .mx-insp-due {
+  grid-area: due;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
-/* The due value ("Due 2026-08-24", kept on one line: a date split at a
- * hyphen misreads) sits beside the amount left while it fits there, and
- * drops under the amount when it does not; the meter runs the full width
- * below. A narrow column once squeezed the value to a letter a line.
- * RemainingMeter's wrapper is flattened so its amount, track and "Overdue"
- * word become items of this row. */
+/* The amount left and the due value share a line; the meter runs the full
+ * width under them. RemainingMeter's wrapper is flattened so its amount,
+ * track and "Overdue" word become cells of this grid. */
 .mx-due-line {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "left word what"
+    "bar bar bar";
   align-items: baseline;
-  gap: 7px 10px;
+  gap: 6px 10px;
   font-size: 14px;
-}
-/* A line without a meter keeps the meter row's gap below it, as before. */
-.mx-due-line:not(:has(.remaining-meter-track)) {
-  padding-bottom: 7px;
 }
 .mx-due-line > .remaining-meter {
   display: contents;
 }
 .mx-due-what {
-  order: 1;
-  flex: 1 1 0;
+  grid-area: what;
+  min-width: 0;
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -258,6 +351,7 @@ table.mx-insp-table {
   overflow-wrap: anywhere;
 }
 .mx-due-line > .mx-due-what:only-child {
+  grid-area: left;
   text-align: left;
 }
 .mx-due-basis {
@@ -267,84 +361,135 @@ table.mx-insp-table {
   content: "· ";
 }
 .mx-due-left {
+  grid-area: left;
   color: var(--muted);
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* The limit that drives the status is ink; the pill and the meter carry the
+ * status colour, so the amount itself is never coloured text. */
 .mx-due-left.lead {
   color: var(--text);
 }
-.mx-due-left.lead.mx-tone-warn,
-.mx-due-left.lead.mx-tone-danger {
-  color: var(--mx-tone);
-}
 .mx-due-line .remaining-meter-track {
-  order: 2;
+  grid-area: bar;
   display: block;
-  flex-basis: 100%;
+  width: 100%;
 }
-.mx-insp-row > .mx-insp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+.mx-due-line .remaining-meter-word {
+  grid-area: word;
 }
-.mx-insp-actions > .ds-pill {
-  margin-right: 6px;
+.mx-insp-due > .mx-insp-note {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: var(--fw-light);
 }
-/* Parts and work actions are a quiet line of links under the row, so the
- * row keeps one filled button. */
-.mx-insp-row > .mx-insp-tools {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 20px;
-  margin-top: -6px;
+
+/* Parts: the availability badge over a small table, in a tinted panel so
+ * the shortage and its figures read as one thing. */
+.mx-insp-row > .mx-insp-parts {
+  grid-area: parts;
 }
-.mx-insp-row > .mx-insp-tools:empty {
+.mx-insp-row > .mx-insp-parts:empty {
   display: none;
 }
-.mx-insp-row > .mx-insp-tools > .button {
-  min-height: 40px;
-  padding: 6px 2px;
+.mx-insp-parts > .parts-availability {
+  max-width: 760px;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface2) 55%, transparent);
+}
+.mx-insp-parts .parts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-insp-parts .parts-table th {
+  padding: 0 0 4px 12px;
   border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-light);
+  letter-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.mx-insp-parts .parts-table td {
+  padding: 4px 0 0 12px;
+  border: 0;
+  color: var(--text);
+  text-align: right;
+  vertical-align: baseline;
+}
+.mx-insp-parts .parts-table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.mx-insp-parts .parts-table-number {
+  font-weight: var(--fw-medium);
+}
+.mx-insp-parts .parts-table-where {
+  margin-left: 8px;
+  color: var(--muted);
+  font-weight: var(--fw-light);
+}
+.mx-insp-parts .is-short > td:nth-child(4) {
+  font-weight: var(--fw-medium);
+}
+.mx-insp-parts .parts-table-caption {
+  display: none;
+}
+
+/* Actions: Complete and Details first, then the parts and work tools as
+ * quiet buttons, all on one line that wraps when it must. */
+.mx-insp-row > .mx-insp-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 8px 16px;
+}
+.mx-insp-main-actions,
+.mx-insp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mx-insp-tools {
+  gap: 2px;
+}
+.mx-insp-tools:empty {
+  display: none;
+}
+/* Not the table cell's spacing between buttons: the line sets its gaps. */
+.mx-insp-actions .button.small {
+  margin: 0;
+}
+.mx-insp-tools > .button.small {
+  padding-inline: 10px;
+  border-color: transparent;
   background: none;
   box-shadow: none;
   color: var(--blue-ink);
-  font-size: 14px;
-  font-weight: var(--fw-medium);
 }
-.mx-insp-row > .mx-insp-tools > .button:hover:not(:disabled) {
+.mx-insp-tools > .button:hover:not(:disabled) {
   transform: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--surface2) 70%, transparent);
 }
-.mx-insp-tools > .parts-availability {
-  flex: 1 1 100%;
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
+.mx-due-line .remaining-meter-fill {
+  animation: grow var(--dur-bar) var(--ease) both;
 }
-@media (hover: hover) and (pointer: fine) {
-  .mx-insp-row {
-    transition: background-color var(--dur-fast);
-  }
-  .mx-insp-row:hover {
-    background: color-mix(in srgb, var(--surface2) 45%, transparent);
-  }
-  .mx-due-line .remaining-meter-fill {
-    animation: grow var(--dur-bar) var(--ease) both;
-  }
-}
-/* The three columns need two of at least 200 px beside the 336 px actions:
- * 2 x 200 + 336 + 2 x 24 gaps + 2 x 24 padding = 832 px. With less room
- * (most tablets, the sidebar's first widths, larger text) the actions move
- * under the row, and the column header no longer lines up with the restacked
- * cells, so it goes back to being read but not seen. */
-@container mx-insp (max-width: 831px) {
+/* Below the desktop width the column header no longer lines up with the
+ * restacked cells, so it goes back to being read but not seen. */
+@media (max-width: 1099px) {
   .mx-insp-head {
     position: absolute;
     width: 1px;
@@ -355,33 +500,82 @@ table.mx-insp-table {
   }
   .mx-insp-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "main due"
+      "parts parts"
+      "actions actions";
+    grid-template-rows: auto;
+    column-gap: 24px;
   }
-  .mx-insp-row > .mx-insp-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-  .mx-insp-row > .mx-insp-tools {
-    margin-top: 0;
+  .mx-insp-row:has(> .mx-insp-parts:empty) {
+    grid-template-areas:
+      "main due"
+      "actions actions";
+    grid-template-rows: auto;
   }
 }
+/* A phone stacks the card: facts, due meters, parts, then the actions, with
+ * Complete and Details sharing the first line of them. Each part becomes a
+ * line of captioned figures. */
 @media (max-width: 759px) {
   .mx-insp-row {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main" "due" "parts" "actions";
     gap: 14px;
     padding: 18px;
   }
-  .mx-insp-actions > .ds-pill {
-    margin-right: 0;
+  .mx-insp-row:has(> .mx-insp-parts:empty) {
+    grid-template-areas: "main" "due" "actions";
   }
-  .mx-insp-row > .mx-insp-tools {
-    gap: 0 18px;
-    margin-top: -6px;
+  .mx-insp-main-actions {
+    flex: 1 1 100%;
+  }
+  .mx-insp-main-actions > .button {
+    flex: 1 1 0;
+  }
+  .mx-insp-tools {
+    gap: 4px;
+    margin-left: -10px;
+  }
+  .mx-insp-parts .parts-table,
+  .mx-insp-parts .parts-table > tbody {
+    display: block;
+  }
+  .mx-insp-parts .parts-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mx-insp-parts .parts-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding: 6px 0;
+  }
+  .mx-insp-parts .parts-table td {
+    padding: 0;
+    text-align: left;
+  }
+  .mx-insp-parts .parts-table-part {
+    flex: 1 1 100%;
+  }
+  .mx-insp-parts .parts-table-caption {
+    display: inline;
+    margin-right: 4px;
+    color: var(--muted);
+    font-weight: var(--fw-light);
   }
 }
 
 /* ---------- Record rows (inventory, components) ---------- */
 .mx-records-card.ds-list-card {
   padding: 2px 24px;
+}
+/* The pager's rule runs to the card's edges, past the card's padding. */
+.mx-records-pager.dt-pager {
+  margin-inline: -24px;
 }
 table.mx-records {
   display: block;
@@ -447,11 +641,9 @@ table.mx-records {
 }
 .mx-fact-label {
   margin-bottom: 2px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: var(--fw-regular);
-  letter-spacing: 0.08em;
   line-height: 1.3;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .mx-fact-value {
@@ -497,99 +689,178 @@ table.mx-records {
   gap: 8px;
 }
 
-/* Inventory: identity + quantity, six labelled facts, then actions. */
+/* Inventory header: "Request parts" is a small button wherever else it
+   appears (PartsRequests.tsx); beside the band's other actions it takes
+   their full size. Phones already size every band action alike. */
+@media (min-width: 760px) {
+  .mx-inv-header .ds-page-actions .button.small {
+    min-height: var(--control-h);
+    padding: var(--control-pad-y) var(--control-pad-x);
+    font-size: var(--control-fs);
+  }
+}
+/* Why "New stock item" is disabled, under it on the band. A glass chip, as
+   the band's pale end gives plain white text too little contrast. */
+.mx-inv-blocker {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  margin: 0;
+}
+.mx-inv-blocker > span {
+  padding: 5px 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--on-band);
+  font-size: var(--fs-meta);
+}
+/* Phones lift the primary action to the top (design.css); the reason
+   follows it there. */
+@media (max-width: 759px) {
+  .mx-inv-blocker {
+    order: -1;
+    justify-content: flex-start;
+  }
+}
+
+/* Inventory: identity and status on top, three groups of facts (stock
+ * levels, where and condition, purchase) on soft panels, then one filled
+ * action with quiet tools. Every row, stock lot or stored component, has the
+ * same cells, so the panels line up down the list. */
 .mx-inv-row {
-  grid-template-columns: 44px repeat(6, minmax(0, 1fr));
+  grid-template-columns: 44px repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    "main main main qty"
+    ". stock where purchase"
+    ". actions actions actions";
+  column-gap: 12px;
 }
 .mx-inv-row > .mx-cell-main {
-  grid-area: 1 / 1 / 2 / 6;
+  grid-area: main;
+  margin-right: 4px;
 }
 .mx-inv-row > .mx-cell-qty {
-  grid-area: 1 / 6 / 2 / 8;
+  grid-area: qty;
 }
-.mx-inv-row > :nth-child(2) {
-  grid-area: 2 / 2;
+.mx-inv-row > .mx-inv-stock {
+  grid-area: stock;
 }
-.mx-inv-row > :nth-child(3) {
-  grid-area: 2 / 3;
+.mx-inv-row > .mx-inv-where {
+  grid-area: where;
 }
-.mx-inv-row > :nth-child(5) {
-  grid-area: 2 / 4;
-}
-.mx-inv-row > :nth-child(6) {
-  grid-area: 2 / 5;
-}
-.mx-inv-row > :nth-child(7) {
-  grid-area: 2 / 6;
-}
-.mx-inv-row > :nth-child(8) {
-  grid-area: 2 / 7;
+.mx-inv-row > .mx-inv-purchase {
+  grid-area: purchase;
 }
 .mx-inv-row > .mx-cell-actions {
-  grid-area: 3 / 2 / 4 / -1;
+  grid-area: actions;
 }
+.mx-records td.mx-inv-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--sheet);
+}
+.mx-inv-group > .mx-fact-label {
+  margin: 0;
+  font-size: var(--fs-eyebrow);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mx-inv-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.mx-inv-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mx-inv-facts dt {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.mx-inv-facts dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: var(--fw-medium);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.mx-inv-facts dd .ds-pill {
+  margin-left: 4px;
+}
+.mx-inv-none {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.mx-inv-row .mx-qty {
+  gap: 12px;
+}
+/* The tools read as links, as on discrepancy reports, so each card shows
+   one filled button. */
+.mx-inv-tools {
+  display: contents;
+}
+.mx-inv-tools .button.small {
+  padding-inline: 12px;
+  border-color: transparent;
+  background: none;
+  color: var(--blue-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mx-inv-tools .button.small:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--blue-soft);
+  }
+}
+/* Tablets: the stock and location panels share a line, purchase follows. */
 @media (max-width: 1099px) {
   .mx-inv-row {
-    grid-template-columns: 44px repeat(3, minmax(0, 1fr));
-  }
-  .mx-inv-row > .mx-cell-main {
-    grid-area: 1 / 1 / 2 / 4;
-  }
-  .mx-inv-row > .mx-cell-qty {
-    grid-area: 1 / 4 / 2 / 5;
-  }
-  .mx-inv-row > :nth-child(5) {
-    grid-area: 2 / 4;
-  }
-  .mx-inv-row > :nth-child(6) {
-    grid-area: 3 / 2;
-  }
-  .mx-inv-row > :nth-child(7) {
-    grid-area: 3 / 3;
-  }
-  .mx-inv-row > :nth-child(8) {
-    grid-area: 3 / 4;
-  }
-  .mx-inv-row > .mx-cell-actions {
-    grid-area: 4 / 2 / 5 / -1;
+    grid-template-columns: 44px repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "main main qty"
+      ". stock where"
+      ". purchase ."
+      ". actions actions";
   }
 }
+/* Phones: status beside the name, then each panel at full width. */
 @media (max-width: 759px) {
   .mx-records-card.ds-list-card {
     padding: 2px 18px;
   }
+  .mx-records-pager.dt-pager {
+    margin-inline: -18px;
+  }
   .mx-inv-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 14px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main qty"
+      "stock stock"
+      "where where"
+      "purchase purchase"
+      "actions actions";
+    row-gap: 12px;
   }
-  .mx-inv-row > .mx-cell-main {
-    grid-area: 1 / 1 / 2 / -1;
+  .mx-inv-row .mx-qty {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 6px;
   }
-  .mx-records .mx-inv-row > td.mx-cell-qty {
-    grid-area: 2 / 1 / 3 / -1;
-    align-items: flex-start;
-    text-align: left;
-  }
-  .mx-inv-row > :nth-child(2) {
-    grid-area: 3 / 1;
-  }
-  .mx-inv-row > :nth-child(3) {
-    grid-area: 3 / 2;
-  }
-  .mx-inv-row > :nth-child(5) {
-    grid-area: 4 / 1;
-  }
-  .mx-inv-row > :nth-child(6) {
-    grid-area: 4 / 2;
-  }
-  .mx-inv-row > :nth-child(7) {
-    grid-area: 5 / 1;
-  }
-  .mx-inv-row > :nth-child(8) {
-    grid-area: 5 / 2;
-  }
-  .mx-inv-row > .mx-cell-actions {
-    grid-area: 6 / 1 / 7 / -1;
+  .mx-inv-row > .mx-cell-actions > .button {
+    flex: 1 1 0;
   }
 }
 
@@ -793,37 +1064,85 @@ table.mx-records {
   font-size: 14.5px;
   color: var(--muted);
 }
+/* A component's details: the toolbar, the facts card and each section below
+ * them sit one even gap apart, whatever margins their own styles bring. */
+.mx-comp-details {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.mx-comp-details > * {
+  margin-block: 0;
+}
+.mx-comp-details > section > h3 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.2px;
+}
+.mx-comp-details > section.inv-attachments > h3 {
+  margin-bottom: 4px;
+}
+/* The primary action ends the row; the rest wrap beside it. */
+.mx-comp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
+}
+.mx-comp-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mx-comp-toolbar > .button.primary {
+  margin-left: auto;
+}
+.mx-comp-details .mx-detail-list {
+  padding: 18px 22px;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+.mx-comp-details .mx-detail-notes {
+  max-width: 60ch;
+  white-space: pre-line;
+}
+/* An inset table in a dialog: the table scrolls sideways inside the card
+ * and the pager stays put under it. Sortable headers and the pager come
+ * from src/styles/dataTable.css. */
 .mx-table-card {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-tile);
 }
 table.mx-table {
   width: 100%;
   min-width: 720px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   white-space: normal;
 }
-.mx-table th {
-  padding: 14px 16px;
+table.mx-table th {
+  height: 44px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
-  background: transparent;
+  background: var(--surface2);
   color: var(--muted);
-  font-size: 12px;
-  font-weight: var(--fw-medium);
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  font-weight: var(--fw-regular);
   text-align: left;
-  text-transform: uppercase;
   white-space: nowrap;
 }
-.mx-table td {
+table.mx-table td {
   padding: 14px 16px;
   color: var(--text);
   border-bottom: 1px solid var(--border);
   font-size: 14.5px;
   vertical-align: top;
 }
-.mx-table tr:last-child td {
+table.mx-table tbody tr:last-child td {
   border-bottom: 0;
 }
 .mx-table-kicker {
@@ -862,6 +1181,20 @@ table.mx-table {
   .mx-detail-list dd {
     margin-bottom: 10px;
   }
+  /* A component's facts keep their two columns on a phone, so each value
+   * sits beside its label instead of doubling the list's height. */
+  .mx-comp-details .mx-detail-list {
+    grid-template-columns: minmax(88px, 34%) minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 16px;
+  }
+  .mx-comp-details .mx-detail-list dd {
+    margin-bottom: 0;
+  }
+  .mx-comp-toolbar > .button.primary {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
 }
 
 /* ---------- Motion (mouse-and-keyboard screens only) ---------- */
@@ -894,15 +1227,15 @@ table.mx-table {
   font-size: 14.5px;
   line-height: 1.45;
 }
-.mx-rt > :last-child > .mx-rt-row:last-child {
+/* The last body row drops its rule: the card's edge, or the pager's own
+ * rule in a paged list, closes it. */
+.mx-rt [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row:last-child {
   border-bottom: 0;
 }
 .mx-rt-head > .mx-rt-row {
   padding-block: 13px;
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
 }
 .mx-rt-row > [role="cell"] {
   min-width: 0;
@@ -948,14 +1281,6 @@ table.mx-table {
   min-height: 32px;
   color: var(--blue-ink);
   font-size: 13.5px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .mx-rt-row {
-    transition: background-color var(--dur-fast);
-  }
-  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row:hover {
-    background: color-mix(in srgb, var(--surface2) 50%, transparent);
-  }
 }
 /* Restacked: the main cell and the actions take the full width, the other
  * cells pair up under their own captions, and a leading checkbox sits in
@@ -1065,11 +1390,16 @@ table.mx-table {
   gap: 14px;
   margin-top: 20px;
 }
-.mx-tpl-card {
+/* An inset tile inside the dialog, not a raised card on a card. */
+.mx-tpl-card.ds-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px 20px;
   align-items: center;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+  box-shadow: none;
 }
 .mx-tpl-card strong {
   display: block;
@@ -1122,6 +1452,9 @@ table.mx-table {
   margin: 0 0 16px;
 }
 .mx-alerts-settings a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 14px;
   color: var(--blue-ink);
   font-weight: var(--fw-medium);
@@ -1132,15 +1465,14 @@ table.mx-table {
 .mx-alert-row.ds-row {
   --cols: auto minmax(0, 1fr) auto;
   gap: 10px 16px;
-  transition: background-color var(--dur);
-}
-/* Unread rows carry a tint and a dot; the row's hidden "Unread:" prefix
- * says the same to a screen reader. */
-.mx-alert-row:not(.is-read) {
-  background: color-mix(in srgb, var(--blue-soft) 60%, transparent);
 }
 .mx-alert-icon {
-  color: var(--mx-tone, var(--muted));
+  color: var(--mx-dot, var(--muted));
+}
+/* Caution icons take --warn-icon (docs/wiki/Colours.md). */
+.mx-tone-warn .mx-alert-icon,
+.mx-tone-warning .mx-alert-icon {
+  color: var(--warn-icon);
 }
 .mx-tone-neutral .mx-alert-icon {
   color: var(--blue);
@@ -1157,8 +1489,13 @@ table.mx-table {
   color: var(--muted);
   text-wrap: pretty;
 }
-/* Read rows step back through weight rather than opacity, so their text
- * keeps 4.5:1 contrast in both themes. */
+/* Rows stay on the card's white (Aaron's call): unread ones are marked by a
+ * dot and a bolder title, and the hidden "Unread:" prefix says the same to a
+ * screen reader. Read rows step back through weight rather than opacity, so
+ * their text keeps 4.5:1 contrast in both themes. */
+.mx-alert-row:not(.is-read) .mx-alert-text strong {
+  font-weight: var(--fw-semibold);
+}
 .mx-alert-row.is-read .mx-alert-text strong {
   font-weight: var(--fw-regular);
 }
@@ -1178,8 +1515,8 @@ table.mx-table {
 .mx-alert-mark {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--control-h);
+  height: var(--control-h);
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -1189,7 +1526,7 @@ table.mx-table {
     color var(--dur-fast);
 }
 .mx-alert-mark:hover {
-  background: var(--surface);
+  background: var(--surface2);
   color: var(--text);
 }
 @media (max-width: 759px) {

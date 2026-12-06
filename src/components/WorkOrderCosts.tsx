@@ -3,7 +3,8 @@
  * Layer: UI. React components; cost rules live in src/domain/costs.ts.
  * Dependencies: react, @phosphor-icons/react, src/data (store,
  *   historyPages: an older order's costs come with its page), src/domain
- *   (model, programs, workOrders, costs), ./ShopList, ./ui, ./costs.css.
+ *   (model, programs, workOrders, costs), ./DataTable, ./ShopList, ./ui,
+ *   ./costs.css.
  */
 import { useState } from "react";
 import { Trash } from "@phosphor-icons/react";
@@ -24,9 +25,10 @@ import {
   workOrderCosts,
   type CostCommand,
 } from "../domain/costs";
-import { ShopPill } from "./ShopList";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import { AsyncForm, Field, errorText, value } from "./ui";
 import "./costs.css";
+import { StatusPill } from "./design";
 
 type Costs = ReturnType<typeof workOrderCosts>;
 type View = {
@@ -38,6 +40,28 @@ type View = {
   run: (command: CostCommand) => Promise<void>;
 };
 type ViewProps = { view: View };
+/** How each sortable column of the labor table orders its entries. */
+export const LABOR_SORTS = {
+  date: { type: "date", value: (e) => e.date },
+  technician: { type: "text", value: (e) => e.technician },
+  hours: { type: "number", value: (e) => laborSeconds(e) },
+  rate: { type: "number", value: (e) => e.rateCents ?? 0 },
+  amount: { type: "number", value: (e) => laborCents(e) },
+} satisfies TableSorts<Costs["labor"][number]>;
+/** How each sortable column of the parts issued table orders its lines. */
+export const PART_SORTS = {
+  part: { type: "text", value: (p) => p.partNumber },
+  quantity: { type: "number", value: (p) => p.quantity },
+  unitCost: { type: "number", value: (p) => p.unitCents },
+  amount: { type: "number", value: (p) => p.totalCents },
+} satisfies TableSorts<Costs["parts"][number]>;
+/** How each sortable column of the other costs table orders its entries. */
+export const OTHER_SORTS = {
+  date: { type: "date", value: (e) => e.date },
+  description: { type: "text", value: (e) => e.description },
+  amount: { type: "number", value: (e) => e.amountCents },
+} satisfies TableSorts<Costs["other"][number]>;
+
 type UnitCostProps = {
   label: string;
   manual: boolean;
@@ -120,29 +144,31 @@ function CostTotals({ costs }: { costs: Costs }) {
 
 function LaborCosts({ view }: ViewProps) {
   const { costs, admin, writable } = view;
+  const table = useTableView(costs.labor, LABOR_SORTS);
   return (
     <>
       <h4>Labor · {formatLaborHours(costs.laborSeconds)} h</h4>
       <div className="table-wrap">
-        <table>
+        <table className="data-table">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Technician</th>
-              <th>Hours</th>
-              {admin && <th>Rate</th>}
-              {admin && <th>Amount</th>}
+              <SortableTh {...table.th("date")}>Date</SortableTh>
+              <SortableTh {...table.th("technician")}>Technician</SortableTh>
+              <SortableTh {...table.th("hours")}>Hours</SortableTh>
+              {admin && <SortableTh {...table.th("rate")}>Rate</SortableTh>}
+              {admin && <SortableTh {...table.th("amount")}>Amount</SortableTh>}
               {writable && <ActionsHeading />}
             </tr>
           </thead>
-          <tbody>
-            {costs.labor.map((entry) => (
+          <tbody key={table.motionKey} className="dt-body">
+            {table.rows.map((entry) => (
               <LaborRow key={entry.uuid} entry={entry} view={view} />
             ))}
           </tbody>
         </table>
         {!costs.labor.length && <p className="muted">No labor recorded.</p>}
       </div>
+      <Pager {...table.pager} label="Labor pages" />
       {writable && <LaborForm view={view} />}
     </>
   );
@@ -246,21 +272,23 @@ function RateField({ rate }: { rate: number | undefined }) {
 
 function PartCosts({ view }: ViewProps) {
   const { parts } = view.costs;
+  const table = useTableView(parts, PART_SORTS);
   return (
     <>
       <h4>Parts issued</h4>
       <div className="table-wrap">
-        <table>
+        <table className="data-table">
           <thead>
             <tr>
-              <th>Part</th>
-              <th>Quantity</th>
-              <th>Unit cost</th>
-              <th>Amount</th>
+              <SortableTh {...table.th("part")}>Part</SortableTh>
+              <SortableTh {...table.th("quantity")}>Quantity</SortableTh>
+              <SortableTh {...table.th("unitCost")}>Unit cost</SortableTh>
+              <SortableTh {...table.th("amount")}>Amount</SortableTh>
             </tr>
           </thead>
+          {/* Not keyed by the motion key: a row holds a typed unit cost. */}
           <tbody>
-            {parts.map((part) => (
+            {table.rows.map((part) => (
               <PartRow
                 // A stock item issued at two prices has two lines.
                 key={`${part.stockUuid} ${part.unitCents ?? ""}`}
@@ -271,11 +299,10 @@ function PartCosts({ view }: ViewProps) {
           </tbody>
         </table>
         {!parts.length && (
-          <p className="muted">
-            No stock has been issued to this work order through parts requests.
-          </p>
+          <p className="muted">No stock issued to this order yet.</p>
         )}
       </div>
+      <Pager {...table.pager} label="Parts issued pages" />
     </>
   );
 }
@@ -293,7 +320,9 @@ function PartRow({
       <td>{p.quantity}</td>
       <td>
         {p.unitCents === undefined ? (
-          <ShopPill tone="warn">No unit cost</ShopPill>
+          <StatusPill toneIcon tone="warn">
+            No unit cost
+          </StatusPill>
         ) : (
           <>
             {formatCents(p.unitCents)}
@@ -322,21 +351,22 @@ function PartRow({
 
 function OtherCosts({ view }: ViewProps) {
   const { costs, order, writable } = view;
+  const table = useTableView(costs.other, OTHER_SORTS);
   return (
     <>
       <h4>Other costs</h4>
       <div className="table-wrap">
-        <table>
+        <table className="data-table">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Description</th>
-              <th>Amount</th>
+              <SortableTh {...table.th("date")}>Date</SortableTh>
+              <SortableTh {...table.th("description")}>Description</SortableTh>
+              <SortableTh {...table.th("amount")}>Amount</SortableTh>
               {writable && <ActionsHeading />}
             </tr>
           </thead>
-          <tbody>
-            {costs.other.map((entry) => (
+          <tbody key={table.motionKey} className="dt-body">
+            {table.rows.map((entry) => (
               <OtherRow key={entry.uuid} entry={entry} view={view} />
             ))}
           </tbody>
@@ -345,6 +375,7 @@ function OtherCosts({ view }: ViewProps) {
           <p className="muted">No other costs recorded.</p>
         )}
       </div>
+      <Pager {...table.pager} label="Other cost pages" />
       {writable && <OtherCostForm order={order} costs={costs} />}
     </>
   );
@@ -435,7 +466,7 @@ function DateField() {
 
 function ActionsHeading() {
   return (
-    <th>
+    <th scope="col">
       <span className="sr-only">Actions</span>
     </th>
   );

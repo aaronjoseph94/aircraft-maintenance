@@ -4,8 +4,9 @@
  * Layer: UI. Styles for RemainingMeter.tsx only.
  * Dependencies: src/styles/tokens.css (colours, both themes).
  *
- * An overdue limit keeps an empty track with a danger outline, so the meter
- * reads as spent rather than missing.
+ * An overdue limit keeps an empty track on the alert wash, so the meter reads
+ * as spent rather than missing; the word "Overdue" beside it is ink, because
+ * status is never coloured text.
  */
 .remaining-meter {
   display: inline-flex;
@@ -17,26 +18,38 @@
   display: inline-block;
   flex: none;
   width: 72px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--surface2);
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
   overflow: hidden;
 }
 .remaining-meter-fill {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--blue);
+  /* Scheduled is neutral, as its status pill is; blue means an action. */
+  background: var(--neutral-dot);
 }
 .remaining-due-soon .remaining-meter-fill {
-  background: var(--warn);
+  background: var(--warn-dot);
 }
 .remaining-overdue .remaining-meter-track {
   background: var(--danger-bg);
-  box-shadow: inset 0 0 0 1px var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger-dot);
 }
 .remaining-meter-word {
-  color: var(--danger);
-  font-size: 0.75rem;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+}
+.remaining-meter-word::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger-dot);
 }

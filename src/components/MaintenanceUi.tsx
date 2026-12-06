@@ -3,14 +3,16 @@
  *   filter select, the visible caption of a record fact cell, and a table of
  *   rows that restacks on narrow screens.
  * Layer: UI. Presentational components; no state or data access.
- * Dependencies: src/components/design.tsx (IconType), @phosphor-icons/react,
+ * Dependencies: src/components/design.tsx (IconType, useBreakpoint),
+ *   src/components/DataTable.tsx (sortable headers), @phosphor-icons/react,
  *   src/styles/screens/maintenance.css.
  *
  * Candidates for promotion into src/components/design.tsx.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { CaretDown } from "@phosphor-icons/react";
-import type { IconType } from "./design";
+import { SortableColumnHeader, type ThSortProps } from "./DataTable";
+import { useBreakpoint, type IconType } from "./design";
 import "../styles/screens/maintenance.css";
 
 /**
@@ -78,6 +80,11 @@ export function FactLabel({ children }: { children: ReactNode }) {
  * @param props.hiddenColumns - Headers read by screen readers but not
  *   shown, such as "Actions" over a column of buttons.
  * @param props.children - {@link RowsRow} elements.
+ * @param props.footer - Shown inside the card under the rows, outside the
+ *   table: the list's pager.
+ * @param props.sorts - Sort props by column header text, from
+ *   `useTableView(...).th(key)`; the header buttons show from 1100px, where
+ *   the header row does.
  */
 export function RowsTable({
   label,
@@ -86,6 +93,8 @@ export function RowsTable({
   hiddenColumns = [],
   className,
   children,
+  footer,
+  sorts,
 }: {
   label: string;
   columns: readonly string[];
@@ -93,28 +102,58 @@ export function RowsTable({
   hiddenColumns?: readonly string[];
   className?: string;
   children: ReactNode;
+  footer?: ReactNode;
+  sorts?: ColumnSorts;
 }) {
-  return (
+  const table = (
     <div
-      className={"mx-rt ds-rows" + (className ? " " + className : "")}
+      className={footer ? undefined : rowsClass(className)}
       role="table"
       aria-label={label}
       style={{ "--cols": cols } as CSSProperties}
     >
-      <div role="rowgroup" className="mx-rt-head">
-        <div role="row" className="mx-rt-row">
-          {columns.map((column) => (
-            <span role="columnheader" key={column}>
-              <span className={hiddenColumns.includes(column) ? "sr-only" : ""}>
-                {column}
-              </span>
-            </span>
-          ))}
-        </div>
-      </div>
+      <RowsHead columns={columns} hiddenColumns={hiddenColumns} sorts={sorts} />
       <div role="rowgroup">{children}</div>
     </div>
   );
+  if (!footer) return table;
+  return (
+    <div className={rowsClass(className)}>
+      {table}
+      {footer}
+    </div>
+  );
+}
+
+type ColumnSorts = Readonly<Partial<Record<string, ThSortProps>>>;
+
+function RowsHead(props: {
+  columns: readonly string[];
+  hiddenColumns: readonly string[];
+  sorts?: ColumnSorts;
+}) {
+  // Below desktop width the header row is visually hidden, and a focusable
+  // button there would take keyboard focus out of sight.
+  const sorts = useBreakpoint() === "desktop" ? props.sorts : undefined;
+  return (
+    <div role="rowgroup" className="mx-rt-head">
+      <div role="row" className="mx-rt-row">
+        {props.columns.map((column) => (
+          <SortableColumnHeader key={column} {...sorts?.[column]}>
+            <span
+              className={props.hiddenColumns.includes(column) ? "sr-only" : ""}
+            >
+              {column}
+            </span>
+          </SortableColumnHeader>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function rowsClass(className?: string) {
+  return "mx-rt ds-rows" + (className ? " " + className : "");
 }
 
 /**

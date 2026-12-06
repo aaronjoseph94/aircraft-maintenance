@@ -23,7 +23,8 @@ import {
   type EngineTrend,
   type EngineTrendData,
 } from "../domain/engineTrends";
-import { AircraftEngineTrends } from "./EngineTrends";
+import { AircraftEngineTrends, trendSorts } from "./EngineTrends";
+import { sortRows, type ColumnSort } from "../domain/tableView";
 
 type Frame = { key: string; next: number };
 type Props = Record<string, unknown>;
@@ -349,5 +350,22 @@ describe("AircraftEngineTrends", () => {
     const html = await open();
     expect(html).toContain("No engine data imported");
     expect(html).toContain("No imports exceed the limits.");
+  });
+});
+
+describe("trend table sorts", () => {
+  it("orders flights by file name or by duration", () => {
+    const sorts = trendSorts("", {} as Parameters<typeof trendSorts>[1]);
+    type Trend =
+      (typeof sorts)[string] extends ColumnSort<infer Row> ? Row : never;
+    const rows = [
+      { fileName: "b.csv", durationSeconds: 60 },
+      { fileName: "a.csv", durationSeconds: 180 },
+      { fileName: "c.csv", durationSeconds: 120 },
+    ] as unknown as Trend[];
+    const files = (key: string, dir: "asc" | "desc") =>
+      sortRows(rows, sorts[key], dir).map((t) => t.fileName);
+    expect(files("File", "asc")).toEqual(["a.csv", "b.csv", "c.csv"]);
+    expect(files("Duration", "desc")).toEqual(["a.csv", "c.csv", "b.csv"]);
   });
 });

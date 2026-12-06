@@ -47,14 +47,24 @@
   overflow-y: auto;
 }
 .drs-combobox [role="option"] {
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 11px 14px;
   cursor: pointer;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
+.drs-combobox [role="option"]:last-child {
+  border-bottom: 0;
+}
 .drs-combobox [role="option"]:hover,
 .drs-combobox [aria-selected="true"] {
-  background: var(--blue-soft);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+@media (hover: hover) and (pointer: fine) {
+  .drs-combobox-menu {
+    animation: drop var(--dur) var(--ease) both;
+  }
 }
 .drs-combobox [role="option"] small {
   display: block;

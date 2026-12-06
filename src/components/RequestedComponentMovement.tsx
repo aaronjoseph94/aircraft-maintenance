@@ -92,10 +92,7 @@ function MovementPanel(props: MovementProps & DraftProps) {
         onChange={(selected) => patch({ selected })}
       />
       {!components.length && (
-        <p>
-          No eligible components are available. Receive new components into
-          inventory first.
-        </p>
+        <p>No eligible components. Receive them into inventory first.</p>
       )}
       {component && (
         <MovementDetails

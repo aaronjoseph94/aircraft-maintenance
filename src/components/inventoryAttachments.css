@@ -1,0 +1,73 @@
+/*
+ * Responsibility: Inventory attachments' look: the hint, the empty state,
+ *   the "Choose files" button and the compact upload row.
+ * Layer: UI. Styles for src/components/InventoryAttachments.tsx.
+ * Dependencies: src/styles/tokens.css, src/styles.css (.button, .form-footer).
+ *
+ * The file input is hidden inside its label, which is drawn as a button, so
+ * the browser's own unstyled picker never shows; the label still opens it.
+ */
+.inv-attachments > h3 {
+  margin-bottom: 4px;
+}
+.inv-attachments-hint,
+.inv-attachments-empty {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.inv-attachments .inv-files {
+  margin: 0 0 12px;
+}
+
+/* The picker and Upload attachment share one row; an error takes its own. */
+.inv-attachments form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 12px;
+}
+.inv-attachments form > fieldset {
+  flex: 0 1 auto;
+}
+.inv-attachments form > .error {
+  order: 2;
+  flex-basis: 100%;
+  margin: 0;
+}
+.inv-attachments .form-footer {
+  order: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inv-picker {
+  position: relative;
+  cursor: pointer;
+}
+.inv-picker:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.inv-picker:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.inv-picker-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.inv-picked {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}

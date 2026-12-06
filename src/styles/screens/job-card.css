@@ -1,0 +1,140 @@
+/*
+ * Responsibility: Lays out the job card dialog (header, field grid, section
+ *   panels) and the card link in job card lists.
+ * Layer: UI. Screen styles, loaded with src/components/TaskCards.tsx; layout
+ *   and spacing only, every selector names a `job-card-` class.
+ * Dependencies: src/styles/screens/work-order-editors.css and
+ *   src/styles/screens/work-orders.css (the shared rules this narrows).
+ *
+ * Rules carry `.ds-dialog-body` as well as the dialog's class, so they win
+ * over the shared work order and job card rules whatever the order.
+ */
+
+/* Context first: what the card is a copy of, then its requests action. */
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-context:empty {
+  display: none;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-context > p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 14px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-context > .button {
+  margin-left: auto;
+}
+.ds-dialog.job-card-modal .ds-dialog-header h2 {
+  overflow-wrap: anywhere;
+}
+
+/* Two rows of fields: who and which card (aircraft, number, title), then how
+ * it is filed (ATA, status, work order). The card number gets a third of the
+ * width, enough for a work-order copy's full automatic number. */
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields > .field {
+  grid-column: span 4;
+  border-left: 0;
+  padding-left: 0;
+}
+.ds-dialog.job-card-modal
+  .ds-dialog-body
+  .job-card-header-fields
+  > .field:first-child {
+  grid-column: span 2;
+}
+.ds-dialog.job-card-modal
+  .ds-dialog-body
+  .job-card-header-fields
+  > .field:nth-child(3) {
+  grid-column: span 6;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields label {
+  min-height: 0;
+}
+
+/* Both workspace panels start on one line and end on one line. */
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-workspace {
+  align-items: stretch;
+  margin-top: 16px;
+}
+.ds-dialog.job-card-modal
+  .ds-dialog-body
+  .job-card-workspace
+  > .job-card-panel {
+  margin-top: 0;
+}
+
+/* A closed section is one row the height of its 44 px summary; an open one
+ * keeps the full inset below it. */
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-panel {
+  padding: 6px 20px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-panel[open] {
+  padding-bottom: 20px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-panel[open] > summary {
+  margin-bottom: 8px;
+}
+.ds-dialog.job-card-modal .ds-dialog-body .job-card-section {
+  margin-top: 12px;
+}
+
+/* A card link that wraps keeps its lines flush left, like the zone and
+ * description lines under it (buttons centre their text). */
+.job-card-summary-content > .text-button {
+  text-align: left;
+}
+
+@media (max-width: 1100px) {
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields > .field {
+    grid-column: span 2;
+  }
+  .ds-dialog.job-card-modal
+    .ds-dialog-body
+    .job-card-header-fields
+    > .field:nth-child(2) {
+    grid-column: span 4;
+  }
+  .ds-dialog.job-card-modal
+    .ds-dialog-body
+    .job-card-header-fields
+    > .field:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-header-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ds-dialog.job-card-modal
+    .ds-dialog-body
+    .job-card-header-fields
+    > .field:nth-child(n) {
+    grid-column: auto;
+  }
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-panel {
+    padding: 4px 14px;
+  }
+  .ds-dialog.job-card-modal .ds-dialog-body .job-card-panel[open] {
+    padding-bottom: 14px;
+  }
+}

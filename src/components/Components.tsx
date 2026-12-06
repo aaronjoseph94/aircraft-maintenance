@@ -4,8 +4,8 @@
  * Layer: UI. Renders and collects input; rules live in src/domain.
  * Dependencies: src/domain (components, dueItems, componentCalendar,
  *   requiredParts, programs, model, ata), src/data (store, errors), ./ui,
- *   ./design, ./ManagementShared and the parts, inventory, manual, job-card
- *   and work-order components.
+ *   ./design, ./statusTone, ./DataTable, ./ManagementShared and the parts,
+ *   inventory, manual, job-card and work-order components.
  *
  * Record lists keep real <table> markup restyled as CSS-grid cards, so the
  * explicit table, row and cell roles are deliberate (see .oxlintrc.json).
@@ -95,11 +95,22 @@ import {
   PageHeader,
   SearchField,
   Segmented,
+  StatTile,
+  StatsStrip,
   StatusPill,
   Toolbar,
   type IconType,
   type Tone,
 } from "./design";
+import { dueTone } from "./statusTone";
+import {
+  Pager,
+  SortableTh,
+  usePagedList,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import {
   AirplaneTilt,
   CaretDown,
@@ -137,7 +148,7 @@ const COMPONENT_TYPES = [
   "Tail Rotor",
 ];
 const PREVIEW_PROMPT =
-  "Enter the limits and verified compliance history to preview due values.";
+  "Enter limits and verified history to preview due values.";
 
 type Tracking = ReturnType<typeof tracking>;
 type Dimension = keyof Tracking | "landings";
@@ -174,12 +185,29 @@ const DETAIL_MODES: [Mode, string][] = [
   ["baseline", "Set baseline"],
   ["service", "Move / service"],
 ];
-const LEVEL_TONES: Record<DueLevel, Tone> = {
-  overdue: "danger",
-  "due-soon": "warn",
-  ok: "good",
-  unknown: "warn",
+const EMPTY_FACT = "—";
+/** One requirement row: the record, what is left on it, and its level. */
+export type RequirementTableRow = {
+  r: ComponentRequirement;
+  remaining: Remaining;
+  level: DueLevel;
 };
+/**
+ * How each sortable column of a component's requirements table orders them.
+ * Status sorts by its words; a requirement without a due value goes last.
+ */
+export const REQUIREMENT_SORTS = {
+  requirement: { type: "text", value: (row) => row.r.description },
+  dueDate: { type: "date", value: (row) => requirementDueDate(row.r) },
+  dueHours: { type: "number", value: (row) => row.r.dueSeconds },
+  status: { type: "text", value: (row) => row.remaining.status },
+} satisfies TableSorts<RequirementTableRow>;
+/** How each sortable column of a component's movement history orders it. */
+export const MOVEMENT_SORTS = {
+  date: { type: "number", value: (row) => row.at },
+  action: { type: "text", value: (row) => row.action },
+} satisfies TableSorts<ComponentMovement>;
+
 const DIALOG_TITLES: Record<Exclude<Mode, "details">, string> = {
   child: "Add trackable parts",
   edit: "Edit component",
@@ -355,8 +383,8 @@ export function ServiceForm({
       }}
     >
       <p>
-        Record workshop service for this stored component. Installation and
-        removal must be recorded through a work order.
+        Workshop service for a stored component. Install and remove through a
+        work order.
       </p>
       <ServiceActionField c={c} operation={operation} onChange={setOperation} />
       <Field label="Movement / service date">
@@ -432,10 +460,11 @@ export function Components() {
       />
       {screen.linkMissing && (
         <NoticeBar tone="warn" icon={Warning} role="status">
-          This component is not available in the active Flight Program. Select
-          its Flight Program or check your access.
+          This component isn’t in the active Flight Program. Switch programs or
+          check access.
         </NoticeBar>
       )}
+      {items.length > 0 && <ComponentStats screen={screen} />}
       <ComponentFilters screen={screen} />
       {!writable && (
         <NoticeBar tone="neutral" icon={WifiSlash}>
@@ -575,8 +604,8 @@ function BaselineFields(props: BaselineProps) {
   return (
     <>
       <p className="muted">
-        Enter verified readings at installation, or stored readings for an
-        inventory component. Blank TSO and TSR mean unknown / not applicable.
+        Verified readings at install, or stored readings. Blank TSO/TSR means
+        unknown or N/A.
       </p>
       <div className="form-grid">
         {installed && <InstallReadingFields {...props} />}
@@ -660,7 +689,7 @@ function CalendarBaselineFields({ c }: { c?: Component }) {
     <>
       <Field
         label="Calendar time since new (months)"
-        hint="Service age uses average months (365.25 ÷ 12); calendar due dates use the actual calendar."
+        hint="Age uses average months (365.25 ÷ 12); due dates use the calendar."
       >
         <input
           name="serviceMonthsBase"
@@ -1063,8 +1092,7 @@ function UploadRetry({
   return (
     <>
       <p role="alert">
-        The component was saved, but some attachments could not be uploaded.
-        Retry the remaining files below. {error}
+        Component saved, but some files didn’t upload. Retry below. {error}
       </p>
       <InventoryAttachments
         stockUuid={component.uuid}
@@ -1199,8 +1227,8 @@ function NewComponentNotice({ setup }: { setup: boolean }) {
     );
   return (
     <p>
-      New components are received into inventory. Use Install / service to add
-      an installation to a work order.
+      New components go to inventory. Install via Install / service on a work
+      order.
     </p>
   );
 }
@@ -1270,8 +1298,7 @@ function AircraftField({
 function MovementHint() {
   return (
     <p className="muted">
-      Use Move for aircraft/inventory changes and Set baseline for verified
-      installation readings.
+      Move changes location; Set baseline records verified readings.
     </p>
   );
 }
@@ -1313,10 +1340,7 @@ function AttachmentSection({
   return (
     <section aria-label="8130 / supporting attachments">
       <h3>8130 / supporting attachments</h3>
-      <p>
-        Choose an 8130 certificate or supporting documents to upload when you
-        save the component. PDF, JPEG, PNG or WebP, up to 7 MiB per file.
-      </p>
+      <p>Uploaded on save. PDF, JPEG, PNG or WebP, up to 7 MiB each.</p>
       <InventoryFilePicker files={files} onChange={onChange} />
     </section>
   );
@@ -1329,10 +1353,8 @@ function IncomingTagFields({ record }: { record?: Component }) {
     <details>
       <summary>Incoming component tag / 8130 details</summary>
       <p>
-        For components received into inventory, enter the known source aircraft
-        and removal details. The 8130 document can be attached when creating the
-        component or added to its attachments later. Document contents are not
-        copied automatically.
+        Source aircraft and removal details, if known. Attach the 8130 now or
+        later; its contents aren’t copied.
       </p>
       {Object.entries(tagFieldLabels).map(([key, label]) => (
         <Field
@@ -1523,7 +1545,7 @@ function previewDue(s: Snapshot, build: () => ComponentRequirement) {
   try {
     return dueSummary(saveRequirement(s, build(), Date.now()));
   } catch {
-    return "Complete the limits and verified compliance history to calculate due values.";
+    return "Enter limits and verified history to calculate due values.";
   }
 }
 
@@ -1776,7 +1798,7 @@ function LastCompliedHours({ lastSeconds }: { lastSeconds?: number }) {
       label="Last complied component hours"
       hint={
         lastSeconds !== undefined && lastSeconds < 0
-          ? "Previous compliance predates the repair/overhaul counter reset; its rebased reading preserves the remaining interval."
+          ? "Predates the counter reset; the rebased reading keeps the remaining interval."
           : undefined
       }
     >
@@ -1835,10 +1857,7 @@ function LandingLimits({ tracked, record }: LimitProps) {
   return (
     <TrackedFieldset tracked={tracked}>
       <legend>Aircraft landings</legend>
-      <p>
-        Uses the installed aircraft’s total landing count. Review this baseline
-        when moving the component to another aircraft.
-      </p>
+      <p>Uses the aircraft’s total landings. Recheck after moving aircraft.</p>
       <div className="form-grid">
         <LandingLimitBasis record={record} />
         <NumberField
@@ -1910,8 +1929,7 @@ function CalendarLimits({ tracked, record }: LimitProps) {
         />
       </div>
       <p className="muted">
-        Month and year intervals fall due on the last day of the target month.
-        Day intervals use exact dates.
+        Month and year limits end on the month’s last day; day limits are exact.
       </p>
     </TrackedFieldset>
   );
@@ -1964,44 +1982,56 @@ function RequirementsTable({
   c,
   edit,
 }: {
-  rows: { r: ComponentRequirement; remaining: Remaining; level: DueLevel }[];
+  rows: RequirementTableRow[];
   c: Component;
   edit?: EditRequirement;
 }) {
+  // The tbody is not keyed by page: a row's parts and work-order dialogs
+  // hold state.
+  const view = useTableView(rows, REQUIREMENT_SORTS);
   return (
-    <div className="table-wrap mx-table-card">
-      <table className="mx-table">
-        <RequirementsHead />
-        <tbody>
-          {rows.map(({ r, remaining, level }) => (
-            <RequirementRow
-              key={r.uuid}
-              r={r}
-              c={c}
-              remaining={remaining}
-              level={level}
-              edit={edit}
-            />
-          ))}
-        </tbody>
-      </table>
+    <div className="mx-table-card">
+      <div className="table-wrap">
+        <table className="mx-table data-table">
+          <RequirementsHead th={view.th} />
+          <tbody>
+            {view.rows.map(({ r, remaining, level }) => (
+              <RequirementRow
+                key={r.uuid}
+                r={r}
+                c={c}
+                remaining={remaining}
+                level={level}
+                edit={edit}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Service requirement pages" />
     </div>
   );
 }
 
-function RequirementsHead() {
+type RequirementSortKey = keyof typeof REQUIREMENT_SORTS;
+
+function RequirementsHead({
+  th,
+}: {
+  th: (key: RequirementSortKey) => ThSortProps;
+}) {
   return (
     <thead>
       <tr>
-        <th>Requirement</th>
-        <th>Due date</th>
-        <th>Due hours / basis</th>
-        <th>Due cycles / landings</th>
-        <th>Remaining</th>
-        <th>Status</th>
-        <th>
+        <SortableTh {...th("requirement")}>Requirement</SortableTh>
+        <SortableTh {...th("dueDate")}>Due date</SortableTh>
+        <SortableTh {...th("dueHours")}>Due hours / basis</SortableTh>
+        <SortableTh>Due cycles / landings</SortableTh>
+        <SortableTh>Remaining</SortableTh>
+        <SortableTh {...th("status")}>Status</SortableTh>
+        <SortableTh>
           <span className="sr-only">Actions</span>
-        </th>
+        </SortableTh>
       </tr>
     </thead>
   );
@@ -2036,7 +2066,7 @@ function RequirementRow({
         <RemainingLimits remaining={remaining} />
       </td>
       <td>
-        <StatusPill tone={LEVEL_TONES[level]}>{remaining.status}</StatusPill>
+        <StatusPill tone={dueTone(level)}>{remaining.status}</StatusPill>
       </td>
       <td>
         <RequirementActions r={r} c={c} edit={edit} />
@@ -2123,30 +2153,47 @@ function Movements({ s, c }: { s: Snapshot; c: Component }) {
     <section className="mx-dialog-section">
       <h3>Movement and baseline history</h3>
       {rows.length ? (
-        <div className="table-wrap mx-table-card">
-          <table className="mx-table">
-            <thead>
-              <tr>
-                <th>Date / action</th>
-                <th>Aircraft / location</th>
-                <th>TSN / TSO / TSR</th>
-                <th>Cycles / months</th>
-                <th>Recorded by / note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <MovementRow key={r.uuid} s={s} r={r} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <MovementsTable s={s} rows={rows} />
       ) : (
         <p className="mx-dialog-empty">
           No movement or baseline events recorded.
         </p>
       )}
     </section>
+  );
+}
+
+// Newest first until a header is chosen, as the history has always read.
+function MovementsTable({
+  s,
+  rows,
+}: {
+  s: Snapshot;
+  rows: ComponentMovement[];
+}) {
+  const view = useTableView(rows, MOVEMENT_SORTS);
+  return (
+    <div className="mx-table-card">
+      <div className="table-wrap">
+        <table className="mx-table data-table">
+          <thead>
+            <tr>
+              <SortableTh {...view.th("date")}>Date / action</SortableTh>
+              <SortableTh>Aircraft / location</SortableTh>
+              <SortableTh>TSN / TSO / TSR</SortableTh>
+              <SortableTh>Cycles / months</SortableTh>
+              <SortableTh>Recorded by / note</SortableTh>
+            </tr>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((r) => (
+              <MovementRow key={r.uuid} s={s} r={r} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Movement history pages" />
+    </div>
   );
 }
 
@@ -2320,7 +2367,7 @@ function NoComponents({ hasComponents }: { hasComponents: boolean }) {
     >
       {hasComponents
         ? "Try another search or location."
-        : "Add components in inventory or enter a verified aircraft installation."}
+        : "Add to inventory or record a verified installation."}
     </EmptyState>
   );
 }
@@ -2336,7 +2383,7 @@ function ComponentsHeader({
     <PageHeader
       eyebrow="MAINTENANCE"
       title="Components"
-      description="Component identity, installation baselines, service requirements, and movement history."
+      description="Service limits and movement history."
       actions={
         <>
           <Link className="button" to="/components/imported">
@@ -2345,12 +2392,40 @@ function ComponentsHeader({
           </Link>
           <ScanButton />
           <button className="button primary" disabled={!canAdd} onClick={onNew}>
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
             New component
           </button>
         </>
       }
     />
+  );
+}
+
+function isPastDue(screen: ComponentsScreen, c: Component) {
+  return duesOf(screen.due, c).some((d) => d.level === "overdue");
+}
+
+// Counts every component of the program, whatever the search, the location
+// filter or the page shows, so a past-due component is always counted.
+function ComponentStats({ screen }: { screen: ComponentsScreen }) {
+  const { items } = screen;
+  const installed = items.filter((c) => c.installed).length;
+  const pastDue = items.filter((c) => isPastDue(screen, c)).length;
+  return (
+    <StatsStrip className="mx-stats">
+      <StatTile label="Components" value={items.length} />
+      <StatTile label="Installed" value={installed} />
+      <StatTile label="In inventory" value={items.length - installed} />
+      <StatTile
+        label={
+          <>
+            <span className="mx-stat-dot mx-tone-danger" aria-hidden="true" />
+            Past due
+          </>
+        }
+        value={pastDue}
+      />
+    </StatsStrip>
   );
 }
 
@@ -2397,9 +2472,12 @@ function ComponentGroup({
   group: ComponentGroupItems;
   screen: ComponentsScreen;
 }) {
+  const pastDue = group.items.filter((c) => isPastDue(screen, c)).length;
+  // Not keyed by page: a row's request dialog holds state.
+  const page = usePagedList(group.items, `${screen.search}|${screen.location}`);
   return (
     <details className="component-group mx-comp-group" open>
-      <ComponentGroupSummary id={id} group={group} />
+      <ComponentGroupSummary id={id} group={group} pastDue={pastDue} />
       <table
         className="mx-records mx-comp-table"
         role="table"
@@ -2407,11 +2485,16 @@ function ComponentGroup({
       >
         <ComponentsHead />
         <tbody role="rowgroup">
-          {group.items.map((c) => (
+          {page.items.map((c) => (
             <ComponentRow key={c.uuid} c={c} screen={screen} />
           ))}
         </tbody>
       </table>
+      <Pager
+        {...page.pager}
+        label={`${group.label} component pages`}
+        className="mx-records-pager"
+      />
     </details>
   );
 }
@@ -2419,9 +2502,11 @@ function ComponentGroup({
 function ComponentGroupSummary({
   id,
   group,
+  pastDue,
 }: {
   id: string;
   group: ComponentGroupItems;
+  pastDue: number;
 }) {
   const count = group.items.length;
   return (
@@ -2437,6 +2522,11 @@ function ComponentGroupSummary({
           {count} component{count === 1 ? "" : "s"}
         </span>
       </span>
+      {pastDue > 0 && (
+        <StatusPill tone="danger" icon={Warning}>
+          Past due: {pastDue}
+        </StatusPill>
+      )}
       <CaretDown className="mx-group-caret" size={18} aria-hidden="true" />
     </summary>
   );
@@ -2696,7 +2786,7 @@ function ComponentActionsCell({
           disabled={!screen.writable}
           onClick={() => screen.open(c, "service")}
         >
-          <Wrench size={16} weight="bold" aria-hidden="true" />
+          <Wrench size={16} aria-hidden="true" />
           Add Service/Inspections
         </button>
       )}
@@ -2767,6 +2857,8 @@ function DialogBody({
   return <ComponentDetails screen={screen} c={c} />;
 }
 
+// One toolbar above the facts: the primary action at its end, the changes
+// and label printing beside it.
 function ComponentDetails({
   screen,
   c,
@@ -2776,18 +2868,19 @@ function ComponentDetails({
 }) {
   const { s, writable } = screen;
   const editable = canMaintain(s, c);
+  const admin = programPermission(s, "admin");
   return (
-    <>
-      <ComponentFacts s={s} c={c} />
-      {editable && <DetailActions c={c} screen={screen} />}
-      {programPermission(s, "admin") && (
-        <section className="mx-dialog-section">
-          <div className="mx-dialog-actions">
-            <InventoryPrintButtons item={c} />
-          </div>
-          <InventoryAttachments stockUuid={c.uuid} />
-        </section>
+    <div className="mx-comp-details">
+      {(editable || admin) && (
+        <DetailToolbar
+          c={c}
+          screen={screen}
+          editable={editable}
+          admin={admin}
+        />
       )}
+      <ComponentFacts s={s} c={c} />
+      {admin && <InventoryAttachments stockUuid={c.uuid} />}
       <Requirements
         due={screen.due}
         c={c}
@@ -2795,43 +2888,78 @@ function ComponentDetails({
       />
       <Movements s={s} c={c} />
       <History uuid={c.uuid} />
-    </>
+    </div>
   );
 }
 
 function ComponentFacts({ s, c }: { s: Snapshot; c: Component }) {
+  const place = c.installed ? registrationOf(s, c.aircraftUuid) : "Inventory";
+  const spot = c.installed ? c.installPosition : componentStorage(s, c);
   return (
     <dl className="mx-detail-list">
       <dt>ATA Chapter</dt>
       <dd>{ataLabel(c.ataChapter)}</dd>
       <dt>Model</dt>
-      <dd>{c.model || "Not recorded"}</dd>
+      <dd>{c.model || EMPTY_FACT}</dd>
       <dt>Manual</dt>
       <dd>
-        <ManualLink reference={c.manualReference} />
+        {c.manualReference ? (
+          <ManualLink reference={c.manualReference} />
+        ) : (
+          EMPTY_FACT
+        )}
       </dd>
       <dt>Manufacturer</dt>
-      <dd>{c.manufacturer || "Not recorded"}</dd>
+      <dd>{c.manufacturer || EMPTY_FACT}</dd>
       <dt>Part / serial</dt>
       <dd>
-        {c.partNumber || "—"} / {c.serial || "—"}
+        {c.partNumber || EMPTY_FACT} / {c.serial || EMPTY_FACT}
       </dd>
       <dt>Location</dt>
-      <dd>
-        {c.installed ? registrationOf(s, c.aircraftUuid) : "Inventory"} ·{" "}
-        {c.installed ? c.installPosition : componentStorage(s, c)}
-      </dd>
+      <dd>{[place, spot].filter(Boolean).join(" · ")}</dd>
       <dt>Installed / removed</dt>
       <dd>
-        {c.installedDate ?? "—"} / {c.removedDate ?? "—"}
+        {c.installedDate ?? EMPTY_FACT} / {c.removedDate ?? EMPTY_FACT}
       </dd>
       <dt>Notes</dt>
-      <dd>{c.notes || "—"}</dd>
+      <dd className="mx-detail-notes">{c.notes || EMPTY_FACT}</dd>
     </dl>
   );
 }
 
-function DetailActions({
+function DetailToolbar({
+  c,
+  screen,
+  editable,
+  admin,
+}: {
+  c: Component;
+  screen: ComponentsScreen;
+  editable: boolean;
+  admin: boolean;
+}) {
+  const disabled = !screen.writable;
+  return (
+    <div className="mx-comp-toolbar">
+      <div className="mx-comp-toolbar-group">
+        {editable && <DetailModeButtons c={c} screen={screen} />}
+        {admin && <InventoryPrintButtons item={c} />}
+      </div>
+      {editable && (
+        <button
+          className="button primary small"
+          disabled={disabled}
+          onClick={() => screen.editRequirement(undefined)}
+        >
+          <Plus size={16} aria-hidden="true" />
+          Add service requirement
+        </button>
+      )}
+    </div>
+  );
+}
+
+function DetailModeButtons({
   c,
   screen,
 }: {
@@ -2840,34 +2968,26 @@ function DetailActions({
 }) {
   const disabled = !screen.writable;
   return (
-    <div className="mx-dialog-actions">
-      {c.installed && (
-        <button
-          className="button"
-          disabled={disabled}
-          onClick={() => screen.setMode("child")}
-        >
-          Add trackable parts
-        </button>
-      )}
+    <>
       {DETAIL_MODES.map(([mode, label]) => (
         <button
           key={mode}
-          className="button"
+          className="button small"
           disabled={disabled}
           onClick={() => screen.setMode(mode)}
         >
           {label}
         </button>
       ))}
-      <button
-        className="button primary"
-        disabled={disabled}
-        onClick={() => screen.editRequirement(undefined)}
-      >
-        <Plus size={18} weight="bold" aria-hidden="true" />
-        Add service requirement
-      </button>
-    </div>
+      {c.installed && (
+        <button
+          className="button small"
+          disabled={disabled}
+          onClick={() => screen.setMode("child")}
+        >
+          Add trackable parts
+        </button>
+      )}
+    </>
   );
 }

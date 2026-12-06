@@ -146,7 +146,7 @@ it("shows the server's refusal and keeps the editor open", async () => {
   await press("Save release statements");
   const html = render();
   expect(html).toContain(
-    '<p role="alert">Release statements changed. Reload.</p>',
+    '<p role="alert" class="error">Release statements changed. Reload.</p>',
   );
   expect(html).toContain("My release statements");
 });

@@ -147,7 +147,7 @@ test("prints two-inch labels and tags with decodable item links, including insta
   await expect(printButton(label)).toBeDisabled();
   await page.goto("/inventory?item=missing&program=demo-program");
   await expect(
-    page.getByText("This inventory item is not available", { exact: false }),
+    page.getByText("Not in the active Flight Program", { exact: false }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

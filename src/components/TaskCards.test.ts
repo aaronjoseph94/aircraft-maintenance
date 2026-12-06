@@ -20,6 +20,8 @@ import {
   TaskCards,
   WorkItemJobCards,
 } from "./TaskCards";
+import { CARD_SORTS, type CardLine } from "./TaskCards";
+import { sortRows } from "../domain/tableView";
 
 // The root's states are seeded in the order it declares them, and their
 // updates recorded; later states are React's own.
@@ -230,6 +232,21 @@ it("shows a long description's first 157 characters and an ellipsis", () => {
   expect(html).toContain(`${"x".repeat(157)}…<`);
 });
 
+it("counts job cards by stage and lists 10 a page under sortable headers", () => {
+  const cards = Array.from({ length: 11 }, (_, i) =>
+    card(20 + i, { status: i ? "draft" : "in-progress" }),
+  );
+  workspace.snapshot = snapshot([TEMPLATE, ...cards]);
+  const html = render(TaskCards, {}, [undefined, "", "", "", "number"]);
+  const figures = [...html.matchAll(/class="ds-stat-value">(\d+)/g)];
+  // Job cards, in progress, awaiting parts, awaiting inspection: the
+  // template is never worked, so it is not counted.
+  expect(figures.map((m) => m[1])).toEqual(["11", "1", "0", "0"]);
+  expect(html).toContain("Showing 1–10 of 12");
+  expect(html.match(/aria-label="Details for /g)).toHaveLength(10);
+  expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
+});
+
 it("lists cached cards offline but offers no new card", () => {
   workspace.snapshot = snapshot([TEMPLATE]);
   workspace.online = false;
@@ -395,4 +412,18 @@ it("says an older card needs a connection, or was not found, never a blank new c
   const unknown = render(ArchivedJobCardButton, { card: card(14) }, [true]);
   expect(unknown).toContain("Job card not found.");
   expect(unknown).not.toContain('data-label="Save job card"');
+});
+
+it("sorts job card rows by number in natural order, and by aircraft", () => {
+  const line = (n: number, registration: string): CardLine => ({
+    card: card(n),
+    registration,
+    orderNumber: "",
+  });
+  const rows = [line(10, "N206DF"), line(2, "N208DF"), line(1, "N182DF")];
+  const numbers = (key: keyof typeof CARD_SORTS, dir: "asc" | "desc") =>
+    sortRows(rows, CARD_SORTS[key], dir).map((l) => l.card.cardNumber);
+  expect(numbers("card", "asc")).toEqual(["TC-1", "TC-2", "TC-10"]);
+  expect(numbers("card", "desc")).toEqual(["TC-10", "TC-2", "TC-1"]);
+  expect(numbers("aircraft", "asc")).toEqual(["TC-1", "TC-10", "TC-2"]);
 });

@@ -1,13 +1,16 @@
 /**
- * Responsibility: The work orders list (one card per order with its status,
- *   progress and requested work) and the chart of orders by status.
+ * Responsibility: The work orders list: one row per order with its status,
+ *   progress and requested work, sortable and paged.
  * Layer: UI. Presentational components; progress rules live in src/domain.
- * Dependencies: @phosphor-icons/react, src/domain (model, workOrders,
- *   shopCharts), ./charts, ./design, ./ShopList.
+ * Dependencies: react, @phosphor-icons/react, src/domain (model,
+ *   workOrders), ./DataTable, ./design,
+ *   src/styles/screens/work-orders.css.
  *
- * The list stays a real <table>, laid out as cards by shop.css, because rows
- * and cells are what people's screen readers and the browser specs go by.
+ * The list is a real <table> at every width (work-orders.css stacks each row
+ * into a card on narrow screens), because rows and cells are what people's
+ * screen readers and the browser specs go by.
  */
+import { useId, useMemo, useState } from "react";
 import {
   CaretDown,
   CheckCircle,
@@ -24,35 +27,37 @@ import {
   type WorkOrder,
   type WorkTask,
 } from "../domain/workOrders";
-import { workOrderStatusCounts } from "../domain/shopCharts";
-import type { ChartTone } from "./chartData";
-import { StackedBar } from "./charts";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type TableView,
+} from "./DataTable";
 import {
   ProgressTrack,
-  SectionHeading,
   StatusPill,
   type IconType,
+  type PillTone,
   type Tone,
 } from "./design";
-import { ShopTableCard } from "./ShopList";
+import "../styles/screens/work-orders.css";
 
 type Status = WorkOrder["status"];
 type Progress = ReturnType<typeof workOrderProgress>;
+type OrderLine = { order: WorkOrder; progress: Progress };
+type OrderView = TableView<OrderLine, keyof typeof ORDER_SORTS>;
+type TasksToggle = { open: boolean; listId: string; onToggle: () => void };
 
-// Amber marks an order that waits on someone else; green only a finished one.
-// The chart instead keeps amber for parts delay alone and draws awaiting
-// approval in the deep blue: two amber bands side by side would read as one.
-// Every chart fill reaches 3:1 on the card in both themes.
-const STATUS_LOOK: Record<
-  Status,
-  { tone: Tone; icon: IconType; chart: ChartTone }
-> = {
-  open: { tone: "neutral", icon: ClipboardText, chart: "slate" },
-  "in-progress": { tone: "blue", icon: Wrench, chart: "1" },
-  "awaiting-approval": { tone: "warn", icon: Hourglass, chart: "3" },
-  "parts-delay": { tone: "warn", icon: Package, chart: "warn" },
-  completed: { tone: "good", icon: CheckCircle, chart: "good" },
-  cancelled: { tone: "neutral", icon: Prohibit, chart: "5" },
+// Gold marks an order that waits on parts, violet one that waits on an
+// approval, and green only a finished one.
+const STATUS_LOOK: Record<Status, { tone: PillTone; icon: IconType }> = {
+  open: { tone: "neutral", icon: ClipboardText },
+  "in-progress": { tone: "blue", icon: Wrench },
+  "awaiting-approval": { tone: "review", icon: Hourglass },
+  "parts-delay": { tone: "warn", icon: Package },
+  completed: { tone: "good", icon: CheckCircle },
+  cancelled: { tone: "neutral", icon: Prohibit },
 };
 
 const TASK_ICON: Record<WorkTask["status"], IconType> = {
@@ -63,73 +68,67 @@ const TASK_ICON: Record<WorkTask["status"], IconType> = {
   cancelled: Prohibit,
 };
 
+const ORDER_SORTS = {
+  number: { type: "text", value: (l) => l.order.number },
+  opened: { type: "date", value: (l) => l.order.dateOpened },
+  supervisor: { type: "text", value: (l) => l.order.supervisor },
+  work: { type: "number", value: (l) => share(l.progress) },
+  discrepancies: {
+    type: "number",
+    value: (l) => l.progress.outstandingDiscrepancies,
+  },
+  partsDelays: { type: "number", value: (l) => l.progress.partsDelays },
+  jobCards: { type: "number", value: (l) => l.progress.taskCardsTotal },
+} satisfies TableSorts<OrderLine>;
+
 /**
- * The work orders as cards: number and aircraft, status, a progress bar with
- * the count of finished tasks, the order's facts, and its tasks on request.
+ * The work orders as a table: number and aircraft, status, a progress bar
+ * with the count of finished tasks, and the order's facts. The task count is
+ * a toggle that lists the order's tasks in place under its row.
  *
- * @param props.list - The orders, in the order to show them.
+ * @param props.list - The orders, in the order shown until a column is
+ *   sorted.
  * @param props.onSelect - Called with an order when its Details is pressed.
- * @returns A table named "Work orders" with one row per order.
+ * @param props.resetKey - The screen's filters; the list returns to page 1
+ *   when it changes.
+ * @returns A table named "Work orders" with one row per order, 10 a page.
  */
 export function WorkOrderCards({
   s,
   list,
   onSelect,
+  resetKey,
 }: {
   s: Snapshot;
   list: WorkOrder[];
   onSelect: (order: WorkOrder) => void;
+  resetKey?: string;
 }) {
-  return (
-    <ShopTableCard label="Work orders" className="shop-order-cards">
-      <table className="shop-table">
-        <thead>
-          <tr>
-            <th>Work order</th>
-            <th>Opened / status</th>
-            <th>Supervisor</th>
-            <th>Requested work</th>
-            <th>Open discrepancies</th>
-            <th>Parts delays</th>
-            <th>Job cards</th>
-            <th>Actions</th>
-            <th>Tasks</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((w) => (
-            <OrderRow key={w.uuid} s={s} order={w} onSelect={onSelect} />
-          ))}
-        </tbody>
-      </table>
-    </ShopTableCard>
+  const lines = useMemo(
+    () =>
+      list.map((order) => ({ order, progress: workOrderProgress(s, order) })),
+    [s, list],
   );
-}
-
-/**
- * A bar of the work orders split by status, over a legend with each count
- * and share. Hidden on phones, where each card's pill says the same.
- *
- * @param props.orders - The orders in view, closed ones included.
- * @returns The chart card, or nothing when there are no orders.
- */
-export function WorkOrderStatusChart({ orders }: { orders: WorkOrder[] }) {
-  const counts = workOrderStatusCounts(orders);
-  if (!counts.length) return null;
+  const view = useTableView(lines, ORDER_SORTS, { resetKey });
   return (
-    <section className="ds-card shop-chart-card shop-hide-phone">
-      <SectionHeading
-        title="By status"
-        note={`${orders.length} work ${orders.length === 1 ? "order" : "orders"}, closed ones included`}
-      />
-      <StackedBar
-        label="Work orders by status"
-        segments={counts.map(({ status, count }) => ({
-          label: statusLabel(status),
-          value: count,
-          tone: STATUS_LOOK[status].chart,
-        }))}
-      />
+    <section className="wo-list wo-orders" aria-label="Work orders">
+      <p className="wo-list-note">
+        <strong>{list.length}</strong>{" "}
+        {list.length === 1 ? "work order" : "work orders"}
+      </p>
+      <div className="wo-scroll">
+        <table className="data-table">
+          <OrderHead th={view.th} />
+          {/* Not keyed by the view's motion key: a row's open task list is
+              state that a remount would close. */}
+          <tbody>
+            {view.rows.map((line) => (
+              <OrderRow key={line.order.uuid} line={line} onSelect={onSelect} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Work order pages" />
     </section>
   );
 }
@@ -154,103 +153,171 @@ export function WorkOrderStatusPill({
   );
 }
 
+function OrderHead({ th }: { th: OrderView["th"] }) {
+  return (
+    <thead>
+      <tr>
+        <SortableTh {...th("number")}>Work order</SortableTh>
+        <SortableTh {...th("opened")}>Opened / status</SortableTh>
+        <SortableTh {...th("supervisor")}>Supervisor</SortableTh>
+        <SortableTh {...th("work")}>Requested work</SortableTh>
+        <SortableTh {...th("discrepancies")}>Open discrepancies</SortableTh>
+        <SortableTh {...th("partsDelays")}>Parts delays</SortableTh>
+        <SortableTh {...th("jobCards")}>Job cards</SortableTh>
+        <SortableTh>Actions</SortableTh>
+        <SortableTh>Tasks</SortableTh>
+      </tr>
+    </thead>
+  );
+}
+
 function OrderRow({
-  s,
-  order: w,
+  line: { order: w, progress },
   onSelect,
 }: {
-  s: Snapshot;
-  order: WorkOrder;
+  line: OrderLine;
   onSelect: (order: WorkOrder) => void;
 }) {
-  const progress = workOrderProgress(s, w);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const toggle = w.tasks.length
+    ? { open, listId, onToggle: () => setOpen(!open) }
+    : undefined;
   return (
-    <tr className="shop-order lift">
-      <td className="shop-order-lead">
-        <strong>{w.number}</strong>
-        <small>{w.aircraft.registration}</small>
-      </td>
-      <td className="shop-order-opened" data-label="Opened">
-        {w.dateOpened}
-        <WorkOrderStatusPill status={w.status} className="shop-order-status" />
-      </td>
-      <td data-label="Supervisor">
-        {w.supervisor || "Unassigned"}
-        <small className="shop-priority">{w.priority}</small>
-      </td>
-      <ProgressCell progress={progress} done={w.status === "completed"} />
-      <CountCell label="Open discrepancies" tone="shop-count-danger">
+    <tr>
+      <OrderFacts order={w} />
+      <ProgressCell
+        progress={progress}
+        done={w.status === "completed"}
+        toggle={toggle}
+      />
+      <CountCell label="Open discrepancies" tone="warn">
         {progress.outstandingDiscrepancies}
       </CountCell>
-      <CountCell label="Parts delays" tone="shop-count-warn">
+      <CountCell label="Parts delays" tone="warn">
         {progress.partsDelays}
       </CountCell>
-      <td data-label="Job cards">
+      <td className="wo-nowrap" data-label="Job cards">
         {progress.taskCardsCompleted} of {progress.taskCardsTotal}
       </td>
-      <td className="shop-order-actions">
+      <td className="wo-actions">
         <button className="button small" onClick={() => onSelect(w)}>
           Details
         </button>
       </td>
-      <td className="shop-order-tasks">
-        <OrderTasks tasks={w.tasks} />
+      <td className="wo-tasks">
+        <OrderTasks id={listId} tasks={w.tasks} open={open} />
       </td>
     </tr>
   );
 }
 
+function OrderFacts({ order: w }: { order: WorkOrder }) {
+  return (
+    <>
+      <td className="wo-lead">
+        <strong>{w.number}</strong>
+        <small>{w.aircraft.registration}</small>
+      </td>
+      <td className="wo-opened" data-label="Opened">
+        {w.dateOpened}
+        <WorkOrderStatusPill status={w.status} className="wo-status" />
+      </td>
+      <td className="wo-supervisor" data-label="Supervisor">
+        <span title={w.supervisor || undefined}>
+          {w.supervisor || "Unassigned"}
+        </span>
+        <small>{w.priority}</small>
+      </td>
+    </>
+  );
+}
+
 function ProgressCell({
-  progress: { completed, total },
+  progress,
   done,
+  toggle,
 }: {
   progress: Progress;
   done: boolean;
+  toggle?: TasksToggle;
 }) {
+  const { completed, total } = progress;
+  const count = `${completed} of ${total} ${total === 1 ? "task" : "tasks"}`;
   return (
-    <td className="shop-order-progress">
-      <ProgressTrack
-        tone={done ? "good" : "blue"}
-        value={total ? completed / total : 0}
-      />
-      <span>
-        {completed} of {total} {total === 1 ? "task" : "tasks"}
-      </span>
+    <td className="wo-progress">
+      {toggle ? (
+        <TasksButton toggle={toggle}>{count}</TasksButton>
+      ) : (
+        <span>{count}</span>
+      )}
+      <ProgressTrack tone={done ? "good" : "blue"} value={share(progress)} />
     </td>
   );
 }
 
-// A count of zero is muted; any other count takes the given tone.
+function TasksButton({
+  toggle: { open, listId, onToggle },
+  children: count,
+}: {
+  toggle: TasksToggle;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="wo-tasks-toggle"
+      aria-expanded={open}
+      aria-controls={listId}
+      onClick={onToggle}
+    >
+      <span className="sr-only">Requested work: </span>
+      <span>{count}</span>
+      <CaretDown size={14} aria-hidden="true" />
+    </button>
+  );
+}
+
+// A count of zero is muted; any other count is a chip in the given tone, so
+// the figure never rests on colour alone.
 function CountCell({
   label,
   tone,
   children: count,
 }: {
   label: string;
-  tone: string;
+  tone: Tone;
   children: number;
 }) {
   return (
     <td data-label={label}>
-      <span className={count ? tone : "shop-zero"}>{count}</span>
+      {count ? (
+        <StatusPill tone={tone}>{count}</StatusPill>
+      ) : (
+        <span className="wo-zero">{count}</span>
+      )}
     </td>
   );
 }
 
-function OrderTasks({ tasks }: { tasks: WorkTask[] }) {
+// The list stays in the page while folded, so finding an order by one of its
+// tasks still works.
+function OrderTasks({
+  id,
+  tasks,
+  open,
+}: {
+  id: string;
+  tasks: WorkTask[];
+  open: boolean;
+}) {
   if (!tasks.length) return null;
   return (
-    <details>
-      <summary>
-        <CaretDown size={14} weight="bold" aria-hidden="true" />
-        Requested work
-      </summary>
-      <ul>
-        {tasks.map((task) => (
-          <TaskLine key={task.uuid} task={task} />
-        ))}
-      </ul>
-    </details>
+    <ul id={id} hidden={!open}>
+      {tasks.map((task) => (
+        <TaskLine key={task.uuid} task={task} />
+      ))}
+    </ul>
   );
 }
 
@@ -259,7 +326,7 @@ function TaskLine({ task }: { task: WorkTask }) {
   const done = task.status === "completed";
   return (
     <li className={done ? "done" : undefined}>
-      <Icon size={18} weight={done ? "fill" : "regular"} aria-hidden="true" />
+      <Icon size={18} aria-hidden="true" />
       <span>{task.description}</span>
       <small>
         {statusLabel(task.status)}
@@ -267,6 +334,11 @@ function TaskLine({ task }: { task: WorkTask }) {
       </small>
     </li>
   );
+}
+
+// The finished share of an order's tasks, 0 for an order without tasks.
+function share({ completed, total }: Progress) {
+  return total ? completed / total : 0;
 }
 
 // "parts-delay" reads "Parts delay".

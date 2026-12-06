@@ -3,11 +3,11 @@
  *   engine logs, and the trend chart and table with their limit flags.
  * Layer: UI. React components; parsing and limits live in src/domain.
  * Dependencies: react, src/data/store.ts, src/domain/model.ts,
- *   src/domain/readings.ts, src/domain/engineTrends.ts, ./design.tsx, ./ui.tsx,
- *   ./engineTrends.css.
+ *   src/domain/readings.ts, src/domain/engineTrends.ts, ./design.tsx,
+ *   ./DataTable.tsx, ./ui.tsx, ./engineTrends.css.
  */
 import "./engineTrends.css";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useWorkspace } from "../data/store";
 import { can } from "../domain/model";
 import { SECONDS_PER_HOUR } from "../domain/readings";
@@ -28,6 +28,13 @@ import {
   type EngineTrendData,
 } from "../domain/engineTrends";
 import { StatusPill } from "./design";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type ColumnSort,
+  type ThSortProps,
+} from "./DataTable";
 import { AsyncForm, Empty, Field, Modal, errorText, value } from "./ui";
 
 const SOURCE_LABELS: Record<EngineSummary["source"], string> = {
@@ -69,6 +76,8 @@ const PLOT_RIGHT = CHART.width - CHART.right;
 const PLOT_BOTTOM = CHART.top + PLOT_HEIGHT;
 const POINT_RADIUS = 2.5;
 const FLAGGED_POINT_RADIUS = 4;
+
+const SERIES_KEY_SEPARATOR = "|";
 
 type Remove = (uuid: string) => Promise<unknown>;
 type TableToggle = { id: string; shown: boolean; onToggle: () => void };
@@ -316,7 +325,7 @@ function DataTable({ table, ...data }: TableProps & { table: TableToggle }) {
         {table.shown ? "Hide data table" : "Show data table"}
       </button>
       {table.shown && (
-        <div className="table-wrap" id={table.id}>
+        <div id={table.id}>
           <TrendTable {...data} />
         </div>
       )}
@@ -474,13 +483,11 @@ function PreviewSummary({
           <StatusPill tone="danger">Flag</StatusPill> {f}
         </p>
       ))}
-      <div className="table-wrap">
-        <TrendTable
-          trends={[preview]}
-          series={seriesWithData([preview])}
-          limits={limits}
-        />
-      </div>
+      <TrendTable
+        trends={[preview]}
+        series={seriesWithData([preview])}
+        limits={limits}
+      />
     </AsyncForm>
   );
 }
@@ -488,6 +495,7 @@ function PreviewSummary({
 function TrendTable({ trends, series, limits, onRemove }: TableProps) {
   const [error, setError] = useState("");
   const columns = tableColumns(series);
+  const view = useTrendView(trends, series, limits);
   // A failed removal shows above the table; the import stays listed.
   const remove = onRemove
     ? (uuid: string) =>
@@ -500,23 +508,69 @@ function TrendTable({ trends, series, limits, onRemove }: TableProps) {
           {error}
         </p>
       )}
-      <table>
-        <caption className="sr-only">Engine trend summaries</caption>
-        <TrendHead columns={columns} actions={!!onRemove} />
-        <tbody>
-          {trends.map((t) => (
-            <TrendRow
-              key={t.uuid ?? t.fileName}
-              trend={t}
-              columns={columns}
-              limits={limits}
-              onRemove={remove}
-            />
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap engine-table">
+        <table className="data-table">
+          <caption className="sr-only">Engine trend summaries</caption>
+          <TrendHead columns={columns} actions={!!onRemove} th={view.th} />
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((t) => (
+              <TrendRow
+                key={t.uuid ?? t.fileName}
+                trend={t}
+                columns={columns}
+                limits={limits}
+                onRemove={remove}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Engine trend pages" />
     </>
   );
+}
+
+function useTrendView(
+  trends: TableProps["trends"],
+  series: TableProps["series"],
+  limits: EngineLimits,
+) {
+  const seriesKeys = series.map((se) => se.key).join(SERIES_KEY_SEPARATOR);
+  // Rebuilt only when the measured quantities change, so the rows are not
+  // sorted again on every render.
+  const sorts = useMemo(
+    () => trendSorts(seriesKeys, limits),
+    [seriesKeys, limits],
+  );
+  return useTableView(trends, sorts);
+}
+
+const flagText = (t: TableTrend, limits: EngineLimits) =>
+  engineFlags(t, limits).join(" ");
+
+/**
+ * How each sortable column of the engine trend table orders its flights.
+ *
+ * @param seriesKeys - The shown series' keys, joined by the separator.
+ * @param limits - The engine limits the Flags column is judged against.
+ * @returns Date, File, Duration and Flags, then one number column per
+ *   series line, each keyed by its column label.
+ */
+export function trendSorts(seriesKeys: string, limits: EngineLimits) {
+  const keys = seriesKeys.split(SERIES_KEY_SEPARATOR);
+  const columns = tableColumns(
+    engineSeries.filter((se) => keys.includes(se.key)),
+  );
+  const sorts: Record<string, ColumnSort<TableTrend>> = {
+    Date: { type: "date", value: (t) => t.start ?? t.date },
+    File: { type: "text", value: (t) => t.fileName },
+    Duration: { type: "number", value: (t) => t.durationSeconds },
+    Flags: { type: "text", value: (t) => flagText(t, limits) },
+  };
+  for (const column of columns) {
+    sorts[column.label] = { type: "number", value: column.value };
+  }
+  return sorts;
 }
 
 // One column per series line, labelled with the series and its unit.
@@ -532,26 +586,28 @@ function tableColumns(series: EngineSeries[]) {
 function TrendHead({
   columns,
   actions,
+  th,
 }: {
   columns: Column[];
   actions: boolean;
+  th: (key: string) => ThSortProps;
 }) {
   return (
     <thead>
       <tr>
-        <th scope="col">Date</th>
-        <th scope="col">File</th>
-        <th scope="col">Duration</th>
+        <SortableTh {...th("Date")}>Date</SortableTh>
+        <SortableTh {...th("File")}>File</SortableTh>
+        <SortableTh {...th("Duration")}>Duration</SortableTh>
         {columns.map((c) => (
-          <th scope="col" key={c.label}>
+          <SortableTh key={c.label} numeric {...th(c.label)}>
             {c.label}
-          </th>
+          </SortableTh>
         ))}
-        <th scope="col">Flags</th>
+        <SortableTh {...th("Flags")}>Flags</SortableTh>
         {actions && (
-          <th scope="col">
+          <SortableTh>
             <span className="sr-only">Actions</span>
-          </th>
+          </SortableTh>
         )}
       </tr>
     </thead>
@@ -575,14 +631,16 @@ function TrendRow({
       <td>{t.fileName}</td>
       <td>{duration(t.durationSeconds)}</td>
       {columns.map((c) => (
-        <td key={c.label}>{c.value(t) ?? "—"}</td>
+        <td key={c.label} className="dt-num">
+          {c.value(t) ?? "—"}
+        </td>
       ))}
-      <td>{engineFlags(t, limits).join(" ") || "None"}</td>
+      <td>{flagText(t, limits) || "None"}</td>
       {onRemove && t.uuid && (
         <td>
           <button
             type="button"
-            className="button"
+            className="button small"
             onClick={() => onRemove(t.uuid!)}
           >
             Remove

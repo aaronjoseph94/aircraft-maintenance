@@ -85,6 +85,40 @@ describe("PartsAvailability", () => {
     );
   });
 
+  it("tabulates each part, adding Expired only when a lot has expired", () => {
+    s.partsOnOrder = [{ stockUuid: "parts-stock", quantity: 4, shipped: 1 }];
+    const table = (parts: (typeof neededPart)[]) =>
+      renderToStaticMarkup(
+        h(PartsAvailability, { parts, layout: "table" }),
+      ).replace(/<span class="parts-table-caption"[^>]*>[^<]*<\/span>/g, "");
+    const headers = (html: string) =>
+      [...html.matchAll(/<th [^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    const cells = (html: string) =>
+      [...html.matchAll(/<td [^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+    const html = table([neededPart]);
+    expect(html).toContain('class="parts-availability is-table"');
+    expect(headers(html)).toEqual([
+      "Part",
+      "Need",
+      "Available",
+      "Short",
+      "On order",
+      "Shipped",
+    ]);
+    expect(cells(html)).toEqual([
+      '<span class="parts-table-number">FILTER-1</span><span class="parts-table-where">Main hangar</span>',
+      "3",
+      "2",
+      "1",
+      "4",
+      "1",
+    ]);
+    expect(html).toContain('<tr role="row" class="is-short">');
+    const stock = s.management!.find((r) => r.uuid === "parts-stock")!;
+    if (stock.kind === "stock") stock.expirationDate = "2000-01-01";
+    expect(headers(table([neededPart]))).toContain("Expired");
+  });
+
   it("renders nothing without parts or a snapshot", () => {
     expect(renderToStaticMarkup(h(PartsAvailability, {}))).toBe("");
     ui.workspace.snapshot = undefined;
@@ -107,16 +141,23 @@ describe("RequiredPartsFields", () => {
     expect(html).toContain("Parts shortage");
   });
 
-  it("offers the request button once the work has a source", () => {
+  it("offers the request button once the work has a source", async () => {
     const source = {
       kind: "discrepancy",
       uuid: "parts-report",
       workOrderUuid: "",
     } as const;
-    const html = renderToStaticMarkup(h(RequiredPartsFields, { source }));
+    const render = () =>
+      renderToStaticMarkup(h(RequiredPartsFields, { source }));
+    const html = render();
     expect(html).toContain('value="[]"');
     expect(html).not.toContain("prefills");
     expect(html).not.toContain("Save this work first");
+    // The button loads lazily: the first render starts the load, and once
+    // the module has resolved the next render shows it.
+    await import("./PartsRequests");
+    await new Promise((done) => setTimeout(done, 0));
+    expect(render()).toContain("[RequestPartsButton]");
   });
 });
 

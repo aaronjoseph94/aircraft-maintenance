@@ -20,6 +20,12 @@ import {
   RequirementForm,
   ServiceForm,
 } from "./Components";
+import {
+  MOVEMENT_SORTS,
+  REQUIREMENT_SORTS,
+  type RequirementTableRow,
+} from "./Components";
+import { sortRows } from "../domain/tableView";
 
 // The root's states are seeded in the order it declares them, and their
 // updates recorded; later states are React's own.
@@ -62,7 +68,9 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => hooks.search,
   useNavigate: () => () => Promise.resolve(),
 }));
-vi.mock("./PartsRequests", () => ({ RequestPartsButton: () => null }));
+vi.mock("./PartsRequests", () => ({
+  RequestPartsButton: () => "[RequestPartsButton]",
+}));
 vi.mock("./InventoryScanner", () => ({ ScanButton: () => null }));
 vi.mock("./DrsComboBox", () => ({ DrsComboBox: () => null }));
 vi.mock("./PlanComponentMovement", () => ({
@@ -74,7 +82,7 @@ vi.mock("./InventoryAttachments", () => ({
   InventoryFilePicker: () => null,
 }));
 vi.mock("./TaskCards", () => ({ LinkedTaskCards: () => null }));
-vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => null }));
+vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => "[AddToWorkOrder]" }));
 vi.mock("./AtaChapterField", () => ({ AtaChapterField: () => null }));
 vi.mock("./RequiredParts", () => ({
   RequiredPartsFields: () => null,
@@ -242,8 +250,21 @@ describe("requirement statuses", () => {
     const html = renderToStaticMarkup(createElement(Components));
     expect(pillTone(html, "Past due")).toBe("danger");
     expect(pillTone(html, "Due soon")).toBe("warn");
-    expect(pillTone(html, "Tracked")).toBe("good");
-    expect(pillTone(html, "Set landing baseline")).toBe("warn");
+    expect(pillTone(html, "Tracked")).toBe("neutral");
+    expect(pillTone(html, "Set landing baseline")).toBe("neutral");
+  });
+});
+
+describe("requirement actions", () => {
+  it("offers parts and work order actions on an installed component's requirement", () => {
+    workspace.snapshot.management!.push(
+      requirement("r", "engine", { dueCycles: ENGINE.cyclesSinceNew + 100 }),
+    );
+    hooks.seeds = [ENGINE, "details", undefined, "", "all"];
+    const html = renderToStaticMarkup(createElement(Components));
+    const actions = html.match(/<span class="mx-table-actions">.*?<\/span>/)!;
+    expect(actions[0]).toContain("[RequestPartsButton]");
+    expect(actions[0]).toContain("[AddToWorkOrder]");
   });
 });
 
@@ -375,7 +396,7 @@ describe("RequirementForm", () => {
       "Next due: 200 TSN hours or 50 cycles (first reached).",
     );
     expect(preview({ ...life, intervalSeconds: "abc" })).toBe(
-      "Complete the limits and verified compliance history to calculate due values.",
+      "Enter limits and verified history to calculate due values.",
     );
   });
 
@@ -407,5 +428,23 @@ describe("ServiceForm", () => {
       reason: "Overhauled",
       date: localDate(),
     });
+  });
+});
+
+describe("requirement and movement sorts", () => {
+  it("orders requirements by description and movements by time", () => {
+    const row = (uuid: string, description: string) =>
+      ({
+        r: requirement(uuid, "engine", { description }),
+      }) as RequirementTableRow;
+    const rows = [row("b", "Overhaul"), row("a", "Inspect"), row("c", "Test")];
+    expect(
+      sortRows(rows, REQUIREMENT_SORTS.requirement, "asc").map((x) => x.r.uuid),
+    ).toEqual(["a", "b", "c"]);
+    type Movement = Parameters<typeof MOVEMENT_SORTS.date.value>[0];
+    const moves = [2, 3, 1].map((at) => ({ at }) as Movement);
+    expect(
+      sortRows(moves, MOVEMENT_SORTS.date, "desc").map((m) => m.at),
+    ).toEqual([3, 2, 1]);
   });
 });
