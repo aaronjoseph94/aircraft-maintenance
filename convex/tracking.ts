@@ -304,7 +304,7 @@ export const appendTrack = internalMutation({
   },
   handler: async (ctx, { programUuid, track }) => {
     // Stored routes are kept for good, so a provider whose terms limit
-    // storage (Flightradar24, 30 days) must never reach them (ADR-0018).
+    // storage (Flightradar24, 30 days) must never reach them (ADR-0021).
     if (!providerServes(track.provider, "flights"))
       throw new Error(`Routes from ${track.provider} are never stored.`);
     await ctx.db.insert("flightTracks", { ...track, programUuid });

@@ -9,7 +9,7 @@
  *
  * The positions only read the stored cache and never call a provider; a
  * refresh pays only for the active program's aircraft the caller may track,
- * as one person's lookup (ADR-0017, under ADR-0016's limits).
+ * as one person's lookup (ADR-0021).
  */
 import { ConvexError, v } from "convex/values";
 import {
@@ -58,7 +58,7 @@ type RefreshLookup =
 
 /**
  * The aircraft of every Flight Program the caller may read, where each was
- * last seen (ADR-0017). Reads the stored positions only; never calls a
+ * last seen (ADR-0021). Reads the stored positions only; never calls a
  * provider.
  *
  * @returns One row per aircraft `fleetAircraftVisible` allows (any aircraft

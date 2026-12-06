@@ -169,7 +169,7 @@ export const reserve = internalMutation({
 });
 
 /**
- * Admits one Refresh positions (ADR-0017), in one serializable transaction:
+ * Admits one Refresh positions (ADR-0021), in one serializable transaction:
  * checks access to every aircraft and that tracking is on again; sets aside
  * each aircraft another lookup is fetching or has just stored; then, when
  * any is left, admits the person as for one uncached lookup (their interval
