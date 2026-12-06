@@ -3,7 +3,8 @@
  *   checklists and entries, edited as a draft and saved as one new revision.
  * Layer: UI. React component; the set saves through the workspace backend.
  * Dependencies: react, src/data/store.ts, src/domain/checklists.ts,
- *   src/domain/model.ts (Snapshot), ./ui, ./checklists.css.
+ *   src/domain/model.ts (Snapshot), src/domain/optionLabels.ts, ./ui,
+ *   ./checklists.css.
  */
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../data/store";
@@ -16,6 +17,7 @@ import {
   type ChecklistItem,
 } from "../domain/checklists";
 import type { Snapshot } from "../domain/model";
+import { optionLabel } from "../domain/optionLabels";
 import { AsyncForm, Field, Modal } from "./ui";
 import "./checklists.css";
 
@@ -232,7 +234,7 @@ function SelectionFields({ draft }: { draft: Draft }) {
         options={draft.record.document.payload.groups.map((c, i) => ({
           id: c.objectId,
           value: i,
-          label: c.groupType,
+          label: optionLabel(c.groupType),
         }))}
         onChange={(value) => chooseCategory(draft, Number(value))}
       />

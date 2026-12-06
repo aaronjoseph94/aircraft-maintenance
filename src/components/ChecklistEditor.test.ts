@@ -125,6 +125,13 @@ describe("ChecklistEditor", () => {
     vi.unstubAllGlobals();
   });
 
+  it("words each category in the category menu", () => {
+    const { html } = render(record("C182"));
+    expect(html).toMatch(
+      /<option value="0"[^>]*>Normal<\/option><option value="1">Emergency<\/option>/,
+    );
+  });
+
   it("offers to add only the categories the set lacks", () => {
     const { html } = render(record("C182"));
     const offered = html.replaceAll("<!-- -->", "").match(/Add \w+ category/g);
