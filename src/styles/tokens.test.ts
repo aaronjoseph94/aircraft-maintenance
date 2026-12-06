@@ -131,6 +131,10 @@ const BROWN_MAX_LIGHTNESS = 0.45;
 const CREAM_MIN_LIGHTNESS = 0.8;
 // Below this a colour is a grey, whatever its hue.
 const TINT_MIN_SATURATION = 0.2;
+// Colour functions CSS has that the palette reader does not convert.
+const UNREAD_COLOUR_FUNCTIONS = /\b(?:oklch|oklab|lab|lch|hwb|color)\(/i;
+// CSS Values 4 angle units.
+const DEGREES_PER_UNIT = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 
 const css = readFileSync(join(REPO_ROOT, "src/styles/tokens.css"), "utf8");
 const light = declarations(/:root \{([^}]*)\}/);
@@ -244,6 +248,36 @@ it.each(PALETTES)(
   },
 );
 
+describe("the palette reader", () => {
+  const onWhite = (value: string): Palette =>
+    new Map([
+      ["bg", "#ffffff"],
+      ["token", value],
+    ]);
+
+  it.each([
+    "rgb(100% 96% 82%)",
+    "hsl(0.133turn 100% 91%)",
+    "hsl(75grad 100% 91%)",
+    "hsl(0.836rad 100% 91%)",
+    "rgba(255 245 209 / 100%)",
+  ])("reads %s as cream", (value) => {
+    expect(tokensPainted(onWhite(value), isCream)).toEqual(["token"]);
+  });
+
+  it.each(["oklch(97% 0.05 95)", "color(srgb 1 0.96 0.82)", "#fff5d"])(
+    "refuses %s rather than pass it unread",
+    (value) => {
+      expect(() => tokensPainted(onWhite(value), isCream)).toThrow();
+    },
+  );
+
+  it("passes a colour-mix of known colours through", () => {
+    const mixed = onWhite("color-mix(in srgb, #fff5d1 90%, white)");
+    expect(tokensPainted(mixed, isCream)).toEqual(["token"]);
+  });
+});
+
 it("gives every colour a dark value, but the few that hold in both", () => {
   const lightOnly = [...light]
     .filter(([name, value]) => /#[0-9a-f]{6}/.test(value) && !darkOwn.has(name))
@@ -314,19 +348,26 @@ function channels(hex: string): number[] {
 }
 
 /**
- * Every colour written in a CSS value (#rgb to #rrggbbaa, rgb(), rgba(),
- * hsl(), hsla()), as [red, green, blue, alpha] with channels 0 to 255.
+ * The colours written in a CSS value as #rgb to #rrggbbaa, rgb(), rgba(),
+ * hsl() or hsla(), as [red, green, blue, alpha] with channels 0 to 255.
+ * Named colours are not read; the other colour functions (oklch() and the
+ * like) throw, so a token written in one cannot pass unread.
+ *
+ * @throws Error naming the colour function or channel it cannot read.
  */
 function colourLiterals(value: string): number[][] {
-  const literals = value.matchAll(
-    /#([0-9a-f]{3,8})\b|(rgba?|hsla?)\(([^)]*)\)/gi,
-  );
+  const unread = value.match(UNREAD_COLOUR_FUNCTIONS);
+  if (unread)
+    throw new Error(`The colour reader cannot read ${unread[0]}): ${value}`);
+  const literals = value.matchAll(/#([0-9a-f]+)\b|(rgba?|hsla?)\(([^)]*)\)/gi);
   return [...literals].map(([, hex, fn, args]) =>
     hex ? hexChannels(hex) : functionChannels(fn.toLowerCase(), args),
   );
 }
 
 function hexChannels(hex: string): number[] {
+  if (![3, 4, 6, 8].includes(hex.length))
+    throw new Error(`#${hex} is not a CSS hex colour.`);
   const full =
     hex.length <= 4 ? [...hex].map((digit) => digit + digit).join("") : hex;
   const [red, green, blue, alpha = 255] = (full.match(/../g) ?? []).map(
@@ -336,23 +377,51 @@ function hexChannels(hex: string): number[] {
 }
 
 // Both the comma and the space syntax: "rgba(245, 176, 20, 0.7)" and
-// "hsl(48 100% 90% / 0.5)".
+// "hsl(48 100% 90% / 0.5)"; an rgb() channel may be a percentage and an
+// hsl() hue may carry an angle unit.
 function functionChannels(fn: string, args: string): number[] {
-  const [a, b, c, alpha = "1"] = args.split(/[\s,/]+/).filter(Boolean);
-  const opacity = alpha.endsWith("%")
-    ? parseFloat(alpha) / 100
-    : parseFloat(alpha);
+  const parts = args.split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3 || parts.length > 4)
+    throw new Error(`The colour reader cannot read ${fn}(${args}).`);
+  const [a, b, c, alpha = "1"] = parts;
+  const opacity = scalar(alpha, 1);
   if (fn.startsWith("rgb"))
-    return [parseFloat(a), parseFloat(b), parseFloat(c), opacity];
-  return [...hslToRgb(parseFloat(a), parseFloat(b), parseFloat(c)), opacity];
+    return [scalar(a, 255), scalar(b, 255), scalar(c, 255), opacity];
+  return [...hslToRgb(degrees(a), scalar(b, 100), scalar(c, 100)), opacity];
+}
+
+// A channel: "50%" is half of `whole`, and a bare number is itself.
+function scalar(token: string, whole: number): number {
+  const { value, unit } = numberToken(token);
+  if (unit === "%") return (value / 100) * whole;
+  if (unit) throw new Error(`A colour channel cannot be an angle: ${token}`);
+  return value;
+}
+
+// A hue in degrees; a bare number is already degrees.
+function degrees(token: string): number {
+  const { value, unit } = numberToken(token);
+  if (unit === "%") throw new Error(`A hue cannot be a percentage: ${token}`);
+  return unit ? value * DEGREES_PER_UNIT[unit] : value;
+}
+
+function numberToken(token: string) {
+  const match = token.match(
+    /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i,
+  );
+  if (!match) throw new Error(`The colour reader cannot read "${token}".`);
+  const unit = match[2]?.toLowerCase() as
+    keyof typeof DEGREES_PER_UNIT | "%" | undefined;
+  return { value: Number(match[1]), unit };
 }
 
 // CSS Color 4's hsl-to-rgb, with saturation and lightness in percent.
 function hslToRgb(hue: number, saturation: number, light: number): number[] {
   const s = saturation / 100;
   const l = light / 100;
+  const turn = ((hue % 360) + 360) % 360;
   const at = (n: number) => {
-    const k = (n + hue / 30) % 12;
+    const k = (n + turn / 30) % 12;
     return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
   return [0, 8, 4].map((n) => at(n) * 255);
