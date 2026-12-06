@@ -2,7 +2,7 @@
 
 > **In short:** each Flight Program keeps a directory of shipping addresses that its members pick on requests and orders; only Flight Program and system administrators add or edit them.
 
-Saved addresses belong to a Flight Program. Signed-in members of that program can view them and pick them on requests and orders; only Flight Program administrators (and system administrators) can add or edit them. Users outside the program cannot access them. Open **Saved addresses** in the sidebar to search or edit the directory.
+Saved addresses belong to a Flight Program. Signed-in members of that program can view them and pick them on requests and orders; only Flight Program administrators (and system administrators) can add or edit them. Users outside the program cannot access them. Open **Saved addresses** from the menu (**Manage** → **Purchasing**) to search or edit the directory.
 
 Parts requests, repair requests and purchase orders use compact address selectors. When an inventory location is selected, Flight Program administrators choose whether to use its address. Otherwise choose a saved address. Flight Program administrators also get **Add new address** and **Review selected address** here, and **Add new address** and **Edit address** on the Saved addresses page; other members get none of them, since the server refuses their saves ("Flight Program administrator required."), and are told that an administrator confirms an unconfirmed address. New addresses open in a separate window; saving adds the address to the program directory and selects it on the original form without submitting that form.
 
