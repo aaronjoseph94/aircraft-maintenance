@@ -63,7 +63,6 @@ export function LargeTextBlock() {
   return (
     <Block
       title="Larger text"
-      description="About a fifth larger on this device, for reading and gloves."
       side={
         <Switch
           checked={on}
