@@ -1628,11 +1628,9 @@ describe("app updates", () => {
     expect(live.workspaceUpdates).toEqual([]);
   });
 
-  it("says the app works offline without asking a signed-in user to sign in", () => {
+  it("marks the app ready offline without a notice or a sign-in prompt", () => {
     worker().onOfflineReady();
-    expect(live.workspaceUpdates).toEqual([
-      { notice: "App installed for offline use." },
-    ]);
+    expect(live.workspaceUpdates).toEqual([{ offlineReady: true }]);
   });
 });
 

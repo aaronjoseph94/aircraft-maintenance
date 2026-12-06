@@ -1136,10 +1136,10 @@ const applyUpdate = registerSW({
         if (kept) void warmPdfViewer();
       });
   },
-  // Notices show only inside an open workspace, where the user has already
-  // signed in (or opened the demo) and their aircraft are on the device.
+  // Shown by the top bar's connection icon rather than as a notice, so it
+  // never pushes the page down.
   onOfflineReady() {
-    useWorkspace.setState({ notice: "App installed for offline use." });
+    useWorkspace.setState({ offlineReady: true });
   },
   onNeedRefresh() {
     offerAppUpdate(applyUpdate);

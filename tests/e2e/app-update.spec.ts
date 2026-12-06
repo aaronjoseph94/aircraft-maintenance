@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the app update flow: a waiting service worker is
  *   offered as "A new version is ready", Reload now activates it and reloads
- *   the page, and the install notice never asks a user already in the
- *   workspace to sign in.
+ *   the page, and the first install shows as "Ready offline" in the top
+ *   bar without asking a user already in the workspace to sign in.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:http, node:fs, node:path,
  *   tests/fixtures/install-e2e.json.
@@ -111,15 +111,18 @@ test("the update notice can be dismissed from the keyboard", async ({
 });
 
 /**
- * Opens the demo, checks the first install's notice, and reloads so the
- * installed service worker controls the page.
+ * Opens the demo, checks the first install shows as ready offline, and
+ * reloads so the installed service worker controls the page.
  */
 async function openControlledDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto(origin + "/");
-  await expect(
-    page.getByText("App installed for offline use.", { exact: true }),
-  ).toBeVisible();
+  // The first install shows in the connection icon, not as a notice.
+  await expect(page.locator(".connection")).toHaveAttribute(
+    "title",
+    "Connected · Ready offline",
+  );
+  await expect(page.getByText("App installed for offline use.")).toHaveCount(0);
   await expect(page.getByText(/Sign in online/)).toHaveCount(0);
   await page.reload();
   await expect(
