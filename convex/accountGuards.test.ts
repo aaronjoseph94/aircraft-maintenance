@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the account helpers' answers: a new account's checks,
- *   which logins hold an email, what signing out and unlocking report, and
- *   the uniform refusal.
+ *   which logins hold an email, what signing out (everywhere, or on every
+ *   device but one) and unlocking report, and the uniform refusal.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/accountGuards, convex/schema, convex/values,
  *   src/domain/accountRules, src/domain/passwordRules.
@@ -16,6 +16,7 @@ import {
   assertCreatedHere,
   clearSignInLockout,
   emailInUse,
+  endOtherSessions,
   endSessions,
   normalizeEmail,
   uniformCreateError,
@@ -35,14 +36,20 @@ const modules = import.meta.glob([
 ]);
 
 async function signIn(ctx: MutationCtx, userId: Id<"users">) {
+  await openSession(ctx, userId);
+}
+
+async function openSession(ctx: MutationCtx, userId: Id<"users">, tokens = 1) {
   const sessionId = await ctx.db.insert("authSessions", {
     userId,
     expirationTime: Date.now() + 1000,
   });
-  await ctx.db.insert("authRefreshTokens", {
-    sessionId,
-    expirationTime: Date.now() + 1000,
-  });
+  for (let i = 0; i < tokens; i++)
+    await ctx.db.insert("authRefreshTokens", {
+      sessionId,
+      expirationTime: Date.now() + 1000,
+    });
+  return sessionId;
 }
 
 it("gives a new account as stored, and refuses a bad one or a weak password as ConvexErrors", () => {
@@ -100,6 +107,47 @@ it("ends only the user's sessions and counts them", async () => {
     expect(await endSessions(ctx, pilot)).toBe(0);
     expect(await ctx.db.query("authSessions").collect()).toHaveLength(1);
     expect(await ctx.db.query("authRefreshTokens").collect()).toHaveLength(1);
+  });
+});
+
+it("ends every other session of the user and its tokens, and keeps the one named", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const pilot = await ctx.db.insert("users", { email: "pilot@example.test" });
+    const other = await ctx.db.insert("users", { email: "other@example.test" });
+    const first = await openSession(ctx, pilot, 2);
+    const kept = await openSession(ctx, pilot, 2);
+    const third = await openSession(ctx, pilot);
+    const bystander = await openSession(ctx, other);
+
+    expect(await endOtherSessions(ctx, pilot, kept)).toBe(2);
+
+    const sessions = await ctx.db.query("authSessions").collect();
+    expect(sessions.map((s) => s._id).sort()).toEqual([kept, bystander].sort());
+    expect(sessions.map((s) => s._id)).not.toContain(first);
+    expect(sessions.map((s) => s._id)).not.toContain(third);
+    const tokens = await ctx.db.query("authRefreshTokens").collect();
+    expect(tokens.map((token) => token.sessionId).sort()).toEqual(
+      [kept, kept, bystander].sort(),
+    );
+    expect(await endOtherSessions(ctx, pilot, kept)).toBe(0);
+  });
+});
+
+// Characterizes current behaviour: the kept id is only a filter over the
+// user's own sessions, so a session of someone else is never kept or counted.
+it("ends all of the user's sessions when the session to keep is not theirs", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const pilot = await ctx.db.insert("users", { email: "pilot@example.test" });
+    const other = await ctx.db.insert("users", { email: "other@example.test" });
+    await openSession(ctx, pilot);
+    const strangers = await openSession(ctx, other);
+
+    expect(await endOtherSessions(ctx, pilot, strangers)).toBe(1);
+    expect(
+      (await ctx.db.query("authSessions").collect()).map((s) => s._id),
+    ).toEqual([strangers]);
   });
 });
 

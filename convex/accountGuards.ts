@@ -1,6 +1,6 @@
 /**
  * Responsibility: Shared checks and clean-ups for creating, disabling and
- *   resetting accounts (issue #29).
+ *   resetting accounts (issue #29), and for a user's own password change.
  * Layer: Server. Query and mutation helpers; no Convex functions.
  * Dependencies: convex/values, convex/_generated (server, dataModel),
  *   convex/rateLimits, convex/userErrors, src/domain/passwordRules,
@@ -29,12 +29,13 @@ export const normalizeEmail = (email: string): string =>
   email.trim().toLowerCase();
 
 /**
- * Refuses a password an administrator sets on create or reset that breaks the
- * password rules (ADR-0009).
+ * Refuses a new password, set by an administrator on create or reset or by
+ * the user changing their own, that breaks the password rules (ADR-0009).
  *
  * @param password - The new password.
  * @param email - The account's email, which the password must not contain.
- * @throws {ConvexError} passwordProblem's message, shown to the administrator.
+ * @throws {ConvexError} passwordProblem's message, shown to the person who set
+ *   the password.
  */
 export function assertNewPassword(password: string, email: string): void {
   const problem = passwordProblem(password, email);
@@ -173,11 +174,40 @@ export async function endSessions(
   ctx: MutationCtx,
   userId: Id<"users">,
 ): Promise<number> {
+  return await deleteSessions(ctx, userId, undefined);
+}
+
+/**
+ * Deletes every session and refresh token of a user except one, so a person
+ * who changes their password is signed out on their other devices but not on
+ * the one they are using.
+ *
+ * @param ctx - Mutation context.
+ * @param userId - The account whose other sessions end.
+ * @param keepSessionId - The session, and so its refresh tokens, that stays.
+ *   One that is not the user's matches nothing, so every session of the user
+ *   ends.
+ * @returns How many sessions were deleted; the kept one is not counted.
+ */
+export async function endOtherSessions(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  keepSessionId: Id<"authSessions">,
+): Promise<number> {
+  return await deleteSessions(ctx, userId, keepSessionId);
+}
+
+async function deleteSessions(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  keepSessionId: Id<"authSessions"> | undefined,
+): Promise<number> {
   const sessions = await ctx.db
     .query("authSessions")
     .withIndex("userId", (q) => q.eq("userId", userId))
     .collect();
-  for (const session of sessions) {
+  const ending = sessions.filter((session) => session._id !== keepSessionId);
+  for (const session of ending) {
     const tokens = await ctx.db
       .query("authRefreshTokens")
       .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
@@ -185,7 +215,7 @@ export async function endSessions(
     for (const token of tokens) await ctx.db.delete(token._id);
     await ctx.db.delete(session._id);
   }
-  return sessions.length;
+  return ending.length;
 }
 
 /**
