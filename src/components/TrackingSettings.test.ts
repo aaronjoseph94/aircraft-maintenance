@@ -104,6 +104,8 @@ const SERVER_FAILURE = new Error(
 );
 const ALERT = /<p role="alert">([^<]*)</g;
 const SAVED = "Flight tracking settings saved.";
+const KEY_SAVED = "The key was saved, but the settings were not.";
+const KEY_SAVED_ADVICE = `${KEY_SAVED} Check the connection and access, then save again.`;
 
 type Calls = Pick<Backend, "updateTrackingKey" | "saveTrackingSettings">;
 let backend: { [Call in keyof Calls]: Mock<Calls[Call]> };
@@ -489,9 +491,7 @@ describe("saving from the form", () => {
     render({ status: saved });
     await submit();
     const failed = render({ status: saved });
-    expect(alerts(failed)).toEqual([
-      "The key was saved, but the settings were not. Check the connection and access, then save again.",
-    ]);
+    expect(alerts(failed)).toEqual([KEY_SAVED_ADVICE]);
     expect(failed).toContain("Saved. Leave blank to keep it.");
     expect(control("key")).toMatchObject({ value: "" });
     expect(control("monthlyBudgetUsd")).toMatchObject({ value: "90" });
@@ -505,6 +505,23 @@ describe("saving from the form", () => {
     expect(render({ status: saved })).toContain(
       "Flight tracking settings saved.",
     );
+  });
+
+  it("says the key was saved before the server's words, and leaves the key field empty and hinted", async () => {
+    const saved = status({ version: 3 });
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError("The monthly tracking budget can't be more than $50."),
+    );
+    render({ status: saved });
+    type("key", KEY);
+    render({ status: saved });
+    await submit();
+    const html = render({ status: saved });
+    expect(alerts(html)).toEqual([
+      `${KEY_SAVED} The monthly tracking budget can&#x27;t be more than $50.`,
+    ]);
+    expect(html).toContain("Saved. Leave blank to keep it.");
+    expect(control("key")).toMatchObject({ value: "" });
   });
 
   it("shows the server's refusal as it is worded", async () => {
@@ -529,6 +546,20 @@ describe("saving from the form", () => {
     expect(hooks.formKey).not.toBe(first);
     expect(html).toContain(STALE_RECORD_MESSAGE);
     expect(alerts(html)).toEqual([]);
+  });
+
+  it("reloads after a stale save that followed a key save, and still says the key was saved", async () => {
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError(STALE_RECORD_MESSAGE),
+    );
+    render({ status: status() });
+    const first = hooks.formKey;
+    type("key", KEY);
+    render({ status: status() });
+    await submit();
+    const html = render({ status: status() });
+    expect(hooks.formKey).not.toBe(first);
+    expect(html).toContain(`${KEY_SAVED} ${STALE_RECORD_MESSAGE}`);
   });
 });
 
@@ -605,17 +636,54 @@ describe("saveTrackingForm", () => {
     expect(await save({})).toEqual({ version: 2, error: "" });
   });
 
-  it("reports the key as saved when the settings then fail, and the server's words when it gave some", async () => {
+  it("reports the key as saved when the settings then fail, with advice when the server gave no words", async () => {
     backend.saveTrackingSettings.mockRejectedValueOnce(SERVER_FAILURE);
     const outcome = await save({ key: KEY });
     expect(outcome).toMatchObject({ version: 2, keyProvider: "flightaware" });
-    expect(outcome.error).toContain("The key was saved");
-    backend.saveTrackingSettings.mockRejectedValueOnce(
-      new ConvexError("The monthly tracking budget can't be more than $50."),
-    );
-    expect((await save({ key: KEY })).error).toBe(
+    expect(outcome.error).toBe(KEY_SAVED_ADVICE);
+  });
+
+  it("reports the key as saved before the server's words, whatever they are", async () => {
+    const refusals = [
       "The monthly tracking budget can't be more than $50.",
+      "Administrator permission required.",
+      "Change the billing unit at the start of a month; this provider already has spend this month.",
+    ];
+    for (const words of refusals) {
+      backend.saveTrackingSettings.mockRejectedValueOnce(
+        new ConvexError(words),
+      );
+      const outcome = await save({ key: KEY });
+      expect(outcome.error).toBe(`${KEY_SAVED} ${words}`);
+      expect(outcome.stale).toBe(false);
+    }
+  });
+
+  it("gives the server's words as they are when no key had been saved", async () => {
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError("Administrator permission required."),
     );
+    expect(await save({})).toMatchObject({
+      error: "Administrator permission required.",
+      stale: false,
+    });
+  });
+
+  it("marks a stale save, with or without a key saved first", async () => {
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError(STALE_RECORD_MESSAGE),
+    );
+    expect(await save({})).toMatchObject({
+      error: STALE_RECORD_MESSAGE,
+      stale: true,
+    });
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError(STALE_RECORD_MESSAGE),
+    );
+    expect(await save({ key: KEY })).toMatchObject({
+      error: `${KEY_SAVED} ${STALE_RECORD_MESSAGE}`,
+      stale: true,
+    });
   });
 
   it("never puts the key in what it returns", async () => {

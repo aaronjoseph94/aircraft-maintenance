@@ -42,9 +42,9 @@ const CENTS_PROBLEM = "Enter the monthly budget in whole cents, as in 12.34.";
 const SAVE_FAILED =
   "Unable to save tracking settings. Check the key, connection and access.";
 // After the key went through, "check the key" would send the person the
-// wrong way.
-const KEY_KEPT_FAILED =
-  "The key was saved, but the settings were not. Check the connection and access, then save again.";
+// wrong way, so a failed save says the key is safe, then why the rest is not.
+const KEY_SAVED = "The key was saved, but the settings were not.";
+const KEY_KEPT_ADVICE = "Check the connection and access, then save again.";
 const KEY_SAVED_PLACEHOLDER = "Saved. Leave blank to keep it.";
 const SAVED_NOTICE = "Flight tracking settings saved.";
 // Plain digits with an optional decimal point; "1e1" and "0x10" are not
@@ -69,6 +69,8 @@ export interface SaveOutcome {
   keyProvider?: TrackingProvider;
   /** The refusal to show; "" when everything was saved. */
   error: string;
+  /** The settings changed under the form: reload it instead of retrying. */
+  stale?: boolean;
 }
 
 /**
@@ -103,8 +105,8 @@ export function TrackingSettings() {
         status={status}
         onStart={() => setNotice("")}
         onSaved={() => setNotice(SAVED_NOTICE)}
-        onStale={() => {
-          setNotice(STALE_RECORD_MESSAGE);
+        onStale={(message) => {
+          setNotice(message);
           setGeneration(generation + 1);
         }}
       />
@@ -127,7 +129,7 @@ function SettingsForm({
   status: TrackingStatus;
   onStart: () => void;
   onSaved: () => void;
-  onStale: () => void;
+  onStale: (message: string) => void;
 }) {
   const { online, connected } = useWorkspace();
   const edit = useFormEntries(status);
@@ -314,7 +316,7 @@ function useSaveSettings(
   status: TrackingStatus,
   edit: FormEntries,
   onSaved: () => void,
-  onStale: () => void,
+  onStale: (message: string) => void,
 ) {
   const backend = useWorkspace((x) => x.backend);
   const [busy, setBusy] = useState(false);
@@ -331,7 +333,7 @@ function useSaveSettings(
       );
       edit.applyOutcome(outcome);
       if (!outcome.error) onSaved();
-      else if (outcome.error === STALE_RECORD_MESSAGE) onStale();
+      else if (outcome.stale) onStale(outcome.error);
       else setError(outcome.error);
     } finally {
       setBusy(false);
@@ -356,7 +358,9 @@ function useSaveSettings(
  * @returns How far it got, never a throw: the version to carry on with, the
  *   provider whose key was saved, and the refusal ("" when all went
  *   through): {@link budgetProblem}'s before anything is sent, else the
- *   server's, or one that says the key was saved when it was.
+ *   server's words, or advice when it gave none, after "The key was saved,
+ *   but the settings were not." when the key had gone through. `stale` is
+ *   set when the settings changed under the form.
  */
 export async function saveTrackingForm(
   backend: Pick<Backend, "updateTrackingKey" | "saveTrackingSettings">,
@@ -381,10 +385,18 @@ export async function saveTrackingForm(
     });
     outcome.version += 1;
   } catch (failure) {
-    const fallback = outcome.keyProvider ? KEY_KEPT_FAILED : SAVE_FAILED;
-    outcome.error = errorText(failure, fallback);
+    const words = errorText(failure, "");
+    outcome.stale = words === STALE_RECORD_MESSAGE;
+    outcome.error = failureMessage(words, outcome.keyProvider !== undefined);
   }
   return outcome;
+}
+
+// The server's words when it gave some. Once the key went through they follow
+// the sentence that says so; without words the advice does.
+function failureMessage(words: string, keySaved: boolean): string {
+  if (!keySaved) return words || SAVE_FAILED;
+  return `${KEY_SAVED} ${words || KEY_KEPT_ADVICE}`;
 }
 
 /**
