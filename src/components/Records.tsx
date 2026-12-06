@@ -5,12 +5,13 @@
  *   logbookPhotos), src/domain (model, programs, flights, flightLog,
  *   flightFluids, auditHistory, optionLabels, retention), ./design,
  *   ./statusTone, ./DataTable, ./HistoryPager, ./ui, ./recordDates,
- *   ./AuditValues, ./Discrepancies (the report dialog), ./StrandedWork (work
- *   from an earlier server), and the flight, logbook photo, paper check,
- *   chart, summary and records package components.
+ *   ./AuditValues, ./Discrepancies (the report dialog), ./FlightRoute,
+ *   ./StrandedWork (work from an earlier server), and the flight, logbook
+ *   photo, paper check, chart, summary and records package components.
  */
 import "../styles/screens/records.css";
 import { ReportDialog } from "./Discrepancies";
+import { FlightRoute } from "./FlightRoute";
 import { StrandedWorkSection } from "./StrandedWork";
 import { dateTime, shortDate, TIME_OPTIONS } from "./recordDates";
 import { FlightFluidSummary } from "./FlightFluids";
@@ -665,7 +666,7 @@ function FlightRow({ log, flight: f }: FlightProps) {
         <strong className="rec-reg">{aircraft?.registration}</strong>
         <span className="rec-when">{dateTime(f.startTime)}</span>
       </td>
-      <RouteCell flight={f} />
+      <RouteCell flight={f} aircraft={aircraft} />
       <td>{pilotOf(log.s, f)}</td>
       <ReadingCells log={log} flight={f} />
       <td className="rec-num dt-num">
@@ -698,7 +699,15 @@ function FlightRow({ log, flight: f }: FlightProps) {
   );
 }
 
-function RouteCell({ flight: f }: { flight: Flight }) {
+// Tracking cross-checks accepted flights only: a held or rejected flight
+// gets no route.
+function RouteCell({
+  flight: f,
+  aircraft,
+}: {
+  flight: Flight;
+  aircraft?: Aircraft;
+}) {
   return (
     <td>
       <span className="rec-route">
@@ -708,6 +717,13 @@ function RouteCell({ flight: f }: { flight: Flight }) {
         <Place code={f.destination} />
       </span>
       <span className="rec-operation">{f.operation}</span>
+      {f.status === "accepted" && aircraft && (
+        <FlightRoute
+          flight={f}
+          registration={aircraft.registration}
+          className="button small tracking-route-button"
+        />
+      )}
     </td>
   );
 }
