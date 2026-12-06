@@ -96,6 +96,17 @@ The reasons, checked in this order:
 | "Flight date is more than a year in the past and requires a chronology review."                                                          | A mistyped year, or a flight logged long after the fact     |
 | "Hobbs reading is N hours past the current counter, longer than any single flight. Check for a missed decimal point or a decimal comma." | More than 24 hours on a meter: usually 23425 for 2342.5     |
 
+### A flight held for a counter change
+
+An administrator can accept a flight dated before a change to the aircraft's
+counters (for example a replaced Hobbs meter set to 0.0, or landings brought up
+to date). The flight's readings count only up to the change: the counters keep
+what the change set. The review is refused only when the change switched the
+total time source or changed the total time adjustment, and the flight would
+move the time source reading that change carried forward. Record such a
+correction as a new counter change instead. See
+[Flight review after a counter change](../aircraft-programs.md#flight-review-after-a-counter-change).
+
 ### Dates that are refused or held
 
 - **Refused:** a flight dated before 17 December 1903, the first powered
