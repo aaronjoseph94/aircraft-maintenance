@@ -374,6 +374,18 @@ describe("who is told of an override", () => {
     expect(recipientsOf(request)).toContain("program.admin@example.test");
   });
 
+  // The server reads overrides one day beyond the 7-day alert window; a
+  // shorter read would let forgetCleared drop alerts devices still show.
+  it("still sends an override 6 days old to a digest that has not listed it", async () => {
+    expect(await overrideRecipientsAfter(6)).toContain(
+      "program.admin@example.test",
+    );
+  });
+
+  it("drops an override once it is older than the 7-day alert window", async () => {
+    expect(await overrideRecipientsAfter(9)).toEqual([]);
+  });
+
   it("is not urgent: submitting the override sends no immediate email", async () => {
     const f = await fixture();
     vi.useFakeTimers();
@@ -385,6 +397,17 @@ describe("who is told of an override", () => {
     expect(recipientsOf(request)).toEqual([]);
   });
 });
+
+// Overrides now, then runs the first digest the given number of days later.
+async function overrideRecipientsAfter(days: number) {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  const f = await fixture();
+  await submitOverride(f, "mechanicPilot");
+  vi.setSystemTime(Date.now() + days * DAY_MS);
+  const request = stubResend();
+  await f.t.action(internal.alerts.sendDigests, {});
+  return recipientsOf(request);
+}
 
 function stubResend() {
   vi.stubEnv("RESEND_API_KEY", "re_test");
