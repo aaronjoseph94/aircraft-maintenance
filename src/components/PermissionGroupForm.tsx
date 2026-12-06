@@ -1,12 +1,13 @@
 /**
- * Responsibility: The permission group form: name, Flight Program, owner,
- *   board and administrator flags, aircraft access and permissions; and the
- *   warning against removing your own administrator access.
+ * Responsibility: The permission group form: name, Flight Program, what
+ *   members can do (permissions, or an owner, board or administrator role),
+ *   aircraft access, a summary of the effect before saving, and the warning
+ *   against removing your own administrator access.
  * Layer: UI. React components; its checks are a preview, and convex/admin.ts
  *   applies the same rules on save.
  * Dependencies: src/data/store.ts, src/domain (model, groupAircraft,
- *   groupAccessReview, accountRules), ./ui.tsx, ./design.tsx,
- *   ./GroupAccessReview.tsx.
+ *   groupAccessReview, accountRules, adminOverview), ./ui.tsx,
+ *   ./design.tsx, ./GroupAccessReview.tsx.
  */
 import { useState } from "react";
 import { Warning } from "@phosphor-icons/react";
@@ -22,19 +23,34 @@ import {
   endsOwnAdministration,
   OWN_ADMINISTRATION_REQUIRED,
 } from "../domain/accountRules";
+import { activeGroupMembers } from "../domain/adminOverview";
 import { AsyncForm, Field, value } from "./ui";
 import { NoticeBar } from "./design";
 import { accessSummary } from "./GroupAccessReview";
 
 // The limit convex/admin.ts enforces.
 const GROUP_NAME_MAX_LENGTH = 100;
-// Every group can read its aircraft; these are added to that.
+// Every group can read its aircraft; these are added to that. Each says, in
+// plain words, what ticking it lets a member do.
 const PERMISSION_CHOICES = [
-  ["flight", "Add flights"],
-  ["discrepancy", "Report discrepancies"],
-  ["resolve", "Resolve discrepancies online"],
-  ["maintenance", "Manage inspections and components online"],
+  ["flight", "Add flights", "Log flights on the group's aircraft."],
+  [
+    "discrepancy",
+    "Report discrepancies",
+    "Report a problem found on an aircraft.",
+  ],
+  [
+    "resolve",
+    "Resolve discrepancies online",
+    "Close reported discrepancies. Needs a connection.",
+  ],
+  [
+    "maintenance",
+    "Manage inspections and components online",
+    "Record inspections, ADs and components. Needs a connection.",
+  ],
 ] as const;
+const MEMBERS_NAMED = 3;
 
 type AircraftScope = "all" | "selected" | "";
 type GroupDraft = ReturnType<typeof useGroupDraft>;
@@ -50,6 +66,9 @@ type GroupDraft = ReturnType<typeof useGroupDraft>;
  *   group's all-aircraft access was chosen (groupAccessReview): the form asks
  *   for the choice again.
  * @param props.onDone - Called after the group is saved.
+ * @param props.onCancel - Called by the footer's Close button, which leaves
+ *   without saving; defaults to `onDone`. Escape, the scrim and Back still
+ *   ask before discarding input (Dialog).
  * @throws From saving, shown in the form: CHOOSE_GROUP_AIRCRAFT without an
  *   aircraft choice, or a refusal from assertGroupAircraftChoice.
  */
@@ -57,39 +76,34 @@ export function GroupForm({
   initial,
   review,
   onDone,
+  onCancel = onDone,
 }: {
   initial?: Group;
   review?: GroupAccessReport;
   onDone: () => void;
+  onCancel?: () => void;
 }) {
   const { snapshot, backend, online, connected } = useWorkspace();
   const draft = useGroupDraft(snapshot!, initial, review);
   return (
     <AsyncForm
       disabled={!online || !connected}
+      onClose={onCancel}
       onSubmit={async (data) => {
         await backend!.saveGroup(groupToSave(data, initial, draft));
         onDone();
       }}
     >
-      <Field label="Group name">
-        <input
-          name="name"
-          required
-          maxLength={GROUP_NAME_MAX_LENGTH}
-          defaultValue={initial?.name}
-        />
-      </Field>
+      <GroupNameField name={initial?.name} />
       <ProgramSelect draft={draft} locked={!!initial?.programUuid} />
-      <RoleFlags draft={draft} />
-      {initial && endsOwnAccess(draft, initial) && <OwnAdministrationWarning />}
-      <AircraftAccess draft={draft} review={review} />
-      <h3>Permissions</h3>
-      <p className="muted">All groups can read their assigned aircraft.</p>
-      <PermissionChecks
+      <PermissionsSection
         initial={initial}
         readOnly={draft.owner || draft.board}
       />
+      <RoleFlags draft={draft} />
+      {initial && endsOwnAccess(draft, initial) && <OwnAdministrationWarning />}
+      <AircraftAccess draft={draft} review={review} />
+      <BeforeSaving draft={draft} initial={initial} />
     </AsyncForm>
   );
 }
@@ -218,6 +232,19 @@ function groupToSave(
   return group;
 }
 
+function GroupNameField({ name }: { name?: string }) {
+  return (
+    <Field label="Group name">
+      <input
+        name="name"
+        required
+        maxLength={GROUP_NAME_MAX_LENGTH}
+        defaultValue={name}
+      />
+    </Field>
+  );
+}
+
 function ProgramSelect({
   draft: { s, programUuid, setProgramUuid },
   locked,
@@ -252,39 +279,54 @@ function RoleFlags({ draft }: { draft: GroupDraft }) {
   const { owner, board, programAdmin } = draft;
   const readOnly = owner || board;
   return (
-    <>
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={owner}
-          onChange={(e) => {
-            draft.setOwner(e.target.checked);
-            if (e.target.checked) draft.setBoard(false);
-          }}
-        />
-        Aircraft owner (read-only owner portal)
-      </label>
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={board}
-          onChange={(e) => {
-            draft.setBoard(e.target.checked);
-            if (e.target.checked) draft.setOwner(false);
-          }}
-        />
-        Board member (read-only board view)
-      </label>
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          disabled={readOnly}
-          checked={!readOnly && programAdmin}
-          onChange={(e) => draft.setProgramAdmin(e.target.checked)}
-        />
-        Flight Program administrator
-      </label>
-    </>
+    <fieldset className="adm-checks">
+      <legend>Special roles</legend>
+      <p className="muted">
+        Off for ordinary groups. Owner and board: read-only. Administrator:
+        whole program.
+      </p>
+      <RoleCheck
+        label="Aircraft owner (read-only owner portal)"
+        checked={owner}
+        onChange={(on) => {
+          draft.setOwner(on);
+          if (on) draft.setBoard(false);
+        }}
+      />
+      <RoleCheck
+        label="Board member (read-only board view)"
+        checked={board}
+        onChange={(on) => {
+          draft.setBoard(on);
+          if (on) draft.setOwner(false);
+        }}
+      />
+      <RoleCheck
+        label="Flight Program administrator"
+        disabled={readOnly}
+        checked={!readOnly && programAdmin}
+        onChange={draft.setProgramAdmin}
+      />
+    </fieldset>
+  );
+}
+
+function RoleCheck(props: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="checkbox">
+      <input
+        type="checkbox"
+        disabled={props.disabled}
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+      {props.label}
+    </label>
   );
 }
 
@@ -317,12 +359,7 @@ function AircraftAccess({
 function ScopeChoice({ draft }: { draft: GroupDraft }) {
   const { owner, scope, setScope } = draft;
   if (owner)
-    return (
-      <p className="muted">
-        Owners see only the aircraft checked here; none are shown until you
-        check them.
-      </p>
-    );
+    return <p className="muted">Owners see only the aircraft checked here.</p>;
   return (
     <>
       <p className="muted">
@@ -362,15 +399,14 @@ function AccessNotices({
       {review && !owner && (
         <NoticeBar tone="warn" icon={Warning}>
           <strong>Confirm aircraft access.</strong> This group covers every
-          aircraft in this program, but the change log does not show that this
-          was chosen. {accessSummary(review)} Choose selected aircraft or all
-          aircraft.
+          aircraft here with no logged choice. {accessSummary(review)} Choose
+          selected or all aircraft.
         </NoticeBar>
       )}
       {departed && (owner || scope === "selected") && !checked.length && (
         <NoticeBar tone="warn" icon={Warning} role="status">
-          <strong>No aircraft in this program.</strong> The aircraft this group
-          was limited to are no longer in this Flight Program.{" "}
+          <strong>No aircraft in this program.</strong> Its aircraft have left
+          this Flight Program.{" "}
           {owner
             ? "Check the owner's aircraft."
             : "Choose aircraft or all aircraft."}
@@ -405,23 +441,91 @@ function AircraftChecklist({ draft }: { draft: GroupDraft }) {
   );
 }
 
-function PermissionChecks({
+// Owner and board groups read only, so every write permission is off for
+// them; the server refuses one on save (ownerView, boardView).
+function PermissionsSection({
   initial,
   readOnly,
 }: {
   initial?: Group;
   readOnly: boolean;
 }) {
-  return PERMISSION_CHOICES.map(([key, label]) => (
-    <label key={key} className="checkbox">
-      <input
-        type="checkbox"
-        name="permissions"
-        value={key}
-        disabled={readOnly}
-        defaultChecked={initial?.permissions.includes(key)}
-      />
-      {label}
-    </label>
-  ));
+  return (
+    <>
+      <h3>Permissions</h3>
+      <p className="muted">
+        What members can do. All groups can read their assigned aircraft.
+      </p>
+      {PERMISSION_CHOICES.map(([key, label, means]) => (
+        <div key={key} className="adm-check">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              name="permissions"
+              value={key}
+              aria-describedby={`adm-means-${key}`}
+              disabled={readOnly}
+              defaultChecked={initial?.permissions.includes(key)}
+            />
+            {label}
+          </label>
+          <p id={`adm-means-${key}`} className="adm-check-means">
+            {means}
+          </p>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// What saving will mean, in plain words, from the choices made so far: the
+// reach of the group, and whose access changes with it.
+function BeforeSaving({
+  draft,
+  initial,
+}: {
+  draft: GroupDraft;
+  initial?: Group;
+}) {
+  const members = initial ? activeGroupMembers(initial, draft.s.members) : [];
+  return (
+    <div className="adm-before-saving">
+      <h3>Before you save</h3>
+      <ul>
+        <li>{reachSummary(draft)}</li>
+        <li>
+          {membersSummary(
+            members.map((m) => m.name),
+            !!initial,
+          )}
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function reachSummary(draft: GroupDraft): string {
+  if (!draft.owner && !draft.board && draft.programAdmin)
+    return "Members manage the whole program.";
+  if (draft.all)
+    return "These permissions apply to all aircraft, new ones too.";
+  // Another program's fleet is not in the snapshot (aircraftAccess above).
+  if (!draft.fleetShown)
+    return "Its aircraft are in another program; switch to see them.";
+  const names = draft.checked.map((a) => a.registration);
+  if (!names.length)
+    return draft.owner
+      ? "No aircraft is checked, so owners in this group see none."
+      : "No aircraft chosen yet; choose above.";
+  const view = draft.owner ? "the owner portal for" : "these permissions on";
+  return `Members get ${view} ${names.join(", ")} only.`;
+}
+
+function membersSummary(names: string[], existing: boolean): string {
+  if (!existing)
+    return "Nobody is in a new group: add people to it from Users afterwards.";
+  if (!names.length) return "No active member is in this group yet.";
+  const more = names.length - MEMBERS_NAMED;
+  const named = names.slice(0, MEMBERS_NAMED).join(", ");
+  return `Saving changes what ${named}${more > 0 ? ` and ${more} more` : ""} can do.`;
 }
