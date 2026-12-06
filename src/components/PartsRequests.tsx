@@ -879,14 +879,7 @@ function RequestForm({
     <AsyncForm
       submitLabel="Save request"
       disabled={!editor.writable}
-      onSubmit={async () => {
-        await editor.backend!.partsRequest({
-          kind: "save",
-          requestUuid: editor.requestUuid,
-          draft: requestDraftSchema.parse(draft),
-        });
-        onDone();
-      }}
+      onSubmit={() => saveRequest(editor, onDone)}
     >
       <FormSection title="Request">
         {chooseSource && <SourceField editor={editor} />}
@@ -911,6 +904,15 @@ function RequestForm({
       </FormSection>
     </AsyncForm>
   );
+}
+
+async function saveRequest(editor: Editor, onDone: () => void) {
+  await editor.backend!.partsRequest({
+    kind: "save",
+    requestUuid: editor.requestUuid,
+    draft: requestDraftSchema.parse(editor.draft),
+  });
+  onDone();
 }
 
 // The editor's state: the draft, vendors added while editing, and what the
