@@ -40,20 +40,38 @@
   gap: 4px 16px;
 }
 
-/* Settings: one row per text, its button under the line on a phone. */
+/* Settings: one row per text, its title over the version line and its
+ * button at the right; on a phone the button sits under them. */
 .legal-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  margin-block: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 .legal-setting h4 {
   margin: 0;
+  font-weight: var(--fw-medium);
 }
 .legal-setting .set-hint {
-  flex: 1 1 16rem;
+  grid-column: 1;
   margin: 0;
+}
+.legal-setting > .button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 759px) {
+  .legal-setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .legal-setting > .button {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: var(--space-2);
+  }
 }
 /* The editor: a tall text box, then the reader's page as a preview. */
 .legal-editor textarea {
