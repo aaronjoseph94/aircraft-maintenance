@@ -20,6 +20,7 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
 }) => {
   await openDemo(page);
   await saveFavorites(page);
+  expect((await deviceRecords(page)).favorites).toBe(true);
   await page.evaluate(() => localStorage.setItem("mr-theme", "dark"));
   await openScreen(page, "Flight log");
   await context.setOffline(true);
