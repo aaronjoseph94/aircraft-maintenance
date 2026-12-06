@@ -111,7 +111,7 @@ function statusChoice(page: Page, label: string) {
 async function demo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
-  const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
+  const home = page.getByRole("heading", { name: "Fleet overview" });
   await expect(home).toBeVisible();
   // The service worker controls only pages loaded after it activates.
   await page.evaluate(async () => {
