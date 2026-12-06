@@ -1,0 +1,183 @@
+/**
+ * Responsibility: The one small interface Ask AI talks to a model provider
+ *   through, the request limits every provider call keeps, the token counts
+ *   a call is metered by, and the user-facing failures shared by both
+ *   adapters.
+ * Layer: Server. Plain helpers for convex/assistant.ts; no Convex functions,
+ *   no network.
+ * Dependencies: convex/values, src/domain/assistantCap.ts and
+ *   src/domain/assistantTools.ts (types).
+ *
+ * Each adapter keeps its own provider-typed message history behind
+ * AssistantConversation, so provider details (thinking blocks, tool call ids,
+ * argument strings) never leak into the tool loop. A provider's own words
+ * never reach a person: every failure becomes one of three fixed texts.
+ */
+import { ConvexError } from "convex/values";
+import type { TokenUsage } from "../src/domain/assistantCap";
+import type { AssistantToolSpec } from "../src/domain/assistantTools";
+
+/** The longest answer, thinking included, one provider call may write. */
+export const ASSISTANT_MAX_OUTPUT_TOKENS = 4096;
+/** How long one provider call may take before it is abandoned. */
+export const ASSISTANT_REQUEST_TIMEOUT_MS = 60_000;
+/**
+ * The most tokens, input or output, one call may report. Far above any real
+ * call: a larger count is a broken or hostile answer, so it is replaced by the
+ * estimate rather than written into the ledger.
+ */
+export const MAX_REPORTED_TOKENS = 10_000_000;
+// Errs high on purpose: English averages about four characters a token, and
+// JSON, ids and tool results take more tokens per character, so a call whose
+// usage cannot be trusted is rarely undercounted.
+const ESTIMATE_CHARS_PER_TOKEN = 3;
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+/** What a conversation starts from. */
+export interface ConversationStart {
+  /** The provider's API root: the only host the key is ever sent to. */
+  baseUrl: string;
+  /** The provider key, opened for this conversation only. */
+  apiKey: string;
+  model: string;
+  system: string;
+  question: string;
+  tools: readonly AssistantToolSpec[];
+}
+
+/** One tool call as the model asked for it. */
+export interface ToolCall {
+  /** The provider's id for the call, echoed back with its result. */
+  id: string;
+  name: string;
+  /** The input as JSON text, exactly as the model wrote it. */
+  inputJson: string;
+}
+
+/** A tool call's result as the model reads it. */
+export interface ToolOutcome {
+  id: string;
+  /** JSON text: the tool's output, or its error. */
+  content: string;
+  isError: boolean;
+}
+
+/**
+ * How a model's turn ended. "unusable" is a call the provider answered that
+ * the app cannot use: its answer had the wrong shape, or reported token counts
+ * out of bounds. It is metered by an estimate and then fails the question.
+ */
+export type TurnStop = "done" | "tools" | "refused" | "truncated" | "unusable";
+
+/** One model turn: its text, its tool calls, and the tokens it billed. */
+export interface AssistantTurn {
+  text: string;
+  toolCalls: ToolCall[];
+  stop: TurnStop;
+  /** What the provider reported, or an estimate for an "unusable" turn. */
+  usage: TokenUsage;
+}
+
+/** A conversation with one provider, its history kept inside. */
+export interface AssistantConversation {
+  /**
+   * Sends the conversation so far and adds the model's turn to it.
+   *
+   * @param allowTools - False on the last round, so the model must answer.
+   * @throws {ConvexError} One of the provider failure messages below, for a
+   *   call that failed before the provider answered with a success status.
+   */
+  next(allowTools: boolean): Promise<AssistantTurn>;
+  /** Adds the results of the last turn's tool calls, in their order. */
+  addResults(results: readonly ToolOutcome[]): void;
+}
+
+/**
+ * The user-facing error for a failed provider call. The provider's own text
+ * is never shown: it can echo the request, and so the key.
+ *
+ * @param status - The HTTP status, when the provider answered at all.
+ * @returns A ConvexError: for 401 and 403, "The Ask AI provider refused its
+ *   key. A system administrator can update it in Settings → System."; for
+ *   429 and any 5xx, "The Ask AI provider is busy. Try again in a minute.";
+ *   otherwise "Ask AI could not reach its provider. Try again later."
+ */
+export function providerFailure(status?: number): ConvexError<string> {
+  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN)
+    return new ConvexError(
+      "The Ask AI provider refused its key. A system administrator can update it in Settings → System.",
+    );
+  if (status === HTTP_TOO_MANY_REQUESTS || isServerError(status))
+    return new ConvexError(
+      "The Ask AI provider is busy. Try again in a minute.",
+    );
+  return new ConvexError(
+    "Ask AI could not reach its provider. Try again later.",
+  );
+}
+
+/**
+ * Whether a provider's reported token count can be believed.
+ *
+ * @param value - A count from a provider's answer.
+ * @returns True for an integer from 0 to MAX_REPORTED_TOKENS.
+ */
+export function isTokenCount(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_REPORTED_TOKENS
+  );
+}
+
+/**
+ * The tokens a call is metered by: what the provider reported when both
+ * counts can be believed, otherwise a high estimate, so a call that got an
+ * answer is never free.
+ *
+ * @param input - The reported input tokens, as the answer held them.
+ * @param output - The reported output tokens, as the answer held them.
+ * @param requestChars - The length of the request body, for the estimate.
+ * @returns The usage, and whether it is the provider's own.
+ */
+export function meteredUsage(
+  input: unknown,
+  output: unknown,
+  requestChars: number,
+): { usage: TokenUsage; reported: boolean } {
+  if (isTokenCount(input) && isTokenCount(output))
+    return {
+      usage: { inputTokens: input, outputTokens: output },
+      reported: true,
+    };
+  return {
+    usage: estimatedUsage(requestChars),
+    reported: false,
+  };
+}
+
+/**
+ * A turn the app cannot use, metered by an estimate of what was sent.
+ *
+ * @param usage - The tokens to meter it by.
+ * @returns A turn with no text and no tool calls.
+ */
+export function unusableTurn(usage: TokenUsage): AssistantTurn {
+  return { text: "", toolCalls: [], stop: "unusable", usage };
+}
+
+function estimatedUsage(requestChars: number): TokenUsage {
+  return {
+    inputTokens: Math.ceil(requestChars / ESTIMATE_CHARS_PER_TOKEN),
+    outputTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
+  };
+}
+
+// Any 5xx: the provider is down or overloaded, not the app's doing.
+function isServerError(status: number | undefined): boolean {
+  return status !== undefined && status >= 500 && status < 600;
+}
