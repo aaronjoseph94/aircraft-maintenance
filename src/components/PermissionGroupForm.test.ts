@@ -201,7 +201,7 @@ describe("permissions", () => {
       'id="adm-means-flight" class="adm-check-means">Log flights on the group&#x27;s aircraft.',
     );
     expect(html).toContain(
-      'id="adm-means-tracking" class="adm-check-means">See aircraft positions and routes once tracking is on.',
+      'id="adm-means-tracking" class="adm-check-means">See aircraft positions and routes once tracking is on, and start paid lookups.',
     );
   });
 

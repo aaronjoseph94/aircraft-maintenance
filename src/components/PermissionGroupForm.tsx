@@ -52,7 +52,7 @@ const PERMISSION_CHOICES = [
   [
     "tracking",
     "See flight tracking",
-    "See aircraft positions and routes once tracking is on.",
+    "See aircraft positions and routes once tracking is on, and start paid lookups.",
   ],
 ] as const;
 const MEMBERS_NAMED = 3;
