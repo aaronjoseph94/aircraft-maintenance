@@ -131,7 +131,10 @@
   --focus-ring: var(--blue);
   /* Text fields, search bars and dropdowns mark focus with an accent border
    * and a soft halo, quieter than the solid ring on buttons and links. The
-   * border change carries the 3:1 contrast; the halo only adds emphasis. */
+   * border change carries the 3:1 contrast; the halo only adds emphasis.
+   * Forced-colours mode drops box-shadows, so the controls that had a solid
+   * ring before keep a transparent 2px outline, which that mode paints in a
+   * system colour (src/styles/focusOutline.test.ts lists them). */
   --field-focus-border: var(--blue);
   --field-focus-halo: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent);
   /* On the header band one colour cannot mark focus: white fades on its
