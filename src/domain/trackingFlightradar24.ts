@@ -16,12 +16,16 @@
  */
 import { z } from "zod";
 import {
+  boundedAltitude,
   checkedRegistration,
   isoTime,
   latitude,
   listAt,
   longitude,
+  optionalGroundSpeed,
+  optionalHeading,
   optionalNumber,
+  registrationSchema,
   requireRegistration,
   validItems,
   type PositionReport,
@@ -47,19 +51,19 @@ const USD_PER_CREDIT = 9 / 30_000;
 // as no heading rather than due north.
 const flightradar24Report = z
   .object({
-    reg: z.string().nullish(),
+    reg: registrationSchema.nullish(),
     lat: latitude,
     lon: longitude,
-    track: optionalNumber,
+    track: optionalHeading,
     alt: optionalNumber,
-    gspeed: optionalNumber,
+    gspeed: optionalGroundSpeed,
     timestamp: isoTime,
   })
   .transform((f): PositionReport => ({
     ...(f.reg && { registration: f.reg }),
     latitude: f.lat,
     longitude: f.lon,
-    altitudeFt: f.alt ?? undefined,
+    altitudeFt: boundedAltitude(f.alt),
     groundSpeedKt: f.gspeed ?? undefined,
     headingDeg: f.track || undefined,
     reportedAt: f.timestamp,

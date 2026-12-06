@@ -184,6 +184,28 @@ describe("bounds on what a provider reports", () => {
     );
 
   it("reads a heading, speed or altitude out of range as absent", () => {
+    const fr24 = parseProviderPosition(
+      "flightradar24",
+      {
+        data: [
+          {
+            reg: "N206DF",
+            lat: 1,
+            lon: 1,
+            track: 9999,
+            gspeed: -50,
+            alt: 1e300,
+            timestamp: "2026-12-04T10:00:00Z",
+          },
+        ],
+      },
+      target,
+      FETCHED,
+    );
+    expect(fr24).toMatchObject({ latitude: 1, longitude: 1 });
+    expect(fr24?.headingDeg).toBeUndefined();
+    expect(fr24?.groundSpeedKt).toBeUndefined();
+    expect(fr24?.altitudeFt).toBeUndefined();
     expect(read({ heading: 361, groundspeed: 1201, altitude: 661 })).toEqual(
       expect.objectContaining({
         headingDeg: undefined,

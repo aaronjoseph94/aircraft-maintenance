@@ -13,11 +13,14 @@
  */
 import { z } from "zod";
 import {
+  boundedAltitude,
   isoTime,
   latitude,
   listAt,
   longitude,
   optionalCode,
+  optionalGroundSpeed,
+  optionalHeading,
   optionalNumber,
   optionalTime,
   parseUtc,
@@ -51,14 +54,14 @@ const airNavReport = z
     latitude,
     longitude,
     altitude: optionalNumber,
-    groundSpeed: optionalNumber,
-    heading: optionalNumber,
+    groundSpeed: optionalGroundSpeed,
+    heading: optionalHeading,
     updated: isoTime,
   })
   .transform((f) => ({
     latitude: f.latitude,
     longitude: f.longitude,
-    altitudeFt: f.altitude ?? undefined,
+    altitudeFt: boundedAltitude(f.altitude),
     groundSpeedKt: f.groundSpeed ?? undefined,
     headingDeg: f.heading ?? undefined,
     reportedAt: f.updated,
@@ -69,7 +72,7 @@ const airNavPoint = z
   .transform((p) => ({
     latitude: p.latitude,
     longitude: p.longitude,
-    altitudeFt: p.altitude ?? undefined,
+    altitudeFt: boundedAltitude(p.altitude),
     at: p.timestamp,
   }));
 
