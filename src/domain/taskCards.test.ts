@@ -825,6 +825,8 @@ const stockPart = (patch: object = {}) => ({
 /**
  * A shelf with a seal lot and an expired lot, an open work order, and job
  * cards: a draft, a ready card, an inspection template and one on the order.
+ * The ready card holds no completion date, as a card stored before saves
+ * filled it in.
  */
 function cardWorld() {
   const s = demoSnapshot();
@@ -858,12 +860,13 @@ function cardWorld() {
     stock("expired", "2026-01-01"),
   ];
   const order = saveWorkOrder(s, workOrderCommand(), now);
-  const card = saveTaskCard(s, create({ sourceKey: "csv:1" }), now);
-  const ready = saveTaskCard(
+  const card = saveTaskCard(
     s,
-    edit(saveTaskCard(s, create(), now), { status: "ready" }),
+    create({ sourceKey: "csv:1", status: "draft" }),
     now,
   );
+  const ready = saveTaskCard(s, create(), now);
+  ready.completionDate = "";
   const template = saveTaskCard(
     s,
     create({ inspectionUuid: s.inspections[0].uuid }),
@@ -935,14 +938,14 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
   ],
   [
     "Enter a completion date (today or earlier) before signing or completing this job card.",
-    (w) => sign(w.ready, "technician"),
+    (w) => {
+      w.stored(w.ready).completionDate = "2026-10-03";
+      return sign(w.ready, "technician");
+    },
   ],
   [
     "Technician signoff is required before inspection signoff.",
-    (w) => {
-      w.stored(w.ready).completionDate = "2026-10-01";
-      return sign(w.ready, "inspection");
-    },
+    (w) => sign(w.ready, "inspection"),
   ],
   [
     "Inspection signoff must be by a different person than the technician.",
@@ -974,7 +977,11 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
   ],
   [
     "Reusable templates contain instructions only. Record work results and completion on a work-order job card.",
-    (w) => create({ inspectionUuid: w.s.inspections[0].uuid, status: "ready" }),
+    (w) =>
+      create({
+        inspectionUuid: w.s.inspections[0].uuid,
+        status: "in-progress",
+      }),
   ],
   [
     "Keep the reusable job card template attached to its source. Add the source to a work order to create an independent job card.",
@@ -1031,7 +1038,10 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
     "This CSV task has already been imported for this parent record.",
     () => create({ sourceKey: "csv:1" }),
   ],
-  ["New job cards must start as draft.", () => create({ status: "ready" })],
+  [
+    "New job cards must start as Ready or Draft.",
+    () => create({ status: "in-progress" }),
+  ],
   [
     "Completion date cannot be in the future.",
     (w) => edit(w.card, { completionDate: "2026-12-01" }),
@@ -1068,7 +1078,7 @@ const cardRefusals: [string, (w: CardWorld) => TaskCardCommand][] = [
     (w) => create({ cardNumber: w.card.cardNumber.toUpperCase() }),
   ],
   [
-    "Enter a completion date (today or earlier) before signing or completing this job card.\nSave the work, then record technician signoff before completing.",
+    "Save the work, then record technician signoff before completing.",
     (w) => edit(w.ready, { status: "completed" }),
   ],
   [
@@ -1248,10 +1258,9 @@ describe("signoffs the job-card screens offer: exactly what the server accepts",
     }
     return `${refusals.technician ? "-" : "T"}${refusals.inspection ? "-" : "I"}`;
   };
-  // A ready card with its completion date, signed by "technician".
+  // A ready card signed by "technician".
   const signedWorld = () => {
     const w = cardWorld();
-    w.stored(w.ready).completionDate = asOf;
     const user = w.s.user;
     certified(w.s, "technician");
     const card = saveTaskCard(w.s, sign(w.ready, "technician"), now);
@@ -1259,13 +1268,12 @@ describe("signoffs the job-card screens offer: exactly what the server accepts",
     return { ...w, card };
   };
 
-  it("offers nothing on a draft or a template, and waits for a completion date", () => {
+  it("offers nothing on a draft or a template, and the technician's on a ready card with no date", () => {
     const w = cardWorld();
     certified(w.s, "inspector");
     expect(offers(w.s, w.card)).toBe("--");
     expect(offers(w.s, w.template)).toBe("--");
-    expect(offers(w.s, w.ready)).toBe("--");
-    w.stored(w.ready).completionDate = asOf;
+    expect(w.stored(w.ready).completionDate).toBe("");
     expect(offers(w.s, w.stored(w.ready))).toBe("T-");
   });
 

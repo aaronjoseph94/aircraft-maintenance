@@ -103,17 +103,17 @@
  },
  "taskCard.evidence": {
   "1": {
-   "bytes": 7828,
+   "bytes": 7866,
    "documents": 16,
    "indexRanges": 15
   },
   "2": {
-   "bytes": 7828,
+   "bytes": 7866,
    "documents": 16,
    "indexRanges": 15
   },
   "3": {
-   "bytes": 7828,
+   "bytes": 7866,
    "documents": 16,
    "indexRanges": 15
   }
@@ -137,17 +137,17 @@
  },
  "cost.partUnitCost": {
   "1": {
-   "bytes": 767406,
+   "bytes": 767482,
    "documents": 1079,
    "indexRanges": 58
   },
   "2": {
-   "bytes": 767406,
+   "bytes": 767482,
    "documents": 1079,
    "indexRanges": 58
   },
   "3": {
-   "bytes": 767406,
+   "bytes": 767482,
    "documents": 1079,
    "indexRanges": 58
   }
@@ -358,17 +358,17 @@
  },
  "snapshot.window": {
   "1": {
-   "bytes": 4068406,
+   "bytes": 4068482,
    "documents": 2448,
    "indexRanges": 349
   },
   "2": {
-   "bytes": 4068406,
+   "bytes": 4068482,
    "documents": 2448,
    "indexRanges": 349
   },
   "3": {
-   "bytes": 4068406,
+   "bytes": 4068482,
    "documents": 2448,
    "indexRanges": 349
   }

@@ -43,46 +43,50 @@ parts. It is never worked or signed.
 **Example:** You fix the intermittent left landing light on N208DF. You
 record the work and sign. A second qualified person signs as inspector.
 
-![The New job card form: Before signing, and the Completion date hint under Execution](images/job-card.png)
+![The job card form](images/job-card.png)
 
 1. Open the card from its work order, or **New job card**.
 2. Fill in the title, description, ATA chapter and **Maintenance-data
    reference** (or a **Reference library manual** and page), then **Save job
-   card**. A new card saves as a draft.
-3. Change **Task status** to **ready** or **in progress** and save again. The
-   status is locked until the first save.
-4. Under **Execution**, enter the **Completion date** and **Actual work
-   performed** (optional), then save. The date field reads "Required for
-   technician and inspection signoff — today or earlier. Completing without
-   one is refused."
-5. Record parts under **Parts used and component changes** with **Add part
+   card**. A new card starts as **Ready**, and the save fills in today's
+   **Completion date**.
+3. Under **Execution**, enter **Actual work performed** (optional). If the
+   work finished on another day, enter that day as the **Completion date**;
+   if the filled-in date is right, choose **Keep this date**. Otherwise the
+   first technician signoff moves the date to the day of signing; signing
+   again later keeps it.
+4. Record parts under **Parts used and component changes** with **Add part
    used**: a **Non-stock item**, or **Inventory stock** from a location.
-6. Upload evidence (photos, documents or parts traceability; PDF, JPEG or PNG,
-   up to 7 MiB). Save the draft first.
-7. Choose **Technician signoff**.
-8. If **Inspection signoff required** is ticked, a second person chooses
+5. Upload evidence (photos, documents or parts traceability; PDF, JPEG or PNG,
+   up to 7 MiB). Save the job card first.
+6. Choose **Technician signoff**. With unsaved changes, the button saves them
+   first, then signs.
+7. If **Inspection signoff required** is ticked, a second person chooses
    **Inspection signoff**.
-9. Set the status to **completed** and save.
+8. Set the status to **Completed** and save.
 
-You will see both signoffs on the card, then the status **completed**. The
-boxes **Before saving** and **Before signing** at the top list what is still
-missing. On a new card, **Before signing** says to save first.
+You will see both signoffs on the card ("Signed off by" and "Signed off on"),
+then the status **Completed**. The box **Before saving** at the top lists what
+a save would refuse. You can also sign straight from the job card list under a
+work order item: one click signs.
 
 If something goes wrong:
 
-- **Signing is off:** read the message beside it; [Signoff
-  messages and rules](Job-Card-Signoff-Rules.md) says what each one means.
+- **A signoff click did not sign:** read the message beside the buttons;
+  [Signoff messages and rules](Job-Card-Signoff-Rules.md) says what each one
+  means. The buttons are never greyed out, but the server still checks every
+  rule.
 - **A field is refused:** the message names the field. Fix it and save again.
 - **A signoff vanished:** you changed the content or added evidence. Sign
   again.
 
-| Status              | Means                              |
-| ------------------- | ---------------------------------- |
-| draft               | Not ready to sign                  |
-| ready, in progress  | Can be signed                      |
-| awaiting parts      | Waiting for parts                  |
-| awaiting inspection | Waiting for the inspection signoff |
-| completed, canceled | Read-only                          |
+| Status              | Means                                                 |
+| ------------------- | ----------------------------------------------------- |
+| draft               | Not ready to sign; choose it only to hold a card back |
+| ready, in progress  | Can be signed                                         |
+| awaiting parts      | Waiting for parts                                     |
+| awaiting inspection | Waiting for the inspection signoff                    |
+| completed, canceled | Read-only                                             |
 
 ## Who can sign
 
@@ -91,13 +95,11 @@ If something goes wrong:
 | Technician | Anyone with maintenance permission on the aircraft                                            | 14 CFR 43.3(d) lets supervised uncertificated people do the work |
 | Inspection | A different person, with an approved, numbered mechanic certificate issued on or before today | It is the approval under 14 CFR 43.7                             |
 
-A pilot certificate alone does not qualify. A card from draft to completed:
+A pilot certificate alone does not qualify. A card from new to completed:
 
 ```mermaid
 flowchart TD
-  A["New job card: saved as draft"] --> B["Task status set to ready or in progress, saved"]
-  B --> C["Completion date entered, saved"]
-  C --> D["Technician signoff"]
+  A["New job card: saved as Ready, completion date filled in"] --> D["Technician signoff"]
   D --> E{"Inspection signoff required?"}
   E -->|"yes"| F["Inspection signoff by a different person,<br/>with an approved mechanic certificate"]
   E -->|"no"| G["Task status set to completed, saved"]
@@ -107,7 +109,7 @@ flowchart TD
   X --> D
 ```
 
-Why a signoff is disabled, and what clears one, is in
+Why a click cannot sign, and what clears a signoff, is in
 [Signoff messages and rules](Job-Card-Signoff-Rules.md).
 
 ## What a card does not do

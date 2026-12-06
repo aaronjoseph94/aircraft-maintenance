@@ -308,7 +308,8 @@ it("prepares independent source template copies for each work order and prevents
   const copy = snapshot.taskCards!.find((c) => c.workOrderUuid === first.uuid)!;
   expect(copy).toMatchObject({
     sourceTaskCardUuid: task.uuid,
-    status: "draft",
+    status: "ready",
+    completionDate: "",
     technicianSignoff: null,
   });
   const before = snapshot.workOrders![0];

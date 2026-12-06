@@ -1,9 +1,13 @@
 /**
  * Responsibility: Pins how job card lists filter and order cards, which cards
  *   a linked record lists and offers, how removing links stops at a refusal,
- *   which links, stock and choices the card editor offers, and how a card
- *   older than the workspace opens. Saving,
- *   signing and uploads need a browser: tests/e2e/job-cards*.spec.ts.
+ *   which links, stock and choices the card editor offers, how a card
+ *   older than the workspace opens, who a list says signed a card, that
+ *   the signoff buttons of a list and of the form stay clickable, say why
+ *   a click cannot sign and judge a date a person entered by the device's
+ *   date, that the form's button saves unsaved changes first, and how the
+ *   form offers and sends "Keep this date". Saving from the form and
+ *   uploads need a browser: tests/e2e/task-cards.spec.ts.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/TaskCards.tsx, src/data/demo.ts
  *   (demoSnapshot), react-dom/server.
@@ -11,9 +15,15 @@
 // @vitest-environment node
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
-import { taskCardDefaults, type TaskCard } from "../domain/taskCards";
+import { localDate } from "../domain/model";
+import {
+  taskCardDefaults,
+  taskCardFieldsSchema,
+  type TaskCard,
+  type TaskCardFields,
+} from "../domain/taskCards";
 import {
   ArchivedJobCardButton,
   LinkedTaskCards,
@@ -193,6 +203,10 @@ beforeEach(() => {
   workspace.online = true;
   taskCard.mockReset();
 });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 it("filters templates and job cards by status apart", () => {
   workspace.snapshot = snapshot([
@@ -203,7 +217,9 @@ it("filters templates and job cards by status apart", () => {
   const listed = (status: string) =>
     order(render(TaskCards, {}, [undefined, "", status, "", "number"]));
   expect(listed("template")).toEqual(["TC-1"]);
-  expect(listed("draft")).toEqual(["TC-3"]);
+  // A new card starts as Ready; the template is a draft, and not listed.
+  expect(listed("ready")).toEqual(["TC-3"]);
+  expect(listed("draft")).toEqual([]);
 });
 
 it("orders by zone with zoneless cards last, or by card number", () => {
@@ -365,6 +381,468 @@ it("offers an expired lot only when the part already uses it", () => {
     /<option value="aged" selected="">AGED · Aged lot · Expired/,
   );
 });
+
+const SIGNED = { userId: "maya", name: "Maya Chen", at: 1796310000000 };
+const ITEM = { uuid: uuid(50), description: "", source: { kind: "x" } };
+const ON_ITEM = { workOrderUuid: OPEN.uuid, workTaskUuid: uuid(50) };
+// The list's own states, then the first card's: its status select's busy
+// and error, then its signoffs' busy and reason.
+const LIST_STATES = [undefined, "number", false, ""];
+const SIGN_BUSY = 4;
+const SIGN_REASON = 5;
+const NO_REASON = { text: "", version: 0 };
+// A reason is said of one version of the card; every test card is version 1.
+const said = (text: string) => ({ text, version: 1 });
+// The server's refusal holds on later versions of the card.
+const serverSaid = (text: string, version = 1) => ({
+  text,
+  version,
+  holds: true,
+});
+const STALE_CARD = "Job card changed. Reopen it before saving.";
+const STALE_SIGNOFF =
+  "Someone else changed this job card, so it was not signed. Reload it and sign again.";
+const SAVED_NOT_SIGNED = "Your changes were saved but not signed.";
+const listCards = (cards: TaskCard[], signing?: string, reason = NO_REASON) => {
+  workspace.snapshot = snapshot(cards);
+  return render(
+    WorkItemJobCards,
+    { workOrderUuid: cards[0].workOrderUuid, item: ITEM },
+    [...LIST_STATES, signing, reason],
+  );
+};
+const words = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/ :/g, ":");
+const settled = () => new Promise((done) => setTimeout(done));
+
+it("says who signed off and when under each card's text, and Pending until then", () => {
+  const html = listCards([
+    card(20, {
+      ...ON_ITEM,
+      technicianSignoff: SIGNED,
+      inspectionSignoffRequired: true,
+    }),
+    card(21, ON_ITEM),
+    card(22, { ...ON_ITEM, inspectionSignoff: SIGNED }),
+  ]);
+  const [both, plain, inspected] = html.split("<li>").slice(1).map(words);
+  const on = `Signed off on ${new Date(SIGNED.at).toLocaleString()}`;
+  expect(both).toContain(`Technician: Signed off by Maya Chen ${on}`);
+  expect(both).toContain("Inspection: Pending");
+  expect(plain).toContain("Technician: Pending");
+  // An inspection neither required nor recorded is not listed.
+  expect(plain).not.toContain("Inspection:");
+  expect(inspected).toContain(`Inspection: Signed off by Maya Chen ${on}`);
+});
+
+it("signs from the list in one click, ignoring clicks while the request is in flight", async () => {
+  const ready = card(23, ON_ITEM);
+  const html = listCards([ready]);
+  expect(html).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*sign/i);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(taskCard.mock.calls).toEqual([
+    [{ action: "sign", uuid: ready.uuid, version: 1, kind: "technician" }],
+  ]);
+  expect(hooks.updates[SIGN_BUSY]).toEqual(["technician", undefined]);
+  expect(hooks.updates[SIGN_REASON]).toEqual([said("")]);
+  taskCard.mockClear();
+  const busy = listCards([ready], "technician");
+  expect(busy).toMatch(/<button[^>]*aria-busy="true"[^>]*>Signing…/);
+  expect(busy).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*sign/i);
+  await hooks.clicks.get("Inspection signoff")!();
+  expect(taskCard).not.toHaveBeenCalled();
+  expect(hooks.updates[SIGN_REASON]).toEqual([]);
+});
+
+it.each<[string, Partial<TaskCard>, () => void, "Technician" | "Inspection"]>([
+  [
+    "Make the task ready before signing.",
+    { status: "draft" },
+    () => {},
+    "Technician",
+  ],
+  [
+    "Technician signoff is required before inspection signoff.",
+    {},
+    () => {},
+    "Inspection",
+  ],
+  [
+    "You are offline. Reconnect to sign this job card.",
+    {},
+    () => {
+      workspace.online = false;
+    },
+    "Technician",
+  ],
+  [
+    "You need maintenance access to this aircraft to change or sign its job cards.",
+    {},
+    () => {
+      const { user } = workspace.snapshot;
+      workspace.snapshot.user = { ...user, isAdmin: false, groupIds: [] };
+    },
+    "Technician",
+  ],
+  [
+    "This job card's work order is closed, so the card is read-only.",
+    { workOrderUuid: CLOSED.uuid },
+    () => {},
+    "Technician",
+  ],
+])(
+  "keeps the signoff buttons clickable and says why a click cannot sign: %s",
+  async (reason, patch, arrange, signer) => {
+    workspace.snapshot = snapshot([card(24, { ...ON_ITEM, ...patch })]);
+    arrange();
+    const html = render(
+      WorkItemJobCards,
+      { workOrderUuid: patch.workOrderUuid ?? OPEN.uuid, item: ITEM },
+      [...LIST_STATES, undefined, NO_REASON],
+    );
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*sign/i);
+    await hooks.clicks.get(`${signer} signoff`)!();
+    expect(taskCard).not.toHaveBeenCalled();
+    expect(hooks.updates[SIGN_REASON]).toEqual([said(reason)]);
+    expect(hooks.updates[SIGN_BUSY]).toEqual([]);
+  },
+);
+
+it("shows the server's refusal beside the buttons, still once the card has changed", async () => {
+  const refusal = "Job card maintenance access denied.";
+  const refused = card(25, ON_ITEM);
+  listCards([refused]);
+  taskCard.mockRejectedValue(new Error(refusal));
+  await hooks.clicks.get("Technician signoff")!();
+  await settled();
+  const held = serverSaid(refusal);
+  expect(hooks.updates[SIGN_REASON]).toEqual([said(""), held]);
+  const shown = /role="alert"[^>]*>Job card maintenance access denied\./;
+  expect(listCards([refused], undefined, held)).toMatch(shown);
+  // A change by someone else may be why the server refused.
+  const changed = { ...refused, version: 2 };
+  expect(listCards([changed], undefined, held)).toMatch(shown);
+});
+
+it("says from a list that someone else changed the card, when the server finds it stale", async () => {
+  listCards([card(25, ON_ITEM)]);
+  taskCard.mockRejectedValue(new Error(STALE_CARD));
+  await hooks.clicks.get("Technician signoff")!();
+  await settled();
+  expect(hooks.updates[SIGN_REASON].at(-1)).toEqual(serverSaid(STALE_SIGNOFF));
+});
+
+const SIGNING_DATE =
+  "Enter a completion date (today or earlier) before signing or completing this job card.";
+const TOMORROW = "2026-12-04";
+const filledOn = (completionDate: string) =>
+  ({ completionDate, completionDateFilled: true }) as const;
+
+function deviceClock(zone: string, now: string) {
+  vi.stubEnv("TZ", zone);
+  vi.useFakeTimers({ now: Date.parse(now), toFake: ["Date"] });
+  expect(localDate()).toBe("2026-12-03");
+}
+
+// 10:00 on 3 Dec in New York, which is also the records zone's date.
+const morningInNewYork = () =>
+  deviceClock("America/New_York", "2026-12-03T15:00:00Z");
+
+// 23:30 on 3 Dec in Los Angeles: already 4 Dec in a records zone east of
+// it, whose date the server fills in.
+function lateInTheWest() {
+  deviceClock("America/Los_Angeles", "2026-12-04T07:30:00Z");
+  return filledOn(TOMORROW);
+}
+
+it("signs a card the server dated, from a list on a device west of the records zone", async () => {
+  const dated = card(26, { ...ON_ITEM, ...lateInTheWest() });
+  listCards([dated]);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(hooks.updates[SIGN_REASON]).toEqual([said("")]);
+  expect(taskCard).toHaveBeenCalledTimes(1);
+});
+
+it("refuses, from a list, a date a person entered that is after the device's date", async () => {
+  morningInNewYork();
+  listCards([card(27, { ...ON_ITEM, completionDate: TOMORROW })]);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(taskCard).not.toHaveBeenCalled();
+  expect(hooks.updates[SIGN_REASON]).toEqual([said(SIGNING_DATE)]);
+});
+
+// The button's open state, the dialog's signoff in flight and reason, then
+// the form's uuid, fields, revising and whether its date is kept.
+const FORM_BUSY = 1;
+const FORM_REASON = 2;
+const FORM_KEPT = 6;
+const openForm = (
+  stored: TaskCard,
+  edits: Partial<TaskCardFields> = {},
+  {
+    signing = undefined as string | undefined,
+    reason = NO_REASON,
+    kept = false,
+  } = {},
+) => {
+  workspace.snapshot = snapshot([stored]);
+  const fields = { ...taskCardFieldsSchema.parse(stored), ...edits };
+  return render(ArchivedJobCardButton, { card: stored }, [
+    ...[true, signing, reason],
+    ...[stored.uuid, fields, false, kept],
+  ]);
+};
+const sent = () => taskCard.mock.calls.map(([command]) => command);
+const SIGN = { action: "sign", uuid: uuid(30), kind: "technician" };
+
+it("signs from the form in one click, saving unsaved changes first", async () => {
+  const stored = card(30);
+  openForm(stored);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(sent()).toEqual([{ ...SIGN, version: 1 }]);
+  expect(hooks.updates[FORM_REASON]).toEqual([NO_REASON]);
+  taskCard.mockClear();
+  const html = openForm(stored, { findings: "Seal worn" });
+  expect(html).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*signoff/i);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(sent()).toMatchObject([
+    { action: "save", version: 1, fields: { findings: "Seal worn" } },
+    { ...SIGN, version: 2 },
+  ]);
+  expect(hooks.updates[FORM_BUSY]).toEqual(["technician", undefined]);
+});
+
+it("ignores a click on the form while a signoff is in flight", async () => {
+  const html = openForm(
+    card(30),
+    { findings: "Seal worn" },
+    {
+      signing: "technician",
+    },
+  );
+  expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*>Technician signoff/);
+  await hooks.clicks.get("Technician signoff")!();
+  await hooks.clicks.get("Inspection signoff")!();
+  expect(taskCard).not.toHaveBeenCalled();
+  expect(hooks.updates[FORM_REASON]).toEqual([]);
+});
+
+it.each<[string, Partial<TaskCardFields>, () => void]>([
+  ["Enter the title.", { title: "" }, () => {}],
+  [
+    "Your unsaved changes would set the job card to canceled, and a canceled job card cannot be signed. Sign it before changing the status, or set the status back.",
+    { status: "canceled" },
+    () => {},
+  ],
+  [
+    "You are offline. Reconnect to sign this job card.",
+    { findings: "Seal worn" },
+    () => {
+      workspace.online = false;
+    },
+  ],
+])(
+  "saves nothing from the form for a signoff that cannot follow: %s",
+  async (reason, edits, arrange) => {
+    arrange();
+    openForm(card(30), edits);
+    await hooks.clicks.get("Technician signoff")!();
+    expect(taskCard).not.toHaveBeenCalled();
+    expect(hooks.updates[FORM_REASON]).toEqual([said(reason)]);
+    expect(hooks.updates[FORM_BUSY]).toEqual([]);
+  },
+);
+
+it("says why the server refused the form's save, and signs nothing", async () => {
+  openForm(card(30), { findings: "Seal worn" });
+  taskCard.mockRejectedValueOnce(new Error(STALE_CARD));
+  await hooks.clicks.get("Technician signoff")!();
+  await settled();
+  expect(sent()).toMatchObject([{ action: "save" }]);
+  expect(hooks.updates[FORM_REASON].at(-1)).toEqual(serverSaid(STALE_SIGNOFF));
+  expect(hooks.updates[FORM_BUSY]).toEqual(["technician", undefined]);
+});
+
+it.each([
+  ["Make the task ready.", "Make the task ready."],
+  ["a stale version", STALE_CARD, STALE_SIGNOFF],
+])(
+  "says the form's save was kept when the server refuses its signoff: %s",
+  async (_name, refusal, shown = refusal) => {
+    const stored = card(30);
+    openForm(stored, { findings: "Seal worn" });
+    taskCard.mockResolvedValueOnce(undefined);
+    taskCard.mockRejectedValueOnce(new Error(refusal));
+    await hooks.clicks.get("Technician signoff")!();
+    await settled();
+    expect(sent()).toMatchObject([{ action: "save" }, { ...SIGN, version: 2 }]);
+    const reason = serverSaid(`${SAVED_NOT_SIGNED} ${shown}`);
+    expect(hooks.updates[FORM_REASON].at(-1)).toEqual(reason);
+    // Shown on the saved card, and on a card someone else changed since.
+    for (const version of [2, 3]) {
+      const html = openForm({ ...stored, version }, {}, { reason });
+      expect(words(html)).toContain(`${SAVED_NOT_SIGNED} ${shown}`);
+    }
+  },
+);
+
+it("shows the form's reason until the card changes or the form is edited", () => {
+  const stored = card(30);
+  const reason = said("Make the task ready before signing.");
+  const shown = /role="alert"[^>]*>Make the task ready before signing\./;
+  expect(openForm(stored, {}, { reason })).toMatch(shown);
+  hooks.clicks.get("Add part used")!();
+  expect(hooks.updates[FORM_REASON]).toEqual([NO_REASON]);
+  expect(openForm({ ...stored, version: 2 }, {}, { reason })).not.toMatch(
+    shown,
+  );
+});
+
+it("refuses, from the form, a date a person entered that is after the device's date", async () => {
+  morningInNewYork();
+  openForm(card(30), { completionDate: TOMORROW });
+  await hooks.clicks.get("Technician signoff")!();
+  expect(taskCard).not.toHaveBeenCalled();
+  expect(hooks.updates[FORM_REASON]).toEqual([said(SIGNING_DATE)]);
+});
+
+it("signs from the form a card the server dated, on a device west of the records zone", async () => {
+  openForm(card(30, lateInTheWest()), { findings: "Seal worn" });
+  await hooks.clicks.get("Technician signoff")!();
+  expect(sent()).toMatchObject([
+    { action: "save", fields: { completionDate: TOMORROW } },
+    { ...SIGN, version: 2 },
+  ]);
+});
+
+it("lets the date field take the device's date at most, or a later date the server filled in", () => {
+  const filledAhead = card(30, lateInTheWest());
+  expect(openForm(filledAhead)).toMatch(/type="date"[^>]*max="2026-12-04"/);
+  const deviceDate = /type="date"[^>]*max="2026-12-03"/;
+  // The same date without the mark is a person's.
+  expect(openForm(card(30, { completionDate: TOMORROW }))).toMatch(deviceDate);
+  expect(openForm(card(30))).toMatch(deviceDate);
+  expect(openForm(card(30, FILLED))).toMatch(deviceDate);
+});
+
+const FILLED = filledOn("2026-12-01");
+const FILLED_HINT =
+  "Set to the signing day. Enter it if the work finished another day.";
+const KEEP_HINT =
+  "Moves to the signing day unless you choose Keep this date or enter the finish day.";
+const ENTERED_HINT =
+  "Entered by hand; signing won’t change it. Clear it to auto-fill.";
+const SIGNED_HINT =
+  "Set when the technician signed; signing again won’t change it.";
+const RESIGN_HINT =
+  "Your changes clear the signoffs, so signing again moves this date to the signing day unless you choose Keep this date.";
+const offersToKeep = (html: string) =>
+  html.includes(">Keep this date</button>");
+
+it("says whose date the completion date is, and what to do about one filled in", () => {
+  morningInNewYork();
+  const filled = openForm(card(30, FILLED));
+  expect(filled).toContain(KEEP_HINT);
+  expect(offersToKeep(filled)).toBe(true);
+  const blank = openForm(card(30));
+  expect(blank).toContain(FILLED_HINT);
+  expect(offersToKeep(blank)).toBe(false);
+  for (const person of [
+    openForm(card(30, { completionDate: FILLED.completionDate })),
+    openForm(card(30, FILLED), { completionDate: "2026-12-02" }),
+  ]) {
+    expect(person).toContain(ENTERED_HINT);
+    expect(person).not.toContain("Filled in for you");
+    expect(offersToKeep(person)).toBe(false);
+  }
+});
+
+it("says a technician-signed card's filled-in date stays, and offers no keeping", () => {
+  morningInNewYork();
+  const signed = card(30, { ...FILLED, technicianSignoff: SIGNED });
+  const html = openForm(signed);
+  expect(html).toContain(SIGNED_HINT);
+  expect(offersToKeep(html)).toBe(false);
+  // A changed date is the person's, and its save clears the signoffs.
+  expect(openForm(signed, { completionDate: "2026-12-02" })).toContain(
+    ENTERED_HINT,
+  );
+  expect(openForm(signed, { completionDate: "" })).toContain(FILLED_HINT);
+  // A status change keeps the signoff, and so its date.
+  expect(openForm(signed, { status: "in-progress" })).toContain(SIGNED_HINT);
+});
+
+it("says a signed card's date moves when unsaved changes clear the signoff, and offers keeping it", () => {
+  morningInNewYork();
+  const signed = card(30, { ...FILLED, technicianSignoff: SIGNED });
+  for (const edits of [
+    { findings: "Seal worn" },
+    { status: "draft" as const },
+  ]) {
+    const html = openForm(signed, edits);
+    expect(html).toContain(RESIGN_HINT);
+    expect(html).not.toContain(SIGNED_HINT);
+    expect(offersToKeep(html)).toBe(true);
+  }
+});
+
+it("offers to keep a date only once this device has reached it, on a card that can be changed", () => {
+  morningInNewYork();
+  expect(offersToKeep(openForm(card(30, filledOn("2026-12-03"))))).toBe(true);
+  // A person here cannot vouch for a day that has not begun for them.
+  const ahead = openForm(card(30, filledOn(TOMORROW)));
+  expect(offersToKeep(ahead)).toBe(false);
+  expect(ahead).toContain(FILLED_HINT);
+  workspace.online = false;
+  const readOnly = openForm(card(30, FILLED));
+  expect(offersToKeep(readOnly)).toBe(false);
+  expect(readOnly).toContain(FILLED_HINT);
+});
+
+it("keeps the date in one click: the form is unsaved, and the next save sends the choice", async () => {
+  morningInNewYork();
+  const stored = card(30, FILLED);
+  const reason = said("Make the task ready before signing.");
+  const unsaved = "Unsaved changes: signing saves them";
+  expect(openForm(stored, {}, { reason })).not.toContain(unsaved);
+  hooks.clicks.get("Keep this date")!();
+  expect(hooks.updates[FORM_KEPT]).toEqual([true]);
+  // A reason said of the form before the choice no longer describes it.
+  expect(hooks.updates[FORM_REASON]).toEqual([NO_REASON]);
+  const kept = openForm(stored, {}, { kept: true });
+  expect(kept).toContain(ENTERED_HINT);
+  expect(kept).not.toContain("Keep this date");
+  expect(kept).toContain(unsaved);
+  await hooks.clicks.get("Technician signoff")!();
+  expect(sent()).toEqual([
+    {
+      action: "save",
+      uuid: stored.uuid,
+      version: 1,
+      fields: taskCardFieldsSchema.parse(stored),
+      keepCompletionDate: true,
+    },
+    { ...SIGN, version: 2 },
+  ]);
+});
+
+it.each([
+  ["another date", "2026-12-02"],
+  ["a blank date", ""],
+])(
+  "sends no choice to keep with %s, which is the person's or filled in anyway",
+  async (_name, completionDate) => {
+    morningInNewYork();
+    openForm(card(30, FILLED), { completionDate }, { kept: true });
+    await hooks.clicks.get("Technician signoff")!();
+    expect(sent()).toHaveLength(2);
+    expect(sent()[0]).toMatchObject({ fields: { completionDate } });
+    expect(sent()[0]).not.toHaveProperty("keepCompletionDate");
+  },
+);
 
 function textOf(node: ReactNode): string {
   if (typeof node === "string") return node.trim();

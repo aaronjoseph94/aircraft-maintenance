@@ -3,13 +3,15 @@
  *   owner copies and the purchasing lookup keys, and the recordNumbers
  *   rebuild: each fills older rows page by page, changes nothing else,
  *   writes no change-log row, reports what it filled, finds nothing on a
- *   second run, and names a damaged row.
+ *   second run, and names a damaged row. Also the one-off switch of draft
+ *   job cards to Ready, audited per card.
  * Layer: Test. convex-test suite; never shipped in the build.
- * Dependencies: convex/migrations.ts, convex/schema.ts,
- *   tests/fixtures (storedCollections, derivedColumns), src/data/demo.ts.
+ * Dependencies: convex/migrations.ts, convex/schema.ts, convex/collections,
+ *   tests/fixtures (storedCollections, derivedColumns), src/data/demo.ts,
+ *   src/domain (taskCards, workOrders).
  */
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { makeFunctionReference } from "convex/server";
 import {
@@ -19,10 +21,18 @@ import {
 import {
   expectDerivedColumns,
   expectPurchasingKeys,
+  expectRecordNumbers,
   forgetDerivedColumns,
   type DerivedTable,
 } from "../tests/fixtures/derivedColumns";
 import { demoSnapshot } from "../src/data/demo";
+import { encode } from "./collections";
+import {
+  taskCardDefaults,
+  taskCardSchema,
+  type TaskCard,
+} from "../src/domain/taskCards";
+import { workOrderSchema, type WorkOrder } from "../src/domain/workOrders";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -55,6 +65,10 @@ const rebuild = makeFunctionReference<
   { missing: number; tables: Record<string, number> }
 >("migrations:rebuildRecordNumbers");
 const [N206, , N182] = demoSnapshot().aircraft.map((a) => a.uuid);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 // The fixture's live work order and job card, and its archived job card.
 const ORDER = "00000000-0000-4000-8000-000000000005";
 const CARD = "00000000-0000-4000-8000-000000000003";
@@ -387,3 +401,266 @@ async function numberRows(t: ReturnType<typeof convexTest>) {
   const rows = await t.run((ctx) => ctx.db.query("recordNumbers").collect());
   return rows.map(({ _id, _creationTime, ...row }) => row);
 }
+
+describe("readyDraftJobCards", () => {
+  const OTHER_PROGRAM = "other-program";
+  const OTHER_AIRCRAFT = "other-aircraft";
+  const NOW = Date.parse("2026-12-03T15:00:00Z");
+  // More drafts than one page switches, so the run has to go on to the next.
+  const MANY_DRAFTS = 30;
+  const readyDrafts = makeFunctionReference<
+    "action",
+    { dryRun?: boolean },
+    { changed: number; remaining: number }
+  >("migrations:readyDraftJobCards");
+  const readyDraftsPage = makeFunctionReference<
+    "mutation",
+    { cursor: string | null; dryRun: boolean },
+    { drafts: number; cursor: string | null }
+  >("migrations:readyDraftJobCardsPage");
+  // Each page is one transaction, which Convex bounds in reads and writes.
+  const PAGE_SIZE = 25;
+  const id = (n: number) =>
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const card = (n: number, patch: Partial<TaskCard> = {}) =>
+    taskCardSchema.parse({
+      ...taskCardDefaults(N206),
+      status: "draft",
+      uuid: id(n),
+      version: 3,
+      cardNumber: `JC-${n}`,
+      title: "Replace the fuel filter",
+      createdAt: 1,
+      updatedAt: 1,
+      createdBy: "seed",
+      technicianSignoff: null,
+      inspectionSignoff: null,
+      stepSignoffs: {},
+      ...patch,
+    });
+  const order = (n: number, status: WorkOrder["status"]) =>
+    workOrderSchema.parse({
+      uuid: id(n),
+      version: 1,
+      number: `WO-${n}`,
+      aircraftUuid: N206,
+      dateOpened: "2026-01-01",
+      supervisor: "Chief inspector",
+      scope: "Annual inspection",
+      priority: "routine",
+      status,
+      completionDate: status === "completed" ? "2026-01-02" : "",
+      releaseOutcome: "",
+      recordedAt: 1,
+      createdBy: "seed",
+      aircraft: {
+        registration: "N206MA",
+        make: "Cessna",
+        model: "206",
+        serial: "1",
+        totalSeconds: 0,
+        hobbs: 0,
+        tach: 0,
+        meter: "hobbs",
+        cycles: 0,
+      },
+      componentReadings: [],
+      tasks: [],
+    });
+  const OPEN = 101;
+  const COMPLETED = 102;
+  const CANCELLED = 103;
+  // The drafts the switch takes, then the cards it must leave as they are.
+  const switched = [
+    card(1),
+    card(2, { workOrderUuid: id(OPEN) }),
+    card(3, { aircraftUuid: OTHER_AIRCRAFT }),
+    ...Array.from({ length: MANY_DRAFTS }, (_, n) => card(200 + n)),
+  ];
+  const left = [
+    card(11, { workOrderUuid: id(COMPLETED) }),
+    card(12, { workOrderUuid: id(CANCELLED) }),
+    card(13, { workOrderUuid: id(999) }),
+    card(14, { inspectionUuid: demoSnapshot().inspections[0].uuid }),
+    card(15, { status: "ready" }),
+    card(16, { status: "canceled" }),
+    // The same uuid as an archived card: archived cards are read-only.
+    card(17),
+    card(19, {
+      technicianSignoff: { userId: "tech", name: "Tech", at: 1 },
+    }),
+    card(20, {
+      stepSignoffs: { step: { userId: "tech", name: "Tech", at: 1 } },
+    }),
+    card(21, { aircraftUuid: "aircraft-not-on-record" }),
+  ];
+  const archived = [card(17), card(18)];
+
+  async function seeded() {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      const demo = demoSnapshot();
+      for (const a of demo.aircraft) await ctx.db.insert("aircraft", a);
+      await ctx.db.insert("aircraft", {
+        ...demo.aircraft[0],
+        uuid: OTHER_AIRCRAFT,
+        registration: "N999ZZ",
+        programUuid: OTHER_PROGRAM,
+      });
+      for (const [n, status] of [
+        [OPEN, "open"],
+        [COMPLETED, "completed"],
+        [CANCELLED, "cancelled"],
+      ] as const)
+        await ctx.db.insert(
+          "workOrders",
+          encode("workOrders", order(n, status)),
+        );
+      // The first as a row written before the derived columns existed.
+      const [first, ...rest] = [...switched, ...left];
+      await ctx.db.insert("taskCards", {
+        uuid: first.uuid,
+        aircraftUuid: first.aircraftUuid,
+        payload: JSON.stringify(first),
+      });
+      for (const c of rest)
+        await ctx.db.insert("taskCards", encode("taskCards", c));
+      for (const c of archived)
+        await ctx.db.insert(
+          "archivedTaskCards",
+          encode("archivedTaskCards", c),
+        );
+    });
+    return t;
+  }
+  // The cards as stored, without decoding: one test stores a damaged row.
+  const stored = (t: ReturnType<typeof convexTest>) =>
+    t.run(async (ctx) => {
+      const payloads = async (table: "taskCards" | "archivedTaskCards") =>
+        (await ctx.db.query(table).collect()).map(
+          (row) => JSON.parse(row.payload) as TaskCard,
+        );
+      return {
+        cards: await payloads("taskCards"),
+        archived: await payloads("archivedTaskCards"),
+        audit: await ctx.db.query("audit").collect(),
+      };
+    });
+
+  it("switches every draft job card on live work to Ready, page by page, as a save would", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const t = await seeded();
+    expect(await t.action(readyDrafts, {})).toEqual({
+      changed: switched.length,
+      remaining: 0,
+    });
+    const after = (await stored(t)).cards.slice(0, switched.length);
+    // Only the status, the version and the time of the change differ.
+    expect(after).toEqual(
+      switched.map((c, n) => ({
+        ...c,
+        status: "ready",
+        version: c.version + 1,
+        updatedAt: after[n].updatedAt,
+      })),
+    );
+    expect(after.every((c) => c.updatedAt >= NOW)).toBe(true);
+    const uuids = switched.map((c) => c.uuid);
+    await expectDerivedColumns(t, "taskCards", uuids);
+    await expectRecordNumbers(t, "taskCards", uuids);
+  });
+
+  it("switches at most 25 cards in one transaction, and says where to go on", async () => {
+    const t = await seeded();
+    const first = await t.mutation(readyDraftsPage, {
+      cursor: null,
+      dryRun: false,
+    });
+    expect(first.drafts).toBe(PAGE_SIZE);
+    expect(first.cursor).not.toBeNull();
+    const { audit } = await stored(t);
+    expect(audit.map((row) => row.entityUuid)).toEqual(
+      switched.slice(0, PAGE_SIZE).map((c) => c.uuid),
+    );
+  });
+
+  it("leaves templates, cards on closed work orders, archived and other cards as they are", async () => {
+    const t = await seeded();
+    await t.action(readyDrafts, {});
+    const after = await stored(t);
+    expect(after.cards.slice(switched.length)).toEqual(left);
+    expect(after.archived).toEqual(archived);
+    expect(after.audit.map((row) => row.entityUuid)).toEqual(
+      switched.map((c) => c.uuid),
+    );
+  });
+
+  it("records each switch in the change log, by the system, under the card's own Flight Program", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const t = await seeded();
+    await t.action(readyDrafts, {});
+    const { cards, audit } = await stored(t);
+    const rowFor = (c: TaskCard) =>
+      audit.find((row) => row.entityUuid === c.uuid)!;
+    expect(rowFor(switched[0])).toMatchObject({
+      actorId: "system",
+      action: "taskCard.save",
+      aircraftUuid: N206,
+      programUuid: PROGRAM,
+      reason:
+        "Switched from Draft to Ready with every draft job card: new job cards start as Ready.",
+    });
+    expect(rowFor(switched[2])).toMatchObject({
+      aircraftUuid: OTHER_AIRCRAFT,
+      programUuid: OTHER_PROGRAM,
+    });
+    for (const c of switched) {
+      const row = rowFor(c);
+      expect(row.at).toBeGreaterThanOrEqual(NOW);
+      expect(JSON.parse(row.before!)).toEqual(c);
+      expect(JSON.parse(row.after!)).toEqual(
+        cards.find((x) => x.uuid === c.uuid),
+      );
+    }
+  });
+
+  it("counts without changing on a dry run, and finds nothing to change on a second run", async () => {
+    const t = await seeded();
+    const before = await stored(t);
+    expect(await t.action(readyDrafts, { dryRun: true })).toEqual({
+      changed: 0,
+      remaining: switched.length,
+    });
+    expect(await stored(t)).toEqual(before);
+    await t.action(readyDrafts, {});
+    const once = await stored(t);
+    expect(await t.action(readyDrafts, {})).toEqual({
+      changed: 0,
+      remaining: 0,
+    });
+    expect(await stored(t)).toEqual(once);
+  });
+
+  it.each([
+    ["job card", "taskCards", card(1)],
+    ["work order", "workOrders", card(2, { workOrderUuid: "damaged" })],
+  ] as const)(
+    "names a %s it cannot read, switching no card on that page",
+    async (name, table, draft) => {
+      const t = convexTest(schema, modules);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("taskCards", encode("taskCards", draft));
+        await ctx.db.insert(table, {
+          uuid: "damaged",
+          aircraftUuid: N206,
+          payload: "{}",
+        });
+      });
+      const before = await stored(t);
+      await expect(t.action(readyDrafts, {})).rejects.toThrow(
+        `Cannot read ${name} damaged.`,
+      );
+      expect(await stored(t)).toEqual(before);
+    },
+  );
+});

@@ -1,6 +1,6 @@
 /*
  * Responsibility: Lays out the job card dialog (header, field grid, section
- *   panels) and the card link in job card lists.
+ *   panels), the card link and signoff lines in job card lists.
  * Layer: UI. Screen styles, loaded with src/components/TaskCards.tsx; layout
  *   and spacing only, every selector names a `job-card-` class.
  * Dependencies: src/styles/screens/work-order-editors.css and
@@ -137,4 +137,40 @@
   .ds-dialog.job-card-modal .ds-dialog-body .job-card-panel[open] {
     padding-bottom: 14px;
   }
+}
+
+/* Who signed a card off and when, under its text in every job card list and
+   in the form's Signoffs section: who, then when, each on a line of its own
+   so a phone's narrow column never runs them together. The rules mirror
+   work-order-editors.css, which this build does not load yet. */
+.job-card-signoff-line > span {
+  display: block;
+}
+.job-card-signoff-summary {
+  margin-top: 4px;
+}
+.job-card-signoff-summary > .job-card-signoff-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.job-card-signoff-line.pending {
+  color: var(--muted);
+}
+.job-card-signoffs > .job-card-signoff-line {
+  margin-bottom: 6px;
+}
+/* A refused save gives one message per line. */
+.job-card-signoffs > .error {
+  white-space: pre-line;
+}
+.job-card-completion-date {
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.job-card-completion-date > .field {
+  margin-bottom: 0;
+}
+.job-card-completion-date > .button {
+  margin-top: 8px;
 }

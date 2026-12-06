@@ -1,21 +1,38 @@
 /**
- * Responsibility: Pins the job card form's save and signing warnings and the
- *   messages it builds from a refused save.
+ * Responsibility: Pins the job card form's save warnings, why its signoff
+ *   buttons cannot sign, and the messages it builds from a refused save.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/taskCardValidation.ts, taskCards.ts;
+ * Dependencies: src/domain/taskCardValidation.ts, taskCards.ts, model.ts;
  *   src/data/demo.ts and tests/fixtures/taskCards.ts (fixtures).
  */
-import { expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { demoSnapshot } from "../data/demo";
 import { taskCardCommand } from "../../tests/fixtures/taskCards";
-import { saveTaskCard, taskCardFieldsSchema } from "./taskCards";
+import { latestLocalDate, localDate, type Snapshot } from "./model";
+import {
+  saveTaskCard,
+  taskCardFieldsSchema,
+  type TaskCard,
+  type TaskCardFields,
+  type TaskCardSave,
+} from "./taskCards";
 import {
   taskCardSaveWarnings,
-  taskCardSigningWarnings,
+  taskCardSignoffRefusal,
   taskCardValidationMessages,
 } from "./taskCardValidation";
 const now = Date.parse("2026-10-01T12:00:00Z");
+/** The save a form sends for a stored card with these edits. */
+const saveOf = (
+  stored: TaskCard,
+  edits: Partial<TaskCardFields> = {},
+): TaskCardSave => ({
+  action: "save",
+  uuid: stored.uuid,
+  version: stored.version,
+  fields: { ...taskCardFieldsSchema.parse(stored), ...edits },
+});
 it("allows saving, signing and completing without actual work text", () => {
   const s = demoSnapshot(),
     cmd = taskCardCommand();
@@ -52,32 +69,21 @@ it("allows saving, signing and completing without actual work text", () => {
   expect(completed.status).toBe("completed");
   expect(completed.actualWork).toBe("");
 });
-it("permits a blank date in the form while the backend requires a date before signing", () => {
+it("permits a blank date in the form: the save or the technician's signoff fills it in", () => {
   const s = demoSnapshot(),
     cmd = taskCardCommand();
-  let t = saveTaskCard(s, cmd, now);
-  t = saveTaskCard(
+  const t = saveTaskCard(s, cmd, now);
+  // As a card stored before saves filled the date in.
+  t.completionDate = "";
+  expect(taskCardSaveWarnings(s, saveOf(t))).toEqual([]);
+  expect(taskCardSignoffRefusal(s, t, undefined, "technician")).toBe(undefined);
+  const signed = saveTaskCard(
     s,
-    {
-      ...cmd,
-      version: t.version,
-      fields: { ...taskCardFieldsSchema.parse(t), status: "in-progress" },
-    },
+    { action: "sign", uuid: t.uuid, version: t.version, kind: "technician" },
     now,
+    { today: "2026-10-01" },
   );
-  expect(
-    taskCardSaveWarnings(s, t.uuid, taskCardFieldsSchema.parse(t), t),
-  ).toEqual([]);
-  expect(
-    taskCardSigningWarnings(taskCardFieldsSchema.parse(t), false, t),
-  ).toEqual([]);
-  expect(() =>
-    saveTaskCard(
-      s,
-      { action: "sign", uuid: t.uuid, version: t.version, kind: "technician" },
-      now,
-    ),
-  ).toThrow("completion date");
+  expect(signed.completionDate).toBe("2026-10-01");
 });
 it("lists missing save fields and all completion blockers without changing stored records", () => {
   const s = demoSnapshot(),
@@ -88,7 +94,7 @@ it("lists missing save fields and all completion blockers without changing store
     title: "",
     steps: cmd.fields.steps.map((step) => ({ ...step, instruction: "" })),
   };
-  expect(taskCardSaveWarnings(s, cmd.uuid, fields)).toEqual([
+  expect(taskCardSaveWarnings(s, { ...cmd, fields })).toEqual([
     "Enter the title.",
     "Step 1: Enter the step instruction.",
   ]);
@@ -96,17 +102,12 @@ it("lists missing save fields and all completion blockers without changing store
   const card = saveTaskCard(s, cmd, now);
   const warnings = taskCardSaveWarnings(
     s,
-    card.uuid,
-    {
-      ...taskCardFieldsSchema.parse(card),
-      status: "completed",
-      inspectionSignoffRequired: true,
-    },
-    card,
+    saveOf(card, { status: "completed", inspectionSignoffRequired: true }),
   ).join(" ");
-  expect(warnings).toContain("completion date");
-  expect(warnings).toContain("technician signoff");
-  expect(warnings).toContain("inspection signoff");
+  // The save fills the completion date in, so it is no blocker.
+  expect(warnings).toBe(
+    "Save the work, then record technician signoff before completing. Record the required inspection signoff before completing.",
+  );
 });
 
 it("shows each refused field's own message, inside its step or part, and falls back for other errors", () => {
@@ -153,23 +154,193 @@ it("shows each refused field's own message, inside its step or part, and falls b
   ]);
 });
 
-it("lists every reason a job card cannot be signed yet, in order", () => {
-  const fields = { ...taskCardCommand().fields, status: "draft" as const };
-  const stored = saveTaskCard(demoSnapshot(), taskCardCommand(), now);
-  expect(
-    taskCardSigningWarnings({ ...fields, completionDate: "9999-12-31" }, true),
-  ).toEqual([
-    "Completion date cannot be in the future.",
-    "Save the job card first: Task status unlocks after the first save. Then change it to Ready or In progress and save again before signing.",
-  ]);
-  expect(taskCardSigningWarnings({ ...fields, status: "ready" }, true)).toEqual(
-    ["Save the job card before signing."],
-  );
-  expect(taskCardSigningWarnings(fields, true, stored)).toEqual([
-    "Change Task status to Ready or In progress and save before signing.",
-    "Save your changes before signing. Changes clear existing signoffs.",
-  ]);
-  expect(
-    taskCardSigningWarnings({ ...fields, status: "ready" }, false, stored),
-  ).toEqual([]);
+describe("why a signoff button on the form cannot sign", () => {
+  const CLEARS_TECHNICIAN =
+    "Your unsaved changes would clear the technician signoff. Save the job card and have the technician sign again before the inspection signoff.";
+  const closes = (status: string) =>
+    `Your unsaved changes would set the job card to ${status}, and a ${status} job card cannot be signed. Sign it before changing the status, or set the status back.`;
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+  const certify = (s: Snapshot, id: string) => {
+    s.user = { ...s.user, id, licenseNumber: "A1", certificateType: "A&P" };
+  };
+  /**
+   * A saved Ready card and the form's refusal for a signoff on it. Saved and
+   * signed by the clock, as the form judges a signoff by the device's date.
+   */
+  function form(patch: Partial<TaskCardFields> = {}) {
+    const s = demoSnapshot();
+    const command = taskCardCommand();
+    command.fields = { ...command.fields, steps: [], ...patch };
+    const card = saveTaskCard(s, command);
+    const refusal = (
+      kind: "technician" | "inspection",
+      edits: Partial<TaskCardFields> = {},
+      stored: TaskCard = card,
+    ) => {
+      const dirty = Object.keys(edits).length > 0;
+      const unsaved = dirty ? saveOf(stored, edits) : undefined;
+      return taskCardSignoffRefusal(s, stored, unsaved, kind);
+    };
+    return { s, card, refusal };
+  }
+
+  it("lets a saved Ready card be signed, with or without unsaved changes", () => {
+    const { s, refusal } = form();
+    const before = structuredClone(s);
+    expect(refusal("technician")).toBeUndefined();
+    expect(refusal("technician", { findings: "Seal worn" })).toBeUndefined();
+    expect(s).toEqual(before);
+  });
+
+  it("judges the status the form would save, not the stored one", () => {
+    const draft = form({ status: "draft" });
+    const refused = "Make the task ready before signing.";
+    expect(draft.refusal("technician")).toBe(refused);
+    expect(draft.refusal("technician", { status: "ready" })).toBeUndefined();
+    expect(form().refusal("technician", { status: "draft" })).toBe(refused);
+  });
+
+  it("gives a refused save's messages, one per line", () => {
+    const { refusal } = form();
+    expect(refusal("technician", { title: "" })).toBe("Enter the title.");
+    expect(refusal("technician", { completionDate: "9999-12-31" })).toBe(
+      "Completion date cannot be in the future.",
+    );
+  });
+
+  const SIGNING_DATE =
+    "Enter a completion date (today or earlier) before signing or completing this job card.";
+  // 23:30 on 3 Dec in Los Angeles: already 4 Dec in a records zone east of
+  // it, whose date the server fills in.
+  function datedAheadOfTheDevice() {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-04T07:30:00Z"),
+      toFake: ["Date"],
+    });
+    expect(localDate()).toBe("2026-12-03");
+    const s = demoSnapshot();
+    const command = taskCardCommand();
+    command.fields.steps = [];
+    const card = saveTaskCard(s, command, Date.now(), { today: "2026-12-04" });
+    expect(card).toMatchObject({
+      completionDate: "2026-12-04",
+      completionDateFilled: true,
+    });
+    return { s, card };
+  }
+
+  it("never finds a date the server filled in in the future, west of the records zone", () => {
+    const { s, card } = datedAheadOfTheDevice();
+    expect(
+      taskCardSignoffRefusal(s, card, undefined, "technician"),
+    ).toBeUndefined();
+    const edited = saveOf(card, { findings: "Seal worn" });
+    expect(
+      taskCardSignoffRefusal(s, card, edited, "technician"),
+    ).toBeUndefined();
+  });
+
+  it("refuses a date a person entered that is after the device's date, though the server takes it", () => {
+    // 10:00 on 3 Dec in New York: the latest date anywhere, the bound the
+    // server keeps, is already 4 Dec.
+    vi.stubEnv("TZ", "America/New_York");
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-03T15:00:00Z"),
+      toFake: ["Date"],
+    });
+    expect([localDate(), latestLocalDate()]).toEqual([
+      "2026-12-03",
+      "2026-12-04",
+    ]);
+    const { s, card, refusal } = form();
+    const tomorrow = { completionDate: "2026-12-04" };
+    expect(refusal("technician", tomorrow)).toBe(SIGNING_DATE);
+    expect(refusal("inspection", tomorrow)).toBe(SIGNING_DATE);
+    const entered = saveTaskCard(s, saveOf(card, tomorrow));
+    expect(entered.completionDateFilled).toBeUndefined();
+    expect(refusal("technician", {}, entered)).toBe(SIGNING_DATE);
+  });
+
+  it("judges the save as the form sends it, a kept date included", () => {
+    const { s, card } = datedAheadOfTheDevice();
+    // Kept, the server's date is the person's, and after their own day.
+    const kept = { ...saveOf(card), keepCompletionDate: true };
+    expect(taskCardSignoffRefusal(s, card, kept, "technician")).toBe(
+      SIGNING_DATE,
+    );
+    const inspectionUuid = s.inspections[0].uuid;
+    const template = saveOf(card, { inspectionUuid });
+    expect(taskCardSaveWarnings(s, template)).toEqual([]);
+    expect(
+      taskCardSaveWarnings(s, { ...template, keepCompletionDate: true }),
+    ).toEqual([
+      "Reusable templates contain instructions only. Record work results and completion on a work-order job card.",
+    ]);
+  });
+
+  it("refuses a signoff whose unsaved status would close the card, saving nothing", () => {
+    const { s, card, refusal } = form();
+    const before = structuredClone(s);
+    expect(refusal("technician", { status: "canceled" })).toBe(
+      closes("canceled"),
+    );
+    expect(s).toEqual(before);
+    const signed = saveTaskCard(s, {
+      action: "sign",
+      uuid: card.uuid,
+      version: card.version,
+      kind: "technician",
+    });
+    // Completing a signed card is a save that succeeds, and closes it.
+    expect(refusal("technician", { status: "completed" }, signed)).toBe(
+      closes("completed"),
+    );
+    certify(s, "inspector");
+    expect(refusal("inspection", { status: "completed" }, signed)).toBe(
+      closes("completed"),
+    );
+  });
+
+  it("gives the reason a stored card is read-only, before anything its unsaved changes would do", () => {
+    const { s, card, refusal } = form();
+    const canceled: TaskCard = { ...card, status: "canceled" };
+    const readOnly = "This job card is canceled and read-only.";
+    expect(refusal("technician", {}, canceled)).toBe(readOnly);
+    expect(refusal("technician", { title: "" }, canceled)).toBe(readOnly);
+    expect(refusal("technician", { findings: "Seal worn" }, canceled)).toBe(
+      readOnly,
+    );
+    s.archivedTaskCards = [card];
+    expect(refusal("technician")).toBe(
+      "This job card is archived and read-only.",
+    );
+  });
+
+  it("refuses an inspection signoff whose technician signoff the changes would clear", () => {
+    const { s, card, refusal } = form();
+    const signed = saveTaskCard(s, {
+      action: "sign",
+      uuid: card.uuid,
+      version: card.version,
+      kind: "technician",
+    });
+    expect(refusal("inspection", {}, signed)).toBe(
+      "Inspection signoff must be by a different person than the technician.",
+    );
+    certify(s, "inspector");
+    expect(refusal("inspection", {}, signed)).toBeUndefined();
+    expect(
+      refusal("inspection", { status: "awaiting-inspection" }, signed),
+    ).toBeUndefined();
+    expect(refusal("inspection", { findings: "Seal worn" }, signed)).toBe(
+      CLEARS_TECHNICIAN,
+    );
+    expect(refusal("inspection", {}, card)).toBe(
+      "Technician signoff is required before inspection signoff.",
+    );
+  });
 });

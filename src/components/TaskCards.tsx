@@ -21,7 +21,7 @@ import { WorkOrderRevisions } from "./WorkOrderRevisions";
 import { taskCardZone as cardZone } from "../domain/taskCardZone";
 import {
   taskCardSaveWarnings,
-  taskCardSigningWarnings,
+  taskCardSignoffRefusal,
   taskCardValidationMessages,
 } from "../domain/taskCardValidation";
 import { LogbookWording } from "./LogbookWording";
@@ -82,9 +82,11 @@ import {
   canUnlinkTaskCard,
   evidenceCategories,
   evidenceRemovable,
+  hasEnteredCompletionDate,
   isResultTextField,
   isTaskClosed,
   isTaskTemplate,
+  latestCompletionDate,
   linkableTaskCards,
   linkedTaskCards,
   signoffRefusals,
@@ -93,10 +95,12 @@ import {
   taskCardStatuses,
   taskLinkLocked,
   taskLinksWritable,
+  taskReadOnlyReason,
   taskStatusChoices,
   taskWritable,
   type TaskCard,
   type TaskCardFields,
+  type TaskCardSave,
   type TaskLink,
   type TaskLinkField,
   type TaskPart,
@@ -111,11 +115,34 @@ import {
 } from "./ui";
 import { NumberInput } from "./NumberInput";
 
-// A longer description shows its first 157 characters and an ellipsis.
 // Before the workspace loads there is no user to judge a signoff for.
 const WORKSPACE_LOADING = "Loading the workspace…";
+const OFFLINE_SIGNOFF = "You are offline. Reconnect to sign this job card.";
+// Stored cards start at version 1, so this is said of none of them.
+const NO_REASON: SaidReason = { text: "", version: 0 };
+// The server refuses a version someone else has moved past in these words. A
+// signoff click says plainly that it lost that race and what to do.
+const STALE_CARD = "Job card changed. Reopen it before saving.";
+const STALE_SIGNOFF =
+  "Someone else changed this job card, so it was not signed. Reload it and sign again.";
+const SAVED_NOT_SIGNED = "Your changes were saved but not signed.";
+// The server moves a date it filled in to the day of the first technician
+// signoff, so a job signed a day late is dated that day unless a person
+// enters the day it was finished, or keeps the date filled in as that day
+// (14 CFR 43.9(a)(2)). A repeat signoff never moves a signed card's date.
+const DATE_FILLED_HINT =
+  "Set to the signing day. Enter it if the work finished another day.";
+const DATE_KEEP_HINT =
+  "Moves to the signing day unless you choose Keep this date or enter the finish day.";
+const DATE_ENTERED_HINT =
+  "Entered by hand; signing won’t change it. Clear it to auto-fill.";
+const DATE_SIGNED_HINT =
+  "Set when the technician signed; signing again won’t change it.";
+const DATE_RESIGN_HINT =
+  "Your changes clear the signoffs, so signing again moves this date to the signing day unless you choose Keep this date.";
 const OLDER_REPORT_OFFLINE = "Older problem report: reconnect to see which one";
 const REPORT_UNAVAILABLE = "Problem report not available";
+// A longer description shows its first 157 characters and an ellipsis.
 const PREVIEW_MAX_LENGTH = 160;
 const PREVIEW_KEPT_LENGTH = 157;
 const PART_TEXT_FIELDS = [
@@ -160,6 +187,25 @@ export type CardLine = {
 };
 type CardView = TableView<CardLine, keyof typeof CARD_SORTS>;
 type SignKind = "technician" | "inspection";
+type Signature = NonNullable<TaskCard["technicianSignoff"]>;
+/** Why the last signoff click could not sign, said of the version of the
+ * card the click started from. A reason the device judged reads "" once the
+ * card changes, since it no longer describes it; the server's refusal
+ * `holds` on later versions, because a change by someone else may be why the
+ * server refused. */
+type SignRefusal = {
+  reason: string;
+  setReason: (text: string, version: number, holds?: boolean) => void;
+  clearReason: () => void;
+};
+type SaidReason = { text: string; version: number; holds?: true };
+/** A card form's signoff in flight and the reason its last click could not
+ * sign. Held by the dialog: a save remounts the form, and neither may go
+ * with it. */
+type SignoffState = SignRefusal & {
+  busy?: SignKind;
+  setBusy: (kind?: SignKind) => void;
+};
 type Choice = { uuid: string; name: string };
 type Filters = { aircraft: string; status: string; search: string };
 type FilterState = Filters & {
@@ -180,6 +226,7 @@ type LinkedView = {
 type EditorProps = {
   initial?: TaskCard;
   defaults?: TaskCardFields;
+  signoff: SignoffState;
   onSaved: (uuid: string) => void;
   onClose: () => void;
 };
@@ -555,6 +602,7 @@ function CardRow(props: {
           <strong>{t.cardNumber}</strong> · {t.title}
         </button>
         <CardPreview card={t} />
+        <SignoffSummary card={t} />
       </td>
       <td data-label="Aircraft / work order">
         {registration}
@@ -592,11 +640,7 @@ function WorkItemCard(props: {
           {card.cardNumber} · {card.title}
         </button>
         <CardPreview card={card} />
-        <small className="block muted">
-          Technician: {card.technicianSignoff ? "Signed" : "Pending"}
-          {card.inspectionSignoffRequired &&
-            ` · Inspection: ${card.inspectionSignoff ? "Signed" : "Pending"}`}
-        </small>
+        <SignoffSummary card={card} />
       </div>
       <JobCardSignoffs card={card} />
     </li>
@@ -641,6 +685,40 @@ function CardPreview({ card }: { card: TaskCard }) {
   );
 }
 
+// Who signed a job card off and when, under its text: the technician, and the
+// inspection when the card requires one or holds one. A template is never
+// signed, so it lists none.
+function SignoffSummary({ card }: { card: TaskCard }) {
+  if (isTaskTemplate(card)) return null;
+  const inspected = card.inspectionSignoffRequired || !!card.inspectionSignoff;
+  return (
+    <div className="job-card-signoff-summary">
+      <SignoffLine signer="Technician" signature={card.technicianSignoff} />
+      {inspected && (
+        <SignoffLine signer="Inspection" signature={card.inspectionSignoff} />
+      )}
+    </div>
+  );
+}
+
+// One signoff in the words the lists and the card's form share: who, then
+// when on a line of its own.
+function SignoffLine(props: {
+  signer: "Technician" | "Inspection";
+  signature: Signature | null;
+}) {
+  const { signer, signature } = props;
+  return (
+    <p className={`job-card-signoff-line${signature ? "" : " pending"}`}>
+      <span>
+        <strong>{signer}:</strong>{" "}
+        {signature ? `Signed off by ${signature.name}` : "Pending"}
+      </span>
+      {signature && <span>Signed off on {signedOn(signature)}</span>}
+    </p>
+  );
+}
+
 function JobCardStatus({ card }: { card: TaskCard }) {
   const workspace = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -682,23 +760,29 @@ function JobCardStatus({ card }: { card: TaskCard }) {
   );
 }
 
+// The signoff buttons are never disabled: a click that cannot sign says why
+// beside them (a greyed-out button hid its reason in a tooltip). The server
+// still enforces every signing rule.
 function JobCardSignoffs({ card }: { card: TaskCard }) {
   const workspace = useWorkspace();
   const [busy, setBusy] = useState<SignKind>();
-  const [error, setError] = useState("");
-  const { backend } = workspace;
-  const writable = summaryWritable(workspace, card);
+  const { reason, setReason } = useSignRefusal(card);
+  const say = (text: string) => setReason(text, card.version);
   async function sign(kind: SignKind) {
-    if (!backend || !writable || busy) return;
+    if (busy) return;
+    const refusal = listSignRefusal(workspace, card, kind);
+    if (refusal) return say(refusal);
     setBusy(kind);
-    await withCardError(setError, () =>
-      backend.taskCard({
+    say("");
+    const failure = await signoffFailure(() =>
+      workspace.backend!.taskCard({
         action: "sign",
         uuid: card.uuid,
         version: card.version,
         kind,
       }),
     );
+    if (failure) setReason(failure, card.version, true);
     setBusy(undefined);
   }
   return (
@@ -711,9 +795,8 @@ function JobCardSignoffs({ card }: { card: TaskCard }) {
       ) : (
         <SummarySignoffButtons
           card={card}
-          snapshot={workspace.snapshot}
-          state={{ busy, writable, error }}
-          onSign={(kind) => void sign(kind)}
+          state={{ busy, reason }}
+          onSign={(kind) => sign(kind)}
         />
       )}
     </div>
@@ -722,36 +805,32 @@ function JobCardSignoffs({ card }: { card: TaskCard }) {
 
 function SummarySignoffButtons(props: {
   card: TaskCard;
-  snapshot: Snapshot | null;
-  state: { busy?: SignKind; writable: boolean; error: string };
-  onSign: (kind: SignKind) => void;
+  state: { busy?: SignKind; reason: string };
+  onSign: (kind: SignKind) => Promise<void>;
 }) {
-  const { card, snapshot } = props;
-  const { busy, error } = props.state;
-  const refused = snapshot
-    ? signoffRefusals(card, snapshot.user, localDate())
-    : { technician: WORKSPACE_LOADING, inspection: WORKSPACE_LOADING };
-  const blocked = !props.state.writable || !!busy;
-  const { technicianSignoff: technician, inspectionSignoff: inspection } = card;
+  const { card } = props;
+  const { busy, reason } = props.state;
   return (
     <>
       <SignButton
         signer="Technician"
-        state={{ signing: busy === "technician", signed: !!technician }}
-        disabled={blocked || !!refused.technician}
-        title={signoffTitle(technician, refused.technician, "technician")}
+        state={{
+          signing: busy === "technician",
+          signed: !!card.technicianSignoff,
+        }}
         onClick={() => props.onSign("technician")}
       />
       <SignButton
         signer="Inspection"
-        state={{ signing: busy === "inspection", signed: !!inspection }}
-        disabled={blocked || !!refused.inspection}
-        title={signoffTitle(inspection, refused.inspection, "inspection")}
+        state={{
+          signing: busy === "inspection",
+          signed: !!card.inspectionSignoff,
+        }}
         onClick={() => props.onSign("inspection")}
       />
-      {error && (
+      {reason && (
         <small className="error" role="alert">
-          {error}
+          {reason}
         </small>
       )}
     </>
@@ -761,9 +840,7 @@ function SummarySignoffButtons(props: {
 function SignButton(props: {
   signer: string;
   state: { signing: boolean; signed: boolean };
-  disabled: boolean;
-  title: string;
-  onClick: () => void;
+  onClick: () => Promise<void>;
 }) {
   const { signing, signed } = props.state;
   const text = signing
@@ -773,9 +850,8 @@ function SignButton(props: {
     <button
       type="button"
       className="button small"
-      disabled={props.disabled}
+      aria-busy={signing}
       onClick={props.onClick}
-      title={props.title}
     >
       {text}
     </button>
@@ -938,6 +1014,7 @@ function LinkedCardItem({
           {t.cardNumber} · {t.title}
         </button>
         <CardPreview card={t} />
+        <SignoffSummary card={t} />
       </div>
       <JobCardSignoffs card={t} />
     </li>
@@ -1052,6 +1129,7 @@ function TaskCardDialog({
 }) {
   const opened = useSelectedCard(selection);
   const { card, s } = opened;
+  const signoff = useSignoffState(card);
   const missing = !!selection.uuid && !card;
   return createPortal(
     <div onSubmit={(e) => e.stopPropagation()}>
@@ -1074,6 +1152,7 @@ function TaskCardDialog({
               key={card ? `${card.uuid}:${card.version}` : "new"}
               initial={card}
               defaults={selection.defaults}
+              signoff={signoff}
               onSaved={(uuid) =>
                 onSelect({
                   uuid,
@@ -1090,6 +1169,24 @@ function TaskCardDialog({
     document.body,
   );
 }
+
+function useSignoffState(card: TaskCard | undefined): SignoffState {
+  const [busy, setBusy] = useState<SignKind>();
+  return { busy, setBusy, ...useSignRefusal(card) };
+}
+
+function useSignRefusal(card: TaskCard | undefined): SignRefusal {
+  const [said, setSaid] = useState(NO_REASON);
+  return {
+    reason: card && describes(said, card.version) ? said.text : "",
+    setReason: (text, version, holds) =>
+      setSaid(holds ? { text, version, holds } : { text, version }),
+    clearReason: () => setSaid(NO_REASON),
+  };
+}
+
+const describes = (said: SaidReason, version: number) =>
+  said.version === version || (!!said.holds && version > said.version);
 
 // A card the screen does not hold belongs to a work order older than the
 // workspace keeps: it loads with that order, so a uuid never opens a blank
@@ -1153,7 +1250,7 @@ function TaskCardEditor(props: EditorProps) {
           writable={e.writable && !e.dirty && !e.busy && !e.template}
         />
       ) : (
-        <p>Save the draft to upload evidence and record signoffs.</p>
+        <p>Save the job card to upload evidence and record signoffs.</p>
       )}
       <p className="muted">
         Job-card completion records the work performed. Update inspection
@@ -1164,15 +1261,23 @@ function TaskCardEditor(props: EditorProps) {
   );
 }
 
-function useTaskCardEditor({ initial, defaults }: EditorProps) {
+function useTaskCardEditor({ initial, defaults, signoff }: EditorProps) {
   const { backend, online, connected } = useWorkspace();
   const s = useRecordsSnapshot()!;
   const [uuid] = useState(initial?.uuid ?? crypto.randomUUID());
-  const [f, setFields] = useState(initialFields(s, initial, defaults));
+  const [f, setStoredFields] = useState(initialFields(s, initial, defaults));
   const [revising, setRevising] = useState(false);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
   const live = online && connected;
+  const writable =
+    live &&
+    can(s, f.aircraftUuid, "maintenance") &&
+    (!initial || taskWritable(s, initial));
+  const dating = useKeptDate({ f, initial, writable, signoff });
+  // A reason said of the form before an edit no longer describes it.
+  const setFields: typeof setStoredFields = (fields) => {
+    signoff.clearReason();
+    setStoredFields(fields);
+  };
   return {
     s,
     backend,
@@ -1186,20 +1291,56 @@ function useTaskCardEditor({ initial, defaults }: EditorProps) {
       setFields({ ...f, [key]: v }),
     revising,
     setRevising,
-    busy,
-    setBusy,
-    error,
-    setError,
+    ...dating,
+    signoff,
+    busy: !!signoff.busy,
     template: isTaskTemplate(f),
-    writable:
-      live &&
-      can(s, f.aircraftUuid, "maintenance") &&
-      (!initial || taskWritable(s, initial)),
-    dirty:
-      !initial ||
-      JSON.stringify(taskCardFieldsSchema.parse(initial)) !== JSON.stringify(f),
+    writable,
+    dirty: dating.keepsDate || fieldsChanged(f, initial),
   };
 }
+
+// The person's choice to keep the date the app filled in as the day the work
+// was completed. It holds while the form shows that date: another date is
+// theirs anyway, and a blank one is filled in again.
+function useKeptDate(e: {
+  f: TaskCardFields;
+  initial?: TaskCard;
+  writable: boolean;
+  signoff: SignRefusal;
+}) {
+  const [kept, setKept] = useState(false);
+  const date = e.f.completionDate;
+  const filled = !!date && !hasEnteredCompletionDate(e.f, e.initial);
+  return {
+    keepsDate: kept && filled,
+    // A person cannot vouch for a day their device has not reached: the
+    // server's records zone can be a day ahead of it.
+    canKeepDate:
+      e.writable &&
+      filled &&
+      !kept &&
+      !signoffStays(e.f, e.initial) &&
+      date <= localDate(),
+    keepDate: () => {
+      e.signoff.clearReason();
+      setKept(true);
+    },
+  };
+}
+
+// Whether saving the form keeps the stored technician signoff, and so the
+// date it set: as saveTaskCard decides, only a status change other than back
+// to Draft keeps it.
+function signoffStays(f: TaskCardFields, initial: TaskCard | undefined) {
+  if (!initial?.technicianSignoff || f.status === "draft") return false;
+  const stored = { ...taskCardFieldsSchema.parse(initial), status: f.status };
+  return JSON.stringify(stored) === JSON.stringify(f);
+}
+
+const fieldsChanged = (f: TaskCardFields, initial: TaskCard | undefined) =>
+  !initial ||
+  JSON.stringify(taskCardFieldsSchema.parse(initial)) !== JSON.stringify(f);
 
 function EditorNotices({ e }: { e: Editor }) {
   const { s, initial } = e;
@@ -1328,17 +1469,10 @@ function CardForm(props: {
   onClose: () => void;
 }) {
   const { e } = props;
-  const saving = e.writable
-    ? taskCardSaveWarnings(e.s, e.uuid, e.f, e.initial)
-    : [];
-  const signing =
-    !e.template && e.writable
-      ? taskCardSigningWarnings(e.f, e.dirty, e.initial)
-      : [];
+  const saving = e.writable ? taskCardSaveWarnings(e.s, saveCommand(e)) : [];
   return (
     <>
       <CardWarnings title="Before saving:" role="alert" warnings={saving} />
-      <CardWarnings title="Before signing:" role="status" warnings={signing} />
       <AsyncForm
         submitLabel={e.template ? "Save job card template" : "Save job card"}
         onClose={props.onClose}
@@ -1833,7 +1967,7 @@ function StepDetails({ e }: { e: Editor }) {
             </p>
           )}
           {signoffs?.[step.uuid] && (
-            <p>Signed: {signatureText(signoffs[step.uuid])}</p>
+            <p>Signed: {signedBy(signoffs[step.uuid])}</p>
           )}
         </div>
       ))}
@@ -1875,19 +2009,39 @@ function ExecutionFields({ e }: { e: Editor }) {
           }
         />
       </Field>
-      <Field
-        label="Completion date"
-        hint="Required for technician and inspection signoff — today or earlier. Completing without one is refused."
-      >
+      <CompletionDateField e={e} />
+    </div>
+  );
+}
+
+function CompletionDateField({ e }: { e: Editor }) {
+  return (
+    <div className="job-card-completion-date">
+      <Field label="Completion date" hint={completionDateHint(e)}>
         <input
           type="date"
-          max={localDate()}
+          // A person enters no day their device has not reached; a date the
+          // server filled in can be a day ahead, in its records zone.
+          max={latestCompletionDate(e.initial, localDate())}
           value={e.f.completionDate}
           onChange={(event) => e.change("completionDate", event.target.value)}
         />
       </Field>
+      {e.canKeepDate && (
+        <button type="button" className="button small" onClick={e.keepDate}>
+          Keep this date
+        </button>
+      )}
     </div>
   );
+}
+
+function completionDateHint(e: Editor) {
+  if (e.keepsDate || hasEnteredCompletionDate(e.f, e.initial))
+    return DATE_ENTERED_HINT;
+  if (signoffStays(e.f, e.initial)) return DATE_SIGNED_HINT;
+  if (!e.canKeepDate) return DATE_FILLED_HINT;
+  return e.initial?.technicianSignoff ? DATE_RESIGN_HINT : DATE_KEEP_HINT;
 }
 
 function VerificationPanel({ e }: { e: Editor }) {
@@ -1909,70 +2063,47 @@ function VerificationPanel({ e }: { e: Editor }) {
 }
 
 function EditorSignoffs({ e, initial }: { e: Editor; initial: TaskCard }) {
-  const blocked = !e.writable || e.busy || e.dirty;
-  const refused = signoffRefusals(initial, e.s.user, localDate());
+  const { reason } = e.signoff;
   return (
-    <section>
+    <section className="job-card-signoffs">
       <h3>Signoffs</h3>
       <p>
-        Save changes before signing. Signing records your account and the
-        current time. Changes to card content or evidence clear existing
-        signoffs.
+        Signing records you and the time and saves first. Edits clear signoffs.
       </p>
       {e.dirty && (
         <p className="notice">
-          Save your changes before signing or uploading evidence.
+          Unsaved changes: signing saves them. Save before uploading evidence.
         </p>
       )}
-      <p>Technician: {signatureText(initial.technicianSignoff)}</p>
-      <EditorSignButton
-        e={e}
-        kind="technician"
-        refusal={refused.technician}
-        disabled={blocked}
-      />
-      <p>Inspection: {signatureText(initial.inspectionSignoff)}</p>
-      <EditorSignButton
-        e={e}
-        kind="inspection"
-        refusal={refused.inspection}
-        disabled={blocked}
-      />
-      {e.error && (
+      <SignoffLine signer="Technician" signature={initial.technicianSignoff} />
+      <EditorSignButton e={e} initial={initial} kind="technician" />
+      <SignoffLine signer="Inspection" signature={initial.inspectionSignoff} />
+      <EditorSignButton e={e} initial={initial} kind="inspection" />
+      {reason && (
         <p className="error" role="alert">
-          {e.error}
+          {reason}
         </p>
       )}
     </section>
   );
 }
 
-// A signoff the server would refuse is disabled, with the refusal beside it.
+// Never disabled, as in the lists: a click that cannot sign says why below.
 function EditorSignButton(props: {
   e: Editor;
+  initial: TaskCard;
   kind: SignKind;
-  refusal: string | undefined;
-  disabled: boolean;
 }) {
-  const { e, kind, refusal } = props;
-  const noteId = `${kind}-signoff-refusal-${e.initial?.uuid}`;
+  const { e, initial, kind } = props;
   return (
-    <>
-      <button
-        type="button"
-        className="button"
-        disabled={props.disabled || !!refusal}
-        aria-describedby={refusal ? noteId : undefined}
-        onClick={() => void signCard(e, kind)}
-      >
-        {kind === "technician" ? "Technician signoff" : "Inspection signoff"}
-      </button>
-      {refusal && (
-        <p className="muted" id={noteId}>
-          {refusal}
-        </p>
-      )}
-    </>
+    <button
+      type="button"
+      className="button"
+      aria-busy={e.signoff.busy === kind}
+      onClick={() => signCard(e, initial, kind)}
+    >
+      {kind === "technician" ? "Technician signoff" : "Inspection signoff"}
+    </button>
   );
 }
 
@@ -2132,22 +2263,25 @@ function statusCommand(card: TaskCard, status: string) {
   };
 }
 
-function signedBy(sig: NonNullable<TaskCard["technicianSignoff"]>) {
-  return `${sig.name} · ${new Date(sig.at).toLocaleString()}`;
-}
+const signedOn = (sig: Signature) => new Date(sig.at).toLocaleString();
 
-function signatureText(sig: TaskCard["technicianSignoff"]) {
-  return sig ? signedBy(sig) : "Not signed";
-}
+const signedBy = (sig: Signature) => `${sig.name} · ${signedOn(sig)}`;
 
-// Who signed, else why this user may not, else what the button does.
-function signoffTitle(
-  signature: TaskCard["technicianSignoff"],
-  refusal: string | undefined,
+// Why a list's signoff button cannot sign the card as stored, if it cannot.
+// A date a person entered is judged by this device's date; one the server
+// filled in can be a day ahead, in its records zone, and is never "in the
+// future" (signoffRefusals).
+function listSignRefusal(
+  w: Pick<Workspace, "snapshot" | "backend" | "online" | "connected">,
+  card: TaskCard,
   kind: SignKind,
 ) {
-  if (signature) return signedBy(signature);
-  return refusal ?? `Record ${kind} signoff`;
+  if (!w.snapshot || !w.backend) return WORKSPACE_LOADING;
+  if (!(w.online && w.connected)) return OFFLINE_SIGNOFF;
+  return (
+    taskReadOnlyReason(w.snapshot, card) ??
+    signoffRefusals(card, w.snapshot.user, localDate())[kind]
+  );
 }
 
 async function removeSelected(view: LinkedView, backend: Workspace["backend"]) {
@@ -2204,28 +2338,68 @@ async function saveCard(
   onSaved: (uuid: string) => void,
 ) {
   if (warnings.length) throw new Error(warnings.join("\n"));
-  await e.backend!.taskCard({
-    action: "save",
-    uuid: e.uuid,
-    version: e.initial?.version ?? 0,
-    fields: e.f,
-  });
+  await e.backend!.taskCard(saveCommand(e));
   onSaved(e.uuid);
 }
 
-async function signCard(e: Editor, kind: SignKind) {
-  const { initial } = e;
-  if (!initial) return;
-  e.setBusy(true);
-  await withCardError(e.setError, () =>
-    e.backend!.taskCard({
-      action: "sign",
-      uuid: initial.uuid,
-      version: initial.version,
-      kind,
-    }),
-  );
-  e.setBusy(false);
+const saveCommand = (e: Editor): TaskCardSave => ({
+  action: "save",
+  uuid: e.uuid,
+  version: e.initial?.version ?? 0,
+  fields: e.f,
+  ...(e.keepsDate && { keepCompletionDate: true }),
+});
+
+// One click signs: unsaved changes are saved first, and nothing is saved for
+// a signoff the device can tell could not follow. The card is judged as the
+// save would leave it (taskCardSignoffRefusal): a save that closed it could
+// not be taken back. A refusal only the server sees keeps the save.
+async function signCard(e: Editor, initial: TaskCard, kind: SignKind) {
+  const { signoff } = e;
+  if (signoff.busy) return;
+  const unsaved = e.dirty ? saveCommand(e) : undefined;
+  const refusal = e.live
+    ? taskCardSignoffRefusal(e.s, initial, unsaved, kind)
+    : OFFLINE_SIGNOFF;
+  if (refusal) return signoff.setReason(refusal, initial.version);
+  signoff.setBusy(kind);
+  signoff.clearReason();
+  const failure = await sendSignoffClick(e, initial, unsaved, kind);
+  if (failure) signoff.setReason(failure, initial.version, true);
+  signoff.setBusy(undefined);
+}
+
+// Sends a signoff click's save, if it has one, then its signoff. Resolves to
+// why the card was not signed, or "" once it is. The save and the signoff
+// are two transactions, so a signoff the server refuses after the save says
+// the save was kept.
+async function sendSignoffClick(
+  e: Editor,
+  initial: TaskCard,
+  unsaved: TaskCardSave | undefined,
+  kind: SignKind,
+) {
+  if (unsaved) {
+    const refused = await signoffFailure(() => e.backend!.taskCard(unsaved));
+    if (refused) return refused;
+  }
+  // The save made the next version, which the signoff is sent for.
+  const version = initial.version + (unsaved ? 1 : 0);
+  const sign = { action: "sign", uuid: initial.uuid, version, kind } as const;
+  const failure = await signoffFailure(() => e.backend!.taskCard(sign));
+  return failure && unsaved ? `${SAVED_NOT_SIGNED} ${failure}` : failure;
+}
+
+// Runs one command of a signoff click. Resolves to why the server refused
+// it, in plain words, or "" when it went through.
+async function signoffFailure(command: () => Promise<unknown>) {
+  try {
+    await command();
+    return "";
+  } catch (error) {
+    const text = cardErrorText(error);
+    return text === STALE_CARD ? STALE_SIGNOFF : text;
+  }
 }
 
 // Clears the error, runs the command and shows a refusal in its place.

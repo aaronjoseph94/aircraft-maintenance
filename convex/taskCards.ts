@@ -77,7 +77,12 @@ const NO_EVIDENCE = "Evidence not found.";
  * work order brings that order's cost ledger rows up to date, since parts
  * requests on the card now count toward it. A new card with no number takes
  * the first free `TC-<year>-<nnnn>` of the year in the records time zone
- * (`recordsDate`). A replayed request id changes nothing.
+ * (`recordsDate`). A job card's blank completion date takes that zone's date
+ * on a save, and the technician's signoff brings a date filled in this way
+ * up to the day of signing; whether the date was filled in is recorded here
+ * (`completionDateFilled`), never taken from the payload. A save command's
+ * `keepCompletionDate` only removes that mark: the date sent is stored as
+ * the person's own. A replayed request id changes nothing.
  *
  * @param payload - The job-card command, as JSON, with its request id.
  * @returns The card's uuid; nothing for a replay.
