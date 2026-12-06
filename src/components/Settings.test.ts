@@ -445,12 +445,35 @@ describe("settings", () => {
     expect(render()).not.toContain("Choose a Flight Program");
   });
 
+  it("groups each section's rows into cards, with no entrance motion", () => {
+    const html = render(h(Settings));
+    // Panels embedded in a card are <section>s too, so split on the
+    // sections' own ids.
+    const cards = html
+      .split('<section id="')
+      .slice(1)
+      .map((part) => [
+        part.slice(0, part.indexOf('"')),
+        part.match(/class="set-card"/g)?.length ?? 0,
+      ]);
+    // Characterizes current behaviour: the cards each section groups its rows
+    // in, so a regrouping is a visible, deliberate change.
+    expect(cards).toEqual([
+      ["account", 2],
+      ["alerts", 1],
+      ["device", 2],
+      ["program", 3],
+      ["organization", 4],
+      ["system", 4],
+    ]);
+    // The cards stand still: no staggered "rise" class or --i index remains.
+    expect(html).not.toMatch(/class="[^"]*\brise\b|--i:|set-section-head/);
+  });
+
   it("shows no line under a section heading and no block that only links", () => {
     const html = render(h(Settings));
     // Each section's heading is followed at once by its card.
-    expect(
-      html.match(/<\/h2>(?:<\/header>)?<div class="set-card">/g),
-    ).toHaveLength(6);
+    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(6);
     for (const gone of [
       "Related pages",
       "Under the bell",

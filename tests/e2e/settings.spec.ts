@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins Settings: the sections each role sees, the panels moved
  *   out of Administration, Costs and Vendors working from Settings, deep
- *   links, the sticky section list, the theme and alert digest, reaching it
- *   on a phone, and the line owners and board members get in its place.
+ *   links, the sticky section list and its chosen fill, the theme and alert
+ *   digest, reaching it on a phone, and the line owners and board members get
+ *   in its place.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -477,6 +478,24 @@ test("the side list stays in view and follows the section being read", async ({
   await expect(link("System")).toHaveAttribute("aria-current", "location");
   await expect(link("My account")).not.toHaveAttribute("aria-current");
   await expect(jump).toBeInViewport();
+});
+
+test("the chosen section keeps its blue fill under the pointer and focus", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  const jump = page.getByRole("navigation", { name: "Settings sections" });
+  const chosen = jump.getByRole("link", { name: "My account", exact: true });
+  const fill = () =>
+    chosen.evaluate((a) => getComputedStyle(a).backgroundColor);
+  const resting = await fill();
+  // The fill is a real colour, not the transparent chip beside it.
+  expect(resting).not.toBe("rgba(0, 0, 0, 0)");
+  await chosen.hover();
+  await expect.poll(fill).toBe(resting);
+  await chosen.focus();
+  await expect.poll(fill).toBe(resting);
 });
 
 test("phones reach Settings from the More sheet, not the tab bar", async ({

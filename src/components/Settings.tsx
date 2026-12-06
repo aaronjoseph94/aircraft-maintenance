@@ -1,6 +1,7 @@
 /**
  * Responsibility: The Settings page: how the app behaves, in the My account,
- *   Alerts, This device, Flight Program, Organization and System sections.
+ *   Alerts, This device, Flight Program, Organization and System sections,
+ *   each a heading over cards of rows.
  * Layer: UI. React components; Administration (Admin.tsx) decides who can do
  *   what.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
@@ -26,13 +27,7 @@
  * #organization, #system; so are the blocks src/domain/settingsAnchors.ts
  * names, such as #organization-flight-types.
  */
-import {
-  useEffect,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -110,7 +105,7 @@ import { ProgramExtract, SystemExtract } from "./SettingsExtracts";
 import { DeploymentStatus, OffsiteBackups } from "./SettingsSystem";
 import { EmailSendingSettings, useEmailSettings } from "./EmailSendingSettings";
 import { OrganizationBlocks } from "./SettingsOrganization";
-import { Block, settingsDateTime } from "./SettingsBlock";
+import { Block, Embed, Group, settingsDateTime } from "./SettingsBlock";
 import {
   useDeploymentFeatures,
   type DeploymentFeatures,
@@ -168,11 +163,7 @@ export function Settings() {
   const current = sectionOf(inView ?? hash, sections);
   return (
     <div className="set-page">
-      <PageHeader
-        eyebrow="PREFERENCES"
-        title="Settings"
-        description="Your account, alerts and devices."
-      />
+      <PageHeader eyebrow="PREFERENCES" title="Settings" />
       <div className="set-layout">
         <SectionLinks sections={sections} current={current} />
         <div className="set-sections">
@@ -181,7 +172,7 @@ export function Settings() {
           <DeviceSection />
           {sections.includes("program") && <ProgramSection />}
           {sections.includes("organization") && (
-            <Section id="organization" index={4}>
+            <Section id="organization">
               <OrganizationBlocks />
             </Section>
           )}
@@ -203,7 +194,7 @@ function SectionLinks({
 }) {
   const navigate = useNavigate();
   return (
-    <nav aria-label="Settings sections" className="ds-segmented set-jump rise">
+    <nav aria-label="Settings sections" className="ds-segmented set-jump">
       {sections.map((key) => {
         const Icon = SECTION_META[key].icon;
         return (
@@ -260,29 +251,13 @@ function trackInBand(inBand: Set<string>, e: IntersectionObserverEntry) {
   else inBand.delete(e.target.id);
 }
 
-/** One settings section: an h2 over one card of blocks, deep-linkable by
- * id. */
-function Section({
-  id,
-  index,
-  children,
-}: {
-  id: SectionKey;
-  index: number;
-  children: ReactNode;
-}) {
+/** One settings section: an h2 over its cards, deep-linkable by id. */
+function Section({ id, children }: { id: SectionKey; children: ReactNode }) {
   const { label } = SECTION_META[id];
   return (
-    <section
-      id={id}
-      className="set-section rise"
-      style={{ "--i": index + 1 } as CSSProperties}
-      aria-labelledby={`${id}-title`}
-    >
-      <header className="set-section-head">
-        <h2 id={`${id}-title`}>{label}</h2>
-      </header>
-      <div className="set-card">{children}</div>
+    <section id={id} className="set-section" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{label}</h2>
+      {children}
     </section>
   );
 }
@@ -292,24 +267,34 @@ function Section({
 function AccountSection() {
   const s = useWorkspace((x) => x.snapshot)!;
   return (
-    <Section id="account" index={0}>
-      <AccountFacts s={s} />
-      <Block
-        title="Password"
-        description="You sign in with your email and password. Ask a system administrator to reset it."
-      />
-      <CertificationsBlock s={s} />
-      <Block title="Help">
-        <nav aria-label="Help pages" className="set-links">
-          <SettingsLink
-            to={ABOUT_PATH}
-            icon={Info}
-            title="About these records"
-            sub="How this install keeps its maintenance records."
-          />
-        </nav>
-      </Block>
+    <Section id="account">
+      <Group>
+        <AccountFacts s={s} />
+      </Group>
+      <Group>
+        <Block
+          title="Password"
+          description="You sign in with your email and password. Ask a system administrator to reset it."
+        />
+        <CertificationsBlock s={s} />
+        <HelpBlock />
+      </Group>
     </Section>
+  );
+}
+
+function HelpBlock() {
+  return (
+    <Block title="Help">
+      <nav aria-label="Help pages" className="set-links">
+        <SettingsLink
+          to={ABOUT_PATH}
+          icon={Info}
+          title="About these records"
+          sub="How this install keeps its maintenance records."
+        />
+      </nav>
+    </Block>
   );
 }
 
@@ -390,9 +375,11 @@ function CertificationsBlock({ s }: { s: Snapshot }) {
 
 function AlertsSection({ email }: { email?: boolean }) {
   return (
-    <Section id="alerts" index={1}>
-      <AlertEmailBlock email={email} />
-      <DeviceAlertsBlock />
+    <Section id="alerts">
+      <Group>
+        <AlertEmailBlock email={email} />
+        <DeviceAlertsBlock />
+      </Group>
     </Section>
   );
 }
@@ -556,10 +543,14 @@ function DeviceSection() {
   const queue = useWorkspace((x) => x.queue);
   const pending = ownEntries(queue, s.user.id).length;
   return (
-    <Section id="device" index={2}>
-      <ThemeBlock />
-      <LargeTextBlock />
-      <OfflineDataBlock s={s} pending={pending} />
+    <Section id="device">
+      <Group>
+        <ThemeBlock />
+        <LargeTextBlock />
+      </Group>
+      <Group>
+        <OfflineDataBlock s={s} pending={pending} />
+      </Group>
     </Section>
   );
 }
@@ -631,13 +622,15 @@ function ProgramSection() {
   const programUuid = activeProgram(s);
   const program = s.programs?.find((p) => p.uuid === programUuid);
   return (
-    <Section id="program" index={3}>
+    <Section id="program">
       {!program ? (
-        <Block>
-          <NoticeBar icon={Info} tone="neutral" className="set-inline-notice">
-            Choose a Flight Program in the program selector.
-          </NoticeBar>
-        </Block>
+        <Group>
+          <Block>
+            <NoticeBar icon={Info} tone="neutral" className="set-inline-notice">
+              Choose a Flight Program in the program selector.
+            </NoticeBar>
+          </Block>
+        </Group>
       ) : (
         <ProgramBlocks
           s={s}
@@ -663,13 +656,19 @@ function ProgramBlocks({
 }) {
   return (
     <>
-      <ProgramDetails s={s} program={program} onEdit={onEdit} />
-      <LaborRateSettings s={s} />
-      <ExpiringDates scope="program" />
-      <div className="set-block set-embed">
-        <AircraftSpruceAccount />
-      </div>
-      <ProgramExtract s={s} programUuid={program.uuid} />
+      <Group>
+        <ProgramDetails s={s} program={program} onEdit={onEdit} />
+        <LaborRateSettings s={s} />
+      </Group>
+      <Group>
+        <ExpiringDates scope="program" />
+      </Group>
+      <Group>
+        <Embed>
+          <AircraftSpruceAccount />
+        </Embed>
+        <ProgramExtract s={s} programUuid={program.uuid} />
+      </Group>
     </>
   );
 }
@@ -817,29 +816,49 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
   const s = useWorkspace((x) => x.snapshot)!;
   const email = useEmailSettings();
   return (
-    <Section id="system" index={5}>
-      <DeploymentStatus
-        features={features}
-        emailSource={email.status?.source}
-        keyUnreadable={!!email.status && emailKeyUnreadable(email.status)}
-      />
-      <OffsiteBackups />
-      <EmailSendingSettings email={email} />
-      <div className="set-block set-embed">
-        <FaaKeySettings level={3} />
-      </div>
-      <div className="set-block set-embed">
-        <AddressVerificationSettings />
-      </div>
-      <div className="set-block set-embed">
-        <TrackingSettings />
-      </div>
-      <ExpiringDates scope="system" />
-      <SystemExtract s={s} />
-      <div className="set-block set-embed">
-        <DemoBackup />
-      </div>
+    <Section id="system">
+      <Group>
+        <DeploymentStatus
+          features={features}
+          emailSource={email.status?.source}
+          keyUnreadable={!!email.status && emailKeyUnreadable(email.status)}
+        />
+        <OffsiteBackups />
+      </Group>
+      <OutsideServicesGroup email={email} />
+      <Group>
+        <ExpiringDates scope="system" />
+      </Group>
+      <Group>
+        <SystemExtract s={s} />
+        <Embed>
+          <DemoBackup />
+        </Embed>
+      </Group>
     </Section>
+  );
+}
+
+// The outside services this install uses, one row each in one card, so the
+// four read as the same kind of setting.
+function OutsideServicesGroup({
+  email,
+}: {
+  email: ReturnType<typeof useEmailSettings>;
+}) {
+  return (
+    <Group>
+      <Embed>
+        <FaaKeySettings level={3} />
+      </Embed>
+      <Embed>
+        <AddressVerificationSettings />
+      </Embed>
+      <EmailSendingSettings email={email} />
+      <Embed>
+        <TrackingSettings />
+      </Embed>
+    </Group>
   );
 }
 
