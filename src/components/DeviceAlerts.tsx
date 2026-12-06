@@ -37,7 +37,7 @@ export function DeviceAlertsBlock() {
   return (
     <Block
       title="Alerts on this device"
-      description="Urgent alerts, even with the app closed."
+      description="Urgent alerts (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) open on this device as soon as they arise, even while the app is closed. Everything else stays under the bell, and in the daily email if you get it."
       side={
         !reason &&
         device.available && (
@@ -69,13 +69,13 @@ export function DeviceAlertsBlock() {
 function unavailableReason(demo: boolean, device: PushDevice) {
   if (demo) return "Not available in the demo: no alerts leave this browser.";
   if (needsHomeScreenInstall())
-    return "On iPhone or iPad, add the app to the Home Screen first (iOS 16.4+).";
+    return "On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later); Safari alone cannot receive alerts.";
   if (!pushSupported())
-    return "This browser can't receive alerts; use a current one.";
+    return "This browser cannot receive alerts. Use a current Chrome, Edge, Firefox or Safari.";
   if (device.failed)
-    return "Couldn't check device alerts. Reconnect and reload.";
+    return "Could not check whether this deployment sends alerts to devices. Reconnect and reload.";
   if (device.key === "")
-    return "Device alerts are off for this deployment; its operator can turn them on.";
+    return "Alerts on devices are not turned on for this deployment. A system administrator can ask whoever deploys the app to set them up.";
   return undefined;
 }
 
