@@ -126,15 +126,18 @@ const STALE_CARD = "Job card changed. Reopen it before saving.";
 const STALE_SIGNOFF =
   "Someone else changed this job card, so it was not signed. Reload it and sign again.";
 const SAVED_NOT_SIGNED = "Your changes were saved but not signed.";
-// The server moves a date it filled in to the signing day, so a job signed a
-// day late is dated that day unless a person enters the day it was finished,
-// or keeps the date filled in as that day (14 CFR 43.9(a)(2)).
+// The server moves a date it filled in to the day of the first technician
+// signoff, so a job signed a day late is dated that day unless a person
+// enters the day it was finished, or keeps the date filled in as that day
+// (14 CFR 43.9(a)(2)). A repeat signoff never moves a signed card's date.
 const DATE_FILLED_HINT =
   "Set to the signing day. Enter it if the work finished another day.";
 const DATE_KEEP_HINT =
   "Moves to the signing day unless you choose Keep this date or enter the finish day.";
 const DATE_ENTERED_HINT =
   "Entered by hand; signing won’t change it. Clear it to auto-fill.";
+const DATE_SIGNED_HINT =
+  "Set when the technician signed; signing again won’t change it.";
 const OLDER_REPORT_OFFLINE = "Older problem report: reconnect to see which one";
 const REPORT_UNAVAILABLE = "Problem report not available";
 // A longer description shows its first 157 characters and an ellipsis.
@@ -1311,7 +1314,12 @@ function useKeptDate(e: {
     keepsDate: kept && filled,
     // A person cannot vouch for a day their device has not reached: the
     // server's records zone can be a day ahead of it.
-    canKeepDate: e.writable && filled && !kept && date <= localDate(),
+    canKeepDate:
+      e.writable &&
+      filled &&
+      !kept &&
+      !e.initial?.technicianSignoff &&
+      date <= localDate(),
     keepDate: () => {
       e.signoff.clearReason();
       setKept(true);
@@ -2020,6 +2028,11 @@ function CompletionDateField({ e }: { e: Editor }) {
 function completionDateHint(e: Editor) {
   if (e.keepsDate || hasEnteredCompletionDate(e.f, e.initial))
     return DATE_ENTERED_HINT;
+  if (
+    e.initial?.technicianSignoff &&
+    e.f.completionDate === e.initial.completionDate
+  )
+    return DATE_SIGNED_HINT;
   return e.canKeepDate ? DATE_KEEP_HINT : DATE_FILLED_HINT;
 }
 

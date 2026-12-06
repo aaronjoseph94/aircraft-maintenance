@@ -735,6 +735,8 @@ const KEEP_HINT =
   "Moves to the signing day unless you choose Keep this date or enter the finish day.";
 const ENTERED_HINT =
   "Entered by hand; signing won’t change it. Clear it to auto-fill.";
+const SIGNED_HINT =
+  "Set when the technician signed; signing again won’t change it.";
 const offersToKeep = (html: string) =>
   html.includes(">Keep this date</button>");
 
@@ -754,6 +756,19 @@ it("says whose date the completion date is, and what to do about one filled in",
     expect(person).not.toContain("Filled in for you");
     expect(offersToKeep(person)).toBe(false);
   }
+});
+
+it("says a technician-signed card's filled-in date stays, and offers no keeping", () => {
+  morningInNewYork();
+  const signed = card(30, { ...FILLED, technicianSignoff: SIGNED });
+  const html = openForm(signed);
+  expect(html).toContain(SIGNED_HINT);
+  expect(offersToKeep(html)).toBe(false);
+  // A changed date is the person's, and its save clears the signoffs.
+  expect(openForm(signed, { completionDate: "2026-12-02" })).toContain(
+    ENTERED_HINT,
+  );
+  expect(openForm(signed, { completionDate: "" })).toContain(FILLED_HINT);
 });
 
 it("offers to keep a date only once this device has reached it, on a card that can be changed", () => {
