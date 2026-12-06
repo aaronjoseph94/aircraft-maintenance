@@ -756,6 +756,9 @@ const CASES: Case[] = [
   callAction(api.tracking.locate, "program A", (a) =>
     stampA({ aircraftUuid: a.row.aircraft.uuid }),
   ).refuses(STALE_PROGRAM),
+  callAction(api.assistant.ask, "program A's questions", () =>
+    stampA({ question: "Which aircraft are due?" }),
+  ).refuses(STALE_PROGRAM),
   callAction(api.tracking.route, "A's flight", (a) =>
     stampB({ flightUuid: a.row.flights.uuid }),
   ).refuses(FLIGHT_NOT_FOUND),
