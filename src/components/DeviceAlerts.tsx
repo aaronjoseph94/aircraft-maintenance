@@ -37,7 +37,7 @@ export function DeviceAlertsBlock() {
   return (
     <Block
       title="Alerts on this device"
-      description="Urgent alerts (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) open on this device as soon as they arise, even while the app is closed. Everything else stays under the bell, and in the daily email if you get it."
+      description="Urgent alerts, even with the app closed."
       side={
         !reason &&
         device.available && (
@@ -69,13 +69,13 @@ export function DeviceAlertsBlock() {
 function unavailableReason(demo: boolean, device: PushDevice) {
   if (demo) return "Not available in the demo: no alerts leave this browser.";
   if (needsHomeScreenInstall())
-    return "On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later); Safari alone cannot receive alerts.";
+    return "On iPhone or iPad, add the app to the Home Screen first (iOS 16.4+).";
   if (!pushSupported())
-    return "This browser cannot receive alerts. Use a current Chrome, Edge, Firefox or Safari.";
+    return "This browser can't receive alerts; use a current one.";
   if (device.failed)
-    return "Could not check whether this deployment sends alerts to devices. Reconnect and reload.";
+    return "Couldn't check device alerts. Reconnect and reload.";
   if (device.key === "")
-    return "Alerts on devices are not turned on for this deployment. A system administrator can ask whoever deploys the app to set them up.";
+    return "Device alerts are off for this deployment; its operator can turn them on.";
   return undefined;
 }
 
@@ -87,8 +87,7 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
   const [key, setKey] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [enabled, setEnabled] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, toggle } = usePushToggle(backend, key, setEnabled);
   useEffect(() => {
     if (!supported) return;
     let active = true;
@@ -105,6 +104,24 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
       active = false;
     };
   }, [backend, supported]);
+  return {
+    available: supported && !!key,
+    key,
+    failed,
+    enabled,
+    busy,
+    error,
+    toggle,
+  };
+}
+
+function usePushToggle(
+  backend: Backend | null,
+  key: string | undefined,
+  setEnabled: (enabled: boolean) => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   async function toggle(next: boolean) {
     if (!backend || !key) return;
     setBusy(true);
@@ -119,15 +136,7 @@ function usePushDevice(backend: Backend | null, demo: boolean) {
       setBusy(false);
     }
   }
-  return {
-    available: supported && !!key,
-    key,
-    failed,
-    enabled,
-    busy,
-    error,
-    toggle,
-  };
+  return { busy, error, toggle };
 }
 
 async function loadDeviceState(backend: Backend) {
