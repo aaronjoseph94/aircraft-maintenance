@@ -224,6 +224,39 @@ describe("bounds on what a provider reports", () => {
     expect(read({ altitude: -16 })?.altitudeFt).toBeUndefined();
   });
 
+  it("reads AirNav's heading, speed and altitude out of range as absent", () => {
+    const airnav = (fields: Record<string, unknown>) =>
+      parseProviderPosition(
+        "airnav",
+        {
+          flights: [
+            {
+              latitude: 1,
+              longitude: 1,
+              updated: "2026-12-04T10:00:00Z",
+              ...fields,
+            },
+          ],
+        },
+        target,
+        FETCHED,
+      );
+    expect(airnav({ heading: 361, groundSpeed: -1, altitude: 66_001 })).toEqual(
+      expect.objectContaining({
+        headingDeg: undefined,
+        groundSpeedKt: undefined,
+        altitudeFt: undefined,
+      }),
+    );
+    expect(airnav({ heading: 90, groundSpeed: 120, altitude: 4500 })).toEqual(
+      expect.objectContaining({
+        headingDeg: 90,
+        groundSpeedKt: 120,
+        altitudeFt: 4500,
+      }),
+    );
+  });
+
   it("drops a report without a date, before 2000, or over 5 minutes ahead", () => {
     expect(read({ timestamp: "1" })).toBeNull();
     expect(read({ timestamp: "1999-12-31T23:59:59Z" })).toBeNull();
