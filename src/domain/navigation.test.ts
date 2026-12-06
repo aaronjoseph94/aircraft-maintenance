@@ -2,7 +2,8 @@
  * Responsibility: Pins which screens each role's menu shows, and how the
  *   menu groups lay them out.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/domain/navigation.ts, tests/fixtures/menuRoles.ts.
+ * Dependencies: src/domain/navigation.ts, tests/fixtures/menuRoles.ts,
+ *   src/domain (model, tracking, trackingTypes).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +18,22 @@ import {
   menuGroups,
   menuPaths,
 } from "./navigation";
+import type { Snapshot } from "./model";
+import { DEFAULT_TRACKING_SETTINGS } from "./tracking";
+import type { TrackingSnapshot, TrackingStatus } from "./trackingTypes";
+
+const TRACKING_PATH = "/tracking";
+// What a member's snapshot carries while tracking is on: no status.
+const ON: TrackingSnapshot = { positions: [] };
+const OFF_STATUS: TrackingStatus = {
+  ...DEFAULT_TRACKING_SETTINGS,
+  configured: false,
+  spent: 0,
+  spentUsd: 0,
+  nearCap: false,
+  month: "2026-12",
+  unit: "usd",
+};
 
 const groupedPaths = (paths: string[]) =>
   menuGroups(paths).flatMap((group) =>
@@ -30,6 +47,54 @@ describe("menuPaths", () => {
         role,
         REACHABLE_SCREENS[role],
       ]);
+  });
+});
+
+describe("the Flight tracking entry", () => {
+  const withTracking = (s: Snapshot, tracking: TrackingSnapshot = ON) => ({
+    ...s,
+    tracking,
+  });
+  const tracker = (role: "readOnly" | "pilot" | "owner" | "board") => {
+    const s = roleSnapshot(role);
+    const groups = s.groups.map((g) =>
+      s.user.groupIds.includes(g.id)
+        ? { ...g, permissions: [...g.permissions, "tracking" as const] }
+        : g,
+    );
+    return withTracking({ ...s, groups });
+  };
+
+  it("is left out while the snapshot carries no tracking", () => {
+    const { tracking: _, ...off } = tracker("readOnly");
+    expect(menuPaths(off)).not.toContain(TRACKING_PATH);
+    expect(menuPaths(roleSnapshot("systemAdmin"))).not.toContain(TRACKING_PATH);
+  });
+
+  it("follows the tracking permission, pilots included, after Discrepancies", () => {
+    expect(menuPaths(withTracking(roleSnapshot("readOnly")))).not.toContain(
+      TRACKING_PATH,
+    );
+    for (const role of ["readOnly", "pilot"] as const) {
+      const paths = menuPaths(tracker(role));
+      expect(paths.indexOf(TRACKING_PATH)).toBe(
+        paths.indexOf("/discrepancies") + 1,
+      );
+    }
+  });
+
+  it("never shows in an owner's or board member's view", () => {
+    expect(menuPaths(tracker("owner"))).toEqual(REACHABLE_SCREENS.owner);
+    expect(menuPaths(tracker("board"))).toEqual(REACHABLE_SCREENS.board);
+  });
+
+  it("shows a system administrator the screen while tracking is off", () => {
+    const off = withTracking(roleSnapshot("systemAdmin"), {
+      ...ON,
+      status: OFF_STATUS,
+    });
+    expect(menuPaths(off)).toContain(TRACKING_PATH);
+    expect(groupedPaths([TRACKING_PATH])).toEqual([TRACKING_PATH]);
   });
 });
 
