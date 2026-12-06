@@ -6,7 +6,7 @@
  *   src/domain/trackingTypes.ts, src/styles/tracking.css.
  *
  * Flightradar24's terms require a visible "Flightradar24" credit wherever
- * its data shows (ADR-0018).
+ * its data shows (ADR-0021).
  */
 import { positionCredits } from "../domain/trackingProviders";
 import type { TrackingProvider } from "../domain/trackingTypes";

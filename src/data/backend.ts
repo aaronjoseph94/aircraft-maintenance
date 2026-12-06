@@ -335,7 +335,7 @@ export interface Backend {
   /**
    * Refresh positions: each aircraft's shared copy while under 5 minutes
    * old, at no cost, else one paid lookup each, all counted as one lookup of
-   * the person (ADR-0017). At most 10 aircraft; no change-log row. The demo
+   * the person (ADR-0021). At most 10 aircraft; no change-log row. The demo
    * has no per-person limits.
    *
    * @param aircraftUuids - Aircraft of the active program the user may track.
