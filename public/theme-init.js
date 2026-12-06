@@ -1,7 +1,8 @@
 /**
  * Responsibility: Applies the saved theme and text size before the first
  *   paint, so a reload never shows a frame in the wrong theme, size or
- *   accent, and titles the page with the install's stored name.
+ *   accent, titles the page with the install's stored name, and colours the
+ *   browser bar to match.
  * Layer: UI. Classic blocking script in index.html's <head>, before the app.
  * Dependencies: none.
  *
@@ -11,7 +12,8 @@
  * (Match this device), nothing saved and blocked storage take the device's
  * setting. initTheme() there takes over once the app has loaded and follows
  * the device as it changes. Text size mirrors readStored() in
- * src/components/LargeText.tsx.
+ * src/components/LargeText.tsx. The browser bar mirrors paintBrowserBar() in
+ * src/components/browserBar.ts.
  */
 // Strict, so the block's functions and bindings stay out of the page's
 // globals without wrapping the script in one long function.
@@ -30,6 +32,9 @@
   let accent = rememberedAccent();
   if (!isAccent(accent)) accent = config && config.accent;
   if (isAccent(accent)) root.setAttribute("data-accent", accent);
+  // The stylesheets load after this script, and the first frame waits for
+  // them, so the band's colour can be read just before that frame.
+  requestAnimationFrame(paintBrowserBar);
 
   function storedTheme() {
     try {
@@ -78,6 +83,17 @@
       // Storage blocked: the stored config's accent, if any, else the default.
       return null;
     }
+  }
+
+  // Both theme-color metas take the band colour of the theme and accent set
+  // above; before the stylesheets apply, they keep index.html's defaults.
+  function paintBrowserBar() {
+    const colour = getComputedStyle(root)
+      .getPropertyValue("--browser-bar")
+      .trim();
+    if (!colour) return;
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
+      meta.setAttribute("content", colour);
   }
 
   // Only the id's pattern is checked: an id with no block in tokens.css shows
