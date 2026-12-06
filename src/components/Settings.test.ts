@@ -465,6 +465,20 @@ describe("settings", () => {
     );
   });
 
+  it("tells every role who can change their name, email and access", () => {
+    const roles = [
+      () => undefined,
+      asProgramAdmin,
+      () => asMember({ groupIds: ["demo-pilots"] }),
+    ];
+    for (const become of roles) {
+      become();
+      expect(render(h(Settings))).toMatch(
+        /<\/dl><p class="set-hint">Your name and email are set by a system administrator; your access by your Flight Program administrator\.<\/p>/,
+      );
+    }
+  });
+
   it("offers a member without program administration only the account, alert and device blocks", () => {
     asMember({ groupIds: ["demo-pilots"] });
     const html = render(h(Settings));

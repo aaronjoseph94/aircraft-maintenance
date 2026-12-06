@@ -330,6 +330,10 @@ function AccountFacts({ s }: { s: Snapshot }) {
           },
         ]}
       />
+      <p className="set-hint">
+        Your name and email are set by a system administrator; your access by
+        your Flight Program administrator.
+      </p>
     </Block>
   );
 }
