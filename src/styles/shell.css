@@ -234,6 +234,8 @@ main :has(~ .ds-page-header) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  justify-content: center;
+  min-width: var(--control-h);
   min-height: var(--control-h);
   padding: 0 var(--space-4);
   border: 0;
@@ -745,7 +747,9 @@ dialog.ds-dialog.more-sheet {
  * then the Log flight word (still the button's name for screen readers),
  * then the carets and the brand (the Overview tab is the same link) give
  * way. Container queries measure the bar itself, so "Larger text", which
- * zooms the page, steps down too. Widths are what each step needs. */
+ * zooms the page, steps down too. Widths are what each step needs; the
+ * Offline chip is about 56px wider than the online circle, so offline each
+ * step comes 64px sooner (the second width of each pair). */
 .app-layout:not(.phone) .topbar {
   container-type: inline-size;
 }
@@ -765,6 +769,22 @@ dialog.ds-dialog.more-sheet {
     gap: 6px;
   }
 }
+@container (max-width: 1103px) {
+  .topbar:has(.connection.offline) .menu-capsule {
+    gap: var(--space-1);
+    padding: 4px;
+  }
+  .topbar:has(.connection.offline) .menu-tab {
+    gap: 4px;
+    padding: 0 var(--space-3);
+  }
+  .topbar:has(.connection.offline) .menu-tab > svg:first-child {
+    display: none;
+  }
+  .topbar:has(.connection.offline) .topbar-status {
+    gap: 6px;
+  }
+}
 @container (max-width: 849px) {
   .topbar-log {
     padding: 0;
@@ -778,10 +798,29 @@ dialog.ds-dialog.more-sheet {
     white-space: nowrap;
   }
 }
+@container (max-width: 913px) {
+  .topbar:has(.connection.offline) .topbar-log {
+    padding: 0;
+  }
+  .topbar:has(.connection.offline) .topbar-log-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
 /* An open group still shows as the white tab and by aria-expanded. */
 @container (max-width: 774px) {
   .menu-tab > svg:last-child,
   .topbar-brand {
+    display: none;
+  }
+}
+@container (max-width: 838px) {
+  .topbar:has(.connection.offline)
+    :is(.menu-tab > svg:last-child, .topbar-brand) {
     display: none;
   }
 }
