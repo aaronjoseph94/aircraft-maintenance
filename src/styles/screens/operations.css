@@ -9,24 +9,13 @@
  * Rules that restyle shared markup (.panel, .button.primary, .error,
  * .dash-status-reasons) carry one more class than the rule they replace, so
  * they win regardless of stylesheet order. Every colour is a token, so both
- * themes follow; the one literal is the print border.
+ * themes follow.
  */
 
 /* ───────────────────────────── Shared bits ───────────────────────────── */
 
 .ops-page {
   min-width: 0;
-}
-.ops-count {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
-}
-.ops-count strong {
-  color: var(--text);
-  font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
 }
 .ops-help {
   display: flex;
@@ -80,6 +69,12 @@
   .ops-select select {
     flex: 1;
   }
+  /* Planning wraps its header buttons in one more box; at full width the
+   * primary takes its own row, as on every other screen. */
+  .ds-page-actions > .ops-header-actions {
+    width: 100%;
+    gap: 8px;
+  }
 }
 
 /* Filter select with a leading icon: the shared field look around a bare
@@ -89,11 +84,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 46px;
+  min-height: var(--control-h);
   max-width: 100%;
   padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--muted);
   box-shadow: var(--shadow-xs);
@@ -114,9 +109,9 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--control-fs);
   color: var(--text);
-  min-height: 44px;
+  min-height: calc(var(--control-h) - 2px);
   min-width: 0;
   max-width: 100%;
   /* Room for the caret, which sits inside the select's own box so a tap on
@@ -165,35 +160,51 @@
   pointer-events: none;
 }
 
-/* Card with a heading and a lead paragraph (transfer, monitoring…). */
-.ops-card {
+/* Record transfers are rare: a quiet bordered row that opens the form. */
+.ops-transfer {
+  margin-top: var(--page-gap);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-  padding: var(--card-pad);
-  margin-top: var(--page-gap);
 }
-.ops-card-head {
+.ops-transfer summary {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-.ops-card-head h2 {
-  margin: 0 0 6px;
-  font-size: var(--fs-h2);
-  font-weight: var(--fw-medium);
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-}
-.ops-card-head p {
-  margin: 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
   color: var(--muted);
-  font-size: 15px;
-  font-weight: var(--fw-light);
-  line-height: 1.55;
-  max-width: 75ch;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  list-style: none;
+}
+.ops-transfer summary::-webkit-details-marker {
+  display: none;
+}
+.ops-transfer summary:hover {
+  color: var(--blue-ink);
+}
+.ops-transfer summary > svg:last-child {
+  margin-left: auto;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ops-transfer details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.ops-transfer-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.ops-transfer-body > p,
+.ops-transfer-rules {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+.ops-transfer-rules {
+  padding-left: 20px;
 }
 
 /* ─────────────────────────── List card rows ──────────────────────────── */
@@ -240,6 +251,7 @@
 }
 .ops-row-sub {
   display: block;
+  max-width: var(--meta-measure);
   margin-top: 1px;
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
@@ -288,7 +300,7 @@
   font-size: 14px;
 }
 .ops-row-details .dash-status-reasons li::before {
-  background: var(--warn);
+  background: var(--warn-dot);
   opacity: 1;
 }
 .ops-row-extra {
@@ -300,10 +312,6 @@
 }
 .ops-row:not(:has(.ds-icon-tile)) > :is(.ops-row-details, .ops-row-extra) {
   margin-left: 0;
-}
-.ops-row-extra .button,
-.ops-row-actions .button {
-  min-height: 40px;
 }
 .ops-row-note {
   margin: 0;
@@ -449,11 +457,25 @@
 .ops-plan-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 8px;
   margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
   color: var(--muted);
+}
+/* Each figure is its own chip, so the queue's facts never run together. */
+.ops-plan-summary > li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface2);
+  white-space: nowrap;
+}
+.ops-plan-summary > li.warn {
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+  color: var(--warn);
 }
 .ops-plan-summary strong {
   color: var(--text);
@@ -466,16 +488,15 @@
 }
 .ops-table-wrap > table.ops-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   white-space: normal;
   font-size: 15px;
 }
 .ops-table-wrap > table.ops-table th {
   padding: 13px 18px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  font-size: 13px;
   font-weight: var(--fw-regular);
-  text-transform: uppercase;
   text-align: left;
   vertical-align: bottom;
   color: var(--muted);
@@ -527,21 +548,41 @@
 .ops-table .ops-cell-actions .button {
   margin: 0;
 }
-.ops-cell-actions {
+/* The flight, Edit and More stay on one line in the table, so a row is
+ * never taller than its route; the reason a disabled flight needs a
+ * connection sits below them. */
+.flight-plan-action-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
-  min-width: 170px;
-  max-width: 240px;
+  gap: 8px;
 }
-/* The reason a disabled action needs a connection, on a line of its own. */
+.flight-plan-action-row > .button {
+  white-space: nowrap;
+}
 .ops-cell-actions > .ops-cell-note {
-  flex-basis: 100%;
-  margin-top: 0;
+  max-width: 300px;
+  margin-top: 6px;
+}
+.ops-cell-actions .more-menu-item.danger {
+  color: var(--danger);
+}
+.ops-cell-actions
+  .more-menu-item.danger:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--danger-bg);
+}
+.ops-cell-actions .more-menu-item.danger:disabled {
+  color: var(--muted);
+}
+.flight-plan-menu-rule {
+  width: auto;
+  height: 0;
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 .ops-plan-route {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
 }
 .ops-plan-flags {
   margin: 0;
@@ -550,15 +591,15 @@
 .ops-plan-flags > summary {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: 32px;
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
   color: var(--blue-ink);
   cursor: pointer;
-}
-.ops-plan-flags > summary {
   list-style: none;
 }
+.ops-plan-route > summary::-webkit-details-marker,
 .ops-plan-flags > summary::-webkit-details-marker {
   display: none;
 }
@@ -579,8 +620,7 @@
   max-width: 320px;
   white-space: normal;
 }
-/* When its card is narrower than 980px (tablets, phones, and desktops with
- * the sidebar open) each queued plan becomes a stacked card labelled from
+/* When its card is narrower than 980px (tablets and phones) each queued plan becomes a stacked card labelled from
  * data-label, so its actions never sit off-screen in a scrolled table. The
  * header row stays in the DOM, visually hidden, for assistive tech; table
  * semantics are kept (checked in Chromium). */
@@ -629,9 +669,7 @@
     content: attr(data-label);
     display: block;
     margin-bottom: 4px;
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 13px;
     color: var(--muted);
   }
   .ops-table-wrap > table.ops-table td.ops-col-flags,
@@ -641,9 +679,13 @@
   .ops-table-wrap > table.ops-table td.ops-col-actions::before {
     display: none;
   }
-  .ops-cell-actions {
-    max-width: none;
-    min-width: 0;
+  /* The stacked card ends with its actions, set off by a rule. */
+  .ops-table-wrap > table.ops-table tbody tr td.ops-col-actions {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .flight-plan-action-row {
+    flex-wrap: wrap;
   }
 }
 @container ops-plan (max-width: 560px) {
@@ -654,6 +696,10 @@
   .ops-col-route > .ops-cell-main,
   .ops-col-route > .ops-cell-sub {
     white-space: normal;
+  }
+  /* On a phone the flight takes the room Edit and More leave. */
+  .flight-plan-action-row > .button.primary {
+    flex: 1 1 auto;
   }
 }
 .ops-plan-history {
@@ -712,39 +758,27 @@
 }
 @media print {
   .ops-week,
-  .ops-row,
-  .ops-card {
+  .ops-row {
     animation: none;
     box-shadow: none;
     break-inside: avoid;
   }
   .ops-week {
-    border-color: #c8ccd8;
+    border-color: var(--control-border);
   }
 }
 
 /* ─────────────────────── Airworthiness directives ────────────────────── */
 
-/* The FAA search button is a shared component that renders a primary
- * button; on this screen it is the secondary header action, so it takes the
- * ghost look and the header keeps one primary. */
+/* The FAA search sits in the header's actions as a glass button beside the
+ * one primary, Add AD; its notice reads on the band. */
 .ops-ad-faa {
   display: contents;
-}
-.ops-ad-faa > .button.primary {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-.ops-ad-faa > .button.primary:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  filter: none;
 }
 .ops-ad-faa > p[role="status"] {
   flex-basis: 100%;
   margin: 0;
-  color: var(--good);
+  color: var(--on-band);
   font-size: 14px;
   text-align: right;
 }
@@ -772,7 +806,7 @@
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-tile);
   box-shadow: var(--shadow-lift);
   animation: pop var(--dur) var(--ease) both;
 }
@@ -889,7 +923,7 @@
   gap: 18px;
   align-items: stretch;
 }
-/* The camera panel is a quiet field until the camera is live; then the
+/* The camera panel is a quiet card until the camera is live; then the
  * picture fills it and the hint sits on a solid pill, readable over any
  * picture in either theme. */
 .ops-camera {
@@ -900,9 +934,9 @@
   min-height: 280px;
   padding: 24px;
   overflow: hidden;
-  border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface2);
+  background: var(--surface);
+  box-shadow: var(--shadow);
   color: var(--text);
   text-align: center;
 }
@@ -938,7 +972,11 @@
   max-width: 34ch;
 }
 .ops-camera-message > svg {
-  color: var(--blue);
+  box-sizing: content-box;
+  padding: 14px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
 }
 .ops-camera-message strong {
   font-size: 17px;
@@ -971,6 +1009,7 @@
   display: none;
 }
 .ops-camera[data-state="issue"] .ops-camera-message > svg {
+  background: var(--surface2);
   color: var(--muted);
 }
 .ops-manual {
@@ -980,7 +1019,6 @@
   min-width: 0;
   padding: var(--card-pad);
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
@@ -1005,7 +1043,7 @@
   gap: 10px;
   min-height: 52px;
   padding: 0 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
@@ -1044,7 +1082,7 @@
 }
 .ops-manual > .button {
   width: 100%;
-  min-height: 50px;
+  min-height: var(--control-h-touch);
   margin-top: auto;
 }
 @media (max-width: 759px) {
@@ -1062,19 +1100,7 @@
  * (SPEC rule 11); tokens.css stops it under prefers-reduced-motion. Rows
  * inside a list card ride in with the card, which already rises. */
 @media (hover: hover) and (pointer: fine) {
-  .ops-card,
   .ops-scan {
     animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .ops-table-wrap > table.ops-table td {
-    transition: background-color var(--dur-fast);
-  }
-  .ops-table-wrap > table.ops-table tbody tr:hover td {
-    background: color-mix(in srgb, var(--surface2) 60%, transparent);
-  }
-  @container ops-plan (max-width: 979px) {
-    .ops-table-wrap > table.ops-table tbody tr:hover td {
-      background: transparent;
-    }
   }
 }
