@@ -101,7 +101,12 @@ The reasons, checked in this order:
 An administrator can accept a flight dated before a change to the aircraft's
 counters (for example a replaced Hobbs meter set to 0.0, or landings brought up
 to date). The flight's readings count only up to the change: the counters keep
-what the change set. The review is refused only when the change switched the
+what the change set, and the flight adds nothing to them. When the change set
+the reading of the meter total time comes from, total time, hour-based
+inspection due points and component time leave out that flight's hours; when it
+set landings or cycles, those totals leave out its landings or cycles. The
+review entry does not say so. If the change was entered without that flight,
+record a new counter change that adds it, with the reason. The review is refused only when the change switched the
 total time source or changed the total time adjustment, and the flight would
 move the time source reading that change carried forward. Record such a
 correction as a new counter change instead. See
