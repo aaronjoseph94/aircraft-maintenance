@@ -1426,20 +1426,10 @@ function OrderActions(props: OrderActionsProps) {
   };
   return (
     <div className="management-actions">
-      <button
-        className="button"
-        disabled={!printable}
-        onClick={() => void printOrder(po, s, buyer, false, onError)}
-      >
-        Print PO
-      </button>
-      <button
-        className="button"
-        disabled={!printable}
-        onClick={() => void printOrder(po, s, buyer, true, onError)}
-      >
-        Save PO PDF
-      </button>
+      <PrintButtons
+        print={(save) => void printOrder(po, s, buyer, save, onError)}
+        printable={printable}
+      />
       {repairRequests(po, s).map((r) => (
         <RepairDocuments
           key={r.uuid}
@@ -1461,6 +1451,34 @@ function OrderActions(props: OrderActionsProps) {
         </button>
       )}
     </div>
+  );
+}
+
+// Print and Save PDF wait until every request the order names is held.
+function PrintButtons({
+  print,
+  printable,
+}: {
+  print: (save: boolean) => void;
+  printable: boolean;
+}) {
+  return (
+    <>
+      <button
+        className="button"
+        disabled={!printable}
+        onClick={() => print(false)}
+      >
+        Print PO
+      </button>
+      <button
+        className="button"
+        disabled={!printable}
+        onClick={() => print(true)}
+      >
+        Save PO PDF
+      </button>
+    </>
   );
 }
 
