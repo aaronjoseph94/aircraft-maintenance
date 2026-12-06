@@ -25,6 +25,7 @@ import type {
 export const TRACKING_HOSTS: ReadonlySet<string> = new Set([
   "aeroapi.flightaware.com",
   "api.radarbox.com",
+  "fr24api.flightradar24.com",
 ]);
 
 /** The largest answer read: a 5,000-point track is well under 1 MB. */

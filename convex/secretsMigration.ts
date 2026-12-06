@@ -24,7 +24,11 @@ import {
 } from "./secrets";
 
 const SPRUCE_FIELDS = ["userid", "password", "apikey"] as const;
-const TRACKING_KEY_FIELDS = ["flightawareKey", "airnavKey"] as const;
+const TRACKING_KEY_FIELDS = [
+  "flightawareKey",
+  "airnavKey",
+  "flightradar24Key",
+] as const;
 
 const target = v.union(
   v.object({
@@ -45,7 +49,11 @@ const target = v.union(
   v.object({
     table: v.literal("trackingSettings"),
     id: v.id("trackingSettings"),
-    field: v.union(v.literal("flightawareKey"), v.literal("airnavKey")),
+    field: v.union(
+      v.literal("flightawareKey"),
+      v.literal("airnavKey"),
+      v.literal("flightradar24Key"),
+    ),
   }),
   v.object({
     table: v.literal("spruceAccounts"),
