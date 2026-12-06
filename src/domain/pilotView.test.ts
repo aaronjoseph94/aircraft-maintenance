@@ -67,13 +67,14 @@ it("leaves the pilot view for resolve or system administrator access", () => {
   expect(isPilotView(s)).toBe(false);
 });
 
-it("keeps the flight, discrepancy, manual and sync routes in the pilot view", () => {
+it("keeps the flight, discrepancy, tracking, manual and sync routes in the pilot view", () => {
   expect([...pilotNavigation]).toEqual([
     "/",
     "/flight-plans",
     "/checklists",
     "/flights",
     "/discrepancies",
+    "/tracking",
     "/manuals",
     "/sync",
   ]);
