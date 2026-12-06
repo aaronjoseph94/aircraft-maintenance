@@ -6,13 +6,14 @@
  */
 import { test, expect } from "@playwright/test";
 import { SAMPLE_PHOTO_PATH } from "../fixtures/samplePhoto";
+import { openScreen } from "../fixtures/shell";
 
 test("aircraft photo persists on dashboard and can be removed", async ({
   page,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
-  await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+  await openScreen(page, "Aircraft");
   const row = page
     .getByRole("list", { name: "Aircraft", exact: true })
     .getByRole("listitem")
@@ -34,7 +35,7 @@ test("aircraft photo persists on dashboard and can be removed", async ({
   await expect(
     page.getByRole("img", { name: "N206DF aircraft", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+  await openScreen(page, "Aircraft");
   await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
   await page.getByRole("button", { name: "Remove photo", exact: true }).click();
   await expect(

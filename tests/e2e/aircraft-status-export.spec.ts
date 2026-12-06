@@ -13,6 +13,7 @@ import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { saveDemoOrganization } from "../fixtures/demoOrganization";
 import { pinBrowserClock } from "../fixtures/browserClock";
+import { openAccount } from "../fixtures/shell";
 
 // 02:00 UTC on 2 June is still 1 June in New York, the demo's records zone.
 const NEW_YORK_EVENING = Date.parse("2026-06-02T02:00:00Z");
@@ -173,7 +174,9 @@ test("keeps Form 337 copies on the aircraft record and lists them in the status 
       .click();
   const ownerPreview = async (check: () => Promise<void>) => {
     await detail.getByRole("button", { name: "Close dialog" }).click();
-    await page
+    await (
+      await openAccount(page)
+    )
       .getByRole("button", { name: "Preview owner portal", exact: true })
       .click();
     await check();

@@ -10,6 +10,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { openScreen } from "../fixtures/shell";
 
 // A report Word itself saved, to check the importer against Word's own XML.
 // Word files are kept out of git (.gitignore), so that test runs only where a
@@ -169,7 +170,7 @@ test("flags a one-time limit left after compliance, clears it with a reason, and
   await dialog
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
-  await page.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(page, "Change history");
   await expect(
     page.getByText("Hours copied from the wrong logbook page.", {
       exact: true,
