@@ -121,6 +121,9 @@ export function MenuPanel({
 /**
  * A group's screens in its named columns, each a list under its title.
  *
+ * @param props.group - The group, with only the columns and screens the
+ *   person may see.
+ * @param props.count - The count to show beside a screen, by path.
  * @param props.onNavigate - Called when a screen is chosen.
  */
 export function MenuColumns({
@@ -162,6 +165,7 @@ export function MenuColumns({
  * by the screen (and the count); the router marks the current screen's link
  * with aria-current="page".
  *
+ * @param props.item - The screen: its path, name and icon.
  * @param props.count - Shown when above zero, as "99+" above 99.
  * @param props.onNavigate - Called when the link is followed.
  */
