@@ -70,8 +70,10 @@
   /* A caution icon, on a chip, a tile or straight on a card, and a chip's
    * edge. The icon is gold in both themes, the owner's call: in light it is
    * 1.89:1 on white, but its shape and the ink words beside it carry the
-   * caution (WCAG 1.4.1). The gold edge parts a caution chip from the
-   * neutral one, whose wash is nearly the same grey. */
+   * caution (WCAG 1.4.1). The gold edge of a caution chip or notice parts
+   * it from the neutral one and from the sheet, whose greys are nearly the
+   * wash's: a visual cue under 3:1 by design (1.4.11 asks no boundary of a
+   * static notice), since a gold dark enough for 3:1 is dark amber. */
   --warn-icon: var(--warn-dot);
   --warn-line: rgba(245, 176, 20, 0.7);
   --danger: #b3232a;
