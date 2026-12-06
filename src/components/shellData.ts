@@ -73,7 +73,7 @@ const MAX_NAV_COUNT = 99;
 const SYNC_PATH = "/sync";
 const ALERTS_PATH = "/alerts";
 
-// Each menu screen's icon, by path; MENU_SCREENS lists the screens.
+// Read through menuIcon, which refuses a screen missing here.
 const SCREEN_ICONS: Record<string, IconType> = {
   "/": SquaresFour,
   "/flight-plans": AirplaneTakeoff,
@@ -110,11 +110,26 @@ const SECTION_ICONS: Record<MenuSection, IconType> = {
   maintain: Wrench,
   manage: Buildings,
 };
+// Built when the module loads, so a menu screen without an icon fails every
+// test that imports the shell instead of rendering an undefined icon.
 const NAV_ITEMS: NavItem[] = MENU_SCREENS.map((screen) => ({
   path: screen.path,
   label: screen.label,
-  icon: SCREEN_ICONS[screen.path],
+  icon: menuIcon(screen.path),
 }));
+
+/**
+ * A menu screen's icon.
+ *
+ * @param path - The screen's path, as in `MENU_SCREENS`.
+ * @returns The screen's Phosphor icon.
+ * @throws Error "Menu screen <path> has no icon." for a path with none.
+ */
+export function menuIcon(path: string): IconType {
+  const icon = SCREEN_ICONS[path];
+  if (!icon) throw new Error(`Menu screen ${path} has no icon.`);
+  return icon;
+}
 
 /**
  * The signed-in user's menu in the active Flight Program (`menuPaths`); the
