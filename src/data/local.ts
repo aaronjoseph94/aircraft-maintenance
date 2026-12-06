@@ -17,7 +17,7 @@ import {
   type IDBPDatabase,
   type OpenDBCallbacks,
 } from "idb";
-import { withoutLimitedPositions } from "../domain/trackingAccess";
+import { withoutPositions } from "../domain/trackingAccess";
 import { cleanWorkOrderSnapshot } from "../domain/workOrderCleanup";
 import type { Snapshot, QueuedOperation } from "../domain/model";
 import type { PendingLogbookPhoto } from "./logbookPhotos";
@@ -93,8 +93,7 @@ export async function readSnapshot(namespace: string) {
 
 /**
  * Caches a namespace's snapshot, replacing the previous copy, without the
- * retired work-order fields or positions whose provider limits how long they
- * may be kept (`withoutLimitedPositions`).
+ * retired work-order fields or any tracking position (`withoutPositions`).
  *
  * @param namespace - The workspace namespace.
  * @param snapshot - The snapshot to keep.
@@ -435,8 +434,7 @@ async function clearQueuedPhotos(namespace: string, userId: string) {
   await tx.done;
 }
 
-// What a device may keep of a snapshot: Flightradar24's terms allow its
-// positions 30 days at most (ADR-0021), and the device copy can sit longer.
+// What a device may keep of a snapshot: no tracking position (ADR-0021).
 function keptSnapshot(snapshot: Snapshot): Snapshot {
-  return withoutLimitedPositions(cleanWorkOrderSnapshot(snapshot));
+  return withoutPositions(cleanWorkOrderSnapshot(snapshot));
 }

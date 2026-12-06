@@ -2,7 +2,7 @@
  * Responsibility: Pins the device cache: its database, store and key names,
  *   queue order, the queued photo store, the unsynced counts per namespace,
  *   the listing of work left under other namespaces, connection release on
- *   another tab's upgrade, and positions a provider limits kept off the device.
+ *   another tab's upgrade, and tracking positions kept off the device.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
  * Dependencies: src/data/local.ts, src/data/demo.ts, src/domain/model.ts
  *   (types), fake-indexeddb, idb.
@@ -141,7 +141,7 @@ it("rewrites a cached snapshot that still holds retired work-order fields", asyn
   await expect(removeOperation("retired", "missing")).resolves.toBeUndefined();
 });
 
-it("keeps Flightradar24 positions off the device, even in an older copy", async () => {
+it("keeps every provider's positions off the device, even in an older copy", async () => {
   const position = (provider: "flightaware" | "flightradar24") => ({
     aircraftUuid: `a-${provider}`,
     latitude: 38.9,
@@ -157,7 +157,7 @@ it("keeps Flightradar24 positions off the device, even in an older copy", async 
   await saveSnapshot("limited", s);
   const cache = await openDB("mr-v1");
   onTestFinished(() => cache.close());
-  const kept = [position("flightaware")];
+  const kept: unknown[] = [];
   expect((await cache.get("snapshots", "limited")).tracking.positions).toEqual(
     kept,
   );

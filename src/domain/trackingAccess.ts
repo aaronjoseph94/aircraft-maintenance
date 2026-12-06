@@ -1,11 +1,10 @@
 /**
  * Responsibility: Decides who may see an aircraft's flight tracking, what of
  *   the program's tracking each snapshot and the device's copy carry, and
- *   what the whole-app fleet map shows of any aircraft.
+ *   what All aircraft shows of any aircraft.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model (`can`), ./pickFields, ./programs
- *   (`groupCoversAircraft`), ./trackingProviders (TRACKING_ADAPTERS),
- *   ./trackingTypes.
+ *   (`groupCoversAircraft`), ./trackingTypes.
  *
  * Seeing tracking includes starting a paid lookup, so it is a group
  * permission of its own ("See flight tracking"), not part of `read`
@@ -186,8 +185,22 @@ export function scopeTracking(s: Snapshot): TrackingSnapshot | undefined {
 }
 
 /**
- * A snapshot as the device may cache it: without the positions of a
- * provider whose terms limit how long its data is kept (Flightradar24, 30
+ * A snapshot as the device may cache it: without any position. The screen
+ * shows none offline, so a device copy would only put the fleet's last
+ * positions on a lost device; and the server's daily sweep of
+ * Flightradar24's cannot reach one (ADR-0021). The screens keep showing
+ * them from the live snapshot.
+ *
+ * @param s - The snapshot received.
+ * @returns The same snapshot when it holds no position.
+ */
+export function withoutPositions(s: Snapshot): Snapshot {
+  if (!s.tracking?.positions.length) return s;
+  return { ...s, tracking: { ...s.tracking, positions: [] } };
+}
+
+/**
+ * A snapshot without the positions of a provider whose terms limit how long its data is kept (Flightradar24, 30
  * days), since the server's daily sweep cannot reach a device's copy
  * (ADR-0021). The screens keep showing them from the live snapshot.
  *
