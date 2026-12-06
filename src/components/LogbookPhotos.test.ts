@@ -136,5 +136,6 @@ describe("LogbookPhotoPrompt", () => {
     expect(html).toContain("Flight saved.");
     expect(html).toContain("Add a photo of the logbook line");
     expect(html).toContain(">Done<");
+    expect(html).toMatch(/^<div class="[^"]*lp-prompt[^"]*" role="status">/);
   });
 });

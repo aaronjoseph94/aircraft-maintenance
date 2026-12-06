@@ -1,16 +1,19 @@
 /**
  * Responsibility: Pins that a flight saved from the shell's Log flight
  *   button offers the logbook-photo notice once, on any page, online or
- *   offline, and that dismissing it returns focus to the main content.
+ *   offline, as a polite status that Tab reaches, and that dismissing it
+ *   returns focus to the main content.
  * Layer: Test. Playwright suite against the production build in demo mode.
  * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
  *   tests/fixtures/shell.ts.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const NOTICE = "Flight saved.";
+// The top bar's controls lie between the closed form and the notice.
+const MAX_TABS = 40;
 
 test.beforeEach(async ({ page }) => {
   await pinBrowserClock(page);
@@ -52,11 +55,22 @@ async function logFlightFromShell(page: Page) {
 }
 
 async function dismissNoticeOnce(page: Page) {
-  const notice = page.locator(".lp-prompt");
+  const notice = page.getByRole("status").filter({ hasText: NOTICE });
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText(NOTICE);
   await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(1);
-  await notice.getByRole("button", { name: "Done", exact: true }).click();
+  const done = notice.getByRole("button", { name: "Done", exact: true });
+  await tabTo(page, done);
+  await page.keyboard.press("Enter");
   await expect(notice).toHaveCount(0);
   await expect(page.locator("#main-content")).toBeFocused();
+}
+
+// The notice sits above the page's main landmark, so Tab from the closed
+// form must still reach it.
+async function tabTo(page: Page, target: Locator) {
+  for (let step = 0; step < MAX_TABS; step++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
 }

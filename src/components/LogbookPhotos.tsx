@@ -140,6 +140,7 @@ function LogbookPhotoControl({
 /**
  * The notice shown once a flight is saved, offering to photograph its
  * logbook line now; the photos already attached appear beside the control.
+ * A polite status, so a screen reader hears it without losing its place.
  *
  * @param props.target - The flight just saved, which may still be in the
  *   outbox: a photo then waits on the device until it syncs.
@@ -153,7 +154,12 @@ export function LogbookPhotoPrompt({
   onDismiss: () => void;
 }) {
   return (
-    <NoticeBar tone="good" icon={Camera} className="lp-prompt">
+    <NoticeBar
+      tone="good"
+      icon={Camera}
+      role="status"
+      className="lp-prompt"
+    >
       <strong>Flight saved.</strong> Photo the paper logbook line now or later.
       <LogbookPhotoStrip
         target={target}
