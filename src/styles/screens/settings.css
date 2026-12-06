@@ -194,10 +194,9 @@
 /* A link that stands alone (not inside a sentence) is a 44px touch target.
  * The panels moved in from other screens keep their markup, so their links
  * are matched by position: the FAA key link is the paragraph after the
- * renewal hint, the tracking link closes each provider's text. */
+ * renewal hint. */
 .set-facts dd > a:only-child,
-.set-page .set-hint + p > a:only-child,
-.set-page .tracking-provider-text > a {
+.set-page .set-hint + p > a:only-child {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -643,17 +642,6 @@
 }
 .set-embed > .panel > form {
   max-width: 560px;
-}
-/* Flight tracking (TrackingSettings): the provider list starts clear of the
-   form's Save button, and each sign-up page reads as a link. */
-.set-embed > .panel > .tracking-providers {
-  margin-top: var(--space-5);
-}
-.set-embed .tracking-provider-text > a {
-  color: var(--blue-ink);
-  font-weight: var(--fw-medium);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .set-embed > .panel > form .form-footer {
   justify-content: flex-start;
