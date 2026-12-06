@@ -128,7 +128,8 @@ const SECTION_META: Record<
   account: {
     label: "My account",
     icon: UserCircle,
-    description: "Name, email and role are set by your administrators.",
+    description:
+      "Your name and email are set by a system administrator; your access by your Flight Program administrator.",
   },
   alerts: {
     label: "Alerts",
@@ -813,7 +814,7 @@ function RelatedPages({ program }: { program: boolean }) {
             to="/saved-addresses"
             icon={MapPin}
             title="Saved addresses"
-            sub="Shipping and receiving addresses."
+            sub="Shipping and receiving addresses for this Flight Program."
           />
         )}
       </nav>
