@@ -519,7 +519,11 @@ input[type="checkbox"].shop-check:disabled {
 .shop-select:hover,
 .shop-select:focus-within,
 .shop-date:focus-within {
-  border-color: var(--blue);
+  border-color: var(--field-focus-border);
+}
+.shop-select:focus-within,
+.shop-date:focus-within {
+  box-shadow: var(--field-focus-halo);
 }
 .shop-select select {
   appearance: none;

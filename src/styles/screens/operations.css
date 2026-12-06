@@ -100,8 +100,8 @@
   flex: none;
 }
 .ops-select:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-soft);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .ops-select select {
   appearance: none;
@@ -1056,8 +1056,8 @@
     box-shadow var(--dur-fast);
 }
 .ops-code-field:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-soft);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .ops-code-field > svg {
   flex: none;

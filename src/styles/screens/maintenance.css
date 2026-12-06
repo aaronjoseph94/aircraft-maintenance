@@ -96,8 +96,7 @@
   border-color: var(--blue);
 }
 .mx-select:has(select:focus-visible) {
-  outline: 3px solid var(--blue);
-  outline-offset: 2px;
+  box-shadow: var(--field-focus-halo);
 }
 .mx-select select {
   appearance: none;
@@ -766,7 +765,8 @@ table.mx-records {
   align-self: stretch;
   padding: 14px 16px;
   border-radius: 18px;
-  background: var(--sheet);
+  background: var(--row-inset-bg, var(--sheet));
+  box-shadow: inset 0 0 0 1px var(--row-inset-line, transparent);
 }
 .mx-inv-group > .mx-fact-label {
   margin: 0;
