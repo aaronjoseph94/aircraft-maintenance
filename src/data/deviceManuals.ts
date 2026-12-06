@@ -2,7 +2,8 @@
  * Responsibility: Keeps the reference manuals a user chose to keep on this
  *   device, so they open at once and offline, without ever widening access.
  * Layer: Data. Browser Cache Storage and StorageManager; no React.
- * Dependencies: src/domain/model.ts, src/domain/manuals.ts (types).
+ * Dependencies: src/domain/model.ts, src/domain/manuals.ts (types),
+ *   src/data/manualDownload.ts (its error).
  *
  * One cache per deployment namespace and user (as in src/data/local.ts), each
  * entry keyed by manual UUID, never by the temporary signed file URL. Manuals
@@ -13,6 +14,7 @@
  */
 import { can, type Snapshot } from "../domain/model";
 import type { Manual } from "../domain/manuals";
+import { ManualDownloadError } from "./manualDownload";
 
 const CACHE_PREFIX = "mr-kept-manuals-v1 ";
 // Entry keys only; `.invalid` never resolves, so nothing can fetch them.
@@ -460,7 +462,7 @@ async function storeCopy(
   if (signal.aborted) throw canceledError();
   const source = await fetchCopy(options.download, signal);
   const tally: Tally = { received: 0 };
-  const body = source.pipeThrough(
+  const body = keepReadFailure(source, tally, signal).pipeThrough(
     tallyBytes(tally, kept.size, signal, options.onProgress),
     // Cancel at once, even while the network is stalled.
     { signal },
@@ -488,11 +490,42 @@ async function fetchCopy(
   let response: Response;
   try {
     response = await download(signal);
-  } catch {
-    throw signal.aborted ? canceledError() : downloadError();
+  } catch (error) {
+    throw signal.aborted ? canceledError() : downloadError(error);
   }
   if (!response.ok || !response.body) throw downloadError();
   return response.body;
+}
+
+// A body that fails part-way makes Cache.put reject with an error of its
+// own, so the body's reason is kept for storeFailure to report.
+function keepReadFailure(
+  source: ReadableStream<Uint8Array>,
+  tally: Tally,
+  signal: AbortSignal,
+) {
+  const reader = source.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(stream) {
+      const chunk = await readOrRecord(reader, tally, signal);
+      if (chunk.done) stream.close();
+      else stream.enqueue(chunk.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+async function readOrRecord(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  tally: Tally,
+  signal: AbortSignal,
+) {
+  try {
+    return await reader.read();
+  } catch (error) {
+    tally.failure ??= signal.aborted ? canceledError() : downloadError(error);
+    throw tally.failure;
+  }
 }
 
 function tallyBytes(
@@ -621,9 +654,12 @@ function incompleteError() {
   );
 }
 
-function downloadError() {
+// A ManualDownloadError already says why in the user's terms.
+function downloadError(cause?: unknown) {
   return new DeviceStorageError(
     "download",
-    "The manual could not be downloaded. Check the connection and try again.",
+    cause instanceof ManualDownloadError
+      ? cause.message
+      : "The manual could not be downloaded. Check the connection and try again.",
   );
 }

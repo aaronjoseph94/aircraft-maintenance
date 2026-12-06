@@ -3,6 +3,7 @@
  *   copies, access checks, complete downloads only, purges and storage reports.
  * Layer: Test. An in-memory Cache Storage stands in for the browser's.
  * Dependencies: vitest, src/data/deviceManuals.ts, src/data/demo.ts,
+ *   src/data/manualDownload.ts (its error),
  *   tests/fixtures/cacheStorage.ts.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,6 +15,7 @@ import {
 import { demoSnapshot } from "./demo";
 import type { Snapshot } from "../domain/model";
 import type { Manual } from "../domain/manuals";
+import { ManualDownloadError } from "./manualDownload";
 import {
   DeviceStorageError,
   formatBytes,
@@ -223,6 +225,34 @@ it("keeps nothing from a canceled, failed, short or oversized download", async (
       download: file(1200),
     }),
   ).rejects.toMatchObject({ kind: "incomplete" });
+  expect(await listKeptManuals("live:a", s)).toEqual([]);
+  expect(storage.used()).toBe(0);
+});
+
+it("says why a download broke off part-way, and keeps nothing", async () => {
+  const s = snapshot([manual(A, 1000)]);
+  const breakingOff = (reason: Error) => async () =>
+    new Response(
+      new ReadableStream({
+        start(stream) {
+          stream.enqueue(pdfBytes(400));
+          stream.error(reason);
+        },
+      }),
+    );
+  const keep = (download: () => Promise<Response>) =>
+    keepManual({ namespace: "live:a", snapshot: s, uuid: A, download });
+  const expired = "The link to this manual expired. Open the manual again.";
+  await expect(
+    keep(breakingOff(new ManualDownloadError(expired))),
+  ).rejects.toMatchObject({ kind: "download", message: expired });
+  await expect(
+    keep(breakingOff(new TypeError("Failed to fetch"))),
+  ).rejects.toMatchObject({
+    kind: "download",
+    message:
+      "The manual could not be downloaded. Check the connection and try again.",
+  });
   expect(await listKeptManuals("live:a", s)).toEqual([]);
   expect(storage.used()).toBe(0);
 });
