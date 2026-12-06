@@ -222,6 +222,12 @@ const ENTRIES = {
     definition:
       "The organization that owns a group of aircraft and the people who fly and maintain them. Each record in the app belongs to one Flight Program.",
   },
+  "flight-tracking": {
+    term: "Flight tracking",
+    topic: "flying",
+    definition:
+      "Where an aircraft was last reported and where a finished flight went, from a paid tracking service the organization chooses. It is a cross-check that never changes a logged flight, and each lookup counts against the [tracking budget](tracking-budget).",
+  },
   "form-337": {
     term: "Form 337",
     topic: "records",
@@ -377,6 +383,12 @@ const ENTRIES = {
     topic: "limits",
     definition:
       "All the hours an aircraft has flown since it was built, taken from its [Hobbs](hobbs) or [tach](tach) meter plus any earlier hours.",
+  },
+  "tracking-budget": {
+    term: "Tracking budget",
+    topic: "app",
+    definition:
+      "The most [flight tracking](flight-tracking) may spend in a month, worth at most $50. Each Flight Program gets an equal share, and a lookup that would go over is refused before it costs anything.",
   },
   tsn: {
     term: "TSN",
