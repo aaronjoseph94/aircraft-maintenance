@@ -383,7 +383,7 @@ describe("anthropicConversation", () => {
       text: "",
       toolCalls: [{ id: "toolu_1", name: "list_aircraft", inputJson: "{}" }],
       stop: "tools",
-      usage: { inputTokens: 112, outputTokens: 20 },
+      usage: { inputTokens: 114, outputTokens: 20 },
     });
     conversation.addResults([{ id: "toolu_1", content: "[]", isError: false }]);
     expect(await conversation.next(false)).toMatchObject({
@@ -439,6 +439,26 @@ describe("anthropicConversation", () => {
       });
     },
   );
+
+  // Cache writes bill at 1.25 times the input price and cache reads at less,
+  // so writes are weighted up and reads counted in full: the meter must never
+  // run under the bill.
+  it.each([
+    ["weights cache writes at 1.25 times", 1000, 10 + 1250 + 500],
+    ["rounds a weighted cache write up", 3, 10 + 4 + 500],
+    ["rounds a single cache-write token up to two", 1, 10 + 2 + 500],
+  ])("%s", async (_name, written, inputTokens) => {
+    stubNetwork(
+      anthropicMessage([{ type: "text", text: "Hi." }], "end_turn", {
+        input_tokens: 10,
+        output_tokens: 20,
+        cache_creation_input_tokens: written,
+        cache_read_input_tokens: 500,
+      }),
+    );
+    const turn = await anthropicConversation(start(ANTHROPIC_ROOT)).next(true);
+    expect(turn.usage).toEqual({ inputTokens, outputTokens: 20 });
+  });
 
   // Each count is believed or not on its own: a sum can look sound while one
   // of its parts, such as a negative cache count, hides the real input.

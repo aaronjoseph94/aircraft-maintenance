@@ -942,8 +942,8 @@ describe("ask: when the provider fails", () => {
 });
 
 describe("ask: the model provider's own protocol", () => {
-  it("answers through the default provider's Messages API", async () => {
-    await switchAssistantOn(world);
+  // Replaces fetch with the default provider's Messages API, answering once.
+  function stubMessages(usage: object) {
     const stub = vi.fn<typeof fetch>(async (input, init) => {
       calls.push({
         url: String(input),
@@ -958,14 +958,33 @@ describe("ask: the model provider's own protocol", () => {
         content: [{ type: "text", text: "N206MA." }],
         stop_reason: "end_turn",
         stop_sequence: null,
-        usage: { input_tokens: 100, output_tokens: 20 },
+        usage,
       });
     });
     vi.stubGlobal("fetch", stub);
+  }
+
+  it("answers through the default provider's Messages API", async () => {
+    await switchAssistantOn(world);
+    stubMessages({ input_tokens: 100, output_tokens: 20 });
     expect(await ask()).toEqual({ answer: "N206MA.", nearCap: false });
     expect(new URL(calls[0].url).host).toBe("api.anthropic.com");
     expect(new Headers(calls[0].init?.headers).get("authorization")).toBe(
       `Bearer ${ASK_KEY}`,
     );
+  });
+
+  it("meters cache writes at 1.25 times and cache reads in full", async () => {
+    await switchAssistantOn(world);
+    stubMessages({
+      input_tokens: 100,
+      output_tokens: 20,
+      cache_creation_input_tokens: 1000,
+      cache_read_input_tokens: 400,
+    });
+    await ask();
+    expect(await ledger()).toMatchObject([
+      { inputTokens: 100 + 1250 + 400, outputTokens: 20 },
+    ]);
   });
 });

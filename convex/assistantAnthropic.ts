@@ -45,6 +45,11 @@ const EFFORT = "medium";
 // One retry rides out a dropped connection; more would multiply the wait
 // past the action's limit.
 const MAX_RETRIES = 1;
+// A cache write bills at 1.25 times the input price (the five-minute cache the
+// system block asks for). Metering it at 1x would run under the bill, so a
+// call could pass the cap; a cache read bills below the input price, so
+// counting it in full only overstates.
+const CACHE_WRITE_WEIGHT = 1.25;
 
 type RequestBody = Omit<MessageCreateParamsNonStreaming, "betas">;
 
@@ -169,9 +174,10 @@ function readMessage(
   };
 }
 
-// Cache writes and reads are billed as input too. Each count must be
-// believable on its own, since a negative one would hide real input inside a
-// sound-looking sum; otherwise the caller estimates.
+// Cache writes and reads are billed as input too, so they join the input count:
+// writes at CACHE_WRITE_WEIGHT, reads in full. Each count must be believable
+// on its own, since a negative one would hide real input inside a sound-looking
+// sum; otherwise the caller estimates.
 function billedInputTokens(usage: BetaUsage | undefined): number | undefined {
   const counts: unknown[] = [
     usage?.input_tokens,
@@ -179,7 +185,8 @@ function billedInputTokens(usage: BetaUsage | undefined): number | undefined {
     usage?.cache_read_input_tokens ?? 0,
   ];
   if (!counts.every(isTokenCount)) return undefined;
-  return counts.reduce((total, count) => total + count, 0);
+  const [input, written, read] = counts;
+  return input + Math.ceil(written * CACHE_WRITE_WEIGHT) + read;
 }
 
 function toolCallsOf(content: BetaContentBlock[]): ToolCall[] {
