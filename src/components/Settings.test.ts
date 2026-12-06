@@ -658,13 +658,15 @@ describe("settings", () => {
     const html = await runEffects();
     // Backups run only when started by hand (.github/workflows/backup.yml).
     expect(html).toContain(
-      "Each backup run uploads a copy of all records and files",
+      "Each run copies everything to Cloudflare R2, started by hand for now",
     );
     expect(html).not.toMatch(/nightly|every night/i);
     expect(html).toContain("Last off-site backup 1 hour ago.");
     expect(html).toContain("<dd>3.0 MB</dd>");
     expect(html).toContain("<dd>None yet</dd>");
-    expect(html).toContain("Your alert email is off");
+    expect(html).toContain(
+      "Warnings show only here: your daily digest is off.",
+    );
     latestCopy = async () => {
       throw Error("Down");
     };
