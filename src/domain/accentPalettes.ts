@@ -16,49 +16,86 @@ export interface AccentPalette {
   blue: string;
   /** Text in the accent. */
   blueInk: string;
-  /** A tinted background. */
+  /** A tinted background, and the wash of a selected option or row. */
   blueSoft: string;
   /** A primary button's fill, under white text. */
   blueFill: string;
   /** Text on {@link AccentPalette.blueSoft}. */
   blueOnSoft: string;
   chart1: string;
-  /** The soft chart series, parted from the others by card-coloured gaps. */
   chart2: string;
   chart3: string;
+  /** The header band's darkest stop, under the page title. */
+  bandDeep: string;
+  /** The ring round a selected option or card. */
+  selectedRing: string;
 }
 
 /**
- * Every preset's palettes. Cobalt is today's `:root` and `.dark` values.
- * Each meets 4.5:1 for text (white on the fill, ink and accent on the page,
- * the card and the field) and 3:1 for the fill and the strong chart series
- * on those surfaces, in both themes, and keeps a hue of 200–330° so green,
- * amber and red mean status only. Each dark fill has its own lighter shade,
- * because the light one is too dark to mark a control on the dark page.
+ * The light theme's accent colours. Its `blue` is also the blue text on the
+ * white chips of the header band, in both themes (`--blue-on-white`).
+ */
+export interface LightAccentPalette extends AccentPalette {
+  /** The band's lighter stop, and the second chart series. */
+  sky: string;
+  /** The band's palest stop, at its right end. */
+  skyPale: string;
+  /** Where the band behind white text ends (`--band-text`). */
+  bandTextEnd: string;
+  /** The wash of a hovered or keyboard-focused row. */
+  rowHoverBg: string;
+}
+
+/** The dark theme's accent colours: its band runs deep, middle, end. */
+export interface DarkAccentPalette extends AccentPalette {
+  /** The band's middle stop, also the browser bar's colour. */
+  bandMid: string;
+  bandEnd: string;
+}
+
+/**
+ * Every preset's palettes. Cobalt is the default: the Sky blue, equal to
+ * `:root` and `.dark`. Each meets 4.5:1 for text (white on the fill and
+ * along the header band, ink and accent on the page, the card and the
+ * inset, ink and muted text on the soft wash) and 3:1 for the fill and the
+ * chart series on those surfaces, in both themes, and keeps a hue of
+ * 200–330° so green, gold and red mean status only. Each dark fill has its
+ * own lighter shade, because the light one is too dark to mark a control on
+ * the black page.
  */
 export const ACCENT_PALETTES: Readonly<
-  Record<AccentId, { light: AccentPalette; dark: AccentPalette }>
+  Record<AccentId, { light: LightAccentPalette; dark: DarkAccentPalette }>
 > = {
   cobalt: {
     light: {
-      blue: "#2563eb",
-      blueInk: "#1d4ed8",
-      blueSoft: "#eef4ff",
-      blueFill: "#2563eb",
-      blueOnSoft: "#1d4ed8",
-      chart1: "#2563eb",
-      chart2: "#93b4f8",
-      chart3: "#1e3a8a",
+      blue: "#1f5fcf",
+      blueInk: "#174aa3",
+      blueSoft: "#e3eeff",
+      blueFill: "#1f5fcf",
+      blueOnSoft: "#174aa3",
+      chart1: "#1f5fcf",
+      chart2: "#3f86e6",
+      chart3: "#12357f",
+      bandDeep: "#12357f",
+      selectedRing: "#bcd6fb",
+      sky: "#3f86e6",
+      skyPale: "#9cc8f6",
+      bandTextEnd: "#2c6fd9",
+      rowHoverBg: "#eef4fe",
     },
     dark: {
-      blue: "#7aa2ff",
-      blueInk: "#9dbbff",
-      blueSoft: "#1a2a52",
-      blueFill: "#2563eb",
-      blueOnSoft: "#a9c4ff",
+      blue: "#9cbcff",
+      blueInk: "#b4ceff",
+      blueSoft: "#15264f",
+      blueFill: "#2a69d8",
+      blueOnSoft: "#c4d8ff",
       chart1: "#5b8cff",
-      chart2: "#2c4a94",
+      chart2: "#4a78e6",
       chart3: "#a9c4ff",
+      bandDeep: "#08184a",
+      selectedRing: "#3f5fb0",
+      bandMid: "#123a96",
+      bandEnd: "#1f5fcf",
     },
   },
   navy: {
@@ -69,8 +106,14 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#1e40af",
       blueOnSoft: "#1e3a8a",
       chart1: "#1e40af",
-      chart2: "#9fb3e0",
+      chart2: "#4372e2",
       chart3: "#13285e",
+      bandDeep: "#14287d",
+      selectedRing: "#bdcefa",
+      sky: "#4372e2",
+      skyPale: "#9ebdf4",
+      bandTextEnd: "#305ad5",
+      rowHoverBg: "#f5f7fd",
     },
     dark: {
       blue: "#8fa8e8",
@@ -79,8 +122,12 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#4267df",
       blueOnSoft: "#b8c8f2",
       chart1: "#7590dc",
-      chart2: "#2a3c70",
+      chart2: "#4d66e3",
       chart3: "#b8c8f2",
+      bandDeep: "#091149",
+      selectedRing: "#4152ae",
+      bandMid: "#152b93",
+      bandEnd: "#1e40af",
     },
   },
   indigo: {
@@ -91,8 +138,14 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#4f46e5",
       blueOnSoft: "#4338ca",
       chart1: "#4f46e5",
-      chart2: "#a5b4fc",
+      chart2: "#3d3ee8",
       chart3: "#312e81",
+      bandDeep: "#1c1180",
+      selectedRing: "#bcbbfc",
+      sky: "#3d3ee8",
+      skyPale: "#9ba1f7",
+      bandTextEnd: "#302adb",
+      rowHoverBg: "#f5f6ff",
     },
     dark: {
       blue: "#8b93ff",
@@ -101,8 +154,12 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#645ce8",
       blueOnSoft: "#c7d2fe",
       chart1: "#818cf8",
-      chart2: "#3730a3",
+      chart2: "#604ee8",
       chart3: "#c7d2fe",
+      bandDeep: "#13074b",
+      selectedRing: "#4e3eb1",
+      bandMid: "#211197",
+      bandEnd: "#4f46e5",
     },
   },
   violet: {
@@ -113,8 +170,14 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#7c3aed",
       blueOnSoft: "#6d28d9",
       chart1: "#7c3aed",
-      chart2: "#c4b5fd",
+      chart2: "#6e34f1",
       chart3: "#4c1d95",
+      bandDeep: "#3e0b86",
+      selectedRing: "#cfb8ff",
+      sky: "#6e34f1",
+      skyPale: "#af96fc",
+      bandTextEnd: "#6421e4",
+      rowHoverBg: "#f8f5ff",
     },
     dark: {
       blue: "#a78bfa",
@@ -123,8 +186,12 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#8649ee",
       blueOnSoft: "#ddd6fe",
       chart1: "#9f7aea",
-      chart2: "#4c2a99",
+      chart2: "#8d40f0",
       chart3: "#ddd6fe",
+      bandDeep: "#28044e",
+      selectedRing: "#7138b7",
+      bandMid: "#490a9e",
+      bandEnd: "#7c3aed",
     },
   },
   plum: {
@@ -135,8 +202,14 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#a21caf",
       blueOnSoft: "#86198f",
       chart1: "#a21caf",
-      chart2: "#e9a8f0",
+      chart2: "#cc41e4",
       chart3: "#5b0f63",
+      bandDeep: "#79137e",
+      selectedRing: "#f2bdfa",
+      sky: "#cc41e4",
+      skyPale: "#e29df5",
+      bandTextEnd: "#c028d2",
+      rowHoverBg: "#fdf5fd",
     },
     dark: {
       blue: "#e48bf0",
@@ -145,8 +218,12 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#bc20cb",
       blueOnSoft: "#f5c6fb",
       chart1: "#d670e3",
-      chart2: "#6b2475",
+      chart2: "#e14ce4",
       chart3: "#f5c6fb",
+      bandDeep: "#490947",
+      selectedRing: "#ae40af",
+      bandMid: "#911395",
+      bandEnd: "#a21caf",
     },
   },
   slate: {
@@ -157,18 +234,28 @@ export const ACCENT_PALETTES: Readonly<
       blueFill: "#475569",
       blueOnSoft: "#334155",
       chart1: "#475569",
-      chart2: "#b4bfcd",
+      chart2: "#7a8ea6",
       chart3: "#1e293b",
+      bandDeep: "#3a4557",
+      selectedRing: "#d3dbe4",
+      sky: "#7a8ea6",
+      skyPale: "#bdcad5",
+      bandTextEnd: "#63768e",
+      rowHoverBg: "#f7f9fb",
     },
     dark: {
       blue: "#a3b1c6",
       blueInk: "#cbd5e1",
-      blueSoft: "#263247",
+      blueSoft: "#202c3e",
       blueFill: "#5e718b",
       blueOnSoft: "#d5dde8",
       chart1: "#94a3b8",
-      chart2: "#3b4a63",
+      chart2: "#8492ac",
       chart3: "#cbd5e1",
+      bandDeep: "#202532",
+      selectedRing: "#697386",
+      bandMid: "#434f65",
+      bandEnd: "#475569",
     },
   },
 };

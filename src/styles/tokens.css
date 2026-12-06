@@ -1,15 +1,17 @@
 /*
- * Responsibility: Design tokens (colour, typography, spacing, radii, shadows,
- *   motion), shared keyframes, motion utilities and base typography.
+ * Responsibility: Design tokens (colour, typography, spacing, control sizes,
+ *   radii, shadows, motion), shared keyframes, motion utilities and base
+ *   typography.
  * Layer: UI. Global rules only: custom properties, keyframes, html and body,
- *   and a few helpers (.rise, .lift, .eyebrow); no screen styles.
+ *   and a few helpers (.rise, .lift, .press, .eyebrow); no screen styles.
  * Dependencies: @fontsource/outfit (weights 300–600).
  *
- * Light is the default; the `.dark` class on <html> switches the palette
- * (useTheme in src/components/design.tsx). Outfit is self-hosted so the
- * offline PWA never fetches fonts at runtime. One accent (cobalt, or the
- * preset a system administrator chose) does all the pointing; green, amber
- * and red mean status and nothing else.
+ * The "Sky" language: a pale blue-grey sheet, white cards, navy ink and one
+ * brand blue, the accent a system administrator chose (Sky blue unless
+ * another preset is picked; blocks at the end). Light is the default;
+ * `.dark` on <html> switches to "True black" (useTheme in
+ * src/components/design.tsx). Status is a dot on a wash with ink text; the
+ * owner ruled out brown, so caution is gold and nothing is orange or tan.
  */
 @import "@fontsource/outfit/300.css";
 @import "@fontsource/outfit/400.css";
@@ -17,70 +19,146 @@
 @import "@fontsource/outfit/600.css";
 
 :root {
-  /* Colour: light. Page and cards are both white; a hairline and a soft
-   * shadow separate them. */
-  --bg: #ffffff;
+  /* Colour: light. Cards are white on the sheet; an inset tile inside a card
+   * takes the sheet's colour again. */
+  --sheet: #f3f6fb;
+  --bg: var(--sheet);
   --surface: #ffffff;
-  --surface2: #f5f7fa;
-  --field: var(--surface2);
-  --border: #eceff4;
+  --surface2: var(--sheet);
+  --field: var(--surface);
+  --border: #e3e8f1;
   --line: var(--border);
-  --text: #141c33;
-  --muted: #626c85;
-  --faint: #626c85;
-  --blue: #2563eb;
-  --blue-ink: #1d4ed8;
-  --blue-soft: #eef4ff;
+  --control-border: #c9d1df;
+  --field-border: var(--control-border);
+  --text: #0f1b3d;
+  --muted: #5a6785;
+  --faint: var(--muted);
+  --blue: #1f5fcf;
+  --blue-ink: #174aa3;
+  --blue-soft: #e3eeff;
   --tint: var(--blue-soft);
-  --blue-fill: #2563eb;
+  --blue-fill: #1f5fcf;
   --on-blue: #ffffff;
-  --blue-on-soft: #1d4ed8;
-  --good: #0b6e55;
-  --good-bg: #e3f6ee;
-  --warn: #b45309;
-  --warn-bg: #fff3d6;
-  --danger: #b42318;
-  --danger-bg: #fdeae7;
-  --switch-off: #d5dae3;
-  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px rgba(16, 24, 40, 0.05);
-  --shadow-lift:
-    0 2px 6px rgba(16, 24, 40, 0.04), 0 18px 40px rgba(16, 24, 40, 0.08);
-  --shadow-btn:
-    0 1px 2px rgba(16, 24, 40, 0.08),
-    0 6px 16px color-mix(in srgb, var(--blue-fill) 22%, transparent);
-  --shadow-overlay: 0 30px 80px rgba(10, 15, 40, 0.3);
-  --shadow-art: drop-shadow(0 1px 1px rgba(16, 24, 40, 0.22))
-    drop-shadow(0 8px 9px rgba(16, 24, 40, 0.14));
-  --scrim: rgba(15, 20, 40, 0.36);
+  /* Blue text on an --on-blue chip. The chip is white in both themes, so
+   * this does not switch with them. */
+  --blue-on-white: #1f5fcf;
+  --blue-on-soft: #174aa3;
+  --sky: #3f86e6;
+  --sky-pale: #9cc8f6;
+  /* A selected option or card: the same wash as a soft button. */
+  --selected: var(--blue-soft);
+  --selected-ring: #bcd6fb;
+  /* The wash of a hovered or keyboard-focused row and of a selected one
+   * (rows.css). Solid, so a pinned table cell hides what scrolls under it. */
+  --row-hover-bg: #eef4fe;
+  --row-selected-bg: var(--blue-soft);
 
-  /* Charts: cobalt first, then a lighter and a darker blue and two greys.
-   * Status data fills with the --chart-good/warn/danger hues, not the dark
-   * status text colours, which read as mud in a large ring. Each reaches 3:1
-   * on the card (WCAG 1.4.11); 2px card-coloured gaps part the segments. */
-  --chart-1: #2563eb;
-  --chart-2: #93b4f8;
-  --chart-3: #1e3a8a;
-  --chart-4: #c3cad8;
-  --chart-5: #7c869e;
+  /* Status. A *-dot is the 8px dot, a bar or a chart fill; a *-bg is the
+   * wash under ink text. --good, --danger and --review are the few places a
+   * status still colours text (an error message, a link); --warn is ink,
+   * because gold text is unreadable and dark gold is brown. Each dot keeps
+   * 3:1 on its wash and on the page, a card and an inset, except gold in
+   * light, which cannot without turning brown. */
+  --good: #0f6b3c;
+  --good-dot: #159a54;
+  --good-bg: #dff6e8;
+  --warn: var(--text);
+  --warn-dot: #f5b014;
+  --warn-bg: #fff5d1;
+  /* A caution icon, on a chip, a tile or straight on a card, and a chip's
+   * edge. The icon is gold in both themes, the owner's call: in light it is
+   * 1.89:1 on white, but its shape and the ink words beside it carry the
+   * caution (WCAG 1.4.1). Light needs no edge; dark makes it gold. */
+  --warn-icon: var(--warn-dot);
+  --warn-line: transparent;
+  --danger: #b3232a;
+  --danger-dot: #e5484d;
+  --danger-bg: #ffe5e6;
+  --active-dot: var(--blue);
+  --active-bg: var(--blue-soft);
+  --review: #5b3fd6;
+  --review-dot: #7a5af8;
+  --review-bg: #ece8ff;
+  --neutral-dot: #7d88a3;
+  --neutral-bg: #eef1f6;
+  --switch-off: var(--control-border);
+
+  /* The header band and the glass controls on it. The band darkens to the
+   * left, where the title sits; --band-text keeps white text at 4.5:1 across
+   * its whole width, for screens too narrow to keep text on the left. */
+  --band-deep: #12357f;
+  --band: linear-gradient(
+    90deg,
+    var(--band-deep) 0%,
+    var(--blue) 38%,
+    var(--sky) 72%,
+    var(--sky-pale) 100%
+  );
+  --band-text-end: #2c6fd9;
+  --band-text: linear-gradient(
+    90deg,
+    var(--band-deep) 0%,
+    var(--blue) 60%,
+    var(--band-text-end) 100%
+  );
+  --on-band: #ffffff;
+  --on-band-soft: #d6e8ff;
+  /* Navy ink on the band's white chips, and a hovered glass control. The
+   * chips are white in both themes, so this does not switch with them. */
+  --band-ink: #0f1b3d;
+  /* Dark enough that white holds 4.5:1 over the band's palest end. */
+  --glass: rgba(15, 27, 61, 0.55);
+  --glass-line: rgba(255, 255, 255, 0.35);
+  --glass-blur: blur(16px);
+  /* The browser's own bar, over the band (index.html theme-color, which no
+   * accent changes). */
+  --browser-bar: var(--blue-fill);
+
+  --shadow-xs: 0 1px 2px rgba(15, 27, 61, 0.05);
+  --shadow: 0 14px 32px -18px rgba(15, 27, 61, 0.16);
+  --shadow-lift: 0 22px 44px -20px rgba(15, 27, 61, 0.28);
+  --shadow-btn: 0 10px 20px -12px
+    color-mix(in srgb, var(--blue-fill) 55%, transparent);
+  --shadow-overlay: 0 30px 60px -20px rgba(15, 27, 61, 0.45);
+  --shadow-art: drop-shadow(0 1px 1px rgba(15, 27, 61, 0.22))
+    drop-shadow(0 8px 9px rgba(15, 27, 61, 0.14));
+  --scrim: rgba(15, 27, 61, 0.36);
+  --focus-ring: var(--blue);
+  /* On the header band one colour cannot mark focus: white fades on its
+   * pale end and ink on its deep end. An ink outline over a white halo keeps
+   * one of the two at 3:1 or more on every part of it, in both themes. */
+  --band-focus-ink: var(--band-ink);
+  --band-focus-halo: 0 0 0 2px var(--on-band);
+
+  /* Charts: brand blue first, then sky, navy and two blue-greys. Status data
+   * fills with the status dots. Each reaches 3:1 on a card (WCAG 1.4.11)
+   * except gold, which cannot without turning brown: a caution segment
+   * always carries its label or legend, and 2px gaps part the segments. */
+  --chart-1: #1f5fcf;
+  --chart-2: #3f86e6;
+  --chart-3: #12357f;
+  --chart-4: #8590aa;
+  --chart-5: #5a6785;
   /* A blue-grey for a status that has not started, apart from the plain
    * greys that mean "no status" or "cancelled". */
   --chart-slate: #56688f;
-  --chart-good: #0e9f6e;
-  --chart-warn: #d97706;
-  --chart-danger: #e5484d;
+  --chart-good: var(--good-dot);
+  --chart-warn: var(--warn-dot);
+  --chart-danger: var(--danger-dot);
   --chart-grid: var(--border);
   --chart-axis: var(--muted);
   --chart-cursor: color-mix(in srgb, var(--blue) 6%, transparent);
+  /* Categories, one accent each (a Flight Program on the tracking board):
+   * blue, teal, navy, slate. No green, gold, red or purple, so a category is
+   * never read as a status. */
+  --series-1: var(--chart-1);
+  --series-2: #0b7f74;
+  --series-3: var(--chart-3);
+  --series-4: var(--chart-slate);
 
-  /* Legacy: dark panels on screens not yet moved to the white language.
-   * Shared code no longer uses them; remove once no screen does. */
-  --navy: #141c33;
-  --brand-blue: var(--blue-fill);
-  --on-navy-icon: #8fb0ff;
-  --on-navy-icon-active: #a9c4ff;
-  --on-navy-muted: #9aa5c4;
-  --on-navy-text: #c8d0e4;
+  /* Legacy names: --navy for --band-ink; --fs-kpi for screens not yet on
+   * the shared stat tile. */
+  --navy: var(--band-ink);
 
   /* Typography */
   --font:
@@ -91,12 +169,15 @@
   --fw-semibold: 600;
   --fs-eyebrow: 12px;
   --fs-meta: 13.5px;
+  /* A row's sub-line stops here, short of the status column, and stays
+   * within a readable line length. */
+  --meta-measure: 68ch;
   --fs-body: 16px;
   --fs-sub: 17px;
-  --fs-h1: clamp(30px, 3.4vw, 44px);
+  --fs-h1: clamp(32px, 4.2vw, 56px);
   --fs-h1-hero: var(--fs-h1);
   --fs-h2: 20px;
-  --fs-kpi: 36px;
+  --fs-kpi: 30px;
 
   /* Spacing (8pt rhythm) */
   --space-1: 4px;
@@ -107,19 +188,43 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  --page-pad-top: clamp(24px, 3.2vw, 40px);
-  --page-pad-x: clamp(18px, 3.4vw, 44px);
-  --page-gap: clamp(28px, 3vw, 38px);
+  --page-pad-top: clamp(20px, 2.6vw, 32px);
+  --page-pad-x: clamp(16px, 3vw, 40px);
+  --page-gap: clamp(24px, 3vw, 36px);
   --card-pad: 24px;
+  /* The top bar's height: the outbox line and several screens stick below
+   * it, so it is the same at every width. */
+  --topbar-h: 64px;
+
+  /* Controls: buttons, and the search fields and filters that share a
+   * toolbar row with them, so the row keeps one height. A mouse gets these
+   * compact sizes; phones and touch screens raise them all (below). */
+  --control-h: 36px;
+  --control-h-small: 32px;
+  /* The smallest tap target Apple's guidelines allow. */
+  --control-h-touch: 44px;
+  --control-pad-x: 16px;
+  --control-pad-x-small: 12px;
+  /* Vertical padding sits inside the height, so a label that wraps (larger
+   * text) still clears the pill's rounded ends. */
+  --control-pad-y: 7px;
+  --control-pad-y-small: 5px;
+  --control-fs: 13px;
+  --control-fs-small: 12.5px;
 
   /* Radii */
-  --radius-card: 20px;
-  --radius-card-lg: 20px;
-  --radius-control: 12px;
-  --radius-tile: 12px;
+  --radius-card: 28px;
+  --radius-card-lg: 28px;
+  --radius-control: 14px;
+  --radius-tile: 20px;
   --radius-pill: 999px;
-  --radius-modal: 24px;
-  --radius-sheet: 26px;
+  --row-radius: var(--radius-control);
+  /* How far a row's highlight stands in from the card's edge. */
+  --row-inset: 8px;
+  --radius-modal: 28px;
+  --radius-sheet: 28px;
+  /* The content sheet's top corners, where it overlaps the header band. */
+  --radius-page: clamp(28px, 4vw, 40px);
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -129,83 +234,150 @@
   --dur-theme: 0.35s;
   --dur-bar: 0.7s;
   --lift-card: -3px;
-  --lift-button: -2px;
+  --lift-button: -1px;
+  --press-scale: 0.98;
+  --stagger: 60ms;
 
   color-scheme: light;
 }
 
-/* Dark: the same language on a near-black blue-grey page. Cards sit one step
- * lighter, cobalt lightens where it is text, and status keeps its meaning. */
+/* Phones and touch screens keep the 44px tap target on every full-size
+ * control, with the type and padding that suit it. Phone widths count even
+ * with a mouse: the shared buttons promise it there
+ * (tests/e2e/discrepancies-layout.spec.ts). Small controls reach 44px on
+ * touch screens through their own rules in src/styles.css. */
+@media (max-width: 759px), (pointer: coarse) {
+  :root {
+    --control-h: var(--control-h-touch);
+    --control-h-small: 36px;
+    --control-pad-x: 19px;
+    --control-pad-x-small: 14px;
+    --control-pad-y: 9px;
+    --control-pad-y-small: 7px;
+    --control-fs: 14px;
+    --control-fs-small: 13px;
+  }
+}
+
+/* Dark: "True black". The page is black, so an OLED screen switches those
+ * pixels off; a card and an inset are neutral near-black greys a step apart.
+ * Black hides a shadow, so the step, the hairline and a ring carry the
+ * elevation. Blue lightens where it is text, and status keeps its dots. */
 :root.dark,
 .dark {
-  --bg: #0b1020;
-  --surface: #121930;
-  --surface2: #1a2238;
-  --border: #242d47;
-  --text: #eef1f8;
-  --muted: #a6b0c8;
-  --faint: #a6b0c8;
-  --blue: #7aa2ff;
-  --blue-ink: #9dbbff;
-  --blue-soft: #1a2a52;
-  --blue-on-soft: #a9c4ff;
-  --good: #5fd3a8;
-  --good-bg: #0f2f27;
-  --warn: #f5a524;
-  --warn-bg: #3a2a08;
-  --danger: #ff9488;
-  --danger-bg: #3d263a;
-  --switch-off: #3a4563;
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.28);
-  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.35), 0 20px 44px rgba(0, 0, 0, 0.45);
-  --shadow-btn:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 6px 16px color-mix(in srgb, var(--blue-fill) 30%, transparent);
-  --shadow-overlay: 0 30px 80px rgba(0, 0, 0, 0.6);
+  --sheet: #000000;
+  --surface: #111113;
+  --surface2: #1b1b1e;
+  --field: var(--surface2);
+  --border: #2a2a2f;
+  /* A field's fill is too close to the card to mark its edge, so its border
+   * reaches 3:1 on the page, a card and an inset (WCAG 1.4.11). */
+  --control-border: #6e6e78;
+  --text: #f2f2f3;
+  --muted: #94949c;
+  --blue: #9cbcff;
+  --blue-ink: #b4ceff;
+  --blue-soft: #15264f;
+  --blue-fill: #2a69d8;
+  --blue-on-soft: #c4d8ff;
+  --selected-ring: #3f5fb0;
+  --row-hover-bg: #18181c;
+  --good: #5fd6a0;
+  --good-dot: #2fc27a;
+  --good-bg: #10342f;
+  --danger: #ff9aa0;
+  --danger-dot: #ff6369;
+  --danger-bg: #47212e;
+  /* A lifted grey, not a dark gold: dark gold is brown. A bright gold dot,
+   * icon and edge part caution from the neutral chip. */
+  --warn-bg: #2a2a31;
+  --warn-dot: #ffc53d;
+  --warn-icon: var(--warn-dot);
+  --warn-line: rgba(255, 197, 61, 0.6);
+  --review: #b9a8ff;
+  --review-dot: #9d86ff;
+  --review-bg: #2b2764;
+  --neutral-dot: #85858e;
+  --neutral-bg: #222226;
+  /* The deep brand-blue band stays over the black page, the product's
+   * identity, with the sheet's rounded top rising out of it. */
+  --band-deep: #08184a;
+  --band-mid: #123a96;
+  --band-end: #1f5fcf;
+  --band: linear-gradient(
+    90deg,
+    var(--band-deep) 0%,
+    var(--band-mid) 50%,
+    var(--band-end) 100%
+  );
+  --band-text: var(--band);
+  --band-text-end: var(--band-end);
+  /* The band's middle stop, not the black page: the band is what meets the
+   * browser's bar at the top of every screen, so black would draw a seam. */
+  --browser-bar: var(--band-mid);
+  --shadow-xs: none;
+  --shadow: none;
+  /* The ring is the visible part on black: the edge of a lifted card and of
+   * a dialog, which has no border of its own. It sits a step above
+   * --border so a dialog still parts from a card under it. */
+  --shadow-lift: 0 0 0 1px #3a3a40, 0 22px 44px -20px rgba(0, 0, 0, 0.9);
+  --shadow-btn: 0 10px 20px -12px rgba(0, 0, 0, 0.6);
+  --shadow-overlay: 0 0 0 1px #3a3a40, 0 30px 60px -20px rgba(0, 0, 0, 0.9);
   --shadow-art: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5))
     drop-shadow(0 8px 10px rgba(0, 0, 0, 0.4));
-  --scrim: rgba(3, 6, 16, 0.66);
+  --scrim: rgba(0, 0, 0, 0.75);
+  /* A chart fill is drawn on a card or on the inset track of a stacked bar
+   * or a meter, so each reaches 3:1 on both (WCAG 1.4.11). */
   --chart-1: #5b8cff;
-  --chart-2: #2c4a94;
+  --chart-2: #4a78e6;
   --chart-3: #a9c4ff;
-  --chart-4: #4a5573;
-  --chart-5: #8a94ad;
+  --chart-4: #7a7f99;
+  --chart-5: #9a9fb3;
   --chart-slate: #8ea2cf;
-  --chart-good: #2ebd85;
-  --chart-warn: #f5a524;
-  --chart-danger: #ff6369;
   --chart-cursor: color-mix(in srgb, var(--blue) 8%, transparent);
+  --series-2: #5fd4c4;
   color-scheme: dark;
 }
 
 /* Accent presets (src/domain/accentPalettes.ts, which a test keeps equal to
  * these). <html data-accent> picks the app's; any element may carry one to
  * show a preset inside it, as the Settings preview and swatches do. Cobalt
- * repeats :root so a cobalt preview shows inside another accent. An id with
- * no block keeps :root's cobalt. ".dark [data-accent]" outranks the light
- * block on an element, and ".dark[data-accent]" ties ":root.dark" on <html>
- * and wins by coming later. */
+ * repeats :root, the Sky blue, so a cobalt preview shows inside another
+ * accent; an id with no block keeps :root's. ".dark [data-accent]" outranks
+ * the light block on an element, and ".dark[data-accent]" ties ":root.dark"
+ * on <html> and wins by coming later. Tokens built from these with var()
+ * (the band gradient, --shadow-btn) follow the accent on <html> only. */
 [data-accent="cobalt"] {
-  --blue: #2563eb;
-  --blue-ink: #1d4ed8;
-  --blue-soft: #eef4ff;
-  --blue-fill: #2563eb;
-  --blue-on-soft: #1d4ed8;
-  --chart-1: #2563eb;
-  --chart-2: #93b4f8;
-  --chart-3: #1e3a8a;
+  --blue: #1f5fcf;
+  --blue-ink: #174aa3;
+  --blue-soft: #e3eeff;
+  --blue-fill: #1f5fcf;
+  --blue-on-soft: #174aa3;
+  --chart-1: #1f5fcf;
+  --chart-2: #3f86e6;
+  --chart-3: #12357f;
+  --band-deep: #12357f;
+  --selected-ring: #bcd6fb;
+  --sky: #3f86e6;
+  --sky-pale: #9cc8f6;
+  --band-text-end: #2c6fd9;
+  --row-hover-bg: #eef4fe;
+  --blue-on-white: #1f5fcf;
 }
 .dark[data-accent="cobalt"],
 .dark [data-accent="cobalt"] {
-  --blue: #7aa2ff;
-  --blue-ink: #9dbbff;
-  --blue-soft: #1a2a52;
-  --blue-fill: #2563eb;
-  --blue-on-soft: #a9c4ff;
+  --blue: #9cbcff;
+  --blue-ink: #b4ceff;
+  --blue-soft: #15264f;
+  --blue-fill: #2a69d8;
+  --blue-on-soft: #c4d8ff;
   --chart-1: #5b8cff;
-  --chart-2: #2c4a94;
+  --chart-2: #4a78e6;
   --chart-3: #a9c4ff;
+  --band-deep: #08184a;
+  --selected-ring: #3f5fb0;
+  --band-mid: #123a96;
+  --band-end: #1f5fcf;
 }
 [data-accent="navy"] {
   --blue: #1e40af;
@@ -214,8 +386,15 @@
   --blue-fill: #1e40af;
   --blue-on-soft: #1e3a8a;
   --chart-1: #1e40af;
-  --chart-2: #9fb3e0;
+  --chart-2: #4372e2;
   --chart-3: #13285e;
+  --band-deep: #14287d;
+  --selected-ring: #bdcefa;
+  --sky: #4372e2;
+  --sky-pale: #9ebdf4;
+  --band-text-end: #305ad5;
+  --row-hover-bg: #f5f7fd;
+  --blue-on-white: #1e40af;
 }
 .dark[data-accent="navy"],
 .dark [data-accent="navy"] {
@@ -225,8 +404,12 @@
   --blue-fill: #4267df;
   --blue-on-soft: #b8c8f2;
   --chart-1: #7590dc;
-  --chart-2: #2a3c70;
+  --chart-2: #4d66e3;
   --chart-3: #b8c8f2;
+  --band-deep: #091149;
+  --selected-ring: #4152ae;
+  --band-mid: #152b93;
+  --band-end: #1e40af;
 }
 [data-accent="indigo"] {
   --blue: #4f46e5;
@@ -235,8 +418,15 @@
   --blue-fill: #4f46e5;
   --blue-on-soft: #4338ca;
   --chart-1: #4f46e5;
-  --chart-2: #a5b4fc;
+  --chart-2: #3d3ee8;
   --chart-3: #312e81;
+  --band-deep: #1c1180;
+  --selected-ring: #bcbbfc;
+  --sky: #3d3ee8;
+  --sky-pale: #9ba1f7;
+  --band-text-end: #302adb;
+  --row-hover-bg: #f5f6ff;
+  --blue-on-white: #4f46e5;
 }
 .dark[data-accent="indigo"],
 .dark [data-accent="indigo"] {
@@ -246,8 +436,12 @@
   --blue-fill: #645ce8;
   --blue-on-soft: #c7d2fe;
   --chart-1: #818cf8;
-  --chart-2: #3730a3;
+  --chart-2: #604ee8;
   --chart-3: #c7d2fe;
+  --band-deep: #13074b;
+  --selected-ring: #4e3eb1;
+  --band-mid: #211197;
+  --band-end: #4f46e5;
 }
 [data-accent="violet"] {
   --blue: #7c3aed;
@@ -256,8 +450,15 @@
   --blue-fill: #7c3aed;
   --blue-on-soft: #6d28d9;
   --chart-1: #7c3aed;
-  --chart-2: #c4b5fd;
+  --chart-2: #6e34f1;
   --chart-3: #4c1d95;
+  --band-deep: #3e0b86;
+  --selected-ring: #cfb8ff;
+  --sky: #6e34f1;
+  --sky-pale: #af96fc;
+  --band-text-end: #6421e4;
+  --row-hover-bg: #f8f5ff;
+  --blue-on-white: #7c3aed;
 }
 .dark[data-accent="violet"],
 .dark [data-accent="violet"] {
@@ -267,8 +468,12 @@
   --blue-fill: #8649ee;
   --blue-on-soft: #ddd6fe;
   --chart-1: #9f7aea;
-  --chart-2: #4c2a99;
+  --chart-2: #8d40f0;
   --chart-3: #ddd6fe;
+  --band-deep: #28044e;
+  --selected-ring: #7138b7;
+  --band-mid: #490a9e;
+  --band-end: #7c3aed;
 }
 [data-accent="plum"] {
   --blue: #a21caf;
@@ -277,8 +482,15 @@
   --blue-fill: #a21caf;
   --blue-on-soft: #86198f;
   --chart-1: #a21caf;
-  --chart-2: #e9a8f0;
+  --chart-2: #cc41e4;
   --chart-3: #5b0f63;
+  --band-deep: #79137e;
+  --selected-ring: #f2bdfa;
+  --sky: #cc41e4;
+  --sky-pale: #e29df5;
+  --band-text-end: #c028d2;
+  --row-hover-bg: #fdf5fd;
+  --blue-on-white: #a21caf;
 }
 .dark[data-accent="plum"],
 .dark [data-accent="plum"] {
@@ -288,8 +500,12 @@
   --blue-fill: #bc20cb;
   --blue-on-soft: #f5c6fb;
   --chart-1: #d670e3;
-  --chart-2: #6b2475;
+  --chart-2: #e14ce4;
   --chart-3: #f5c6fb;
+  --band-deep: #490947;
+  --selected-ring: #ae40af;
+  --band-mid: #911395;
+  --band-end: #a21caf;
 }
 [data-accent="slate"] {
   --blue: #475569;
@@ -298,23 +514,34 @@
   --blue-fill: #475569;
   --blue-on-soft: #334155;
   --chart-1: #475569;
-  --chart-2: #b4bfcd;
+  --chart-2: #7a8ea6;
   --chart-3: #1e293b;
+  --band-deep: #3a4557;
+  --selected-ring: #d3dbe4;
+  --sky: #7a8ea6;
+  --sky-pale: #bdcad5;
+  --band-text-end: #63768e;
+  --row-hover-bg: #f7f9fb;
+  --blue-on-white: #475569;
 }
 .dark[data-accent="slate"],
 .dark [data-accent="slate"] {
   --blue: #a3b1c6;
   --blue-ink: #cbd5e1;
-  --blue-soft: #263247;
+  --blue-soft: #202c3e;
   --blue-fill: #5e718b;
   --blue-on-soft: #d5dde8;
   --chart-1: #94a3b8;
-  --chart-2: #3b4a63;
+  --chart-2: #8492ac;
   --chart-3: #cbd5e1;
+  --band-deep: #202532;
+  --selected-ring: #697386;
+  --band-mid: #434f65;
+  --band-end: #475569;
 }
 
-/* Keyframes. Entry motion only runs through the gated rules below or under a
- * builder's own (hover: hover) and (pointer: fine) query. */
+/* Keyframes. tokens.css stops every animation under prefers-reduced-motion
+ * (below). */
 @keyframes rise {
   from {
     opacity: 0;
@@ -325,9 +552,16 @@
     transform: none;
   }
 }
+/* A bar filling from its start: by transform, not width, so it costs no
+ * layout. The origin is in both frames so no rule has to set it. */
 @keyframes grow {
   from {
-    width: 0;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  to {
+    transform: none;
+    transform-origin: left;
   }
 }
 @keyframes pop {
@@ -356,15 +590,34 @@
     opacity: 1;
   }
 }
-
-/* Motion utilities, for mouse-and-keyboard screens only: touch screens get
- * the content at once and no hover states that stick after a tap.
- *   .rise  entrance; style={{"--i": n}} staggers by 60ms.
- *   .lift  hover lift for a raised card.  */
-@media (hover: hover) and (pointer: fine) {
-  .rise {
-    animation: rise 0.5s calc(var(--i, 0) * 60ms) var(--ease) both;
+/* A panel that opens under its trigger: the menu and the account panel. */
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Motion utilities. Only opacity and transform move, nothing loops, and the
+ * reduced-motion rule below stops all of it.
+ *   .rise   entrance; style={{"--i": n}} staggers a row of cards.
+ *   .lift   hover lift for a raised card; no hover state sticks after a tap.
+ *   .press  the pressed state of anything tappable, on every kind of screen. */
+.press {
+  transition: transform var(--dur-fast) var(--ease);
+}
+.press:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+.rise {
+  animation: rise var(--dur-slow) calc(var(--i, 0) * var(--stagger)) var(--ease)
+    both;
+}
+@media (hover: hover) and (pointer: fine) {
   .lift {
     transition:
       transform var(--dur-slow) var(--ease),
@@ -416,8 +669,8 @@ body {
 }
 .eyebrow {
   font-size: var(--fs-eyebrow);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   font-weight: var(--fw-medium);
   text-transform: uppercase;
-  color: var(--blue-ink);
+  color: var(--muted);
 }
