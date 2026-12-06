@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins the visible cues of caution surfaces in both themes:
- *   the gold edge of a caution notice, whose grey wash all but vanishes on
- *   the light sheet, and the focus ring of the flight form's discrepancy
- *   box, drawn in the focus ring's colour.
+ *   the gold edge of a caution notice and a caution pill, whose grey wash
+ *   all but vanishes on the light sheet, and the focus ring of the flight
+ *   form's discrepancy box, drawn in the focus ring's colour.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/shell.ts.
  */
@@ -10,6 +10,11 @@ import { test, expect, type Page } from "@playwright/test";
 import { logFlightButton } from "../fixtures/shell";
 
 const THEMES = ["light", "dark"] as const;
+// Where the demo shows each caution surface.
+const GOLD_EDGED = [
+  { surface: "notice", path: "/admin", selector: ".ds-notice.ds-tone-warn" },
+  { surface: "pill", path: "/inspections", selector: ".ds-tone-warn.ds-pill" },
+];
 
 for (const theme of THEMES) {
   test.describe(`${theme} theme`, () => {
@@ -20,15 +25,16 @@ for (const theme of THEMES) {
       }, theme);
     });
 
-    test("a caution notice carries the gold edge", async ({ page }) => {
-      await page.goto("/admin");
-      const notice = page.locator(".ds-notice.ds-tone-warn").first();
-      await expect(notice).toBeVisible();
-      const edge = await token(page, "--warn-line");
-      expect(
-        await notice.evaluate((el) => getComputedStyle(el).boxShadow),
-      ).toBe(`${edge} 0px 0px 0px 1px inset`);
-    });
+    for (const { surface, path, selector } of GOLD_EDGED)
+      test(`a caution ${surface} carries the gold edge`, async ({ page }) => {
+        await page.goto(path);
+        const target = page.locator(selector).first();
+        await expect(target).toBeVisible();
+        const edge = await token(page, "--warn-line");
+        expect(
+          await target.evaluate((el) => getComputedStyle(el).boxShadow),
+        ).toBe(`${edge} 0px 0px 0px 1px inset`);
+      });
 
     test("the discrepancy box shows a focus ring in the focus colour", async ({
       page,
