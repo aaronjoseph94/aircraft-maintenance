@@ -8,7 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
-import { openScreen } from "../fixtures/shell";
+import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 const DAY_MS = 86_400_000;
@@ -23,7 +23,7 @@ test("offline flight and discrepancy persist across reload and synchronize once"
   await pinBrowserClock(page);
   await demo(page);
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await expect(page.getByLabel("Starting Hobbs (hours)")).toHaveValue("2341.2");
   await expect(page.getByLabel("Starting tach (hours)")).toHaveValue("2261.2");
   await expect(page.getByLabel("Starting Hobbs (hours)")).not.toBeEditable();
@@ -74,9 +74,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
     [pinnedFlightTime(5), "2342.2"],
     [pinnedFlightTime(6), "2343.2"],
   ]) {
-    await page
-      .getByRole("button", { name: "Log a flight", exact: true })
-      .click();
+    await logFlightButton(page).click();
     await page.getByLabel("Ending Hobbs *", { exact: true }).fill(meter);
     await page.getByLabel("Flight date & time").fill(time);
     await page
@@ -120,19 +118,12 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   ).toBeVisible();
 });
 
-test("mobile navigation, favorites and discrepancy resolution work", async ({
-  page,
-}) => {
+test("mobile navigation and discrepancy resolution work", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await demo(page);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(PHONE.width);
-  await page
-    .getByRole("button", { name: "Favorite N206DF", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Favorites", exact: true }).click();
-  await expect(page.locator(".dash-card")).toHaveCount(1);
   // Phone navigation lives in the bottom tab bar's "More" sheet.
   await page.getByRole("button", { name: "More", exact: true }).click();
   await openScreen(page, "Discrepancies");
@@ -222,14 +213,14 @@ test("starting readings follow aircraft selection and show historical values whe
   await demo(page);
   const startingHobbs = page.getByLabel("Starting Hobbs (hours)");
   const startingTach = page.getByLabel("Starting tach (hours)");
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await page.getByLabel("Aircraft", { exact: true }).selectOption("demo-208");
   await expect(startingHobbs).toHaveValue("4218.6");
   await expect(startingTach).toHaveValue("4138.6");
   await page.getByLabel("Aircraft", { exact: true }).selectOption("demo-206");
   await saveSyncedFlight(page, [pinnedFlightTime(5), "2342.2", "2262.2"]);
   // The next flight starts from the last one's ending readings.
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await expect(startingHobbs).toHaveValue("2342.2");
   await expect(startingTach).toHaveValue("2262.2");
   await saveSyncedFlight(page, [pinnedFlightTime(4), "2343.2", "2263.2"]);
@@ -265,7 +256,7 @@ test("starting readings follow aircraft selection and show historical values whe
  * does only for pages loaded after it activates.
  */
 async function demo(page: Page) {
-  const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
+  const home = page.getByRole("heading", { name: "Fleet overview" });
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(home).toBeVisible();
