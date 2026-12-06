@@ -36,7 +36,7 @@ test("Inspections shows how many listed schedules hold each status", async ({
   // On track is the accent, not the green of airworthy.
   await expect(legend.nth(2).locator(".ds-chart-swatch")).toHaveCSS(
     "background-color",
-    "rgb(37, 99, 235)",
+    "rgb(31, 95, 207)",
   );
 
   await page.getByLabel("Aircraft", { exact: true }).selectOption({

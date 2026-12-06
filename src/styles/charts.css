@@ -4,6 +4,11 @@
  *   bar.
  * Layer: UI. Design-system styles; every selector is scoped by a `ds-` class.
  * Dependencies: src/styles/tokens.css (--chart-* colours, shadows, motion).
+ *
+ * Every fill comes from a --chart-* or status-dot token, blues and
+ * blue-greys with green, gold and red for status, so no chart is brown,
+ * orange or tan in either theme. A caution figure is ink beside a gold bar:
+ * gold text is unreadable, and dark gold is brown.
  */
 .ds-chart {
   /* The visually hidden data table cannot shrink below its longest word, so
@@ -79,23 +84,35 @@
   flex: none;
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--swatch);
 }
 
-/* Tooltip: a small card */
+/* Tooltip: a small card. It never takes the pointer, or it would end the
+ * hover that shows it. */
 .ds-chart-tip {
   display: grid;
   gap: 4px;
+  width: max-content;
+  /* Zoom scales vw too; --text-zoom is set only with larger text. */
+  max-width: calc(100vw / var(--text-zoom, 1) - 16px);
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--shadow-overlay);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
-  white-space: nowrap;
+  pointer-events: none;
+}
+/* As a popover it is placed by chartsTip.tsx, so the browser's centred
+ * popover position is cleared. */
+.ds-chart-tip:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
 }
 .ds-chart-tip strong {
   color: var(--text);
@@ -110,7 +127,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: 50%;
 }
 .ds-chart-tip b {
   margin-left: auto;
@@ -118,6 +135,7 @@
   color: var(--text);
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* The data as a table, shown when the plot cannot load */
@@ -148,27 +166,6 @@
 .ds-donut-ring .ds-chart-plot {
   height: 100%;
 }
-.ds-donut-center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  pointer-events: none;
-  font-size: 26px;
-  font-weight: var(--fw-medium);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.ds-donut-center small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: var(--fw-light);
-  letter-spacing: 0;
-}
-
 /* Meter */
 .ds-meter {
   display: grid;
@@ -187,35 +184,58 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Legacy: the figure inside a ring, for screens not yet on the Sky layout
+ * (Donut's `center`). */
+.ds-donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+  font-size: 26px;
+  font-weight: var(--fw-light);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ds-donut-center small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--fw-light);
+  letter-spacing: 0;
+}
+
+/* Rounded bars on the hairline colour, which shows on a card and on an
+ * inset tile alike. In dark the track is the inset fill instead: the dark
+ * chart fills are tuned to reach 3:1 on it (tokens.css), not on a hairline. */
 .ds-meter-track,
 .ds-stack-bar {
-  height: 5px;
-  border-radius: 3px;
-  background: var(--surface2);
+  height: 10px;
+  border-radius: 5px;
+  background: var(--border);
   overflow: hidden;
+}
+.dark :is(.ds-meter-track, .ds-stack-bar) {
+  background: var(--surface2);
 }
 .ds-meter-track i {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--blue);
-  transition: width var(--dur-bar) var(--ease);
 }
 .ds-meter small {
   font-size: 12.5px;
   font-weight: var(--fw-light);
 }
-.ds-meter-good .ds-meter-head b {
-  color: var(--good);
-}
-.ds-meter-warn .ds-meter-head b {
-  color: var(--warn);
+/* The bar carries the tone; the figure beside it stays ink. */
+.ds-meter-good .ds-meter-track i {
+  background: var(--chart-good);
 }
 .ds-meter-warn .ds-meter-track i {
   background: var(--chart-warn);
-}
-.ds-meter-danger .ds-meter-head b {
-  color: var(--danger);
 }
 /* A spent limit keeps an empty track with a red outline, so the meter reads
  * as used up rather than missing. */
@@ -230,8 +250,8 @@
 .ds-stack-bar {
   display: flex;
   gap: 2px;
-  height: 10px;
-  border-radius: 5px;
+  height: 12px;
+  border-radius: 6px;
 }
 .ds-stack-bar i {
   display: block;
@@ -251,21 +271,10 @@
     width: 100%;
   }
 }
-@media (hover: hover) and (pointer: fine) {
-  .ds-meter-track i {
-    animation: grow var(--dur-bar) var(--ease) both;
-  }
-  .ds-stack-bar {
-    animation: ds-stack-in var(--dur-bar) var(--ease) both;
-  }
-}
-@keyframes ds-stack-in {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
+/* Bars grow in from the left on every screen, by transform alone. */
+.ds-meter-track i,
+.ds-stack-bar {
+  animation: grow var(--dur-bar) var(--ease) both;
 }
 
 /* Fills the plot's box so it can be measured before the chart is drawn. */
