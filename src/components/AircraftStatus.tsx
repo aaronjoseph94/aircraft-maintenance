@@ -124,7 +124,7 @@ export function AircraftStatusSummary({
  *
  * @param overrideReason - The override reason; it counts after trimming.
  * @returns True for a grounded aircraft unless the user may override it
- *   (maintenance access or administrator, ADR-0019) and the reason has at
+ *   (maintenance access or administrator, ADR-0022) and the reason has at
  *   least {@link MIN_OVERRIDE_REASON} characters.
  * @throws {Error} "Aircraft not found." for an aircraft not in the snapshot.
  */

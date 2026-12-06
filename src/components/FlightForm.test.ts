@@ -212,7 +212,7 @@ it("shows grounding reasons, asks maintenance or an administrator for an overrid
   );
   expect(blocked).not.toContain("Override reason");
   expect(blocked).toContain('<form><fieldset disabled="">');
-  // A pilot who also holds maintenance access may override (ADR-0019).
+  // A pilot who also holds maintenance access may override (ADR-0022).
   snapshot.groups.push({
     id: "mechanics",
     name: "Mechanics",

@@ -149,7 +149,7 @@ type FlightFormProps = {
  * @param props.keptType - The type a started flight was flown under (End
  *   flight), which it may keep if retired since.
  * @returns The form. A new flight queues in the outbox against the readings
- *   it opened with; a grounded aircraft needs an override (ADR-0019).
+ *   it opened with; a grounded aircraft needs an override (ADR-0022).
  *   A review needs a connection and shows the held entry beside the
  *   aircraft's current totals. Preflight without `onSavePreflight` refuses
  *   with "Preflight saving is unavailable.".
