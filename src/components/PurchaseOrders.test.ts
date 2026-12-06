@@ -640,6 +640,30 @@ describe("purchase order editor", () => {
     });
   });
 
+  it("puts the vendor and terms under Order, then the shipping address", () => {
+    const html = open();
+    const at = (text: string) => html.indexOf(text);
+    expect(
+      at('<section class="form-section po-order"><h3>Order</h3>'),
+    ).toBeGreaterThan(-1);
+    expect(at("[VendorPicker]")).toBeGreaterThan(at("<h3>Order</h3>"));
+    expect(at('<div class="po-terms">')).toBeGreaterThan(at("[VendorPicker]"));
+    expect(at('<section class="form-section po-ship-to">')).toBeGreaterThan(
+      at('<div class="po-terms">'),
+    );
+    expect(at("[SavedAddressPicker]")).toBeGreaterThan(at("po-ship-to"));
+  });
+
+  it("keeps each part's buttons in one row, with Add part as the quiet button", () => {
+    const html = open();
+    expect(html).toMatch(
+      /<div class="management-actions po-line-actions">(?:(?!<\/div>).)*Remove part 1/,
+    );
+    expect(html).toMatch(
+      /<button type="button" class="button po-add-part">[^]*?Add part/,
+    );
+  });
+
   it("refuses in order: no quantity, no vendor, unknown vendor", async () => {
     open({ ...draft(), vendor: "" });
     change("Part 1 quantity", "0");

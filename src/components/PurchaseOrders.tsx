@@ -894,36 +894,43 @@ function AddVendorStep({ editor }: { editor: Editor }) {
   );
 }
 
+// Vendor takes the whole first row, because its not-found prompt opens
+// beneath it; the three terms share the next row.
 function OrderFields({ editor }: { editor: Editor }) {
   const { draft, patch } = editor;
   return (
-    <div className="form-grid">
-      <VendorPicker
-        value={draft.vendor}
-        options={editor.vendorOptions}
-        disabled={!editor.writable}
-        onChange={(name, vendor) =>
-          vendor
-            ? editor.selectVendor(vendor)
-            : patch({
-                vendor: name,
-                vendorUuid: undefined,
-                vendorContact: "",
-                vendorAddressDetails: undefined,
-              })
-        }
-        onAdd={(name, quick) => editor.addVendor(name, quick)}
-      />
+    <>
+      <section className="form-section po-order">
+        <h3>Order</h3>
+        <VendorPicker
+          value={draft.vendor}
+          options={editor.vendorOptions}
+          disabled={!editor.writable}
+          onChange={(name, vendor) =>
+            vendor
+              ? editor.selectVendor(vendor)
+              : patch({
+                  vendor: name,
+                  vendorUuid: undefined,
+                  vendorContact: "",
+                  vendorAddressDetails: undefined,
+                })
+          }
+          onAdd={(name, quick) => editor.addVendor(name, quick)}
+        />
+        <div className="po-terms">
+          <OrderTermsFields editor={editor} />
+        </div>
+      </section>
       <ShipToField editor={editor} />
-      <OrderTermsFields editor={editor} />
-    </div>
+    </>
   );
 }
 
 function ShipToField({ editor }: { editor: Editor }) {
   const { draft, patch } = editor;
   return (
-    <div className="po-ship-to">
+    <section className="form-section po-ship-to">
       <SavedAddressPicker
         label="Shipping address"
         inventoryLocationName={
@@ -936,7 +943,7 @@ function ShipToField({ editor }: { editor: Editor }) {
           patch({ shippingAddress: address, shipTo: formatAddress(address) })
         }
       />
-    </div>
+    </section>
   );
 }
 
@@ -1323,7 +1330,7 @@ function LineNotes({ editor, line: l, inspection }: LineProps) {
 function LineButtons({ editor, line: l, index, initial }: LineProps) {
   const { draft, patch } = editor;
   return (
-    <>
+    <div className="management-actions po-line-actions">
       {!initial.version && (
         <button
           type="button"
@@ -1354,7 +1361,7 @@ function LineButtons({ editor, line: l, index, initial }: LineProps) {
       >
         Remove part {index + 1}
       </button>
-    </>
+    </div>
   );
 }
 
@@ -1370,7 +1377,7 @@ function EditorFooter({
     <>
       <button
         type="button"
-        className="button"
+        className="button po-add-part"
         onClick={() => patch({ lines: [...draft.lines, freshLine()] })}
       >
         Add part
