@@ -70,7 +70,7 @@ test("system administrators see all six sections with the moved panels", async (
     const extract = page
       .locator(section)
       .getByRole("region", { name: "CSV extract (partial)", exact: true });
-    await expect(extract).toContainText("It is not a backup");
+    await expect(extract).toContainText("Not a backup");
   }
   // The demo turns none of the deployment's optional features on, and says so.
   await expect(
