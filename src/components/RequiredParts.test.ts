@@ -21,7 +21,7 @@ import {
 
 const ui = vi.hoisted(() => ({ workspace: {} as Record<string, unknown> }));
 vi.mock("../data/store", () => ({ useWorkspace: () => ui.workspace }));
-vi.mock("./PartsRequests", () => ({
+vi.mock("./RequestPartsButton", () => ({
   RequestPartsButton: () => "[RequestPartsButton]",
 }));
 
@@ -83,6 +83,40 @@ describe("PartsAvailability", () => {
     expect(render([enough])).toContain(
       "Cached stock quantities — reconnect to verify.",
     );
+  });
+
+  it("tabulates each part, adding Expired only when a lot has expired", () => {
+    s.partsOnOrder = [{ stockUuid: "parts-stock", quantity: 4, shipped: 1 }];
+    const table = (parts: (typeof neededPart)[]) =>
+      renderToStaticMarkup(
+        h(PartsAvailability, { parts, layout: "table" }),
+      ).replace(/<span class="parts-table-caption"[^>]*>[^<]*<\/span>/g, "");
+    const headers = (html: string) =>
+      [...html.matchAll(/<th [^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    const cells = (html: string) =>
+      [...html.matchAll(/<td [^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+    const html = table([neededPart]);
+    expect(html).toContain('class="parts-availability is-table"');
+    expect(headers(html)).toEqual([
+      "Part",
+      "Need",
+      "Available",
+      "Short",
+      "On order",
+      "Shipped",
+    ]);
+    expect(cells(html)).toEqual([
+      '<span class="parts-table-number">FILTER-1</span><span class="parts-table-where">Main hangar</span>',
+      "3",
+      "2",
+      "1",
+      "4",
+      "1",
+    ]);
+    expect(html).toContain('<tr role="row" class="is-short">');
+    const stock = s.management!.find((r) => r.uuid === "parts-stock")!;
+    if (stock.kind === "stock") stock.expirationDate = "2000-01-01";
+    expect(headers(table([neededPart]))).toContain("Expired");
   });
 
   it("renders nothing without parts or a snapshot", () => {

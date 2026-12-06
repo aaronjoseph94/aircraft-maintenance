@@ -3,11 +3,11 @@
  *   availability, the Parts requests section, and reading a form's parts.
  * Layer: UI. React components; availability rules live in src/domain.
  * Dependencies: react, src/data/store.ts, src/domain (partsPlanning,
- *   partsRequests, model, requiredParts), ./ShopList, ./PartsRequests (lazy).
+ *   partsRequests, model, requiredParts), ./design, ./PartsRequests (lazy).
  */
 import { requestedParts } from "../domain/partsPlanning";
 import type { RequestSource } from "../domain/partsRequests";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useWorkspace } from "../data/store";
 import { type Discrepancy, type Snapshot } from "../domain/model";
 import {
@@ -15,9 +15,9 @@ import {
   requiredPartsSchema,
   type RequiredPart,
 } from "../domain/requiredParts";
-import { ShopPill } from "./ShopList";
-// Loaded on demand: the requests workspace pulls in purchase orders, vendors
-// and addresses, which the dashboard's parts summary does not need at startup.
+import { StatusPill } from "./design";
+// Loaded on demand: the dashboard's parts summary does not need the request
+// rules and records snapshot behind the button at startup.
 const RequestPartsButton = lazy(() =>
   import("./PartsRequests").then((m) => ({ default: m.RequestPartsButton })),
 );
@@ -45,13 +45,19 @@ export function requiredPartsFromForm(data: FormData) {
  *
  * @param props.source - When its parts request has lines, they replace
  *   `parts`.
+ * @param props.layout - "lines" (the default) gives one dotted line per
+ *   part; "table" gives a table of Part (number and location), Need,
+ *   Available, Short, Expired (only when a lot has expired), On order and
+ *   Shipped.
  */
 export function PartsAvailability({
   parts = [],
   source,
+  layout = "lines",
 }: {
   parts?: RequiredPart[];
   source?: RequestSource;
+  layout?: "lines" | "table";
 }) {
   const { snapshot, online, connected } = useWorkspace();
   if (!snapshot) return null;
@@ -60,19 +66,22 @@ export function PartsAvailability({
   const rows = partsAvailability(snapshot, parts);
   const unknown = rows.some((p) => p.available === undefined);
   const short = rows.some((p) => (p.shortage ?? 0) > 0);
+  const table = layout === "table";
   return (
-    <div className="parts-availability">
-      <ShopPill tone={unknown || short ? "warn" : "good"}>
+    <div className={"parts-availability" + (table ? " is-table" : "")}>
+      <StatusPill toneIcon tone={unknown || short ? "warn" : "good"}>
         {availabilityLabel(unknown, short)}
-      </ShopPill>
+      </StatusPill>
       {(!online || !connected) && (
         <small className="block">
           Cached stock quantities — reconnect to verify.
         </small>
       )}
-      {rows.map((p, i) => (
-        <PartLine key={i} s={snapshot} row={p} />
-      ))}
+      {table ? (
+        <PartsTable s={snapshot} rows={rows} />
+      ) : (
+        rows.map((p, i) => <PartLine key={i} s={snapshot} row={p} />)
+      )}
     </div>
   );
 }
@@ -100,8 +109,7 @@ export function RequiredPartsFields({
         value={JSON.stringify(initial)}
       />
       <p className="muted">
-        Manage parts, check inventory and order shortages through Parts / repair
-        requests.{" "}
+        Order and track parts in Parts / repair requests.{" "}
         {initial.length > 0 && "Your saved parts list prefills a new request."}
       </p>
       {source ? (
@@ -142,6 +150,80 @@ function PartLine({ s, row: p }: { s: Snapshot; row: AvailabilityRow }) {
       {` · On order ${onOrder}`}
       {` · Shipped ${shipped}`}
     </small>
+  );
+}
+
+// Explicit table roles: a narrow screen restacks the rows, and some browsers
+// drop table semantics when display changes. Each figure carries its own
+// caption there, hidden from screen readers, which read the header.
+function PartsTable({ s, rows }: { s: Snapshot; rows: AvailabilityRow[] }) {
+  const expired = rows.some((p) => (p.expired ?? 0) > 0);
+  const columns: string[] = [...PART_COLUMNS];
+  if (expired) columns.splice(columns.indexOf("On order"), 0, "Expired");
+  return (
+    <table className="parts-table" role="table" aria-label="Parts availability">
+      <thead role="rowgroup">
+        <tr role="row">
+          {columns.map((c) => (
+            <th key={c} role="columnheader" scope="col">
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows.map((p, i) => (
+          <PartRow key={i} s={s} row={p} expired={expired} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const PART_COLUMNS = [
+  "Part",
+  "Need",
+  "Available",
+  "Short",
+  "On order",
+  "Shipped",
+];
+
+function PartRow({
+  s,
+  row: p,
+  expired,
+}: {
+  s: Snapshot;
+  row: AvailabilityRow;
+  expired: boolean;
+}) {
+  const { onOrder, shipped } = orderProgress(s, p);
+  const short = p.shortage ?? 0;
+  return (
+    <tr role="row" className={short > 0 ? "is-short" : undefined}>
+      <td role="cell" className="parts-table-part">
+        <span className="parts-table-number">{p.partNumber}</span>
+        <span className="parts-table-where">{p.location}</span>
+      </td>
+      <PartFigure label="Need" value={p.quantity} />
+      <PartFigure label="Available" value={p.available ?? "unknown"} />
+      <PartFigure label="Short" value={short} />
+      {expired && <PartFigure label="Expired" value={p.expired ?? 0} />}
+      <PartFigure label="On order" value={onOrder} />
+      <PartFigure label="Shipped" value={shipped} />
+    </tr>
+  );
+}
+
+function PartFigure({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <td role="cell" className="parts-table-figure">
+      <span className="parts-table-caption" aria-hidden="true">
+        {label}
+      </span>
+      {value}
+    </td>
   );
 }
 

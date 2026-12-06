@@ -25,7 +25,8 @@
       // drop table semantics when display changes on table elements.
       "files": [
         "src/components/Components.tsx",
-        "src/components/Management.tsx"
+        "src/components/Management.tsx",
+        "src/components/RequiredParts.tsx"
       ],
       "rules": {
         "jsx-a11y/no-redundant-roles": "off",
