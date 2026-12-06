@@ -1,10 +1,11 @@
 /**
- * Responsibility: Pins who sees which navigation links in the app shell, the
- *   sidebar's counts and remembered groups, the top-bar title, the footer's
- *   About these records link and the phone's Log flight button.
+ * Responsibility: Pins who reaches which screen through the app shell, the
+ *   desktop menu's buttons, panels and counts, the account panel, the
+ *   screen title, the footer and the Log flight button.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/AppShell.tsx, src/data/demo.ts
- *   (demoSnapshot), tests/fixtures/menuRoles.ts, react-dom/server.
+ * Dependencies: src/components/AppShell.tsx, MainMenu.tsx, AccountMenu.tsx,
+ *   shellData.ts, src/data/demo.ts (demoSnapshot),
+ *   tests/fixtures/menuRoles.ts, react-dom/server.
  */
 // @vitest-environment node
 import { createElement, type ComponentProps, type ReactNode } from "react";
@@ -17,7 +18,10 @@ import {
   REACHABLE_SCREENS,
   roleSnapshot,
 } from "../../tests/fixtures/menuRoles";
-import { AppShell } from "./AppShell";
+import { AccountPanel } from "./AccountMenu";
+import { AppShell, useShellTitle } from "./AppShell";
+import { MenuPanel } from "./MainMenu";
+import { navGroups, useNavigation } from "./shellData";
 
 const view = { path: "/", routeId: "/", breakpoint: "desktop", unread: 0 };
 vi.mock("@tanstack/react-router", () => ({
@@ -30,11 +34,16 @@ vi.mock("@tanstack/react-router", () => ({
   Link: (props: {
     to: string;
     className?: string;
+    "aria-labelledby"?: string;
     children: ReactNode | ((state: { isActive: boolean }) => ReactNode);
   }) =>
     createElement(
       "a",
-      { href: props.to, className: props.className },
+      {
+        href: props.to,
+        className: props.className,
+        "aria-labelledby": props["aria-labelledby"],
+      },
       typeof props.children === "function"
         ? props.children({ isActive: false })
         : props.children,
@@ -56,6 +65,7 @@ const workspace = {
   online: true,
   connected: true,
   demo: false,
+  offlineReady: false,
   queue: [] as unknown[],
 };
 const shell = vi.hoisted(() => ({ appName: undefined as string | undefined }));
@@ -73,6 +83,7 @@ vi.mock("../data/store", () => ({
     { getState: () => workspace },
   ),
   previewDemoOwner: async () => {},
+  previewDemoBoard: async () => {},
 }));
 
 const owners = {
@@ -109,10 +120,42 @@ const render = (s: Snapshot = base) => {
   workspace.snapshot = s;
   return renderToStaticMarkup(createElement(AppShell, SHELL_PROPS, "Screen"));
 };
-const links = (html: string) =>
-  [...html.matchAll(/<span class="nav-text">([^<]+)<\/span>/g)].map(
+// The title the shell gives the document for the current address.
+function Title() {
+  return useShellTitle(useNavigation());
+}
+const title = (s: Snapshot = base) => {
+  workspace.snapshot = s;
+  return renderToStaticMarkup(createElement(Title));
+};
+const noCount = () => 0;
+// Every group's panel as if opened, after the Overview link the bar shows.
+function OpenPanels({ count = noCount }: { count?: (path: string) => number }) {
+  return navGroups(useNavigation()).map((group) =>
+    createElement(MenuPanel, { key: group.key, group, count, onClose() {} }),
+  );
+}
+const renderPanels = (s: Snapshot, count?: (path: string) => number) => {
+  workspace.snapshot = s;
+  return renderToStaticMarkup(createElement(OpenPanels, { count }));
+};
+const hrefs = (html: string) =>
+  [...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
+const names = (html: string) =>
+  [...html.matchAll(/<span class="menu-link-name"[^>]*>([^<]+)</g)].map((m) =>
+    m[1].replace("&amp;", "&"),
+  );
+const tabNames = (html: string) =>
+  [...html.matchAll(/class="menu-tab[^>]*>.*?<span>([^<]+)<\/span>/g)].map(
     (m) => m[1],
   );
+// The desktop menu in reading order: Overview, then each panel's screens.
+const menu = (s: Snapshot) => [
+  ...hrefs(render(s).match(/<nav aria-label="Main".*?<\/nav>/)?.[0] ?? ""),
+  ...hrefs(renderPanels(s)),
+];
+const tabs = (s: Snapshot) =>
+  hrefs(render(s).match(/<nav class="tabbar".*?<\/nav>/)?.[0] ?? "");
 
 describe("AppShell", () => {
   afterEach(() => {
@@ -123,124 +166,219 @@ describe("AppShell", () => {
       unread: 0,
     });
     shell.appName = undefined;
-    vi.unstubAllGlobals();
+    workspace.online = true;
+    workspace.offlineReady = false;
   });
 
-  // charAt(0) would split an emoji into half a surrogate pair.
-  it("starts the rail with the install name's first character, whole", () => {
-    view.breakpoint = "tablet";
-    shell.appName = "\u{1F6E9} Skyline";
-    expect(render()).toMatch(/class="rail-brand"[^>]*>\u{1F6E9}<\/a>/u);
-  });
-
-  it("lets each role reach exactly its recorded screens, in menu order", () => {
+  it("lets each role reach exactly its recorded screens from the desktop menu", () => {
     for (const role of MENU_ROLES) {
-      const html = render(roleSnapshot(role));
-      const nav = html.match(/<nav aria-label="Main">(.*?)<\/nav>/)?.[1] ?? "";
-      const paths = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-      expect([role, [...new Set(paths)]]).toEqual([
+      const shown = menu(roleSnapshot(role));
+      expect([role, [...shown].sort()]).toEqual([
         role,
-        REACHABLE_SCREENS[role],
+        [...REACHABLE_SCREENS[role]].sort(),
       ]);
+      expect(new Set(shown).size).toBe(shown.length);
     }
   });
 
-  it("gives administrators every link, ending with Administration, Costs, Board view, Glossary and Settings", () => {
-    const shown = links(render(asUser("admin")));
-    expect(shown).toContain("Inventory");
-    expect(shown.slice(-5)).toEqual([
-      "Administration",
-      "Costs",
-      "Board view",
-      "Glossary",
-      "Settings",
+  it("puts only menu screens on the phone tab bar", () => {
+    view.breakpoint = "phone";
+    for (const role of MENU_ROLES)
+      for (const path of tabs(roleSnapshot(role)))
+        expect([role, REACHABLE_SCREENS[role]]).toEqual([
+          role,
+          expect.arrayContaining([path]),
+        ]);
+    expect(tabs(roleSnapshot("pilot"))).toEqual(["/", "/flights"]);
+    expect(tabs(roleSnapshot("mechanic"))).toEqual([
+      "/",
+      "/flights",
+      "/inspections",
     ]);
   });
 
+  it("shows Overview and a button per group on the desktop bar, and no screen of a closed panel", () => {
+    const bar = render(asUser("admin"));
+    expect(tabNames(bar)).toEqual(["Overview", "Fly", "Maintain", "Manage"]);
+    expect(bar).toContain(
+      'id="menu-tab-fly" class="menu-tab" aria-expanded="false">',
+    );
+    expect(bar).not.toContain("menu-link");
+    expect(bar).not.toContain("menu-panel-title");
+  });
+
+  it("gives tablets the desktop bar's menu and account button", () => {
+    view.breakpoint = "tablet";
+    expect(tabNames(render())).toEqual([
+      "Overview",
+      "Fly",
+      "Maintain",
+      "Manage",
+    ]);
+    expect(render()).toContain('aria-label="Account"');
+  });
+
+  it("leaves out the button of a group with no screen to show", () => {
+    expect(tabNames(render(asUser("owner")))).toEqual(["Overview", "Manage"]);
+    expect(tabNames(render(asUser("board")))).toEqual(["Manage"]);
+    expect(tabNames(render(asUser("pilot")))).toEqual([
+      "Overview",
+      "Fly",
+      "Manage",
+    ]);
+  });
+
+  it("lays a panel out in named columns, each screen by its name only", () => {
+    const panels = renderPanels(asUser("admin"));
+    const columns = [...panels.matchAll(/menu-column-title"[^>]*>([^<]+)</g)];
+    expect(columns.map((m) => m[1])).toEqual([
+      "Plan",
+      "Record",
+      "Due and planned",
+      "Work",
+      "Parts",
+      "Fleet and people",
+      "Purchasing",
+      "Records",
+      "This device",
+    ]);
+    expect(panels).toContain('aria-label="Close menu"');
+    expect(panels).toMatch(/menu-link-name"[^>]*>Flight log<\/span><\/span>/);
+  });
+
   it("keeps inventory and purchasing links for program administrators", () => {
-    const shown = links(render(asUser("mechanic")));
+    expect(names(renderPanels(asUser("admin")))).toContain("Inventory");
+    const shown = names(renderPanels(asUser("mechanic")));
     expect(shown).toContain("Work orders");
     for (const link of ["Inventory", "Purchase orders", "Vendors", "Costs"])
       expect(shown).not.toContain(link);
   });
 
   it("shows pilots only pilot navigation, and owners only the overview, with the Glossary for both", () => {
-    const pilot = links(render(asUser("pilot")));
+    const pilot = names(renderPanels(asUser("pilot")));
     expect(pilot).toContain("Flight log");
     expect(pilot).not.toContain("Work orders");
     expect(pilot).not.toContain("Administration");
-    expect(pilot.slice(-2)).toEqual(["Glossary", "Settings"]);
-    expect(links(render(asUser("owner")))).toEqual(["Overview", "Glossary"]);
+    expect(pilot.slice(-3)).toEqual(["Glossary", "Sync center", "Settings"]);
+    expect(names(renderPanels(asUser("owner")))).toEqual(["Glossary"]);
   });
 
-  it("shows sidebar counts above 99 as 99+", () => {
-    view.unread = 120;
-    expect(render()).toContain('<span class="nav-count">99+</span>');
+  it("counts unread alerts and waiting entries on their links, as 99+ above 99", () => {
+    const counts = (path: string) =>
+      ({ "/alerts": 120, "/sync": 2 })[path] ?? 0;
+    const panels = renderPanels(asUser("admin"), counts);
+    expect(panels).toMatch(/<span class="nav-count"[^>]*>99\+<\/span>/);
+    expect(panels).toMatch(/<span class="nav-count"[^>]*>2<\/span>/);
+    expect(panels.match(/nav-count/g)).toHaveLength(2);
   });
 
-  it("remembers closed sidebar groups, and opens them all after bad storage", () => {
-    const closed = (stored: string) => {
-      vi.stubGlobal("localStorage", { getItem: () => stored });
-      return render().match(/class="nav-group closed"/g)?.length ?? 0;
-    };
-    expect(closed('["fly","unknown"]')).toBe(1);
-    expect(closed("not json")).toBe(0);
+  it("names a counted link by its screen and its count", () => {
+    const panels = renderPanels(asUser("admin"), (path) =>
+      path === "/alerts" ? 3 : 0,
+    );
+    const alerts = panels.match(/<a href="\/alerts"[^>]*>/)?.[0] ?? "";
+    const [nameId, countId] = (
+      alerts.match(/aria-labelledby="([^"]+)"/)?.[1] ?? ""
+    ).split(" ");
+    expect(panels).toContain(`id="${nameId}">Alerts<`);
+    expect(panels).toContain(`id="${countId}">3<`);
+  });
+
+  it("marks the group that holds the screen being shown", () => {
+    view.path = "/work-orders/abc";
+    const current = render().match(/<button[^>]*aria-current="true"[^>]*>/g);
+    expect(current).toHaveLength(1);
+    expect(current?.[0]).toContain('id="menu-tab-maintain"');
+  });
+
+  it("links the install's whole name, emoji included, to the overview", () => {
+    shell.appName = "\u{1F6E9} Skyline";
+    for (const breakpoint of ["desktop", "phone"]) {
+      view.breakpoint = breakpoint;
+      expect(render()).toMatch(
+        /<a href="\/"[^>]*><span class="ds-wordmark[^"]*topbar-wordmark">\u{1F6E9} Skyline<\/span><\/a>/u,
+      );
+    }
+  });
+
+  it("says Connected, Ready offline once cached, and Offline in words", () => {
+    const connection = () =>
+      render()
+        .match(/<span class="connection [^"]*" title="([^"]+)"/)
+        ?.slice(1);
+    expect(connection()).toEqual(["Connected"]);
+    workspace.offlineReady = true;
+    expect(connection()).toEqual(["Connected · Ready offline"]);
+    workspace.online = false;
+    expect(render()).toContain('class="connection offline" title="Offline"');
+    expect(render()).toContain('<span class="connection-label">Offline</span>');
   });
 
   it("titles nested screens by their section, unknown ones Page not found, and reduced views by their name", () => {
-    view.breakpoint = "tablet";
     view.path = "/manuals/abc";
-    expect(render()).toContain("<span>Reference library</span>");
+    expect(title()).toBe("Reference library");
     view.path = "/aircraft/setup/abc";
-    expect(render()).toContain("<span>Set up an aircraft</span>");
+    expect(title()).toBe("Set up an aircraft");
     view.path = "/nowhere";
     view.routeId = "__root__";
-    expect(render()).toContain("<span>Page not found</span>");
+    expect(title()).toBe("Page not found");
     view.path = "/settings";
     view.routeId = "/settings";
-    expect(render(asUser("owner"))).toContain("<span>Owner portal</span>");
+    expect(title(asUser("owner"))).toBe("Owner portal");
     view.path = "/glossary";
     view.routeId = "/glossary";
-    expect(render(asUser("owner"))).toContain("<span>Glossary</span>");
+    expect(title(asUser("owner"))).toBe("Glossary");
   });
 
   it("titles About these records the same for every view, and links it from the footer", () => {
-    view.breakpoint = "tablet";
     view.path = "/about";
     view.routeId = "/about";
     for (const role of ["admin", "pilot", "owner", "board"] as const) {
-      const html = render(asUser(role));
-      expect(html).toContain("<span>About these records</span>");
-      expect(html).toMatch(
+      expect(title(asUser(role))).toBe("About these records");
+      expect(render(asUser(role))).toMatch(
         /<footer class="app-footer">.*<a href="\/about" class="standalone-link">About these records<\/a>/,
       );
     }
   });
 
   it("titles the privacy notice and terms of use pages the same for every view", () => {
-    view.breakpoint = "tablet";
     const pages = [
       ["/privacy", "Privacy notice"],
       ["/terms", "Terms of use"],
     ];
-    for (const [path, title] of pages)
+    for (const [path, name] of pages)
       for (const role of ["admin", "pilot", "owner", "board"] as const) {
         view.path = path;
         view.routeId = path;
-        expect(render(asUser(role))).toContain(`<span>${title}</span>`);
+        expect(title(asUser(role))).toBe(name);
       }
   });
 
-  it("labels the sidebar profile with the role Settings shows", () => {
-    expect(render(asUser("admin"))).toContain(
-      "<small>System administrator</small>",
-    );
-    expect(render(asUser("mechanic"))).toContain("<small>Mechanic</small>");
+  it("shows no keyboard shortcut hint in the footer", () => {
+    expect(render()).not.toMatch(/shortcut/i);
   });
 
-  it("offers Log flight on phones only to those who may log a flight", () => {
-    view.breakpoint = "phone";
-    expect(render(asUser("pilot"))).toContain("Log flight");
-    expect(render(asUser("owner"))).not.toContain("Log flight");
+  it("labels the account panel's profile with the role Settings shows", () => {
+    const panel = (s: Snapshot) => {
+      workspace.snapshot = s;
+      return renderToStaticMarkup(createElement(AccountPanel, { exit() {} }));
+    };
+    expect(panel(asUser("admin"))).toContain(
+      "<small>System administrator</small>",
+    );
+    expect(panel(asUser("mechanic"))).toContain("<small>Mechanic</small>");
+    expect(panel(asUser("mechanic"))).toContain('href="/settings"');
+    expect(panel(asUser("owner"))).not.toContain('href="/settings"');
+    expect(panel(asUser("owner"))).toContain(
+      "Other changes: ask an administrator.",
+    );
+  });
+
+  it("offers Log flight at every width only to those who may log a flight", () => {
+    for (const breakpoint of ["desktop", "tablet", "phone"]) {
+      view.breakpoint = breakpoint;
+      expect(render(asUser("pilot"))).toContain("Log flight");
+      expect(render(asUser("owner"))).not.toContain("Log flight");
+    }
   });
 });

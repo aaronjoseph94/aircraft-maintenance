@@ -1,0 +1,857 @@
+/*
+ * Responsibility: The application shell: the top bar on the header band, the
+ *   menu capsule and its panel, the account panel, the phone tab bar, the
+ *   "All sections" sheet and the footer.
+ * Layer: UI. Styles for AppShell.tsx, MainMenu.tsx and AccountMenu.tsx.
+ * Dependencies: src/styles/tokens.css (tokens, keyframes), src/styles.css
+ *   (.icon-button), src/styles/design.css (ds-dialog, ds-round-button,
+ *   ds-wordmark, ds-page-header, which continues the band).
+ *
+ * The bar is 64px tall at every width because the outbox line and several
+ * screens stick just below it. Everything on the band is white or glass;
+ * panels that open from it are ordinary white cards.
+ */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+.main-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  /* The page header's band is as wide as the window; this trims it. */
+  overflow-x: clip;
+}
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: var(--page-pad-top) var(--page-pad-x) clamp(40px, 5vw, 64px);
+}
+/* The empty outbox line shares the legacy .empty class name (styles.css),
+ * whose bottom margin would push every screen down by 24px. */
+.main-area > .outbox-line.empty {
+  margin: 0;
+}
+/* The page header paints the band from the top of the page, so whatever
+ * comes before it (staging label, demo banner, notices, the workspace error)
+ * is lifted above the band, or the band would hide it. .ds-notice is listed
+ * so the install notice stays above it without :has (Firefox before 121). */
+main > :is(.demo-banner, .notice, .ds-notice, .error),
+main > :has(~ * .ds-page-header),
+main :has(~ .ds-page-header) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--topbar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 var(--page-pad-x);
+  background: var(--band-text);
+  color: var(--on-band);
+}
+.app-layout:not(.phone) .topbar {
+  background: var(--band);
+}
+/* The menu and account panels are white sheets: they keep the plain ring. */
+.topbar :focus-visible:not(:is(.menu-panel, .account-panel) *) {
+  outline-color: var(--band-focus-ink);
+  box-shadow: var(--band-focus-halo);
+}
+/* The wordmark sits bare on the sky, with no glass box. */
+.topbar-brand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  border-radius: var(--radius-control);
+}
+.topbar-brand:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+/* The install's name in white on the band; a logo may stand 54px tall on
+ * the 64px bar (32px on a phone). */
+.topbar-wordmark {
+  color: var(--on-band);
+  white-space: nowrap;
+}
+.topbar-wordmark.ds-wordmark-logo img {
+  max-height: 54px;
+}
+.topbar-wordmark.ds-wordmark-sm.ds-wordmark-logo img {
+  max-height: 32px;
+}
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+.topbar-title > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.topbar-status .icon-button {
+  width: var(--control-h);
+  height: var(--control-h);
+  border: 1px solid var(--glass-line);
+  border-radius: 50%;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--on-band);
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
+}
+.topbar-status .icon-button:hover:not(:disabled) {
+  background: var(--band-ink);
+  color: var(--on-band);
+}
+.topbar-log {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad-x) 0 var(--control-pad-x-small);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--on-band);
+  color: var(--band-ink);
+  font-size: var(--control-fs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  transition: transform var(--dur-fast) var(--ease);
+}
+:is(.topbar-log, .menu-tab, .account-button, .topbar .icon-button):active {
+  transform: scale(var(--press-scale));
+}
+
+/* Connection: online is a glass circle like the bell's, with its word kept
+ * for screen readers; offline is a white chip with ink words. */
+.connection {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  white-space: nowrap;
+}
+.connection.live {
+  width: var(--control-h);
+  height: var(--control-h);
+  border: 1px solid var(--glass-line);
+  border-radius: 50%;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--on-band);
+}
+.connection.offline {
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad-x-small) 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--on-band);
+  color: var(--band-ink);
+  font-size: var(--control-fs-small);
+  font-weight: var(--fw-medium);
+}
+.connection.live .connection-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.alert-bell {
+  position: relative;
+}
+.alert-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--on-band);
+  color: var(--band-ink);
+  font-size: 12px;
+  font-weight: var(--fw-semibold);
+  line-height: 19px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Menu capsule and panel (≥760px) ---------- */
+.menu {
+  min-width: 0;
+}
+/* Fixed spacing tokens, not the control ones: on a touch laptop those grow,
+ * and the bar would overflow just above the 1100px desktop width. */
+.menu-capsule {
+  display: flex;
+  gap: var(--space-2);
+  padding: 5px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.menu-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--on-band);
+  font-size: var(--control-fs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur),
+    color var(--dur),
+    transform var(--dur-fast) var(--ease);
+}
+.menu-tab > svg:last-child:not(:first-child) {
+  transition: transform var(--dur) var(--ease);
+}
+.menu-tab[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.menu-tab:is(.active, [aria-expanded="true"]) {
+  background: var(--on-band);
+  color: var(--band-ink);
+}
+/* Dims the page under the open panel. Behind the bar's controls, which stay
+ * usable, and above everything the bar is above. */
+.menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--scrim);
+  animation: fade var(--dur) both;
+}
+.menu-panel,
+.account-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  z-index: 1;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+  animation: drop var(--dur) var(--ease) both;
+}
+.menu-panel {
+  left: var(--page-pad-x);
+  right: var(--page-pad-x);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--page-pad-x));
+  /* The vh line is the fallback for browsers without dynamic viewport units. */
+  max-height: calc(100vh - var(--topbar-h) - 28px);
+  max-height: calc(100dvh - var(--topbar-h) - 28px);
+  margin-inline: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 6px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.menu-panel-title {
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: var(--fw-medium);
+}
+.menu-panel-about {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.menu-panel .menu-columns {
+  padding-top: 16px;
+}
+
+/* Columns and links, shared by the panel and the "All sections" sheet. */
+.menu-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 20px;
+}
+.menu-column {
+  flex: 0 1 270px;
+  width: 270px;
+  max-width: 100%;
+  min-width: 0;
+}
+.menu-column-title {
+  padding: 0 10px 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+}
+.menu-column ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: var(--row-radius);
+  color: var(--text);
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
+}
+.menu-link:active {
+  transform: scale(var(--press-scale));
+}
+.menu-link:is(.active, [aria-current="page"]) {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+.menu-link-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
+}
+.menu-link:is(.active, [aria-current="page"]) .menu-link-icon {
+  background: var(--blue-fill);
+  color: var(--on-blue);
+}
+.menu-link-text {
+  flex: 1;
+  min-width: 0;
+}
+.menu-link-name {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: var(--fw-medium);
+}
+.nav-count {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: var(--fw-medium);
+}
+
+/* ---------- Account panel, profile and Flight Program switcher ----------
+ * Rows share one 12px inset so the avatar, the switcher, the icons and
+ * Sign out line up on a single edge. */
+.account {
+  position: relative;
+  flex: none;
+}
+.account-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.account-panel {
+  right: 0;
+  display: grid;
+  /* A select is as wide as its longest option; without a shrinkable track a
+   * long Flight Program name pushed the switcher out of the panel. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: min(340px, calc(100vw - 2 * var(--page-pad-x)));
+  padding: 12px;
+}
+.account-panel > .sheet-note {
+  margin: 0;
+  padding: 4px 12px;
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  line-height: 1.3;
+}
+.avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+}
+.account-button .avatar {
+  width: var(--control-h);
+  height: var(--control-h);
+  background: var(--on-band);
+  color: var(--band-ink);
+}
+.profile-text {
+  flex: 1;
+  min-width: 0;
+}
+.profile-text :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.profile-text strong {
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.profile-text small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.profile {
+  display: grid;
+  gap: 4px;
+}
+.account-rows {
+  display: grid;
+  gap: 2px;
+}
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--row-radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: start;
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
+}
+.account-row > svg {
+  flex: none;
+  color: var(--muted);
+  transition: color var(--dur-fast);
+}
+.account-row:active {
+  transform: scale(var(--press-scale));
+}
+.account-signout {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.account-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 4px;
+  border-top: 1px solid var(--border);
+}
+.program-switcher {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 4px 12px 8px;
+  cursor: pointer;
+}
+.program-switcher-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.program-switcher-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+  color: var(--text);
+}
+.program-switcher-field > svg:first-child {
+  flex: none;
+  color: var(--blue-ink);
+}
+.program-switcher select {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  outline: 0;
+  cursor: pointer;
+}
+.program-switcher select:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.program-switcher:has(select:focus-visible) .program-switcher-field {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.program-caret {
+  flex: none;
+  color: var(--muted);
+}
+
+/* ---------- Bottom tab bar (<760px) ---------- */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -14px 32px -18px rgba(15, 27, 61, 0.2);
+}
+.tabbar > a,
+.tabbar > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  border: 0;
+  background: transparent;
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+  padding: 6px 1px;
+  transition:
+    background-color var(--dur),
+    color var(--dur),
+    transform var(--dur-fast) var(--ease);
+}
+.tabbar > :is(a, button):active {
+  transform: scale(var(--press-scale));
+}
+/* The page's break-anywhere rule would split "Inspections" mid-word on the
+   narrowest phones; the label shrinks, then truncates cleanly. */
+.tabbar > :is(a, button) > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 340px) {
+  .tabbar {
+    padding-inline: 4px;
+  }
+  .tabbar > :is(a, button) {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+}
+.tabbar .tab-icon {
+  display: grid;
+  place-items: center;
+}
+.tabbar > a.active {
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+  font-weight: var(--fw-medium);
+}
+.tabbar > .tab-log {
+  color: var(--text);
+}
+.tabbar > .tab-log .tab-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  transform: translateY(-12px);
+  margin-bottom: -12px;
+  box-shadow: var(--shadow-btn);
+}
+
+/* ---------- "All sections" sheet: always a bottom sheet ---------- */
+dialog.ds-dialog.more-sheet {
+  padding: 0;
+  place-items: end stretch;
+}
+.more-sheet .ds-dialog-panel {
+  width: 100%;
+  max-width: none;
+  max-height: 86vh;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  animation: sheet var(--dur-slow) var(--ease) both;
+}
+.more-sheet .ds-dialog-header {
+  align-items: center;
+  padding: 22px 20px 10px;
+}
+.more-sheet .ds-dialog-body {
+  padding: 4px 14px calc(22px + env(safe-area-inset-bottom));
+}
+.more-sheet .program-switcher {
+  margin: 0 0 6px;
+  padding-inline: 10px;
+}
+.sheet-group {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+/* Two classes, to outrank the small uppercase h3 of dialog forms. */
+.more-sheet .sheet-group h3 {
+  margin: 0 10px 12px;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+.more-sheet .menu-column {
+  flex: 1 1 260px;
+  width: auto;
+}
+.more-sheet .account-demo {
+  margin: 14px 6px 0;
+  width: auto;
+}
+.more-sheet .profile {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.more-sheet :is(.account-identity, .account-row) {
+  padding-inline: 10px;
+}
+.sheet-note {
+  margin: 12px 6px 0;
+  font-size: 13px;
+}
+
+/* ---------- Footer ---------- */
+.app-footer {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 18px var(--page-pad-x);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* The footer's links sit in muted text beside plain labels, and are the only
+ * way owner and board views reach About these records, so they need a cue
+ * beyond colour. */
+.app-footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Breakpoints ---------- */
+.app-layout.phone .main-area {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom));
+}
+/* A narrow bar keeps every control and every group's name: the group icons,
+ * then the Log flight word (still the button's name for screen readers),
+ * then the carets and the brand (the Overview tab is the same link) give
+ * way. Container queries measure the bar itself, so "Larger text", which
+ * zooms the page, steps down too. Widths are what each step needs. */
+.app-layout:not(.phone) .topbar {
+  container-type: inline-size;
+}
+@container (max-width: 1039px) {
+  .menu-capsule {
+    gap: var(--space-1);
+    padding: 4px;
+  }
+  .menu-tab {
+    gap: 4px;
+    padding: 0 var(--space-3);
+  }
+  .menu-tab > svg:first-child {
+    display: none;
+  }
+  .topbar-status {
+    gap: 6px;
+  }
+}
+@container (max-width: 849px) {
+  .topbar-log {
+    padding: 0;
+  }
+  .topbar-log-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+/* An open group still shows as the white tab and by aria-expanded. */
+@container (max-width: 774px) {
+  .menu-tab > svg:last-child,
+  .topbar-brand {
+    display: none;
+  }
+}
+/* A phone bar is tighter: smaller gaps and a smaller connection circle. */
+@media (max-width: 759px) {
+  /* A control scrolled into view, as by Tab, stops above the fixed tab bar
+     (78px; larger text zooms both), not under it (WCAG 2.4.11). */
+  html {
+    scroll-padding-bottom: calc(78px + 12px + env(safe-area-inset-bottom));
+  }
+  .topbar-status {
+    gap: 6px;
+  }
+  /* The page header starts close under the bar, so content shows sooner. */
+  main {
+    padding-top: var(--space-2);
+  }
+  .connection.live {
+    width: 40px;
+    height: 40px;
+  }
+  /* Offline keeps its word on a phone: it changes what can be saved. */
+  .connection.offline {
+    padding: 0 12px 0 10px;
+  }
+  .app-footer {
+    font-size: 12.5px;
+  }
+}
+
+/* ---------- Motion ----------
+ * tokens.css stops all of it under prefers-reduced-motion. Hover states are
+ * for mouse-and-keyboard screens only, so none sticks after a tap. */
+@media (hover: hover) and (pointer: fine) {
+  .menu-tab:hover:not(.active, [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--on-band) 16%, transparent);
+  }
+  .menu-link:hover:not(.active, [aria-current="page"]),
+  .account-row:hover {
+    background: var(--row-hover-bg);
+  }
+  .account-row:hover > svg {
+    color: var(--blue-ink);
+  }
+  .account-signout .account-row:hover {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+  .account-signout .account-row:hover > svg {
+    color: inherit;
+  }
+  .program-switcher:hover .program-switcher-field {
+    box-shadow: inset 0 0 0 1px var(--control-border);
+  }
+  .topbar-log:hover {
+    transform: translateY(var(--lift-button));
+  }
+}
+
+/* The panel's columns rise in turn on every screen. */
+.menu-column {
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+.menu-column:nth-child(2) {
+  animation-delay: calc(var(--stagger) * 0.5);
+}
+.menu-column:nth-child(3) {
+  animation-delay: var(--stagger);
+}
+.menu-column:nth-child(4) {
+  animation-delay: calc(var(--stagger) * 1.5);
+}

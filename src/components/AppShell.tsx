@@ -1,116 +1,60 @@
 /**
- * Responsibility: The application shell: white grouped sidebar (≥1100px),
- *   icon rail (760–1099px), phone top bar and bottom tab bar (<760px), the
- *   "All sections" sheet, the top bar and the footer.
+ * Responsibility: The application shell on the header band: the top bar
+ *   with the menu capsule and account panel (≥760px), the phone top bar,
+ *   bottom tab bar and "All sections" sheet (<760px), and the footer.
  * Layer: UI. React components around the routed screens.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data (store, pendingEntries), src/domain (pilotView, ownerView,
- *   boardView, legalTexts, memberRole, programs, model, settingsAnchors),
- *   ./Alerts, ./UserProfile, ./FlightForm, ./OutboxLine, ./installBranding,
- *   ./brandingImages, ./KeyboardShortcuts, ./ui, ./design.
+ *   src/data/store, src/domain (navigation, ownerView, boardView, legalTexts,
+ *   settingsAnchors, model), ./MainMenu, ./AccountMenu, ./shellData,
+ *   ./Alerts, ./FlightForm, ./OutboxLine, ./installBranding,
+ *   ./brandingImages, ./ui, ./design, src/styles/shell.css.
  */
 import { useState, type ReactNode } from "react";
 import { Link, rootRouteId, useRouterState } from "@tanstack/react-router";
 import {
-  Airplane,
-  AirplaneTakeoff,
-  ArrowsClockwise,
-  Bell,
-  BookOpen,
-  BookOpenText,
-  Books,
-  Buildings,
-  CalendarBlank,
-  CalendarDots,
-  Cards,
-  CaretDown,
-  ClipboardText,
-  ClockCounterClockwise,
-  Cube,
-  CurrencyCircleDollar,
-  GearSix,
+  CloudCheck,
+  CloudSlash,
   List,
-  ListChecks,
-  MapPin,
   Moon,
-  Package,
   Plus,
-  Presentation,
-  Receipt,
-  Scan,
-  ShieldCheck,
-  SignOut,
-  SquaresFour,
-  Stack,
-  Storefront,
   Sun,
-  Users,
-  Warning,
-  Wrench,
 } from "@phosphor-icons/react";
-import { ownEntries } from "../data/pendingEntries";
-import {
-  useWorkspace,
-  previewDemoBoard,
-  previewDemoOwner,
-} from "../data/store";
-import { isPilotView, pilotNavigation } from "../domain/pilotView";
-import { memberRoleLabel } from "../domain/memberRole";
+import { useWorkspace } from "../data/store";
 import { isOwnerView } from "../domain/ownerView";
 import { isBoardView } from "../domain/boardView";
-import { programPermission } from "../domain/programs";
+import { OVERVIEW_PATH } from "../domain/navigation";
 import { ABOUT_PATH } from "../domain/settingsAnchors";
 import { LEGAL_KINDS, LEGAL_PATHS, LEGAL_TITLES } from "../domain/legalTexts";
 import { can, type Snapshot } from "../domain/model";
-import { AlertBell, useUnreadAlertCount } from "./Alerts";
-import { MyCertifications } from "./UserProfile";
+import {
+  AccountMenu,
+  DemoSection,
+  Profile,
+  ProgramSwitcher,
+  ReducedViewNote,
+} from "./AccountMenu";
+import { AlertBell } from "./Alerts";
 import { FlightForm } from "./FlightForm";
+import { MainMenu, MenuColumns, MenuLink } from "./MainMenu";
 import { OutboxLine } from "./OutboxLine";
+import {
+  isReducedView,
+  navGroups,
+  useCounts,
+  useNavigation,
+  type NavItem,
+} from "./shellData";
 import { useBrandingImageSrc } from "./brandingImages";
 import {
   useInstallAppName,
   useInstallTitle,
   useProfileBranding,
 } from "./installBranding";
-import {
-  ShortcutsHelp,
-  hasKeyboardPointer,
-  useKeyboardShortcuts,
-} from "./KeyboardShortcuts";
-import { Modal, errorText } from "./ui";
-import {
-  Dialog,
-  StatusPill,
-  Wordmark,
-  useBreakpoint,
-  useTheme,
-  type IconType,
-} from "./design";
+import { Modal } from "./ui";
+import { Dialog, Wordmark, useBreakpoint, useTheme } from "./design";
+import "../styles/shell.css";
 
-type GroupKey = "fly" | "maintain" | "manage";
-type NavItem = {
-  path: string;
-  label: string;
-  icon: IconType;
-  group: GroupKey;
-};
-type WorkspaceLink = NavItem & { adminOnly?: boolean };
-
-const NAV_GROUPS: { key: GroupKey; label: string }[] = [
-  { key: "fly", label: "Fly" },
-  { key: "maintain", label: "Maintain" },
-  { key: "manage", label: "Manage" },
-];
-const RAIL_PATHS = [
-  "/",
-  "/flights",
-  "/discrepancies",
-  "/inspections",
-  "/work-orders",
-  "/inventory",
-  "/admin",
-];
-// Screens reached from inside other screens, for the top-bar title.
+// Screens reached from inside other screens, for the page title.
 const EXTRA_TITLES: [RegExp, string][] = [
   [/^\/aircraft\/setup/, "Set up an aircraft"],
   [/^\/manuals\//, "Reference library"],
@@ -118,194 +62,12 @@ const EXTRA_TITLES: [RegExp, string][] = [
   [/^\/task-cards/, "Job cards"],
   [/^\/components\//, "Components"],
 ];
-// Workspace links in group order; the owner and pilot views filter them.
-const WORKSPACE_LINKS: WorkspaceLink[] = [
-  { path: "/", label: "Overview", icon: SquaresFour, group: "fly" },
-  {
-    path: "/flight-plans",
-    label: "Flight plans",
-    icon: AirplaneTakeoff,
-    group: "fly",
-  },
-  { path: "/checklists", label: "Checklists", icon: ListChecks, group: "fly" },
-  { path: "/flights", label: "Flight log", icon: BookOpen, group: "fly" },
-  {
-    path: "/discrepancies",
-    label: "Discrepancies",
-    icon: Warning,
-    group: "fly",
-  },
-  {
-    path: "/inspections",
-    label: "Inspections",
-    icon: ClipboardText,
-    group: "maintain",
-  },
-  {
-    path: "/planning",
-    label: "Planning",
-    icon: CalendarDots,
-    group: "maintain",
-  },
-  {
-    path: "/planning/calendar",
-    label: "Maintenance calendar",
-    icon: CalendarBlank,
-    group: "maintain",
-  },
-  {
-    path: "/airworthiness",
-    label: "Airworthiness directives",
-    icon: ShieldCheck,
-    group: "maintain",
-  },
-  {
-    path: "/work-orders",
-    label: "Work orders",
-    icon: Wrench,
-    group: "maintain",
-  },
-  // Readable by every workspace member, like Work orders; creating,
-  // editing and signing check maintenance access on the aircraft.
-  { path: "/task-cards", label: "Job cards", icon: Cards, group: "maintain" },
-  {
-    path: "/parts-requests",
-    label: "Parts & repair requests",
-    icon: Package,
-    group: "maintain",
-  },
-  {
-    path: "/components",
-    label: "Components",
-    icon: Cube,
-    group: "maintain",
-  },
-  { path: "/scan", label: "Scan label", icon: Scan, group: "maintain" },
-  {
-    path: "/inventory",
-    label: "Inventory",
-    icon: Stack,
-    group: "maintain",
-    adminOnly: true,
-  },
-  {
-    path: "/programs",
-    label: "Flight Programs",
-    icon: Buildings,
-    group: "manage",
-  },
-  { path: "/aircraft", label: "Aircraft", icon: Airplane, group: "manage" },
-  {
-    path: "/purchase-orders",
-    label: "Purchase orders",
-    icon: Receipt,
-    group: "manage",
-    adminOnly: true,
-  },
-  {
-    path: "/vendors",
-    label: "Vendors",
-    icon: Storefront,
-    group: "manage",
-    adminOnly: true,
-  },
-  {
-    path: "/saved-addresses",
-    label: "Saved addresses",
-    icon: MapPin,
-    group: "manage",
-  },
-  {
-    path: "/manuals",
-    label: "Reference library",
-    icon: Books,
-    group: "manage",
-  },
-  {
-    path: "/sync",
-    label: "Sync center",
-    icon: ArrowsClockwise,
-    group: "manage",
-  },
-  {
-    path: "/history",
-    label: "Change history",
-    icon: ClockCounterClockwise,
-    group: "manage",
-  },
-  // Alerts were reachable only from the bell; the bell stays, and the link
-  // follows the same owner / pilot filters as every workspace link.
-  { path: "/alerts", label: "Alerts", icon: Bell, group: "manage" },
-];
-// The board view: a board member's only link; administrators get it too.
-const BOARD_LINK: NavItem = {
-  path: "/board",
-  label: "Board view",
-  icon: Presentation,
-  group: "manage",
-};
-// Management links keep their own rule: shown to program administrators.
-const ADMIN_LINKS: NavItem[] = [
-  { path: "/admin", label: "Administration", icon: Users, group: "manage" },
-  {
-    path: "/costs",
-    label: "Costs",
-    icon: CurrencyCircleDollar,
-    group: "manage",
-  },
-  BOARD_LINK,
-];
-// Settings (account, device, program and system settings) is for every
-// signed-in user; each section inside checks its own permission.
-const SETTINGS_LINK: NavItem = {
-  path: "/settings",
-  label: "Settings",
-  icon: GearSix,
-  group: "manage",
-};
-// Plain explanations of the app's words, for every signed-in role, owners
-// and board members included.
-const GLOSSARY_LINK: NavItem = {
-  path: "/glossary",
-  label: "Glossary",
-  icon: BookOpenText,
-  group: "manage",
-};
+const GLOSSARY_PATH = "/glossary";
 const ABOUT_TITLE = "About these records";
-// Owners and board members have no Settings page; their More
-// sheet says where the little they can change lives instead.
-const REDUCED_VIEW_NOTE =
-  "No Settings page here: the sun and moon button at the top switches the theme, and your administrators change your name, email, password or access.";
-const CLOSED_GROUPS_KEY = "mr-nav-closed";
-/** Sidebar counts above this show as "99+". */
-const MAX_NAV_COUNT = 99;
+const FOOTER_YEAR = new Date().getFullYear();
 
 /** The id of the main landmark, which the skip link jumps to. */
 export const MAIN_CONTENT_ID = "main-content";
-const FOOTER_YEAR = new Date().getFullYear();
-
-function useNavigation() {
-  const s = useWorkspace((x) => x.snapshot)!;
-  const pilotView = isPilotView(s);
-  const ownerView = isOwnerView(s);
-  const admin = programPermission(s, "admin");
-  const boardView = isBoardView(s);
-  if (boardView && !ownerView) return [BOARD_LINK, GLOSSARY_LINK];
-  const visible: NavItem[] = WORKSPACE_LINKS.filter(
-    (link) => admin || !link.adminOnly,
-  ).filter((item) =>
-    ownerView
-      ? item.path === "/"
-      : !pilotView || pilotNavigation.has(item.path),
-  );
-  if (admin) visible.push(...ADMIN_LINKS);
-  // An owner who also sits on the board reaches both of their views.
-  if (boardView) visible.push(BOARD_LINK);
-  // Settings stays the last link, next to the sidebar's profile footer.
-  visible.push(GLOSSARY_LINK);
-  if (!ownerView) visible.push(SETTINGS_LINK);
-  return visible;
-}
 
 /**
  * The sun or moon button that switches between the light and dark themes.
@@ -334,21 +96,19 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
 }
 
 /**
- * The shell around the routed screens, laid out by breakpoint: the grouped
- * sidebar on desktops, an icon rail on tablets, and a tab bar on phones, with
- * the "All sections" sheet below desktop width.
+ * The shell around the routed screens, laid out by breakpoint: a top bar
+ * with the menu capsule and the account panel on tablets and desktops
+ * (compact on tablets), and on phones a tab bar with the "All sections"
+ * sheet. The top bar sits on the header band that each screen's page header
+ * continues.
  *
- * @param props.exit - Signs out, from the profile footer.
+ * @param props.exit - Signs out, from the account panel or the sheet.
  * @param props.children - The current screen.
- * @returns The layout. Pilots see only pilot navigation, owners only the
- *   overview and board members only the board view; program administrators
- *   also get inventory and purchasing, Administration, Costs and the board
- *   view; everyone gets the Glossary, and Settings ends the list for
- *   everyone but owners and board members, who keep their one view and
- *   whose "All sections" sheet says where the theme and their account are
- *   changed instead. Phones offer Log flight to anyone who may log one; on
- *   computers, N opens it too. While mounted, the page takes the profile's
- *   name and accent.
+ * @returns The layout around the menu `menuPaths` gives: owners and board
+ *   members keep their one view, and their account panel and "All sections"
+ *   sheet say where the theme and their account are changed instead. Every
+ *   width offers Log flight to anyone who may log one. While mounted, the
+ *   page takes the profile's name and accent.
  */
 export function AppShell({
   exit,
@@ -358,342 +118,124 @@ export function AppShell({
   children: ReactNode;
 }) {
   useProfileBranding();
+  const s = useWorkspace((x) => x.snapshot)!;
   const items = useNavigation();
   const breakpoint = useBreakpoint();
   const [more, setMore] = useMoreSheet(breakpoint);
-  const logFlight = useLogFlight();
+  const [logging, setLogging] = useState(false);
+  const onLog = canLogFlight(s) ? () => setLogging(true) : undefined;
+  useInstallTitle(useShellTitle(items));
   return (
     <div className={"app-layout " + breakpoint}>
       <SkipLink />
-      {breakpoint === "desktop" && <Sidebar items={items} exit={exit} />}
-      {breakpoint === "tablet" && (
-        <Rail items={items} onMore={() => setMore(true)} />
-      )}
       <div className="main-area">
-        <TopBar items={items} phone={breakpoint === "phone"} />
+        {breakpoint === "phone" ? (
+          <PhoneBar />
+        ) : (
+          <DesktopBar items={items} exit={exit} onLog={onLog} />
+        )}
         <OutboxLine />
         {children}
         <AppFooter />
       </div>
       {breakpoint === "phone" && (
-        <TabBar
-          items={items}
-          onMore={() => setMore(true)}
-          onLog={logFlight.open}
-        />
+        <TabBar items={items} onMore={() => setMore(true)} onLog={onLog} />
       )}
-      {more && breakpoint !== "desktop" && (
+      {more && breakpoint === "phone" && (
         <MoreSheet items={items} onClose={() => setMore(false)} exit={exit} />
       )}
-      {logFlight.dialogs}
+      {logging && <LogFlightModal onClose={() => setLogging(false)} />}
     </div>
   );
 }
 
-// Log flight opens from the phone's tab bar and, on computers, with N; both
-// are absent for those who may not log one.
-function useLogFlight(): { open?: () => void; dialogs: ReactNode } {
+/**
+ * The current screen's name, for the document title: its menu label, the
+ * section a nested screen belongs to, "Page not found", or the one view of
+ * an owner or board member. The Glossary, About these records and the
+ * privacy and terms pages are named for themselves in every view.
+ *
+ * @param items - The person's menu, as `useNavigation` gives.
+ * @returns The title, without the install's name.
+ */
+export function useShellTitle(items: NavItem[]): string {
   const s = useWorkspace((x) => x.snapshot)!;
-  const [logging, setLogging] = useState(false);
-  const canLog = canLogFlight(s);
-  const open = canLog ? () => setLogging(true) : undefined;
-  const shortcuts = useKeyboardShortcuts(open);
-  const dialogs = (
-    <>
-      {logging && <LogFlightModal onClose={() => setLogging(false)} />}
-      {shortcuts.help && (
-        <ShortcutsHelp canLog={canLog} onClose={shortcuts.closeHelp} />
-      )}
-    </>
-  );
-  return { open, dialogs };
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const unknown = useRouterState({
+    select: (r) => r.matches.at(-1)?.routeId === rootRouteId,
+  });
+  return unknown ? "Page not found" : shellTitle(s, items, pathname);
 }
 
-// The sheet only exists below the desktop breakpoint. Close it when the
-// window grows past it (e.g. a tablet rotating), rather than only hiding it,
-// so it does not reopen by itself when the window narrows again.
+// The sheet only exists on phones. Close it when the window grows past
+// them (e.g. a phone rotating), rather than only hiding it, so it does not
+// reopen by itself when the window narrows again.
 function useMoreSheet(breakpoint: string) {
   const [more, setMore] = useState(false);
-  if (more && breakpoint === "desktop") setMore(false);
+  if (more && breakpoint !== "phone") setMore(false);
   return [more, setMore] as const;
 }
 
-function useCounts() {
-  const s = useWorkspace((x) => x.snapshot)!;
-  const queue = useWorkspace((x) => x.queue);
-  const pending = ownEntries(queue, s.user.id).length;
-  const unread = useUnreadAlertCount();
-  return (path: string) =>
-    path === "/sync" ? pending : path === "/alerts" ? unread : 0;
-}
-
-// Closed sidebar groups stay closed on this device.
-function useClosedGroups() {
-  const [closed, setClosed] = useState(readClosed);
-  const toggle = (key: GroupKey) =>
-    setClosed((current) => {
-      const next = current.includes(key)
-        ? current.filter((k) => k !== key)
-        : [...current, key];
-      try {
-        localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify(next));
-      } catch {
-        // Collapsed groups are a convenience; ignore blocked storage.
-      }
-      return next;
-    });
-  return { closed, toggle };
-}
-
-function ProgramSwitcher() {
-  const s = useWorkspace((x) => x.snapshot)!;
-  const online = useWorkspace((x) => x.online);
-  const connected = useWorkspace((x) => x.connected);
-  return (
-    <label className="program-switcher">
-      <Buildings size={20} weight="duotone" aria-hidden="true" />
-      <span className="program-switcher-text">
-        <span className="program-switcher-label" aria-hidden="true">
-          FLIGHT PROGRAM
-        </span>
-        <select
-          aria-label="Active Flight Program"
-          value={s.activeProgramUuid ?? ""}
-          disabled={!online || !connected}
-          onChange={(e) => switchProgram(e.target.value)}
-        >
-          <ProgramOptions s={s} />
-        </select>
-      </span>
-      <CaretDown size={14} aria-hidden="true" className="program-caret" />
-    </label>
-  );
-}
-
-function ProgramOptions({ s }: { s: Snapshot }) {
-  return (
-    <>
-      {s.user.isAdmin && <option value="">Unassigned records</option>}
-      {!s.user.isAdmin && !s.programs?.length && (
-        <option value="">No Flight Program assigned</option>
-      )}
-      {s.programs?.map((p) => (
-        <option key={p.uuid} value={p.uuid}>
-          {p.name}
-        </option>
-      ))}
-    </>
-  );
-}
-
-function NavLink({
-  item,
-  count,
-  onNavigate,
-  variant,
-}: {
-  item: NavItem;
-  count?: number;
-  onNavigate?: () => void;
-  variant: "sidebar" | "rail" | "tile";
-}) {
-  // Administration and Costs stay highlighted on their sub-pages.
-  const exact = item.path !== "/admin" && item.path !== "/costs";
-  return (
-    <Link
-      to={item.path}
-      activeOptions={{ exact }}
-      activeProps={{ className: "active" }}
-      onClick={onNavigate}
-      aria-label={variant === "rail" ? item.label : undefined}
-      title={variant === "rail" ? item.label : undefined}
-    >
-      {({ isActive }) => (
-        <NavLinkBody
-          item={item}
-          count={count}
-          variant={variant}
-          isActive={isActive}
-        />
-      )}
-    </Link>
-  );
-}
-
-function NavLinkBody(props: {
-  item: NavItem;
-  count?: number;
-  variant: "sidebar" | "rail" | "tile";
-  isActive: boolean;
-}) {
-  const { item, count, variant } = props;
-  const Icon = item.icon;
-  return (
-    <>
-      <span className="nav-icon">
-        <Icon
-          size={variant === "rail" ? 22 : 19}
-          weight={props.isActive && variant !== "tile" ? "duotone" : "regular"}
-          aria-hidden="true"
-        />
-      </span>
-      {variant !== "rail" && <span className="nav-text">{item.label}</span>}
-      {variant === "sidebar" && !!count && (
-        <span className="nav-count">
-          {count > MAX_NAV_COUNT ? `${MAX_NAV_COUNT}+` : count}
-        </span>
-      )}
-    </>
-  );
-}
-
-function ProfileFooter({
-  exit,
-  variant,
-}: {
+function DesktopBar(props: {
+  items: NavItem[];
   exit: () => void;
-  variant: "sidebar" | "sheet";
+  onLog?: () => void;
 }) {
   const s = useWorkspace((x) => x.snapshot)!;
-  const ownerView = isReducedView(s);
-  return (
-    <div className={"profile profile-" + variant}>
-      <span className="avatar" aria-hidden="true">
-        {initials(s.user.name)}
-      </span>
-      <div className="profile-text">
-        <strong>{s.user.name}</strong>
-        <small>{memberRoleLabel(s)}</small>
-        {!ownerView && variant === "sheet" && <MyCertifications />}
-      </div>
-      <SignOutButton exit={exit} variant={variant} />
-      {/* The sheet lists Settings as the last Manage tile, right above. */}
-      {!ownerView && variant === "sidebar" && (
-        <div className="profile-links">
-          <MyCertifications />
-          <Link to="/settings" className="text-button">
-            <GearSix size={15} aria-hidden="true" />
-            Settings
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SignOutButton(props: {
-  exit: () => void;
-  variant: "sidebar" | "sheet";
-}) {
-  if (props.variant === "sidebar")
-    return (
-      <button
-        className="icon-button"
-        aria-label="Sign out"
-        onClick={props.exit}
-      >
-        <SignOut size={20} aria-hidden="true" />
-      </button>
-    );
-  return (
-    <button className="button small" onClick={props.exit}>
-      <SignOut size={16} aria-hidden="true" /> Sign out
-    </button>
-  );
-}
-
-function Sidebar({ items, exit }: { items: NavItem[]; exit: () => void }) {
-  const { closed, toggle } = useClosedGroups();
   const count = useCounts();
+  return (
+    <header className="topbar">
+      <Brand className="topbar-brand" size="md" />
+      <MainMenu items={props.items} count={count} />
+      <div className="topbar-status">
+        <ConnectionStatus />
+        {!isReducedView(s) && <AlertBell />}
+        <ThemeToggle />
+        {props.onLog && (
+          <button type="button" className="topbar-log" onClick={props.onLog}>
+            <Plus size={18} aria-hidden="true" />
+            <span className="topbar-log-label">Log flight</span>
+          </button>
+        )}
+        <AccountMenu exit={props.exit} />
+      </div>
+    </header>
+  );
+}
+
+function PhoneBar() {
+  const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  return (
+    <header className="topbar">
+      <div className="topbar-title">
+        <Brand size="sm" />
+      </div>
+      <div className="topbar-status">
+        <ConnectionStatus />
+        {!reduced && <AlertBell />}
+        <ThemeToggle />
+      </div>
+    </header>
+  );
+}
+
+// The install's own name or logo, white on the band; it links to Overview.
+function Brand(props: { className?: string; size: "sm" | "md" }) {
   const appName = useInstallAppName();
   const logo = useBrandingImageSrc("logo");
   return (
-    <aside className="sidebar">
-      <Link to="/" className="brand" aria-label={`${appName}: overview`}>
-        <Wordmark name={appName} logo={logo} />
-        <small>AIRCRAFT OPERATIONS</small>
-      </Link>
-      <ProgramSwitcher />
-      <nav aria-label="Main">
-        {NAV_GROUPS.map((g) => (
-          <SidebarGroup
-            key={g.key}
-            group={g}
-            items={items.filter((i) => i.group === g.key)}
-            open={!closed.includes(g.key)}
-            count={count}
-            onToggle={() => toggle(g.key)}
-          />
-        ))}
-      </nav>
-      <ProfileFooter exit={exit} variant="sidebar" />
-    </aside>
-  );
-}
-
-function SidebarGroup(props: {
-  group: (typeof NAV_GROUPS)[number];
-  items: NavItem[];
-  open: boolean;
-  count: (path: string) => number;
-  onToggle: () => void;
-}) {
-  const { group: g, open } = props;
-  if (!props.items.length) return null;
-  const id = "nav-group-" + g.key;
-  return (
-    <div className={"nav-group" + (open ? "" : " closed")}>
-      <button
-        type="button"
-        className="nav-group-toggle"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={props.onToggle}
-      >
-        <span>{g.label}</span>
-        <CaretDown size={13} weight="bold" aria-hidden="true" />
-      </button>
-      <div className="nav-group-items" id={id} inert={!open}>
-        <div>
-          {props.items.map((item) => (
-            <NavLink
-              key={item.path}
-              item={item}
-              count={props.count(item.path)}
-              variant="sidebar"
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Rail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
-  const railItems = RAIL_PATHS.map((p) =>
-    items.find((i) => i.path === p),
-  ).filter((i): i is NavItem => !!i);
-  const appName = useInstallAppName();
-  return (
-    <aside className="rail">
-      <Link to="/" className="rail-brand" aria-label={`${appName} overview`}>
-        {Array.from(appName)[0]}
-      </Link>
-      <nav aria-label="Main">
-        {railItems.map((item) => (
-          <NavLink key={item.path} item={item} variant="rail" />
-        ))}
-      </nav>
-      <button
-        type="button"
-        className="rail-more"
-        aria-label="All sections"
-        aria-haspopup="dialog"
-        onClick={onMore}
-      >
-        <List size={24} aria-hidden="true" />
-      </button>
-    </aside>
+    <Link
+      to={OVERVIEW_PATH}
+      className={props.className}
+      aria-label={`${appName}: overview`}
+    >
+      <Wordmark
+        size={props.size}
+        className="topbar-wordmark"
+        name={appName}
+        logo={logo}
+      />
+    </Link>
   );
 }
 
@@ -709,12 +251,12 @@ function TabBar({
   const tab = (path: string) => items.find((i) => i.path === path);
   return (
     <nav className="tabbar" aria-label="Primary">
-      <TabLink item={tab("/")} />
+      <TabLink item={tab(OVERVIEW_PATH)} />
       <TabLink item={tab("/flights")} />
       {onLog && (
         <button type="button" className="tab-log" onClick={onLog}>
           <span className="tab-icon">
-            <Plus size={24} weight="bold" aria-hidden="true" />
+            <Plus size={24} aria-hidden="true" />
           </span>
           <span>Log flight</span>
         </button>
@@ -744,18 +286,10 @@ function TabLink({ item }: { item: NavItem | undefined }) {
       activeOptions={{ exact: true }}
       activeProps={{ className: "active" }}
     >
-      {({ isActive }) => (
-        <>
-          <span className="tab-icon">
-            <Icon
-              size={22}
-              weight={isActive ? "duotone" : "regular"}
-              aria-hidden="true"
-            />
-          </span>
-          <span>{item.label}</span>
-        </>
-      )}
+      <span className="tab-icon">
+        <Icon size={22} aria-hidden="true" />
+      </span>
+      <span>{item.label}</span>
     </Link>
   );
 }
@@ -771,6 +305,7 @@ function MoreSheet({
 }) {
   const count = useCounts();
   const reduced = isReducedView(useWorkspace((x) => x.snapshot)!);
+  const overview = items.find((item) => item.path === OVERVIEW_PATH);
   return (
     <Dialog
       title="All sections"
@@ -779,49 +314,24 @@ function MoreSheet({
       closeLabel="Close"
     >
       <ProgramSwitcher />
-      {NAV_GROUPS.map((g) => (
-        <SheetGroup
-          key={g.key}
-          group={g}
-          items={items.filter((i) => i.group === g.key)}
-          count={count}
-          onNavigate={onClose}
-        />
+      {overview && <MenuLink item={overview} onNavigate={onClose} />}
+      {navGroups(items).map((group) => (
+        <section className="sheet-group" key={group.key}>
+          <h3>{group.label}</h3>
+          <nav aria-label={group.label}>
+            <MenuColumns group={group} count={count} onNavigate={onClose} />
+          </nav>
+        </section>
       ))}
-      <ProfileFooter exit={exit} variant="sheet" />
-      {reduced && <p className="muted sheet-note">{REDUCED_VIEW_NOTE}</p>}
+      <Profile exit={exit} />
+      <DemoSection onPreview={onClose} />
+      {reduced && <ReducedViewNote />}
     </Dialog>
   );
 }
 
-function SheetGroup(props: {
-  group: (typeof NAV_GROUPS)[number];
-  items: NavItem[];
-  count: (path: string) => number;
-  onNavigate: () => void;
-}) {
-  if (!props.items.length) return null;
-  const { label } = props.group;
-  return (
-    <section className="sheet-group">
-      <h3>{label}</h3>
-      <nav aria-label={label}>
-        {props.items.map((item) => (
-          <NavLink
-            key={item.path}
-            item={item}
-            count={props.count(item.path)}
-            variant="tile"
-            onNavigate={props.onNavigate}
-          />
-        ))}
-      </nav>
-    </section>
-  );
-}
-
-// WCAG 2.4.1: the first tab stop, so keyboard users can pass the sidebar and
-// top bar. Focusing the main landmark by hand keeps the router out of a
+// WCAG 2.4.1: the first tab stop, so keyboard users can pass the top bar.
+// Focusing the main landmark by hand keeps the router out of a
 // "#main-content" address and moves the next Tab into the page.
 function SkipLink() {
   return (
@@ -838,85 +348,26 @@ function SkipLink() {
   );
 }
 
-function TopBar({ items, phone }: { items: NavItem[]; phone: boolean }) {
-  const s = useWorkspace((x) => x.snapshot)!;
-  const { demo } = useWorkspace();
-  const ownerView = isReducedView(s);
-  const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const unknown = useRouterState({
-    select: (r) => r.matches.at(-1)?.routeId === rootRouteId,
-  });
-  const title = unknown ? "Page not found" : shellTitle(s, items, pathname);
-  useInstallTitle(title);
-  const appName = useInstallAppName();
-  const logo = useBrandingImageSrc("logo");
-  return (
-    <header className="topbar">
-      <div className="topbar-title">
-        {phone ? (
-          <Link to="/" aria-label={`${appName} overview`}>
-            <Wordmark size="sm" name={appName} logo={logo} />
-          </Link>
-        ) : (
-          <span>{title}</span>
-        )}
-      </div>
-      <div className="topbar-status">
-        {demo && <StatusPill dot={false}>Local demo</StatusPill>}
-        {demo && !ownerView && <OwnerPreviewButton />}
-        {demo && !ownerView && <BoardPreviewButton />}
-        <ConnectionStatus />
-        {!ownerView && <AlertBell />}
-        <ThemeToggle />
-      </div>
-    </header>
-  );
-}
-
-function OwnerPreviewButton() {
-  return (
-    <button
-      className="button small owner-preview-button"
-      onClick={() =>
-        previewDemoOwner(true).catch((e) =>
-          useWorkspace.setState({
-            error: errorText(e, "Unable to preview the owner portal."),
-          }),
-        )
-      }
-    >
-      Preview owner portal
-    </button>
-  );
-}
-
-function BoardPreviewButton() {
-  return (
-    <button
-      className="button small owner-preview-button"
-      onClick={() =>
-        previewDemoBoard(true).catch((e) =>
-          useWorkspace.setState({
-            error: errorText(e, "Unable to preview the board view."),
-          }),
-        )
-      }
-    >
-      Preview board view
-    </button>
-  );
-}
-
-// The waiting-entry count lives in the OutboxLine under the top bar, which
-// phones show in full; this pill says only whether the app is connected.
+// The waiting-entry count lives in the OutboxLine under the top bar; this
+// says only whether the app is connected. Connected is the usual state, so
+// it is a quiet icon beside the bell; Offline is a chip with its word, as it
+// changes what can be saved. The two icons differ in shape, not only colour.
 function ConnectionStatus() {
   const live = useWorkspace((x) => x.online && x.connected);
+  const offlineReady = useWorkspace((x) => x.offlineReady);
+  const label = connectionLabel(live, offlineReady);
+  const Icon = live ? CloudCheck : CloudSlash;
   return (
-    <span className={"connection " + (live ? "" : "offline")}>
-      <span className="connection-dot" aria-hidden="true" />
-      <span className="connection-label">{live ? "Connected" : "Offline"}</span>
+    <span className={"connection " + (live ? "live" : "offline")} title={label}>
+      <Icon size={20} aria-hidden="true" />
+      <span className="connection-label">{label}</span>
     </span>
   );
+}
+
+function connectionLabel(live: boolean, offlineReady: boolean) {
+  if (!live) return "Offline";
+  return offlineReady ? "Connected · Ready offline" : "Connected";
 }
 
 function AppFooter() {
@@ -927,11 +378,6 @@ function AppFooter() {
       <Link to={ABOUT_PATH} className="standalone-link">
         {ABOUT_TITLE}
       </Link>
-      {hasKeyboardPointer() && (
-        <span className="shortcut-hint">
-          Press <kbd>?</kbd> for keyboard shortcuts
-        </span>
-      )}
       <span>{FOOTER_YEAR} · Aircraft operations</span>
     </footer>
   );
@@ -945,23 +391,18 @@ function LogFlightModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// The bottom tab bar's "Log flight" opens the same flight form as the
-// overview's "Log a flight" button, under the same permission.
+// The shell's Log flight opens the same flight form as the overview's "Log
+// a flight" button, under the same permission: flight on at least one
+// aircraft.
 function canLogFlight(s: Snapshot) {
   return !isReducedView(s) && s.aircraft.some((a) => can(s, a.uuid, "flight"));
-}
-
-// Owners and board members read only their one view: no settings, alerts,
-// certifications or flight logging, whose calls the server refuses anyway.
-function isReducedView(s: Snapshot) {
-  return isOwnerView(s) || isBoardView(s);
 }
 
 // The Glossary, About these records and the privacy and terms pages open
 // for every view, so their title names the page, never the owner's or board
 // member's one view.
 function shellTitle(s: Snapshot, items: NavItem[], pathname: string) {
-  if (pathname === GLOSSARY_LINK.path) return GLOSSARY_LINK.label;
+  if (pathname === GLOSSARY_PATH) return "Glossary";
   if (pathname === ABOUT_PATH) return ABOUT_TITLE;
   const legal = LEGAL_KINDS.find((kind) => LEGAL_PATHS[kind] === pathname);
   if (legal) return LEGAL_TITLES[legal];
@@ -980,35 +421,4 @@ function topBarTitle(items: NavItem[], pathname: string) {
     EXTRA_TITLES.find(([re]) => re.test(pathname))?.[1] ??
     (pathname === "/alerts" ? "Alerts" : "Overview")
   );
-}
-
-async function switchProgram(programUuid: string) {
-  try {
-    await useWorkspace.getState().backend!.selectProgram(programUuid);
-  } catch (error) {
-    // Shown in the app's error banner; the selector keeps the active program.
-    useWorkspace.setState({
-      error: errorText(error, "Unable to switch Flight Program."),
-    });
-  }
-}
-
-function readClosed(): GroupKey[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CLOSED_GROUPS_KEY) ?? "[]");
-    return Array.isArray(saved)
-      ? saved.filter((k): k is GroupKey => NAV_GROUPS.some((g) => g.key === k))
-      : [];
-  } catch {
-    // Blocked storage or an unreadable value: every group starts open.
-    return [];
-  }
-}
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join("");
 }
