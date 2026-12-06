@@ -51,7 +51,6 @@ import {
   compareFleetPositions,
   fleetAircraftVisible,
   fleetReport,
-  trackableFlights,
 } from "../domain/trackingAccess";
 import { providerServes } from "../domain/trackingProviders";
 import type {
@@ -121,7 +120,7 @@ export function demoTrackingState(s: Snapshot): TrackingDemoState {
  * @param full - The full, unscoped demo snapshot.
  * @param now - The current time (epoch ms).
  * @returns Without `trackingDemo`; `tracking` holds the status, every last
- *   position found and the trackable flights, for `scopeTracking` to cut.
+ *   position found, for `scopeTracking` to cut.
  */
 export function withDemoTracking(full: Snapshot, now: number): Snapshot {
   const { trackingDemo: _state, ...view } = full;
@@ -131,7 +130,6 @@ export function withDemoTracking(full: Snapshot, now: number): Snapshot {
     tracking: {
       status: demoStatus(state, now),
       positions: state.lookups.flatMap((l) => (l.position ? [l.position] : [])),
-      flights: trackableFlights(full.flights, now),
     },
   };
 }
