@@ -41,7 +41,7 @@ const TAG_FIELD_MAX_LENGTH = 150;
 // Layout rounding can put an edge a pixel past the sheet; that still fits.
 const FIT_TOLERANCE_PX = 1;
 const OLDER_ORDER_OFFLINE =
-  "It was removed under a work order older than this device keeps. Reconnect to fill in its number, or enter it.";
+  "Older work order. Reconnect to fill its number, or enter it.";
 
 interface Settings {
   base: string;
@@ -65,6 +65,8 @@ type PrintPreview = ReturnType<typeof usePrintPreview>;
  * this browser keeps per Flight Program, and for a tag its removal details.
  * Printing is blocked until the item has a part number (and a component a
  * serial number), the address is usable and the content fits the sticker.
+ *
+ * @param props.item - The stock item or component to print for.
  */
 export function InventoryPrintButtons({ item }: { item: PrintableItem }) {
   const [kind, setKind] = useState<InventoryPrintKind>();
@@ -109,7 +111,6 @@ function PrintInventory({
   onClose: () => void;
 }) {
   const job = usePrintJob(item, kind);
-  const { preview } = job;
   return (
     <Modal
       title={kind === "tag" ? "Print Tag" : "Print Label"}
@@ -123,20 +124,8 @@ function PrintInventory({
           <TagDetails tag={job.tag} onChange={job.setTag} />
         </>
       )}
-      <PreviewFrame preview={preview} height={job.height} />
-      <p className="muted">
-        Select your label printer and the matching 2-inch paper width and
-        length. Use 100% scale, no margins, and turn off browser headers and
-        footers.
-      </p>
-      <button
-        type="button"
-        className="button primary"
-        disabled={!job.ready}
-        onClick={job.print}
-      >
-        Print
-      </button>
+      <PreviewFrame preview={job.preview} height={job.height} />
+      <PrintAction job={job} />
     </Modal>
   );
 }
@@ -342,8 +331,7 @@ function qrAddress(s: Snapshot, item: PrintableItem, base: string) {
   if (!base.trim())
     return {
       url: "",
-      addressIssue:
-        "Enter your shared app address before printing QR codes. You can set this when your website is ready.",
+      addressIssue: "Enter the shared app address before printing QR codes.",
     };
   try {
     const url = inventoryItemUrl(base, item, recordProgram(s, item));
@@ -389,13 +377,13 @@ function PrintSettingsFields({
     <>
       <p>
         {kind === "tag"
-          ? "A detailed 2-inch-wide parts identification sticker for your component hang tag."
-          : "A 2-inch-wide sticker with part number, QR code and serial number for tracked components."}
+          ? "A 2-inch parts ID sticker for the hang tag."
+          : "A 2-inch sticker with part number, QR code and serial."}
       </p>
       <div className="form-grid">
         <Field
           label="QR website address"
-          hint="Use the shared app address that your phone will open. Sign-in is still required."
+          hint="The app address your phone opens. Sign-in still required."
         >
           <input
             type="url"
@@ -410,6 +398,25 @@ function PrintSettingsFields({
         Save print settings
       </button>
       {job.saved && <p role="status">{job.saved}</p>}
+    </>
+  );
+}
+
+function PrintAction({ job }: { job: PrintJob }) {
+  return (
+    <>
+      <p className="muted">
+        Pick the label printer and 2-inch paper. Use 100% scale, no margins, no
+        headers or footers.
+      </p>
+      <button
+        type="button"
+        className="button primary"
+        disabled={!job.ready}
+        onClick={job.print}
+      >
+        Print
+      </button>
     </>
   );
 }
@@ -470,10 +477,7 @@ function TagDetails({
   return (
     <details>
       <summary>Tag details</summary>
-      <p>
-        Review the removal details. Blank condition and signature fields can be
-        completed by the person inspecting the part.
-      </p>
+      <p>Blank condition and signature fields are for the inspector.</p>
       <div className="form-grid">
         {Object.entries(tagFieldLabels).map(([key, label]) => (
           <Field key={key} label={label}>
@@ -501,19 +505,15 @@ function PreviewFrame({
   const { frame, html, overflows, error, measure } = preview;
   return (
     <>
-      <div style={{ margin: "16px 0", overflowX: "auto" }}>
+      <div className="inv-print-preview">
         {html && (
           <iframe
             ref={frame}
+            className="inv-print-frame"
             title="Print preview"
             srcDoc={html}
             sandbox="allow-same-origin allow-modals"
-            style={{
-              width: "calc(2in + 2px)",
-              height: `calc(${height}in + 2px)`,
-              background: "white",
-              border: "1px solid #aaa",
-            }}
+            style={{ height: `calc(${height}in + 2px)` }}
             onLoad={measure}
           />
         )}
@@ -524,7 +524,11 @@ function PreviewFrame({
           tag details.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
     </>
   );
 }
