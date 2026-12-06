@@ -654,6 +654,21 @@ describe("purchase order editor", () => {
     expect(at("[SavedAddressPicker]")).toBeGreaterThan(at("po-ship-to"));
   });
 
+  // Characterizes current behaviour: the fields the Order section offers, so
+  // a field dropped in a regrouping is noticed. The vendor field is the
+  // picker's own.
+  it("offers the Order section's vendor, expected delivery, currency and shipping cost", () => {
+    const html = open();
+    const order = html.slice(
+      html.indexOf('<section class="form-section po-order">'),
+      html.indexOf('<section class="form-section po-ship-to">'),
+    );
+    expect(order).toContain("[VendorPicker]");
+    expect(
+      [...order.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]),
+    ).toEqual(["Expected delivery", "Currency", "Shipping cost"]);
+  });
+
   it("keeps each part's buttons in one row, with Add part as the quiet button", () => {
     const html = open();
     expect(html).toMatch(

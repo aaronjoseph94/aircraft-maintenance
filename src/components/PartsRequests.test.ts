@@ -671,6 +671,50 @@ describe("request editor", () => {
     expect(at("<h3>Items</h3>")).toBeLessThan(at("Part number"));
   });
 
+  // Characterizes current behaviour: the fields each titled part of a stock
+  // request offers, so a field dropped in a regrouping is noticed.
+  it("offers each titled part's fields for a stock request", () => {
+    open({ kind: "stock", uuid: "tire", workOrderUuid: "" });
+    const form = render();
+    const sections = form
+      .split('<section class="request-section">')
+      .slice(1)
+      .map((part) => ({
+        title: /^<h3>([^<]*)/.exec(part)?.[1],
+        labels: [...part.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map(
+          (m) => m[1],
+        ),
+      }));
+    expect(sections).toEqual([
+      {
+        title: "Request",
+        labels: [
+          "Request type",
+          "Priority",
+          "Engineer / requester",
+          "Request date",
+          "Required by",
+          "Anticipated timeframe",
+        ],
+      },
+      {
+        title: "Ordering",
+        labels: ["Inventory location", "Currency", "Aircraft year (if known)"],
+      },
+      {
+        title: "Items",
+        labels: [
+          "Part number",
+          "Alternate part number",
+          "Part name",
+          "Quantity",
+          "IPC / manual reference",
+          "Ordering notes",
+        ],
+      },
+    ]);
+  });
+
   it("names the record in one quiet line, with its aircraft when it has one", () => {
     open({ kind: "stock", uuid: "tire", workOrderUuid: "" });
     expect(render()).toContain(
