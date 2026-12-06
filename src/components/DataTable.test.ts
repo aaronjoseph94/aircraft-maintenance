@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the shared table markup: sortable headers (table and
- *   role cells), the pager and its clicks, and the first render of the table
- *   and list hooks.
+ *   role cells), the pager and its clicks, the first render of the table and
+ *   list hooks, and the sort and page the table hook holds between clicks.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/DataTable.tsx, react, react-dom/server.
  */
@@ -9,6 +9,8 @@
 import {
   createElement as h,
   isValidElement,
+  useMemo,
+  useState,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -23,7 +25,9 @@ import {
   useTableView,
   type DataTableColumn,
   type PagerProps,
+  type SortState,
   type TableSorts,
+  type TableView,
 } from "./DataTable";
 
 interface Tool {
@@ -31,10 +35,7 @@ interface Tool {
   dueHours: number | null;
 }
 
-const TOOLS: Tool[] = Array.from({ length: 12 }, (_, i) => ({
-  tag: `T-${i + 1}`,
-  dueHours: i === 0 ? null : i * 5,
-}));
+const TOOLS = makeTools(12);
 
 const SORTS = {
   tag: { type: "text", value: (tool) => tool.tag },
@@ -259,6 +260,134 @@ describe("DataTable", () => {
     expect(html).not.toContain("<nav");
   });
 });
+
+describe("the sort and page useTableView holds between clicks", () => {
+  it("starts on the screen's own sort, on page 1", () => {
+    expect(run([])).toMatchObject({ sort: HOME, firstTag: "T-25", page: 1 });
+  });
+
+  it("returns to the screen's own sort on a column's third click", () => {
+    const click = clickHeader("tag");
+    expect(run([click]).sort).toEqual({ key: "tag", direction: "asc" });
+    expect(run([click, click]).sort).toEqual({ key: "tag", direction: "desc" });
+    expect(run([click, click, click]).sort).toEqual(HOME);
+  });
+
+  it("reverses the column the screen opens sorted by, then returns to it", () => {
+    const click = clickHeader("due");
+    expect(run([click]).sort).toEqual({ key: "due", direction: "asc" });
+    expect(run([click, click]).sort).toEqual(HOME);
+  });
+
+  it("keeps the page when more rows load", () => {
+    const view = run([goToPage(2), loadRows(32)]);
+    expect(view).toMatchObject({ page: 2, range: "Showing 11–20 of 32" });
+  });
+
+  it("returns to page 1 when a column is sorted", () => {
+    const view = run([goToPage(2), clickHeader("tag")]);
+    expect(view).toMatchObject({ page: 1, range: "Showing 1–10 of 25" });
+  });
+
+  it("returns to page 1 when the filter changes, and again when it changes back", () => {
+    expect(run([goToPage(3), filterBy("brake")]).page).toBe(1);
+    const back = run([goToPage(3), filterBy("brake"), filterBy("")]);
+    expect(back).toMatchObject({ page: 1, range: "Showing 1–10 of 25" });
+  });
+
+  it("stays on the last page a shrunken list moved it to", () => {
+    const shrunk = run([goToPage(3), loadRows(12)]);
+    expect(shrunk).toMatchObject({ page: 2, range: "Showing 11–12 of 12" });
+    const regrown = run([goToPage(3), loadRows(12), loadRows(25)]);
+    expect(regrown).toMatchObject({ page: 2, range: "Showing 11–20 of 25" });
+  });
+});
+
+const HOME: SortState<"tag" | "due"> = { key: "due", direction: "desc" };
+
+interface Controls {
+  view: TableView<Tool, "tag" | "due">;
+  setCount(count: number): void;
+  setFilter(text: string): void;
+}
+type Step = (controls: Controls) => void;
+
+interface Snapshot {
+  ran: number;
+  sort: SortState<"tag" | "due"> | null;
+  page: number;
+  range: string;
+  firstTag: string | undefined;
+}
+
+const clickHeader =
+  (key: "tag" | "due"): Step =>
+  ({ view }) =>
+    view.th(key).onSort();
+const goToPage =
+  (page: number): Step =>
+  ({ view }) =>
+    view.pager.onPage(page);
+const loadRows =
+  (count: number): Step =>
+  ({ setCount }) =>
+    setCount(count);
+const filterBy =
+  (text: string): Step =>
+  ({ setFilter }) =>
+    setFilter(text);
+
+// A component may set its own state while it renders, and the server renderer
+// renders it again with the result. Running one step per render, each seeing
+// the state the last left, clicks, pages and loads rows without a browser
+// (vitest has no DOM here), through the real hook.
+function Scripted({
+  steps,
+  report,
+}: {
+  steps: readonly Step[];
+  report(snapshot: Snapshot): void;
+}) {
+  const [ran, setRan] = useState(0);
+  const [count, setCount] = useState(25);
+  const [filter, setFilter] = useState("");
+  const rows = useMemo(() => makeTools(count), [count]);
+  const view = useTableView(rows, SORTS, {
+    initialSort: HOME,
+    resetKey: filter,
+  });
+  const step = steps[ran];
+  if (step) {
+    setRan(ran + 1);
+    step({ view, setCount, setFilter });
+  }
+  report({
+    ran,
+    sort: view.sort,
+    page: view.pager.page,
+    range: view.pager.rangeText,
+    firstTag: view.rows[0]?.tag,
+  });
+  return null;
+}
+
+function run(steps: readonly Step[]): Snapshot {
+  const seen: Snapshot[] = [];
+  const report = (snapshot: Snapshot) => seen.push(snapshot);
+  renderToStaticMarkup(h(Scripted, { steps, report }));
+  const last = seen.at(-1);
+  if (last?.ran !== steps.length) {
+    throw new Error(`Ran ${last?.ran} of ${steps.length} steps`);
+  }
+  return last;
+}
+
+function makeTools(count: number): Tool[] {
+  return Array.from({ length: count }, (_, i) => ({
+    tag: `T-${i + 1}`,
+    dueHours: i === 0 ? null : i * 5,
+  }));
+}
 
 function ToolTable({
   tools,
