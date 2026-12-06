@@ -17,6 +17,17 @@ const DESKTOP = { width: 1280, height: 900 };
 // desktop's first widths.
 const LARGE_TEXT_BARS = [760, 900, 1100, 1200, 1299];
 const MENU_TABS = ["Overview", "Fly", "Maintain", "Manage"];
+// Offline, the Offline chip is about 56px wider than the online circle.
+// Just above each of the bar's steps it once covered the Manage tab; these
+// widths sit in those gaps, with and without Larger text.
+const OFFLINE_BARS = [
+  { width: 860, large: false },
+  { width: 940, large: false },
+  { width: 1120, large: false },
+  { width: 1020, large: true },
+  { width: 1120, large: true },
+  { width: 1340, large: true },
+];
 // The "Larger text" zoom in src/styles/largeText.css.
 const TEXT_ZOOM = 1.18;
 
@@ -69,6 +80,29 @@ for (const width of LARGE_TEXT_BARS)
       page.getByRole("button", { name: "Account", exact: true }),
     ])
       expect(await insideOf(control, bar)).toBe(true);
+    expect(await menuOverlap(page)).toBeLessThanOrEqual(0);
+  });
+
+for (const { width, large } of OFFLINE_BARS)
+  test(`offline, the Offline chip stays clear of the menu at ${width} px${large ? " with Larger text" : ""}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (large)
+      await page.addInitScript(() =>
+        localStorage.setItem("mr-large-text", "on"),
+      );
+    await openDemo(page);
+    await context.setOffline(true);
+    await expect(page.locator(".connection.offline")).toHaveText("Offline");
+    expect(await menuOverlap(page)).toBeLessThanOrEqual(0);
+    for (const name of MENU_TABS)
+      await expect(
+        page.getByRole("navigation", { name: "Main" }).getByText(name, {
+          exact: true,
+        }),
+      ).toBeVisible();
   });
 
 test("the waiting-to-send line counts offline entries and links to the Sync center", async ({
@@ -237,6 +271,21 @@ async function sidewaysScroll(page: Page) {
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
+}
+
+// How far the menu's last tab reaches past the start of the bar's status
+// controls (connection, bell, theme, Log flight, account); 0 or less is
+// clear.
+async function menuOverlap(page: Page) {
+  return page.evaluate(() => {
+    const tabs = document.querySelectorAll(".menu-capsule > *");
+    const status = document.querySelector(".topbar-status");
+    if (!tabs.length || !status) throw new Error("The top bar is missing.");
+    const right = Math.max(
+      ...[...tabs].map((tab) => tab.getBoundingClientRect().right),
+    );
+    return right - status.getBoundingClientRect().left;
+  });
 }
 
 // Whether a control's box lies within the container's, so nothing on the
