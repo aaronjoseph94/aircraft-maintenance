@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins that the page header's band never hides what sits
- *   above the header in the main area (the demo banner, a workspace error),
- *   and that the browser bar takes the band's colour in the app's theme.
+ *   above the header in the main area (the staging label, the demo banner,
+ *   the update and install notices, a workspace error), and that the browser
+ *   bar takes the band's colour in the app's theme.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -17,6 +18,24 @@ const SIZES = [
   { name: "phone", width: 390, height: 844 },
 ];
 const WORKSPACE_ERROR = "Could not save the entry. Try again.";
+// Copies of what App.tsx renders above the screen that the demo cannot
+// raise: the staging label (StagingLabel.tsx), the update notice
+// (appUpdate.tsx) and the install notice (InstallSettingsNotice.tsx).
+const NOTICES = [
+  { tag: "p", className: "demo-banner", role: "note", text: "Staging copy" },
+  {
+    tag: "div",
+    className: "notice app-update",
+    role: "status",
+    text: "Update copy",
+  },
+  {
+    tag: "div",
+    className: "ds-notice install-notice",
+    role: "status",
+    text: "Install copy",
+  },
+];
 
 for (const size of SIZES) {
   test(`the band leaves notices above the header visible (${size.name})`, async ({
@@ -31,23 +50,40 @@ for (const size of SIZES) {
     });
     await addWorkspaceError(page);
 
-    await expectPainted(page.locator("main > .demo-banner"));
+    await expectPainted(
+      page.locator("main > .demo-banner").filter({ hasText: "Demo workspace" }),
+    );
     await expectPainted(
       page.getByRole("alert").filter({ hasText: WORKSPACE_ERROR }),
     );
+    for (const notice of NOTICES)
+      await expectPainted(page.getByText(notice.text, { exact: true }));
   });
 }
 
 // The workspace shows its error as this paragraph, between the notices and
 // the screen (App.tsx); the demo has no failing save to raise a real one.
+// The notices go in App.tsx's order: staging label first, the rest after
+// the demo banner.
 async function addWorkspaceError(page: Page) {
-  await page.evaluate((text) => {
-    const error = document.createElement("p");
-    error.className = "error";
-    error.setAttribute("role", "alert");
-    error.textContent = text;
-    document.querySelector("main > .demo-banner")?.after(error);
-  }, WORKSPACE_ERROR);
+  await page.evaluate(
+    ({ text, notices }) => {
+      const make = (n: (typeof notices)[number]) => {
+        const element = document.createElement(n.tag);
+        element.className = n.className;
+        element.setAttribute("role", n.role);
+        element.textContent = n.text;
+        return element;
+      };
+      const banner = document.querySelector("main > .demo-banner");
+      if (!banner) throw new Error("The demo banner is missing.");
+      const [staging, ...rest] = notices.map(make);
+      banner.before(staging);
+      const error = make({ tag: "p", className: "error", role: "alert", text });
+      banner.after(...rest, error);
+    },
+    { text: WORKSPACE_ERROR, notices: NOTICES },
+  );
 }
 
 async function expectPainted(notice: Locator) {
