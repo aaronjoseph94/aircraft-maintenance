@@ -23,6 +23,7 @@ import { newWorkTask, workOrderSchema } from "../../src/domain/workOrders";
 import { taskCardDefaults, taskCardSchema } from "../../src/domain/taskCards";
 import { flightPlanSchema } from "../../src/domain/flightPlans";
 import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
+import { openScreen } from "../fixtures/shell";
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;
@@ -171,11 +172,11 @@ test("a pilot logs a flight offline from the windowed copy, with plans, crew and
   await expect(
     page.getByRole("button", { name: "Start / resume flight" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(page.getByRole("article").first()).toBeVisible();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByText("OLD-REPORT")).toHaveCount(0);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(flightRow(page, "KOLA")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
@@ -192,11 +193,11 @@ test("a pilot logs a flight offline from the windowed copy, with plans, crew and
   ).toBeVisible();
 
   await context.setOffline(false);
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await historyPager(page).getByRole("button", { name: "Load older" }).click();
   await expect(flightRow(page, "KOLA")).toBeVisible();
 });

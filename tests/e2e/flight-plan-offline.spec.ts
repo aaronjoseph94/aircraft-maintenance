@@ -9,6 +9,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
 import { localDateTime } from "../fixtures/localDateTime";
+import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 60 * 60 * 1000;
 const FLY = { name: "Start / resume flight", exact: true };
@@ -41,11 +42,11 @@ test("a preflight saved from a plan resumes offline, ends and syncs", async ({
   await expect(flown).toContainText("Flight pending sync");
 
   await context.setOffline(false);
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   const logged = page.getByRole("row").filter({ hasText: "MYNN" });
   await expect(logged).toContainText("KTPA");
   await expect(logged).toContainText("accepted");

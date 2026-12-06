@@ -18,6 +18,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
+import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 3_600_000;
 const SETTINGS = "/settings#organization-flight-types";
@@ -73,11 +74,11 @@ test("a flight queued on an offline tab keeps a type another tab retires, and sy
 
   // The retire re-shows this tab's view, whose sync sends the shared outbox.
   await retireType(page, BANNER, "Banner contract ended");
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   const row = page.getByRole("row").filter({ hasText: "QUEUED-BANNER" });
   await expect(row).toContainText(BANNER);
   await expect(row.getByRole("cell", { name: "accepted" })).toBeVisible();
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
@@ -172,7 +173,7 @@ async function retireType(page: Page, label: string, reason: string) {
 }
 
 async function openFlightForm(page: Page) {
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await page
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
