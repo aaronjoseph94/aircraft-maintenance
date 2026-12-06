@@ -1358,7 +1358,10 @@ html:has(dialog.ds-dialog[open]) {
   font-size: var(--control-fs);
   color: var(--text);
   padding: 0;
-  min-height: calc(var(--control-h) - 2px);
+  /* Edge to edge in the bordered field, so the whole control is the tap
+   * target (44px on touch), not a box 2px short. */
+  min-height: var(--control-h);
+  margin-block: -1px;
 }
 
 /* ---------- Motion ----------

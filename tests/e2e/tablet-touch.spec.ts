@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins 44px tap targets on a 768px touch tablet for the
- *   Overview card's reasons link and the Aircraft and Flight Programs row
- *   buttons, which a mouse keeps smaller.
+ *   Overview card's reasons link, the Aircraft and Flight Programs row
+ *   buttons and the shared search field and select, which a mouse keeps
+ *   smaller.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -34,6 +35,20 @@ test("Aircraft and Flight Program row buttons are full tap targets", async ({
   await expectTall(
     page.getByRole("button", { name: "Edit Flight Program details" }),
   );
+});
+
+test("the shared search field and select are full tap targets", async ({
+  page,
+}) => {
+  await page.goto("/flights");
+  await expectTall(page.getByRole("searchbox").first());
+  await expectTall(page.locator(".rec-select select").first());
+  await page.goto("/work-orders");
+  await expectTall(page.locator(".shop-select select").first());
+  await page.goto("/inspections");
+  await expectTall(page.locator(".mx-select select").first());
+  await page.goto("/planning");
+  await expectTall(page.locator(".ops-select select").first());
 });
 
 async function expectTall(target: Locator) {

@@ -92,7 +92,10 @@
 .rec-select > select {
   min-width: 0;
   max-width: 100%;
-  min-height: calc(var(--control-h) - 4px);
+  /* The select fills its bordered wrapper edge to edge, so the whole
+   * control is the tap target (44px on touch), not a box 2px short. */
+  min-height: var(--control-h);
+  margin-block: -1px;
   padding: 0 6px;
   border: 0;
   outline: 0;
