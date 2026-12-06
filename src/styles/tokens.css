@@ -110,8 +110,8 @@
   --glass: rgba(15, 27, 61, 0.55);
   --glass-line: rgba(255, 255, 255, 0.35);
   --glass-blur: blur(16px);
-  /* The browser's own bar, over the band (index.html theme-color, which no
-   * accent changes). */
+  /* The browser's own bar, over the band: the theme-color metas take it
+   * (src/components/browserBar.ts, public/theme-init.js). */
   --browser-bar: var(--blue-fill);
 
   --shadow-xs: 0 1px 2px rgba(15, 27, 61, 0.05);

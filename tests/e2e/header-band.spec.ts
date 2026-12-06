@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins that the page header's band never hides what sits
- *   above the header in the main area: the demo banner and a workspace error.
+ *   above the header in the main area (the demo banner, a workspace error),
+ *   and that the browser bar takes the band's colour in the app's theme.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -60,4 +61,34 @@ async function expectPainted(notice: Locator) {
     return hit !== null && element.contains(hit);
   });
   expect(onTop).toBe(true);
+}
+
+// The default accent's bands (--blue-fill and dark --band-mid in tokens.css).
+const LIGHT_BAND = "#1f5fcf";
+const DARK_BAND = "#123a96";
+
+test("the browser bar follows the app's theme, not the device's", async ({
+  page,
+}) => {
+  await page.setViewportSize(SIZES[0]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => {
+    sessionStorage.setItem("mr-demo", "true");
+    localStorage.setItem("mr-theme", "light");
+  });
+  await page.goto("/");
+  await expectBrowserBar(page, LIGHT_BAND);
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page
+    .getByRole("button", { name: "Switch to dark theme", exact: true })
+    .click();
+  await expectBrowserBar(page, DARK_BAND);
+});
+
+async function expectBrowserBar(page: Page, colour: string) {
+  const metas = page.locator('meta[name="theme-color"]');
+  await expect(metas).toHaveCount(2);
+  for (const meta of await metas.all())
+    await expect(meta).toHaveAttribute("content", colour);
 }
