@@ -102,35 +102,21 @@ export function BarChart({
  *
  * @param props.slices - Drawn clockwise from the top in this order; parts
  *   of zero keep their legend line but draw nothing.
- * @param props.center - Shown inside the ring, such as the total. Kept for
- *   screens not yet on the Sky layout, which shows no figure in the ring.
- * @param props.hideOnPhone - Hides the whole figure below 760px.
  * @returns A figure named by `label`; the legend is its text alternative.
  */
 export function Donut({
   label,
   slices,
-  center,
   format = plain,
-  hideOnPhone = false,
   className,
 }: {
   label: string;
   slices: readonly ChartSlice[];
-  center?: ReactNode;
   format?: ChartFormat;
-  hideOnPhone?: boolean;
   className?: string;
 }) {
   return (
-    <figure
-      className={cx(
-        "ds-chart ds-donut",
-        hideOnPhone && "hide-phone",
-        className,
-      )}
-      aria-label={label}
-    >
+    <figure className={cx("ds-chart ds-donut", className)} aria-label={label}>
       <div
         className="ds-donut-ring"
         style={{ width: DONUT_SIZE, height: DONUT_SIZE }}
@@ -142,7 +128,6 @@ export function Donut({
             </div>
           </Suspense>
         </PlotBoundary>
-        {center && <div className="ds-donut-center">{center}</div>}
       </div>
       <SliceLegend slices={slices} format={format} />
     </figure>

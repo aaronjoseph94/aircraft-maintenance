@@ -184,29 +184,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Legacy: the figure inside a ring, for screens not yet on the Sky layout
- * (Donut's `center`). */
-.ds-donut-center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  pointer-events: none;
-  font-size: 26px;
-  font-weight: var(--fw-light);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.ds-donut-center small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: var(--fw-light);
-  letter-spacing: 0;
-}
-
 /* Rounded bars on the hairline colour, which shows on a card and on an
  * inset tile alike. In dark the track is the inset fill instead: the dark
  * chart fills are tuned to reach 3:1 on it (tokens.css), not on a hairline. */
