@@ -4,10 +4,12 @@
  *   access, delete a group after naming who loses access, and cannot remove
  *   their own administrator access.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, src/domain/accountRules.
+ * Dependencies: @playwright/test, src/domain/accountRules,
+ *   tests/fixtures/shell.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { OWN_ADMINISTRATION_REQUIRED } from "../../src/domain/accountRules";
+import { menuScreenNames } from "../fixtures/shell";
 
 const PROGRAM_GROUPS = [
   {
@@ -46,9 +48,7 @@ test("program administrators add users only to their current program", async ({
   ).toBeVisible();
   await becomeProgramAdmin(page);
   await page.reload();
-  await expect(
-    page.getByRole("link", { name: "Administration", exact: true }),
-  ).toBeVisible();
+  expect(await menuScreenNames(page)).toContain("Administration");
   await expect(
     page.getByRole("button", { name: "Permission groups", exact: true }),
   ).toHaveCount(0);

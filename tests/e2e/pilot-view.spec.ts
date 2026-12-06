@@ -3,10 +3,12 @@
  *   discrepancy permissions keeps flight and problem-report tools and sees no
  *   maintenance or administration screens.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, tests/fixtures/demoRoles.ts.
+ * Dependencies: @playwright/test, tests/fixtures/demoRoles.ts,
+ *   tests/fixtures/shell.ts.
  */
 import { test, expect } from "@playwright/test";
 import { becomePilot } from "../fixtures/demoRoles";
+import { menuScreenNames, openScreen } from "../fixtures/shell";
 
 test("pilot view keeps flight and discrepancy tools while hiding maintenance management", async ({
   page,
@@ -18,6 +20,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
   ).toBeVisible();
   await becomePilot(page);
   await page.reload();
+  const shown = await menuScreenNames(page);
   for (const name of [
     "Flight log",
     "Discrepancies",
@@ -26,7 +29,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
     "Reference library",
     "Sync center",
   ])
-    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+    expect(shown).toContain(name);
   for (const name of [
     "Inspections",
     "Work orders",
@@ -40,7 +43,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
     "Flight Programs",
     "Change history",
   ])
-    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+    expect(shown).not.toContain(name);
   await expect(
     page.getByRole("heading", { name: "Maintenance outlook" }),
   ).toHaveCount(0);
@@ -52,7 +55,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
     page.getByRole("dialog", { name: "Log a flight", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page
     .getByRole("button", { name: "Report a problem", exact: true })
     .click();

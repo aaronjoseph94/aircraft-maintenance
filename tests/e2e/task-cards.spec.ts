@@ -7,12 +7,13 @@
  *   unreachable scrolling region on an empty list.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, src/domain/model (localDate),
- *   tests/fixtures/demoCertificates.
+ *   tests/fixtures/demoCertificates, tests/fixtures/shell.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 import { localDate } from "../../src/domain/model";
 import { approveOwnCertificatesInStore } from "../fixtures/demoCertificates";
+import { openAccount } from "../fixtures/shell";
 
 const DAY_MS = 86400000;
 const NEW_CARD_SIGNING =
@@ -292,11 +293,12 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
   // A pilot certificate is not a maintenance certificate.
-  const myCertifications = page
-    .locator(".profile-links")
-    .getByRole("button", { name: "My certifications", exact: true });
+  const openCertifications = async () =>
+    (await openAccount(page))
+      .getByRole("button", { name: "My certifications", exact: true })
+      .click();
   const profile = page.getByRole("dialog", { name: "My certifications" });
-  await myCertifications.click();
+  await openCertifications();
   await profile.getByRole("checkbox", { name: "Pilot", exact: true }).check();
   await profile
     .getByLabel("Pilot certificate number", { exact: true })
@@ -310,7 +312,7 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     "title",
     "Add a mechanic, repairman or inspection authorization certificate under My certifications to sign as inspector.",
   );
-  await myCertifications.click();
+  await openCertifications();
   await profile
     .getByRole("checkbox", { name: "Certified mechanic", exact: true })
     .check();
