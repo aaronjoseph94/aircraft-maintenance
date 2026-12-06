@@ -318,13 +318,6 @@
   color: var(--blue-ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .mcal-grid-frame,
-  .mcal-undated {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .mcal-undated {
-    animation-delay: 0.16s;
-  }
   .mcal-item:hover {
     transform: translateY(-1px);
     box-shadow:
