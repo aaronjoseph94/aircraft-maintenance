@@ -6,7 +6,8 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/data/alerts.ts (useAlertReads),
  *   src/domain/alerts.ts, src/domain/listSearch.ts, src/domain/model.ts
- *   (localDate), src/components/design.tsx, maintenance.css.
+ *   (localDate), src/components/design.tsx, src/components/DataTable.tsx,
+ *   maintenance.css.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,6 @@ import { Bell, Check, Checks, Warning } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { useAlertReads } from "../data/alerts";
 import {
-  ALERT_KINDS_SUMMARY,
   computeAlerts,
   severityLabels,
   type Alert,
@@ -22,6 +22,7 @@ import {
 } from "../domain/alerts";
 import { alertMatches } from "../domain/listSearch";
 import { localDate } from "../domain/model";
+import { Pager, usePagedList } from "./DataTable";
 import { EmptyState, PageHeader, SearchField, Toolbar } from "./design";
 import "../styles/screens/maintenance.css";
 
@@ -108,7 +109,7 @@ export function AlertsPage() {
         eyebrow="ALERTS"
         title="What needs"
         accent="attention."
-        description={ALERT_KINDS_SUMMARY}
+        description="Due items, groundings and reviews."
         actions={
           <MarkAllReadButton
             keys={alerts.map((a) => a.key)}
@@ -141,6 +142,7 @@ function AlertList({ view }: { view: ReturnType<typeof useAlerts> }) {
       {!!alerts.length && (
         <Toolbar>
           <SearchField
+            className="mx-search"
             label="Search alerts"
             placeholder="Alert, detail or aircraft"
             value={search}
@@ -239,17 +241,42 @@ function AlertGroup({
           <span className="sr-only"> alerts</span>
         </span>
       </header>
-      <div className="ds-rows">
-        {rows.map((a) => (
-          <AlertRow
-            key={a.key}
-            alert={a}
-            read={isRead(a.key)}
-            onMarkRead={() => onMarkRead(a.key)}
-          />
-        ))}
-      </div>
+      <AlertRows
+        label={`${severityLabels[severity]} alert pages`}
+        rows={rows}
+        isRead={isRead}
+        onMarkRead={onMarkRead}
+      />
     </section>
+  );
+}
+
+// One severity's alerts, ten a page: the group heading keeps the full count
+// and the pager reaches the rest.
+function AlertRows({
+  label,
+  rows,
+  isRead,
+  onMarkRead,
+}: {
+  label: string;
+  rows: Alert[];
+  isRead: (key: string) => boolean;
+  onMarkRead: (key: string) => void;
+}) {
+  const list = usePagedList(rows);
+  return (
+    <div className="ds-rows">
+      {list.items.map((a) => (
+        <AlertRow
+          key={a.key}
+          alert={a}
+          read={isRead(a.key)}
+          onMarkRead={() => onMarkRead(a.key)}
+        />
+      ))}
+      <Pager {...list.pager} label={label} />
+    </div>
   );
 }
 
@@ -274,7 +301,7 @@ function AlertRow({
         <p>{a.detail}</p>
       </div>
       <div className="mx-alert-actions">
-        <Link to={a.link} className="button small">
+        <Link to={a.link} className="button small primary">
           Open
         </Link>
         {!read && <span className="mx-alert-unread" aria-hidden="true" />}
