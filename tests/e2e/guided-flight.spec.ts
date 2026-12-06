@@ -7,6 +7,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
+import { openScreen } from "../fixtures/shell";
 
 const OIL_RECORDS = [
   {
@@ -184,7 +185,7 @@ for (const rangeOil of [false, true])
     await expect(dialog).not.toBeVisible();
     await expect(guided).toContainText("Flight saved on this device");
     await context.setOffline(false);
-    await page.getByRole("link", { name: "Flight log", exact: true }).click();
+    await openScreen(page, "Flight log");
     // 30 US gal at the start, 10 added and 25 at shutdown, over 1.0 hour.
     const row = page
       .getByRole("row")

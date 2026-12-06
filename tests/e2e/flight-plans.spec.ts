@@ -10,6 +10,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
 import { pinBrowserClock } from "../fixtures/browserClock";
 import path from "node:path";
+import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 60 * 60 * 1000;
 // The fixture PDF departs 2026-10-14 and the copy is typed for 2026-11-01.
@@ -144,11 +145,11 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   await expect(
     page.getByRole("button", { name: "Start / resume flight", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(page.getByRole("row").filter({ hasText: "MYNN" })).toContainText(
     "KTPA",
   );
-  await page.getByRole("link", { name: "Flight plans", exact: true }).click();
+  await openScreen(page, "Flight plans");
   await uploadIcaoPlan(page);
   await expect(dialog).toBeVisible();
   // Select a different aircraft to create a separate proposed plan.

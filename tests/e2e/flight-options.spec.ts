@@ -7,6 +7,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
+import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -180,7 +181,7 @@ async function configure(page: Page, options: string[]) {
 
 /** Opens a new flight in the flight log for the aircraft. */
 async function openFlight(page: Page, registration: string) {
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await page
     .getByRole("button", { name: "Log a completed flight", exact: true })
     .click();
