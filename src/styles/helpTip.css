@@ -105,7 +105,7 @@
   left: 0;
   width: auto;
   max-width: none;
-  max-height: 70vh;
+  max-height: calc(70vh / var(--text-zoom, 1));
   padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
   border-width: 1px 0 0;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;

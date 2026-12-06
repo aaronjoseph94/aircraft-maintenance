@@ -95,13 +95,15 @@ function useOpenState(
     setOpen(opening);
     if (!opening || !button.current || !panel.current) return;
     placePanel(panel.current, button.current, explains?.current);
-    panel.current.focus();
+    // The panel is already placed on screen; a scroll to it would close it.
+    panel.current.focus({ preventScroll: true });
   }
   return { open, onToggle };
 }
 
 // A fixed panel would float away from its button as the page scrolls; a
-// scroll inside the panel itself (a long list on a small phone) keeps it.
+// scroll inside the panel, or in a scroller within its guidance (a long list
+// on a small phone), keeps it.
 function useCloseOnScroll(
   open: boolean,
   panel: RefObject<HTMLDivElement | null>,
@@ -109,7 +111,9 @@ function useCloseOnScroll(
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
-      if (event.target !== panel.current) panel.current?.hidePopover();
+      const inside =
+        event.target instanceof Node && panel.current?.contains(event.target);
+      if (!inside) panel.current?.hidePopover();
     };
     window.addEventListener("scroll", close, { capture: true, passive: true });
     return () => window.removeEventListener("scroll", close, { capture: true });

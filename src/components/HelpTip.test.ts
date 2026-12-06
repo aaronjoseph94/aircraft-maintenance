@@ -1,11 +1,14 @@
 /**
  * Responsibility: Pins the help tip's markup: a real button named by its
  *   label that says whether its panel is open, and a panel holding the
- *   guidance.
+ *   guidance; and that its styles size the panel for Larger text.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/HelpTip.tsx, react-dom/server.
+ * Dependencies: src/components/HelpTip.tsx, src/styles/helpTip.css, node:fs,
+ *   react-dom/server.
  */
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
@@ -38,4 +41,16 @@ it("points its button at its own panel", () => {
 
 it("hides the drawn question mark from assistive technology", () => {
   expect(html).toContain('<span aria-hidden="true">?</span>');
+});
+
+// The Larger text setting zooms <html>, and zoom scales viewport units too,
+// so a size in vh or vw that is not divided back runs off the screen.
+it("divides every viewport size in its styles by the larger-text zoom", () => {
+  const css = readFileSync(
+    join(import.meta.dirname, "../styles/helpTip.css"),
+    "utf8",
+  );
+  const sized = css.split("\n").filter((line) => /\d(vh|vw)\b/.test(line));
+  expect(sized.length).toBeGreaterThanOrEqual(3);
+  for (const line of sized) expect(line).toContain("var(--text-zoom, 1)");
 });
