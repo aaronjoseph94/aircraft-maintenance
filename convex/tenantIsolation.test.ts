@@ -162,6 +162,8 @@ interface Attempt {
 const NOT_PROGRAM_SCOPED: Record<string, string> = {
   "fileTokens:serve":
     "Serves only a file named by a signed link that fileLinks:links issued; the issuing call is attacked.",
+  "fileTokens:preflight":
+    "Answers a CORS preflight with fixed headers; it reads no record and serves no file.",
   "auth:signIn": "Convex Auth's sign-in; the caller has no session yet.",
   "auth:signOut": "Convex Auth; ends the caller's own session.",
   "auth:isAuthenticated": "Convex Auth; answers for the caller's own session.",

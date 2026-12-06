@@ -7,7 +7,7 @@
  */
 import { httpRouter } from "convex/server";
 import { auth } from "./auth";
-import { FILE_LINK_PATH, serve } from "./fileTokens";
+import { FILE_LINK_PATH, preflight, serve } from "./fileTokens";
 import { addPublicRoutes } from "./publicHttp";
 
 /**
@@ -17,5 +17,10 @@ import { addPublicRoutes } from "./publicHttp";
 const http = httpRouter();
 auth.addHttpRoutes(http);
 http.route({ pathPrefix: FILE_LINK_PATH, method: "GET", handler: serve });
+http.route({
+  pathPrefix: FILE_LINK_PATH,
+  method: "OPTIONS",
+  handler: preflight,
+});
 addPublicRoutes(http);
 export default http;

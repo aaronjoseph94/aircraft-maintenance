@@ -467,6 +467,20 @@ describe("serving a link in parts", () => {
   });
 });
 
+describe("ranged requests from another origin", () => {
+  it("allows a Range header in the preflight, and serves nothing", async () => {
+    const { t } = await fixture();
+    const response = await t.fetch("/files/v1/any", { method: "OPTIONS" });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Range",
+    });
+  });
+});
+
 // Answers the HTTP action's ranged reads of a storage URL from `content`, as
 // Convex storage does, and records each Range asked for.
 function stubStorage(content: string) {
