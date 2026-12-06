@@ -4,7 +4,7 @@
  *   total-time note and option checkboxes in the aircraft form; and the
  *   Flight Programs page's folded record transfer.
  * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
- *   `setup-chip` or `ops-transfer` class.
+ *   `program-row`, `setup-chip` or `ops-transfer` class.
  * Dependencies: src/styles/tokens.css, src/styles/design.css; the rows
  *   themselves are styled by src/styles/screens/operations.css.
  */
@@ -127,10 +127,11 @@
   display: block;
 }
 
-/* Phones and touch screens: Edit aircraft keeps a 44px tap
- * target, above the smaller actions of other rows. */
+/* Phones and touch screens: every button in an aircraft or program row
+ * keeps a 44px tap target, above operations.css's 40px row buttons. */
 @media (max-width: 759px), (pointer: coarse) {
-  .fleet-row .ops-row-actions .button {
+  .fleet-row :is(.ops-row-actions, .ops-row-extra) .button,
+  .program-row .ops-row-actions .button {
     min-height: var(--control-h-touch);
   }
 }
