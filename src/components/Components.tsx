@@ -186,18 +186,24 @@ const DETAIL_MODES: [Mode, string][] = [
   ["service", "Move / service"],
 ];
 const EMPTY_FACT = "—";
-type RequirementTableRow = {
+/** One requirement row: the record, what is left on it, and its level. */
+export type RequirementTableRow = {
   r: ComponentRequirement;
   remaining: Remaining;
   level: DueLevel;
 };
-const REQUIREMENT_SORTS = {
+/**
+ * How each sortable column of a component's requirements table orders them.
+ * Status sorts by its words; a requirement without a due value goes last.
+ */
+export const REQUIREMENT_SORTS = {
   requirement: { type: "text", value: (row) => row.r.description },
   dueDate: { type: "date", value: (row) => requirementDueDate(row.r) },
   dueHours: { type: "number", value: (row) => row.r.dueSeconds },
   status: { type: "text", value: (row) => row.remaining.status },
 } satisfies TableSorts<RequirementTableRow>;
-const MOVEMENT_SORTS = {
+/** How each sortable column of a component's movement history orders it. */
+export const MOVEMENT_SORTS = {
   date: { type: "number", value: (row) => row.at },
   action: { type: "text", value: (row) => row.action },
 } satisfies TableSorts<ComponentMovement>;

@@ -20,6 +20,12 @@ import {
   RequirementForm,
   ServiceForm,
 } from "./Components";
+import {
+  MOVEMENT_SORTS,
+  REQUIREMENT_SORTS,
+  type RequirementTableRow,
+} from "./Components";
+import { sortRows } from "../domain/tableView";
 
 // The root's states are seeded in the order it declares them, and their
 // updates recorded; later states are React's own.
@@ -422,5 +428,23 @@ describe("ServiceForm", () => {
       reason: "Overhauled",
       date: localDate(),
     });
+  });
+});
+
+describe("requirement and movement sorts", () => {
+  it("orders requirements by description and movements by time", () => {
+    const row = (uuid: string, description: string) =>
+      ({
+        r: requirement(uuid, "engine", { description }),
+      }) as RequirementTableRow;
+    const rows = [row("b", "Overhaul"), row("a", "Inspect"), row("c", "Test")];
+    expect(
+      sortRows(rows, REQUIREMENT_SORTS.requirement, "asc").map((x) => x.r.uuid),
+    ).toEqual(["a", "b", "c"]);
+    type Movement = Parameters<typeof MOVEMENT_SORTS.date.value>[0];
+    const moves = [2, 3, 1].map((at) => ({ at }) as Movement);
+    expect(
+      sortRows(moves, MOVEMENT_SORTS.date, "desc").map((m) => m.at),
+    ).toEqual([3, 2, 1]);
   });
 });
