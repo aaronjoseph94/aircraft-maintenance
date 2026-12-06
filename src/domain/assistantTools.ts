@@ -49,6 +49,8 @@ const HELP_SECTION_LIMIT = 4;
 const HELP_TEXT_LIMIT = 1500;
 const GLOSSARY_LIMIT = 5;
 const STATUS_REASON_LIMIT = 10;
+// A fleet row says why in a few words; get_aircraft_status has the longer list.
+const LIST_REASON_LIMIT = 3;
 const HOUR_DECIMALS = 10;
 const HOUR_SECONDS = 3600;
 // Words too common to rank help by.
@@ -317,7 +319,9 @@ function listAircraft({ snapshot, today }: AssistantViewer) {
       makeAndModel: clip(`${a.make} ${a.model}`),
       status: aircraftStatusLabels[status.level],
       okToFly: flightReadiness(status).ok,
-      reasons: status.reasons.slice(0, 3).map((r) => clip(r.label)),
+      reasons: status.reasons
+        .slice(0, LIST_REASON_LIMIT)
+        .map((r) => clip(r.label)),
     };
   });
   rows.sort((a, b) => Number(a.okToFly) - Number(b.okToFly));

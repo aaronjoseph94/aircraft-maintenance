@@ -21,6 +21,7 @@ import {
   runAssistantTool,
   type AssistantViewer,
 } from "./assistantTools";
+import { GLOSSARY } from "./glossaryTerms";
 import { HELP_SECTIONS } from "./helpSections";
 import type { Snapshot } from "./model";
 import { saveWorkOrder } from "./workOrders";
@@ -279,6 +280,66 @@ describe("search_help", () => {
     expect(output(viewer(dueFleet().s), "search_help", { query })).toEqual(
       output(v, "search_help", { query }),
     );
+  });
+});
+
+describe("the reason and glossary limits", () => {
+  const LIST_REASONS_MAX = 3;
+  const STATUS_REASONS_MAX = 10;
+  const GLOSSARY_NAMED = 6;
+
+  // Each overdue inspection is one reason, and an aircraft that holds an
+  // inspection no longer reports its setup gaps, so the count is the argument.
+  function withReasons(reasons: number) {
+    const { s, a } = dueFleet();
+    s.management = [];
+    s.airworthiness = [];
+    s.discrepancies = [];
+    s.inspections = Array.from({ length: reasons }, (_, i) => ({
+      uuid: `late-${i}`,
+      aircraftUuid: a.uuid,
+      reference: `LATE-${i}`,
+      description: "late",
+      dueDate: "2020-01-01",
+    }));
+    return viewer(s);
+  }
+
+  it("lists at most three reasons for an aircraft in the fleet list", () => {
+    for (const reasons of [LIST_REASONS_MAX, LIST_REASONS_MAX + 1]) {
+      const rows = output(withReasons(reasons), "list_aircraft", {})
+        .aircraft as { registration: string; reasons: string[] }[];
+      const row = rows.find((r) => r.registration === "N206DF");
+      expect(row!.reasons).toHaveLength(LIST_REASONS_MAX);
+    }
+  });
+
+  it("lists at most ten reasons for one aircraft's status", () => {
+    for (const reasons of [STATUS_REASONS_MAX, STATUS_REASONS_MAX + 1]) {
+      const status = output(withReasons(reasons), "get_aircraft_status", {
+        registration: "N206DF",
+      });
+      expect(status.dueItems).toMatchObject({ total: reasons });
+      expect(status.reasons).toHaveLength(STATUS_REASONS_MAX);
+    }
+  });
+
+  it("names at most five glossary terms, however many the question names", () => {
+    const named = GLOSSARY.filter((e) => /^[A-Za-z]{5,}$/.test(e.term)).slice(
+      0,
+      GLOSSARY_NAMED,
+    );
+    const terms = (count: number) =>
+      (
+        output(viewer(partsFixture()), "search_help", {
+          query: named
+            .slice(0, count)
+            .map((e) => e.term)
+            .join(" "),
+        }).glossary as { term: string }[]
+      ).map((e) => e.term);
+    expect(terms(GLOSSARY_MAX)).toHaveLength(GLOSSARY_MAX);
+    expect(terms(GLOSSARY_NAMED)).toHaveLength(GLOSSARY_MAX);
   });
 });
 
