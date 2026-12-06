@@ -279,9 +279,9 @@ describe("openManualFile", () => {
 });
 
 describe("controls", () => {
-  it("offers Keep on this device, disabled offline", () => {
+  it("offers Keep on this device with the file's size, disabled offline", () => {
     expect(render(h(KeepManualButton, { manual }))).toContain(
-      "Keep on this device</button>",
+      "Keep on this device · 1.9 MB</button>",
     );
     workspace.state.online = false;
     expect(render(h(KeepManualButton, { manual }))).toContain('disabled=""');
@@ -313,7 +313,7 @@ describe("controls", () => {
       render(h(KeepManualButton, { manual, compact: true }));
     expect(compact()).toContain('aria-label="Keep on this device"');
     expect(compact()).toContain('title="Keep on this device"');
-    expect(compact()).not.toContain("Keep on this device</button>");
+    expect(compact()).not.toContain("Keep on this device · ");
     workspace.state.online = false;
     expect(compact()).toContain('disabled=""');
     device.store.setState({ kept: { m1: { uuid: "m1", size: 2_000_000 } } });
@@ -341,8 +341,10 @@ describe("controls", () => {
 
   it("says where the open copy came from", () => {
     device.store.setState({ kept: { m1: { uuid: "m1", size: 2_000_000 } } });
-    expect(render(h(KeepManualPanel, { manual, fromDevice: true }))).toContain(
-      "1.9 MB · Opened from this device. Opens instantly, even offline.",
+    const html = render(h(KeepManualPanel, { manual, fromDevice: true }));
+    expect(html).toContain("On this device</span>");
+    expect(html).toContain(
+      '<span class="sr-only">Opened from this device. Opens instantly, even offline.</span>',
     );
   });
 
@@ -361,6 +363,35 @@ describe("controls", () => {
     const html = render(h(KeptManualsSummary));
     expect(html).toContain("1 manual · 1.9 MB used");
     expect(html).toContain("Protected from clean-up");
+  });
+
+  it("shows the library's kept manuals as a chip, its icon carrying the protection", () => {
+    const kept = { m1: { uuid: "m1", size: 2_000_000 } };
+    const chip = (storage: object) => {
+      device.store.setState({ kept, storage } as never);
+      return render(h(KeptManualsSummary));
+    };
+    const protectedHtml = chip({ usage: 0, quota: 1_000_000, persisted: true });
+    expect(protectedHtml).toContain('data-tone="good"');
+    expect(protectedHtml).toContain(
+      '<span aria-hidden="true">1 on device · 1.0 MB left</span>',
+    );
+    expect(protectedHtml).toContain('title="1 manual · 1.9 MB used. Protected');
+    const atRisk = chip({ usage: 0, quota: 1_000_000, persisted: false });
+    expect(atRisk).toContain('data-tone="warn"');
+    expect(atRisk).toContain("May be cleared if storage runs low.");
+    device.store.setState({ kept: {} });
+    expect(render(h(KeptManualsSummary))).toContain('data-tone="neutral"');
+  });
+
+  it("shows On this device in the viewer's controls only once the manual is kept", () => {
+    const panel = () =>
+      render(h(KeepManualPanel, { manual, fromDevice: false }));
+    expect(panel()).not.toContain("On this device</span>");
+    expect(panel()).toContain("Keep on this device · 1.9 MB</button>");
+    device.store.setState({ kept: { m1: { uuid: "m1", size: 2_000_000 } } });
+    expect(panel()).toContain("On this device</span>");
+    expect(panel()).toContain("Remove from this device</button>");
   });
 
   it("explains a failed device copy", () => {

@@ -229,8 +229,9 @@ export function ReferenceLibrary({ aircraftUuid }: { aircraftUuid?: string }) {
         upload={{ disabled: !canUpload, onClick: () => setUpload(true) }}
         search={search}
         onSearch={setSearch}
+        kept={keeping && !!s!.manuals?.length}
       />
-      <LibraryNotices demo={demo} kept={keeping && !!s!.manuals?.length} />
+      <LibraryNotices demo={demo} />
       <ManualTable
         rows={{ s: s!, keeping, writable, onEdit: setRenaming }}
         manuals={manuals}
@@ -275,7 +276,6 @@ export function ManualViewer({ uuid, page }: { uuid: string; page: number }) {
   return (
     <>
       <ViewerHeader manual={manual} page={page} />
-      <KeepManualPanel manual={manual} fromDevice={file.fromDevice} />
       {file.deviceFailed && <DeviceCopyNotice />}
       {file.error && (
         <NoticeBar tone="danger" icon={WarningCircle} role="alert">
@@ -287,7 +287,15 @@ export function ManualViewer({ uuid, page }: { uuid: string; page: number }) {
           Opening manual…
         </p>
       )}
-      {file.url && <ManualPdf manual={manual} page={page} file={file} />}
+      {file.url ? (
+        <ManualPdf manual={manual} page={page} file={file} />
+      ) : (
+        // Keeping downloads the file afresh, so it stays on offer while the
+        // manual is opening or after it failed to.
+        <div className="manual-viewer-actions">
+          <KeepManualPanel manual={manual} fromDevice={file.fromDevice} />
+        </div>
+      )}
     </>
   );
 }
@@ -423,17 +431,19 @@ function UploadButton({
 }
 
 // The library page carries the upload button in its header; an aircraft's
-// window, in the toolbar.
+// window, in the toolbar. The kept-manuals chip sits at the toolbar's end.
 function LibraryHeader({
   aircraftUuid,
   upload,
   search,
   onSearch,
+  kept,
 }: {
   aircraftUuid?: string;
   upload: { disabled: boolean; onClick: () => void };
   search: string;
   onSearch: (search: string) => void;
+  kept: boolean;
 }) {
   const uploadButton = <UploadButton {...upload} />;
   return (
@@ -448,7 +458,14 @@ function LibraryHeader({
       )}
       <Toolbar
         className="shop-toolbar"
-        end={aircraftUuid ? uploadButton : undefined}
+        end={
+          (kept || aircraftUuid) && (
+            <>
+              {kept && <KeptManualsSummary />}
+              {aircraftUuid && uploadButton}
+            </>
+          )
+        }
       >
         <SearchField
           label="Search manuals"
@@ -461,18 +478,14 @@ function LibraryHeader({
   );
 }
 
-function LibraryNotices({ demo, kept }: { demo: boolean; kept: boolean }) {
+function LibraryNotices({ demo }: { demo: boolean }) {
+  if (!demo) return null;
   return (
-    <>
-      {demo && (
-        <NoticeBar tone="neutral" icon={Info}>
-          Demo manuals are saved in this browser, so they open offline without
-          keeping them. Connected workspaces store manuals in the shared
-          reference library; Keep on this device works the same way here.
-        </NoticeBar>
-      )}
-      {kept && <KeptManualsSummary />}
-    </>
+    <NoticeBar tone="neutral" icon={Info}>
+      Demo manuals are saved in this browser, so they open offline without
+      keeping them. Connected workspaces store manuals in the shared reference
+      library; Keep on this device works the same way here.
+    </NoticeBar>
   );
 }
 
@@ -995,6 +1008,7 @@ function ManualPdf({
           <DownloadSimple size={17} aria-hidden="true" />
           Download PDF
         </a>
+        <KeepManualPanel manual={manual} fromDevice={file.fromDevice} />
       </div>
       <PdfReader
         url={file.url}

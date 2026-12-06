@@ -23,6 +23,13 @@ test("keeps a manual on this device and opens it offline from the library and an
   await page.reload();
   const summary = page.getByRole("region", { name: "Manuals on this device" });
   await expect(summary).toContainText("None kept yet");
+  // A chip at the end of the search bar, not a card of its own.
+  const search = await page
+    .getByLabel("Search manuals", { exact: true })
+    .boundingBox();
+  const chip = await summary.boundingBox();
+  expect(chip!.x).toBeGreaterThan(search!.x + search!.width);
+  expect(Math.abs(chip!.y - search!.y)).toBeLessThan(search!.height);
 
   await row.getByRole("button", { name: "Keep on this device" }).click();
   await expect(row.getByText("On this device", { exact: true })).toBeVisible();
@@ -88,8 +95,10 @@ test("keeps a manual on this device and opens it offline from the library and an
     .getByRole("button", { name: "Remove from this device", exact: true })
     .click();
   await expect(
-    viewer.getByRole("region", { name: "This device" }),
-  ).toContainText("Not on this device");
+    viewer
+      .getByRole("region", { name: "This device" })
+      .getByText("On this device", { exact: true }),
+  ).toHaveCount(0);
   // Keeping a manual downloads it, which needs the connection that is off.
   await expect(
     viewer.getByRole("button", { name: "Keep on this device" }),
@@ -115,8 +124,21 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
   const { row } = await uploadManual(page, "Sign-out manual");
   await row.getByRole("link", { name: "Open manual", exact: true }).click();
   const panel = page.getByRole("region", { name: "This device" });
-  await expect(panel).toContainText("Not on this device");
-  await panel.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(panel.getByText("On this device", { exact: true })).toHaveCount(
+    0,
+  );
+  // The device action follows Download PDF in the same row.
+  const download = await page
+    .getByRole("link", { name: "Download PDF", exact: true })
+    .boundingBox();
+  const keep = await panel
+    .getByRole("button", { name: /^Keep on this device · / })
+    .boundingBox();
+  expect(keep!.x).toBeGreaterThan(download!.x + download!.width);
+  expect(Math.abs(keep!.y - download!.y)).toBeLessThan(download!.height);
+  await panel
+    .getByRole("button", { name: /^Keep on this device · \d+\.\d [MG]B$/ })
+    .click();
   await expect(panel).toContainText("On this device");
   await expect(
     panel.getByRole("button", { name: "Remove from this device" }),

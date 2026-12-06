@@ -41,7 +41,7 @@ import {
 } from "../data/deviceManuals";
 import { downloadManualFile, streamManualFile } from "../data/manualDownload";
 import { warmPdfViewer } from "../data/pdfOffline";
-import { ListRow, NoticeBar, ProgressTrack, StatusPill } from "./design";
+import { NoticeBar, ProgressTrack, StatusPill } from "./design";
 import { errorText } from "./ui";
 import "./manuals.css";
 
@@ -261,7 +261,8 @@ function DownloadProgress({
 
 /**
  * The manual's device action: Cancel download while downloading, Remove from
- * this device once kept, otherwise Keep on this device (disabled offline).
+ * this device once kept, otherwise Keep on this device with the file's size
+ * (disabled offline).
  *
  * @param props.compact - An icon button for a library row: the action's
  *   wording becomes its accessible name and tooltip.
@@ -277,6 +278,9 @@ export function KeepManualButton({
   const { kept, download } = useKeptManual(manual.uuid);
   const action = deviceAction(manual, { kept: !!kept, download: !!download });
   const { label, Icon } = action;
+  const text = action.needsOnline
+    ? `${label} · ${formatBytes(manual.size)}`
+    : label;
   return (
     <button
       type="button"
@@ -286,10 +290,8 @@ export function KeepManualButton({
       aria-label={compact ? label : undefined}
       title={compact ? label : undefined}
     >
-      {(compact || action.needsOnline) && (
-        <Icon size={compact ? 20 : 17} aria-hidden="true" />
-      )}
-      {!compact && label}
+      <Icon size={compact ? 20 : 17} aria-hidden="true" />
+      {!compact && text}
     </button>
   );
 }
@@ -324,9 +326,10 @@ export function KeepManualStatus({ manual }: { manual: Manual }) {
 }
 
 /**
- * The manual viewer's "This device" panel: where this copy came from, what
- * keeping it means, the device action and any progress or error. Refreshes
- * the kept list; renders nothing where kept manuals are unsupported.
+ * The manual viewer's device controls, beside its PDF buttons: the state
+ * once kept, any download progress, the device action and any error. What
+ * keeping means is the group's tooltip and accessible text. Refreshes the
+ * kept list; renders nothing where kept manuals are unsupported.
  *
  * @param props.fromDevice - The open copy was read from this device.
  */
@@ -341,31 +344,37 @@ export function KeepManualPanel({
   const online = useWorkspace((s) => s.online && s.connected);
   const { kept, download } = useKeptManual(manual.uuid);
   if (!keptManualsSupported()) return null;
-  const size = formatBytes(manual.size);
+  const note = panelNote({
+    kept: !!kept,
+    download: !!download,
+    fromDevice,
+    online,
+  });
   return (
-    <section className="manual-keep-panel" aria-label="This device">
-      <ListRow
-        icon={kept ? CheckCircle : HardDrives}
-        tone={kept ? "good" : "blue"}
-        title={panelTitle(!!kept, !!download)}
-        sub={panelSub(size, {
-          kept: !!kept,
-          download: !!download,
-          fromDevice,
-          online,
-        })}
-        action={<KeepManualButton manual={manual} />}
-      />
+    <section
+      className="manual-keep-inline"
+      aria-label="This device"
+      title={note}
+    >
+      {kept && (
+        <span className="manual-keep-state">
+          <CheckCircle size={16} aria-hidden="true" />
+          On this device
+        </span>
+      )}
       {download && <DownloadProgress manual={manual} download={download} />}
+      <KeepManualButton manual={manual} />
+      <span className="sr-only">{note}</span>
       <KeepManualError manual={manual} />
     </section>
   );
 }
 
 /**
- * The library's summary of kept manuals: how many, the space they use, the
- * space left and whether the browser protects them from clean-up. Renders
- * nothing where kept manuals are unsupported.
+ * The library's chip for kept manuals: how many and the space left, with an
+ * icon for whether the browser protects them from clean-up. The count and
+ * space used, and the protection, are its tooltip and accessible text.
+ * Renders nothing where kept manuals are unsupported.
  */
 export function KeptManualsSummary() {
   const namespace = useWorkspace((s) => s.namespace);
@@ -377,20 +386,24 @@ export function KeptManualsSummary() {
   const used = manuals.reduce((total, m) => total + m.size, 0);
   const left =
     storage.quota !== undefined && storage.usage !== undefined
-      ? Math.max(0, storage.quota - storage.usage)
+      ? `${formatBytes(Math.max(0, storage.quota - storage.usage))} left`
       : undefined;
+  const protection = protectionOf(!!storage.persisted, manuals.length);
+  const detail = [summarySub(manuals.length, used), protection.label]
+    .filter(Boolean)
+    .join(" ");
   return (
     <section
-      className="ds-list-card manual-keep-summary"
+      className="manual-keep-summary"
       aria-label="Manuals on this device"
+      data-tone={protection.tone}
+      title={detail}
     >
-      <ListRow
-        icon={HardDrives}
-        title="Manuals on this device"
-        sub={summarySub(manuals.length, used)}
-        meta={left === undefined ? undefined : `${formatBytes(left)} left`}
-        badge={protectionPill(!!storage.persisted, manuals.length)}
-      />
+      <protection.icon size={16} aria-hidden="true" />
+      <span aria-hidden="true">
+        {[`${manuals.length} on device`, left].filter(Boolean).join(" · ")}
+      </span>
+      <span className="sr-only">{detail}</span>
     </section>
   );
 }
@@ -424,30 +437,20 @@ function recordKeepError(uuid: string, error: unknown) {
   );
 }
 
-function panelTitle(kept: boolean, download: boolean): string {
-  if (download) return "Keeping on this device…";
-  if (kept) return "On this device";
-  return "Not on this device";
-}
-
-function panelSub(
-  size: string,
-  state: {
-    kept: boolean;
-    download: boolean;
-    fromDevice: boolean;
-    online: boolean;
-  },
-): string {
+function panelNote(state: {
+  kept: boolean;
+  download: boolean;
+  fromDevice: boolean;
+  online: boolean;
+}): string {
   if (state.kept)
-    return `${size} · ${state.fromDevice ? "Opened from this device. " : ""}Opens instantly, even offline.`;
+    return `${state.fromDevice ? "Opened from this device. " : ""}Opens instantly, even offline.`;
   if (state.download)
-    return `${size} · Downloading once; afterwards it opens instantly, even offline.`;
-  return `${size} · Keep it to open it instantly, even offline.${state.online ? "" : " Connect to keep it."}`;
+    return "Downloading once; afterwards it opens instantly, even offline.";
+  return `Keep it to open it instantly, even offline.${state.online ? "" : " Connect to keep it."}`;
 }
 
-// Only keeping needs the connection, and only its full button shows an icon
-// beside the label, as it always has.
+// Only keeping needs the connection, and only it shows the file's size.
 function deviceAction(
   manual: Manual,
   state: { kept: boolean; download: boolean },
@@ -477,21 +480,22 @@ function deviceAction(
 function summarySub(count: number, used: number): string {
   if (!count)
     return "None kept yet. Keep a manual to open it instantly, even offline.";
-  return `${count} ${count === 1 ? "manual" : "manuals"} · ${formatBytes(used)} used`;
+  return `${count} ${count === 1 ? "manual" : "manuals"} · ${formatBytes(used)} used.`;
 }
 
-// Undefined, not an empty element, so the row draws no badge slot at all.
-function protectionPill(persisted: boolean, count: number) {
+// The chip's icon says whether kept manuals survive the browser's clean-up,
+// so the risk stays in view without the words.
+function protectionOf(persisted: boolean, count: number) {
   if (persisted)
-    return (
-      <StatusPill tone="good" icon={ShieldCheck}>
-        Protected from clean-up
-      </StatusPill>
-    );
-  if (!count) return undefined;
-  return (
-    <StatusPill tone="warn" icon={Warning}>
-      May be cleared if storage runs low
-    </StatusPill>
-  );
+    return {
+      icon: ShieldCheck,
+      tone: "good",
+      label: "Protected from clean-up.",
+    } as const;
+  if (!count) return { icon: HardDrives, tone: "neutral", label: "" } as const;
+  return {
+    icon: Warning,
+    tone: "warn",
+    label: "May be cleared if storage runs low.",
+  } as const;
 }
