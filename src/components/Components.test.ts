@@ -62,7 +62,9 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => hooks.search,
   useNavigate: () => () => Promise.resolve(),
 }));
-vi.mock("./RequestPartsButton", () => ({ RequestPartsButton: () => null }));
+vi.mock("./PartsRequests", () => ({
+  RequestPartsButton: () => "[RequestPartsButton]",
+}));
 vi.mock("./InventoryScanner", () => ({ ScanButton: () => null }));
 vi.mock("./DrsComboBox", () => ({ DrsComboBox: () => null }));
 vi.mock("./PlanComponentMovement", () => ({
@@ -74,7 +76,7 @@ vi.mock("./InventoryAttachments", () => ({
   InventoryFilePicker: () => null,
 }));
 vi.mock("./TaskCards", () => ({ LinkedTaskCards: () => null }));
-vi.mock("./AddToWorkOrder", () => ({ AddToWorkOrder: () => null }));
+vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => "[AddToWorkOrder]" }));
 vi.mock("./AtaChapterField", () => ({ AtaChapterField: () => null }));
 vi.mock("./RequiredParts", () => ({
   RequiredPartsFields: () => null,
@@ -244,6 +246,19 @@ describe("requirement statuses", () => {
     expect(pillTone(html, "Due soon")).toBe("warn");
     expect(pillTone(html, "Tracked")).toBe("neutral");
     expect(pillTone(html, "Set landing baseline")).toBe("neutral");
+  });
+});
+
+describe("requirement actions", () => {
+  it("offers parts and work order actions on an installed component's requirement", () => {
+    workspace.snapshot.management!.push(
+      requirement("r", "engine", { dueCycles: ENGINE.cyclesSinceNew + 100 }),
+    );
+    hooks.seeds = [ENGINE, "details", undefined, "", "all"];
+    const html = renderToStaticMarkup(createElement(Components));
+    const actions = html.match(/<span class="mx-table-actions">.*?<\/span>/)!;
+    expect(actions[0]).toContain("[RequestPartsButton]");
+    expect(actions[0]).toContain("[AddToWorkOrder]");
   });
 });
 

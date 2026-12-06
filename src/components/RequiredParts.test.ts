@@ -21,7 +21,7 @@ import {
 
 const ui = vi.hoisted(() => ({ workspace: {} as Record<string, unknown> }));
 vi.mock("../data/store", () => ({ useWorkspace: () => ui.workspace }));
-vi.mock("./RequestPartsButton", () => ({
+vi.mock("./PartsRequests", () => ({
   RequestPartsButton: () => "[RequestPartsButton]",
 }));
 
@@ -141,16 +141,23 @@ describe("RequiredPartsFields", () => {
     expect(html).toContain("Parts shortage");
   });
 
-  it("offers the request button once the work has a source", () => {
+  it("offers the request button once the work has a source", async () => {
     const source = {
       kind: "discrepancy",
       uuid: "parts-report",
       workOrderUuid: "",
     } as const;
-    const html = renderToStaticMarkup(h(RequiredPartsFields, { source }));
+    const render = () =>
+      renderToStaticMarkup(h(RequiredPartsFields, { source }));
+    const html = render();
     expect(html).toContain('value="[]"');
     expect(html).not.toContain("prefills");
     expect(html).not.toContain("Save this work first");
+    // The button loads lazily: the first render starts the load, and once
+    // the module has resolved the next render shows it.
+    await import("./PartsRequests");
+    await new Promise((done) => setTimeout(done, 0));
+    expect(render()).toContain("[RequestPartsButton]");
   });
 });
 
