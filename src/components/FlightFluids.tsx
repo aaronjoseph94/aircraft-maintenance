@@ -96,9 +96,8 @@ export function FlightFluidFields({
         </h3>
       </div>
       <p className="flight-note">
-        Starting level is before additions. Enter 0 when none was added. Use the
-        same unit for measured readings; changing units does not convert values.
-        Switching between measured and range oil clears that engine’s readings.
+        Start level is before additions; 0 if none added. Units do not convert.
+        Switching oil mode clears that engine’s readings.
       </p>
       {rows.map((row) => (
         <FluidFields
@@ -137,7 +136,10 @@ export function FlightFluidSummary({
   const duration = meteredSeconds(flight, meter);
   const rows = [
     ...(flight.fuel ? [{ label: "Fuel", ...flight.fuel }] : []),
-    ...(flight.oil ?? []).map((o) => ({ label: `${o.engine} oil`, ...o })),
+    ...(flight.oil ?? []).map((o) => ({
+      label: `${ENGINE_LABELS[o.engine]} oil`,
+      ...o,
+    })),
   ];
   return (
     <>
@@ -167,14 +169,12 @@ function FluidFields({ row, options }: { row: FluidRow; options: Options }) {
   return (
     <div className="flight-fluid">
       <h4 className="flight-fluid-title">
-        <Icon size={18} weight="duotone" aria-hidden="true" />
+        <Icon size={18} aria-hidden="true" />
         {label}
       </h4>
       {reading.unit === "range" && (
         <p className="flight-note">
-          Levels describe the range between the Add and Full marks. Quantity
-          added is recorded separately; consumption cannot be calculated from
-          range levels.
+          Levels sit between Add and Full. Range levels cannot give consumption.
         </p>
       )}
       <div className="flight-grid">
