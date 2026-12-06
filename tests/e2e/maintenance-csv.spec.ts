@@ -19,8 +19,9 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/manuals");
   await uploadSourceManual(page);
+  await page.getByRole("button", { name: /^More actions for / }).click();
   await page
-    .getByRole("button", { name: "Import maintenance CSV", exact: true })
+    .getByRole("menuitem", { name: "Import maintenance CSV", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Import maintenance CSV",
@@ -88,7 +89,7 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await validateCsvs(dialog);
   // A task whose parent is in none of the CSVs refuses the whole preview.
   await expect(dialog.getByRole("alert")).toContainText(
-    "parent missing was not found",
+    "parent missing not found",
   );
   await expect(createInspection).toHaveCount(0);
   await dialog.getByLabel("Tasks CSV").setInputFiles(
@@ -113,7 +114,7 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await createJobCard.click();
   await expect(
     dialog.getByRole("region", { name: "CSV task form" }),
-  ).toContainText("Save the parent inspection");
+  ).toContainText("Save the parent first");
   await createInspection.click();
   const form = dialog.getByRole("region", { name: "CSV record form" });
   await form.getByLabel("Target aircraft").selectOption("demo-206");

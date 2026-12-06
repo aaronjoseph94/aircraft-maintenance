@@ -40,6 +40,9 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
     exact: true,
   });
   const form = dialog.getByRole("region", { name: "Create from manual item" });
+  await expect(dialog.locator(".ds-notice")).toContainText(
+    "Results are suggestions, not a complete maintenance program",
+  );
   await searchManual(dialog);
   const phase = dialog
     .getByRole("row")
@@ -84,9 +87,7 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
     .getByLabel("Target aircraft", { exact: true })
     .selectOption("demo-206");
   await expect(
-    form.getByText(
-      "This manual item has already been added to this aircraft. Edit it from Inspections.",
-    ),
+    form.getByText("Already added to this aircraft. Edit it in Inspections."),
   ).toBeVisible();
   await form.getByRole("button", { name: "Close item form" }).click();
   const cylinder = dialog
@@ -165,9 +166,9 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
   ).not.toBeVisible();
   await page.reload();
   await openFinder(page);
-  await expect(dialog.getByText(/Associated component model:/)).toContainText(
-    "TEST-CYL",
-  );
+  await expect(
+    dialog.locator("p", { hasText: "Associated component model" }),
+  ).toContainText("TEST-CYL");
   await searchManual(dialog);
   // A component model's manual adds service requirements, not inspections.
   await expect(createInspection).toBeDisabled();
@@ -190,9 +191,7 @@ test("reviews manual suggestions inline, saves an inspection and creates a compo
   await createRequirement.click();
   await form.getByLabel("Target component").selectOption({ index: 1 });
   await expect(
-    form.getByText(
-      "This manual item has already been added to this component. Edit it from Components.",
-    ),
+    form.getByText("Already added to this component. Edit it in Components."),
   ).toBeVisible();
 });
 
@@ -222,8 +221,9 @@ async function uploadManual(page: Page) {
 }
 
 async function openFinder(page: Page) {
+  await page.getByRole("button", { name: /^More actions for / }).click();
   await page
-    .getByRole("button", { name: "Find maintenance items", exact: true })
+    .getByRole("menuitem", { name: "Find maintenance items", exact: true })
     .click();
 }
 

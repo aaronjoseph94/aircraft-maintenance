@@ -100,8 +100,9 @@ test("saves manual CSV candidates and linked tasks as a reusable template", asyn
     .getByRole("button", { name: "Save manual", exact: true })
     .click();
   await expect(upload).not.toBeVisible();
+  await page.getByRole("button", { name: /^More actions for / }).click();
   await page
-    .getByRole("button", { name: "Import maintenance CSV", exact: true })
+    .getByRole("menuitem", { name: "Import maintenance CSV", exact: true })
     .click();
   const csv = page.getByRole("dialog", {
     name: "Import maintenance CSV",
