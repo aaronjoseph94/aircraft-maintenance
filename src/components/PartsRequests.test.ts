@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins parts and repair requests: the record button, the
- *   screen's filters and selection, new drafts per source, editor rules,
- *   stock availability, reservations and purchase-order drafts.
+ *   screen's filters, sorting, paging and selection, new drafts per source,
+ *   editor rules, stock availability, reservations and purchase-order drafts.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/PartsRequests.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (components, partsRequests,
@@ -537,6 +537,62 @@ describe("requests screen", () => {
   it("sorts by request, priority, vendor and status, not parts", () => {
     const html = render(h(PartsRequests));
     expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
+  });
+
+  it("sorts a column up, then down, then back to newest first", () => {
+    saveRequest(s, { uuid: "r2", priority: "P1 AOG" });
+    saveRequest(s, { uuid: "r3", priority: "P3 Stock" });
+    s.partsRequests = s.partsRequests!.map((r, i) => ({ ...r, createdAt: i }));
+    mark("r2", { cancelled: true });
+    mark("r3", { recurring: true });
+    const newest = ["PR-00003", "PR-00002", "PR-00001"];
+    expect(numbers(render(h(PartsRequests)))).toEqual(newest);
+    // Status sorts by the status each row shows: Cancelled, Recurring,
+    // Requested.
+    expect(numbers(click("Status"))).toEqual([
+      "PR-00002",
+      "PR-00003",
+      "PR-00001",
+    ]);
+    expect(numbers(click("Status"))).toEqual([
+      "PR-00001",
+      "PR-00003",
+      "PR-00002",
+    ]);
+    expect(numbers(click("Status"))).toEqual(newest);
+    const priority = "Priority / needed";
+    expect(numbers(click(priority))).toEqual([
+      "PR-00002",
+      "PR-00001",
+      "PR-00003",
+    ]);
+    expect(numbers(click(priority))).toEqual([
+      "PR-00003",
+      "PR-00001",
+      "PR-00002",
+    ]);
+    expect(numbers(click(priority))).toEqual(newest);
+  });
+
+  it("stays on its page when older requests load", () => {
+    const first = request("r1");
+    const many = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...first,
+        uuid: `r-${from + i}`,
+        number: `PR-${String(from + i).padStart(5, "0")}`,
+        createdAt: 100 - from - i,
+      }));
+    s.partsRequests = many(1, 12);
+    render(h(PartsRequests));
+    // The pager names page 2 by its number.
+    expect(click("2")).toContain("Showing 11–12 of 12");
+    // Load older adds requests to the end of the list.
+    s.partsRequests = [...s.partsRequests, ...many(13, 10)];
+    const html = render();
+    expect(html).toContain("Showing 11–20 of 22");
+    expect(numbers(html)[0]).toBe("PR-00011");
+    expect(change("Priority", "P2 Routine")).toContain("Showing 1–10 of 22");
   });
 
   it("lists open statuses first in the Status select, with counts", () => {
