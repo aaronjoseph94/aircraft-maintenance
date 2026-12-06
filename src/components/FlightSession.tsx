@@ -576,9 +576,10 @@ function EndDialog({ flow, session }: SessionProps) {
       onClose={() => closeEnd(flow)}
     >
       <NoticeBar icon={AirplaneLanding} className="flight-notice">
-        Preflight loaded. Confirm details and enter closing readings
-        {turbine ? ", start duration and max EGT" : ""}. Saving completes the
-        entry.
+        Your preflight data is loaded below. Confirm actual flight details and
+        enter closing meter readings
+        {turbine ? ", engine-start duration and maximum EGT" : ""}. Saving
+        completes the flight log entry.
       </NoticeBar>
       <FlightForm
         aircraftUuid={session.input.aircraftUuid}

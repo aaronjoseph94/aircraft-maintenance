@@ -370,7 +370,8 @@ function OfflineNotice() {
   return (
     <NoticeBar tone="neutral" icon={WifiSlash}>
       Reconnect to upload, change or start plans. A flight whose preflight is
-      saved on this device resumes offline. Projections use the last sync.
+      saved on this device resumes offline. Cached projections use the last
+      synchronized aircraft data.
     </NoticeBar>
   );
 }
