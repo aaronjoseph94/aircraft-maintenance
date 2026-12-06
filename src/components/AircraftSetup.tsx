@@ -222,7 +222,7 @@ function WizardChrome({
       <PageHeader
         eyebrow="FLEET"
         title="Set up an aircraft"
-        description="Load an aircraft's history in order: identity and baseline readings, installed components, inspections and AD compliance, with a dry run before anything from the templates is saved."
+        description="Load its history in order, with a dry run."
         actions={
           <Link className="button" to="/aircraft">
             Back to aircraft

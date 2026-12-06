@@ -26,7 +26,7 @@ const render = (props: Partial<ComponentProps<typeof AddressFields>>) =>
   );
 const lookupButton = (html: string) =>
   html.match(/<button[^>]*>Look up address<\/button>/)?.[0];
-const LEGACY_NOTE = "Existing address retained below.";
+const LEGACY_NOTE = "Old address kept below.";
 
 describe("AddressFields", () => {
   it("labels each field with the fieldset's label, in form order", () => {
@@ -67,7 +67,7 @@ describe("AddressFields", () => {
   it("says whether the address is confirmed", () => {
     const value = { ...blankAddress(), confirmed: true };
     expect(render({ value })).toContain("Confirmed by you.");
-    expect(render({})).toContain("Review the full address");
+    expect(render({})).toContain("Review address and contact");
   });
 
   it("offers lookup only when online and connected", () => {

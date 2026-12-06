@@ -1,0 +1,13 @@
+/*
+ * Responsibility: The aircraft picture's fixed box wherever an uploaded
+ *   photo is drawn in place of the built-in picture.
+ * Layer: UI. Styles for src/components/AircraftPicture.tsx.
+ * Dependencies: src/styles/design.css (.ds-aircraft-art).
+ */
+
+/* The built-in picture's 640:250 box. A fixed ratio (no `auto`) holds the
+   box whatever the uploaded file's shape, so nothing moves when it loads. */
+.aircraft-picture {
+  aspect-ratio: 64 / 25;
+  object-fit: contain;
+}

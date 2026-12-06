@@ -11,7 +11,7 @@ import { localDateTime } from "../fixtures/localDateTime";
 import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
 import { openAccount, openScreen } from "../fixtures/shell";
 
-const HOME = "Your fleet, at a glance.";
+const HOME = "Fleet overview";
 const HOUR_MS = 60 * 60 * 1000;
 
 test("warns before deleting unsynced work, keeps it on Stay signed in, and deletes it only when confirmed", async ({
@@ -19,9 +19,8 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
   context,
 }) => {
   await openDemo(page);
-  await page
-    .getByRole("button", { name: "Favorite N206DF", exact: true })
-    .click();
+  await saveFavorites(page);
+  expect((await deviceRecords(page)).favorites).toBe(true);
   await page.evaluate(() => localStorage.setItem("mr-theme", "dark"));
   await openScreen(page, "Flight log");
   await context.setOffline(true);
@@ -124,6 +123,27 @@ async function logFlightWithPhoto(page: Page) {
   await expect(
     prompt.getByRole("img", { name: "icon-192.png, waiting to upload" }),
   ).toBeVisible();
+}
+
+/**
+ * Keeps a favourites list for the demo user in device settings, as the
+ * Overview's star once did, so sign-out has a per-user setting to delete.
+ */
+async function saveFavorites(page: Page) {
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("mr-v1");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const tx = db.transaction("settings", "readwrite");
+    tx.objectStore("settings").put(["demo-206"], "demo:demo-admin");
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  });
 }
 
 /** What the device still holds for the demo user after signing out. */

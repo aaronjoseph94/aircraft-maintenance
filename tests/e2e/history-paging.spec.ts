@@ -23,7 +23,7 @@ import { newWorkTask, workOrderSchema } from "../../src/domain/workOrders";
 import { taskCardDefaults, taskCardSchema } from "../../src/domain/taskCards";
 import { flightPlanSchema } from "../../src/domain/flightPlans";
 import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
-import { openScreen } from "../fixtures/shell";
+import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;
@@ -180,7 +180,7 @@ test("a pilot logs a flight offline from the windowed copy, with plans, crew and
   await expect(flightRow(page, "KOLA")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   const form = page.getByRole("dialog");
   await expect(form.getByLabel("Pilot", { exact: true })).toContainText(
     "Jordan Lee",

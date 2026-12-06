@@ -8,7 +8,11 @@
  */
 import { test, expect } from "@playwright/test";
 import { becomePilot } from "../fixtures/demoRoles";
-import { menuScreenNames, openScreen } from "../fixtures/shell";
+import {
+  logFlightButton,
+  menuScreenNames,
+  openScreen,
+} from "../fixtures/shell";
 
 test("pilot view keeps flight and discrepancy tools while hiding maintenance management", async ({
   page,
@@ -16,7 +20,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   await becomePilot(page);
   await page.reload();
@@ -50,7 +54,7 @@ test("pilot view keeps flight and discrepancy tools while hiding maintenance man
   await expect(
     page.getByText("Profile status:", { exact: false }).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await expect(
     page.getByRole("dialog", { name: "Log a flight", exact: true }),
   ).toBeVisible();

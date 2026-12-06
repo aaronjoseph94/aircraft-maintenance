@@ -4,10 +4,10 @@
  * Layer: UI. React components; reads the owner's snapshot and changes no
  *   records.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
- *   src/data/adReport.ts (on demand), src/domain/model.ts,
- *   src/domain/ownerDue.ts, src/domain/ownerView.ts, src/domain/retention.ts,
- *   ./AircraftFiles, ./AircraftStatus, ./ExportAircraftStatus, ./design,
- *   ./ui, ./useExportIdentity.
+ *   src/data/adReport.ts (on demand), src/domain (model, discrepancyList,
+ *   ownerDue, ownerView, retention), ./AircraftFiles, ./AircraftPicture,
+ *   ./AircraftStatus, ./DataTable, ./ExportAircraftStatus, ./design,
+ *   ./statusTone, ./ui, ./useExportIdentity.
  */
 import { useState } from "react";
 import { useExportIdentity } from "./useExportIdentity";
@@ -21,10 +21,12 @@ import { useWorkspace, previewDemoOwner } from "../data/store";
 import {
   aircraftMeterLabels,
   hours,
+  localDate,
   recordedTotalSeconds,
   type Aircraft,
   type Snapshot,
 } from "../domain/model";
+import { reportStanding } from "../domain/discrepancyList";
 import { ownerDueItems, type DueItem } from "../domain/ownerDue";
 import { ownerPortalAircraft } from "../domain/ownerView";
 import { RECENT_COMPLETED_WORK_ORDERS } from "../domain/retention";
@@ -32,15 +34,18 @@ import { AircraftStatusSummary } from "./AircraftStatus";
 import { ExportAircraftStatus } from "./ExportAircraftStatus";
 import { AircraftForm337 } from "./AircraftFiles";
 import { Empty, PageTitle, errorText } from "./ui";
-import { AircraftArt, Facts, StatusPill } from "./design";
+import { AircraftPicture } from "./AircraftPicture";
+import { Pager, usePagedList } from "./DataTable";
+import { Facts, StatusPill } from "./design";
+import { dueTone, standingTone } from "./statusTone";
 import "../styles/screens/board.css";
 
 const OWNER_ART_WIDTH = 200;
 const DUE_BADGES = {
-  overdue: { tone: "danger", label: "Overdue", icon: XCircle },
-  "due-soon": { tone: "warning", label: "Due soon", icon: WarningCircle },
-  ok: { tone: "good", label: "Scheduled", icon: CalendarCheck },
-  unknown: { tone: "neutral", label: "Needs review", icon: Question },
+  overdue: { label: "Overdue", icon: XCircle },
+  "due-soon": { label: "Due soon", icon: WarningCircle },
+  ok: { label: "Scheduled", icon: CalendarCheck },
+  unknown: { label: "Needs review", icon: Question },
 } as const;
 
 type AircraftProps = { state: Snapshot; aircraft: Aircraft };
@@ -64,7 +69,7 @@ export function OwnerPortal() {
       <PageTitle
         eyebrow="OWNER PORTAL"
         title="Your aircraft"
-        description="Current totals, upcoming maintenance and completed work. Read-only."
+        description="Totals, upcoming and completed work. Read-only."
         action={demo && <ExitPreviewButton onError={setError} />}
       />
       {error && (
@@ -77,7 +82,7 @@ export function OwnerPortal() {
       ))}
       {!owned.length && (
         <Empty title="No aircraft assigned">
-          Ask your Flight Program administrator to assign your aircraft.
+          Ask your program administrator to assign one.
         </Empty>
       )}
       <p className="muted">
@@ -145,7 +150,11 @@ function OwnerHead({ aircraft: a }: { aircraft: Aircraft }) {
           registration={a.registration}
         />
       </div>
-      <AircraftArt width={OWNER_ART_WIDTH} className="owner-art" />
+      <AircraftPicture
+        aircraft={a}
+        width={OWNER_ART_WIDTH}
+        className="owner-art"
+      />
     </div>
   );
 }
@@ -157,11 +166,12 @@ function totalLabel(a: Aircraft) {
 }
 
 function NextDue({ items }: { items: DueItem[] }) {
+  const list = usePagedList(items);
   return (
     <div>
       <h3>Next due</h3>
       {items.length ? (
-        items.map((i) => (
+        list.items.map((i) => (
           <div className="owner-row" key={i.uuid}>
             <div>
               <strong>{i.label}</strong>
@@ -170,7 +180,7 @@ function NextDue({ items }: { items: DueItem[] }) {
               </small>
             </div>
             <StatusPill
-              tone={DUE_BADGES[i.status].tone}
+              tone={dueTone(i.status)}
               icon={DUE_BADGES[i.status].icon}
             >
               {DUE_BADGES[i.status].label}
@@ -182,6 +192,7 @@ function NextDue({ items }: { items: DueItem[] }) {
           No inspections, component limits or ADs recorded.
         </p>
       )}
+      <Pager {...list.pager} label="Next due pages" />
     </div>
   );
 }
@@ -190,16 +201,21 @@ function OpenDiscrepancies({ state, aircraft }: AircraftProps) {
   const reports = state.discrepancies.filter(
     (d) => d.aircraftUuid === aircraft.uuid && d.status === "open",
   );
+  const today = localDate();
+  const list = usePagedList(reports);
   return (
     <div>
       <h3>Open discrepancies</h3>
       {reports.length ? (
-        reports.map((d) => (
+        list.items.map((d) => (
           <div className="owner-row" key={d.uuid}>
             <div>
               <strong>{d.description}</strong>
             </div>
-            <StatusPill tone="warning" icon={WarningCircle}>
+            <StatusPill
+              tone={standingTone(reportStanding(d, today))}
+              icon={WarningCircle}
+            >
               Open
             </StatusPill>
           </div>
@@ -207,6 +223,7 @@ function OpenDiscrepancies({ state, aircraft }: AircraftProps) {
       ) : (
         <p className="muted">No open discrepancies.</p>
       )}
+      <Pager {...list.pager} label="Open discrepancy pages" />
     </div>
   );
 }

@@ -5,7 +5,8 @@
  * Layer: UI. React components; the rules and the status come from
  *   src/domain/expiringItems.ts, writes go through the Backend.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts, src/domain
- *   (expiringItems, model, validationText), ./design, ./FaaKeySettings,
+ *   (expiringItems, model, validationText), ./DataTable, ./design,
+ *   ./FaaKeySettings,
  *   ./SettingsBlock, ./ui.
  */
 import { useMemo, useState } from "react";
@@ -24,6 +25,7 @@ import {
 } from "../domain/expiringItems";
 import { localDate, type Snapshot } from "../domain/model";
 import { validationText } from "../domain/validationText";
+import { Pager, usePagedList } from "./DataTable";
 import { ListRow, StatusPill, type Tone } from "./design";
 import { FaaKeyUpdateButton } from "./FaaKeySettings";
 import { Block } from "./SettingsBlock";
@@ -41,8 +43,7 @@ const STATUS_TONES: Record<ExpiringStatus, Tone> = {
 const DESCRIPTIONS: Record<ExpiringScope, string> = {
   system:
     "Dates the deployment must renew: the Cloudflare token, the FAA DRS API key, the push keys. Only system administrators see them; an alert goes out from the warning window and when a date passes.",
-  program:
-    "Insurance, registration and other renewals for this Flight Program, with an aircraft where one applies. Program administrators see them; an alert goes out from the warning window and when a date passes.",
+  program: "Insurance, registration and other renewals, alerted when due.",
 };
 // One page holds both scopes, so the heading and the add button say whose.
 const SCOPE_LABELS: Record<ExpiringScope, { title: string; add: string }> = {
@@ -111,11 +112,12 @@ function ExpiringList({
   live: boolean;
   onEdit: (item: ExpiringItem) => void;
 }) {
+  const list = usePagedList(items);
   if (!items.length)
     return <p className="set-empty">No expiring dates recorded.</p>;
   return (
     <div className="set-dates">
-      {items.map((item) => (
+      {list.items.map((item) => (
         <ExpiringRow
           key={item.uuid}
           s={s}
@@ -124,6 +126,7 @@ function ExpiringList({
           onEdit={() => onEdit(item)}
         />
       ))}
+      <Pager {...list.pager} label="Expiring date pages" />
     </div>
   );
 }
@@ -353,11 +356,7 @@ function useArchive(item: ExpiringItem, onDone: () => void) {
   const backend = useWorkspace((x) => x.backend);
   const [error, setError] = useState("");
   const archive = async () => {
-    if (
-      !window.confirm(
-        `Archive ${item.label}? It leaves the list and stops alerting; its history is kept.`,
-      )
-    )
+    if (!window.confirm(`Archive ${item.label}? Alerts stop; history is kept.`))
       return;
     try {
       await backend!.expiringDate({

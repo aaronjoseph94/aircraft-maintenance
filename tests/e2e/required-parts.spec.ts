@@ -69,7 +69,7 @@ test("unifies saved required parts with recurring requests, work-order occurrenc
         exact: true,
       }),
     }),
-  ).toContainText("Parts shortage");
+  ).toContainText("1 part short");
   await page.goto("/airworthiness");
   await page.locator(".ad-register-group > summary").first().click();
   await page

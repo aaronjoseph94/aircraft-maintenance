@@ -7,7 +7,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
-import { openScreen } from "../fixtures/shell";
+import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const QUESTION = "Discard what you have entered in this form?";
 const REMARKS = "Night leg, crosswind landing";
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 });
 
@@ -34,9 +34,7 @@ test("Escape asks before discarding a filled-in flight form", async ({
   await page.keyboard.press("Escape");
   expect(await again).toBe(QUESTION);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Log a flight", exact: true }),
-  ).toBeFocused();
+  await expect(logFlightButton(page)).toBeFocused();
 });
 
 test("Back asks before discarding a filled-in flight form", async ({
@@ -60,7 +58,7 @@ test("an untouched form closes on Escape without asking", async ({ page }) => {
     asked = true;
     void question.dismiss();
   });
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -68,7 +66,7 @@ test("an untouched form closes on Escape without asking", async ({ page }) => {
 });
 
 async function openFilledFlightForm(page: Page) {
-  await page.getByRole("button", { name: "Log a flight", exact: true }).click();
+  await logFlightButton(page).click();
   const remarks = page.getByRole("dialog").getByLabel("Remarks");
   await remarks.fill(REMARKS);
   return remarks;

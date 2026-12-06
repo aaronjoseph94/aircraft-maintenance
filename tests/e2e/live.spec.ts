@@ -12,7 +12,7 @@ import { openAccount, openScreen } from "../fixtures/shell";
 
 // Written by npm run test:local when it provisions the local administrator.
 const LOCAL_ADMIN_FILE = ".env.local-admin.json";
-const OVERVIEW_HEADING = "Your fleet, at a glance.";
+const OVERVIEW_HEADING = "Fleet overview";
 // Reconnecting, then flushing the outbox to Convex, outlasts the default wait.
 const SYNC_TIMEOUT_MS = 20000;
 

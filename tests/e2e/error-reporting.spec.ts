@@ -12,7 +12,7 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { resetInstall, setInstall } from "../fixtures/installControl";
 
-const HOME = "Your fleet, at a glance.";
+const HOME = "Fleet overview";
 const REPORTS_HOST = "errors.e2e.test";
 const REPORTING = {
   schemaVersion: 1,

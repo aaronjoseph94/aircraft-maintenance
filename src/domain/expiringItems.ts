@@ -211,7 +211,7 @@ export function faaKeyExpiringItem(
     label: "FAA DRS API key",
     expiresOn: status.expiresOn,
     warnDays: RENEWAL_WARNING_DAYS,
-    note: "Renew it on the FAA website, then a system administrator enters the new key in Settings → System.",
+    note: "Renew on the FAA site, then update it in Settings → System.",
     version: status.version,
   };
 }

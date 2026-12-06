@@ -4,7 +4,8 @@
  * Layer: UI. React components; writes through the workspace backend.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
  *   src/data/backend.ts (types), src/domain/model.ts,
- *   src/domain/aircraftFiles.ts, ./FileLink.tsx, ./design.tsx, ./ui.tsx,
+ *   src/domain/aircraftFiles.ts, ./FileLink.tsx, ./DataTable.tsx,
+ *   ./design.tsx, ./ui.tsx,
  *   src/styles/screens/dashboard.css.
  *
  * Copies are never deleted (ADR-0004): archiving hides one from the current
@@ -21,6 +22,7 @@ import {
   type AircraftFile,
 } from "../domain/aircraftFiles";
 import { OpenLink, useFileLink } from "./FileLink";
+import { Pager, usePagedList } from "./DataTable";
 import { Switch } from "./design";
 import { errorText, useRevealError } from "./ui";
 import "../styles/screens/dashboard.css";
@@ -129,21 +131,25 @@ function CurrentCopies({
   registration: string;
   onArchive?: (file: AircraftFile, reason: string) => Promise<void>;
 }) {
+  const list = usePagedList(files);
   if (!files.length)
     return <p className="dash-detail-empty">No Form 337 copies on file.</p>;
   return (
-    <ul
-      className="dash-files-list"
-      aria-label={`${registration} Form 337 copies`}
-    >
-      {files.map((f) => (
-        <Form337Row
-          key={f.uuid}
-          file={f}
-          onArchive={onArchive && ((reason) => onArchive(f, reason))}
-        />
-      ))}
-    </ul>
+    <>
+      <ul
+        className="dash-files-list"
+        aria-label={`${registration} Form 337 copies`}
+      >
+        {list.items.map((f) => (
+          <Form337Row
+            key={f.uuid}
+            file={f}
+            onArchive={onArchive && ((reason) => onArchive(f, reason))}
+          />
+        ))}
+      </ul>
+      <Pager {...list.pager} label="Form 337 copy pages" />
+    </>
   );
 }
 

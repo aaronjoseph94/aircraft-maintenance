@@ -20,28 +20,30 @@ export type OverviewSection =
   | "inventory"
   | "kpis"
   | "fleet"
+  | "outlook"
   | "adAlerts"
   | "faaRenewal"
-  | "outlook"
-  | "records";
+  | "hours";
 
+// The outlook, AD alerts and FAA renewal stay adjacent and in that order:
+// wide screens set them side by side, outlook on the left.
 const FLEET_FIRST: readonly OverviewSection[] = [
   "inventory",
   "kpis",
   "fleet",
+  "outlook",
   "adAlerts",
   "faaRenewal",
-  "outlook",
-  "records",
+  "hours",
 ];
 const DUE_FIRST: readonly OverviewSection[] = [
   "outlook",
   "adAlerts",
+  "faaRenewal",
   "inventory",
   "kpis",
   "fleet",
-  "faaRenewal",
-  "records",
+  "hours",
 ];
 // The pilot view has never shown purchasing, FAA credential or maintenance
 // planning sections (docs/user-certifications.md).
@@ -49,7 +51,7 @@ const AIRCRAFT_FIRST: readonly OverviewSection[] = [
   "fleet",
   "adAlerts",
   "kpis",
-  "records",
+  "hours",
 ];
 
 /**
@@ -60,7 +62,9 @@ const AIRCRAFT_FIRST: readonly OverviewSection[] = [
  *   with neither a flight-only nor a maintenance role) get the fleet summary
  *   first; a mechanic (maintenance permission) gets the maintenance outlook
  *   and AD alerts first; the pilot view gets the aircraft cards first, then
- *   AD alerts, and no inventory, FAA renewal or outlook sections. A system
+ *   AD alerts, and no inventory, FAA renewal or outlook sections. Hours
+ *   flown comes last. Where the outlook is shown, AD alerts and FAA renewal
+ *   follow it directly. A system
  *   administrator gets Getting started above all of them while the install
  *   profile says it is not hidden; never without a profile.
  */

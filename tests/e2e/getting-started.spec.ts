@@ -8,7 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 
-const FLEET_HEADING = "Your fleet, at a glance.";
+const FLEET_HEADING = "Fleet overview";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));

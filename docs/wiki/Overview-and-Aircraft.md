@@ -16,9 +16,12 @@ Mechanics and administrators use it to see what needs work.
 has three aircraft: N206DF, N208DF and N182DF. Alex wants to know which can fly
 and what is coming due.
 
-1. Tap or click **Overview** under **Fly**.
-2. Read the counts at the top, then the aircraft cards. Each shows a status
-   and **OK to fly** or **Not OK to fly**.
+1. Tap or click **Overview**, first in the top bar (on a phone, in the tab
+   bar at the bottom).
+2. Read the header: the Flight Program, the number of aircraft and how many
+   are **OK to fly**, such as "3 of 3 OK to fly". Then read the counts and
+   the aircraft cards. Each card shows a status and **OK to fly** or **Not OK
+   to fly**.
 3. Choose **View aircraft** on a card for the full detail.
 
 **What you'll see afterwards:** N206DF reads **Due soon** ("100-hour
@@ -31,19 +34,24 @@ the aircraft.
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | Counts              | Aircraft, inspections due soon, open discrepancies, flights to review                       |
 | Aircraft cards      | Status, **OK to fly** line, totals, Hobbs, tach, landings, hours this week, next inspection |
-| Hours flown         | Accepted flights over the last 8 weeks                                                      |
-| Fleet readiness     | How many aircraft are Airworthy, Due soon, Setup incomplete or Grounded                     |
 | Maintenance outlook | Inspections, component limits, ADs and open problems by urgency (not in the pilot view)     |
+| Hours flown         | Accepted flights over the last 8 weeks                                                      |
 
 An aircraft without its own photo shows the organization's default aircraft
-photo, which a system administrator can replace in **Settings →
-Organization → Look**. If it cannot load, for example offline on a device
-that has not fetched it yet, the app's bundled photo shows instead.
+photo, when a system administrator has set one in **Settings →
+Organization → Look**. Otherwise, or if that photo cannot load (for example
+offline on a device that has not fetched it yet), it shows a picture of its
+type where the app has one (Cessna 182, 185, 206 and 441, and Robinson
+helicopters), else the app's bundled aircraft picture.
 
-The order changes by role. Use the star on a card to make an aircraft a
-favorite; favorites are kept on this device. If an aircraft you expect is
-missing, you see only the aircraft your groups can access. Ask an
-administrator.
+The order changes by role. The aircraft cards and the outlook show 10 at a
+time; use the page buttons under them for the rest. With more than 10
+aircraft, any aircraft that is **Not OK to fly** comes first, so it is on the
+first page. Overdue items and open problems come first in the outlook for the
+same reason. To count aircraft by status (Airworthy, Due soon, Setup
+incomplete, Grounded), open the [Aircraft page](Aircraft-Page.md); its strip
+at the top shows them. If an aircraft you expect is missing, you see only the
+aircraft your groups can access. Ask an administrator.
 
 ## Aircraft status
 

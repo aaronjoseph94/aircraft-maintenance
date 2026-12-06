@@ -70,7 +70,7 @@ test("an offline start after one online visit still has the icons and the manife
   await context.setOffline(true);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 
   expect(await page.evaluate(readBranding)).toEqual({

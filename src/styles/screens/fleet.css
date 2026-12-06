@@ -1,10 +1,48 @@
 /*
- * Responsibility: The aircraft picture in each row of the Aircraft page
- *   (route "/aircraft").
- * Layer: UI. Screen styles; every selector is scoped by a `fleet-` class.
- * Dependencies: src/styles/tokens.css; the rows themselves are styled by
- *   src/styles/screens/operations.css.
+ * Responsibility: The Aircraft page (route "/aircraft"): its status summary,
+ *   the picture, setup chips and touch-sized actions in each row, and the
+ *   total-time note and option checkboxes in the aircraft form; and the
+ *   Flight Programs page's folded record transfer.
+ * Layer: UI. Screen styles; every selector is scoped by a `fleet-`,
+ *   `program-row`, `setup-chip` or `ops-transfer` class.
+ * Dependencies: src/styles/tokens.css, src/styles/design.css; the rows
+ *   themselves are styled by src/styles/screens/operations.css.
  */
+
+/* ---------- Summary: aircraft at each status level ---------- */
+.fleet-summary {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.fleet-figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.fleet-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--neutral-dot);
+}
+.fleet-dot-good {
+  background: var(--good-dot);
+}
+.fleet-dot-warn {
+  background: var(--warn-dot);
+}
+.fleet-dot-danger {
+  background: var(--danger-dot);
+}
+/* Two across from 360px: four status names never squeeze into one row. */
+@media (max-width: 759px) {
+  .fleet-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* ---------- Row picture ---------- */
 .fleet-art {
   height: auto;
 }
@@ -13,4 +51,134 @@
   .fleet-art {
     width: 64px;
   }
+}
+
+/* ---------- Setup chips: each gap opens the wizard at its step ---------- */
+.setup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.setup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--control-h-small);
+  padding: 4px var(--control-pad-x-small) 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+  color: var(--text);
+  font-size: var(--control-fs-small);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.setup-chip::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn-dot);
+}
+.setup-chip:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.setup-chip:active {
+  transform: scale(var(--press-scale));
+}
+@media (max-width: 759px), (pointer: coarse) {
+  .setup-chip {
+    min-height: var(--control-h-touch);
+  }
+}
+
+/* ---------- Aircraft form: the computed total time ---------- */
+/* Two classes: styles.css gives every .callout the caution wash, and this
+ * note is a plain figure, not a caution. */
+.callout.fleet-total {
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+
+/* ---------- Aircraft form: option checkboxes ---------- */
+/* The whole row is the tap target, at least 44px tall (WCAG 2.5.5). */
+.fleet-options > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+/* Flight Program rows: address and contact stack line by line, in the
+ * lighter body weight, so a long address reads as a block, not a run-on. */
+.program-meters {
+  gap: 12px 48px;
+}
+.program-meters dd {
+  font-weight: var(--fw-regular);
+  line-height: 1.45;
+}
+.program-meter-line {
+  display: block;
+}
+
+/* Phones and touch screens: every button in an aircraft or program row
+ * keeps a 44px tap target, above operations.css's 40px row buttons. */
+@media (max-width: 759px), (pointer: coarse) {
+  .fleet-row :is(.ops-row-actions, .ops-row-extra) .button,
+  .program-row .ops-row-actions .button {
+    min-height: var(--control-h-touch);
+  }
+}
+
+/* Record transfers are rare: a quiet bordered row that opens the form. */
+.ops-transfer {
+  margin-top: var(--page-gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.ops-transfer summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  list-style: none;
+}
+.ops-transfer summary::-webkit-details-marker {
+  display: none;
+}
+.ops-transfer summary:hover {
+  color: var(--blue-ink);
+}
+.ops-transfer summary > svg:last-child {
+  margin-left: auto;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ops-transfer details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.ops-transfer-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.ops-transfer-body > p,
+.ops-transfer-rules {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+.ops-transfer-rules {
+  padding-left: 20px;
 }

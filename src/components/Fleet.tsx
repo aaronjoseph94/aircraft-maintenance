@@ -2,16 +2,18 @@
  * Responsibility: The fleet screens: the aircraft form and page, and the
  *   Flight Programs page and dialog.
  * Layer: UI. React components; aircraft and program rules live in src/domain.
- * Dependencies: react, @tanstack/react-router, src/data/store.ts, src/domain
- *   (aircraftStatus, addresses, programs, programTransfers, model, fleet,
- *   readings, aircraftSetup), ./Costs, ./AircraftStatus, ./AircraftPhoto,
- *   ./Components, ./design, ./OpsList, ./ui and others,
- *   src/styles/screens/fleet.css.
+ * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
+ *   src/data/store.ts, src/domain (aircraftType, aircraftStatus, addresses,
+ *   programs, programContact, programTransfers, model, fleet, readings,
+ *   aircraftSetup), ./Costs, ./AircraftStatus, ./AircraftPhoto,
+ *   ./AircraftPicture, ./AddressFields, ./Components, ./DataTable,
+ *   ./DrsComboBox, ./EngineTrends, ./ManagementShared, ./Manuals, ./OpsList,
+ *   ./design, ./ui, src/styles/screens/fleet.css.
  */
 import { AircraftCostSummary } from "./Costs";
 import {
+  AircraftStatusBadge,
   AircraftStatusReasons,
-  STATUS_ICON,
   STATUS_TONE,
 } from "./AircraftStatus";
 import {
@@ -27,7 +29,11 @@ import { ComponentForm } from "./Components";
 import { AircraftManuals } from "./Manuals";
 import { AircraftEngineTrends } from "./EngineTrends";
 import { programPermission } from "../domain/programs";
-import { useState, type ReactNode } from "react";
+import {
+  programContactLines,
+  programPostalLines,
+} from "../domain/programContact";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
 import {
@@ -56,26 +62,29 @@ import { History } from "./ManagementShared";
 import {
   ArrowsLeftRight,
   Buildings,
+  CaretDown,
   CheckCircle,
   ListChecks,
   Plus,
   WifiSlash,
 } from "@phosphor-icons/react";
+import { AircraftPicture } from "./AircraftPicture";
+import { Pager, usePagedList } from "./DataTable";
 import {
-  AircraftArt,
   EmptyState,
-  IconTile,
   ListCard,
   NoticeBar,
   PageHeader,
-  SearchField,
+  StatsStrip,
+  StatTile,
   StatusPill,
-  Toolbar,
 } from "./design";
 import { OpsList, OpsMeters, OpsRow } from "./OpsList";
 import "../styles/screens/fleet.css";
+import { aircraftType } from "../domain/aircraftType";
 
 const ROW_ART_WIDTH = 96;
+const HEADER_ART_WIDTH = 520;
 
 const TEXT_FIELDS = [
   ["registration", "Registration"],
@@ -120,9 +129,7 @@ export function AircraftForm({
       {initial ? (
         <AircraftPhoto aircraftUuid={initial.uuid} />
       ) : (
-        <p className="muted">
-          Save the aircraft, then open Edit aircraft to add its dashboard photo.
-        </p>
+        <p className="muted">Save first, then add a photo in Edit aircraft.</p>
       )}
       <AircraftIdentity s={form.s} initial={initial} />
       <AircraftOptions form={form} initial={initial} />
@@ -130,9 +137,8 @@ export function AircraftForm({
       <AircraftCounters form={form} initial={initial} />
       {initial && (
         <p className="muted">
-          Counter changes are recorded separately from flights.
-          Installed-component baselines are adjusted to preserve their
-          accumulated usage.
+          Counter changes are logged apart from flights. Components keep their
+          usage.
         </p>
       )}
       {initial && <History uuid={initial.uuid} />}
@@ -153,14 +159,14 @@ export function AircraftPage() {
         writable={writable}
         onAdd={() => setSelected("new")}
       />
-      <AircraftToolbar page={page} />
+      <FleetSummary s={s} />
       {!writable && (
         <NoticeBar tone="neutral" icon={WifiSlash}>
-          Aircraft records are available offline. Reconnect to add or edit.
+          Offline: view only. Reconnect to add or edit.
         </NoticeBar>
       )}
       <AircraftList
-        aircraft={page.aircraft}
+        aircraft={s.aircraft}
         writable={writable}
         onEdit={setSelected}
         onAddComponent={setComponentAircraft}
@@ -401,7 +407,7 @@ function AircraftIdentity({ s, initial }: { s: Snapshot; initial?: Aircraft }) {
       ))}
       <Field
         label="FAA search model (optional)"
-        hint="Uses this model for AD searches without changing the aircraft model. Leave blank to use the profile model."
+        hint="Used only for AD searches. Blank uses the profile model."
       >
         <DrsComboBox
           kind="models"
@@ -466,7 +472,7 @@ function AircraftOptions({
   return (
     <fieldset>
       <legend>Aircraft options</legend>
-      <div className="form-grid">
+      <div className="form-grid fleet-options">
         <MeterOption
           name="helicopter"
           label="Helicopter"
@@ -543,17 +549,16 @@ function MaintenanceTime({ form }: { form: AircraftFormState }) {
     <>
       <h3>Aircraft maintenance time</h3>
       <p className="muted">
-        Maintenance time = selected meter reading + total time adjustment.
-        Inspections and components use this default unless they have an explicit
-        time source. For the R66, use the collective hourmeter for time in
-        service; retain console run time for reference.
+        Maintenance time = meter + adjustment, the default for inspections and
+        components. R66: use the collective hourmeter; keep console time for
+        reference.
       </p>
       <div className="form-grid">
         <MeterReadings form={form} />
         <MeterSourceField form={form} />
         <Field
           label="Total time adjustment (hours)"
-          hint="Added to the selected meter. Positive and negative values are allowed."
+          hint="Added to the meter; may be negative."
         >
           <input
             type="number"
@@ -566,9 +571,8 @@ function MaintenanceTime({ form }: { form: AircraftFormState }) {
       </div>
       <TotalTime form={form} />
       <p className="muted">
-        Changing the source adjusts the offset to keep total time unchanged.
-        Enter a different adjustment if the verified aircraft records require
-        it.
+        Switching meters keeps total time. Edit the adjustment only if records
+        require it.
       </p>
     </>
   );
@@ -657,7 +661,7 @@ function MeterSourceField({ form }: { form: AircraftFormState }) {
 function TotalTime({ form }: { form: AircraftFormState }) {
   const { total, meter } = form;
   return (
-    <p className="callout" role="status">
+    <p className="callout fleet-total" role="status">
       Aircraft total time:{" "}
       <strong>
         {total === undefined ? "Enter valid readings" : hours(total) + " hours"}
@@ -710,29 +714,20 @@ function AircraftCounters({
   );
 }
 
-type AircraftPageState = ReturnType<typeof useAircraftPage>;
-
 function useAircraftPage() {
   const [componentAircraft, setComponentAircraft] = useState<Aircraft | null>(
     null,
   );
   const { s, writable } = useFleet();
-  const [selected, setSelected] = useState<Aircraft | "new" | null>(null),
-    [search, setSearch] = useState("");
-  const aircraft = searchAircraft(s.aircraft, search);
+  const [selected, setSelected] = useState<Aircraft | "new" | null>(null);
   return {
-    ...{ s, writable, aircraft, search, setSearch },
-    ...{ componentAircraft, setComponentAircraft, selected, setSelected },
+    s,
+    writable,
+    componentAircraft,
+    setComponentAircraft,
+    selected,
+    setSelected,
   };
-}
-
-function searchAircraft(aircraft: Aircraft[], search: string) {
-  const query = search.toLowerCase();
-  return aircraft.filter((a) =>
-    `${a.registration} ${a.make} ${a.model} ${a.program}`
-      .toLowerCase()
-      .includes(query),
-  );
 }
 
 function AircraftHeader({
@@ -744,55 +739,84 @@ function AircraftHeader({
   writable: boolean;
   onAdd: () => void;
 }) {
+  // The band shows the aircraft only when the program has just the one, as a
+  // single picture would misrepresent a fleet.
+  const [only] = s.aircraft.length === 1 ? s.aircraft : [];
   return (
     <PageHeader
       eyebrow="FLEET"
       title="Aircraft"
-      description="Registration, airworthiness status and meters for every aircraft you can access."
+      art={only && <AircraftPicture aircraft={only} width={HEADER_ART_WIDTH} />}
+      description="Status and meters for every aircraft."
       actions={
-        <>
-          <Link className="button" to="/programs">
-            <Buildings size={18} aria-hidden="true" /> Flight Programs
-          </Link>
-          {programPermission(s, "admin") && (
-            <>
-              <Link className="button" to="/aircraft/setup">
-                <ListChecks size={18} aria-hidden="true" /> Set up an aircraft
-              </Link>
-              <button
-                className="button primary"
-                disabled={!writable}
-                onClick={onAdd}
-              >
-                <Plus size={18} weight="bold" aria-hidden="true" /> Add aircraft
-              </button>
-            </>
-          )}
-        </>
+        <AircraftHeaderActions s={s} writable={writable} onAdd={onAdd} />
       }
     />
   );
 }
 
-function AircraftToolbar({ page }: { page: AircraftPageState }) {
-  const shown = page.aircraft.length,
-    total = page.s.aircraft.length;
+function AircraftHeaderActions({
+  s,
+  writable,
+  onAdd,
+}: {
+  s: Snapshot;
+  writable: boolean;
+  onAdd: () => void;
+}) {
   return (
-    <Toolbar
-      end={
-        <SearchField
-          label="Search aircraft"
-          value={page.search}
-          onChange={page.setSearch}
-          placeholder="Registration or model"
+    <>
+      <Link className="button" to="/programs">
+        <Buildings size={18} aria-hidden="true" /> Flight Programs
+      </Link>
+      {programPermission(s, "admin") && (
+        <>
+          <Link className="button" to="/aircraft/setup">
+            <ListChecks size={18} aria-hidden="true" /> Set up an aircraft
+          </Link>
+          <button
+            className="button primary"
+            disabled={!writable}
+            onClick={onAdd}
+          >
+            <Plus size={18} aria-hidden="true" /> Add aircraft
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+const SUMMARY_LEVELS = [
+  "airworthy",
+  "due-soon",
+  "setup-incomplete",
+  "grounded",
+] as const satisfies readonly ShownAircraftStatus["level"][];
+
+function FleetSummary({ s }: { s: Snapshot }) {
+  if (!s.aircraft.length) return null;
+  const levels = s.aircraft.map((a) => shownAircraftStatus(s, a.uuid).level);
+  return (
+    <StatsStrip className="fleet-summary">
+      {SUMMARY_LEVELS.map((level) => (
+        <StatTile
+          key={level}
+          label={aircraftStatusLabels[level]}
+          value={
+            <span className="fleet-figure">
+              {levels.filter((x) => x === level).length}
+              {levels.includes(level) && (
+                <span
+                  className={"fleet-dot fleet-dot-" + STATUS_TONE[level]}
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+          }
         />
-      }
-    >
-      <p className="ops-count">
-        <strong>{shown}</strong>{" "}
-        {shown === total ? "aircraft" : `of ${total} aircraft`}
-      </p>
-    </Toolbar>
+      ))}
+    </StatsStrip>
   );
 }
 
@@ -807,6 +831,7 @@ function AircraftList({
   onEdit: (a: Aircraft) => void;
   onAddComponent: (a: Aircraft) => void;
 }) {
+  const list = usePagedList(aircraft);
   if (!aircraft.length)
     return (
       <EmptyState title="No aircraft found">
@@ -816,7 +841,7 @@ function AircraftList({
   return (
     <ListCard>
       <OpsList label="Aircraft">
-        {aircraft.map((a) => (
+        {list.items.map((a) => (
           <AircraftRow
             key={a.uuid}
             aircraft={a}
@@ -826,6 +851,7 @@ function AircraftList({
           />
         ))}
       </OpsList>
+      <Pager {...list.pager} label="Aircraft pages" />
     </ListCard>
   );
 }
@@ -842,10 +868,7 @@ function InitialComponentDialog({
       title={`Add component · ${aircraft.registration} · Initial setup`}
       onClose={onClose}
     >
-      <p>
-        Record a component already installed on this aircraft. Later
-        installations and removals go through a work order.
-      </p>
+      <p>For components already installed. Later moves use a work order.</p>
       <ComponentForm
         initialAircraftUuid={aircraft.uuid}
         aircraftUuids={[aircraft.uuid]}
@@ -882,28 +905,26 @@ interface RowProps {
 }
 
 function AircraftRow(props: RowProps) {
-  const { aircraft: a, writable } = props;
+  const { aircraft: a } = props;
   const { s } = useFleet();
   const status = shownAircraftStatus(s, a.uuid);
   const maintenance = can(s, a.uuid, "maintenance");
   const tone = STATUS_TONE[status.level];
+  const picture = useRowPicture(a);
   return (
     <OpsRow
-      icon={RowPicture}
+      className="fleet-row"
+      icon={picture}
       tone={tone}
       title={a.registration}
-      sub={<AircraftSub a={a} />}
+      sub={aircraftSub(a)}
       meta={<AircraftTotal a={a} />}
-      badge={
-        <StatusPill tone={tone} icon={STATUS_ICON[status.level]}>
-          {aircraftStatusLabels[status.level]}
-        </StatusPill>
-      }
+      badge={<AircraftStatusBadge status={status} />}
       actions={
         maintenance && (
           <button
             className="button small"
-            disabled={!writable}
+            disabled={!props.writable}
             onClick={props.onEdit}
           >
             Edit aircraft
@@ -922,9 +943,24 @@ function AircraftRow(props: RowProps) {
   );
 }
 
-// The aircraft picture, in the row's icon place.
-function RowPicture() {
-  return <AircraftArt width={ROW_ART_WIDTH} className="fleet-art" />;
+// The aircraft's picture, in the row's icon place. The row takes a component
+// there, so it is made once per aircraft and kept while its picture is the
+// same (its upload and its type): a new one each render would load the
+// picture again.
+function useRowPicture(a: Aircraft) {
+  const { uuid, registration, hasPhoto, make, model, helicopter } = a;
+  return useMemo(() => {
+    const aircraft = { uuid, registration, hasPhoto, make, model, helicopter };
+    return function RowPicture() {
+      return (
+        <AircraftPicture
+          aircraft={aircraft}
+          width={ROW_ART_WIDTH}
+          className="fleet-art"
+        />
+      );
+    };
+  }, [uuid, registration, hasPhoto, make, model, helicopter]);
 }
 
 // Each gap in the aircraft's setup opens the wizard at the step that fills
@@ -970,13 +1006,10 @@ function AircraftTotal({ a }: { a: Aircraft }) {
   return <>{seconds === undefined ? "Not recorded" : `${hours(seconds)} h`}</>;
 }
 
-function AircraftSub({ a }: { a: Aircraft }) {
-  return (
-    <>
-      {a.make} {a.model}
-      {a.serial && <> · Serial {a.serial}</>} · {a.program || "Unassigned"}
-    </>
-  );
+// A string, not markup, so the row can show it whole as the line's title.
+function aircraftSub(a: Aircraft) {
+  const serial = a.serial ? ` · Serial ${a.serial}` : "";
+  return `${aircraftType(a)}${serial} · ${a.program || "Unassigned"}`;
 }
 
 function AircraftExtras({
@@ -1080,8 +1113,7 @@ function ProgramsHeader({
             disabled={!writable}
             onClick={onAdd}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" /> Add Flight
-            Program
+            <Plus size={18} aria-hidden="true" /> Add Flight Program
           </button>
         )
       }
@@ -1103,8 +1135,7 @@ function ProgramList({
   if (!programs.length)
     return (
       <EmptyState title="No Flight Programs yet">
-        Add Flight Program details, then choose a Flight Program in the aircraft
-        form.
+        Add a Flight Program, then pick it in the aircraft form.
       </EmptyState>
     );
   return (
@@ -1138,17 +1169,11 @@ function ProgramRow({
   const active = p.uuid === s.activeProgramUuid;
   return (
     <OpsRow
+      className="program-row"
       icon={Buildings}
       tone={active ? "good" : "blue"}
       title={p.name}
-      sub={p.address || "No address recorded"}
-      badge={
-        active ? (
-          <StatusPill tone="good" icon={CheckCircle}>
-            Active
-          </StatusPill>
-        ) : undefined
-      }
+      badge={active ? <ActivePill /> : undefined}
       actions={
         canEditProgram(s, active) && (
           <button
@@ -1161,17 +1186,37 @@ function ProgramRow({
         )
       }
     >
-      <OpsMeters items={programMeters(p)} />
+      <OpsMeters className="program-meters" items={programMeters(p)} />
     </OpsRow>
   );
 }
 
+function ActivePill() {
+  return (
+    <StatusPill tone="good" icon={CheckCircle}>
+      Active
+    </StatusPill>
+  );
+}
+
+// Address and contact read as short stacked lines, the way they are
+// written on an envelope, rather than one run-on line.
 function programMeters(p: Program): [string, ReactNode][] {
   return [
-    ["Email", p.email || "—"],
-    ["Contact name", p.contactName || "—"],
+    ["Address", meterLines(programPostalLines(p))],
+    ["Contact", meterLines(programContactLines(p))],
     ["Website", websiteLink(p.website)],
   ];
+}
+
+// Keyed by position: the lines have no ids, and two can share their text.
+function meterLines(lines: string[]): ReactNode {
+  if (!lines.length) return "—";
+  return lines.map((line, index) => (
+    <span className="program-meter-line" key={index}>
+      {line}
+    </span>
+  ));
 }
 
 // A system administrator edits any program; a program administrator only the
@@ -1244,53 +1289,57 @@ function ProgramFields({ record }: { record?: Program }) {
   );
 }
 
+// Transfers are rare, so the form folds behind a quiet row, closed by default.
 function ProgramTransfers() {
-  const { snapshot: s, backend, online, connected } = useWorkspace();
-  const [kind, setKind] = useState<TransferKind>("aircraft");
-  const [revision, setRevision] = useState(0);
   return (
-    <section className="ops-card" aria-labelledby="ops-transfer-title">
-      <TransferIntro />
-      <AsyncForm
-        key={revision}
-        disabled={!online || !connected}
-        submitLabel="Transfer record"
-        onSubmit={async (d) => {
-          await backend!.transferProgram({
-            kind,
-            uuid: value(d, "record"),
-            destination: value(d, "destination"),
-            reason: value(d, "reason"),
-          });
-          setRevision((r) => r + 1);
-          useWorkspace.setState({
-            notice: "Record transferred to its destination Flight Program.",
-          });
-        }}
-      >
-        <TransferFields s={s!} kind={kind} onKind={setKind} />
-      </AsyncForm>
+    <section className="ops-transfer" aria-labelledby="ops-transfer-title">
+      <details>
+        <summary>
+          <ArrowsLeftRight size={18} aria-hidden="true" />
+          <span id="ops-transfer-title">
+            Transfer records between Flight Programs
+          </span>
+          <CaretDown size={14} aria-hidden="true" />
+        </summary>
+        <div className="ops-transfer-body">
+          <p>Assign unassigned records or move them from this program.</p>
+          <ul className="ops-transfer-rules">
+            <li>
+              Aircraft move with their records; locations with their stock.
+            </li>
+            <li>Remove a component from its aircraft first.</li>
+          </ul>
+          <TransferForm />
+        </div>
+      </details>
     </section>
   );
 }
 
-function TransferIntro() {
+function TransferForm() {
+  const { snapshot: s, backend, online, connected } = useWorkspace();
+  const [kind, setKind] = useState<TransferKind>("aircraft");
+  const [revision, setRevision] = useState(0);
   return (
-    <header className="ops-card-head">
-      <IconTile icon={ArrowsLeftRight} tone="blue" size="md" />
-      <div>
-        <h2 id="ops-transfer-title">
-          Transfer records between Flight Programs
-        </h2>
-        <p>
-          System administrators can assign unassigned records or transfer them
-          from the active program. Aircraft transfers include their flights,
-          inspections, discrepancies, and associated components. Location
-          transfers include stock. Standalone component transfers require
-          removal from the aircraft first.
-        </p>
-      </div>
-    </header>
+    <AsyncForm
+      key={revision}
+      disabled={!online || !connected}
+      submitLabel="Transfer record"
+      onSubmit={async (d) => {
+        await backend!.transferProgram({
+          kind,
+          uuid: value(d, "record"),
+          destination: value(d, "destination"),
+          reason: value(d, "reason"),
+        });
+        setRevision((r) => r + 1);
+        useWorkspace.setState({
+          notice: "Record transferred to its destination Flight Program.",
+        });
+      }}
+    >
+      <TransferFields s={s!} kind={kind} onKind={setKind} />
+    </AsyncForm>
   );
 }
 

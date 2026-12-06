@@ -17,10 +17,10 @@ describe("overviewSections", () => {
       "inventory",
       "kpis",
       "fleet",
+      "outlook",
       "adAlerts",
       "faaRenewal",
-      "outlook",
-      "records",
+      "hours",
     ]);
   });
 
@@ -35,19 +35,31 @@ describe("overviewSections", () => {
       [
         "outlook",
         "adAlerts",
+        "faaRenewal",
         "inventory",
         "kpis",
         "fleet",
-        "faaRenewal",
-        "records",
+        "hours",
       ],
     );
   });
 
   it("puts a pilot's aircraft first, then grounding alerts, and leaves out maintenance planning", () => {
     expect(overviewSections(member(["read", "flight", "discrepancy"]))).toEqual(
-      ["fleet", "adAlerts", "kpis", "records"],
+      ["fleet", "adAlerts", "kpis", "hours"],
     );
+  });
+
+  it("keeps AD alerts and FAA renewal right after the outlook, for the side-by-side row", () => {
+    for (const s of [demoSnapshot(), member(["read", "maintenance"])]) {
+      const sections = overviewSections(s);
+      const at = sections.indexOf("outlook");
+      expect(sections.slice(at, at + 3)).toEqual([
+        "outlook",
+        "adAlerts",
+        "faaRenewal",
+      ]);
+    }
   });
 
   it("keeps the administrator order for a member with no flight or maintenance role", () => {

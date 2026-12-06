@@ -122,9 +122,10 @@ back to the program they were made in.
 
 ### Search
 
-Most lists have a search box above them, such as **Search aircraft** or
+Most lists have a search box above them, such as **Search flights** or
 **Search alerts**. Type part of a registration or title, and the list
-narrows as you type.
+narrows as you type. The Overview and the Aircraft page have no search box;
+they show 10 aircraft a page.
 
 ![Searching alerts for N206DF](images/home-search.png)
 

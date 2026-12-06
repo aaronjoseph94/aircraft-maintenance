@@ -29,6 +29,13 @@ import {
 
 const html = (element: ReactElement) => renderToStaticMarkup(element);
 
+// The install's default aircraft photo; none unless a test sets one.
+const branding = vi.hoisted(() => ({ aircraftPhoto: undefined as unknown }));
+vi.mock("./brandingImages", () => ({
+  useBrandingImageSrc: (kind: string) =>
+    kind === "aircraftPhoto" ? branding.aircraftPhoto : undefined,
+}));
+
 // The dialog element's own handlers, captured as it is created. Vitest
 // compiles JSX for development, through jsxDEV.
 type Fn = (event: object) => void;
@@ -63,7 +70,7 @@ describe("design markup", () => {
     ).toHaveLength(1);
   });
 
-  it("shows the one aircraft picture, sized, lazy and hidden from readers", () => {
+  it("shows the stock aircraft picture, sized, lazy and hidden from readers", () => {
     expect(html(h(AircraftArt, {}))).toBe(
       '<img src="/branding/aircraft.webp" alt="" aria-hidden="true"' +
         ' loading="lazy" decoding="async" width="128" height="50"' +
@@ -72,6 +79,34 @@ describe("design markup", () => {
     expect(html(h(AircraftArt, { width: 300, className: "hero" }))).toContain(
       'width="300" height="117" class="ds-aircraft-art hero"',
     );
+  });
+
+  it("shows an aircraft's type picture in the same box", () => {
+    const skylane = { make: "Cessna", model: "182T" };
+    expect(html(h(AircraftArt, { aircraft: skylane }))).toBe(
+      '<img src="/branding/aircraft-cessna-182.webp" alt="" aria-hidden="true"' +
+        ' loading="lazy" decoding="async" width="128" height="50"' +
+        ' class="ds-aircraft-art"/>',
+    );
+    const r44 = { make: "Robinson", model: "R44", helicopter: true };
+    expect(html(h(AircraftArt, { aircraft: r44 }))).toContain(
+      'src="/branding/aircraft-robinson.webp"',
+    );
+    const piper = { make: "Piper", model: "PA-28" };
+    expect(html(h(AircraftArt, { aircraft: piper }))).toContain(
+      'src="/branding/aircraft.webp"',
+    );
+  });
+
+  it("shows the install's default aircraft photo over any type picture", () => {
+    branding.aircraftPhoto = "/brand/aircraft?v=00112233445566ff";
+    try {
+      expect(
+        html(h(AircraftArt, { aircraft: { make: "Cessna", model: "182T" } })),
+      ).toContain('src="/brand/aircraft?v=00112233445566ff"');
+    } finally {
+      branding.aircraftPhoto = undefined;
+    }
   });
 
   it("gives a status pill an icon in place of its dot", () => {

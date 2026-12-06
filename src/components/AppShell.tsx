@@ -6,7 +6,7 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store, src/domain (navigation, ownerView, boardView, legalTexts,
  *   settingsAnchors, model), ./MainMenu, ./AccountMenu, ./shellData,
- *   ./Alerts, ./FlightForm, ./OutboxLine, ./installBranding,
+ *   ./Alerts, ./FlightForm, ./LogbookPhotos, ./OutboxLine, ./installBranding,
  *   ./brandingImages, ./ui, ./design, src/styles/shell.css.
  */
 import { useState, type ReactNode } from "react";
@@ -35,6 +35,7 @@ import {
 } from "./AccountMenu";
 import { AlertBell } from "./Alerts";
 import { FlightForm } from "./FlightForm";
+import { LogbookPhotoPrompt, type LogbookPhotoTarget } from "./LogbookPhotos";
 import { MainMenu, MenuColumns, MenuLink } from "./MainMenu";
 import { OutboxLine } from "./OutboxLine";
 import {
@@ -107,8 +108,9 @@ function ThemeToggle({ className = "icon-button" }: { className?: string }) {
  * @returns The layout around the menu `menuPaths` gives: owners and board
  *   members keep their one view, and their account panel and "All sections"
  *   sheet say where the theme and their account are changed instead. Every
- *   width offers Log flight to anyone who may log one. While mounted, the
- *   page takes the profile's name and accent.
+ *   width offers Log flight to anyone who may log one, and a flight saved
+ *   from it offers the logbook-photo notice above the screen. While
+ *   mounted, the page takes the profile's name and accent.
  */
 export function AppShell({
   exit,
@@ -122,8 +124,8 @@ export function AppShell({
   const items = useNavigation();
   const breakpoint = useBreakpoint();
   const [more, setMore] = useMoreSheet(breakpoint);
-  const [logging, setLogging] = useState(false);
-  const onLog = canLogFlight(s) ? () => setLogging(true) : undefined;
+  const flightLog = useShellFlightLog();
+  const onLog = canLogFlight(s) ? flightLog.open : undefined;
   useInstallTitle(useShellTitle(items));
   return (
     <div className={"app-layout " + breakpoint}>
@@ -135,6 +137,7 @@ export function AppShell({
           <DesktopBar items={items} exit={exit} onLog={onLog} />
         )}
         <OutboxLine />
+        <ShellFlightLog {...flightLog.view} />
         {children}
         <AppFooter />
       </div>
@@ -144,7 +147,6 @@ export function AppShell({
       {more && breakpoint === "phone" && (
         <MoreSheet items={items} onClose={() => setMore(false)} exit={exit} />
       )}
-      {logging && <LogFlightModal onClose={() => setLogging(false)} />}
     </div>
   );
 }
@@ -383,17 +385,71 @@ function AppFooter() {
   );
 }
 
-function LogFlightModal({ onClose }: { onClose: () => void }) {
+/**
+ * The shell's Log flight form and, once a flight from it is saved, the offer
+ * to photograph its logbook line: the same notice the Overview's cards and
+ * the Flight log give their own flights, so each path offers it once.
+ *
+ * @param props.logging - Shows the flight form.
+ * @param props.saved - The flight just saved from the form, which may still
+ *   be in the outbox; shows the notice while set.
+ * @param props.onSaved - Receives the saved flight as the notice's target.
+ * @param props.onClose - Closes the form.
+ * @param props.onDismiss - Closes the notice.
+ */
+export function ShellFlightLog(props: {
+  logging: boolean;
+  saved: LogbookPhotoTarget | null;
+  onSaved: (target: LogbookPhotoTarget) => void;
+  onClose: () => void;
+  onDismiss: () => void;
+}) {
+  const { logging, saved, onSaved, onClose, onDismiss } = props;
   return (
-    <Modal title="Log a flight" onClose={onClose}>
-      <FlightForm onDone={onClose} onCancel={onClose} />
-    </Modal>
+    <>
+      {saved && <LogbookPhotoPrompt target={saved} onDismiss={onDismiss} />}
+      {logging && (
+        <Modal title="Log a flight" onClose={onClose}>
+          <FlightForm
+            onSaved={(f) =>
+              onSaved({
+                aircraftUuid: f.aircraftUuid,
+                linkedKind: "flight",
+                linkedUuid: f.uuid,
+              })
+            }
+            onDone={onClose}
+            onCancel={onClose}
+          />
+        </Modal>
+      )}
+    </>
   );
 }
 
-// The shell's Log flight opens the same flight form as the overview's "Log
-// a flight" button, under the same permission: flight on at least one
-// aircraft.
+// Dismissing the notice puts focus at the start of the page, where reading
+// continues, rather than leaving it on a button that no longer exists.
+function useShellFlightLog() {
+  const [logging, setLogging] = useState(false);
+  const [saved, setSaved] = useState<LogbookPhotoTarget | null>(null);
+  const dismiss = () => {
+    setSaved(null);
+    document.getElementById(MAIN_CONTENT_ID)?.focus();
+  };
+  return {
+    open: () => setLogging(true),
+    view: {
+      logging,
+      saved,
+      onSaved: setSaved,
+      onClose: () => setLogging(false),
+      onDismiss: dismiss,
+    },
+  };
+}
+
+// The shell's Log flight opens the flight form for any aircraft the person
+// may log a flight on: flight permission on at least one aircraft.
 function canLogFlight(s: Snapshot) {
   return !isReducedView(s) && s.aircraft.some((a) => can(s, a.uuid, "flight"));
 }

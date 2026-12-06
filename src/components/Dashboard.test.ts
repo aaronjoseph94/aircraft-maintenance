@@ -1,18 +1,25 @@
 /**
- * Responsibility: Pins the dashboard's inspection marks and outlook order,
- *   its component-limit count, its aircraft filters, a card without a meter
- *   reading, what pilot view leaves out, and who may log a flight.
+ * Responsibility: Pins the dashboard's inspection marks, outlook order and
+ *   one-line outlook summary, its component-limit and low-stock notice and
+ *   card warning, its header facts and folded status reasons, the card count
+ *   the grid sizes by, which card takes the hero layout, the page size the
+ *   outlook shares with the AD card, urgent rows and aircraft not OK to fly
+ *   first, a card without a meter reading, the readiness caveat, what pilot
+ *   view leaves out, and who may log a flight.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Dashboard.tsx, src/data/demo.ts,
- *   src/domain (components, model), react-dom/server,
- *   tests/fixtures/dueFleet.ts.
+ *   src/domain (airworthiness, components, model, tableView),
+ *   react-dom/server, tests/fixtures/dueFleet.ts,
+ *   tests/fixtures/requiredParts.ts.
  */
 // @vitest-environment node
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withoutMeterReading } from "../../tests/fixtures/dueFleet";
-import { demoSnapshot } from "../data/demo";
+import { neededPart, partsFixture } from "../../tests/fixtures/requiredParts";
+import { demoSnapshot, demoWorkspace } from "../data/demo";
+import { blankAD } from "../domain/airworthiness";
 import { componentSchema, requirementSchema } from "../domain/components";
 import {
   localDate,
@@ -20,17 +27,14 @@ import {
   type Inspection,
   type Snapshot,
 } from "../domain/model";
+import { PAGE_SIZE } from "../domain/tableView";
 import { Dashboard } from "./Dashboard";
 
 const HOUR = 3600;
 let snapshot = demoSnapshot();
-let favorites: string[] = [];
-const hooks = vi.hoisted(() => ({ states: [] as unknown[], slot: 0 }));
 vi.mock("../data/store", () => {
   const state = () => ({
     snapshot,
-    favorites,
-    toggleFavorite: () => {},
     online: true,
     connected: true,
   });
@@ -42,23 +46,8 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: unknown }) =>
     createElement("a", null, children as never),
 }));
-// Seeds the dashboard's state: slot 0 is the search text, 1 the favorites
-// filter (see useDashboard).
-vi.mock("react", async (original) => {
-  const react = await original<typeof import("react")>();
-  return {
-    ...react,
-    useState: (initial: unknown) => {
-      const slot = hooks.slot++;
-      if (!(slot in hooks.states)) hooks.states[slot] = initial;
-      return [hooks.states[slot], () => {}];
-    },
-  };
-});
 beforeEach(() => {
   snapshot = demoSnapshot();
-  favorites = [];
-  hooks.states = [];
 });
 const shift = (days: number) => {
   const d = new Date(localDate() + "T00:00:00Z");
@@ -85,9 +74,10 @@ function render(...inspections: Partial<Inspection>[]) {
       .replace(/<[^>]+aria-label="([^"]*)"[^>]*>/g, " $1 ")
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ");
+  // The AD alerts card follows the outlook in the administrator's order.
   const outlook = html.slice(
     html.indexOf("Maintenance outlook"),
-    html.indexOf("dash-callout"),
+    html.indexOf("dash-ads"),
   );
   return { card: text(timeline), outlook: text(outlook) };
 }
@@ -180,6 +170,22 @@ it("marks cycles by their count, with the singular for one left", () => {
   expect(card).toContain("Last 1 cycles");
   expect(card).toContain("Due 1,143 cycles");
 });
+it("sums up an inspection as its interval and a parts chip, not raw lines", () => {
+  snapshot = partsFixture();
+  const { outlook } = render({
+    reference: "PHASE-D",
+    description: "Repeat: 600 hours or 24 months. Source: 5-12",
+    intervalSeconds: 600 * HOUR,
+    intervalMonths: 24,
+    dueSeconds: 1655 * HOUR,
+    requiredParts: [neededPart],
+  });
+  expect(outlook).toMatch(
+    /PHASE-D N182DF · every 600 h \/ 24 mo .*1 part short/,
+  );
+  expect(outlook).not.toContain("Need 3");
+  expect(outlook).not.toContain("Repeat: 600 hours");
+});
 it("words a usage limit at exactly 0 as due now in the outlook", () => {
   const { outlook } = render(
     { reference: "ZERO-HOURS", dueSeconds: 1650.4 * HOUR },
@@ -224,7 +230,23 @@ it("words an expired deferral as expired, apart from one still in force", () => 
   const { outlook } = render();
   expect(outlook).toMatch(/Deferral expired N182DF · LATE Expired/);
   expect(outlook).toMatch(/Deferred discrepancy N182DF · VALID Deferred/);
-  expect(page()).toMatch(/dash-tone-danger">Expired</);
+  expect(page()).toMatch(/ds-tone-danger dash-outlook-value">.*?Expired</);
+});
+it("reads an open report red only when it grounds the aircraft", () => {
+  const report = {
+    aircraftUuid: "demo-182",
+    status: "open" as const,
+    authorId: "demo-admin",
+    createdAt: 0,
+  };
+  snapshot.discrepancies = [
+    { ...report, uuid: "squawk", description: "SQUAWK" },
+  ];
+  expect(page()).toMatch(/ds-tone-warn dash-outlook-value">.*?Open</);
+  snapshot.discrepancies = [
+    { ...report, uuid: "stop", description: "STOP", grounding: true },
+  ];
+  expect(page()).toMatch(/ds-tone-danger dash-outlook-value">.*?Open</);
 });
 it("keeps an inspection it cannot compute unverified instead of failing", () => {
   const { card } = render({
@@ -236,14 +258,33 @@ it("keeps an inspection it cannot compute unverified instead of failing", () => 
 });
 
 describe("component service limits", () => {
-  it("counts components with a limit past Tracked", () => {
+  const WARNING = "Component service limits need maintenance review.";
+
+  it("warns on a pilot's aircraft card once a limit is past Tracked", () => {
+    snapshot.management = lifeLimit("tracked", 2000 * HOUR);
+    snapshot = asPilot(snapshot);
+    expect(page()).not.toContain(WARNING);
     snapshot.management = [
       ...lifeLimit("tracked", 2000 * HOUR),
       ...lifeLimit("soon", 105 * HOUR),
     ];
-    expect(page()).toContain(
+    expect(page()).toContain(WARNING);
+  });
+
+  // Low stock stays in this notice until stock alerts replace it.
+  it("counts components with a limit past Tracked, and low stock, in the notice", () => {
+    snapshot.management = lifeLimit("tracked", 2000 * HOUR);
+    expect(page()).not.toContain("approaching or reached service limits");
+    const stock = { uuid: "s1", kind: "stock", quantity: 0, minimum: 1 };
+    snapshot = {
+      ...snapshot,
+      management: [...lifeLimit("soon", 105 * HOUR), stock],
+    } as Snapshot;
+    const html = page();
+    expect(html).toContain(
       "1 component(s) with approaching or reached service limits",
     );
+    expect(html).toContain("1 stock item(s) need replenishment");
   });
 
   it("fails on a limit it cannot compute (Characterizes current behaviour)", () => {
@@ -255,26 +296,50 @@ describe("component service limits", () => {
 });
 
 describe("aircraft cards", () => {
-  it("filters by registration, make, model or program text and by favorites", () => {
-    hooks.states = ["n206"];
-    expect(registrations()).toEqual(["N206DF"]);
-    hooks.states = ["skylane"];
-    expect(registrations()).toEqual(["N182DF"]);
-    snapshot.aircraft[1].make = "Textron";
-    hooks.states = ["cessna"];
-    expect(registrations()).toEqual(["N206DF", "N182DF"]);
-    hooks.states = ["textron 208"];
-    expect(registrations()).toEqual(["N208DF"]);
-    favorites = ["demo-208"];
-    hooks.states = ["", true];
-    expect(registrations()).toEqual(["N208DF"]);
-    hooks.states = ["no such aircraft"];
-    expect(page()).toContain("No aircraft match");
+  it("lists every aircraft, with no search or favourites filter", () => {
+    const html = page();
+    expect(registrations()).toEqual(["N206DF", "N208DF", "N182DF"]);
+    expect(html).not.toContain("Search aircraft");
+    expect(html).not.toContain("Favorite");
+  });
+
+  it("folds a list of several status reasons behind a closed disclosure", () => {
+    const html = page();
+    const folded = html.match(
+      /<details class="dash-card-reasons"><summary>Show all (\d+) reasons/,
+    );
+    expect(folded).not.toBeNull();
+    expect(Number(folded?.[1])).toBeGreaterThan(1);
+    expect(html).not.toContain("<details open");
+  });
+
+  it("tells the grid how many cards the page holds, so the row fills", () => {
+    const gridCount = () =>
+      page().match(/class="dash-grid" data-count="(\d+)"/)?.[1];
+    expect(gridCount()).toBe("3");
+    snapshot.aircraft = snapshot.aircraft.slice(0, 1);
+    expect(gridCount()).toBe("1");
+    const [first] = demoSnapshot().aircraft;
+    snapshot.aircraft = Array.from({ length: 12 }, (_, n) => ({
+      ...first,
+      uuid: `fleet-${n}`,
+      registration: `N${100 + n}MA`,
+    }));
+    expect(gridCount()).toBe(String(PAGE_SIZE));
+  });
+
+  it("gives the hero layout to a card alone on its page, and to no other", () => {
+    const heroes = () => page().match(/dash-card dash-card-hero"/g)?.length;
+    expect(heroes()).toBeUndefined();
+    const fleet = demoSnapshot().aircraft;
+    snapshot.aircraft = fleet.slice(0, 2);
+    expect(heroes()).toBeUndefined();
+    snapshot.aircraft = fleet.slice(0, 1);
+    expect(heroes()).toBe(1);
   });
 
   it("offers Log flight only on aircraft with the flight permission", () => {
-    const html = page();
-    expect(html).toContain("Log a flight");
+    expect(page()).toContain("Log flight");
     snapshot = asOutsider(snapshot);
     const outsider = page();
     expect(outsider).not.toContain("Log flight");
@@ -315,6 +380,144 @@ describe("an aircraft without a meter reading", () => {
   });
 });
 
+describe("what comes first when a list runs long", () => {
+  // N182DF's copies are still being set up, which is OK to fly.
+  function fleetOf(count: number) {
+    const model = snapshot.aircraft.find((a) => a.uuid === "demo-182")!;
+    snapshot.aircraft = Array.from({ length: count }, (_, n) => ({
+      ...model,
+      uuid: `copy-${n + 1}`,
+      registration: `N${n + 101}CP`,
+    }));
+  }
+
+  it("moves an aircraft that is not OK to fly onto the first page", () => {
+    fleetOf(12);
+    snapshot.discrepancies = [
+      {
+        uuid: "stop",
+        aircraftUuid: "copy-11",
+        description: "STOP",
+        status: "open",
+        authorId: "demo-admin",
+        createdAt: 0,
+        grounding: true,
+      },
+    ];
+    expect(registrations()).toEqual([
+      "N111CP",
+      ...Array.from({ length: PAGE_SIZE - 1 }, (_, n) => `N${n + 101}CP`),
+    ]);
+  });
+
+  it("keeps the fleet order while the fleet fits one page", () => {
+    fleetOf(PAGE_SIZE);
+    snapshot.discrepancies = [
+      {
+        uuid: "stop",
+        aircraftUuid: "copy-10",
+        description: "STOP",
+        status: "open",
+        authorId: "demo-admin",
+        createdAt: 0,
+        grounding: true,
+      },
+    ];
+    expect(registrations()[0]).toBe("N101CP");
+  });
+
+  // The demo's open report on N208DF is listed after the inspections, yet
+  // sorts with the overdue one, ahead of the one only due soon.
+  it("lists urgent outlook rows first, each group in its own order", () => {
+    const { outlook } = render(
+      { reference: "OVERDUE", dueSeconds: 1600 * HOUR },
+      { reference: "SOON", dueSeconds: 1655 * HOUR },
+    );
+    const at = (text: string) => outlook.indexOf(text);
+    expect(at("OVERDUE")).toBeGreaterThan(-1);
+    expect(at("OVERDUE")).toBeLessThan(at("Left landing light"));
+    expect(at("Left landing light")).toBeLessThan(at("SOON"));
+  });
+});
+
+describe("the outlook beside the AD card", () => {
+  /** The outlook's page size and pager range with `outlook` overdue
+   * inspections and `ads` ADs awaiting review. */
+  function pair(outlook: number, ads: number) {
+    snapshot.discrepancies = [];
+    snapshot.airworthiness = Array.from({ length: ads }, (_, n) => ({
+      ...blankAD("demo-206"),
+      source: { ...blankAD("demo-206").source, number: `2020-00-${n}` },
+    }));
+    render(
+      ...Array.from({ length: outlook }, (_, n) => ({
+        reference: `LATE-${n}`,
+        dueSeconds: 1600 * HOUR,
+      })),
+    );
+    const html = page();
+    const card = html.slice(
+      html.indexOf("dash-outlook"),
+      html.indexOf("dash-ads"),
+    );
+    return {
+      size: Number(card.match(/--panel-rows:(\d+)/)?.[1]),
+      range: card.match(/Showing [^<]*/)?.[0],
+    };
+  }
+
+  it("pages both at the shorter list's length, so the shorter has no pager", () => {
+    expect(pair(3, 8)).toEqual({ size: 3, range: undefined });
+  });
+  it("pages both at six once both lists run longer", () => {
+    expect(pair(8, 12)).toEqual({ size: 6, range: "Showing 1–6 of 8" });
+  });
+  it("pages at six beside an empty AD card", () => {
+    expect(pair(9, 0)).toEqual({ size: 6, range: "Showing 1–6 of 9" });
+  });
+});
+
+describe("header", () => {
+  const counts = () =>
+    page().match(/class="dash-counts">(.*?)<\/span><\/span>/)?.[1];
+
+  it("says the program on its own line, then the fleet size and how many are OK to fly", () => {
+    snapshot = demoWorkspace();
+    const html = page();
+    expect(html).toMatch(
+      /class="dash-facts"><span class="dash-program">[^<·]+<\/span><span class="dash-counts"><span>3 aircraft<\/span><span>3 of 3 OK to fly<\/span><\/span><\/span>/,
+    );
+    expect(html).not.toContain("OVERVIEW");
+    expect(html).not.toContain("Log a flight");
+  });
+
+  // Due soon and setup incomplete are still OK to fly; an overdue limit or a
+  // grounding report is not.
+  it("counts only the aircraft that are OK to fly", () => {
+    snapshot = demoWorkspace();
+    snapshot.inspections = snapshot.inspections.map((i) =>
+      i.aircraftUuid === "demo-206" ? { ...i, dueSeconds: 2000 * HOUR } : i,
+    );
+    snapshot.discrepancies = snapshot.discrepancies.map((d) =>
+      d.aircraftUuid === "demo-208" ? { ...d, grounding: true } : d,
+    );
+    expect(counts()).toBe("<span>3 aircraft</span><span>1 of 3 OK to fly");
+  });
+});
+
+describe("the readiness caveat", () => {
+  it("closes the page after hours flown, for every role and an empty fleet", () => {
+    const CAVEAT = "Missing information never implies aircraft readiness.";
+    const html = page();
+    expect(html.indexOf(CAVEAT)).toBeGreaterThan(html.indexOf("dash-chart"));
+    expect(page()).toContain(CAVEAT);
+    snapshot = asPilot(snapshot);
+    expect(page()).toContain(CAVEAT);
+    snapshot.aircraft = [];
+    expect(page()).toContain(CAVEAT);
+  });
+});
+
 describe("pilot view", () => {
   it("leaves out the stock notice, outlook and review KPI and shows each operational status", () => {
     const stock = { uuid: "s1", kind: "stock", quantity: 0, minimum: 1 };
@@ -328,12 +531,12 @@ describe("pilot view", () => {
     expect(pilot).not.toContain("need replenishment");
     expect(pilot).not.toContain("Maintenance outlook");
     expect(pilot).not.toContain("Flights awaiting review");
-    expect(pilot).toContain("Profile status: ");
+    // As the aircraft form words the stored "unknown".
+    expect(pilot).toContain("Profile status: Unverified");
   });
 });
 
 function page() {
-  hooks.slot = 0;
   return renderToStaticMarkup(createElement(Dashboard));
 }
 
@@ -403,3 +606,24 @@ function lifeLimit(uuid: string, dueSeconds: number, early = 0) {
 function asOutsider(s: Snapshot): Snapshot {
   return { ...s, user: { ...s.user, isAdmin: false, groupIds: [] } };
 }
+
+describe("the header band's picture", () => {
+  const art = () => {
+    const html = page();
+    const head = html.slice(0, html.indexOf("</header>"));
+    return [...head.matchAll(/<img[^>]*class="[^"]*ds-aircraft-art/g)].length;
+  };
+
+  it("shows the built-in illustration for a fleet of several aircraft", () => {
+    expect(snapshot.aircraft.length).toBeGreaterThan(1);
+    expect(art()).toBe(1);
+  });
+
+  it("shows the one aircraft's picture, and none without aircraft", () => {
+    snapshot.aircraft = snapshot.aircraft.slice(0, 1);
+    expect(art()).toBe(1);
+    snapshot.aircraft = [];
+    expect(art()).toBe(0);
+    expect(page()).not.toContain("ds-page-art");
+  });
+});

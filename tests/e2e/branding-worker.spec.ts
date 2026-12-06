@@ -23,7 +23,7 @@ import {
 
 const NAME = "Skyline Air Ops";
 const SHORT_NAME = "Skyline";
-const HOME = "Your fleet, at a glance.";
+const HOME = "Fleet overview";
 // Past the Worker's 60 s fresh copy, well inside its 7-day last good copy.
 const PAST_FRESH_SECONDS = 61;
 // The Worker gives up on Convex at 1.5 s; the rest is the server's own time.

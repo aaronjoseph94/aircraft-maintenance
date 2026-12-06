@@ -1,0 +1,162 @@
+/*
+ * Responsibility: The hero layout of an aircraft card that is alone on its
+ *   page: a tinted identity panel beside the answer, figures and next
+ *   inspection.
+ * Layer: UI. Styles for src/components/AircraftCard.tsx; no other screen.
+ * Dependencies: src/styles/tokens.css, src/styles/screens/dashboard.css (the
+ *   card's own styles, and the dash-fleet container these widths follow).
+ *
+ * A card that fills the row at the grid's three-column step (1064px) would
+ * leave most of a narrow card's layout empty, so it becomes two panels.
+ * Below that the lone card is the same card as in a fleet of several.
+ */
+.dash-card-next-label {
+  display: none;
+}
+@container dash-fleet (min-width: 1064px) {
+  .dash-grid > .dash-card.dash-card-hero {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.36fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  /* The tint is its own grid item, under the identity and the actions, so
+   * it runs the card's full height however tall the right side grows. */
+  .dash-card-hero::before {
+    content: "";
+    grid-column: 1;
+    grid-row: 1 / -1;
+    background: var(--blue-soft);
+  }
+
+  /* Identity panel. The picture and name sit in the middle of the space
+   * above the actions, so a card made taller by an open reasons list keeps
+   * even margins instead of one empty band. */
+  .dash-card-hero > .dash-card-who {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    align-self: center;
+    padding: var(--space-6) 28px 0;
+  }
+  .dash-card-hero .dash-card-head {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+  .dash-card-hero .dash-card-art {
+    width: 100%;
+    margin: 0;
+  }
+  .dash-card-hero h3 {
+    font-size: 40px;
+    line-height: 1.05;
+  }
+  .dash-card-hero > .dash-card-actions {
+    grid-column: 1;
+    grid-row: 3;
+    margin: 0;
+    padding: var(--space-5) 28px 28px;
+  }
+  /* Pilot view's second link wraps the links under the button; they then
+   * take the panel's width, one at each edge. */
+  .dash-card-hero .dash-card-links {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+  .dash-card-hero .dash-card-links > :only-child {
+    margin-left: auto;
+  }
+
+  /* The answer and its notes share one tile: the notes follow the answer on
+   * its line and the full reasons list opens under both. */
+  .dash-card-hero > .dash-card-status {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--space-5);
+    margin: 28px var(--space-7) 0;
+    padding: 14px var(--space-5);
+    border-radius: var(--radius-tile);
+    background: var(--surface2);
+  }
+  .dash-card-hero .dash-card-ready {
+    flex: 1 1 280px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .dash-card-hero .readiness-stacked .readiness-verdict {
+    flex: 0 1 auto;
+  }
+  .dash-card-hero .dash-card-notes {
+    display: contents;
+  }
+  /* The app's top margin on every <details> would drop the link below
+   * the answer it sits beside. */
+  .dash-card-hero .dash-card-reasons {
+    margin: 0;
+  }
+  .dash-card-hero .dash-card-reasons[open] {
+    flex-basis: 100%;
+  }
+  .dash-card-hero .dash-card-reasons[open] > summary {
+    display: flex;
+    width: fit-content;
+    margin-left: auto;
+  }
+  .dash-card-hero .dash-card-reasons > .dash-status-reasons {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--space-1) var(--space-6);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  /* Figures in one strip, then the next inspection across the full width.
+   * Spare height goes between the two. */
+  .dash-card-hero > .dash-card-readings {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--space-3) var(--space-4);
+    padding: 22px var(--space-7) 28px;
+  }
+  .dash-card-hero .dash-meters {
+    grid-column: 1 / -1;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .dash-card-hero .dash-meters dd {
+    font-size: 22px;
+  }
+  .dash-card-hero .dash-card-next-label {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+    padding-top: var(--space-2);
+    font-size: 13px;
+    font-weight: var(--fw-medium);
+    line-height: 28px;
+    color: var(--muted);
+  }
+  .dash-card-hero .dash-card-parts {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+  .dash-card-hero .dash-timeline {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .dash-card-hero .dash-timeline-row {
+    font-size: 16px;
+  }
+}

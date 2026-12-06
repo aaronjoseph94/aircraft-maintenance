@@ -1,27 +1,16 @@
 /**
- * Responsibility: The Overview's charts: hours flown per week, fleet
- *   readiness, and one aircraft's hours per month for its detail.
+ * Responsibility: The Overview's charts: hours flown per week, and one
+ *   aircraft's hours per month for its detail.
  * Layer: UI. Presentational React components over the workspace snapshot;
  *   the sums come from src/domain/flightHours.ts.
- * Dependencies: react, src/domain (flightHours, aircraftStatus, readings, model),
- *   ./charts, ./design.
+ * Dependencies: react, src/domain (flightHours, readings, model), ./charts,
+ *   ./design.
  */
 import { useMemo } from "react";
-import {
-  aircraftStatusLabels,
-  type ShownAircraftStatus,
-  type ShownStatusLevel,
-} from "../domain/aircraftStatus";
 import { flownByMonth, flownByWeek, flownSeconds } from "../domain/flightHours";
 import type { Aircraft, Snapshot } from "../domain/model";
 import { SECONDS_PER_HOUR } from "../domain/readings";
-import {
-  BarChart,
-  Donut,
-  type ChartRow,
-  type ChartSeries,
-  type ChartTone,
-} from "./charts";
+import { BarChart, type ChartRow, type ChartSeries } from "./charts";
 import { SectionHeading } from "./design";
 
 const WEEKS_SHOWN = 8;
@@ -32,18 +21,6 @@ const MAX_STACKED_AIRCRAFT = 5;
 const TREND_HEIGHT = 150;
 const FLEET_SERIES: ChartSeries[] = [{ key: "fleet", label: "All aircraft" }];
 const TREND_SERIES: ChartSeries[] = [{ key: "hours", label: "Hours flown" }];
-// Setup incomplete is drawn grey beside the amber of due soon: two amber
-// slices side by side would read as one. It takes the darker grey, which
-// keeps 3:1 against the card like the status fills.
-const LEVEL_SLICES: readonly [ShownStatusLevel, ChartTone][] = [
-  ["airworthy", "good"],
-  ["due-soon", "warn"],
-  ["setup-incomplete", "5"],
-  ["grounded", "danger"],
-];
-// Setup incomplete is a passing stage, not a readiness level: it is listed
-// only while an aircraft is in it. The other levels are listed even at 0.
-const OPTIONAL_LEVEL: ShownStatusLevel = "setup-incomplete";
 
 const toHours = (seconds: number) =>
   Math.round((seconds / SECONDS_PER_HOUR) * 10) / 10;
@@ -82,38 +59,6 @@ export function HoursFlownChart({ s, today }: { s: Snapshot; today: string }) {
           No accepted flights in the last {WEEKS_SHOWN} weeks.
         </p>
       )}
-    </section>
-  );
-}
-
-/**
- * How many aircraft are at each status level, as a donut around the number
- * that are OK to fly (every level but Grounded).
- *
- * @param props.statuses - Each aircraft's status as shown on its card.
- * @returns A card. Airworthy, due soon and grounded are always in the
- *   legend, even at zero; setup incomplete only when an aircraft is.
- */
-export function FleetReadinessChart({
-  statuses,
-}: {
-  statuses: readonly ShownAircraftStatus[];
-}) {
-  const slices = useMemo(() => levelSlices(statuses), [statuses]);
-  const grounded = statuses.filter((s) => s.level === "grounded").length;
-  return (
-    <section className="ds-card dash-chart dash-chart-readiness">
-      <SectionHeading title="Fleet readiness" note="By recorded status" />
-      <Donut
-        label="Fleet readiness: aircraft by status"
-        slices={slices}
-        center={
-          <>
-            {statuses.length - grounded}
-            <small>of {statuses.length} OK to fly</small>
-          </>
-        }
-      />
     </section>
   );
 }
@@ -179,18 +124,6 @@ function weeklyChart(s: Snapshot, today: string) {
   }));
   const seconds = weeks.reduce((sum, week) => sum + flownSeconds(week), 0);
   return { rows, series, total: toHours(seconds) };
-}
-
-function levelSlices(statuses: readonly ShownAircraftStatus[]) {
-  const count = (level: ShownStatusLevel) =>
-    statuses.filter((status) => status.level === level).length;
-  return LEVEL_SLICES.filter(
-    ([level]) => level !== OPTIONAL_LEVEL || count(level) > 0,
-  ).map(([level, tone]) => ({
-    label: aircraftStatusLabels[level],
-    value: count(level),
-    tone,
-  }));
 }
 
 /** "9 Nov" for 2026-11-09. */

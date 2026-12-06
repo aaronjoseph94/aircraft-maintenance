@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins who reaches which screen through the app shell, the
  *   desktop menu's buttons, panels and counts, the account panel, the
- *   screen title, the footer and the Log flight button.
+ *   screen title, the footer, the Log flight button and its logbook-photo
+ *   notice.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AppShell.tsx, MainMenu.tsx, AccountMenu.tsx,
  *   shellData.ts, src/data/demo.ts (demoSnapshot),
@@ -19,7 +20,8 @@ import {
   roleSnapshot,
 } from "../../tests/fixtures/menuRoles";
 import { AccountPanel } from "./AccountMenu";
-import { AppShell, useShellTitle } from "./AppShell";
+import { AppShell, ShellFlightLog, useShellTitle } from "./AppShell";
+import type { FlightForm } from "./FlightForm";
 import { MenuPanel } from "./MainMenu";
 import { navGroups, useNavigation } from "./shellData";
 
@@ -58,7 +60,15 @@ vi.mock("./Alerts", () => ({
   useUnreadAlertCount: () => view.unread,
 }));
 vi.mock("./UserProfile", () => ({ MyCertifications: () => null }));
-vi.mock("./FlightForm", () => ({ FlightForm: () => null }));
+const flightForm = vi.hoisted(() => ({
+  props: null as null | ComponentProps<typeof FlightForm>,
+}));
+vi.mock("./FlightForm", () => ({
+  FlightForm: (props: ComponentProps<typeof FlightForm>) => {
+    flightForm.props = props;
+    return null;
+  },
+}));
 const base = demoSnapshot();
 const workspace = {
   snapshot: base as Snapshot,
@@ -67,6 +77,7 @@ const workspace = {
   demo: false,
   offlineReady: false,
   queue: [] as unknown[],
+  pendingPhotos: [] as unknown[],
 };
 const shell = vi.hoisted(() => ({ appName: undefined as string | undefined }));
 vi.mock("./installBranding", async (original) => {
@@ -215,9 +226,7 @@ describe("AppShell", () => {
       "Maintain",
       "Manage",
     ]);
-    expect(render()).toContain(
-      `aria-label="Account: ${base.user.name} (AM)"`,
-    );
+    expect(render()).toContain(`aria-label="Account: ${base.user.name} (AM)"`);
   });
 
   it("leaves out the button of a group with no screen to show", () => {
@@ -382,5 +391,33 @@ describe("AppShell", () => {
       expect(render(asUser("pilot"))).toContain("Log flight");
       expect(render(asUser("owner"))).not.toContain("Log flight");
     }
+  });
+
+  it("offers the logbook photo once for a flight saved from the shell", () => {
+    const saved: ComponentProps<typeof ShellFlightLog>["saved"][] = [];
+    const log = (props: Partial<ComponentProps<typeof ShellFlightLog>>) =>
+      renderToStaticMarkup(
+        createElement(ShellFlightLog, {
+          logging: false,
+          saved: null,
+          onSaved: (t) => saved.push(t),
+          onClose() {},
+          onDismiss() {},
+          ...props,
+        }),
+      );
+    const form = () => flightForm.props;
+    flightForm.props = null;
+    expect(log({})).toBe("");
+    expect(form()).toBeNull();
+    log({ logging: true });
+    form()?.onSaved?.({ uuid: "f-1", aircraftUuid: "ac-1" });
+    expect(saved).toEqual([
+      { aircraftUuid: "ac-1", linkedKind: "flight", linkedUuid: "f-1" },
+    ]);
+    const notice = log({ saved: saved[0] });
+    expect(notice.match(/Flight saved\./g)).toHaveLength(1);
+    expect(notice).toContain(">Done</button>");
+    expect(render(asUser("pilot"))).not.toContain("Flight saved.");
   });
 });

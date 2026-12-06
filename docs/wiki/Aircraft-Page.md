@@ -29,6 +29,12 @@ and tach of N208DF, then edits its photo.
 | **Manuals**            | Opens the aircraft's manuals ([Reference library](Reference-Library.md))               | Everyone who reads it |
 | **Engine trends**      | Shows engine-monitor file summaries against limits ([below](#engine-trends))           | Everyone who reads it |
 
+The strip at the top counts the aircraft by status: **Airworthy**, **Due
+soon**, **Setup incomplete** and **Grounded**. The list shows 10 aircraft a
+page; use the page buttons under it for the rest. For the picture an aircraft
+without its own photo shows, see
+[Overview and aircraft](Overview-and-Aircraft.md#read-the-overview).
+
 Administrators see setup chips such as "Components missing" or "ADs not
 reviewed". Each opens the setup step that fills it.
 

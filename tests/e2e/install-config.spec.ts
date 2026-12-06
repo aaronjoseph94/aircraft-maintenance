@@ -21,7 +21,7 @@ import { requestAdoption } from "../../src/data/installConfig";
 import { installConfigSchema } from "../../src/domain/installConfig";
 import { openScreen } from "../fixtures/shell";
 
-const HOME = "Your fleet, at a glance.";
+const HOME = "Fleet overview";
 const INSTALL_CONFIG_KEY = "mr-install-config";
 const DEMO_TAB_KEY = "mr-demo";
 const OBSERVATION = "Start-up check: left landing light inoperative";
