@@ -2,24 +2,42 @@
  * Responsibility: Styles the engine trend charts, their legend and flagged
  *   imports, and the error text on flight-log import rows.
  * Layer: UI. Component styles, imported by the components that use them.
- * Dependencies: src/styles/tokens.css (chart colours, radii, shadows).
+ * Dependencies: src/styles/tokens.css (chart colours, radii),
+ *   src/styles/dataTable.css (the data table's headers and pager).
  *
  * These plots stay hand-built rather than on the shared charts: they draw
  * limit lines and flag single points, which the shared charts cannot.
  */
 .engine-chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 18px;
   margin: 20px 0;
 }
+/* The charts sit inside the trends window, so each is an inset tile, not a
+ * raised card on a card. */
 .engine-chart {
+  min-width: 0;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-tile);
   padding: 18px 20px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  background: var(--surface2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .engine-chart {
+    animation: rise 0.5s var(--ease) both;
+  }
+  .engine-chart:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+  .engine-chart:nth-child(n + 3) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+}
+.engine-table {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
 }
 .engine-chart figcaption {
   font-weight: var(--fw-medium);
@@ -86,11 +104,29 @@
   border-top: 2px dashed var(--danger);
 }
 .engine-flags {
+  display: grid;
+  gap: 8px;
   margin: 8px 0 16px;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
 }
 .engine-flags li {
-  margin: 4px 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: var(--radius-control);
+  background: var(--danger-bg);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  position: relative;
+}
+.engine-flags li::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger-dot);
 }
 .import-row-error {
   color: var(--danger);
