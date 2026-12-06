@@ -1,9 +1,10 @@
 /**
  * Responsibility: Pins the Discrepancies list with realistic reports: the
  *   summary figures, one primary action per open report, each report's
- *   standing in words, sorting by a column header on a wide screen,
- *   resolutions under All, and on a phone a list that never scrolls
- *   sideways, 44px tap targets and tools under More actions.
+ *   standing in words, grounding and expired reports first on page 1,
+ *   sorting by a column header on a wide screen, resolutions under All, and
+ *   on a phone a list that never scrolls sideways, 44px tap targets and
+ *   tools under More actions.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -14,6 +15,7 @@ const PHONE = { width: 360, height: 780 };
 // Apple's smallest tap target; the shared buttons promise it on phones.
 const MIN_TAP = 44;
 const OPEN_REPORTS = 5;
+const PAGE_SIZE = 10;
 const ALL_REPORTS = 7;
 const LONG_NAME = "Maximiliana Alexandra Featherstonehaugh-Worthington";
 const RESOLUTION = "Cleaned and lubricated the seat rails; check good.";
@@ -70,6 +72,26 @@ test("a column header sorts the reports, most pressing status first", async ({
   await status.getByRole("button").click();
   await expect(status).toHaveAttribute("aria-sort", "none");
   await expect(reportRows(page).first()).toHaveText(ownFirst ?? "");
+});
+
+// 12 newer open reports would page out an older grounding one newest first.
+test("grounding and expired reports lead page 1, and the third sort click returns there", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openSeeded(page, PAGED_ROWS, PAGE_SIZE);
+  const rows = reportRows(page);
+  await expect(rows.nth(0)).toContainText("Old grounding report");
+  await expect(rows.nth(1)).toContainText("Old expired deferral");
+  await expect(
+    page.getByRole("navigation", { name: "Report pages" }),
+  ).toContainText("Showing 1–10 of 14");
+  const reported = page.getByRole("columnheader", { name: "Reported" });
+  for (let click = 0; click < 3; click++)
+    await reported.getByRole("button").click();
+  await expect(reported).toHaveAttribute("aria-sort", "none");
+  await expect(rows.nth(0)).toContainText("Old grounding report");
+  await expect(rows.nth(1)).toContainText("Old expired deferral");
 });
 
 test("All adds resolved reports with their resolution and no primary action", async ({
@@ -149,15 +171,15 @@ function scrollWidth(page: Page) {
  * across the three aircraft (open, grounding, deferred with an expiry, long
  * text and names, two resolved), and opens the screen.
  */
-async function openSeeded(page: Page) {
+async function openSeeded(page: Page, rows = SEED_ROWS, listed = OPEN_REPORTS) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),
   ).toBeVisible();
-  await page.evaluate(storeReports, seededReports(Date.now()));
+  await page.evaluate(storeReports, seededReports(rows, Date.now()));
   await page.goto("/discrepancies");
-  await expect(reportRows(page)).toHaveCount(OPEN_REPORTS);
+  await expect(reportRows(page)).toHaveCount(listed);
 }
 
 interface SeedRow {
@@ -231,11 +253,37 @@ const SEED_ROWS: SeedRow[] = [
   },
 ];
 
-function seededReports(now: number) {
+// Twelve open reports from 1 to 12 days old, then a grounding report and a
+// report whose deferral expired yesterday, both older.
+const PAGED_ROWS: SeedRow[] = [
+  ...Array.from({ length: 12 }, (_, i) => ({
+    uuid: `p${i + 1}`,
+    aircraftUuid: "demo-208",
+    daysAgo: i + 1,
+    description: `Recent open report ${i + 1}`,
+  })),
+  {
+    uuid: "p-grounding",
+    aircraftUuid: "demo-206",
+    daysAgo: 20,
+    description: "Old grounding report",
+    grounding: true,
+  },
+  {
+    uuid: "p-expired",
+    aircraftUuid: "demo-182",
+    daysAgo: 30,
+    description: "Old expired deferral",
+    grounding: true,
+    expiresInDays: -1,
+  },
+];
+
+function seededReports(rows: SeedRow[], now: number) {
   return {
     longName: LONG_NAME,
     longNameId: LONG_NAME_ID,
-    reports: SEED_ROWS.map((row) => seededReport(row, now)),
+    reports: rows.map((row) => seededReport(row, now)),
   };
 }
 
