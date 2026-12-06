@@ -1363,29 +1363,12 @@ html:has(dialog.ds-dialog[open]) {
 }
 
 /* ---------- Motion ----------
- * Pressing a chip or a round button gives a little, and entrances play, on
- * every kind of screen; hover states are for mouse-and-keyboard screens. The
- * page header's text rises, not the header, so the band behind it stays
- * put. tokens.css stops all of it under prefers-reduced-motion. */
+ * Pressing a chip or a round button gives a little, and a progress bar grows
+ * to its value, on every kind of screen; hover states are for
+ * mouse-and-keyboard screens. tokens.css stops all of it under
+ * prefers-reduced-motion. */
 :is(.ds-chip, .ds-segmented > :is(button, a), .ds-round-button):active {
   transform: scale(var(--press-scale));
-}
-.ds-page-heading,
-.ds-page-actions,
-.ds-page-art {
-  animation: rise var(--dur-slow) var(--ease) both;
-}
-.ds-page-actions,
-.ds-page-art {
-  animation-delay: var(--stagger);
-}
-.ds-kpi-strip,
-.ds-stats-strip {
-  animation: rise var(--dur-slow) var(--stagger) var(--ease) both;
-}
-.ds-list-card,
-.ds-rows {
-  animation: rise var(--dur-slow) calc(var(--stagger) * 2) var(--ease) both;
 }
 .ds-progress-fill {
   transform-origin: left;

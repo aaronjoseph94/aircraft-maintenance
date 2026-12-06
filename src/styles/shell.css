@@ -894,20 +894,6 @@ dialog.ds-dialog.more-sheet {
   }
 }
 
-/* The panel's columns rise in turn on every screen. */
-.menu-column {
-  animation: rise var(--dur-slow) var(--ease) both;
-}
-.menu-column:nth-child(2) {
-  animation-delay: calc(var(--stagger) * 0.5);
-}
-.menu-column:nth-child(3) {
-  animation-delay: var(--stagger);
-}
-.menu-column:nth-child(4) {
-  animation-delay: calc(var(--stagger) * 1.5);
-}
-
 /* ---------- Print ----------
  * Paper gets the page, not the app around it: the band is not printed, so
  * the bar's white words would print white on white. */
