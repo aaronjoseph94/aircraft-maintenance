@@ -104,6 +104,8 @@
     transition:
       transform var(--dur-fast) var(--ease),
       box-shadow var(--dur-fast) var(--ease);
+    /* Promoted ahead of the lift so the photo and its label move as one. */
+    will-change: transform;
   }
   button.lp-thumb:hover {
     transform: translateY(var(--lift-button));

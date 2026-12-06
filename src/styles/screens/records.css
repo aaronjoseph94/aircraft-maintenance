@@ -82,8 +82,8 @@
   color: var(--muted);
 }
 .rec-select:focus-within {
-  outline: 3px solid var(--blue);
-  outline-offset: 1px;
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .rec-select > label {
   font-size: var(--control-fs-small);
@@ -569,6 +569,8 @@
 @media (hover: hover) and (pointer: fine) {
   .rec-sync-chip {
     transition: transform var(--dur-fast) var(--ease);
+    /* Promoted ahead of the lift so the label moves with the chip. */
+    will-change: transform;
   }
   .rec-sync-chip:hover {
     transform: translateY(-1px);
