@@ -2,11 +2,11 @@
  * Responsibility: The maintenance cost screens: the Costs page with its
  *   period report, budgets and CSV export, and an aircraft's cost summary.
  * Layer: UI. React components; cost rules live in src/domain/costs.ts.
- * Dependencies: @tanstack/react-router, src/data (store, costReports),
- *   src/domain (model, programs, csv, costs, costs/costReport,
- *   recordsSettings, workOrders),
- *   ./ui.tsx, ./design.tsx, ./ShopList.tsx, ./CostCharts.tsx,
- *   ./WorkOrderList.tsx, ./NumberInput.tsx.
+ * Dependencies: react, @tanstack/react-router, src/data (store,
+ *   costReports), src/domain (model, programs, csv, costs, costs/costReport,
+ *   recordsSettings, workOrders), ./ui.tsx, ./design.tsx, ./ShopList.tsx,
+ *   ./CostCharts.tsx, ./WorkOrderList.tsx, ./NumberInput.tsx,
+ *   ./DataTable.tsx.
  *
  * Spending comes from the server's cost ledger (history.costReport, S4), so
  * these screens and the board total it alike; budgets come from the
@@ -58,19 +58,22 @@ import {
   ProgressTrack,
   StatsStrip,
   Toolbar,
+  StatusPill,
 } from "./design";
-import {
-  ShopLead,
-  ShopPill,
-  ShopSelect,
-  ShopStat,
-  ShopTableCard,
-} from "./ShopList";
+import { ShopLead, ShopSelect, ShopStat, ShopTableCard } from "./ShopList";
 import { CostCharts } from "./CostCharts";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import { WorkOrderStatusPill } from "./WorkOrderList";
 import "./costs.css";
 
-// The budget years budgetSchema accepts.
+// The budget years the stored budget schema accepts
+// (src/domain/costs/records.ts).
 const BUDGET_YEAR_MIN = 2000;
 const BUDGET_YEAR_MAX = 2200;
 const CENTS_PER_DOLLAR = 100;
@@ -78,6 +81,18 @@ const CENTS_PER_DOLLAR = 100;
 type PeriodKind = "year" | "12m" | "custom";
 type CostLine = CostReportView["orders"][number];
 type BudgetStatus = ReturnType<typeof budgetStatusOf>;
+
+const COST_TABLE_STYLE = { "--shop-table-min": "860px" } as CSSProperties;
+const COST_SORTS = {
+  number: { type: "text", value: (line) => line.number },
+  opened: { type: "date", value: (line) => line.dateOpened },
+  status: { type: "text", value: (line) => line.status },
+  laborHours: { type: "number", value: (line) => line.laborSeconds },
+  labor: { type: "number", value: (line) => line.laborCents },
+  parts: { type: "number", value: (line) => line.partsCents },
+  other: { type: "number", value: (line) => line.otherCents },
+  total: { type: "number", value: (line) => line.totalCents },
+} satisfies TableSorts<CostLine>;
 
 /**
  * The Costs page: an aircraft's labor, parts and other work-order costs from
@@ -165,24 +180,7 @@ export function BudgetBar({
       </p>
     );
   return (
-    <div className={"shop-budget" + (status.over ? " over" : "")}>
-      <p>
-        <span>
-          <strong>{formatCents(status.actualCents)}</strong> of{" "}
-          {formatCents(status.budgetCents)} ({status.percent ?? 0}%)
-        </span>{" "}
-        <BudgetPill status={status} />
-      </p>
-      <ProgressTrack
-        // A zero budget shows an empty bar instead of dividing by zero.
-        value={
-          Math.min(status.actualCents, status.budgetCents) /
-          (status.budgetCents || 1)
-        }
-        tone={status.over ? "danger" : "good"}
-        label={`${year} budget used`}
-      />
-    </div>
+    <BudgetUsed year={year} status={status} budgetCents={status.budgetCents} />
   );
 }
 
@@ -251,8 +249,7 @@ function ReportState({ loaded }: { loaded: LoadedCostReport }) {
   if (loaded.offline)
     return (
       <NoticeBar tone="warn" icon={WifiSlash}>
-        The cost report needs a connection. It totals the server&apos;s cost
-        ledger.
+        The cost report needs a connection.
       </NoticeBar>
     );
   return loaded.loading ? (
@@ -273,7 +270,7 @@ function AdministratorsOnly() {
     <>
       <PageHeader eyebrow="FINANCE" title="Costs" />
       <EmptyState title="Administrator access required">
-        Maintenance costs are visible to Flight Program administrators only.
+        Only program administrators see costs.
       </EmptyState>
     </>
   );
@@ -292,7 +289,7 @@ function CostsHeader({
     <PageHeader
       eyebrow="FINANCE"
       title="Costs"
-      description="Labor, parts and other work-order costs per aircraft, against flight hours and the annual budget."
+      description="Work-order costs per aircraft, against budget."
       actions={
         report && (
           <ExportButton
@@ -433,23 +430,7 @@ function CostReport({
     <>
       <CostStats report={report} />
       <CostCharts report={report} />
-      <ShopTableCard
-        label="Work-order costs"
-        className="shop-compact"
-        stack
-        title={`Work orders · ${report.period.from} to ${report.period.to}`}
-      >
-        {report.orders.length ? (
-          <CostTable lines={report.orders} />
-        ) : (
-          <div className="shop-table-empty">
-            <p>
-              No costs recorded in this period. Add labor and other costs from
-              each <Link to="/work-orders">work order</Link>.
-            </p>
-          </div>
-        )}
-      </ShopTableCard>
+      <CostTable report={report} />
       <div className="shop-card-grid">
         <BudgetPanel s={s} aircraft={aircraft} />
       </div>
@@ -480,31 +461,60 @@ function CostStats({ report }: { report: CostReportView }) {
   );
 }
 
-function CostTable({ lines }: { lines: CostLine[] }) {
+// Ten work orders a page, in the report's order until a column is sorted.
+function CostTable({ report }: { report: CostReportView }) {
+  const { from, to } = report.period;
+  const view = useTableView(report.orders, COST_SORTS, {
+    resetKey: `${from}:${to}`,
+  });
   return (
-    <table
-      className="shop-table"
-      style={{ "--shop-table-min": "860px" } as CSSProperties}
+    <ShopTableCard
+      label="Work-order costs"
+      className="shop-compact"
+      stack
+      title={`Work orders · ${from} to ${to}`}
+      footer={<Pager {...view.pager} label="Work-order cost pages" />}
     >
-      <thead>
-        <tr>
-          <th>Work order</th>
-          <th>Opened</th>
-          <th>Status</th>
-          <th className="shop-num">Labor h</th>
-          <th className="shop-num">Labor</th>
-          <th className="shop-num">Parts</th>
-          <th className="shop-num">Other</th>
-          <th className="shop-num">Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        {lines.map((line) => (
-          <CostRow key={line.workOrderUuid} line={line} />
-        ))}
-      </tbody>
-    </table>
+      {report.orders.length ? (
+        <table className="shop-table" style={COST_TABLE_STYLE}>
+          <thead>
+            <tr>
+              <SortableTh {...view.th("number")}>Work order</SortableTh>
+              <SortableTh {...view.th("opened")}>Opened</SortableTh>
+              <SortableTh {...view.th("status")}>Status</SortableTh>
+              <NumberTh {...view.th("laborHours")}>Labor h</NumberTh>
+              <NumberTh {...view.th("labor")}>Labor</NumberTh>
+              <NumberTh {...view.th("parts")}>Parts</NumberTh>
+              <NumberTh {...view.th("other")}>Other</NumberTh>
+              <NumberTh {...view.th("total")}>Total</NumberTh>
+            </tr>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((line) => (
+              <CostRow key={line.workOrderUuid} line={line} />
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <NoCosts />
+      )}
+    </ShopTableCard>
   );
+}
+
+function NoCosts() {
+  return (
+    <div className="shop-table-empty">
+      <p>
+        No costs in this period. Add them on each{" "}
+        <Link to="/work-orders">work order</Link>.
+      </p>
+    </div>
+  );
+}
+
+function NumberTh(props: ThSortProps & { children: ReactNode }) {
+  return <SortableTh numeric className="shop-num" {...props} />;
 }
 
 function CostRow({ line }: { line: CostLine }) {
@@ -565,17 +575,45 @@ function LaborRateNotice({ rate }: { rate?: number }) {
   );
 }
 
+function BudgetUsed({
+  year,
+  status,
+  budgetCents,
+}: {
+  year: number;
+  status: BudgetStatus;
+  budgetCents: number;
+}) {
+  return (
+    <div className={"shop-budget" + (status.over ? " over" : "")}>
+      <p>
+        <span>
+          <strong>{formatCents(status.actualCents)}</strong> of{" "}
+          {formatCents(budgetCents)} ({status.percent ?? 0}%)
+        </span>{" "}
+        <BudgetPill status={status} />
+      </p>
+      <ProgressTrack
+        // A zero budget shows an empty bar instead of dividing by zero.
+        value={Math.min(status.actualCents, budgetCents) / (budgetCents || 1)}
+        tone={status.over ? "danger" : "good"}
+        label={`${year} budget used`}
+      />
+    </div>
+  );
+}
+
 function BudgetPill({ status }: { status: BudgetStatus }) {
   if (status.over)
     return (
-      <ShopPill tone="danger">
+      <StatusPill toneIcon tone="danger">
         Over budget by {formatCents(-status.remainingCents!)}
-      </ShopPill>
+      </StatusPill>
     );
   return (
-    <ShopPill tone="good">
+    <StatusPill toneIcon tone="good">
       {formatCents(status.remainingCents!)} remaining
-    </ShopPill>
+    </StatusPill>
   );
 }
 

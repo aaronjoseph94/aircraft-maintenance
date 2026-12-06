@@ -116,6 +116,8 @@ describe("CostsPage", () => {
     expect(html).toContain("$120.00");
     expect(html).toContain("$60.00 per flight hour");
     expect(html).toContain("Annual budget");
+    // Every column of the work-order table sorts.
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(8);
   });
 
   it("needs a connection for the report, and says so", () => {
