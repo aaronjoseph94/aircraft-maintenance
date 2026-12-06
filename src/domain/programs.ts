@@ -324,7 +324,7 @@ export function scopedSnapshot(s: Snapshot, today?: string): Snapshot {
     ...scopePurchasing(s, scope),
     ...scopeMaintenance(s, scope),
     ...scopePeople(s, scope),
-    tracking: scopeTracking(s, "workspace"),
+    tracking: scopeTracking(s),
   };
   return reducedSnapshot(scoped, today) ?? scoped;
 }

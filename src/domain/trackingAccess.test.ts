@@ -99,22 +99,20 @@ describe("canSeeTracking and trackingShown", () => {
 describe("scopeTracking", () => {
   it("gives the status to system administrators only", () => {
     const s = pilot({ ...tracker, aircraftIds: [] });
-    expect(scopeTracking(s, "workspace")?.status).toBeUndefined();
+    expect(scopeTracking(s)?.status).toBeUndefined();
     const admin = { ...s, user: demoSnapshot().user };
-    expect(scopeTracking(admin, "workspace")?.status).toEqual(status());
+    expect(scopeTracking(admin)?.status).toEqual(status());
   });
 
   it("keeps only the positions of aircraft the user may track", () => {
     const s = pilot({ ...tracker, aircraftIds: ["demo-208"] });
-    expect(
-      scopeTracking(s, "workspace")?.positions.map((p) => p.aircraftUuid),
-    ).toEqual(["demo-208"]);
+    expect(scopeTracking(s)?.positions.map((p) => p.aircraftUuid)).toEqual([
+      "demo-208",
+    ]);
   });
 
   it("carries nothing while off for anyone but an administrator", () => {
-    expect(
-      scopeTracking(pilot({ ...tracker }, false), "workspace"),
-    ).toBeUndefined();
+    expect(scopeTracking(pilot({ ...tracker }, false))).toBeUndefined();
   });
 
   it("is applied by scopedSnapshot, so no unscoped tracking leaves", () => {

@@ -4,22 +4,20 @@
  *   what the whole-app fleet map shows of any aircraft.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model (`can`), ./pickFields, ./programs
- *   (`groupCoversAircraft`), ./tracking (`routeOffer`),
- *   ./trackingProviders (TRACKING_ADAPTERS), ./trackingTypes.
+ *   (`groupCoversAircraft`), ./trackingProviders (TRACKING_ADAPTERS),
+ *   ./trackingTypes.
  *
  * Seeing tracking includes starting a paid lookup, so it is a group
  * permission of its own ("See flight tracking"), not part of `read`
  * (docs/flight-tracking.md).
  */
-import { can, type Aircraft, type Flight, type Snapshot } from "./model";
+import { can, type Aircraft, type Snapshot } from "./model";
 import { pickFields } from "./pickFields";
 import { groupCoversAircraft } from "./programs";
-import { routeOffer } from "./tracking";
 import { TRACKING_ADAPTERS } from "./trackingProviders";
 import type {
   FleetPosition,
   FleetReport,
-  TrackableFlight,
   TrackingPosition,
   TrackingSnapshot,
   TrackingStatus,
@@ -29,15 +27,6 @@ import type {
  * the same for another program's, so it tells nothing of it. */
 export const TRACKING_DENIED_MESSAGE =
   "You do not have permission to see tracking for this aircraft.";
-
-/** The flight fields an owner or board member sees, to choose a route. */
-export const TRACKABLE_FLIGHT_FIELDS = [
-  "uuid",
-  "aircraftUuid",
-  "startTime",
-  "origin",
-  "destination",
-] as const satisfies readonly (keyof Flight & keyof TrackableFlight)[];
 
 /** The position fields the fleet map shows of any program's aircraft. */
 export const FLEET_REPORT_FIELDS = [
@@ -157,68 +146,27 @@ export function compareFleetPositions(
 }
 
 /**
- * The logged flights an owner or board member may open a route for.
- *
- * @param flights - Flights of the program's aircraft.
- * @param now - The current time (epoch ms).
- * @returns The accepted flights inside the route window (`routeOffer`), in
- *   the order given, with `TRACKABLE_FLIGHT_FIELDS` only.
- */
-export function trackableFlights(
-  flights: Flight[],
-  now: number,
-): TrackableFlight[] {
-  return flights
-    .filter((f) => routeOffer(f, now) === "eligible")
-    .map((f) => pickFields(f, TRACKABLE_FLIGHT_FIELDS));
-}
-
-/**
- * The tracking a user's snapshot carries, from the program's tracking in
- * `s.tracking`. Running it again on its own result changes nothing.
+ * The tracking a user's workspace snapshot carries, from the program's
+ * tracking in `s.tracking`. Running it again on its own result changes
+ * nothing.
  *
  * @param s - A program-scoped snapshot whose `tracking` holds the program's
- *   status, positions and (for reduced views) trackable flights.
- * @param view - "workspace", which reads the snapshot's own flights, or
- *   "reduced" for the owner portal and board view.
+ *   status and positions.
  * @returns Undefined without tracking, or while it is off (`trackingOn`) for
  *   anyone but a system administrator. Otherwise the status for system
- *   administrators only, the positions of aircraft `canSeeTracking` allows,
- *   and in a reduced view those aircraft's flights with
- *   `TRACKABLE_FLIGHT_FIELDS` only. A tracking part without a status (one
- *   already scoped for a non-administrator) counts as on.
+ *   administrators only and the positions of aircraft `canSeeTracking`
+ *   allows. A tracking part without a status (one already scoped for a
+ *   non-administrator) counts as on.
  */
-export function scopeTracking(
-  s: Snapshot,
-  view: "workspace" | "reduced",
-): TrackingSnapshot | undefined {
+export function scopeTracking(s: Snapshot): TrackingSnapshot | undefined {
   const all = s.tracking;
   const admin = s.user.active && s.user.isAdmin;
   if (!all || (all.status && !admin && !trackingOn(all.status)))
     return undefined;
-  const visible = (aircraftUuid: string) => canSeeTracking(s, aircraftUuid);
-  const flights = view === "reduced" ? all.flights : undefined;
   return {
     ...(admin && all.status && { status: all.status }),
-    positions: all.positions.filter((p) => visible(p.aircraftUuid)),
-    ...(flights && {
-      flights: flights
-        .filter((f) => visible(f.aircraftUuid))
-        .map((f) => pickFields(f, TRACKABLE_FLIGHT_FIELDS)),
-    }),
+    positions: all.positions.filter((p) => canSeeTracking(s, p.aircraftUuid)),
   };
-}
-
-/**
- * The tracking field of an owner or board snapshot, for its whitelist.
- *
- * @param s - The program-scoped snapshot the view is built from.
- * @returns `{ tracking }` scoped as a reduced view, or `{}` when there is
- *   none to carry.
- */
-export function withReducedTracking(s: Snapshot): Pick<Snapshot, "tracking"> {
-  const tracking = scopeTracking(s, "reduced");
-  return tracking ? { tracking } : {};
 }
 
 /**
