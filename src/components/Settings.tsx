@@ -527,8 +527,8 @@ function DeviceSection() {
       <Block className="set-block-note">
         <p className="set-note">
           <Info size={18} weight="duotone" aria-hidden="true" />
-          Your theme, text size, favorites, sidebar layout and print settings
-          are kept on this device and do not follow your account.
+          Your theme, text size, favorites and print settings are kept on this
+          device and do not follow your account.
         </p>
       </Block>
     </Section>

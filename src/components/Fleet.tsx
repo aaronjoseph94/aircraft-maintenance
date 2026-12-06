@@ -1072,7 +1072,7 @@ function ProgramsHeader({
     <PageHeader
       eyebrow="WORKSPACE"
       title="Flight Programs"
-      description="Programs group aircraft, people and permissions. Switch the active program with the Flight Program selector: in the sidebar, or under All sections on phones and tablets."
+      description="Programs group aircraft, people and permissions. Switch the active program with the Flight Program selector: in the account panel behind your initials, or under All sections on phones."
       actions={
         admin && (
           <button
