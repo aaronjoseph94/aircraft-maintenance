@@ -3,7 +3,7 @@
  *   administrator saves a key and switches it on, then the Fly → Track
  *   entry, the list and its counts, Refresh positions, the chosen
  *   aircraft's card, All aircraft, Track flight from the Aircraft page,
- *   offline, and the phone layout.
+ *   offline, the phone layout, and Flightradar24's credit line.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/shell.ts.
  *
@@ -146,6 +146,15 @@ test("on a phone the list fits the width and takes a thumb", async ({
   ).toBeLessThanOrEqual(PHONE.width);
 });
 
+test("Flightradar24 positions carry its credit line", async ({ page }) => {
+  await openDemo(page);
+  await switchOn(page, "Flightradar24");
+  await page.goto("/tracking");
+  await page.getByRole("button", { name: "Refresh positions" }).click();
+  await expect(page.getByText("3 of 3 aircraft up to date.")).toBeVisible();
+  await expect(page.getByText("Positions: Flightradar24")).toBeVisible();
+});
+
 /** Opens the demo as its system administrator. */
 async function openDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
@@ -155,19 +164,16 @@ async function openDemo(page: Page) {
   ).toBeVisible();
 }
 
-/** Saves a made-up FlightAware key and switches tracking on. */
-async function switchOn(page: Page) {
+/** Saves a made-up key for the provider and switches tracking on with it. */
+async function switchOn(page: Page, provider = "FlightAware AeroAPI") {
   await page.goto("/settings#system");
-  await page
-    .getByRole("button", { name: "Update FlightAware AeroAPI key" })
-    .click();
-  const keyForm = page.getByRole("form", {
-    name: "New FlightAware AeroAPI key",
-  });
+  await page.getByRole("button", { name: `Update ${provider} key` }).click();
+  const keyForm = page.getByRole("form", { name: `New ${provider} key` });
   await keyForm.getByLabel("New API key").fill(MADE_UP_KEY);
   await keyForm.getByRole("button", { name: "Save key" }).click();
   await expect(keyForm).toHaveCount(0);
   const settings = page.getByRole("form", { name: "Flight tracking settings" });
+  await settings.getByLabel("Provider").selectOption({ label: provider });
   await settings.getByRole("switch", { name: "Tracking on" }).check();
   await settings
     .getByRole("button", { name: "Save tracking settings" })
