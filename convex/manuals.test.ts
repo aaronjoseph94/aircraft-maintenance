@@ -610,7 +610,7 @@ it("audits each manual change with what it changed, and refuses as ConvexError, 
   ]);
 });
 it("serves a manual in parts only through links its reader may still get", async () => {
-  const { t, reader } = await fixture();
+  const { t, tech, reader } = await fixture();
   const content = "%PDF-1.4 ranged manual";
   const storageId = await t.run((ctx) => storePdf(ctx, new Blob([content])));
   await t.run(async (ctx) => {
@@ -647,13 +647,16 @@ it("serves a manual in parts only through links its reader may still get", async
     expect(await openFile(reader, { kind: "manual", id: "hidden" })).toBeNull();
     // A renewed link is judged afresh: once the reader's account is
     // disabled none is issued, so a download stops at the next renewal.
-    await t.run(async (ctx) => {
-      for (const user of await ctx.db.query("users").collect())
-        await ctx.db.patch(user._id, { active: false });
-    });
+    const readerId = (await reader.query(api.operations.snapshot))!.user
+      .id as Id<"users">;
+    await t.run((ctx) => ctx.db.patch(readerId, { active: false }));
     await expect(
       openFile(reader, { kind: "manual", id: "visible" }, "demo-program"),
     ).rejects.toThrow("An active account and session are required.");
+    // Only that person: a colleague on the same aircraft still gets a link.
+    expect(
+      await openFile(tech, { kind: "manual", id: "visible" }),
+    ).not.toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }
