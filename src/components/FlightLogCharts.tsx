@@ -80,10 +80,7 @@ export function FlightLogCharts({ flights }: { flights: readonly Flight[] }) {
     values: { hours, flights },
   }));
   return (
-    <section
-      className="rec-charts rise"
-      aria-label="Flights in this view by week"
-    >
+    <section className="rec-charts" aria-label="Flights in this view by week">
       <ChartCard
         title="Hours flown"
         note={`${hoursText(total)} on the Hobbs meter over ${weeks.length} weeks`}

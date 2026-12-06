@@ -185,7 +185,7 @@ function SummaryToolbar({
   onExport?: () => void;
 }) {
   return (
-    <Toolbar className="rise">
+    <Toolbar>
       <Segmented
         label="Summary period"
         options={PERIOD_OPTIONS}
@@ -330,7 +330,7 @@ function SummaryFigures({
   summary: AuditSummaryResult["summary"];
 }) {
   return (
-    <StatsStrip className="rise">
+    <StatsStrip>
       <StatTile label="Entries" value={summary.total.toLocaleString()} />
       <StatTile label="People" value={summary.actors.length} />
       <StatTile label="Notable events" value={summary.notable.length} />
@@ -343,7 +343,7 @@ function FamilyBar({ summary }: { summary: AuditSummaryResult["summary"] }) {
   const shares = familyShares(summary.families);
   if (!shares.length) return null;
   return (
-    <section className="ds-card rec-family-bar rise">
+    <section className="ds-card rec-family-bar">
       <SectionHeading
         title="Changes by kind of work"
         note={`${summary.period.from} to ${summary.period.to}`}
