@@ -1,0 +1,132 @@
+/*
+ * Responsibility: The help tip's look: a round "?" button and the guidance
+ *   panel it opens.
+ * Layer: UI. Styles for src/components/HelpTip.tsx.
+ * Dependencies: src/styles/tokens.css (colours, radii, shadow, motion).
+ *
+ * The panel is placed by script in the top layer, so the browser's default
+ * centred popover position is cleared here; data-sheet makes it a bottom
+ * sheet.
+ */
+.help-tip {
+  display: inline-flex;
+}
+/* The visible disc is 28px; the padding keeps the touch target at 44px. */
+.help-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--blue-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  cursor: pointer;
+}
+.help-tip-button > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.help-tip-button:hover > span,
+.help-tip-button[aria-expanded="true"] > span {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+}
+.help-tip-button:active > span {
+  transform: scale(0.94);
+}
+.help-tip-button:focus-visible {
+  outline: none;
+}
+.help-tip-button:focus-visible > span {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.help-tip-panel {
+  --help-tip-width: 380px;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  /* Zoom scales vw and vh too; --text-zoom is set only with larger text. */
+  max-width: min(
+    var(--help-tip-width),
+    calc(100vw / var(--text-zoom, 1) - 16px)
+  );
+  max-height: calc(100vh / var(--text-zoom, 1) - 16px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+  font-size: 14.5px;
+  font-weight: var(--fw-regular);
+  line-height: 1.45;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+.help-tip-panel:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .help-tip-panel:popover-open {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+/* No room beside the control it explains (a phone): a bottom sheet, so the
+   panel covers neither the control nor the "?" that opened it. */
+.help-tip-panel[data-sheet] {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+  max-height: 70vh;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  box-shadow: var(--shadow-overlay);
+  transform: translateY(12px);
+}
+.help-tip-panel[data-sheet]:popover-open {
+  transform: none;
+}
+@starting-style {
+  .help-tip-panel[data-sheet]:popover-open {
+    transform: translateY(12px);
+  }
+}
+.help-tip-panel:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.help-tip-panel > :first-child {
+  margin-top: 0;
+}
+.help-tip-panel > :last-child {
+  margin-bottom: 0;
+}
