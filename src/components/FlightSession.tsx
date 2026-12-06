@@ -309,7 +309,8 @@ function SessionPanel({ flow }: FlowProps) {
     <section className="panel flight-session-panel flight-session">
       <SessionHead flow={flow} />
       <p className="flight-note">
-        Preflight saved on this device. End the flight here; totals update once
+        Preflight is saved in this browser on this device. Return here to end
+        the flight. Aircraft totals update after the completed flight is
         accepted.
       </p>
       <ErrorNotice error={flow.store.error} />
@@ -462,7 +463,8 @@ function AircraftCheck({ s, aircraft }: { s: Snapshot; aircraft: Aircraft }) {
       <FlightSection title="1. Verify maintenance data">
         {!online || !connected ? (
           <NoticeBar tone="neutral" icon={CloudSlash} className="flight-notice">
-            Offline · Showing data from the last sync.
+            Offline · Showing the last synchronized maintenance data and meter
+            readings.
           </NoticeBar>
         ) : null}
         <PreflightMaintenance aircraft={aircraft} snapshot={s} />
@@ -527,8 +529,9 @@ function PreflightStep({ flow, verified }: FlowProps & { verified: Verified }) {
   return (
     <>
       <NoticeBar tone="good" icon={CheckCircle} className="flight-notice">
-        {aircraft.registration} verified. Add flight details, fuel and oil; save
-        before leaving.
+        Maintenance and starting readings verified for {aircraft.registration}.
+        Enter flight information, then preflight fuel and oil. Save before
+        leaving this page.
       </NoticeBar>
       <button
         className="button small flight-back"

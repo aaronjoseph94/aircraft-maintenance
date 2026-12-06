@@ -369,8 +369,8 @@ function UploadReport({ upload }: { upload: Upload }) {
 function OfflineNotice() {
   return (
     <NoticeBar tone="neutral" icon={WifiSlash}>
-      Reconnect to upload, change or start plans. A preflight saved here resumes
-      offline. Projections use the last sync.
+      Reconnect to upload, change or start plans. A flight whose preflight is
+      saved on this device resumes offline. Projections use the last sync.
     </NoticeBar>
   );
 }
@@ -380,7 +380,8 @@ function PlansHelp() {
     <p className="ops-help">
       <Info size={17} aria-hidden="true" />
       <span>
-        Times are UTC. Projections count each aircraft’s full queue.{" "}
+        Times are UTC. Maintenance projections include the full queue for each
+        aircraft, even when searching.{" "}
         <span id="ops-plan-upload-hint">
           PDF: single-page ICAO form, max 10 MiB · Importer{" "}
           {flightPlanImporterVersion}.
@@ -724,7 +725,7 @@ function PlanDialogs(props: {
           onSaved={() => {
             d.setLogging(undefined);
             d.setFlightMessage(
-              "Preflight saved. Finish it with Start / resume flight or End flight in the Flight log.",
+              "Preflight saved in this browser. Use Start / resume flight on this plan, or End flight in the Flight log, to enter closing readings.",
             );
           }}
         />
@@ -806,8 +807,8 @@ function RemovePlanDialog(props: {
         }}
       >
         <p>
-          Remove {plan.origin} → {plan.destination} from the queue? It stops
-          counting toward projections.
+          Remove {plan.origin} → {plan.destination} from the queue? Its estimate
+          will no longer count toward maintenance projections.
         </p>
       </AsyncForm>
     </Modal>
@@ -898,11 +899,15 @@ function PlanSource(props: {
           ? "Set the flight date and departure time before saving. "
           : ""}
         {draft.sourceName} · Original aircraft:{" "}
-        <strong>{draft.registration || "Not found"}</strong>. Check the
-        extracted values; cycles and landings default to one. Times are UTC.
+        <strong>{draft.registration || "Not found"}</strong>. Review the
+        extracted values. Cycles and landings default to one; confirm them for
+        this flight. All times below are UTC.
       </p>
       {props.unmatched && (
-        <p className="callout">No unique match. Select an aircraft.</p>
+        <p className="callout">
+          No unique aircraft match. Select an aircraft from your active Flight
+          Program.
+        </p>
       )}
     </>
   );
