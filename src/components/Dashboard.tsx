@@ -489,10 +489,10 @@ function FleetSection({ d }: { d: DashboardState }) {
             data-count={list.items.length}
             key={list.motionKey}
           >
-            {list.items.map((a, index) => (
+            {list.items.map((a) => (
               <AircraftCard
                 key={a.uuid}
-                {...cardProps(d, a, index)}
+                {...cardProps(d, a)}
                 lone={list.items.length === 1}
               />
             ))}
@@ -525,11 +525,9 @@ function urgentFirst<T>(items: readonly T[], urgent: (item: T) => boolean) {
 function cardProps(
   d: DashboardState,
   a: Aircraft,
-  index: number,
 ): Omit<AircraftCardProps, "lone"> {
   const { s, fleet, pilotView } = d;
   return {
-    index,
     aircraft: a,
     s,
     status: fleet.statuses.get(a.uuid) ?? shownAircraftStatus(s, a.uuid),

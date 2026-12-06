@@ -62,7 +62,6 @@ function props(over: Partial<AircraftCardProps> = {}): AircraftCardProps {
       cycles: 310,
       operationalStatus: "maintenance",
     },
-    index: 0,
     lone: true,
     s,
     status: {
@@ -110,9 +109,7 @@ describe("an aircraft card alone on its page", () => {
 
   it("takes the hero layout and labels the next inspection", () => {
     const html = markup();
-    expect(html).toContain(
-      'class="ds-card rise lift dash-card dash-card-hero"',
-    );
+    expect(html).toContain('class="ds-card lift dash-card dash-card-hero"');
     expect(words(html)).toContain("Next inspection Phase 4 inspection");
   });
 
@@ -154,7 +151,7 @@ describe("an aircraft card among others", () => {
     const html = markup({ lone: false });
     const shown = words(html);
     for (const item of ITEMS) expect(shown, item).toContain(item);
-    expect(html).toContain('class="ds-card rise lift dash-card"');
+    expect(html).toContain('class="ds-card lift dash-card"');
     expect(html).not.toContain("dash-card-hero");
     expect(shown).not.toContain("Next inspection");
   });
