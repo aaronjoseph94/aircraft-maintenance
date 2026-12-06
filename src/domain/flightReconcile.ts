@@ -7,9 +7,10 @@
  *
  * A bounded flight review (./flightReplay) keeps the stored totals past its
  * window, so a total an older release or a restore left wrong would stay
- * wrong unseen. This shows it. A counter change cannot correct it: it would
- * take `previous` from the wrong stored total, which every later full replay
- * then refuses.
+ * wrong unseen. This shows it. A counter change does not explain it: one
+ * that sets the total stands as set and hides the difference, and one that
+ * changes the time source or adjustment carries a wrong reading forward,
+ * which every later full replay then refuses.
  */
 import { ZodError } from "zod";
 import type { Aircraft, Flight } from "./model";

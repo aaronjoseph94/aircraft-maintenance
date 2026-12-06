@@ -3,7 +3,7 @@
  *   for more flights or for every flight, and its refusal to replay from the
  *   baseline when it was given only a window.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: ./flightReplay, ./flightReview, ./model,
+ * Dependencies: ./flightReplay, ./flightReview, ./flights, ./model,
  *   tests/fixtures/dailyFlights.ts, tests/fixtures/flightHistory.ts.
  */
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,7 @@ import {
   reviewFlight,
   reviewedFlight,
 } from "./flightReview";
+import { rebuildFlights } from "./flights";
 import type { Aircraft, Flight, Snapshot } from "./model";
 import {
   acceptAsLogged,
@@ -30,6 +31,7 @@ import {
 import { reviewInFull } from "../../tests/fixtures/flightHistory";
 
 const HOUR = 3600;
+const HOUR_MS = HOUR * 1000;
 const TENTH_HOUR = 360;
 // A collective hourmeter reading, in seconds.
 const COLLECTIVE = 500 * HOUR;
@@ -93,10 +95,41 @@ describe("the bounded replay", () => {
     const held = heldAfter(s, flights[1]);
     s.flights.push(held);
     const review = acceptAsLogged(held);
-    const refusal = () => reviewFlight(s, review, loaderWindow(s, review));
-    expect(refusal).toThrow(/inconsistent with the aircraft counter change/);
-    expect(refusal).toThrow(outcomeOf(() => reviewInFull(s, review)).error!);
+    const changes = reviewFlight(s, review, loaderWindow(s, review));
+    expect(changes.aircraft).toEqual(reviewInFull(s, review).aircraft);
+    // The change set the landings, so the held flight's landing before it
+    // does not add on; a window settled before the change would add it.
+    expect(changes.aircraft.landings).toBe(changed.landings);
   });
+
+  // A change at the flight's own start counts after the flight, so moving
+  // the flight later crosses it too.
+  it.each([
+    ["three hours after its start", 3],
+    ["at its start", 0],
+  ])(
+    "reaches the next landings change when a flight moves across one %s",
+    (_, hours) => {
+      const { s, flights } = flownLine(8);
+      const events = [
+        setLandings(s, hoursAfter(flights[4], hours), 100),
+        setLandings(s, hoursAfter(flights[6], 3), 200),
+      ];
+      const stored = { ...s.aircraft[0], counterEvents: events };
+      s.aircraft[0] = rebuildFlights(stored, s.flights).aircraft;
+      // Moved past the first change, flight 4's landing now counts, until the
+      // second change sets the landings again.
+      const moved = { ...flights[4], startTime: hoursAfter(flights[4], 6) };
+      const review = acceptAsLogged(moved);
+      expect(replay(s, moved).kind).toBe("replayed");
+      const full = reviewInFull(s, review).aircraft;
+      expect(reviewFlight(s, review, loaderWindow(s, review)).aircraft).toEqual(
+        full,
+      );
+      expect(reviewFlight(s, review).aircraft).toEqual(full);
+      expect(full.landings).toBe(200 + 1);
+    },
+  );
 
   // Characterizes current behaviour: accepted flights sharing an instant are
   // a duplicate the app cannot store. The start index orders them by uuid,
@@ -280,6 +313,21 @@ function replay(s: Snapshot, after: Flight): CheckpointReplay {
     { ...after, status: "accepted" },
     latestAccepted(s.flights),
   );
+}
+
+// An administrator's change that set only the landings.
+function setLandings(s: Snapshot, at: string, landings: number) {
+  return {
+    ...legacyChange(s),
+    at,
+    landings,
+    changed: ["landings" as const],
+    previous: { landings: s.aircraft[0].landings },
+  };
+}
+
+function hoursAfter(flight: Flight, hours: number): string {
+  return new Date(Date.parse(flight.startTime) + hours * HOUR_MS).toISOString();
 }
 
 // The stored flight as an older release might have left it.
