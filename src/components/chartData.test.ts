@@ -13,6 +13,7 @@ import {
   meterPercent,
   plotRows,
   shares,
+  tipPosition,
   type ChartRow,
   type ChartSeries,
 } from "./chartData";
@@ -109,5 +110,61 @@ describe("meterPercent", () => {
     expect(meterPercent(5, 0)).toBe(0);
     expect(meterPercent(Number.NaN, 10)).toBe(0);
     expect(meterPercent(5, Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe("tipPosition", () => {
+  const card = { width: 120, height: 40 };
+  const viewport = { width: 1000, height: 800 };
+  const ring = { left: 300, top: 400, right: 448, bottom: 548 };
+  const column = { left: 480, top: 200, right: 520, bottom: 420 };
+
+  it("centres the card above what it describes, 10px clear of it", () => {
+    expect(tipPosition({ clear: ring, card, viewport })).toEqual({
+      left: 314,
+      top: 350,
+    });
+  });
+
+  it("drops below when there is no room above", () => {
+    const high = { ...ring, top: 30, bottom: 178 };
+    expect(tipPosition({ clear: high, card, viewport })).toEqual({
+      left: 314,
+      top: 188,
+    });
+  });
+
+  it("puts the card right of a column, level with the pointer", () => {
+    expect(tipPosition({ clear: column, beside: 300, card, viewport })).toEqual(
+      { left: 530, top: 280 },
+    );
+  });
+
+  it("takes the left side when the right would leave the window", () => {
+    const last = { ...column, left: 880, right: 920 };
+    expect(tipPosition({ clear: last, beside: 300, card, viewport })).toEqual({
+      left: 750,
+      top: 280,
+    });
+  });
+
+  it("goes above a column with no room on either side, as on a phone", () => {
+    const phone = { width: 360, height: 640 };
+    const middle = { ...column, left: 150, right: 190 };
+    const wide = { width: 190, height: 40 };
+    expect(
+      tipPosition({ clear: middle, beside: 300, card: wide, viewport: phone }),
+    ).toEqual({ left: 75, top: 150 });
+  });
+
+  it("stays 8px inside the window's edges", () => {
+    const corner = { left: 0, top: 400, right: 60, bottom: 460 };
+    expect(tipPosition({ clear: corner, card, viewport })).toEqual({
+      left: 8,
+      top: 350,
+    });
+    expect(tipPosition({ clear: column, beside: 795, card, viewport })).toEqual(
+      { left: 530, top: 752 },
+    );
   });
 });
