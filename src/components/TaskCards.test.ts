@@ -230,6 +230,21 @@ it("shows a long description's first 157 characters and an ellipsis", () => {
   expect(html).toContain(`${"x".repeat(157)}…<`);
 });
 
+it("counts job cards by stage and lists 10 a page under sortable headers", () => {
+  const cards = Array.from({ length: 11 }, (_, i) =>
+    card(20 + i, { status: i ? "draft" : "in-progress" }),
+  );
+  workspace.snapshot = snapshot([TEMPLATE, ...cards]);
+  const html = render(TaskCards, {}, [undefined, "", "", "", "number"]);
+  const figures = [...html.matchAll(/class="ds-stat-value">(\d+)/g)];
+  // Job cards, in progress, awaiting parts, awaiting inspection: the
+  // template is never worked, so it is not counted.
+  expect(figures.map((m) => m[1])).toEqual(["11", "1", "0", "0"]);
+  expect(html).toContain("Showing 1–10 of 12");
+  expect(html.match(/aria-label="Details for /g)).toHaveLength(10);
+  expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
+});
+
 it("lists cached cards offline but offers no new card", () => {
   workspace.snapshot = snapshot([TEMPLATE]);
   workspace.online = false;
