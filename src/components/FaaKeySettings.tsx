@@ -244,8 +244,9 @@ function KeyFields({
   return (
     <>
       <p>
-        Replaces the shared key for all aircraft once the FAA verifies it. Keys
-        are never shown or kept offline.
+        This updates the shared key used by all aircraft. The new key is
+        verified with FAA before replacing the current one. Stored keys are
+        never displayed or included in offline data.
       </p>
       <Field label="New FAA API key">
         <input

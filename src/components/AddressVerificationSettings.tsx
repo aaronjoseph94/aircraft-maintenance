@@ -80,7 +80,10 @@ function KeyDialog({
   return (
     <Modal title="Update Geoapify API key" onClose={onClose}>
       <GeoapifyIntro />
-      <p>Stored on the server; never sent to the browser.</p>
+      <p>
+        The saved key is stored on the server and is never returned to the
+        browser.
+      </p>
       <AsyncForm
         submitLabel="Validate and save API key"
         disabled={disabled}
@@ -153,8 +156,10 @@ function GeoapifyIntro() {
   return (
     <>
       <p>
-        Geoapify lookups for U.S. and international addresses, capped at 2,900 a
-        day (free plan: 3,000). Results do not certify postal deliverability.
+        Look up U.S. and international addresses with Geoapify. Its free plan
+        includes 3,000 credits per day; this app limits lookups to 2,900 per
+        day. Results help check the address against mapping data and do not
+        certify postal deliverability.
       </p>
       <p>
         <a
