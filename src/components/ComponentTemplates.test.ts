@@ -417,10 +417,10 @@ describe("preview", () => {
     const html = click("Preview / apply to aircraft");
     expect(html).toContain('<option value="demo-206">N206DF</option>');
     expect(html).not.toContain("N208DF");
-    expect(html).not.toContain("No aircraft with maintenance access");
+    expect(html).not.toContain("No aircraft you can maintain");
     s.user = { ...s.user, isAdmin: false, groupIds: [] };
     expect(render()).toContain(
-      "No aircraft with maintenance access matches this template’s make/model.",
+      "No aircraft you can maintain matches this make/model.",
     );
   });
 
