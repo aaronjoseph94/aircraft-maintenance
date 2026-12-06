@@ -138,11 +138,17 @@ test("phone list fits 360px, folds tools under More actions and keeps 44px targe
     grounding.getByRole("button", { name: /^Defer/ }),
     grounding.getByRole("button", { name: "Add to work order" }),
   ])
-    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(
-      MIN_TAP,
-    );
+    expect(
+      roundToHundredth((await target.boundingBox())!.height),
+    ).toBeGreaterThanOrEqual(MIN_TAP);
   expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
 });
+
+// Sub-pixel layout can measure a 44px box as 43.9999px; hundredths absorb
+// that, while a box even 0.01px short still fails.
+function roundToHundredth(px: number) {
+  return Math.round(px * 100) / 100;
+}
 
 function reportRows(page: Page) {
   return page
