@@ -106,6 +106,8 @@ export const STORAGE_SWEEP_MS = DAY_MS;
 
 const CREDIT_RATE_MESSAGE = "Enter the dollars one tracking credit costs.";
 const PRICE_MESSAGE = "Enter a price above 0 for each tracking call.";
+const WHOLE_CREDITS_MESSAGE =
+  "Enter the monthly budget as a whole number of credits.";
 const UNIT_CHANGE_MESSAGE =
   "Change the billing unit at the start of a month; this provider already has spend this month.";
 const KEY_MESSAGE =
@@ -199,19 +201,25 @@ const trackingPricesSchema = z
  * @throws {z.ZodError} From `parse()` on a missing or malformed field;
  *   "Enter a price above 0 for each tracking call." for a price of 0 or a
  *   call worth under $0.000001; "Enter the dollars one tracking credit
- *   costs."
+ *   costs."; "Enter the monthly budget as a whole number of credits." for
+ *   a fractional budget while the provider bills in credits.
  */
-export const trackingSettingsSchema: z.ZodType<TrackingSettings> = z.object({
-  enabled: z.boolean(),
-  provider: z.enum(["flightaware", "airnav", "flightradar24"]),
-  monthlyBudget: amountSchema,
-  prices: z.object({
-    flightaware: trackingPricesSchema,
-    airnav: trackingPricesSchema,
-    flightradar24: trackingPricesSchema,
-  }),
-  version: z.number().int().nonnegative(),
-});
+export const trackingSettingsSchema: z.ZodType<TrackingSettings> = z
+  .object({
+    enabled: z.boolean(),
+    provider: z.enum(["flightaware", "airnav", "flightradar24"]),
+    monthlyBudget: amountSchema,
+    prices: z.object({
+      flightaware: trackingPricesSchema,
+      airnav: trackingPricesSchema,
+      flightradar24: trackingPricesSchema,
+    }),
+    version: z.number().int().nonnegative(),
+  })
+  .refine(budgetFitsUnit, {
+    message: WHOLE_CREDITS_MESSAGE,
+    path: ["monthlyBudget"],
+  });
 
 /** Tracking settings as stored before a provider was added: a provider
  * added later may have no prices yet. */
@@ -670,6 +678,22 @@ export function usdEquivalent(
 }
 
 /**
+ * The monthly budget a provider starts at when it is chosen: the $50
+ * ceiling, in its unit. Settings resets the budget to it on a change of
+ * provider, because the number means dollars for one and credits for
+ * another.
+ *
+ * @param prices - The provider's price table, which fixes its unit.
+ * @returns $50 for a dollar plan; for a credit plan the most whole credits
+ *   worth at most $50, or 0 while the dollars a credit costs are unknown.
+ */
+export function defaultMonthlyBudget(prices: TrackingPrices): number {
+  if (prices.unit === "usd") return MONTHLY_BUDGET_CEILING_USD;
+  if (!prices.usdPerCredit) return 0;
+  return Math.floor(MONTHLY_BUDGET_CEILING_USD / prices.usdPerCredit);
+}
+
+/**
  * Refuses a monthly budget worth more than `MONTHLY_BUDGET_CEILING_USD`.
  *
  * @throws {Rejection} "The monthly tracking budget can't be more than $50.",
@@ -720,6 +744,13 @@ function everyCallCounts(prices: TrackingPrices): boolean {
   return [prices.position, prices.flights, prices.track].every(
     (price) => scaledAmount(unitsInUsd(prices, price)) >= 1,
   );
+}
+
+// Credits are spent whole, so a fractional credit budget is a dollar amount
+// typed into the wrong unit.
+function budgetFitsUnit(settings: TrackingSettings): boolean {
+  const { unit } = settings.prices[settings.provider];
+  return unit === "usd" || Number.isInteger(settings.monthlyBudget);
 }
 
 // The amount in millionths, snapped to the whole millionth it is within

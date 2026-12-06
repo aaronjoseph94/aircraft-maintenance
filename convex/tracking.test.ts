@@ -198,6 +198,24 @@ describe("the settings and keys", () => {
       }),
     ).rejects.toThrow("The monthly tracking budget can't be more than $50.");
   });
+
+  it("takes only whole credits as the budget of a credit provider", async () => {
+    const credits = {
+      ...DEFAULT_TRACKING_SETTINGS,
+      provider: "flightradar24" as const,
+    };
+    const save = (monthlyBudget: number, version: number) =>
+      world.as("admin").mutation(api.trackingSettings.saveSettings, {
+        settings: { ...credits, monthlyBudget, version },
+      });
+    await expect(save(49.5, 0)).rejects.toThrow(
+      "Enter the monthly budget as a whole number of credits.",
+    );
+    await save(30_000, 0);
+    const status = (await world.as("admin").query(api.operations.snapshot, {}))
+      ?.tracking?.status;
+    expect(status).toMatchObject({ unit: "credits", monthlyBudget: 30_000 });
+  });
 });
 
 describe("the snapshot's tracking part", () => {

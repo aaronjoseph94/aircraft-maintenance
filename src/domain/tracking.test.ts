@@ -14,11 +14,13 @@ import {
   MAX_ROUTE_LEGS,
   NOT_FOUND_RETRY_MS,
   POSITION_CACHE_MS,
+  TRACKING_PROVIDERS,
   assertBudgetWithinCeiling,
   assertUnitUnchanged,
   budgetAllows,
   budgetNearCap,
   callCharge,
+  defaultMonthlyBudget,
   failedCallRefundable,
   flightWindow,
   lookupFresh,
@@ -212,6 +214,22 @@ describe("charges and the monthly budget", () => {
     ).toThrow("The monthly tracking budget can't be more than $50.");
   });
 
+  it("starts each provider at the $50 ceiling in its own unit", () => {
+    const { prices } = settings;
+    expect(defaultMonthlyBudget(prices.flightaware)).toBe(50);
+    expect(defaultMonthlyBudget(prices.airnav)).toBe(4166);
+    expect(defaultMonthlyBudget(prices.flightradar24)).toBe(166_666);
+    expect(
+      defaultMonthlyBudget({ ...prices.airnav, usdPerCredit: undefined }),
+    ).toBe(0);
+    for (const provider of TRACKING_PROVIDERS) {
+      const monthlyBudget = defaultMonthlyBudget(prices[provider]);
+      const chosen = { ...settings, provider, monthlyBudget };
+      expect(() => assertBudgetWithinCeiling(chosen)).not.toThrow();
+      expect(trackingSettingsSchema.safeParse(chosen).success).toBe(true);
+    }
+  });
+
   it("refuses changing a provider's unit while it has spend this month", () => {
     const credits: TrackingSettings = {
       ...settings,
@@ -253,6 +271,18 @@ describe("the key and settings schemas", () => {
     };
     expect(trackingSettingsSchema.safeParse(settings).success).toBe(true);
     expect(trackingSettingsSchema.safeParse(free).success).toBe(false);
+  });
+
+  it("takes a fractional budget in dollars but only whole credits", () => {
+    const dollars = { ...settings, provider: "flightaware" as const };
+    const credits = { ...settings, provider: "flightradar24" as const };
+    const parse = (s: TrackingSettings) => trackingSettingsSchema.safeParse(s);
+    expect(parse({ ...dollars, monthlyBudget: 12.5 }).success).toBe(true);
+    expect(parse({ ...credits, monthlyBudget: 30_000 }).success).toBe(true);
+    const fraction = parse({ ...credits, monthlyBudget: 12.5 });
+    expect(fraction.error?.issues.map((i) => i.message)).toEqual([
+      "Enter the monthly budget as a whole number of credits.",
+    ]);
   });
 });
 
