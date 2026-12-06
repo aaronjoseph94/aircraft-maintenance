@@ -77,7 +77,10 @@ vi.mock("./ui", async (importOriginal) => {
   return {
     ...actual,
     Field: (props: Parameters<typeof actual.Field>[0]) => {
-      ui.fields.set(props.label, (props.children as { props: Control }).props);
+      ui.fields.set(
+        props.group ? `${props.group} — ${props.label}` : props.label,
+        (props.children as { props: Control }).props,
+      );
       return actual.Field(props);
     },
     AsyncForm: (props: Parameters<typeof actual.AsyncForm>[0]) => {
