@@ -108,6 +108,16 @@ describe("AboutRecords", () => {
     );
   });
 
+  it("sets each section on its own card", () => {
+    const html = render(viewOf("admin"));
+    for (const id of [
+      "about-organization",
+      "about-records-time-zone",
+      "about-privacy-and-terms",
+    ])
+      expect(html).toContain(`<section class="panel" aria-labelledby="${id}">`);
+  });
+
   it("shows every view the organization's line and postal address, never its contact", () => {
     for (const role of ["admin", "pilot", "owner", "board"] as const) {
       const s = viewOf(role);
