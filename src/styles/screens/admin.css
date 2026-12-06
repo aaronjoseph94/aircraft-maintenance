@@ -1,16 +1,19 @@
 /*
- * Responsibility: Styles for the Administration screen and the Flight
- *   Program administrator view.
+ * Responsibility: Styles for both Administration views (system and Flight
+ *   Program administrator): what needs attention, the tab card, the people
+ *   and aircraft access tables, the permission group cards and the
+ *   administration dialogs.
  * Layer: UI. Every selector is scoped by an `adm-` class, so nothing here
  *   restyles another screen.
  * Dependencies: src/styles/tokens.css (colours, radii, motion),
- *   src/styles/design.css (ds-*), src/styles.css (.button, .list-row).
+ *   src/styles/design.css (ds-*), src/styles/dataTable.css (dt-*),
+ *   src/styles.css (.button, .list-row, table defaults).
  *
- * Users, permission groups and aircraft are each airy rows in one card.
  * Rows also carry the legacy `list-row` class as a test hook, so the
  * selectors below pair it with an `adm-` class to override the global
  * `.list-row` layout. Buttons keep the global `.button` look; only layout
- * and geometry are set here.
+ * and geometry are set here. Below 760px each table row restacks into a
+ * block, so nothing scrolls sideways on a phone.
  */
 
 .adm-page {
@@ -24,20 +27,45 @@
   flex: none;
 }
 
-/* ---------- Tabs (chips) ---------- */
-.adm-tabs {
+/* ---------- Overview: what needs attention ---------- */
+.adm-overview {
+  margin-bottom: var(--space-6);
+}
+.adm-attention {
   --i: 1;
-  margin-bottom: 22px;
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-attention-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+  color: var(--text);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+}
+.adm-attention-item > svg {
+  flex: none;
+  color: var(--warn-icon);
+}
+.adm-attention-item > span {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
-/* ---------- List card + rows (users, aircraft) ----------
- * The card owns three columns (who or what, status, actions) and every row
- * is a subgrid of them, so the small column header lines up with rows whose
- * buttons differ in width. */
-.adm-list {
-  --i: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+/* ---------- Tab card: underline tabs, then the chosen tab's content ----------
+ * One white card: the tab bar across its top edge, then the tab's line,
+ * filters and search inside its padding, and the list flush to its edges. */
+.adm-card {
+  --i: 1;
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -47,69 +75,191 @@
     background-color var(--dur-theme),
     border-color var(--dur-theme);
 }
-.adm-row-head,
-.adm-row.list-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  column-gap: 20px;
-  align-items: center;
-  margin: 0;
-  padding: 17px var(--card-pad);
+.adm-card > .adm-tabs.ds-segmented {
+  --chip-bleed: 0px;
+  gap: var(--space-2);
+  padding: 0 var(--card-pad);
+  border-bottom: 1px solid var(--border);
+}
+/* An underline, not a fill, marks the chosen tab; the inset shadow draws it
+ * without moving the label. */
+.adm-card > .adm-tabs.ds-segmented > button {
+  min-height: 56px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 -2px 0 transparent;
+}
+.adm-card > .adm-tabs.ds-segmented > button:hover:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--border);
+}
+.adm-card > .adm-tabs.ds-segmented > button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--blue-ink);
+  box-shadow: inset 0 -2px 0 var(--blue-fill);
+}
+.adm-card > .adm-panel {
+  padding: var(--space-5) var(--card-pad) var(--card-pad);
+}
+.adm-card .adm-intro {
+  margin-bottom: var(--space-4);
+}
+/* The list is the card's lower part: no frame of its own, edge to edge. */
+.adm-card .adm-panel > :last-child:is(.adm-list, .adm-groups) {
+  margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));
   border: 0;
   border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
 }
-.adm-list > :first-child {
-  border-top: 0;
+.adm-tabs.ds-segmented > button,
+.adm-filters.ds-segmented > button {
+  min-height: var(--control-h);
 }
-.adm-row-head {
-  padding-block: 13px;
+@keyframes adm-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.adm-panel {
+  animation: adm-panel-in var(--dur) var(--ease) backwards;
+}
+.adm-intro {
+  max-width: 76ch;
+  margin: 0 0 var(--space-4);
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-meta);
+  line-height: 1.55;
 }
-.adm-head-actions {
-  grid-column: 3;
+/* The muted intro text made its page link look like plain words. */
+.adm-intro a,
+.adm-intro .text-button {
+  color: var(--blue-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.adm-intro .text-button {
+  display: inline;
+  min-height: 0;
+  font-size: inherit;
+}
+
+/* ---------- People search and filters ---------- */
+.adm-toolbar {
+  margin-bottom: var(--space-4);
+}
+/* The chips wrap instead of scrolling sideways, so all five stay in view. */
+.adm-filters.ds-segmented {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.adm-search {
+  margin-left: auto;
+}
+.adm-empty {
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- List card + table (users, aircraft) ---------- */
+.adm-list {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  transition:
+    background-color var(--dur-theme),
+    border-color var(--dur-theme);
+}
+.adm-table {
+  white-space: normal;
+}
+.adm-table th {
+  padding: 0 var(--space-4);
+  height: 48px;
+  white-space: nowrap;
+}
+.adm-table th:first-child,
+.adm-table td:first-child {
+  padding-left: var(--card-pad);
+}
+.adm-table th:last-child,
+.adm-table td:last-child {
+  padding-right: var(--card-pad);
+}
+.adm-th-actions {
   text-align: right;
+}
+/* The global .list-row is a flex row; here it is a table row. */
+.adm-row.list-row {
+  display: table-row;
+  padding: 0;
+}
+.adm-row > td {
+  padding: 14px var(--space-4);
+  vertical-align: middle;
 }
 .adm-lead {
   display: flex;
-  grid-column: 1;
   align-items: center;
   gap: 14px;
   min-width: 0;
 }
 .adm-text {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
   min-width: 0;
 }
 .adm-row .adm-name {
-  display: block;
   font-size: 16px;
   font-weight: var(--fw-medium);
   line-height: 1.35;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .adm-sub {
-  display: block;
-  margin-top: 2px;
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
   line-height: 1.45;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
-.adm-badge {
-  grid-column: 2;
-  justify-self: start;
+.adm-meter {
+  margin-top: 4px;
+}
+.adm-none {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.adm-count-cell {
+  white-space: nowrap;
 }
 
-/* 44px initials circle */
+/* Group names as small neutral chips */
+.adm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-chips > li {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .adm-avatar {
   display: grid;
   place-items: center;
@@ -132,32 +282,32 @@
 /* Row actions */
 .adm-actions {
   display: flex;
-  grid-column: 3;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
 }
-.adm-button {
-  min-height: 40px;
+.adm-actions .button {
+  margin: 0;
 }
-.adm-icon-button.button {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
+/* Paired with .button so it outranks the smaller global `.button.small`: a
+ * row action is a full-size control, so phones and touch screens get the
+ * 44px tap target. */
+.adm-button.button {
+  min-height: var(--control-h);
+}
+.adm-button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 /* "Delete group" (DeleteGroupButton) keeps its link look; give it a
  * full-size hit target beside the ghost buttons. */
 .adm-actions .text-button {
-  min-height: 40px;
+  min-height: var(--control-h-touch);
   padding-inline: 10px;
 }
 
-/* ---------- Permission groups: rows in one card ---------- */
+/* ---------- Permission groups: one card, a row per group ---------- */
 .adm-groups {
-  --i: 2;
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -170,10 +320,10 @@
 .adm-group.list-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 20px;
-  align-items: center;
+  gap: 8px 20px;
+  align-items: start;
   margin: 0;
-  padding: 17px var(--card-pad);
+  padding: 20px var(--card-pad);
   border: 0;
   border-top: 1px solid var(--border);
 }
@@ -182,35 +332,60 @@
 }
 .adm-group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   min-width: 0;
 }
 .adm-group .adm-group-name {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: var(--fw-medium);
   line-height: 1.35;
   color: var(--text);
   overflow-wrap: anywhere;
 }
-.adm-group .adm-group-meta {
+.adm-group .adm-group-means {
   grid-column: 1;
+  max-width: 70ch;
   margin: 0;
   font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
   line-height: 1.5;
   color: var(--muted);
+}
+.adm-group-meta {
+  display: grid;
+  grid-column: 1;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.adm-fact {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+.adm-fact > dt {
+  color: var(--muted);
+}
+.adm-fact > dd {
+  margin: 0;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .adm-group-actions {
-  grid-area: 1 / 2 / span 2;
+  grid-area: 1 / 2 / span 3;
+}
+
+/* The pager sits inside the card, under the last row. */
+.adm-pager {
+  border-top: 1px solid var(--border);
 }
 
 /* ---------- Users by permission group (chart) ---------- */
 /* The one column may shrink, or the plot's own width would widen the page
  * on a tablet. */
 .adm-chart {
-  --i: 3;
   grid-template-columns: minmax(0, 1fr);
   margin-top: var(--page-gap);
   margin-bottom: 0;
@@ -233,7 +408,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 12px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 .adm-section-head h2 {
   margin: 0;
@@ -251,10 +426,12 @@
   margin-left: auto;
 }
 
-/* ---------- Groups whose aircraft access needs checking ----------
- * Follow-up to #34 (GroupAccessReview.tsx), above the group cards. */
+/* ---------- Certificates and groups waiting for an administrator ----------
+ * CertificateApprovals.tsx under the overview, and the follow-up to #34
+ * (GroupAccessReview.tsx) above the group cards. */
 .adm-review {
   --i: 2;
+  margin-bottom: var(--space-4);
 }
 .adm-review .ds-notice-body > p {
   margin: 0 0 8px;
@@ -271,7 +448,7 @@
   align-items: center;
   gap: 12px 16px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-tile);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -296,15 +473,6 @@
 .adm-review-item > .button {
   flex: none;
 }
-@media (max-width: 759px) {
-  .adm-review-item {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .adm-review-item > .button {
-    align-self: flex-start;
-  }
-}
 
 /* ---------- "Moved to Settings" notice ----------
  * Integration keys, backups, program details and exports live in Settings;
@@ -316,9 +484,6 @@
 .adm-section + .adm-moved {
   margin-top: 0;
 }
-.adm-chart + .adm-moved {
-  margin-top: var(--page-gap);
-}
 
 /* ---------- Forms inside the administration dialogs ---------- */
 .adm-form-program,
@@ -326,7 +491,7 @@
   margin: 0 0 16px;
 }
 .adm-checks {
-  margin: 4px 0 8px;
+  margin: 12px 0 8px;
 }
 .adm-checks > legend {
   margin-bottom: 4px;
@@ -335,9 +500,37 @@
   color: var(--text);
 }
 .adm-checks > .checkbox,
+.adm-check > .checkbox,
 .adm-remove.checkbox {
-  min-height: 40px;
+  min-height: 44px;
   margin: 2px 0;
+}
+/* What a permission lets a member do, under its checkbox and in line with
+ * the label (20px box + 10px gap). */
+.adm-check > .adm-check-means {
+  margin: -6px 0 6px 30px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+}
+.adm-before-saving {
+  margin: 12px 0 4px;
+  padding: var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--surface2);
+}
+.adm-before-saving > h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+}
+.adm-before-saving > ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
 }
 
 /* ---------- Phone (<760px) ---------- */
@@ -352,50 +545,150 @@
     gap: 6px;
     padding-inline: 10px;
   }
-  /* Each row restacks: who, then status, then the buttons. */
-  .adm-list {
-    display: block;
+  /* Wrapped, the five chips took two lines above the table; on a phone they
+   * scroll as one row of smaller chips instead, snapping to a chip, and fade
+   * at the edge so the cut-off chip reads as "more this way". */
+  .adm-filters.ds-segmented {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - var(--space-6)),
+      transparent
+    );
   }
-  .adm-row-head {
-    display: none;
+  .adm-filters.ds-segmented > button {
+    min-height: var(--control-h-touch);
+    padding: 6px 12px;
+    font-size: 13px;
+    scroll-snap-align: start;
   }
-  .adm-row.list-row,
+  /* In the tab card the row runs to the card's edges, and its end padding
+   * lets the last chip scroll clear of the fade. */
+  .adm-card .adm-filters.ds-segmented {
+    max-width: none;
+    margin-inline: calc(-1 * var(--card-pad));
+    padding-inline: var(--card-pad);
+    scroll-padding-inline: var(--card-pad);
+  }
+  .adm-search {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  /* The same 18px inset as the stacked rows below. */
+  .adm-card {
+    --card-pad: 18px;
+  }
+  .adm-card > .adm-tabs.ds-segmented {
+    gap: 0;
+    padding: 0 var(--space-2);
+  }
   .adm-group.list-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: 8px;
     padding: 16px 18px;
   }
-  .adm-list > .adm-row-head + .adm-row {
-    border-top: 0;
-  }
-  .adm-lead,
-  .adm-badge,
-  .adm-actions,
   .adm-group-actions {
     grid-area: auto;
+    margin-top: 6px;
+  }
+  .adm-fact {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .adm-review-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .adm-review-item > .button {
+    align-self: flex-start;
+  }
+  /* No room for the chart; each user's row already names their groups. */
+  .adm-chart {
+    display: none;
+  }
+}
+/* Below 900px four columns leave the User column too narrow for a name, so
+ * the tables stack before the phone breakpoint. */
+@media (max-width: 899px) {
+  /* Each table row restacks into a block: who or what, then each fact on
+   * its own line with its label, then the buttons. The header row keeps
+   * only its sort buttons, as a wrapping line. */
+  .adm-list {
+    overflow: hidden;
+  }
+  .adm-table,
+  .adm-table > tbody,
+  .adm-table > thead {
+    display: block;
+  }
+  .adm-table > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    padding: 4px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .adm-table > thead > tr::before {
+    content: "Sort by";
+    align-self: center;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .adm-table th {
+    display: none;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .adm-table th.dt-th {
+    display: block;
+  }
+  .adm-table th.dt-num > .dt-sort {
+    flex-direction: row;
+  }
+  .adm-row.list-row {
+    display: grid;
+    gap: 10px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .adm-row.list-row:last-child {
+    border-bottom: 0;
+  }
+  .adm-table .adm-row > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .adm-row > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: var(--fs-meta);
+  }
+  .adm-row > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .adm-row > td[data-label] > .adm-chips,
+  .adm-row > td[data-label] > .ds-pill,
+  .adm-row > td[data-label] > .adm-none {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
   .adm-actions {
     justify-content: flex-start;
   }
-  /* Email and groups each get their own line instead of an ellipsis. */
-  .adm-sub {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .adm-sub > span {
-    display: block;
-  }
-  .adm-sub > .adm-sep {
-    display: none;
-  }
-  .adm-group.list-row {
-    gap: 6px;
-  }
-  .adm-group-actions {
-    margin-top: 6px;
-  }
-  /* No room for the chart; each user's row already names their groups. */
-  .adm-chart {
+}
+/* On the narrowest phones the tab icons give their room to the labels. */
+@media (max-width: 399px) {
+  .adm-tabs.ds-segmented > button > svg {
     display: none;
   }
 }
