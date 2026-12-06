@@ -24,8 +24,11 @@ import { demoSnapshot } from "../data/demo";
 import { MAX_MONTHLY_CAP_USD } from "../domain/monthlyCap";
 import { DECIMAL_COMMA_MESSAGE } from "../domain/readings";
 import { STALE_RECORD_MESSAGE } from "../domain/rejection";
-import { DEFAULT_TRACKING_SETTINGS } from "../domain/tracking";
-import type { TrackingStatus } from "../domain/trackingTypes";
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  TRACKING_PROVIDERS,
+} from "../domain/tracking";
+import type { TrackingPrices, TrackingStatus } from "../domain/trackingTypes";
 import {
   TrackingSettings,
   budgetProblem,
@@ -125,6 +128,21 @@ function credits(over: Partial<TrackingStatus> = {}): TrackingStatus {
     monthlyBudget: 4166,
     ...over,
   });
+}
+
+/** Saved prices that are dearer than the list for every provider. */
+function dearerThanList(): TrackingStatus["prices"] {
+  const dearer = (listed: TrackingPrices): TrackingPrices => ({
+    ...listed,
+    position: listed.position + 1,
+    ...(listed.usdPerCredit && { usdPerCredit: listed.usdPerCredit * 2 }),
+  });
+  const { prices } = DEFAULT_TRACKING_SETTINGS;
+  return {
+    flightaware: dearer(prices.flightaware),
+    airnav: dearer(prices.airnav),
+    flightradar24: dearer(prices.flightradar24),
+  };
 }
 
 function render(
@@ -261,7 +279,7 @@ describe("the form", () => {
     expect(render({ status: status({ configured: false }) })).not.toContain(
       hint,
     );
-    hooks.states[3] = "airnav"; // the provider, after two panel states
+    control("provider").onChange!({ target: { value: "airnav" } });
     expect(render({ status: status({ configured: true }) })).not.toContain(
       hint,
     );
@@ -338,6 +356,32 @@ describe("saving from the form", () => {
     expect(render({ status: saved })).toContain(
       "Flight tracking settings saved.",
     );
+  });
+
+  it("sends the saved prices back exactly as stored, when they are not the list prices", async () => {
+    const stored = dearerThanList();
+    expect(stored).not.toEqual(DEFAULT_TRACKING_SETTINGS.prices);
+    const saved = status({ version: 4, prices: stored });
+    render({ status: saved });
+    type("monthlyBudgetUsd", "75.5");
+    render({ status: saved });
+    await submit();
+    const [sent] = backend.saveTrackingSettings.mock.calls[0];
+    expect(sent.prices).toEqual(stored);
+  });
+
+  it("sends every provider's saved prices on a provider change, and counts credits at the saved rate", async () => {
+    const stored = dearerThanList();
+    const saved = status({ version: 2, prices: stored });
+    render({ status: saved });
+    control("provider").onChange!({ target: { value: "airnav" } });
+    render({ status: saved });
+    await submit();
+    const [sent] = backend.saveTrackingSettings.mock.calls[0];
+    for (const provider of TRACKING_PROVIDERS)
+      expect(sent.prices[provider]).toEqual(stored[provider]);
+    // $50 at the saved $0.024 a credit, not the list $0.012 (4166).
+    expect(sent).toMatchObject({ provider: "airnav", monthlyBudget: 2083 });
   });
 
   it("keeps the dollar figure when the provider changes, as that provider's whole credits", async () => {
@@ -458,7 +502,8 @@ describe("saveTrackingForm", () => {
       ["flightaware", "75.5", 75.5],
       ["airnav", "50", 4166],
       ["flightradar24", "50", 166_666],
-      ["airnav", "0.6", 50],
+      // 1.14 / 0.012 is 94.99999999999999: 95 credits cost exactly $1.14.
+      ["airnav", "1.14", 95],
       ["airnav", "200", 16_666],
     ];
     for (const [provider, budget, expected] of budgets) {
