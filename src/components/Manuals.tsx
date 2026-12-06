@@ -268,7 +268,8 @@ export function ManualViewer({ uuid, page }: { uuid: string; page: number }) {
   if (page > manual.pageCount)
     return (
       <EmptyState title="Page out of range">
-        This manual has only {manual.pageCount} pages.
+        This manual has {manual.pageCount} pages. The reference page is out of
+        range.
       </EmptyState>
     );
   return (
@@ -441,7 +442,7 @@ function LibraryHeader({
         <PageHeader
           eyebrow="REFERENCE"
           title="Reference library"
-          description="PDF manuals and revisions, by aircraft."
+          description="Saved PDF manuals and revisions your team relies on, linked to maintenance records by aircraft."
           actions={uploadButton}
         />
       )}
@@ -465,8 +466,9 @@ function LibraryNotices({ demo, kept }: { demo: boolean; kept: boolean }) {
     <>
       {demo && (
         <NoticeBar tone="neutral" icon={Info}>
-          Demo manuals live in this browser and open offline. Live workspaces
-          use the shared library.
+          Demo manuals are saved in this browser, so they open offline without
+          keeping them. Connected workspaces store manuals in the shared
+          reference library; Keep on this device works the same way here.
         </NoticeBar>
       )}
       {kept && <KeptManualsSummary />}
@@ -830,7 +832,7 @@ function UploadFields({
     <>
       <p>
         PDF up to {MAX_MANUAL_BYTES / BYTES_PER_MEGABYTE} MiB. Each upload is
-        kept so older references still work.
+        saved separately to preserve references to earlier revisions.
       </p>
       {!aircraftUuid && (
         <Field label="Aircraft">

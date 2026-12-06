@@ -531,7 +531,7 @@ describe("ManualViewer", () => {
       "Manual is unavailable in the active Flight Program.",
     );
     expect(render(h(ManualViewer, { uuid: "m1", page: 41 }))).toContain(
-      "This manual has only 40 pages.",
+      "This manual has 40 pages. The reference page is out of range.",
     );
   });
 

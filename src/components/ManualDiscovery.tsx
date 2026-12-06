@@ -86,7 +86,7 @@ const SECTION_TITLES = {
 } as const;
 const OVERHAUL = /\boverhaul\b/i;
 const SAVED_NOTICE =
-  "Saved. Pick another item or target; duplicates are checked.";
+  "Saved. You can select another item or target. Existing imports are checked before saving.";
 const INSPECTION_PREVIEW_PROMPT =
   "Enter verified last-compliance readings to preview due limits.";
 
@@ -339,7 +339,7 @@ function SearchResults({ view }: { view: Discovery }) {
   if (!searched)
     return (
       <EmptyState title="No search yet">
-        Search a page range. Suggestions last until you close this window.
+        Search a page range above to list suggestions.
       </EmptyState>
     );
   return (
@@ -456,7 +456,9 @@ function SearchForm({
     <section className="manual-discovery-search" aria-labelledby={headingId}>
       <h3 id={headingId}>Search the manual</h3>
       <p className="muted">
-        Pick pages. In a large manual, start with time limits or inspections.
+        For a large manual, start with the inspection / time-limits chapter.
+        Results remain here until you close this window; saved records remain in
+        the app.
       </p>
       <AsyncForm
         disabled={disabled}
@@ -882,8 +884,8 @@ function NewComponentStep({
     <>
       <h3>Create trackable component</h3>
       <p>
-        Check existing components first. After saving, add its requirement
-        below.
+        Check existing components before adding another physical unit. After
+        saving, add its service requirement below.
       </p>
       {matches.length > 0 && <ExistingMatches matches={matches} />}
       <ComponentForm
@@ -966,8 +968,8 @@ function TargetComponent({
       </Field>
       {!components.length && (
         <p>
-          No matching components. Set its model, check the manual link, or
-          create it.
+          No matching components. Set the component model in Components, verify
+          the manual association, or create the physical component first.
         </p>
       )}
     </>
