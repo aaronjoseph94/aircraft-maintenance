@@ -103,6 +103,7 @@ const SERVER_FAILURE = new Error(
   "[CONVEX M(trackingSettings:saveSettings)] Server Error",
 );
 const ALERT = /<p role="alert">([^<]*)</g;
+const SAVED = "Flight tracking settings saved.";
 
 type Calls = Pick<Backend, "updateTrackingKey" | "saveTrackingSettings">;
 let backend: { [Call in keyof Calls]: Mock<Calls[Call]> };
@@ -383,6 +384,35 @@ describe("saving from the form", () => {
     await submit();
     const [sent] = backend.saveTrackingSettings.mock.calls[0];
     expect(sent.prices).toEqual(stored);
+  });
+
+  it("takes the saved notice away when the next save is refused beside the field", async () => {
+    const saved = status();
+    render({ status: saved });
+    await submit();
+    expect(render({ status: saved })).toContain(SAVED);
+    type("monthlyBudgetUsd", "250");
+    render({ status: saved });
+    await submit();
+    const html = render({ status: saved });
+    expect(html).not.toContain(SAVED);
+    expect(alerts(html)).toEqual([
+      "Enter a monthly budget over $0 and up to $200.",
+    ]);
+  });
+
+  it("takes the saved notice away when the next save fails", async () => {
+    const saved = status();
+    render({ status: saved });
+    await submit();
+    expect(render({ status: saved })).toContain(SAVED);
+    backend.saveTrackingSettings.mockRejectedValueOnce(
+      new ConvexError("Administrator permission required."),
+    );
+    await submit();
+    const html = render({ status: saved });
+    expect(html).not.toContain(SAVED);
+    expect(alerts(html)).toEqual(["Administrator permission required."]);
   });
 
   it("sends every provider's saved prices on a provider change, and counts credits at the saved rate", async () => {

@@ -14,7 +14,7 @@
  * values; the form no longer edits them. Keys belong to the customer: typed
  * here, sealed on the server, never sent back.
  */
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
 import { MAX_MONTHLY_CAP_USD, isWholeCents } from "../domain/monthlyCap";
@@ -101,6 +101,7 @@ export function TrackingSettings() {
       <SettingsForm
         key={generation}
         status={status}
+        onStart={() => setNotice("")}
         onSaved={() => setNotice(SAVED_NOTICE)}
         onStale={() => {
           setNotice(STALE_RECORD_MESSAGE);
@@ -119,10 +120,12 @@ export function TrackingSettings() {
 
 function SettingsForm({
   status,
+  onStart,
   onSaved,
   onStale,
 }: {
   status: TrackingStatus;
+  onStart: () => void;
   onSaved: () => void;
   onStale: () => void;
 }) {
@@ -134,10 +137,7 @@ function SettingsForm({
     <form
       aria-label="Flight tracking settings"
       className="tracking-settings"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!problem) void save();
-      }}
+      onSubmit={submitHandler(problem, save, onStart)}
     >
       <SettingsFields
         status={status}
@@ -155,6 +155,20 @@ function SettingsForm({
       </button>
     </form>
   );
+}
+
+// "Saved" is about the last save: it goes as soon as another is tried, even
+// one the budget field refuses.
+function submitHandler(
+  problem: string,
+  save: () => Promise<void>,
+  onStart: () => void,
+) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    onStart();
+    if (!problem) void save();
+  };
 }
 
 function SettingsFields({
