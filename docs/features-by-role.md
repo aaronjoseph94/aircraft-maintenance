@@ -16,7 +16,7 @@
 - **Checklists and flight plans**: imported ForeFlight checklists and ICAO flight plan PDFs read in the browser ([checklists](checklists.md), [flight plans](flight-plans.md), [flight log options](flight-log-options.md)).
 - **Photograph the paper logbook line** for a flight ([logbook page photos](logbook-photos.md)).
 - **Open manuals offline** with **Keep on this device** ([reference library](reference-library.md)).
-- **Flight tracking**, for members whose group holds **See flight tracking**: where each aircraft was last reported, **Refresh positions** (a paid lookup), **All aircraft**, **Track flight** from the Aircraft screen and Flight plans, and **Show route** on an accepted flight. Off until a system administrator adds a provider's key under Settings → System, with a monthly budget ([flight tracking](flight-tracking.md)).
+- **Flight tracking**, for members whose group holds **See flight tracking**: where each aircraft was last reported, **Refresh positions** (a paid lookup), **All aircraft**, **Track flight** from the Aircraft screen and Flight plans, and **Show route** on an accepted flight. Off until a system administrator adds a provider's key under Settings → System, with a monthly budget in US dollars that the administrator sets, up to $200 ($50 until then) ([flight tracking](flight-tracking.md)).
 
 ## Mechanics and inspectors
 
