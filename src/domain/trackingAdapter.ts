@@ -38,9 +38,12 @@ const MAX_ALTITUDE_FT = 66_000;
 // a bare "1" as 2001.
 const EARLIEST_PROVIDER_TIME_MS = Date.UTC(2000, 0, 1);
 const ISO_DATE_START = /^\d{4}-\d{2}-\d{2}/;
-// A report this far past its fetch is a provider clock fault, and would make
-// a position look current.
-const MAX_REPORT_AHEAD_MS = 5 * 60_000;
+/**
+ * How far a report's time may run ahead of the clock it is read against
+ * before it counts as a clock fault; beyond it, it would make a position
+ * look current.
+ */
+export const REPORT_CLOCK_SKEW_MS = 5 * 60_000;
 
 /** What a tracking call needs; which fields depends on the call. */
 export interface TrackingParams {
@@ -222,7 +225,7 @@ export function boundedAltitude(
  * @returns False for a report more than 5 minutes after its fetch.
  */
 export function reportedInTime(reportedAt: string, fetchedAt: number): boolean {
-  return Date.parse(reportedAt) <= fetchedAt + MAX_REPORT_AHEAD_MS;
+  return Date.parse(reportedAt) <= fetchedAt + REPORT_CLOCK_SKEW_MS;
 }
 
 /**

@@ -2,11 +2,13 @@
  * Responsibility: The words tracking shows for a position or a route: when
  *   it was seen, how it flew, where it is and the airports it went through.
  * Layer: Domain. Pure functions; no I/O, no React, no map library.
- * Dependencies: src/domain/trackingTypes.ts (types).
+ * Dependencies: src/domain/trackingAdapter.ts (REPORT_CLOCK_SKEW_MS),
+ *   src/domain/trackingTypes.ts (types).
  *
  * This install draws no map: a map would load tiles from a third-party host
  * the Content-Security-Policy does not allow, so these words are the view.
  */
+import { REPORT_CLOCK_SKEW_MS } from "./trackingAdapter";
 import type { FleetReport, TrackedLeg } from "./trackingTypes";
 
 const MINUTE_MS = 60_000;
@@ -24,8 +26,9 @@ const MISSING_FACT = "—";
  *
  * @param p - The position; a missing altitude or speed is left out.
  * @param now - Epoch ms. The age is floored to whole minutes, hours from an
- *   hour, days from a day; under a minute, or a report time after `now`, is
- *   "just now"; an unreadable report time is "(time unknown)".
+ *   hour, days from a day; under a minute, or up to 5 minutes after `now`
+ *   (`REPORT_CLOCK_SKEW_MS`), is "just now"; an unreadable report time, or
+ *   one further ahead, is "(time unknown)".
  */
 export function positionSummary(p: FleetReport, now: number): string {
   const altitude =
@@ -117,7 +120,8 @@ export function routeSummary(legs: TrackedLeg[]): string {
 }
 
 function describeAge(ageMs: number): string {
-  if (Number.isNaN(ageMs)) return "(time unknown)";
+  if (Number.isNaN(ageMs) || ageMs < -REPORT_CLOCK_SKEW_MS)
+    return "(time unknown)";
   const minutes = Math.floor(ageMs / MINUTE_MS);
   if (minutes < 1) return "just now";
   if (minutes < MINUTES_PER_HOUR) return `${minutes} min ago`;

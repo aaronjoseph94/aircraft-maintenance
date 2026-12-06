@@ -36,6 +36,13 @@ describe("positionSummary", () => {
     expect(positionSummary(report, SEEN + 86_400_000)).toContain("1 day ago");
   });
 
+  it("reads a report time over 5 minutes ahead as unknown, not just now", () => {
+    expect(positionSummary(report, SEEN - 5 * 60_000)).toContain("just now");
+    expect(positionSummary(report, SEEN - 5 * 60_000 - 1000)).toContain(
+      "(time unknown)",
+    );
+  });
+
   it("says when the report time is unreadable", () => {
     expect(positionSummary({ ...report, reportedAt: "x" }, SEEN)).toContain(
       "(time unknown)",
