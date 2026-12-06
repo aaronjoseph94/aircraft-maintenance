@@ -6,9 +6,10 @@
  * Layer: UI. React components; reads the board snapshot (or a program
  *   administrator's) and changes no records.
  * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
- *   src/data/boardSummaryPdf.ts (on demand), src/domain (model, boardView,
- *   boardSummary, aircraftStatus, costs, programs), ./design, ./ui,
- *   ./AircraftStatus, ./useExportIdentity.
+ *   src/data/boardSummaryPdf.ts (on demand), src/domain (aircraftType,
+ *   model, boardView, boardSummary, aircraftStatus, costs, programs),
+ *   ./design, ./statusTone, ./DataTable, ./ui, ./AircraftStatus,
+ *   ./useExportIdentity.
  */
 import { useState } from "react";
 import {
@@ -43,19 +44,15 @@ import {
   PageHeader,
   StatusPill,
   type IconType,
-  type Tone,
 } from "./design";
+import { dueTone } from "./statusTone";
+import { Pager, usePagedList } from "./DataTable";
 import { errorText } from "./ui";
 import { STATUS_ICON, STATUS_TONE } from "./AircraftStatus";
 import { useExportIdentity } from "./useExportIdentity";
 import "../styles/screens/board.css";
+import { aircraftType } from "../domain/aircraftType";
 
-const DUE_TONES: Record<BoardDueLine["status"], Tone> = {
-  overdue: "danger",
-  "due-soon": "warn",
-  unknown: "neutral",
-  ok: "blue",
-};
 const DUE_ICONS: Record<BoardDueLine["status"], IconType> = {
   overdue: XCircle,
   "due-soon": WarningCircle,
@@ -92,7 +89,7 @@ export function Board() {
       <PageHeader
         eyebrow="BOARD VIEW"
         title="Fleet summary"
-        description="Recorded status, what falls due, spend against budget and backups. Read-only."
+        description="Status, due items, spend and backups. Read-only."
         actions={
           <>
             <DownloadButton summary={summary} onError={setError} />
@@ -121,7 +118,7 @@ export function Board() {
 function BoardMembersOnly() {
   return (
     <EmptyState title="Board view">
-      The board view is for board members and Flight Program administrators.
+      For board members and program administrators.
     </EmptyState>
   );
 }
@@ -143,7 +140,6 @@ function FleetTiles({ summary }: { summary: BoardSummary }) {
         value={fleet["due-soon"]}
         icon={HourglassMedium}
         tone="warn"
-        valueTone={fleet["due-soon"] ? "warn" : undefined}
         footnote="Aircraft with an item coming due"
       />
       {setup > 0 && <SetupTile count={setup} />}
@@ -152,7 +148,6 @@ function FleetTiles({ summary }: { summary: BoardSummary }) {
         value={fleet.grounded}
         icon={Prohibit}
         tone="danger"
-        valueTone={fleet.grounded ? "danger" : undefined}
         footnote="Overdue item, expired deferral or grounding discrepancy"
       />
       <KpiTile
@@ -160,7 +155,6 @@ function FleetTiles({ summary }: { summary: BoardSummary }) {
         value={summary.overdue}
         icon={WarningCircle}
         tone="danger"
-        valueTone={summary.overdue ? "danger" : undefined}
         footnote="Inspections, component limits and ADs past their limit"
       />
     </KpiStrip>
@@ -174,20 +168,20 @@ function SetupTile({ count }: { count: number }) {
       value={count}
       icon={ClipboardText}
       tone="warn"
-      valueTone="warn"
       footnote="Records still being loaded; not shown as airworthy"
     />
   );
 }
 
 function AircraftLines({ lines }: { lines: BoardAircraftLine[] }) {
+  const list = usePagedList(lines);
   return (
     <ListCard title="Aircraft" className="board-aircraft">
-      {lines.map((line) => (
+      {list.items.map((line) => (
         <ListRow
           key={line.aircraft.uuid}
           title={line.aircraft.registration}
-          sub={`${line.aircraft.make} ${line.aircraft.model} · ${line.overdue} overdue · ${line.dueSoon} due soon · ${describeDiscrepancies(line)}`}
+          sub={`${aircraftType(line.aircraft)} · ${line.overdue} overdue · ${line.dueSoon} due soon · ${describeDiscrepancies(line)}`}
           meta={describeSpend(line)}
           badge={
             <StatusPill
@@ -199,6 +193,7 @@ function AircraftLines({ lines }: { lines: BoardAircraftLine[] }) {
           }
         />
       ))}
+      <Pager {...list.pager} label="Aircraft pages" />
       {!lines.length && (
         <EmptyState title="No aircraft">
           This Flight Program has no aircraft yet.
@@ -222,20 +217,22 @@ function describeSpend({ costs }: BoardAircraftLine) {
 }
 
 function UpcomingDue({ items }: { items: BoardDueLine[] }) {
+  const list = usePagedList(items);
   return (
     <ListCard title="Due in the next 30 days" className="board-due">
-      {items.map((i) => (
+      {list.items.map((i) => (
         <ListRow
           key={`${i.registration}-${i.uuid}`}
           title={`${i.registration} · ${i.label}`}
           sub={`${i.kind} · ${i.remaining}`}
           badge={
-            <StatusPill tone={DUE_TONES[i.status]} icon={DUE_ICONS[i.status]}>
+            <StatusPill tone={dueTone(i.status)} icon={DUE_ICONS[i.status]}>
               {DUE_LABELS[i.status]}
             </StatusPill>
           }
         />
       ))}
+      <Pager {...list.pager} label="Due item pages" />
       {!items.length && (
         <EmptyState title="Nothing due in the next 30 days">
           No inspection, component limit or AD is overdue, due soon or dated
@@ -268,7 +265,7 @@ function BackupLine({
       <NoticeBar tone="neutral" role="status">
         {isBoardView(s)
           ? "No off-site backup has been recorded yet."
-          : "Backup status is reported to board members here and to system administrators in Settings → System."}
+          : "Backup status shows here and in Settings → System."}
       </NoticeBar>
     );
   return (

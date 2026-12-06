@@ -52,7 +52,7 @@
 .owner-id h2 {
   margin: 0;
   font-size: clamp(28px, 4vw, 36px);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-light);
   line-height: 1.1;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
@@ -107,6 +107,10 @@
 .owner-row > .ds-pill {
   flex: none;
 }
+/* The pager sits under its own list, inside the card. */
+.owner-lists .dt-pager {
+  padding-inline: 0;
+}
 .owner-reports {
   display: flex;
   flex-wrap: wrap;
@@ -122,5 +126,20 @@
   }
   .owner-art {
     width: 160px;
+  }
+}
+
+/* A lone last tile fills its row where the tiles sit two across. */
+@media (max-width: 1099px) {
+  .board-kpis > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+/* On a phone the counts and the item's name wrap: a board member reads the
+ * whole line, never an ellipsis. */
+@media (max-width: 759px) {
+  .board :is(.ds-list-title, .ds-list-sub, .ds-list-meta) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
