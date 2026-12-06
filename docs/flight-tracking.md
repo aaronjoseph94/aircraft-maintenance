@@ -13,12 +13,12 @@ Tracking is a cross-check, never the record. It never changes a logged flight: l
 
 The aircraft is found by its **registration** (N-number), not a call sign.
 
-| Screen                                        | What                                                                         | Guide                                                   |
-| --------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Flight tracking (menu: Fly → Track)           | The counts, **Refresh positions**, **All aircraft** and the list of aircraft | [Flight tracking](wiki/Flight-Tracking.md)              |
-| Aircraft list, Aircraft page and Flight plans | **Track flight**, which opens Flight tracking on that aircraft               | [Flight tracking](wiki/Flight-Tracking.md#track-flight) |
-| Flight log                                    | **Show route** on each accepted flight                                       | [Flight tracking](wiki/Flight-Tracking.md#show-route)   |
-| Settings → System → **Flight tracking**       | On or off, provider, monthly budget, prices and keys                         | [Settings](wiki/Settings.md#flight-tracking)            |
+| Screen                                  | What                                                                         | Guide                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Flight tracking (menu: Fly → Track)     | The counts, **Refresh positions**, **All aircraft** and the list of aircraft | [Flight tracking](wiki/Flight-Tracking.md)              |
+| Aircraft and Flight plans               | **Track flight**, which opens Flight tracking on that aircraft               | [Flight tracking](wiki/Flight-Tracking.md#track-flight) |
+| Flight log                              | **Show route** on each accepted flight                                       | [Flight tracking](wiki/Flight-Tracking.md#show-route)   |
+| Settings → System → **Flight tracking** | On or off, provider, monthly budget, prices and keys                         | [Settings](wiki/Settings.md#flight-tracking)            |
 
 ## Who may do what
 

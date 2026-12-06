@@ -5,7 +5,7 @@
 Flight tracking shows where your aircraft were last reported and where a
 finished flight went. It is under **Fly → Track**. It is off until a system
 administrator switches it on, and you see it only when your group has **See
-flight tracking**. How it works and what it costs:
+flight tracking**, which also lets you start paid lookups. How it works and what it costs:
 [Flight tracking](../flight-tracking.md).
 
 Tracking is a cross-check. It never changes a logged flight.
@@ -43,15 +43,15 @@ refresh on their own: press **Refresh positions** again for newer ones.
 
 ## All aircraft
 
-Turn on **All aircraft** to list every aircraft your groups may read, in
-every Flight Program you belong to, with its last stored position. It never
+Turn on **All aircraft** to list every aircraft your groups with **See flight
+tracking** cover, in every Flight Program you belong to, with its last stored position. It never
 calls the provider, so it costs nothing, and it never refreshes those
 positions.
 
 ## Track flight
 
-**Track flight** on the Aircraft list, an Aircraft page or Flight plans opens
-Flight tracking with that aircraft chosen.
+**Track flight** on an aircraft's row of the Aircraft screen or on Flight plans
+opens Flight tracking with that aircraft chosen.
 
 ## Show route
 
