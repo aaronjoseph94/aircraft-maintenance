@@ -83,9 +83,7 @@ test("a bar chart's hover card sits beside the hovered week", async ({
 
 test("the hover card keeps its place with Larger text on", async ({ page }) => {
   // The device setting, as public/theme-init.js reads it before first paint.
-  await page.addInitScript(() =>
-    localStorage.setItem("mr-large-text", "on"),
-  );
+  await page.addInitScript(() => localStorage.setItem("mr-large-text", "on"));
   await demo(page);
   await storeFlights(page);
   await page.goto("/flights");

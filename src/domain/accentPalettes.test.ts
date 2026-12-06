@@ -114,9 +114,7 @@ describe.each(ACCENT_PRESETS)("the %s preset", (id) => {
       dark.bandEnd,
     ];
     for (const stop of underText)
-      expect(contrastRatio(WHITE, stop), stop).toBeGreaterThanOrEqual(
-        TEXT_MIN,
-      );
+      expect(contrastRatio(WHITE, stop), stop).toBeGreaterThanOrEqual(TEXT_MIN);
     for (const stop of [...underText, light.blue, light.sky, light.skyPale]) {
       const ring = Math.max(
         contrastRatio(BAND_FOCUS_INK, stop),

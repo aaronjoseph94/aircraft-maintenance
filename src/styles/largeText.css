@@ -19,9 +19,24 @@ html.large-text .loading,
 html.large-text .welcome {
   min-height: calc(100vh / var(--text-zoom));
 }
+/* The header band and the sheet's rounded top are as wide as the window:
+ * undivided they would be a sixth wider, and the corners would fall outside
+ * the screen. */
+html.large-text .ds-page-header::before,
+html.large-text .ds-page-header::after {
+  left: calc(50% - 50vw / var(--text-zoom));
+  width: calc(100vw / var(--text-zoom));
+}
+/* Legacy: the sidebar and rail of the shell before the top bar. */
 html.large-text .sidebar,
 html.large-text .rail {
   height: calc(100dvh / var(--text-zoom));
+}
+html.large-text .menu-panel {
+  max-height: calc(100dvh / var(--text-zoom) - var(--topbar-h) - 28px);
+}
+html.large-text .account-panel {
+  width: min(340px, calc(100vw / var(--text-zoom) - 2 * var(--page-pad-x)));
 }
 html.large-text .ds-dialog-panel {
   max-height: calc(88vh / var(--text-zoom));
