@@ -1,7 +1,8 @@
 /**
- * Responsibility: Pins the shop screens' charts: the work orders status bar,
- *   and the Costs page's month bars and category ring, each with its
- *   accessible name and the amounts it stands for.
+ * Responsibility: Pins the Costs page's month bars and category ring, each
+ *   with its accessible name and the amounts it stands for, that a ring has
+ *   no hover card (its legend lists every part), and that work orders have
+ *   no status chart.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  */
@@ -10,19 +11,24 @@ import { resizeTo } from "../fixtures/viewport";
 
 const ORDER_NUMBER = "WO-CHARTS";
 const PHONE = { width: 390, height: 844 };
+// On the ring itself, at nine o'clock: the middle of the plot is its hole.
+const RING_LEFT_EDGE = { x: 0.06, y: 0.5 };
 
-test("charts work orders by status, and costs by month and by category", async ({
+test("charts costs by month and by category; work orders have no status chart", async ({
   page,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
+  await openOrderWithCosts(page);
+  // Stage pills with counts filter the list, so it has no chart of them.
   await expect(
     page.getByRole("figure", { name: "Work orders by status" }),
   ).toHaveCount(0);
-  await openOrderWithCosts(page);
-
-  const byStatus = page.getByRole("figure", { name: "Work orders by status" });
-  await expect(byStatus.getByRole("listitem")).toHaveText(["Open1100%"]);
+  await expect(
+    page
+      .getByRole("group", { name: "Filter by status", exact: true })
+      .getByRole("button"),
+  ).toHaveText([/^All\s*1$/, /^Open\s*1$/]);
 
   await page.goto("/costs");
   const byMonth = page.getByRole("figure", { name: "Costs by month" });
@@ -46,8 +52,28 @@ test("charts work orders by status, and costs by month and by category", async (
   await resizeTo(page, PHONE);
   await expect(byMonth).toBeHidden();
   await expect(byCategory).toBeVisible();
+});
+
+test("a ring has no hover card: its legend lists every part", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/work-orders");
-  await expect(byStatus).toBeHidden();
+  await openOrderWithCosts(page);
+  await page.goto("/costs");
+  const ring = page
+    .getByRole("figure", { name: "Costs by category" })
+    .locator(".recharts-surface");
+  await expect(ring).toBeVisible();
+  await ring.scrollIntoViewIfNeeded();
+  const box = await ring.boundingBox();
+  if (!box) throw new Error("The category ring is not on screen.");
+  const x = box.x + box.width * RING_LEFT_EDGE.x;
+  const y = box.y + box.height * RING_LEFT_EDGE.y;
+  // A second move, as a hover card only follows a pointer that moves.
+  await page.mouse.move(x - 2, y - 2);
+  await page.mouse.move(x, y);
+  await expect(page.locator(".ds-chart-tip")).toHaveCount(0);
 });
 
 /** Opens a work order and records $120 of labor and a $45.50 fee, today. */
