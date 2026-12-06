@@ -362,7 +362,7 @@ describe("maintenance CSV import", () => {
     const html = render();
     expect(html).toContain("1 errors. No rows were loaded.");
     expect(html).toContain(
-      "Task t1: parent gone not found. Include or save its parent first.",
+      "Task t1: parent gone was not found. Include its parent CSV or first save that parent from this manual.",
     );
     expect(html).not.toContain("Ready for review");
   });
@@ -394,7 +394,7 @@ describe("maintenance CSV import", () => {
     });
     (ui.stubs.get("CandidateForm")!.onDone as () => void)();
     expect(render()).toContain(
-      "Saved. Continue with other rows; tasks unlock once their parent is saved.",
+      "Saved. You can continue with the other rows; tasks become available after their parent is saved.",
     );
     expect(render()).not.toContain("[CandidateForm]");
   });
