@@ -89,10 +89,10 @@ You cannot log a flight on a grounded aircraft. The form says the aircraft "is
 grounded. Flights cannot be logged until these items are resolved or
 deferred:" and lists why.
 
-| You are                                              | What you can do                                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Pilot with flight access only                        | "Maintenance or an administrator must resolve, defer or override these."            |
-| Maintenance on that aircraft (a pilot too), or admin | Enter an **Override reason (maintenance or administrator)**, at least 10 characters |
+| You are                                              | What you can do                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| Pilot with flight access only                        | "Maintenance or an administrator must resolve, defer or override these." |
+| Maintenance on that aircraft (a pilot too), or admin | Enter an **Override reason**, at least 10 characters                     |
 
 An override resolves nothing: the items stay overdue or open. The flight log
 shows **Grounding overridden** on the flight, with who, when, the reason and

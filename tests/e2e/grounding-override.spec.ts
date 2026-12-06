@@ -13,7 +13,7 @@ import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 3_600_000;
 const PROBLEM = "Nose gear shimmy on landing roll";
-const REASON_LABEL = "Override reason (maintenance or administrator)";
+const REASON_LABEL = "Override reason";
 const REASON = "Inspected the nose gear myself";
 const DESKTOP = { width: 1280, height: 900 };
 // At phone width the flight log shows one card per flight, not a table.

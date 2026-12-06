@@ -203,9 +203,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   await expect(retry.getByLabel("Discrepancy", { exact: true })).toHaveValue(
     DEFECT,
   );
-  await retry
-    .getByLabel("Override reason (maintenance or administrator)")
-    .fill(OVERRIDE_REASON);
+  await retry.getByLabel("Override reason").fill(OVERRIDE_REASON);
   await retry.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
