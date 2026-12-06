@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
 import type { Group, Member, Snapshot } from "../domain/model";
+import { roleSnapshot, type MenuRole } from "../../tests/fixtures/menuRoles";
 import { CsvExportCard, MemberAvatar, ProgramUsers } from "./ProgramUsers";
 
 type Props = Record<string, unknown>;
@@ -96,7 +97,10 @@ vi.mock("./Fleet", () => ({
     return `[aircraft form ${props.initial?.uuid ?? "new"}]`;
   },
 }));
-vi.mock("./DeleteGroupButton", () => ({ DeleteGroupButton: () => null }));
+// A marker per Delete group control, naming the group it deletes.
+vi.mock("./DeleteGroupButton", () => ({
+  DeleteGroupButton: ({ group }: { group: Group }) => `[delete ${group.id}]`,
+}));
 
 const backend = {
   createProgramUser: vi.fn(),
@@ -212,9 +216,33 @@ describe("lists", () => {
     expect(html).toContain("Administration requires a connection.");
     expect(html).toContain("Local demo.");
     // Only the filters and the sort buttons, which change nothing, stay on.
-    const live = html.match(/<button(?![^>]*disabled)[^>]*>/g) ?? [];
-    expect(live.length).toBeGreaterThan(0);
-    for (const button of live) expect(button).toMatch(/aria-pressed|dt-sort/);
+    const live = [
+      ...html.matchAll(/<button(?![^>]*disabled)[^>]*>(.*?)<\/button>/g),
+    ].map((m) => m[1].replace(/<[^>]*>[^<]*/g, ""));
+    expect(live).toEqual([
+      ...["All", "Active", "Disabled"],
+      ...["User", "Status"],
+      ...["Registration", "See records", "Add flights", "Maintain"],
+    ]);
+  });
+});
+
+// The Flight Program view's roles, as Admin.test.ts pins who reaches it.
+const PROGRAM_ROLES: MenuRole[] = [
+  "programAdmin",
+  "adminOwnerGroup",
+  "adminOwnerAndBoardGroups",
+  "adminBoardGroup",
+];
+
+describe("Delete group", () => {
+  it.each(PROGRAM_ROLES)("is on every group card for %s", (role) => {
+    s = roleSnapshot(role);
+    ui.workspace = { ...ui.workspace, snapshot: s };
+    const ids = s.groups
+      .filter((g) => g.programUuid === s.activeProgramUuid)
+      .map((g) => `[delete ${g.id}]`);
+    expect(render().match(/\[delete [^\]]+\]/g)).toEqual(ids);
   });
 });
 
