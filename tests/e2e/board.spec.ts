@@ -29,7 +29,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   await (
     await openAccount(page)
@@ -99,7 +99,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   await page.goto("/");
   await page.getByRole("button", { name: "Exit board preview" }).click();
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 
   // Administrators open the same view from the navigation and keep theirs.

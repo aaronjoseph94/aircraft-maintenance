@@ -86,7 +86,7 @@ for (const viewport of VIEWPORTS)
     await reloaded;
     expect(await page.evaluate(() => "beforeReload" in window)).toBe(false);
     await expect(
-      page.getByRole("heading", { name: "Your fleet, at a glance." }),
+      page.getByRole("heading", { name: "Fleet overview" }),
     ).toBeVisible();
     await expect(page.getByText(UPDATE_TEXT)).toHaveCount(0);
     expect(
@@ -148,7 +148,7 @@ async function openControlledDemo(page: Page) {
   await expect(page.getByText(/Sign in online/)).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
 }
 
