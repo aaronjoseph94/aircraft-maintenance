@@ -82,6 +82,7 @@ describe("locate", () => {
       const fetcher = stubProvider();
       await expect(locate("untracked")).rejects.toThrow(DENIED);
       await expect(locate("owner")).rejects.toThrow(DENIED);
+      await expect(locate("board")).rejects.toThrow(DENIED);
       await expect(locate("pilot", OTHER_AIRCRAFT)).rejects.toThrow(DENIED);
       await expect(locate("pilot", "no-such-aircraft")).rejects.toThrow(DENIED);
       await expect(

@@ -88,8 +88,8 @@ type RouteLookup =
 
 /**
  * Where an aircraft is now: the cached lookup while under 5 minutes old,
- * else one paid position call. Owners and board members may call it for the
- * aircraft their view covers.
+ * else one paid position call. Owner and board groups cannot hold the
+ * tracking permission, so their members are refused.
  *
  * @param aircraftUuid - The aircraft.
  * @param programUuid - The caller's active Flight Program.
