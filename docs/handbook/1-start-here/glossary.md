@@ -34,7 +34,7 @@ _Avoid_: account (for the belonging), seat
 The customer an install serves, as Settings → Organization records it: name, short name, address and contact, website, and an optional operator certificate number. One per install; its Flight Programs are divisions of it.
 
 **Permission group**:
-A named bundle of permissions (read, flight, discrepancy, resolve, maintenance) over all or selected aircraft of one Flight Program.
+A named bundle of permissions (read, flight, discrepancy, resolve, maintenance, See flight tracking) over all or selected aircraft of one Flight Program.
 _Avoid_: role
 
 **Settings**:
@@ -77,6 +77,10 @@ A recorded, reasoned decision to fly despite the dispatch gate; the reason is ke
 
 **Flight**:
 A logged flight with starting and ending meter readings; the unit of usage that advances aircraft counters.
+
+**Flight tracking**:
+Where an aircraft was last reported and where a finished flight went, from the paid tracking provider the customer chooses (FlightAware AeroAPI, AirNav Radar, or Flightradar24 for positions only). Off until a system administrator enters the customer's key and switches it on; each paid call starts from a person's request, under the monthly budget. A cross-check, never the record: it never changes a logged flight.
+_Avoid_: live tracking, flight following
 
 **Flight type**:
 One entry in the install's list of types of operation, which the flight form calls **Type of operation** and system administrators keep under **Settings → Organization**. A flight stores its type's name, so a type is retired, never deleted or renamed: flights logged or queued with it keep it, and new flights no longer offer it. To fix a spelling, add the corrected type and retire the old one.
