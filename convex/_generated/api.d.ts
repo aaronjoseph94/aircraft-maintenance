@@ -18,6 +18,7 @@ import type * as aircraftSpruce from "../aircraftSpruce.js";
 import type * as aircraftSpruceActions from "../aircraftSpruceActions.js";
 import type * as airworthiness from "../airworthiness.js";
 import type * as alerts from "../alerts.js";
+import type * as assistantStore from "../assistantStore.js";
 import type * as assistantTools from "../assistantTools.js";
 import type * as attachments from "../attachments.js";
 import type * as audit from "../audit.js";
@@ -132,6 +133,7 @@ declare const fullApi: ApiFromModules<{
   aircraftSpruceActions: typeof aircraftSpruceActions;
   airworthiness: typeof airworthiness;
   alerts: typeof alerts;
+  assistantStore: typeof assistantStore;
   assistantTools: typeof assistantTools;
   attachments: typeof attachments;
   audit: typeof audit;
