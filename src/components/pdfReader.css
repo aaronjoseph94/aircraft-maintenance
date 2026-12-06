@@ -20,7 +20,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 14px;
-  padding: 14px 18px;
+  padding: 14px var(--card-pad);
   border-bottom: 1px solid var(--border);
   font-size: 14px;
   color: var(--muted);
@@ -39,9 +39,9 @@
 .pdf-reader-toolbar input {
   width: 84px;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
@@ -56,7 +56,7 @@
 }
 .pdf-reader-toolbar select.ds-select {
   width: auto;
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 6px 34px 6px 12px;
 }
 .pdf-reader-viewport {
@@ -84,7 +84,7 @@
 }
 .pdf-reader-text {
   margin: 0;
-  padding: 6px 18px;
+  padding: 6px var(--card-pad);
   border-top: 1px solid var(--border);
 }
 .pdf-reader-text > summary {
@@ -101,10 +101,14 @@
 }
 .pdf-reader > .muted {
   margin: 0;
-  padding: 14px 18px;
+  padding: 14px var(--card-pad);
   border-top: 1px solid var(--border);
   font-size: 13px;
-  font-weight: var(--fw-light);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pdf-reader {
+    animation: rise var(--dur-slow) var(--ease) both;
+  }
 }
 @media (max-width: 759px) {
   .pdf-reader-toolbar {
@@ -116,5 +120,9 @@
   }
   .pdf-reader-toolbar > label {
     margin-left: 0;
+  }
+  .pdf-reader-text,
+  .pdf-reader > .muted {
+    padding-inline: 12px;
   }
 }
