@@ -1,8 +1,8 @@
 /**
  * Responsibility: Pins Settings → Organization's Flight types block: the
  *   rows it lists, the commands it sends, offline read-only, refusals, the
- *   result it announces and where focus goes; and where the Privacy and
- *   terms block mounts.
+ *   result it announces and where focus goes; where the Privacy and terms
+ *   block mounts; and the cards the section's blocks are grouped in.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/SettingsOrganization.tsx, react-dom/server,
  *   src/data/demo.ts (seed), src/domain (flightTypes, model, rejection).
@@ -26,7 +26,8 @@ import {
   STALE_RECORD_MESSAGE,
   StaleRecordRejection,
 } from "../domain/rejection";
-import { OrganizationBlocks } from "./SettingsOrganization";
+import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
+import { ORGANIZATION_CARDS, OrganizationBlocks } from "./SettingsOrganization";
 
 type Props = Record<string, unknown>;
 
@@ -206,6 +207,17 @@ async function submit(label: string, fields: Record<string, string>) {
 function runEffects() {
   for (const effect of ui.effects) effect();
 }
+
+it("puts every anchor in exactly one card, in the order of ORGANIZATION_ANCHORS", () => {
+  expect(ORGANIZATION_CARDS.flat()).toEqual([...ORGANIZATION_ANCHORS]);
+});
+
+it("renders one card per entry of ORGANIZATION_CARDS", () => {
+  const html = render();
+  expect(html.match(/class="set-card"/g)).toHaveLength(
+    ORGANIZATION_CARDS.length,
+  );
+});
 
 it("mounts the Privacy and terms block after the Flight types block", () => {
   const html = render();
