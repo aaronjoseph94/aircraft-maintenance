@@ -10,6 +10,7 @@
  * spec adds a calendar inspection last done two years ago, so it is overdue.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
@@ -21,7 +22,7 @@ test("lays the month out as a grid with overdue items on today (desktop)", async
   await page.setViewportSize(DESKTOP);
   await openDemo(page);
   await addOverdueAnnual(page);
-  await page.getByRole("link", { name: "Maintenance calendar" }).click();
+  await openScreen(page, "Maintenance calendar");
   await expect(
     page.getByRole("heading", { name: "Maintenance calendar", level: 1 }),
   ).toBeVisible();

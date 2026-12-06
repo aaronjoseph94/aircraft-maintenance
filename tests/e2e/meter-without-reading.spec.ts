@@ -12,6 +12,7 @@ import {
   flightPlanSchema,
   type FlightPlan,
 } from "../../src/domain/flightPlans";
+import { openAccount } from "../fixtures/shell";
 
 const N206 = "demo-206";
 const N208 = "demo-208";
@@ -85,7 +86,11 @@ test("flight plans, Inspections, the status sheet and the owner portal open with
   expect((await downloading).suggestedFilename()).toMatch(/^N208DF-status-/);
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   const owned = page.getByRole("region", { name: "N206DF", exact: true });
   await expect(owned).toContainText("Not recorded");
   await expect(owned).toContainText("Review");

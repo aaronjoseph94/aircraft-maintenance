@@ -20,6 +20,7 @@ import { localDate } from "../../src/domain/model";
 import type { Component } from "../../src/domain/components";
 import { workOrderComponent } from "../fixtures/workOrders";
 import { expandTask, includeTaskInLogbook } from "../fixtures/workOrderTasks";
+import { openScreen } from "../fixtures/shell";
 
 // Columns of the work-order list; the scope column was removed.
 const OUTSTANDING_DISCREPANCIES_COLUMN = 4;
@@ -50,7 +51,7 @@ test("opens an order, adds an inspection, tracks tasks, attaches a record and cl
   await expect(dialog).not.toBeVisible();
   const row = orderRow(page, "WO-BROWSER-1");
   await expect(row).toContainText("0 of 1 task");
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page
     .getByRole("button", { name: "Add to work order", exact: true })
     .first()
@@ -60,7 +61,7 @@ test("opens an order, adds an inspection, tracks tasks, attaches a record and cl
   await expect(dialog.getByRole("status")).toContainText("Item added");
   await closeDialog(dialog);
   await expect(dialog).not.toBeVisible();
-  await page.getByRole("link", { name: "Work orders", exact: true }).click();
+  await openScreen(page, "Work orders");
   await expect(row).toContainText("0 of 2 tasks");
   await page.reload();
   await row.getByRole("button", { name: "Details", exact: true }).click();
@@ -111,7 +112,7 @@ test("selects component times and adds component service and discrepancy records
     .getByRole("button", { name: "Open work order", exact: true })
     .click();
   await expect(dialog).not.toBeVisible();
-  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await openScreen(page, "Components");
   await page
     .getByRole("row")
     .filter({ hasText: "Engine" })
@@ -126,12 +127,12 @@ test("selects component times and adds component service and discrepancy records
   });
   await addItemFromPicker(picker);
   await closeDialog(dialog);
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page
     .getByRole("button", { name: "Add to work order", exact: true })
     .click();
   await addItemFromPicker(picker);
-  await page.getByRole("link", { name: "Work orders", exact: true }).click();
+  await openScreen(page, "Work orders");
   const row = orderRow(page, "WO-COMPONENT");
   await expect(row).toContainText("0 of 2 tasks");
   await expect(
