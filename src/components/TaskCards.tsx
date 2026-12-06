@@ -2009,7 +2009,6 @@ function completionDateHint(e: Editor) {
   return e.canKeepDate ? DATE_KEEP_HINT : DATE_FILLED_HINT;
 }
 
-
 function VerificationPanel({ e }: { e: Editor }) {
   return (
     <details open>
