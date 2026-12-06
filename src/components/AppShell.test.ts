@@ -4,7 +4,7 @@
  *   About these records link and the phone's Log flight button.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AppShell.tsx, src/data/demo.ts
- *   (demoSnapshot), react-dom/server.
+ *   (demoSnapshot), tests/fixtures/menuRoles.ts, react-dom/server.
  */
 // @vitest-environment node
 import { createElement, type ComponentProps, type ReactNode } from "react";
@@ -12,6 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Snapshot } from "../domain/model";
+import {
+  MENU_ROLES,
+  REACHABLE_SCREENS,
+  roleSnapshot,
+} from "../../tests/fixtures/menuRoles";
 import { AppShell } from "./AppShell";
 
 const view = { path: "/", routeId: "/", breakpoint: "desktop", unread: 0 };
@@ -126,6 +131,18 @@ describe("AppShell", () => {
     view.breakpoint = "tablet";
     shell.appName = "\u{1F6E9} Skyline";
     expect(render()).toMatch(/class="rail-brand"[^>]*>\u{1F6E9}<\/a>/u);
+  });
+
+  it("lets each role reach exactly its recorded screens, in menu order", () => {
+    for (const role of MENU_ROLES) {
+      const html = render(roleSnapshot(role));
+      const nav = html.match(/<nav aria-label="Main">(.*?)<\/nav>/)?.[1] ?? "";
+      const paths = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+      expect([role, [...new Set(paths)]]).toEqual([
+        role,
+        REACHABLE_SCREENS[role],
+      ]);
+    }
   });
 
   it("gives administrators every link, ending with Administration, Costs, Board view, Glossary and Settings", () => {
