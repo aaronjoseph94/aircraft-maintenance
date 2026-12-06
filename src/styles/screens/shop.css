@@ -750,15 +750,6 @@ input[type="checkbox"].shop-check:disabled {
     display: none;
   }
 }
-@media (hover: hover) and (pointer: fine) {
-  .shop-table-card {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .shop-card,
-  .shop-chart-card {
-    animation: rise 0.5s 0.16s var(--ease) both;
-  }
-}
 
 .shop-zero {
   color: var(--muted);

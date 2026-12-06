@@ -987,15 +987,6 @@ ul.job-card-summary-list .job-card-status-error {
 /* ─────────────────────────────── Motion ──────────────────────────────── */
 
 /* tokens.css stops all of it under prefers-reduced-motion. */
-.wo-list {
-  animation: rise 0.5s 0.1s var(--ease) both;
-}
-.wo-stages {
-  animation: rise 0.5s var(--stagger) var(--ease) both;
-}
-.wo-tasks ul:not([hidden]) {
-  animation: rise var(--dur) var(--ease) both;
-}
 .jc-title:active,
 .wo-tasks-toggle:active {
   transform: scale(var(--press-scale));
@@ -1007,7 +998,6 @@ ul.job-card-summary-list .job-card-status-error {
 }
 @media print {
   .wo-list {
-    animation: none;
     box-shadow: none;
   }
 }
