@@ -33,7 +33,10 @@ import {
   trackingKeySchema,
   trackingSettingsSchema,
 } from "./tracking";
-import { TrackingUnavailable } from "./trackingProviders";
+import {
+  TrackingRequestRefused,
+  TrackingUnavailable,
+} from "./trackingProviders";
 import type { FlightTrack, TrackingSettings } from "./trackingTypes";
 
 const START = "2026-12-01T15:00:00.000Z";
@@ -81,7 +84,11 @@ describe("failedCallRefundable", () => {
   ) => new TrackingUnavailable("flightaware", "position", reason);
 
   it("refunds only a call the provider certainly did not bill", () => {
-    expect(failedCallRefundable(new Error("no key"))).toBe(true);
+    expect(
+      failedCallRefundable(
+        new TrackingRequestRefused("flightaware", "position", "no key"),
+      ),
+    ).toBe(true);
     expect(failedCallRefundable(failed("HTTP 401"))).toBe(true);
     expect(failedCallRefundable(failed("HTTP 403"))).toBe(true);
     expect(failedCallRefundable(failed("HTTP 429"))).toBe(true);
@@ -93,6 +100,11 @@ describe("failedCallRefundable", () => {
     expect(failedCallRefundable(failed("HTTP 500"))).toBe(false);
     expect(failedCallRefundable(failed("unreadable"))).toBe(false);
     expect(failedCallRefundable(failed("refused"))).toBe(false);
+  });
+
+  it("keeps the charge for an error that cannot prove no request left", () => {
+    expect(failedCallRefundable(new TypeError("connection reset"))).toBe(false);
+    expect(failedCallRefundable(new Error("no key"))).toBe(false);
   });
 });
 

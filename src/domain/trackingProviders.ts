@@ -56,6 +56,26 @@ export interface PositionTarget {
 }
 
 /**
+ * A provider call stopped before any request left: a caller fault the
+ * adapter refused, a host outside the allow-list, or no key. Nothing reached
+ * the provider, so nothing was billed and its reservation is refunded.
+ *
+ * @param provider - The provider that would have been called.
+ * @param call - The call that would have been made.
+ * @param cause - What refused it, kept for logs.
+ */
+export class TrackingRequestRefused extends Error {
+  readonly provider: TrackingProvider;
+  readonly call: TrackingCall;
+  constructor(provider: TrackingProvider, call: TrackingCall, cause: unknown) {
+    super(TRACKING_UNAVAILABLE_MESSAGE, { cause });
+    this.name = "TrackingRequestRefused";
+    this.provider = provider;
+    this.call = call;
+  }
+}
+
+/**
  * A provider call that failed. The message is the same generic sentence for
  * every failure: provider text and the key never reach it.
  *

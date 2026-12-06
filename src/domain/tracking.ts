@@ -16,6 +16,7 @@ import { Rejection } from "./rejection";
 import {
   TRACKING_ADAPTERS,
   TRACKING_TIMEOUT_MS,
+  TrackingRequestRefused,
   TrackingUnavailable,
 } from "./trackingProviders";
 import type {
@@ -315,7 +316,7 @@ export function lookupFresh(
  *
  * | Failure                          | Refund | Why                     |
  * | -------------------------------- | ------ | ----------------------- |
- * | caller fault or no key           | yes    | before any request      |
+ * | `TrackingRequestRefused`         | yes    | before any request      |
  * | `HTTP 401`, `HTTP 403`           | yes    | key refused, no work    |
  * | `HTTP 429`                       | yes    | rate-limited, no work   |
  * | `network`                        | no     | it may have arrived     |
@@ -328,13 +329,16 @@ export function lookupFresh(
  * have been billed, even a network failure: a connection reset can come
  * after the provider received the request.
  *
- * @param error - What the call threw. `fetchTracking` raises every failure
- *   after the request goes out as a TrackingUnavailable; anything else (a
- *   caller fault, a missing key) came before it.
+ * Any other error is kept as spent: it cannot prove no request left.
+ *
+ * @param error - What the call threw. `fetchTracking` raises a failure
+ *   before the request as a TrackingRequestRefused and every failure after
+ *   it as a TrackingUnavailable.
  * @returns True when the reservation should be refunded.
  */
 export function failedCallRefundable(error: unknown): boolean {
-  if (!(error instanceof TrackingUnavailable)) return true;
+  if (error instanceof TrackingRequestRefused) return true;
+  if (!(error instanceof TrackingUnavailable)) return false;
   return TRACKING_ADAPTERS[error.provider].unbilled.has(error.reason);
 }
 
