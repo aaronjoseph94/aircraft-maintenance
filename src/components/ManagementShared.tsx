@@ -77,39 +77,75 @@ export const num = (d: FormData, k: string) =>
  */
 export const secs = (d: FormData, k: string) => parseHours(value(d, k));
 
+/** The change history of one record, as `useAuditHistory` returns it. */
+export type RecordHistory = ReturnType<typeof useAuditHistory>;
+
 /**
- * The change history of the record `uuid`, folded closed. It asks for the
- * history only once opened, so a dialog opens without that read; the fold
+ * The change history of the record `uuid`, folded closed. It reads the
+ * newest page when it mounts, so the summary can say whether the record has
+ * changes without being opened; the entries appear only once opened. The fold
  * opens by keyboard and says whether it is open, as a details element does.
  *
  * @param props.uuid - The record whose change log is shown.
  * @returns The fold, with the entries inside once it has been opened.
  */
 export function History({ uuid }: { uuid: string }) {
+  const history = useAuditHistory({ entityUuid: uuid });
   const [open, setOpen] = useState(false);
+  const state = historyState(history);
   return (
     <section className="record-history">
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <h3>Record history</h3>
+          {state && <span className="record-history-state">{state}</span>}
           <CaretDown size={CARET_SIZE} aria-hidden="true" />
         </summary>
-        {open && <HistoryEntries uuid={uuid} />}
+        {open && <HistoryEntries history={history} />}
       </details>
     </section>
   );
 }
 
 /**
- * The change history of the record `uuid`: each entry's action label, time,
+ * What a folded Record history says about the record's changes, from what
+ * has loaded so far. Never says there are none unless the whole history was
+ * read and was empty: a record changed in a way not yet loaded, a failed read
+ * and an offline device that holds only recent entries all stay unclaimed.
+ *
+ * @returns "No recorded changes", "1 change", "3 changes", a lower bound such
+ *   as "50+ changes" while older pages remain, offline or a read is under
+ *   way, "Could not load changes" when the first read failed, or "" while
+ *   nothing can be said yet.
+ */
+export function historyState(
+  history: Pick<
+    RecordHistory,
+    "entries" | "isDone" | "loading" | "error" | "offline"
+  >,
+): string {
+  const { entries, isDone, loading, error, offline } = history;
+  const complete = isDone && !loading && !offline;
+  if (entries.length > 0) return countChanges(entries.length, complete);
+  if (error) return "Could not load changes";
+  return complete ? "No recorded changes" : "";
+}
+
+// An unfinished count is a lower bound, so it reads "50+".
+function countChanges(count: number, complete: boolean): string {
+  if (!complete) return `${count}+ changes`;
+  return count === 1 ? "1 change" : `${count} changes`;
+}
+
+/**
+ * The entries of a record's change history: each entry's action label, time,
  * reason and values before and after, as the Change history screen shows
  * them, in the order the audit history pages them, with Load older until the
- * last page. Reads the history as soon as it mounts.
+ * last page.
  *
- * @param props.uuid - The record whose change log is shown.
+ * @param props.history - The record's history, read by {@link History}.
  */
-export function HistoryEntries({ uuid }: { uuid: string }) {
-  const history = useAuditHistory({ entityUuid: uuid });
+export function HistoryEntries({ history }: { history: RecordHistory }) {
   const entries = history.entries;
   return (
     <>
