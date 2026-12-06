@@ -36,6 +36,7 @@ import {
   listedReports,
   mayHaveOlderWorkOrders,
   reportStanding,
+  safetyFirst,
   reportWorkOrders,
   type DiscrepancyCounts,
   type ReportFilters,
@@ -132,13 +133,15 @@ const SHOW_OPEN = "open";
 const SHOW_ALL = "all";
 
 /**
- * Discrepancy reports, newest first: the open ones, or all of them, narrowed
+ * Discrepancy reports, grounding first: the open ones, or all of them, narrowed
  * by a search of registration, description, resolution and reporter, under
  * counts of every open, grounding, deferred and this month's resolved report.
  *
- * @returns One card of report rows, 10 a page, restacked on a phone; on a
- *   wide screen the Problem, Reported and Status headers sort them, and the
- *   figures above keep every grounding report in sight. Under All, Load
+ * @returns One card of report rows, 10 a page, restacked on a phone. Reports
+ *   grounding their aircraft (undeferred, or with an expired deferral) come
+ *   first, then the rest, newest first, so they lead page 1. On a wide
+ *   screen the Problem, Reported and Status headers sort them ascending,
+ *   descending, then back to that order. Under All, Load
  *   older adds the resolved reports the workspace's window leaves out, and
  *   the total reads "in the last 3 months" (H3): the counts cover the
  *   workspace, not the older reports loaded. Reporting a problem queues it
@@ -380,16 +383,17 @@ function ReportList({
   actions: ReportActions;
 }) {
   const { reports, anyListed } = listedReports(s, filters);
+  const today = localDate();
   const breakpoint = useBreakpoint();
   // Rows hold state (an open disclosure, older work orders found), so the
   // body is not keyed by the view's motion key.
-  const view = useTableView(reports, REPORT_SORTS, {
+  const view = useTableView(safetyFirst(reports, today), REPORT_SORTS, {
     resetKey: `${filters.search}|${filters.showResolved}`,
   });
   if (!reports.length) return <NoReports anyListed={anyListed} />;
   const row = {
     s,
-    today: localDate(),
+    today,
     pilotView: isPilotView(s),
     phone: breakpoint === "phone",
     actions,
@@ -428,6 +432,9 @@ function ReportHead({
         <SortableColumnHeader {...view?.th("status")}>
           Status
         </SortableColumnHeader>
+        <div role="columnheader" className="sr-only">
+          Actions and details
+        </div>
       </div>
     </div>
   );
@@ -447,7 +454,9 @@ function NoReports({ anyListed }: { anyListed: boolean }) {
 
 // One report: its line (problem, reporter, status, the one primary action),
 // then what it carries (deferral, resolution, parts, work orders) and the
-// secondary tools. CSS grid areas place them per screen width.
+// secondary tools. CSS grid areas place them per screen width. Every row has
+// the same four cells as the header, so a screen reader reads each under its
+// column; the fourth cell lays out its parts as grid items of the row.
 function ReportRow({
   row,
   report: d,
@@ -463,20 +472,26 @@ function ReportRow({
       <ReportProblem s={s} report={d} />
       <ReportedBy s={s} report={d} />
       <ReportStatus report={d} standing={standing} />
-      {resolvable && (
-        <div role="cell" className="disc-primary">
-          <button
-            type="button"
-            className="button small primary"
-            disabled={actions.disabled}
-            onClick={() => actions.onResolve(d.uuid)}
-          >
-            <Check size={16} aria-hidden="true" /> Record resolution
-          </button>
-        </div>
-      )}
-      <ReportDetails s={s} report={d} pilotView={pilotView} />
-      <ReportTools report={d} canDefer={resolvable && !d.deferral} row={row} />
+      <div role="cell" className="disc-actions-cell">
+        {resolvable && (
+          <div className="disc-primary">
+            <button
+              type="button"
+              className="button small primary"
+              disabled={actions.disabled}
+              onClick={() => actions.onResolve(d.uuid)}
+            >
+              <Check size={16} aria-hidden="true" /> Record resolution
+            </button>
+          </div>
+        )}
+        <ReportDetails s={s} report={d} pilotView={pilotView} />
+        <ReportTools
+          report={d}
+          canDefer={resolvable && !d.deferral}
+          row={row}
+        />
+      </div>
     </div>
   );
 }
@@ -544,7 +559,7 @@ function ReportDetails({
   const orders = pilotView ? [] : reportWorkOrders(s, d.uuid);
   if (!d.deferral && !d.resolution && pilotView) return null;
   return (
-    <div role="cell" className="disc-details">
+    <div className="disc-details">
       {d.deferral && (
         <div className="disc-note disc-deferral">
           <DeferralStatus report={d} />
@@ -641,7 +656,7 @@ function ReportTools(props: {
 }) {
   if (!props.canDefer && props.row.pilotView) return null;
   return (
-    <div role="cell" className="disc-tools-cell">
+    <div className="disc-tools-cell">
       {props.row.phone ? (
         <details className="disc-more">
           <summary>

@@ -122,6 +122,11 @@
   justify-items: start;
   gap: 4px;
 }
+/* The fourth cell holds the action, details and tools; it draws no box, so
+   its parts take the row's grid areas below. */
+.disc-actions-cell {
+  display: contents;
+}
 .disc-primary {
   grid-area: primary;
   justify-self: end;

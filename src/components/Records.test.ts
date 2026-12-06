@@ -365,9 +365,12 @@ describe("Flights columns and actions", () => {
 });
 
 describe("Discrepancies", () => {
-  it("shows open reports newest first, and resolved ones on request", () => {
+  it("shows grounding reports first, then the rest newest first, and resolved ones on request", () => {
     setWorkspace({ ...ADMIN, discrepancies: REPORTS });
     const html = render(Discrepancies);
+    expect(html.indexOf("Report grounds")).toBeLessThan(
+      html.indexOf("Report deferred"),
+    );
     expect(html.indexOf("Report deferred")).toBeLessThan(
       html.indexOf("Report old"),
     );
@@ -376,6 +379,31 @@ describe("Discrepancies", () => {
     expect(render(Discrepancies)).toContain("Report fixed");
     handler("Segmented Show")("open");
     expect(render(Discrepancies)).not.toContain("Report fixed");
+  });
+
+  it("keeps the oldest grounding report on page 1 of 12 open reports", () => {
+    const newer = Array.from({ length: 12 }, (_, i) =>
+      report(`n${String(i).padStart(2, "0")}`, 10 + i),
+    );
+    setWorkspace({
+      ...ADMIN,
+      discrepancies: [...newer, report("grounds", 0, { grounding: true })],
+    });
+    const html = render(Discrepancies);
+    expect(html).toContain("Report grounds");
+    expect(html).toContain("Showing 1–10 of 13");
+    expect(html).not.toContain("Report n02");
+  });
+
+  it("gives every report row the header's four cells", () => {
+    setWorkspace({ ...ADMIN, discrepancies: REPORTS });
+    const html = render(Discrepancies);
+    const table = html.split('aria-label="Discrepancy reports"')[1];
+    const rows = table.split('role="row"').slice(1);
+    expect(rows[0].match(/role="columnheader"/g)).toHaveLength(4);
+    for (const row of rows.slice(1))
+      expect(row.match(/role="cell"/g)).toHaveLength(4);
+    expect(rows).toHaveLength(1 + 3);
   });
 
   it("lists older reports under All, with the total in the last 3 months", () => {
