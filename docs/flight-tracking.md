@@ -24,7 +24,7 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 
 - **See tracking:** a system administrator, or a member whose group in the active Flight Program covers the aircraft with `read` and **See flight tracking**, or is a Flight Program administrator group. Of the default groups only Program managers see it; an administrator ticks the permission on any other group. Owner and board groups cannot hold it, and the owner portal and board view show no tracking.
 - **Refresh positions:** asks only about aircraft the person may track in the active Flight Program (any of them for a system administrator), at most 10 at a time, the never-seen and longest-unseen first. The server refuses the whole request, before spending, if any aircraft is not the person's to track.
-- **All aircraft:** lists stored positions only and never calls a provider, so it costs nothing. A member sees the aircraft their own groups may read, in every Flight Program they belong to; a system administrator sees every aircraft in a Flight Program. Each row carries the registration, model, Flight Program and last position, without ids.
+- **All aircraft:** lists stored positions only and never calls a provider, so it costs nothing. A member sees the aircraft their own groups may read with **See flight tracking** (a Flight Program administrator group counts), in every Flight Program they belong to; a system administrator sees every aircraft in a Flight Program. Each row carries the registration, model, Flight Program and last position, without ids.
 - **Settings and keys:** system administrators only.
 
 ## Cost
@@ -60,7 +60,7 @@ The server calls only these hosts and refuses a redirect. Each call has a 10-sec
 
 ## Privacy and retention
 
-- **Flightradar24's 30 days.** Its positions are kept only in the position cache. The daily "Tracking storage limit sweep" (`convex/trackingRetention.ts`, run by `convex/crons.ts`) clears each one 29 days after it arrived, a day early so none outlives 30 days between runs, and keeps the row with its lookup time. The device's offline copy leaves them out, and the nightly backup clears them from every copy, encrypted or not ([backup runbook](runbooks/backup-restore.md)).
+- **Flightradar24's 30 days.** Its positions are kept only in the position cache. The daily "Tracking storage limit sweep" (`convex/trackingRetention.ts`, run by `convex/crons.ts`) clears each one 29 days after it arrived, a day early so none outlives 30 days between runs, and keeps the row with its lookup time. The snapshot and All aircraft also withhold a position once it reaches 30 days, so a missed sweep never shows one past the limit. The device's offline copy leaves them out, and the nightly backup clears them from every copy, encrypted or not ([backup runbook](runbooks/backup-restore.md)).
 - **Offline:** the Flight tracking screen says "Flight tracking needs a connection" and lists nothing, so nothing stale is shown as live.
 
 ## In the demo
