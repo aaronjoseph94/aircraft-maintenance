@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { demoSnapshot, withDemoRole } from "../data/demo";
-import type { Group, Snapshot } from "./model";
+import type { Group, Permission, Snapshot } from "./model";
 import { scopedSnapshot } from "./programs";
 import { DEFAULT_TRACKING_SETTINGS } from "./tracking";
 import {
@@ -120,9 +120,14 @@ describe("scopeTracking", () => {
     const scoped = scopedSnapshot(s);
     expect(scoped.tracking?.status).toBeUndefined();
     expect(scoped.tracking?.positions).toHaveLength(1);
-    expect(scopedSnapshot(pilot({ permissions: ["read"] })).tracking).toEqual({
-      positions: [],
-    });
+  });
+
+  it("carries nothing, even while on, for a member who may track no aircraft", () => {
+    for (const permissions of [["read"], ["read", "flight", "maintenance"]])
+      expect(
+        scopedSnapshot(pilot({ permissions: permissions as Permission[] }))
+          .tracking,
+      ).toBeUndefined();
   });
 
   it("leaves tracking out of the owner portal and the board view", () => {

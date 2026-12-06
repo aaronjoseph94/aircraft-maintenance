@@ -81,6 +81,18 @@ export function trackingShown(s: Snapshot, aircraftUuid: string): boolean {
 }
 
 /**
+ * Whether the user may use Flight tracking at all, on or off: an active
+ * system administrator, or a member `canSeeTracking` allows for an aircraft
+ * of the active program.
+ *
+ * @param s - The user's snapshot.
+ */
+export function trackingPermitted(s: Snapshot): boolean {
+  if (s.user.active && s.user.isAdmin) return true;
+  return s.aircraft.some((a) => canSeeTracking(s, a.uuid));
+}
+
+/**
  * Whether the menu shows the Flight tracking screen: to a system
  * administrator whenever the snapshot carries tracking (they see its status
  * while it is off), else while `trackingShown` allows at least one aircraft.
@@ -155,8 +167,9 @@ export function compareFleetPositions(
  *
  * @param s - A program-scoped snapshot whose `tracking` holds the program's
  *   status and positions.
- * @returns Undefined without tracking, or while it is off (`trackingOn`) for
- *   anyone but a system administrator. Otherwise the status for system
+ * @returns Undefined without tracking, for a user `trackingPermitted`
+ *   refuses, or while it is off (`trackingOn`) for anyone but a system
+ *   administrator. Otherwise the status for system
  *   administrators only and the positions of aircraft `canSeeTracking`
  *   allows. A tracking part without a status (one already scoped for a
  *   non-administrator) counts as on.
@@ -164,8 +177,8 @@ export function compareFleetPositions(
 export function scopeTracking(s: Snapshot): TrackingSnapshot | undefined {
   const all = s.tracking;
   const admin = s.user.active && s.user.isAdmin;
-  if (!all || (all.status && !admin && !trackingOn(all.status)))
-    return undefined;
+  if (!all || !trackingPermitted(s)) return undefined;
+  if (all.status && !admin && !trackingOn(all.status)) return undefined;
   return {
     ...(admin && all.status && { status: all.status }),
     positions: all.positions.filter((p) => canSeeTracking(s, p.aircraftUuid)),
