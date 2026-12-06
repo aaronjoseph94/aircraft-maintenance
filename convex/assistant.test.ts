@@ -38,6 +38,7 @@ import {
 import {
   ASK_KEY,
   SESSION_REFUSAL,
+  assistantStatus,
   everyRow,
   saveAssistantKey,
   saveAssistantSettings,
@@ -293,6 +294,17 @@ describe("ask: refused before any provider call", () => {
     const stub = stubModel([{ text: "x" }]);
     await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
     expect(stub).not.toHaveBeenCalled();
+  });
+
+  it("refuses once Ask AI is switched off with its key still saved, and uses nothing", async () => {
+    await switchOn();
+    await saveAssistantSettings(world, { enabled: false });
+    expect((await assistantStatus(world)).configured).toBe(true);
+    const stub = stubModel([{ text: "x" }]);
+    await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(stub).not.toHaveBeenCalled();
+    expect(await ledger()).toEqual([]);
+    expect(await rateRows()).toEqual([]);
   });
 
   it.each<[string, Partial<AssistantSettings>]>([

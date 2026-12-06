@@ -321,6 +321,16 @@ describe("the order of the admission checks", () => {
     );
   });
 
+  it("5b. Ask AI switched off with its key still saved is refused alike", async () => {
+    await everythingElseFails();
+    await switchAssistantOn(world);
+    await saveAssistantSettings(world, { enabled: false });
+    await expectRefusedWithoutSpendingAUse(
+      () => admit("pilot"),
+      ASSISTANT_OFF_MESSAGE,
+    );
+  });
+
   it("6. then the root being a public https address", async () => {
     await everythingElseFails();
     await seedUnsafeRoot();
