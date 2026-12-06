@@ -28,11 +28,11 @@ row of links above the first section.
 
 ## My account
 
-| Item              | What you can do                                                                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Name, email, role | Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.                   |
-| Password          | You sign in with your email and password. The administrator who created your account set it; a system administrator can reset it. |
-| Certifications    | **Edit my certifications**: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization                  |
+| Item              | What you can do                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Name, email, role | Read only. A system administrator sets your name and email; your Flight Program administrator sets your access.  |
+| Password          | You sign in with your email and password. Ask a system administrator to reset it.                                |
+| Certifications    | **Edit my certifications**: Pilot, and Certified mechanic with Airframe, Powerplant and Inspection Authorization |
 
 ### Certifications
 
@@ -58,25 +58,23 @@ alerts at once** and **Alert this device**. See [Alerts](Alerts.md).
 
 These settings stay on this device and do not follow your account.
 
-| Setting                     | Does                                                                                               |
-| --------------------------- | -------------------------------------------------------------------------------------------------- |
-| Theme                       | **Light**, **Dark** or **Match this device**. The sun and moon button in the top bar switches too. |
-| **Larger text**             | Makes everything about a fifth larger, for reading and gloved hands                                |
-| Offline data                | When your offline access ends, the last sync, pending entries, and **Open Sync center**            |
-| Manuals kept on this device | Manuals saved for offline reading ([Reference library](Reference-Library.md#keep-on-this-device))  |
+| Setting         | Does                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme           | **Light**, **Dark** or **Match this device**. The sun and moon button in the top bar switches too.                                     |
+| **Larger text** | Makes everything about a fifth larger, for reading and gloved hands                                                                    |
+| Offline data    | When your offline access ends, the last sync, pending entries, and **Open Sync center**                                                |
+| Manuals         | Manuals saved on this device for offline reading, and **Open Manuals** ([Reference library](Reference-Library.md#keep-on-this-device)) |
 
 ## Flight Program
 
-| Item                    | Does                                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| Program details         | **Edit Flight Program details**: name, address, contact, email, website                      |
-| Default labor rate      | **Rate per hour (USD)**, then **Save rate**. Existing labor keeps its rate.                  |
-| Program expiring dates  | Insurance, registration and other renewals ([Alerts](Alerts.md#expiring-dates))              |
-| Aircraft Spruce account | Links the program's Aircraft Spruce account (**Update…**)                                    |
-| Saved addresses         | Opens [Saved addresses](Purchase-Orders-and-Vendors.md#saved-addresses)                      |
-| CSV extract (partial)   | Some tables as CSV; not a backup ([CSV extract](Records-Package-and-Exports.md#csv-extract)) |
-
-Users and access are in [Administration](Administration.md).
+| Item                    | Does                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Program details         | **Edit Flight Program details**: name, address, contact, email, website                                                                                                                  |
+| Default labor rate      | **Rate per hour (USD)**, then **Save rate**. Existing labor keeps its rate.                                                                                                              |
+| Program expiring dates  | Insurance, registration and other renewals ([Alerts](Alerts.md#expiring-dates))                                                                                                          |
+| Aircraft Spruce account | Links the program's Aircraft Spruce account (**Update…**)                                                                                                                                |
+| CSV extract (partial)   | Some tables as CSV; not a backup ([CSV extract](Records-Package-and-Exports.md#csv-extract))                                                                                             |
+| Related pages           | **Users and access** ([Administration](Administration.md)) and, once a Flight Program is chosen, **Saved addresses** ([Saved addresses](Purchase-Orders-and-Vendors.md#saved-addresses)) |
 
 ## Organization
 
@@ -125,11 +123,11 @@ are in [Privacy notice and terms of use](../privacy-and-terms.md).
 | Item                      | Does                                                                                                                                                                                                                                           |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Deployment status         | What the deployment has turned on (alert email, device alerts, browser error reporting)                                                                                                                                                        |
+| Off-site backups          | The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old         |
 | Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
 | FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                                  |
 | Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                           |
 | Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
-| Off-site backups          | The copy of all records and files that each backup run uploads to Cloudflare R2 (not encrypted unless a backup key is set): when the newest was made, its size, the last monthly copy, and a warning when it is more than 26 hours old         |
 | CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
 
 Backups do not run on a schedule yet: whoever runs the deployment starts each
