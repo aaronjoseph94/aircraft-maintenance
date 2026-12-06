@@ -228,6 +228,9 @@
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A state switch that should feel immediate, such as the Settings section
+   * list following the scroll. */
+  --dur-snap: 0.08s;
   --dur-fast: 0.18s;
   --dur: 0.25s;
   --dur-slow: 0.35s;

@@ -45,6 +45,11 @@
 .set-jump > a > svg {
   flex: none;
 }
+/* The section list follows scrolling, so its colours switch at once rather
+ * than fading in behind the reader. */
+.set-jump > a {
+  transition-duration: var(--dur-snap);
+}
 
 /* ---------- Sections: a heading over one card ---------- */
 .set-sections {
