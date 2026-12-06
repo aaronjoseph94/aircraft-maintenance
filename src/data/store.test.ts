@@ -170,6 +170,12 @@ it("automatically flushes preserved entries when login supplies a new snapshot",
       alertEmailEnabled: vi.fn(),
       engineTrends: vi.fn(),
       engineTrend: vi.fn(),
+      trackingLocate: vi.fn(),
+      trackingRoute: vi.fn(),
+      trackingRefresh: vi.fn(),
+      trackingFleet: vi.fn(),
+      updateTrackingKey: vi.fn(),
+      saveTrackingSettings: vi.fn(),
     },
   });
   await useWorkspace.getState().flush();

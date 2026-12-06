@@ -4,7 +4,7 @@
  *   Backend's tracking members over it, Refresh positions and the fleet's
  *   positions included.
  * Layer: Data. Browser only; no network, no React.
- * Dependencies: src/domain (model, programs, rejection,
+ * Dependencies: ./backend (types), src/domain (model, programs, rejection,
  *   tracking, trackingAccess, trackingProviders, trackingTypes).
  *
  * Each member runs the domain rules the server runs (permission, switched
@@ -14,6 +14,7 @@
  * key, which is checked and dropped. Unlike the server it has no per-person
  * limits and no program shares.
  */
+import type { Backend } from "./backend";
 import type { AuditEntry, Flight, Snapshot } from "../domain/model";
 import { activeProgram } from "../domain/programs";
 import { Rejection, STALE_RECORD_MESSAGE } from "../domain/rejection";
@@ -62,24 +63,20 @@ import type {
   TrackingCall,
   TrackingDemoState,
   TrackingPosition,
-  TrackingProvider,
   TrackingSettings,
   TrackingStatus,
 } from "../domain/trackingTypes";
 
 /** The Backend members for flight tracking. */
-export interface TrackingCalls {
-  trackingLocate(aircraftUuid: string): Promise<TrackingPosition | null>;
-  trackingRoute(flightUuid: string): Promise<FlightTrack>;
-  trackingRefresh(aircraftUuids: string[]): Promise<RefreshResult[]>;
-  trackingFleet(): Promise<FleetPosition[]>;
-  updateTrackingKey(input: {
-    provider: TrackingProvider;
-    key: string;
-    version: number;
-  }): Promise<unknown>;
-  saveTrackingSettings(settings: TrackingSettings): Promise<unknown>;
-}
+export type TrackingCalls = Pick<
+  Backend,
+  | "trackingLocate"
+  | "trackingRoute"
+  | "trackingRefresh"
+  | "trackingFleet"
+  | "updateTrackingKey"
+  | "saveTrackingSettings"
+>;
 
 const MINUTE_MS = 60_000;
 const ADMIN_REQUIRED = "Administrator permission required.";
