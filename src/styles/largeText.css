@@ -106,6 +106,24 @@ html.large-text .ds-stat-label {
     font-size: 15px;
   }
 }
+/* Offline, the Offline chip takes about 56 px more, which the word keeps
+   because it changes what can be saved. Up to 419 px the name shrinks to the
+   size above; under 380 px "Maintenance" no longer fits at a readable
+   size, so the name gives way, as on a narrow tablet bar: the tab bar's
+   Overview is the same link. */
+@media (max-width: 419px) {
+  html.large-text .topbar:has(.connection.offline) .ds-wordmark-sm {
+    font-size: 15px;
+  }
+}
+@media (max-width: 379px) {
+  html.large-text .topbar:has(.connection.offline) .topbar-title {
+    display: none;
+  }
+  html.large-text .topbar:has(.connection.offline) .topbar-status {
+    margin-left: auto;
+  }
+}
 /* The tab bar's narrowest-phone labels (shell.css, 340 px and under) cover
    the same layout width here: 401 px / 1.18 is about 340 px. Without them
    "Inspections" ended in an ellipsis at 360 px. */
