@@ -181,7 +181,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Administrator.md",
     heading: "How permission groups work",
     anchor: "how-permission-groups-work",
-    text: "You never give a person permissions one by one. You put them in permission groups. Each group says what its members may do, and on which aircraft. A person in two groups gets both.\n``mermaid flowchart LR P[Person] --> G1[Group: Pilots] P --> G2[Group: Maintenance technicians] G1 --> A1[What they can do] G2 --> A1 G1 --> A2[Which aircraft] G2 --> A2 A1 --> R[What they see and do] A2 --> R ``\nEvery new program starts with six groups: Observers, Pilots, Maintenance technicians, Program managers, Aircraft owners and Board (read-only). They are listed in Administration. The demo starts with one, Pilots. Make others under Administration → Permission groups → Add group.\nThere is no separate inspector permission. A mechanic signs as inspector once an administrator approves their certificate (Approve certificates).",
+    text: "You never give a person permissions one by one. You put them in permission groups. Each group says what its members may do, and on which aircraft. A person in two groups gets both.\nEvery new program starts with six groups: Observers, Pilots, Maintenance technicians, Program managers, Aircraft owners and Board (read-only). They are listed in Administration. The demo starts with one, Pilots. Make others under Administration → Permission groups → Add group.\nThere is no separate inspector permission. A mechanic signs as inspector once an administrator approves their certificate (Approve certificates).",
   },
   {
     page: "Administrator guide",
@@ -328,7 +328,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Alerts.md",
     heading: "Email and device alerts",
     anchor: "email-and-device-alerts",
-    text: 'Set them in Settings → Alerts. How one alert reaches you:\n``mermaid flowchart TD A[Something needs attention] --> B[Alert under the bell and on the Alerts page] B --> C{Urgent?} C -->|Yes| D[Email at once, if you have it on] C -->|Yes| E[Message on each device you switched on] C -->|No| F[Daily email digest, if you have it on] D -->|Past 60 urgent emails that day| F ``\nChannel · What arrives · When · On by default for\nEmail me a daily alert digest · New alerts, grouped by severity · Daily at about 08:00 in the records time zone · Program administrators\nEmail me urgent alerts at once · New urgent alerts · As soon as they arise · Administrators and maintenance\nAlert this device · Urgent alerts as a message on this device · As soon as they arise, app closed too · Off; switch it on per device\nUrgent emails stop at 60 a day for the whole deployment, shared between the Flight Programs. Past that they come in the next digest. The bell is never held back.\nDevice alerts:\n- On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later).\n- Supported browsers: Chrome, Edge, Firefox and Safari. Others get "This browser cannot receive alerts. Use a current Chrome, Edge, Firefox or Safari." or "This browser\'s alert service is not supported. Use Chrome, Edge, Firefox or Safari."\n- Signing out releases the device. The next person to switch it on takes it over.\n- The demo sends no alerts.\nEmails judge dates in the program\'s records time zone; the bell uses your device\'s date. They may change a few hours apart.',
+    text: 'Set them in Settings → Alerts. How one alert reaches you:\nChannel · What arrives · When · On by default for\nEmail me a daily alert digest · New alerts, grouped by severity · Daily at about 08:00 in the records time zone · Program administrators\nEmail me urgent alerts at once · New urgent alerts · As soon as they arise · Administrators and maintenance\nAlert this device · Urgent alerts as a message on this device · As soon as they arise, app closed too · Off; switch it on per device\nUrgent emails stop at 60 a day for the whole deployment, shared between the Flight Programs. Past that they come in the next digest. The bell is never held back.\nDevice alerts:\n- On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later).\n- Supported browsers: Chrome, Edge, Firefox and Safari. Others get "This browser cannot receive alerts. Use a current Chrome, Edge, Firefox or Safari." or "This browser\'s alert service is not supported. Use Chrome, Edge, Firefox or Safari."\n- Signing out releases the device. The next person to switch it on takes it over.\n- The demo sends no alerts.\nEmails judge dates in the program\'s records time zone; the bell uses your device\'s date. They may change a few hours apart.',
   },
   {
     page: "Alerts",
@@ -440,14 +440,14 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Discrepancies.md",
     heading: "From report to fixed",
     anchor: "from-report-to-fixed",
-    text: 'What this is for: to see the whole life of a defect before the steps.\nExample: the demo has one open report: "Left landing light is intermittent" on N208DF. A pilot reports it, a mechanic fixes it, and the record keeps every step.\n``mermaid flowchart TD A["Pilot reports the problem"] --> B{"Aircraft not airworthy?"} B -->|"yes"| C["Grounded"] B -->|"no"| D["Open"] C -->|"MEL or 91.213 deferral"| E["Deferred: flies with a placard"] C --> F["Mechanic adds it to a work order"] D --> F E --> F F --> G["Work signed off"] G --> R["Record resolution"] R --> H["Mark resolved"] ``\nReporting, deferring and resolving happen on this screen. The work order and its signoff are covered in Work orders and Job cards and signoff.',
+    text: 'What this is for: to see the whole life of a defect before the steps.\nExample: the demo has one open report: "Left landing light is intermittent" on N208DF. A pilot reports it, a mechanic fixes it, and the record keeps every step.\nReporting, deferring and resolving happen on this screen. The work order and its signoff are covered in Work orders and Job cards and signoff.',
   },
   {
     page: "Discrepancies",
     file: "Discrepancies.md",
     heading: "The screen",
     anchor: "the-screen",
-    text: 'Part · Shows\nTiles · Open, Grounding, Deferred, Resolved this month\nOpen, All · Open reports only, or every report\nEach row · The problem, the aircraft, who reported it and when, its status\nA report\'s status, and what moves it:\n``mermaid stateDiagram-v2 state "Open" as Open state "Grounds aircraft" as Grounds state "Deferred" as Deferred state "Deferral expired" as Expired state "Resolved" as Resolved [*] --> Open: Report a problem [*] --> Grounds: reported as not airworthy Open --> Deferred: Defer (MEL / 91.213) Grounds --> Deferred: Defer (MEL / 91.213) Deferred --> Expired: MEL repair interval runs out Open --> Resolved: Record resolution Grounds --> Resolved: Record resolution Deferred --> Resolved: Record resolution Expired --> Resolved: Record resolution Resolved --> [*] ``\nGrounds aircraft and Deferral expired ground the aircraft; the other statuses do not. A work order holds the repair but never changes the status.',
+    text: "Part · Shows\nTiles · Open, Grounding, Deferred, Resolved this month\nOpen, All · Open reports only, or every report\nEach row · The problem, the aircraft, who reported it and when, its status\nA report's status, and what moves it:\nGrounds aircraft and Deferral expired ground the aircraft; the other statuses do not. A work order holds the repair but never changes the status.",
   },
   {
     page: "Discrepancies",
@@ -650,7 +650,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Flight-Log.md",
     heading: "Flights held for review",
     anchor: "flights-held-for-review",
-    text: 'What happens to a flight after you save it:\n``mermaid flowchart TD A["Save flight"] --> B["Saved on this device, listed in Sync center"] B -->|"connected"| C{"The server checks the entry"} C -->|"refused, for example a grounded aircraft"| D["Stays in Sync center: Needs attention"] D -->|"Edit and retry"| B C -->|"a hold reason applies"| E["Needs review: totals unchanged"] C -->|"nothing in the way"| F["Accepted: totals advance"] E --> G{"An administrator chooses Review"} G -->|"Accept corrected entry and recalculate totals"| F G -->|"Reject entry and exclude it from totals"| H["Rejected: left out of totals"] ``\nA flight that reaches the server after the aircraft moved on is held, not lost. Every reason, with its usual cause, is in Why flights are held. Several flights logged offline on one aircraft are queued in order. If an earlier leg is held, the later legs are held too.',
+    text: "What happens to a flight after you save it:\nA flight that reaches the server after the aircraft moved on is held, not lost. Every reason, with its usual cause, is in Why flights are held. Several flights logged offline on one aircraft are queued in order. If an earlier leg is held, the later legs are held too.",
   },
   {
     page: "Flight log",
@@ -790,7 +790,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Home.md",
     heading: "Find a task",
     anchor: "find-a-task",
-    text: 'Every page is listed in All pages.\nI want to... · Go to\nLog a flight, or fix or import flights · Flight log, imports and corrections\nUse a flight plan or checklist · Flight plans and checklists, guided trial\nReport a problem · Discrepancies, limits and extras\nSee an aircraft\'s status and records · Overview and aircraft, Aircraft page\nTrack inspections, ADs and parts life · Inspections and ADs, AD statuses, Components, Planning\nDo the work and sign it · Work orders, costs, Job cards, signoff rules, logbook entries\nManage stock and buy parts · Inventory, labels and scanning, Receive parts, Purchase orders\nExport records, see history · Records package, Change history, Weekly summary, Reference library\nAdd people and aircraft · Administration, Aircraft setup and transfers, Settings\nWork with no signal · Offline, What the device keeps, When the settings change, Alerts\nFix a problem · Troubleshooting, Files and photos, FAQ\nWho hands what to whom:\n``mermaid flowchart LR P["Pilot: logs flights, reports problems"] M["Mechanic: inspections, work orders, job cards"] A["Administrator: reviews, people, purchasing"] O["Owner, board member: read-only status"] P -->|"problem reports"| M P -->|"held flights to review"| A M -->|"parts requests, certificates to approve"| A M -->|"completed work, what is due"| O A -->|"spend against budget (board)"| O ``',
+    text: "Every page is listed in All pages.\nI want to... · Go to\nLog a flight, or fix or import flights · Flight log, imports and corrections\nUse a flight plan or checklist · Flight plans and checklists, guided trial\nReport a problem · Discrepancies, limits and extras\nSee an aircraft's status and records · Overview and aircraft, Aircraft page\nTrack inspections, ADs and parts life · Inspections and ADs, AD statuses, Components, Planning\nDo the work and sign it · Work orders, costs, Job cards, signoff rules, logbook entries\nManage stock and buy parts · Inventory, labels and scanning, Receive parts, Purchase orders\nExport records, see history · Records package, Change history, Weekly summary, Reference library\nAdd people and aircraft · Administration, Aircraft setup and transfers, Settings\nWork with no signal · Offline, What the device keeps, When the settings change, Alerts\nFix a problem · Troubleshooting, Files and photos, FAQ\nWho hands what to whom:",
   },
   {
     page: "User guide",
@@ -965,7 +965,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Install-Settings-Changes.md",
     heading: "Example",
     anchor: "example",
-    text: "Jordan Lee logged a flight in N206DF at a strip with no signal. Back at KFDK, the app showed:\n> This install's settings changed. They take effect once the entries and > photos waiting on this device have synced; until then this device keeps > syncing to the current server. > > Yours: 1. Other people's: 0.\nA minute later the flight synced. The notice changed to \"This install's settings changed. Reload to apply. After the reload, everyone signs in again on this device.\" Jordan saved the open form and tapped Reload now. The app reloaded with the new settings, and Jordan signed in again.\n``mermaid flowchart TD A[Settings change] --> B{New server address?} B -->|No| D[Reload now] B -->|Yes| C{Online and nothing waiting?} C -->|No| E[App keeps the current server and keeps syncing] E --> C C -->|Yes| D D --> F[App reloads with the new settings] ``",
+    text: "Jordan Lee logged a flight in N206DF at a strip with no signal. Back at KFDK, the app showed:\n> This install's settings changed. They take effect once the entries and > photos waiting on this device have synced; until then this device keeps > syncing to the current server. > > Yours: 1. Other people's: 0.\nA minute later the flight synced. The notice changed to \"This install's settings changed. Reload to apply. After the reload, everyone signs in again on this device.\" Jordan saved the open form and tapped Reload now. The app reloaded with the new settings, and Jordan signed in again.",
   },
   {
     page: "When the settings change",
@@ -1014,7 +1014,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Inventory-and-Parts-Requests.md",
     heading: "A part's journey",
     anchor: "a-parts-journey",
-    text: "``mermaid flowchart LR A[Requested] --> B[On purchase order] B --> C[Received / awaiting issue] C --> D[Fulfilled: issued to a work order] ``\nOne story runs through these pages:\n1. Request the part (this page).\n2. Order it: Purchase orders and vendors.\n3. Receive it: Receive parts.\n4. Issue it to the work order (this page), then see what it cost: Work order costs.",
+    text: "One story runs through these pages:\n1. Request the part (this page).\n2. Order it: Purchase orders and vendors.\n3. Receive it: Receive parts.\n4. Issue it to the work order (this page), then see what it cost: Work order costs.",
   },
   {
     page: "Inventory and parts requests",
@@ -1028,7 +1028,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Inventory-and-Parts-Requests.md",
     heading: "Reserve, order and issue",
     anchor: "reserve-order-and-issue",
-    text: "Administrators move a request on. Each status, and the button that changes it:\n``mermaid flowchart LR Q[Requested] -->|Reserve| R[Reserved] Q -->|Add selected to purchase order| O[On purchase order] O -->|Receive parts| W[Received / awaiting issue] R -->|Issue reserved parts| F[Fulfilled] W -->|Issue reserved parts| F O -->|Record shipment, repairs only| X[Out for repair] X -->|Receive repair return| F ``\nStep · How\nHold stock for the request · Reserve; Release reservation gives it back\nOrder what is short · Select requests with the same vendor, currency and ship-to address, then Add selected to purchase order\nReceive · On the purchase order. Parts received for a request are reserved for it.\nUse the parts · Issue reserved parts\nCancel · Cancel request, a reason, then Cancel request and release reservations\nA request issued in part reads Partially issued. A request that restocks inventory is Fulfilled once its parts arrive.",
+    text: "Administrators move a request on. Each status, and the button that changes it:\nStep · How\nHold stock for the request · Reserve; Release reservation gives it back\nOrder what is short · Select requests with the same vendor, currency and ship-to address, then Add selected to purchase order\nReceive · On the purchase order. Parts received for a request are reserved for it.\nUse the parts · Issue reserved parts\nCancel · Cancel request, a reason, then Cancel request and release reservations\nA request issued in part reads Partially issued. A request that restocks inventory is Fulfilled once its parts arrive.",
   },
   {
     page: "Inventory and parts requests",
@@ -1112,7 +1112,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Job-Cards.md",
     heading: "Who can sign",
     anchor: "who-can-sign",
-    text: 'Signoff · Who · Why\nTechnician · Anyone with maintenance permission on the aircraft · 14 CFR 43.3(d) lets supervised uncertificated people do the work\nInspection · A different person, with an approved, numbered mechanic certificate issued on or before today · It is the approval under 14 CFR 43.7\nA pilot certificate alone does not qualify. A card from new to completed:\n``mermaid flowchart TD A["New job card: saved as Ready, completion date filled in"] --> D["Technician signoff"] D --> E{"Inspection signoff required?"} E -->|"yes"| F["Inspection signoff by a different person,<br/>with an approved mechanic certificate"] E -->|"no"| G["Task status set to completed, saved"] F --> G D -.->|"content or evidence changed"| X["Signoffs cleared: sign again"] F -.->|"content or evidence changed"| X X --> D ``\nWhy a click cannot sign, and what clears a signoff, is in Signoff messages and rules.',
+    text: "Signoff · Who · Why\nTechnician · Anyone with maintenance permission on the aircraft · 14 CFR 43.3(d) lets supervised uncertificated people do the work\nInspection · A different person, with an approved, numbered mechanic certificate issued on or before today · It is the approval under 14 CFR 43.7\nA pilot certificate alone does not qualify. A card from new to completed:\nWhy a click cannot sign, and what clears a signoff, is in Signoff messages and rules.",
   },
   {
     page: "Job cards and signoff",
@@ -1175,7 +1175,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Mechanic.md",
     heading: "A work order's life",
     anchor: "a-work-orders-life",
-    text: '``mermaid flowchart LR A["Open the work order"] --> B["Add tasks"] B --> C["Request and use parts"] C --> D["Sign each job card"] D --> E["Close the work order"] E --> F["Logbook entry, signed on paper"] F --> R["Record resolution on the problem report"] R --> M["Mark resolved"] E -.->|"mistake found later"| G["Revise with a reason"] ``\nBefore closing, you can still change tasks and cards. After it, you can only add a revision.',
+    text: "Before closing, you can still change tasks and cards. After it, you can only add a revision.",
   },
   {
     page: "Mechanic and inspector guide",
@@ -1287,7 +1287,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Offline.md",
     heading: "Example",
     anchor: "example",
-    text: "Jordan Lee flew N206DF from KFDK and landed at a strip with no signal. At the ramp, Jordan opened Log flight, entered the flight and saved it. The app said the entry was waiting to send. A problem report for the left landing light went the same way. Back at KFDK the phone reconnected. Both entries sent by themselves, and the flight log showed them a minute later.\n``mermaid flowchart LR A[No signal: save a flight] --> B[Pending entry on the device] B --> C[Signal returns] C --> D[App sends the entry] D --> E{Server accepts it?} E -->|Yes| F[Synced: in the flight log] E -->|Held| G[Needs review by an administrator] E -->|Refused| H[Needs attention: fix and retry] ``",
+    text: "Jordan Lee flew N206DF from KFDK and landed at a strip with no signal. At the ramp, Jordan opened Log flight, entered the flight and saved it. The app said the entry was waiting to send. A problem report for the left landing light went the same way. Back at KFDK the phone reconnected. Both entries sent by themselves, and the flight log showed them a minute later.",
   },
   {
     page: "Offline",
@@ -1322,7 +1322,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Offline.md",
     heading: "Signing out",
     anchor: "signing-out",
-    text: 'Sign out with the arrow beside your name (or Sign out in More on a phone). It deletes from the device everything the app keeps for you: the copy of the Flight Program, pending entries and photos, favorites, unsent drafts, and manuals kept on the device. Theme, larger text, collapsed menu groups and label printer settings stay.\nIf anything has not synced, the app asks first, for example "2 entries and 1 photo haven\'t synced":\n``mermaid flowchart TD A[Sign out] --> B{Entries or photos not synced?} B -->|No| C[Device cleared and signed out] B -->|Yes| D[The app asks first] D -->|Stay signed in| E[Nothing deleted. They send when connected.] D -->|Delete and sign out| F[Unsynced entries and photos deleted for good] ``\nOn a shared device, entries someone else left stay until they sign in.\nA session that ends without signing out (after seven days, or when an administrator resets your password or disables your account) removes the copy and kept manuals when next connected. Pending entries and photos stay and sync when you sign in again.',
+    text: 'Sign out with the arrow beside your name (or Sign out in More on a phone). It deletes from the device everything the app keeps for you: the copy of the Flight Program, pending entries and photos, favorites, unsent drafts, and manuals kept on the device. Theme, larger text, collapsed menu groups and label printer settings stay.\nIf anything has not synced, the app asks first, for example "2 entries and 1 photo haven\'t synced":\nOn a shared device, entries someone else left stay until they sign in.\nA session that ends without signing out (after seven days, or when an administrator resets your password or disables your account) removes the copy and kept manuals when next connected. Pending entries and photos stay and sync when you sign in again.',
   },
   {
     page: "Offline",
@@ -1371,7 +1371,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Overview-and-Aircraft.md",
     heading: "Aircraft status",
     anchor: "aircraft-status",
-    text: 'The app checks in this order and shows the first status that applies:\n``mermaid flowchart TD G{"Anything overdue, a grounding problem open,<br/>a deferral expired, or the profile marked grounded?"} S{"A setup step with no data yet?"} D{"Anything due soon?"} G -->|yes| GR["Grounded: Not OK to fly"] G -->|no| S S -->|yes| SI["Setup incomplete: OK to fly"] S -->|no| D D -->|yes| DS["Due soon: OK to fly"] D -->|no| AW["Airworthy: OK to fly"] ``\nStatus · Means\nAirworthy · Nothing due soon or overdue, and setup is complete\nDue soon · An inspection, component limit or AD comes due soon, or a deferral expires within 3 days\nSetup incomplete · A setup step has no data yet; it shows the missing steps. It does not ground the aircraft\nGrounded · Something is overdue, a grounding problem is open, a deferral has expired, or the profile is marked grounded\n"Missing information never implies aircraft readiness." Only a fully set-up aircraft can read Airworthy.',
+    text: 'The app checks in this order and shows the first status that applies:\nStatus · Means\nAirworthy · Nothing due soon or overdue, and setup is complete\nDue soon · An inspection, component limit or AD comes due soon, or a deferral expires within 3 days\nSetup incomplete · A setup step has no data yet; it shows the missing steps. It does not ground the aircraft\nGrounded · Something is overdue, a grounding problem is open, a deferral has expired, or the profile is marked grounded\n"Missing information never implies aircraft readiness." Only a fully set-up aircraft can read Airworthy.',
   },
   {
     page: "Overview and aircraft",
@@ -1581,7 +1581,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Purchase-Orders-and-Vendors.md",
     heading: "Statuses",
     anchor: "statuses",
-    text: "``mermaid stateDiagram-v2 [*] --> Draft: Save draft PO Draft --> Issued: Issue PO Issued --> Draft: Revise PO Issued --> Shipped: Record shipment Issued --> Received: Receive parts Shipped --> Received: Receive parts Received --> Closed: Close PO Draft --> Cancelled: Cancel PO Issued --> Cancelled: Cancel PO ``\nA part shipment or receipt reads Partially shipped or Partially received. The list filters by all these statuses. Its tiles count drafts, open orders and orders whose delivery is overdue.\nButton · Does\nEdit draft · Changes a draft\nRecord shipment · Records date, carrier, tracking and quantities. Partial shipments are allowed.\nRevise PO · Returns an issued order to draft, with a reason, before any shipment or receipt. Old revisions stay in history.\nCancel PO · Cancels a draft or issued order, with a reason. After a receipt it reads Cancel remaining and close: received items stay in stock.\nClose PO · Closes an order once every quantity is received or cancelled\nPrint PO, Save PO PDF · The order as a PDF\nAttach PDFs or photos (PDF, JPEG, PNG or WebP, up to 7 MiB) to the order or to a receipt. After delivery activity, quantities cannot be silently edited. A component out for repair must be received back before its order can be cancelled.",
+    text: "A part shipment or receipt reads Partially shipped or Partially received. The list filters by all these statuses. Its tiles count drafts, open orders and orders whose delivery is overdue.\nButton · Does\nEdit draft · Changes a draft\nRecord shipment · Records date, carrier, tracking and quantities. Partial shipments are allowed.\nRevise PO · Returns an issued order to draft, with a reason, before any shipment or receipt. Old revisions stay in history.\nCancel PO · Cancels a draft or issued order, with a reason. After a receipt it reads Cancel remaining and close: received items stay in stock.\nClose PO · Closes an order once every quantity is received or cancelled\nPrint PO, Save PO PDF · The order as a PDF\nAttach PDFs or photos (PDF, JPEG, PNG or WebP, up to 7 MiB) to the order or to a receipt. After delivery activity, quantities cannot be silently edited. A component out for repair must be received back before its order can be cancelled.",
   },
   {
     page: "Purchase orders and vendors",
@@ -1854,7 +1854,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Troubleshooting.md",
     heading: "Troubleshooting",
     anchor: "troubleshooting",
-    text: "Find the message you see, then follow the fix. Messages are quoted as the app shows them.\nExample. Jordan Lee saved a flight in N206DF and the Sync center showed Needs attention because the aircraft readings had changed. Jordan chose Edit and retry, checked the new starting readings, and saved again.\nWhere to start:\n``mermaid flowchart TD A[Something is not working] --> B{Does the top bar say Offline?} B -->|Yes| C[Connect. Flights and problem reports still save and send later.] B -->|No| D{Is there a message?} D -->|Yes| E[Find it on this page and follow the fix] D -->|No| F[Reload the page] E --> G{Fixed?} F --> G G -->|No| H[Export pending entries in Sync center, then tell your Flight Program administrator] ``",
+    text: "Find the message you see, then follow the fix. Messages are quoted as the app shows them.\nExample. Jordan Lee saved a flight in N206DF and the Sync center showed Needs attention because the aircraft readings had changed. Jordan chose Edit and retry, checked the new starting readings, and saved again.\nWhere to start:",
   },
   {
     page: "Troubleshooting",
@@ -1952,7 +1952,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Work-Orders.md",
     heading: "Work orders",
     anchor: "work-orders",
-    text: 'A work order (WO-YYYY-NNNN) holds the requested work on one aircraft, from opening to close-out. It is under Maintain. Closing it records inspection compliance, moves the parts you installed or removed and locks the hours.\nCreating or changing an order needs maintenance permission and a connection. Offline, you see "Cached work orders are available. Reconnect to make changes."\n``mermaid flowchart LR A["Open"] --> B["Tasks"] B --> C["Parts"] C --> D["Job cards signed"] D --> E["Close-out"] E --> F["Logbook entry"] ``',
+    text: 'A work order (WO-YYYY-NNNN) holds the requested work on one aircraft, from opening to close-out. It is under Maintain. Closing it records inspection compliance, moves the parts you installed or removed and locks the hours.\nCreating or changing an order needs maintenance permission and a connection. Offline, you see "Cached work orders are available. Reconnect to make changes."',
   },
   {
     page: "Work orders",
@@ -1973,7 +1973,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     file: "Work-Orders.md",
     heading: "Work the order",
     anchor: "work-the-order",
-    text: '- Tasks: each task has a Status list: requested, in-progress, parts-delay, completed or cancelled. Reorder tasks with Move up and Move down.\n- Job cards: open one to record work and signoffs (Job cards). Add missing job card templates never makes duplicates.\n- Parts: Request parts for task on a saved task (Parts).\n- Records: attach PDF, JPEG or PNG files up to 7 MiB each after opening.\n- Costs: see Work order costs.\nYou set the order\'s own Status from the list open, in-progress, awaiting-approval, parts-delay, completed or cancelled. It does not follow its tasks.\n``mermaid stateDiagram-v2 state "open, in-progress, awaiting-approval or parts-delay" as Working [*] --> Working: Open work order Working --> completed: Close-out Working --> cancelled: Set Status to cancelled completed --> completed: Revise work order cancelled --> cancelled: Revise work order ``\nA task with job cards can be marked completed only when every card is completed with its required signoffs.',
+    text: "- Tasks: each task has a Status list: requested, in-progress, parts-delay, completed or cancelled. Reorder tasks with Move up and Move down.\n- Job cards: open one to record work and signoffs (Job cards). Add missing job card templates never makes duplicates.\n- Parts: Request parts for task on a saved task (Parts).\n- Records: attach PDF, JPEG or PNG files up to 7 MiB each after opening.\n- Costs: see Work order costs.\nYou set the order's own Status from the list open, in-progress, awaiting-approval, parts-delay, completed or cancelled. It does not follow its tasks.\nA task with job cards can be marked completed only when every card is completed with its required signoffs.",
   },
   {
     page: "Work orders",

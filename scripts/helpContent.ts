@@ -20,6 +20,8 @@ export const HELP_MODULE = "src/domain/helpSections.ts";
 const SKIPPED_PAGES = new Set(["_Sidebar.md"]);
 const SECTION_HEADING = /^#{2,3} (.+)$/;
 const LIST_ITEM = /^([-*]|\d+\.) /;
+const MERMAID_FENCE = "```mermaid";
+const CLOSING_FENCE = "```";
 
 /** One section of a wiki page, as the generated module stores it. */
 export interface HelpSectionText {
@@ -100,12 +102,27 @@ function readWikiPages(dir: string): { file: string; text: string }[] {
     }));
 }
 
+// A diagram flattens into node ids and arrows, up to a third of a 1,500
+// character search result for a model to untangle, and the prose around it
+// already says the same. Every fence in the wiki is a diagram; one left
+// open drops the rest of its section, which a test would show.
+function withoutDiagrams(lines: string[]): string[] {
+  let inDiagram = false;
+  return lines.filter((raw) => {
+    const line = raw.trim();
+    const closes = inDiagram && line === CLOSING_FENCE;
+    if (!inDiagram && line === MERMAID_FENCE) inDiagram = true;
+    if (closes) inDiagram = false;
+    return !inDiagram && !closes;
+  });
+}
+
 // Wrapped lines are joined back into one line per paragraph, list item or
 // table row, so steps still read in order and bold that wraps is stripped.
-function plainText(lines: string[]): string {
+function plainText(sectionLines: string[]): string {
   const blocks: string[] = [];
   let open = false;
-  for (const raw of lines) {
+  for (const raw of withoutDiagrams(sectionLines)) {
     const line = keptLine(raw);
     if (line === undefined) continue;
     const row = raw.trim().startsWith("|");

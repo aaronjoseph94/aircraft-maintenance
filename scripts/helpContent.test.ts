@@ -34,6 +34,12 @@ it("leaves the sidebar out, since it only repeats the page list", () => {
   expect(helpModuleSource(REPO_ROOT)).not.toContain("_Sidebar.md");
 });
 
+it("holds no diagram source, which reads as noise in a search result", () => {
+  const source = helpModuleSource(REPO_ROOT);
+  expect(source).not.toContain("mermaid");
+  expect(source).not.toContain("flowchart");
+});
+
 describe("splitSections", () => {
   const PAGE = [
     "# Settings",
@@ -80,6 +86,35 @@ describe("splitSections", () => {
         ].join("\n"),
       },
     ]);
+  });
+
+  it("leaves a mermaid diagram out and keeps the prose around it", () => {
+    const page = [
+      "# Alerts",
+      "",
+      "## How an alert travels",
+      "",
+      "Each alert reaches you like this:",
+      "",
+      "```mermaid",
+      "flowchart TD",
+      "  A[Something needs attention] --> B[Alert under the bell]",
+      "```",
+      "",
+      "Open the bell to read it.",
+      "",
+      "## Only a diagram",
+      "",
+      "```mermaid",
+      "flowchart TD",
+      "  A --> B",
+      "```",
+    ].join("\n");
+    const [travels, ...rest] = splitSections("Alerts.md", page);
+    expect(travels.text).toBe(
+      "Each alert reaches you like this:\nOpen the bell to read it.",
+    );
+    expect(rest).toEqual([]);
   });
 
   it("anchors a heading as GitHub does", () => {
