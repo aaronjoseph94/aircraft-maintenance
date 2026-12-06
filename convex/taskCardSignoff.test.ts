@@ -361,6 +361,16 @@ describe("signing a job card", () => {
         }),
     ],
     [
+      // Before the inspector's own checks (here, no certificate), as the base.
+      "Enter a completion date (today or earlier) before signing or completing this job card.",
+      "inspector",
+      "inspection",
+      (f) =>
+        f.store({
+          technicianSignoff: { userId: "someone", name: "Someone", at: 1 },
+        }),
+    ],
+    [
       "Job card maintenance access denied.",
       "reader",
       "technician",
