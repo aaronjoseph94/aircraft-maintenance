@@ -99,7 +99,6 @@ import {
   taskStatusChoices,
   taskWritable,
   type TaskCard,
-  type TaskCardCommand,
   type TaskCardFields,
   type TaskCardSave,
   type TaskLink,
@@ -120,7 +119,13 @@ import { NumberInput } from "./NumberInput";
 const WORKSPACE_LOADING = "Loading the workspace…";
 const OFFLINE_SIGNOFF = "You are offline. Reconnect to sign this job card.";
 // Stored cards start at version 1, so this is said of none of them.
-const NO_REASON = { text: "", version: 0 };
+const NO_REASON: SaidReason = { text: "", version: 0 };
+// The server refuses a version someone else has moved past in these words. A
+// signoff click says plainly that it lost that race and what to do.
+const STALE_CARD = "Job card changed. Reopen it before saving.";
+const STALE_SIGNOFF =
+  "Someone else changed this job card, so it was not signed. Reload it and sign again.";
+const SAVED_NOT_SIGNED = "Your changes were saved but not signed.";
 // The server moves a date it filled in to the signing day, so a job signed a
 // day late is dated that day unless a person enters the day it was finished,
 // or keeps the date filled in as that day (14 CFR 43.9(a)(2)).
@@ -178,14 +183,17 @@ export type CardLine = {
 type CardView = TableView<CardLine, keyof typeof CARD_SORTS>;
 type SignKind = "technician" | "inspection";
 type Signature = NonNullable<TaskCard["technicianSignoff"]>;
-/** Why the last signoff click could not sign, said of one version of the
- * card: once the card changes, the reason no longer describes it and reads
- * "". */
+/** Why the last signoff click could not sign, said of the version of the
+ * card the click started from. A reason the device judged reads "" once the
+ * card changes, since it no longer describes it; the server's refusal
+ * `holds` on later versions, because a change by someone else may be why the
+ * server refused. */
 type SignRefusal = {
   reason: string;
-  setReason: (text: string, version: number) => void;
+  setReason: (text: string, version: number, holds?: boolean) => void;
   clearReason: () => void;
 };
+type SaidReason = { text: string; version: number; holds?: true };
 /** A card form's signoff in flight and the reason its last click could not
  * sign. Held by the dialog: a save remounts the form, and neither may go
  * with it. */
@@ -760,7 +768,8 @@ function JobCardSignoffs({ card }: { card: TaskCard }) {
     const refusal = listSignRefusal(workspace, card, kind);
     if (refusal) return say(refusal);
     setBusy(kind);
-    await withCardError(say, () =>
+    say("");
+    const failure = await signoffFailure(() =>
       workspace.backend!.taskCard({
         action: "sign",
         uuid: card.uuid,
@@ -768,6 +777,7 @@ function JobCardSignoffs({ card }: { card: TaskCard }) {
         kind,
       }),
     );
+    if (failure) setReason(failure, card.version, true);
     setBusy(undefined);
   }
   return (
@@ -1163,11 +1173,15 @@ function useSignoffState(card: TaskCard | undefined): SignoffState {
 function useSignRefusal(card: TaskCard | undefined): SignRefusal {
   const [said, setSaid] = useState(NO_REASON);
   return {
-    reason: said.version === card?.version ? said.text : "",
-    setReason: (text, version) => setSaid({ text, version }),
+    reason: card && describes(said, card.version) ? said.text : "",
+    setReason: (text, version, holds) =>
+      setSaid(holds ? { text, version, holds } : { text, version }),
     clearReason: () => setSaid(NO_REASON),
   };
 }
+
+const describes = (said: SaidReason, version: number) =>
+  said.version === version || (!!said.holds && version > said.version);
 
 // A card the screen does not hold belongs to a work order older than the
 // workspace keeps: it loads with that order, so a uuid never opens a blank
@@ -2316,9 +2330,9 @@ const saveCommand = (e: Editor): TaskCardSave => ({
 });
 
 // One click signs: unsaved changes are saved first, and nothing is saved for
-// a signoff that could not follow. The card is judged as the save would
-// leave it (taskCardSignoffRefusal): a save that closed it could not be
-// taken back.
+// a signoff the device can tell could not follow. The card is judged as the
+// save would leave it (taskCardSignoffRefusal): a save that closed it could
+// not be taken back. A refusal only the server sees keeps the save.
 async function signCard(e: Editor, initial: TaskCard, kind: SignKind) {
   const { signoff } = e;
   if (signoff.busy) return;
@@ -2329,28 +2343,41 @@ async function signCard(e: Editor, initial: TaskCard, kind: SignKind) {
   if (refusal) return signoff.setReason(refusal, initial.version);
   signoff.setBusy(kind);
   signoff.clearReason();
-  const saved = !unsaved || (await sendForSignoff(e, unsaved));
-  // The save made the next version, which the signoff is sent for.
-  const version = initial.version + (unsaved ? 1 : 0);
-  if (saved)
-    await sendForSignoff(e, {
-      action: "sign",
-      uuid: initial.uuid,
-      version,
-      kind,
-    });
+  const failure = await sendSignoffClick(e, initial, unsaved, kind);
+  if (failure) signoff.setReason(failure, initial.version, true);
   signoff.setBusy(undefined);
 }
 
-// Sends one command of a signoff click and says a refusal of the version of
-// the card it was sent for. Resolves to whether the command went through.
-async function sendForSignoff(e: Editor, command: TaskCardCommand) {
+// Sends a signoff click's save, if it has one, then its signoff. Resolves to
+// why the card was not signed, or "" once it is. The save and the signoff
+// are two transactions, so a signoff the server refuses after the save says
+// the save was kept.
+async function sendSignoffClick(
+  e: Editor,
+  initial: TaskCard,
+  unsaved: TaskCardSave | undefined,
+  kind: SignKind,
+) {
+  if (unsaved) {
+    const refused = await signoffFailure(() => e.backend!.taskCard(unsaved));
+    if (refused) return refused;
+  }
+  // The save made the next version, which the signoff is sent for.
+  const version = initial.version + (unsaved ? 1 : 0);
+  const sign = { action: "sign", uuid: initial.uuid, version, kind } as const;
+  const failure = await signoffFailure(() => e.backend!.taskCard(sign));
+  return failure && unsaved ? `${SAVED_NOT_SIGNED} ${failure}` : failure;
+}
+
+// Runs one command of a signoff click. Resolves to why the server refused
+// it, in plain words, or "" when it went through.
+async function signoffFailure(command: () => Promise<unknown>) {
   try {
-    await e.backend!.taskCard(command);
-    return true;
+    await command();
+    return "";
   } catch (error) {
-    e.signoff.setReason(cardErrorText(error), command.version);
-    return false;
+    const text = cardErrorText(error);
+    return text === STALE_CARD ? STALE_SIGNOFF : text;
   }
 }
 

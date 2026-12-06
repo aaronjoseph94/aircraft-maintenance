@@ -393,6 +393,16 @@ const SIGN_REASON = 5;
 const NO_REASON = { text: "", version: 0 };
 // A reason is said of one version of the card; every test card is version 1.
 const said = (text: string) => ({ text, version: 1 });
+// The server's refusal holds on later versions of the card.
+const serverSaid = (text: string, version = 1) => ({
+  text,
+  version,
+  holds: true,
+});
+const STALE_CARD = "Job card changed. Reopen it before saving.";
+const STALE_SIGNOFF =
+  "Someone else changed this job card, so it was not signed. Reload it and sign again.";
+const SAVED_NOT_SIGNED = "Your changes were saved but not signed.";
 const listCards = (cards: TaskCard[], signing?: string, reason = NO_REASON) => {
   workspace.snapshot = snapshot(cards);
   return render(
@@ -501,20 +511,28 @@ it.each<[string, Partial<TaskCard>, () => void, "Technician" | "Inspection"]>([
   },
 );
 
-it("shows the server's refusal beside the buttons until the card changes", async () => {
-  const refusal = "Job card changed. Reopen it before saving.";
+it("shows the server's refusal beside the buttons, still once the card has changed", async () => {
+  const refusal = "Job card maintenance access denied.";
   const refused = card(25, ON_ITEM);
   listCards([refused]);
   taskCard.mockRejectedValue(new Error(refusal));
   await hooks.clicks.get("Technician signoff")!();
   await settled();
-  expect(hooks.updates[SIGN_REASON]).toEqual([said(""), said(refusal)]);
-  const shown =
-    /role="alert"[^>]*>Job card changed\. Reopen it before saving\./;
-  expect(listCards([refused], undefined, said(refusal))).toMatch(shown);
-  // The reason was said of version 1: it does not describe the card now.
+  const held = serverSaid(refusal);
+  expect(hooks.updates[SIGN_REASON]).toEqual([said(""), held]);
+  const shown = /role="alert"[^>]*>Job card maintenance access denied\./;
+  expect(listCards([refused], undefined, held)).toMatch(shown);
+  // A change by someone else may be why the server refused.
   const changed = { ...refused, version: 2 };
-  expect(listCards([changed], undefined, said(refusal))).not.toMatch(shown);
+  expect(listCards([changed], undefined, held)).toMatch(shown);
+});
+
+it("says from a list that someone else changed the card, when the server finds it stale", async () => {
+  listCards([card(25, ON_ITEM)]);
+  taskCard.mockRejectedValue(new Error(STALE_CARD));
+  await hooks.clicks.get("Technician signoff")!();
+  await settled();
+  expect(hooks.updates[SIGN_REASON].at(-1)).toEqual(serverSaid(STALE_SIGNOFF));
 });
 
 const SIGNING_DATE =
@@ -638,28 +656,38 @@ it.each<[string, Partial<TaskCardFields>, () => void]>([
   },
 );
 
-it("says why the server refused the form's save or its signoff, of the version refused", async () => {
-  const stored = card(30);
-  openForm(stored, { findings: "Seal worn" });
-  taskCard.mockRejectedValueOnce(new Error("Job card changed."));
+it("says why the server refused the form's save, and signs nothing", async () => {
+  openForm(card(30), { findings: "Seal worn" });
+  taskCard.mockRejectedValueOnce(new Error(STALE_CARD));
   await hooks.clicks.get("Technician signoff")!();
   await settled();
-  // A refused save signs nothing.
   expect(sent()).toMatchObject([{ action: "save" }]);
-  expect(hooks.updates[FORM_REASON].at(-1)).toEqual(said("Job card changed."));
-  taskCard.mockReset();
-  openForm(stored, { findings: "Seal worn" });
-  taskCard.mockResolvedValueOnce(undefined);
-  taskCard.mockRejectedValueOnce(new Error("Make the task ready."));
-  await hooks.clicks.get("Technician signoff")!();
-  await settled();
-  // The save went through, so the reason is said of the saved card.
-  expect(hooks.updates[FORM_REASON].at(-1)).toEqual({
-    text: "Make the task ready.",
-    version: 2,
-  });
+  expect(hooks.updates[FORM_REASON].at(-1)).toEqual(serverSaid(STALE_SIGNOFF));
   expect(hooks.updates[FORM_BUSY]).toEqual(["technician", undefined]);
 });
+
+it.each([
+  ["Make the task ready.", "Make the task ready."],
+  ["a stale version", STALE_CARD, STALE_SIGNOFF],
+])(
+  "says the form's save was kept when the server refuses its signoff: %s",
+  async (_name, refusal, shown = refusal) => {
+    const stored = card(30);
+    openForm(stored, { findings: "Seal worn" });
+    taskCard.mockResolvedValueOnce(undefined);
+    taskCard.mockRejectedValueOnce(new Error(refusal));
+    await hooks.clicks.get("Technician signoff")!();
+    await settled();
+    expect(sent()).toMatchObject([{ action: "save" }, { ...SIGN, version: 2 }]);
+    const reason = serverSaid(`${SAVED_NOT_SIGNED} ${shown}`);
+    expect(hooks.updates[FORM_REASON].at(-1)).toEqual(reason);
+    // Shown on the saved card, and on a card someone else changed since.
+    for (const version of [2, 3]) {
+      const html = openForm({ ...stored, version }, {}, { reason });
+      expect(words(html)).toContain(`${SAVED_NOT_SIGNED} ${shown}`);
+    }
+  },
+);
 
 it("shows the form's reason until the card changes or the form is edited", () => {
   const stored = card(30);
