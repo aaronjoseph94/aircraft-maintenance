@@ -129,6 +129,11 @@
     drop-shadow(0 8px 9px rgba(15, 27, 61, 0.14));
   --scrim: rgba(15, 27, 61, 0.36);
   --focus-ring: var(--blue);
+  /* Text fields, search bars and dropdowns mark focus with an accent border
+   * and a soft halo, quieter than the solid ring on buttons and links. The
+   * border change carries the 3:1 contrast; the halo only adds emphasis. */
+  --field-focus-border: var(--blue);
+  --field-focus-halo: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent);
   /* On the header band one colour cannot mark focus: white fades on its
    * pale end and ink on its deep end. An ink outline over a white halo keeps
    * one of the two at 3:1 or more on every part of it, in both themes. */
