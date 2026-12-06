@@ -107,7 +107,10 @@ export function FaaKeySettings({ level = 2 }: { level?: 2 | 3 }) {
       action={<FaaKeyUpdateButton label="Update FAA API key" compact />}
     >
       <p className="set-hint">
-        Alerts start {RENEWAL_WARNING_DAYS} days before expiry.
+        From {RENEWAL_WARNING_DAYS} days before the key expires, system
+        administrators get an alert under the bell and in the daily email, and
+        an urgent alert once it has expired. Renew the key on the FAA website,
+        then enter the new key and its expiration date here.
       </p>
       <p>
         <a
@@ -168,7 +171,7 @@ export function FaaKeyUpdateButton({
           onSaved={() => {
             setOpen(false);
             setNotice(
-              "New key verified and saved; alerts follow its expiry date.",
+              "Replacement key verified with FAA and saved. Its expiring date and alerts now follow the new expiration date.",
             );
           }}
         />
@@ -300,11 +303,11 @@ function useKeyReplacement(onSaved: () => void) {
       onSaved();
     } catch (error) {
       // A refusal shows the server's reason; a fault that production hides
-      // gets advice naming the likely causes.
+      // gets advice naming every likely cause.
       setError(
         errorText(
           error,
-          "Update not confirmed. Check the key, date, connection and access; refresh before retrying.",
+          "Unable to confirm the update. Check the key, future expiration date, connection, and administrator access. Refresh to check the saved expiration date before retrying.",
         ),
       );
     } finally {
