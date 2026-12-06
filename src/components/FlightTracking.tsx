@@ -16,7 +16,7 @@
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowsClockwise, X } from "@phosphor-icons/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWorkspace } from "../data/store";
 import {
   fleetCounts,
@@ -437,8 +437,18 @@ function AircraftCard({
   onClose: () => void;
 }) {
   const { position } = row;
+  const card = useRef<HTMLElement>(null);
+  // The card sits under the list and pager, off-screen on a phone, so a
+  // tap on a row brings it into view.
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: "nearest" });
+  }, [row.key]);
   return (
-    <aside className="tracking-card" aria-label={`${row.registration} details`}>
+    <aside
+      ref={card}
+      className="tracking-card"
+      aria-label={`${row.registration} details`}
+    >
       <div className="tracking-card-head">
         <h3>{row.registration}</h3>
         <button

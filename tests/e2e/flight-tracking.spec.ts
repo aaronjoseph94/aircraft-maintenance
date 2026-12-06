@@ -180,6 +180,21 @@ test("on a phone the list fits the width and takes a thumb", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(PHONE.width);
+  const list = page.locator(".tracking-list .table-wrap");
+  expect(
+    await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  const listed = row(page, "N208DF");
+  await listed.scrollIntoViewIfNeeded();
+  for (const cell of [
+    listed.locator(".ds-pill"),
+    listed.locator(".tracking-facts"),
+  ])
+    await expect(cell).toBeInViewport();
+  await pick(page, "N208DF").click();
+  await expect(
+    page.getByRole("complementary", { name: "N208DF details" }),
+  ).toBeInViewport();
 });
 
 test("Flightradar24 positions carry its credit line", async ({ page }) => {

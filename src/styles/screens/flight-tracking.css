@@ -5,8 +5,10 @@
  * Layer: UI. Styles for src/components/FlightTracking.tsx.
  * Dependencies: src/styles/tokens.css (colours, spacing, radii, type).
  *
- * One board in every theme, from the app's tokens. Rows wrap and the table
- * scrolls inside its own frame, so the screen fits a 390 px phone.
+ * One board in every theme, from the app's tokens. The Flying column wraps,
+ * and below 760 px each row stacks into a box with no columns, so Last seen
+ * and the flight facts stay in view on a 390 px phone with no sideways
+ * scroll; the sortable headers become "Sort by" pills there.
  */
 .flight-tracking {
   display: grid;
@@ -146,6 +148,8 @@
   font-size: var(--fs-meta);
 }
 .tracking-facts {
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -183,6 +187,97 @@
 }
 
 @media (max-width: 759px) {
+  .tracking-table,
+  .tracking-table > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .tracking-list .table-wrap {
+    overflow: visible;
+  }
+  .tracking-table > thead {
+    display: block;
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .tracking-table > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .tracking-table > thead > tr::before {
+    content: "Sort by";
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .tracking-table > thead > tr > th {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .tracking-table > thead > tr > th:not(.dt-th) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tracking-table > thead .dt-sort {
+    flex-direction: row;
+    margin: 0;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+  }
+  .tracking-table
+    > thead
+    th:is([aria-sort="ascending"], [aria-sort="descending"])
+    > .dt-sort {
+    border-color: var(--selected-ring);
+    background: var(--selected);
+  }
+  /* The registration and model beside the Last seen pill, the flight facts
+   * and the Flight Program under them; the stripe stays on the left. */
+  .tracking-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "aircraft seen"
+      "facts facts"
+      "program program";
+    align-items: center;
+    column-gap: var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) calc(var(--space-3) + 6px);
+    border-bottom: 1px solid var(--border);
+  }
+  .tracking-table > tbody > .tracking-row:last-child {
+    border-bottom: 0;
+  }
+  .tracking-row > td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .tracking-row > td:first-child {
+    position: static;
+    grid-area: aircraft;
+    padding-inline-start: 0;
+  }
+  .tracking-row > td:nth-child(2) {
+    grid-area: program;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .tracking-row > td:nth-child(3) {
+    grid-area: seen;
+  }
+  .tracking-row > td.tracking-facts {
+    grid-area: facts;
+  }
   .tracking-board {
     padding: var(--space-2);
   }
