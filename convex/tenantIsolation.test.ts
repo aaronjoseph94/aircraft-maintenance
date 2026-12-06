@@ -748,6 +748,18 @@ const CASES: Case[] = [
   callAction(api.tracking.route, "A's flight", (a) =>
     stampB({ flightUuid: a.row.flights.uuid }),
   ).refuses(FLIGHT_NOT_FOUND),
+  callAction(api.trackingFleet.refresh, "A's aircraft", (a) =>
+    stampB({ aircraftUuids: [B_AIRCRAFT, a.row.aircraft.uuid] }),
+  ).refuses(TRACKING_DENIED),
+  {
+    ...callQuery(api.trackingFleet.positions, "A's fleet", () => ({})).returns([
+      expect.objectContaining({
+        registration: "N0B",
+        program: "Program B",
+      }),
+    ]),
+    outsiderOnly: true,
+  },
   callQuery(api.groupDeletion.preview, "A's administrators", (a) =>
     stampB({ id: a.adminGroup }),
   ).refuses(GROUP_NOT_FOUND),

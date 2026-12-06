@@ -100,6 +100,7 @@ import type * as taskImports from "../taskImports.js";
 import type * as tracking from "../tracking.js";
 import type * as trackingBudget from "../trackingBudget.js";
 import type * as trackingFetch from "../trackingFetch.js";
+import type * as trackingFleet from "../trackingFleet.js";
 import type * as trackingGuards from "../trackingGuards.js";
 import type * as trackingSettings from "../trackingSettings.js";
 import type * as trackingSnapshot from "../trackingSnapshot.js";
@@ -211,6 +212,7 @@ declare const fullApi: ApiFromModules<{
   tracking: typeof tracking;
   trackingBudget: typeof trackingBudget;
   trackingFetch: typeof trackingFetch;
+  trackingFleet: typeof trackingFleet;
   trackingGuards: typeof trackingGuards;
   trackingSettings: typeof trackingSettings;
   trackingSnapshot: typeof trackingSnapshot;
