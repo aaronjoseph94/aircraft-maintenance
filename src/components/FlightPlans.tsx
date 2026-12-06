@@ -48,6 +48,7 @@ import {
   AirplaneTakeoff,
   CheckCircle,
   Copy,
+  FilePdf,
   HourglassMedium,
   Info,
   Path,
@@ -897,23 +898,28 @@ function PlanSource(props: {
 }) {
   const { draft } = props;
   return (
-    <>
-      <p className="callout">
+    <div className="ops-plan-source">
+      <p className="ops-plan-source-file">
+        <FilePdf size={18} aria-hidden="true" />
+        <span>
+          {draft.sourceName} · Original aircraft:{" "}
+          <strong>{draft.registration || "Not found"}</strong>.
+        </span>
+      </p>
+      <p className="muted">
         {props.copying
           ? "Set the flight date and departure time before saving. "
           : ""}
-        {draft.sourceName} · Original aircraft:{" "}
-        <strong>{draft.registration || "Not found"}</strong>. Review the
-        extracted values. Cycles and landings default to one; confirm them for
-        this flight. All times below are UTC.
+        Review the extracted values. Cycles and landings default to one; confirm
+        them for this flight. All times below are UTC.
       </p>
       {props.unmatched && (
-        <p className="callout">
+        <p className="muted">
           No unique aircraft match. Select an aircraft from your active Flight
           Program.
         </p>
       )}
-    </>
+    </div>
   );
 }
 
