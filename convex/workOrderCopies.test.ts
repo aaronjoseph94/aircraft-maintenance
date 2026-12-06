@@ -152,6 +152,10 @@ it("queues 450 templates, uses bounded batches, and ignores duplicate deliveries
   expect(copies).toHaveLength(450);
   expect(new Set(copies.map((c) => c.sourceTaskCardUuid)).size).toBe(450);
   expect(new Set(copies.map((c) => c.cardNumber)).size).toBe(450);
+  // Ready to sign in one click; undated until someone saves or signs them.
+  expect(new Set(copies.map((c) => c.status + c.completionDate))).toEqual(
+    new Set(["ready"]),
+  );
   expect(
     state.audits.filter((a) => a.action === "taskCard.created_from_template"),
   ).toHaveLength(450);

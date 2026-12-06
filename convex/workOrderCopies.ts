@@ -96,7 +96,8 @@ export async function queueTemplateCopies(
 }
 
 /**
- * Copies one stored batch as draft job cards on the work order, audits each
+ * Copies one stored batch as job cards on the work order, each Ready and
+ * with no completion date, audits each
  * `taskCard.created_from_template`, and schedules the next batch. Any throw
  * rolls the whole batch back for {@link run} to report.
  *
@@ -329,7 +330,7 @@ async function insertCopy(
 ): Promise<void> {
   const { job, order } = target;
   const original = taskCardSchema.parse(JSON.parse(entry.payload));
-  const copy = draftCopy(original, entry, target);
+  const copy = jobCardCopy(original, entry, target);
   const row = encode("taskCards", copy);
   await ctx.db.insert("taskCards", row);
   await syncRecordNumber(ctx, "taskCards", row);
@@ -342,8 +343,9 @@ async function insertCopy(
 }
 
 // A copy keeps the template's instructions and drops all of its work: a new
-// unsigned draft linked to the order and to the template version it copies.
-function draftCopy(
+// unsigned card linked to the order and to the template version it copies,
+// Ready so one click signs it, and undated until someone saves or signs it.
+function jobCardCopy(
   original: TaskCard,
   entry: CardCopy,
   { job, order, now, index }: CopyTarget,
@@ -357,7 +359,7 @@ function draftCopy(
     workTaskUuid: entry.workTaskUuid,
     sourceTaskCardUuid: original.uuid,
     sourceTaskCardVersion: original.version,
-    status: "draft",
+    status: "ready",
     assignedTechnician: "",
     findings: "",
     actualWork: "",
