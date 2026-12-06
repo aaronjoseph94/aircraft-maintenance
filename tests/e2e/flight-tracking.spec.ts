@@ -1,17 +1,19 @@
 /**
  * Responsibility: Pins Flight tracking in the demo: off until a system
  *   administrator saves a key and switches it on, then the Fly → Track
- *   entry, the list and its counts, Refresh positions, the chosen
- *   aircraft's card, All aircraft, Track flight from the Aircraft page,
- *   offline, the phone layout, and Flightradar24's credit line.
+ *   entry, who is refused the screen, the list and its counts, Refresh
+ *   positions, the chosen aircraft's card, All aircraft, Track flight from
+ *   the Aircraft page, offline, the phone layout, and Flightradar24's
+ *   credit line.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, tests/fixtures/shell.ts.
+ * Dependencies: @playwright/test, tests/fixtures (demoRoles, shell).
  *
  * The demo's provider is fake: no request leaves the browser, and the key
  * typed here is made up; the demo checks its shape and drops it.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { openScreen } from "../fixtures/shell";
+import { becomePilot } from "../fixtures/demoRoles";
+import { openAccount, openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 // The smallest tap target the app gives a control on a touch screen.
@@ -36,6 +38,40 @@ test("stays off, out of the menu for members, until switched on", async ({
     page.getByRole("form", { name: "Flight tracking settings" }),
   ).toBeVisible();
 });
+
+test("a member without See flight tracking gets no tracking at /tracking", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await switchOn(page);
+  await becomePilot(page);
+  await page.goto("/tracking");
+  await expect(page.getByText("Flight tracking access required")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText("All aircraft")).toHaveCount(0);
+});
+
+for (const [view, heading] of [
+  ["owner portal", "Your aircraft"],
+  ["board view", "Fleet summary"],
+] as const)
+  test(`the ${view} opens in place of /tracking`, async ({ page }) => {
+    await openDemo(page);
+    await switchOn(page);
+    await page.goto("/tracking");
+    await (
+      await openAccount(page)
+    )
+      .getByRole("button", { name: `Preview ${view}` })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Flight tracking", level: 1 }),
+    ).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+  });
 
 test("a saved key is never shown again, and Fly → Track lists the aircraft", async ({
   page,

@@ -29,7 +29,7 @@ import {
   type TrackedRow,
 } from "../domain/fleetTracking";
 import { MAX_REFRESH_AIRCRAFT } from "../domain/tracking";
-import { trackingOn } from "../domain/trackingAccess";
+import { trackingOn, trackingPermitted } from "../domain/trackingAccess";
 import {
   flightFacts,
   lastSeen,
@@ -82,7 +82,9 @@ const SORTS: TableSorts<TrackedRow, SortKey> = {
  * @param props.focus - A registration from `?aircraft=`, already checked;
  *   its row of the active program is chosen when the screen opens, and an
  *   unknown one is ignored.
- * @returns "Flight tracking needs a connection" while offline, so no stored
+ * @returns "Flight tracking access required" to a user
+ *   `trackingPermitted` refuses, whatever the address; "Flight tracking
+ *   needs a connection" while offline, so no stored
  *   position passes for a current one; the list while tracking is on; else
  *   "Flight tracking is off", with a link to its settings for a system
  *   administrator.
@@ -93,6 +95,12 @@ export function FlightTracking({ focus }: { focus?: string }) {
   const status = s.tracking?.status;
   const on = s.tracking !== undefined && (!status || trackingOn(status));
   const offline = !online || !connected;
+  if (!trackingPermitted(s))
+    return (
+      <EmptyState title="Flight tracking access required">
+        A group with See flight tracking gives access.
+      </EmptyState>
+    );
   if (on && !offline) return <TrackingBoard focus={focus} />;
   return (
     <div className="flight-tracking">

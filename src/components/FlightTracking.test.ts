@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins what the Flight tracking screen shows: off, offline
- *   and on; the list's sortable headers and 10-row pages; the focused
+ * Responsibility: Pins what the Flight tracking screen shows: refused to
+ *   who may not track, off, offline and on; the list's sortable headers and 10-row pages; the focused
  *   aircraft's card; and that it never names a map.
  * Layer: Test. Vitest suite over server-rendered markup; never shipped.
  * Dependencies: src/components/FlightTracking.tsx, react-dom/server,
@@ -10,8 +10,8 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { demoSnapshot } from "../data/demo";
-import type { Aircraft, Snapshot } from "../domain/model";
+import { demoSnapshot, withDemoRole } from "../data/demo";
+import type { Aircraft, Permission, Snapshot } from "../domain/model";
 import type { TrackingPosition } from "../domain/trackingTypes";
 import { FlightTracking } from "./FlightTracking";
 
@@ -63,10 +63,36 @@ beforeEach(() => {
   workspace.state = {};
 });
 
+// The demo's pilot, whose group holds `permissions`.
+function pilotWith(permissions: Permission[], s = demoSnapshot()): Snapshot {
+  const user = s.members.find((m) => !m.isAdmin)!;
+  const groups = s.groups.map((g) =>
+    user.groupIds.includes(g.id) ? { ...g, permissions } : g,
+  );
+  return { ...s, user, groups };
+}
+
+describe("for who may not track", () => {
+  it("refuses the screen to a member without See flight tracking, by any address", () => {
+    const s = pilotWith(["read", "flight", "maintenance"], trackingOn());
+    const html = render(s, s.aircraft[0].registration);
+    expect(html).toContain("Flight tracking access required");
+    expect(html).not.toContain("All aircraft");
+    expect(html).not.toContain(s.aircraft[0].registration);
+  });
+
+  it("refuses it to owner and board members", () => {
+    for (const role of ["owner", "board"] as const) {
+      const html = render(withDemoRole(trackingOn(), role));
+      expect(html).toContain("Flight tracking access required");
+      expect(html).not.toContain("Refresh positions");
+    }
+  });
+});
+
 describe("while tracking is off", () => {
   it("tells a member who can switch it on", () => {
-    const s = demoSnapshot();
-    const member = { ...s, user: s.members.find((m) => !m.isAdmin)! };
+    const member = pilotWith(["read", "tracking"]);
     const html = render(member);
     expect(html).toContain("Flight tracking is off");
     expect(html).toContain("A system administrator can switch it on.");
