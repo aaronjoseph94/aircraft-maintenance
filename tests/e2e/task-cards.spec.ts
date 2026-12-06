@@ -102,9 +102,13 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
     exact: true,
   });
   await expect(editor).toBeVisible();
-  await editor
-    .getByLabel("Evidence category")
-    .selectOption("parts-traceability");
+  const category = editor.getByLabel("Evidence category");
+  await expect(category.locator("option")).toHaveText([
+    "Photo",
+    "Supporting document",
+    "Parts traceability",
+  ]);
+  await category.selectOption("parts-traceability");
   await editor
     .getByLabel("Evidence file", { exact: true })
     .setInputFiles(path.resolve("tests/fixtures/icao-flight-plan.pdf"));
@@ -114,6 +118,9 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   await expect(
     editor.getByRole("link", { name: "icao-flight-plan.pdf" }),
   ).toBeVisible();
+  await expect(
+    editor.getByRole("listitem").filter({ hasText: "icao-flight-plan.pdf" }),
+  ).toContainText("· Parts traceability");
   await editor
     .getByLabel("Task status", { exact: true })
     .selectOption("in-progress");

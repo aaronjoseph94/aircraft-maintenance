@@ -225,11 +225,15 @@ it("filters templates and job cards by status apart", () => {
 it("shows each status as a label and keeps the stored value", () => {
   workspace.snapshot = snapshot([card(5, { status: "in-progress" })]);
   const html = render(TaskCards, {}, [undefined, "", "", "", "number"]);
-  expect(html).toContain('<option value="in-progress">In progress</option>');
-  expect(html).toContain(
+  // The status filter offers the same values, so look in the row's select.
+  const row = html.match(
+    /<select[^>]*class="job-card-status-select"[^>]*>.*?<\/select>/s,
+  )?.[0];
+  expect(row).toContain('title="In progress"');
+  expect(row).toContain('<option value="in-progress" selected="">In progress');
+  expect(row).toContain(
     '<option value="awaiting-parts">Awaiting parts</option>',
   );
-  expect(html).toContain('title="In progress"');
 });
 
 it("orders by zone with zoneless cards last, or by card number", () => {

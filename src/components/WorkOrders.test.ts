@@ -369,8 +369,16 @@ describe("work order form", () => {
     expect(html).toContain(
       '<option value="routine" selected="">Routine</option>',
     );
-    expect(html).toContain('<option value="in-progress">In progress</option>');
-    expect(html).toContain('<option value="parts-delay">Parts delay</option>');
+    // Each task's status select shares these values, so look in the order's.
+    const status = html.match(
+      /<select[^>]*aria-label="Work order status"[^>]*>.*?<\/select>/s,
+    )?.[0];
+    expect(status).toContain(
+      '<option value="in-progress">In progress</option>',
+    );
+    expect(status).toContain(
+      '<option value="parts-delay">Parts delay</option>',
+    );
   });
 
   it("shows a saved order's number read-only", () => {
