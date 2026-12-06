@@ -20,6 +20,8 @@ import {
   TaskCards,
   WorkItemJobCards,
 } from "./TaskCards";
+import { CARD_SORTS, type CardLine } from "./TaskCards";
+import { sortRows } from "../domain/tableView";
 
 // The root's states are seeded in the order it declares them, and their
 // updates recorded; later states are React's own.
@@ -410,4 +412,18 @@ it("says an older card needs a connection, or was not found, never a blank new c
   const unknown = render(ArchivedJobCardButton, { card: card(14) }, [true]);
   expect(unknown).toContain("Job card not found.");
   expect(unknown).not.toContain('data-label="Save job card"');
+});
+
+it("sorts job card rows by number in natural order, and by aircraft", () => {
+  const line = (n: number, registration: string): CardLine => ({
+    card: card(n),
+    registration,
+    orderNumber: "",
+  });
+  const rows = [line(10, "N206DF"), line(2, "N208DF"), line(1, "N182DF")];
+  const numbers = (key: keyof typeof CARD_SORTS, dir: "asc" | "desc") =>
+    sortRows(rows, CARD_SORTS[key], dir).map((l) => l.card.cardNumber);
+  expect(numbers("card", "asc")).toEqual(["TC-1", "TC-2", "TC-10"]);
+  expect(numbers("card", "desc")).toEqual(["TC-10", "TC-2", "TC-1"]);
+  expect(numbers("aircraft", "asc")).toEqual(["TC-1", "TC-10", "TC-2"]);
 });

@@ -126,7 +126,13 @@ const PART_TEXT_FIELDS = [
   ["Installed component details", "installedComponent"],
 ] as const;
 
-const CARD_SORTS = {
+/**
+ * How each sortable column of the job cards list orders its rows.
+ *
+ * @returns Status by its words, card number in natural order (TC-2 before
+ *   TC-10), aircraft by registration and ATA chapter by its label.
+ */
+export const CARD_SORTS = {
   status: { type: "text", value: (l) => label(l.card.status) },
   card: {
     type: "custom",
@@ -147,7 +153,11 @@ type Selection = {
 };
 type CardOrder = "zone" | "number";
 /** A job card with the names its row shows and sorts by. */
-type CardLine = { card: TaskCard; registration: string; orderNumber: string };
+export type CardLine = {
+  card: TaskCard;
+  registration: string;
+  orderNumber: string;
+};
 type CardView = TableView<CardLine, keyof typeof CARD_SORTS>;
 type SignKind = "technician" | "inspection";
 type Choice = { uuid: string; name: string };
