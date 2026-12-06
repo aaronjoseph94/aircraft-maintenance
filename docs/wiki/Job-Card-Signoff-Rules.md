@@ -5,27 +5,36 @@
 Use this page when a job card will not let you sign, or a signoff disappeared.
 Who may sign is on [Job cards](Job-Cards.md#who-can-sign).
 
-A signoff the app would refuse is disabled, with the reason beside it:
+The **Technician signoff** and **Inspection signoff** buttons are never greyed
+out. A click that cannot sign shows the reason beside the buttons, and nothing
+is signed: the app and the server check the same rules, and the server checks
+them again whatever the screen allowed.
 
-| Message                                                                                                                                                         | Fix                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| "Make the task ready before signing."                                                                                                                           | Set the status past draft and save                               |
-| "Enter a completion date (today or earlier) before signing or completing this job card."                                                                        | Enter the completion date and save                               |
-| "Technician signoff is required before inspection signoff."                                                                                                     | The technician signs first                                       |
-| "Inspection signoff must be by a different person than the technician."                                                                                         | Ask another qualified person                                     |
-| "Add your certificate type and number under My certifications to sign as inspector."                                                                            | File your certificate ([Mechanic](Mechanic.md#your-certificate)) |
-| "Add a mechanic, repairman or inspection authorization certificate under My certifications to sign as inspector."                                               | Only a maintenance certificate counts                            |
-| "Your mechanic certificate is waiting for a Flight Program administrator or system administrator to approve it; you can sign as inspector once it is approved." | Ask an administrator to approve it                               |
-| "Sign the work-order job card, not the reusable template."                                                                                                      | Open the copy in the work order                                  |
+| Message                                                                                                                                                            | Fix                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| "Make the task ready before signing."                                                                                                                              | Set the status past draft and save                               |
+| "Completion date cannot be in the future."                                                                                                                         | Enter the day the work was finished                              |
+| "Technician signoff is required before inspection signoff."                                                                                                        | The technician signs first                                       |
+| "Inspection signoff must be by a different person than the technician."                                                                                            | Ask another qualified person                                     |
+| "Add your certificate type and number under My certifications to sign as inspector."                                                                               | File your certificate ([Mechanic](Mechanic.md#your-certificate)) |
+| "Add a mechanic, repairman or inspection authorization certificate under My certifications to sign as inspector."                                                  | Only a maintenance certificate counts                            |
+| "Your mechanic certificate is waiting for a Flight Program administrator or system administrator to approve it; you can sign as inspector once it is approved."    | Ask an administrator to approve it                               |
+| "Sign the work-order job card, not the reusable template."                                                                                                         | Open the copy in the work order                                  |
+| "You are offline. Reconnect to sign this job card."                                                                                                                | Reconnect                                                        |
+| "You need maintenance access to this aircraft to change or sign its job cards."                                                                                    | Ask an administrator for maintenance access                      |
+| "This job card's work order is closed, so the card is read-only."                                                                                                  | Nothing: a closed work order's cards are final                   |
+| "Your unsaved changes would set the job card to completed, and a completed job card cannot be signed. Sign it before changing the status, or set the status back." | Sign first, then complete                                        |
 
 ## What clears a signoff
 
-| Change                               | Signoffs                      |
-| ------------------------------------ | ----------------------------- |
-| Editing the content, or new evidence | Cleared; sign again           |
-| A status change                      | Kept                          |
-| Back to draft                        | Cleared                       |
-| A new technician signoff             | Clears the inspection signoff |
+| Change                                                  | Signoffs                      |
+| ------------------------------------------------------- | ----------------------------- |
+| Editing the content, or new evidence                    | Cleared; sign again           |
+| A status change                                         | Kept                          |
+| Back to draft                                           | Cleared                       |
+| The completion date filled in, kept or moved at signoff | Kept                          |
+| A new technician signoff                                | Clears the inspection signoff |
 
-Save content changes before signing. A cleared signoff stays in the card's
+In the card form a signoff button saves your unsaved changes first; nothing is
+saved if the signoff could not follow. A cleared signoff stays in the card's
 history.
