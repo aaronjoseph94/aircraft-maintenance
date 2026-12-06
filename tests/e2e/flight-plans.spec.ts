@@ -46,7 +46,7 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   await page.reload();
   const row = page.getByRole("row").filter({ hasText: "MYNN → KTPA" });
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Copy plan", exact: true }).click();
+  await chooseFromMore(row, "Copy plan");
   await expect(
     dialog.getByRole("heading", { name: "Copy flight plan" }),
   ).toBeVisible();
@@ -72,7 +72,7 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   await page.getByLabel("Search flight plans").fill("");
   await expect(row).toBeVisible();
 
-  await copyRow.getByRole("button", { name: "Remove", exact: true }).click();
+  await chooseFromMore(copyRow, "Remove");
   await dialog.getByRole("button", { name: "Remove from queue" }).click();
   await expect(copyRow).not.toBeVisible();
   await row.getByRole("button", { name: "Edit plan" }).click();
@@ -156,13 +156,22 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
   await saveForAircraft(dialog, 2);
   await page.getByLabel("Aircraft", { exact: true }).selectOption("");
   await expect(page.locator(".flight-plan-group-heading h2")).toHaveCount(2);
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await chooseFromMore(
+    page.getByRole("row").filter({ hasText: "MYNN" }),
+    "Remove",
+  );
   await dialog.getByRole("button", { name: "Remove from queue" }).click();
   await expect(page.locator(".flight-plan-table")).toHaveCount(0);
   await expect(
     page.getByText("Logged and removed plans", { exact: false }),
   ).toHaveCount(2);
 });
+
+/** Opens a queued plan's More menu and chooses one of its actions. */
+async function chooseFromMore(row: Locator, action: string) {
+  await row.getByRole("button", { name: /^More actions for / }).click();
+  await row.getByRole("menuitem", { name: action, exact: true }).click();
+}
 
 async function uploadIcaoPlan(page: Page) {
   await page

@@ -32,7 +32,7 @@ test("a preflight saved from a plan resumes offline, ends and syncs", async ({
   await page.reload();
   await expect(unstarted.getByRole("button", FLY)).toBeDisabled();
   await expect(unstarted.getByRole("button", FLY)).toHaveAccessibleDescription(
-    "Starting needs a connection: this device's copy of the plan may be out of date.",
+    "Reconnect to start: this copy may be out of date.",
   );
   await flown.getByRole("button", FLY).click();
   await endFlight(page);
@@ -49,7 +49,7 @@ test("a preflight saved from a plan resumes offline, ends and syncs", async ({
   await openScreen(page, "Flight log");
   const logged = page.getByRole("row").filter({ hasText: "MYNN" });
   await expect(logged).toContainText("KTPA");
-  await expect(logged).toContainText("accepted");
+  await expect(logged).toContainText("Accepted");
 });
 
 /** Imports the ICAO fixture as a plan for the aircraft at that option index. */
