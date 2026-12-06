@@ -16,7 +16,7 @@ import {
   flightPlanImporterVersion,
   flightPlanUploadReport,
 } from "../data/flightPlanDiagnostics";
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState } from "react";
 import { useWorkspace } from "../data/store";
 import {
   useHistoryPages,
@@ -144,7 +144,7 @@ function PlanList(props: PlanActions & { search: string }) {
   return (
     <>
       {groups.length ? (
-        groups.map((group, index) => (
+        groups.map((group) => (
           <AircraftPlans
             key={group.aircraft.uuid}
             s={s}
@@ -153,7 +153,6 @@ function PlanList(props: PlanActions & { search: string }) {
             checked={checked}
             resumable={props.resumable}
             group={group}
-            index={index}
           />
         ))
       ) : (
@@ -393,12 +392,11 @@ function PlansHelp() {
   );
 }
 
-function AircraftPlans(props: PlanActions & { group: Group; index: number }) {
+function AircraftPlans(props: PlanActions & { group: Group }) {
   const { aircraft, projections, history } = props.group;
   return (
     <section
-      className="ops-plan-group flight-plan-group rise"
-      style={{ "--i": props.index } as CSSProperties}
+      className="ops-plan-group flight-plan-group"
       aria-label={`${aircraft.registration} flight plans`}
     >
       <AircraftPlansHeading group={props.group} />
