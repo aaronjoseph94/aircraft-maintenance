@@ -53,6 +53,15 @@ describe("OpsRow", () => {
     );
   });
 
+  it("titles a string sub-line with its full text, and markup not at all", () => {
+    expect(row({ sub: "Bell 206B · Serial 4412" })).toContain(
+      '<span class="ops-row-sub" title="Bell 206B · Serial 4412">',
+    );
+    expect(row({ sub: createElement("em", null, "Bell") })).toContain(
+      '<span class="ops-row-sub"><em>',
+    );
+  });
+
   it("orders actions, details and secondary actions after the status", () => {
     const markup = row({
       meta: "1,204 h",
