@@ -24,6 +24,7 @@ import {
 } from "./secrets";
 
 const SPRUCE_FIELDS = ["userid", "password", "apikey"] as const;
+const TRACKING_KEY_FIELDS = ["flightawareKey", "airnavKey"] as const;
 
 const target = v.union(
   v.object({
@@ -40,6 +41,11 @@ const target = v.union(
     table: v.literal("emailSettings"),
     id: v.id("emailSettings"),
     field: v.literal("key"),
+  }),
+  v.object({
+    table: v.literal("trackingSettings"),
+    id: v.id("trackingSettings"),
+    field: v.union(v.literal("flightawareKey"), v.literal("airnavKey")),
   }),
   v.object({
     table: v.literal("spruceAccounts"),
@@ -80,9 +86,9 @@ export function openStoredSecret(
 /**
  * Lists every saved credential with the row and field it is stored in.
  *
- * @returns FAA keys, Geoapify keys, Resend keys, then each Aircraft Spruce
- *   account's userid, password and apikey; unset keys and accounts without
- *   credentials skipped.
+ * @returns FAA keys, Geoapify keys, Resend keys, flight-tracking keys, then
+ *   each Aircraft Spruce account's userid, password and apikey; unset keys
+ *   and accounts without credentials skipped.
  */
 export const stored = internalQuery({
   args: {},
@@ -113,6 +119,8 @@ export const stored = internalQuery({
           programUuid: "",
           value: r.key,
         });
+    for (const r of await ctx.db.query("trackingSettings").collect())
+      rows.push(...listTrackingKeys(r));
     for (const r of await ctx.db.query("spruceAccounts").collect())
       rows.push(...listSpruceCredentials(r));
     return rows;
@@ -137,6 +145,12 @@ export const replace = internalMutation({
       await ctx.db.patch(row._id, {
         credentials: { ...row.credentials, [target.field]: to },
       });
+      return true;
+    }
+    if (target.table === "trackingSettings") {
+      const row = await ctx.db.get(target.id);
+      if (row?.[target.field] !== from) return false;
+      await ctx.db.patch(row._id, { [target.field]: to });
       return true;
     }
     const row = await ctx.db.get(target.id);
@@ -172,6 +186,15 @@ export const reseal = internalAction({
     return { resealed, remaining, complete: !remaining };
   },
 });
+
+function listTrackingKeys(row: Doc<"trackingSettings">): StoredCredential[] {
+  return TRACKING_KEY_FIELDS.flatMap((field) => {
+    const value = row[field];
+    if (!value) return [];
+    const target = { table: "trackingSettings" as const, id: row._id, field };
+    return [{ target, programUuid: "", value }];
+  });
+}
 
 function listSpruceCredentials(
   account: Doc<"spruceAccounts">,
