@@ -14,10 +14,15 @@ import { logFlightButton, openScreen } from "../fixtures/shell";
 const HOUR_MS = 3_600_000;
 const PROBLEM = "Nose gear shimmy on landing roll";
 const REASON_LABEL = "Override reason (maintenance or administrator)";
+const REASON = "Inspected the nose gear myself";
+const DESKTOP = { width: 1280, height: 900 };
+// At phone width the flight log shows one card per flight, not a table.
+const PHONE = { width: 390, height: 844 };
 
 test("a pilot with maintenance on the aircraft overrides its grounding and the flight log shows it", async ({
   page,
 }) => {
+  await page.setViewportSize(DESKTOP);
   await groundedDemoAs(page, ["maintenance"]);
   const form = await openFlightForm(page);
   await expect(form).toContainText("N206DF is grounded.");
@@ -30,12 +35,29 @@ test("a pilot with maintenance on the aircraft overrides its grounding and the f
   await form
     .getByLabel("Flight date & time")
     .fill(localDateTime(Date.now() - HOUR_MS));
-  await form.getByLabel(REASON_LABEL).fill("Inspected the nose gear myself");
+  await form.getByLabel(REASON_LABEL).fill(REASON);
   await form.getByRole("button", { name: "Save flight", exact: true }).click();
   await expect(form).not.toBeVisible();
 
   await openScreen(page, "Flight log");
-  await expect(page.getByText("Grounding overridden").first()).toBeVisible();
+  const rows = page
+    .getByRole("table")
+    .getByRole("row")
+    .filter({ hasText: "Grounding overridden" });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("N206DF");
+
+  await page.setViewportSize(PHONE);
+  const note = page
+    .locator(".rec-flight-card")
+    .filter({
+      has: page.getByRole("heading", { name: "Grounding overridden" }),
+    });
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText(REASON);
+  await expect(
+    note.getByRole("list", { name: "Grounding items when overridden" }),
+  ).toContainText(PROBLEM);
 });
 
 test("a flight-only pilot sees the grounding items and cannot override", async ({
