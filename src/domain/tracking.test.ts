@@ -287,8 +287,10 @@ describe("the monthly dollar cap", () => {
     expect(budgetAt("flightaware", 75.5)).toBe(75.5);
     expect(budgetAt("airnav", 50)).toBe(4166);
     expect(budgetAt("flightradar24", 50)).toBe(166_666);
-    // 0.6 / 0.012 is 49.999… in floating point; 50 credits cost exactly $0.60.
-    expect(budgetAt("airnav", 0.6)).toBe(50);
+    // 1.14 / 0.012 is 94.99999999999999 in floating point; 95 credits cost
+    // exactly $1.14, so without CREDIT_ROUNDING the budget would be one short.
+    expect(1.14 / 0.012).toBeLessThan(95);
+    expect(budgetAt("airnav", 1.14)).toBe(95);
   });
 
   it("never finds a budget over the cap, nor one a credit short of it", () => {

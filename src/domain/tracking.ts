@@ -711,7 +711,8 @@ export function budgetForCap(settings: TrackingSettings): number {
   if (settings.prices[settings.provider].unit === "usd")
     return settings.monthlyCapUsd;
   const usdPerCredit = usdEquivalent(settings, 1);
-  // Division can land a hair under a whole credit (0.6 / 0.012 = 49.999…).
+  // Division can land a hair under a whole credit: 1.14 / 0.012 is
+  // 94.99999999999999, though 95 credits cost exactly $1.14.
   return Math.floor(settings.monthlyCapUsd / usdPerCredit + CREDIT_ROUNDING);
 }
 
