@@ -24,7 +24,7 @@ test("offers a photo after a flight saves, shows it on the row and archives it w
   await page.goto("/flights");
   await logFlight(page, "PHOTO-ONLINE");
   const prompt = page.locator(".lp-prompt");
-  const sentence = prompt.locator(".lp-prompt-text");
+  const sentence = prompt.locator(".sr-only[role=status]");
   await expect(sentence).toHaveText(SENTENCE);
   await prompt.locator("input[type=file]").setInputFiles(PHOTO);
   await expect(prompt.getByRole("button", THUMBNAIL)).toBeVisible();
