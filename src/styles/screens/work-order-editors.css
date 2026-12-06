@@ -309,7 +309,7 @@ ul.job-card-summary-list {
   text-overflow: ellipsis;
 }
 .job-card-status-select:focus-visible {
-  outline: 0;
+  outline: 2px solid transparent;
   border-color: var(--field-focus-border);
   box-shadow: var(--field-focus-halo);
 }
