@@ -223,7 +223,8 @@ type CardLinks = Pick<
  * in its completion date.
  *
  * `completionDateFilled` is true while the completion date is one the app
- * filled in, which the technician's signoff brings up to the day of signing.
+ * filled in, which the first technician's signoff brings up to the day of
+ * signing.
  * It is absent for a date a person entered, which nothing changes, and so for
  * every date stored before this rule. {@link saveTaskCard} derives it; a
  * command cannot send it.
@@ -628,8 +629,8 @@ export function latestCompletionDate(
 
 /**
  * Whether a completion date is one a person entered, which nothing changes,
- * and not one the app filled in, which the technician's signoff brings up to
- * the day of signing.
+ * and not one the app filled in, which the first technician's signoff brings
+ * up to the day of signing.
  *
  * @param sent - The card's fields as a save would send them.
  * @param stored - The stored card, if any.
@@ -891,10 +892,13 @@ function signTaskCard(
   if (c.kind === "step") return signStep(next, c.stepUuid, signature);
   if (c.kind === "inspection") return { ...next, inspectionSignoff: signature };
   // Previously recorded steps are history, not a signoff prerequisite. The
-  // technician's signoff dates work no person dated: 14 CFR 43.9(a)(2) asks
-  // for the date the work was completed, and a date an earlier save filled
-  // in is only the day of that save.
-  const dated = hasEnteredCompletionDate(prior, prior) ? {} : filledIn(today);
+  // first technician's signoff dates work no person dated: 14 CFR 43.9(a)(2)
+  // asks for the date the work was completed, and a date an earlier save
+  // filled in is only the day of that save. A repeat signoff keeps the date,
+  // because a signed record's date is never edited.
+  const keep =
+    !!prior.technicianSignoff || hasEnteredCompletionDate(prior, prior);
+  const dated = keep ? {} : filledIn(today);
   return {
     ...next,
     ...dated,

@@ -275,6 +275,21 @@ describe("signing a job card", () => {
     expect(card.completionDateFilled).toBeUndefined();
   });
 
+  it("keeps a signed card's date when another technician signs again", async () => {
+    lateOn("2026-12-01");
+    const { store, read, sign } = await fixture();
+    await store();
+    await sign("tech", "technician");
+    lateOn("2026-12-05");
+    await sign("inspector", "technician");
+    expect((await read()).card).toMatchObject({
+      version: 3,
+      completionDate: "2026-12-01",
+      completionDateFilled: true,
+      technicianSignoff: { name: "Inspector" },
+    });
+  });
+
   // Each rule the design keeps, refused by the server whatever the screen
   // allowed: the message, and nothing written.
   const refusals: [

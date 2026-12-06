@@ -355,6 +355,18 @@ describe("the completion date fills itself", () => {
     expect(inspected.completionDate).toBe("");
   });
 
+  it("keeps a signed card's date when the technician signs again", () => {
+    const { s, card } = world();
+    const signed = saveTaskCard(s, sign(card, "technician"), now, numbering);
+    s.user = { ...s.user, id: "second-technician" };
+    const again = saveTaskCard(s, sign(signed, "technician"), now, LATER);
+    expect(again).toMatchObject({
+      completionDate: RECORDS_DATE,
+      completionDateFilled: true,
+      technicianSignoff: { userId: "second-technician" },
+    });
+  });
+
   it("fills a blank date on completion, keeping the signoffs", () => {
     const { s, card, stored } = world();
     undate(stored());
