@@ -29,7 +29,7 @@ The few rules that matter most, by who you are. Each links to the page with the 
 ## Pilots
 
 - **Check the starting Hobbs and tach** on the flight form against the aircraft before you start.
-- **A grounded aircraft is refused** at the dispatch gate. Only an administrator can record an override with a reason.
+- **A grounded aircraft is refused** at the dispatch gate. Maintenance on that aircraft or an administrator can record an override with a reason; the items stay open, and administrators and maintenance are alerted ([ADR-0022](../../adr/0022-maintenance-may-override-a-grounded-aircraft.md)).
 - **A flight over 24 hours waits for review.** So does a flight that no longer fits the aircraft (it changed since you started, readings lower than the counter, a backdated time). Nothing is lost; an administrator accepts or rejects it ([offline](../../offline.md#flights-held-for-review)).
 - **Several legs offline on one aircraft are fine.** They are sent oldest first and accepted in order.
 - **Watch the Sync center.** An entry marked **Needs attention** was refused; use **Edit and retry** ([offline](../../offline.md#pending-entries-and-the-sync-center)).

@@ -12,7 +12,7 @@
 
 - **Log a flight** on a phone, online or offline. The form shows the starting Hobbs and tach for the pilot to verify, and pending entries sync by themselves ([offline entries](offline.md)).
 - **Report a discrepancy** from the same place, also offline. The **Discrepancies** screen has its own place under Fly: counts of open, grounding, deferred and resolved-this-month reports, search with Open and All filters, and one **Record resolution** button per report, with a link to the work order that covers it.
-- **See whether the aircraft may fly**: aircraft status, a dispatch gate and MEL deferrals (terms in the [glossary](../GLOSSARY.md)).
+- **See whether the aircraft may fly**: aircraft status, a dispatch gate and MEL deferrals (terms in the [glossary](../GLOSSARY.md)). A pilot with flight access only cannot override a grounded aircraft; one who also holds maintenance on it can, with a reason ([ADR-0022](adr/0022-maintenance-may-override-a-grounded-aircraft.md)).
 - **Checklists and flight plans**: imported ForeFlight checklists and ICAO flight plan PDFs read in the browser ([checklists](checklists.md), [flight plans](flight-plans.md), [flight log options](flight-log-options.md)).
 - **Photograph the paper logbook line** for a flight ([logbook page photos](logbook-photos.md)).
 - **Open manuals offline** with **Keep on this device** ([reference library](reference-library.md)).
@@ -26,6 +26,7 @@
 - **Inventory** with QR labels, shelf life and core returns ([tags and labels](inventory-printing.md), [attachments](inventory-attachments.md)).
 - **Parts and purchasing**: parts and repair requests, purchase orders, vendors and Aircraft Spruce ordering ([requests](parts-and-repair-requests.md), [parts availability](maintenance-parts.md), [purchase orders](purchase-orders.md), [vendors](vendors.md), [Aircraft Spruce](aircraft-spruce.md)).
 - **Certificates**: pilot and mechanic certificates with license copies ([user certifications](user-certifications.md)).
+- **Override a grounded aircraft** they maintain, with a reason, to log a flight; the items stay open, the flight log shows **Grounding overridden**, and the program's administrators and the aircraft's other maintenance get a For review alert ([alerts](alerts.md)).
 - **CSV imports** for maintenance records and task files ([maintenance CSV import](maintenance-csv-import.md), [task file import](task-csv-import.md)).
 - **Engine trends and cost tracking.**
 
@@ -33,7 +34,7 @@
 
 - **Set up an aircraft**: a wizard that loads an aircraft's history from CSV templates after a dry run ([aircraft setup](aircraft-setup.md)).
 - **Flight Programs, permission groups and users** ([Flight Program access](flight-program-access.md), [aircraft and programs](aircraft-programs.md)).
-- **Alerts** under the bell, a daily email digest, urgent alerts by email and on devices, and expiring dates such as insurance or a service key ([alerts](alerts.md)).
+- **Alerts** under the bell, a daily email digest, urgent alerts by email and on devices, and expiring dates such as insurance or a service key; administrators also get one alert per stock item at or below its minimum, and a For review alert for each grounding override ([alerts](alerts.md)).
 - **Forecasting and planning** of what falls due across the fleet.
 - **Conflict review** for flights that collide or run longer than 24 hours, and a review step when two people change the same record: **Keep mine** applies only the fields you changed on top of the other person's save ([offline entries and colliding changes](offline.md)).
 - **Change history**: an append-only change log with a weekly summary ([change history](change-history.md)).
