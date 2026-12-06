@@ -5,6 +5,8 @@ date: 2026-12-06
 
 # Flight tracking on demand, under a budget, with Flightradar24 as a positions-only provider
 
+> Amended by [ADR-0023](0023-flight-tracking-cap-set-in-settings.md): the monthly budget's dollar limit is a cap a system administrator sets in Settings (up to $200, $50 by default), and the price table is no longer edited there.
+
 The owner asked for flight tracking in the app: where an aircraft is now, where a finished flight went, and one screen that shows where the fleet was last seen. The answers come from paid flight-tracking services. Each install belongs to one customer ([ADR-0016](0016-one-release-for-every-install-and-a-staging-install.md)), so the customer holds the provider account and pays for it, and nothing may spend money or send data to a provider until that customer chooses to. Records here are safety-critical, so tracking must never become, or change, the record.
 
 Three providers are offered: FlightAware AeroAPI, AirNav Radar and Flightradar24. Flightradar24 sells positions by the credit on plans small enough for the budget below and answers up to 15 registrations in one call, but its terms add two rules the others don't have: its data may be kept **30 days at most**, and wherever it is shown it must be **credited to Flightradar24**.
