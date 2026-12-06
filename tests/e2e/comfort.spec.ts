@@ -215,7 +215,10 @@ test("the keyboard shortcuts are gone, and search, Log flight and Escape still w
   await page.setViewportSize(DESKTOP);
   await openDemo(page);
   await expect(page.getByText(/keyboard shortcuts/i)).toHaveCount(0);
+  // The Overview has no search of its own; the Flight log has one.
+  await openScreen(page, "Flight log");
   const search = page.locator('main input[type="search"]').first();
+  await expect(search).toBeVisible();
   for (const key of ["/", "n", "?"]) {
     await page.keyboard.press(key);
     await expect(search).not.toBeFocused();
@@ -247,7 +250,7 @@ test("touch-only phones show no shortcut hint", async ({ browser }) => {
 async function openDemo(page: Page, options: { offlineReady?: boolean } = {}) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
-  const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
+  const home = page.getByRole("heading", { name: "Fleet overview" });
   await expect(home).toBeVisible();
   if (!options.offlineReady) return;
   // The service worker must control the page before it can go offline.
