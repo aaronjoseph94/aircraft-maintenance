@@ -235,12 +235,33 @@ export const operationValidator = v.union(
   }),
 );
 
-/** Who dispatched a grounded aircraft anyway, and why; kept with the flight. */
+/**
+ * Who dispatched a grounded aircraft anyway, when and why, with the grounding
+ * reasons at that moment; kept with the flight. `items` is optional so
+ * overrides recorded before it was kept still validate.
+ */
 export const dispatchOverrideValidator = v.object({
   by: v.string(),
   name: v.string(),
   reason: v.string(),
   at: v.number(),
+  items: v.optional(
+    v.array(
+      v.object({
+        kind: v.union(
+          v.literal("profile"),
+          v.literal("inspection"),
+          v.literal("ad"),
+          v.literal("component"),
+          v.literal("discrepancy"),
+          v.literal("deferral"),
+          v.literal("setup"),
+        ),
+        label: v.string(),
+        entityUuid: v.string(),
+      }),
+    ),
+  ),
 });
 
 /**
