@@ -201,7 +201,7 @@ test("the Glossary filters by topic, opens cards and moves between related terms
     .getByRole("button", { name: /^People & roles/ });
   await people.click();
   await expect(people).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#term-pilot")).toBeVisible();
+  await expect(page.locator("#term-owner")).toBeVisible();
   await expect(page.locator("#term-hobbs")).toHaveCount(0);
   const ia = page.locator("#term-ia");
   await ia.click();

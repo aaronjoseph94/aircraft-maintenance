@@ -101,7 +101,8 @@ test("program directory and aircraft total-time setup persist through editing an
     .getByRole("listitem")
     .filter({ hasText: "N500TEST" });
   await expect(row).toContainText("1,050.0 h");
-  await expect(row).toContainText("Flight training program");
+  // The list shows one program's aircraft, so its rows leave the name out.
+  await expect(row).not.toContainText("Flight training program");
   await row.getByRole("button", { name: "Edit aircraft", exact: true }).click();
   await page
     .getByLabel("Default maintenance time source", { exact: true })
@@ -137,14 +138,16 @@ test("program directory and aircraft total-time setup persist through editing an
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await openScreen(page, "Aircraft");
   await page.reload();
-  await expect(row).toContainText("Regional training program");
   await expect(row).toContainText("1,050.0 h");
   await expect(row).toContainText("Adjustment -150.0 h");
-  await (
-    await openAccount(page)
-  )
-    .getByLabel("Active Flight Program", { exact: true })
-    .selectOption({ label: "Demo Flight Operations" });
+  const programSwitch = (await openAccount(page)).getByLabel(
+    "Active Flight Program",
+    { exact: true },
+  );
+  await expect(programSwitch.locator("option:checked")).toHaveText(
+    "Regional training program",
+  );
+  await programSwitch.selectOption({ label: "Demo Flight Operations" });
   await expect(row).not.toBeVisible();
   await expect(
     page

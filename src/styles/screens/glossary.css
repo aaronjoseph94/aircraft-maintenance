@@ -3,7 +3,7 @@
  *   sticky A to Z bar and the grid of term cards that open.
  * Layer: UI. Styles for src/components/Glossary.tsx and GlossaryCards.tsx.
  * Dependencies: src/styles/tokens.css (colours, radii, shadows, type sizes,
- *   the top bar's height, motion and the rise keyframes).
+ *   the top bar's height and motion).
  *
  * The page header's band is centred on the header, so the reading width is
  * set on what follows the header, never on the page. The letter bar is one
@@ -182,8 +182,6 @@
   border-radius: var(--radius-tile);
   background: var(--surface);
   box-shadow: var(--shadow);
-  animation: rise var(--dur-slow) calc(var(--i, 0) * var(--stagger)) var(--ease)
-    backwards;
   /* Keeps .lift's own transitions, which this rule would otherwise replace. */
   transition:
     border-color var(--dur) var(--ease),
@@ -198,7 +196,7 @@
 .glossary-term.target {
   border-color: var(--selected-ring);
   background: var(--selected);
-  animation: glossary-arrive 1.2s var(--ease) both;
+  animation: glossary-arrive 0.8s var(--ease) both;
 }
 @keyframes glossary-arrive {
   from {

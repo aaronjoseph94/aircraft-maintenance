@@ -204,12 +204,12 @@ function ConnectionNotices({
   return (
     <>
       {!enabled && (
-        <NoticeBar tone="neutral" icon={WifiSlash} className="rise">
+        <NoticeBar tone="neutral" icon={WifiSlash}>
           Administration requires a connection.
         </NoticeBar>
       )}
       {demo && (
-        <NoticeBar tone="warn" icon={Info} className="rise">
+        <NoticeBar tone="warn" icon={Info}>
           <strong>Local demo.</strong> Browser-only; demo users cannot sign in.
         </NoticeBar>
       )}
@@ -366,7 +366,7 @@ function EditButton({ enabled, onClick, children }: ButtonProps) {
 
 function SettingsMovedNotice() {
   return (
-    <NoticeBar icon={GearSix} className="adm-moved rise">
+    <NoticeBar icon={GearSix} className="adm-moved">
       Program settings and exports moved to Settings → Flight Program.{" "}
       <Link to="/settings" hash="program">
         Open Flight Program settings
@@ -390,7 +390,7 @@ function AdminSection({
 }) {
   const titleId = useId();
   return (
-    <section className="adm-section rise" aria-labelledby={titleId}>
+    <section className="adm-section" aria-labelledby={titleId}>
       <div className="adm-section-head">
         <h2 id={titleId}>{title}</h2>
         <span className="adm-count">{String(count).padStart(2, "0")}</span>

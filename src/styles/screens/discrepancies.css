@@ -330,23 +330,7 @@
     width: 100%;
   }
 }
-/* Reports rise in one after another on mouse-and-keyboard screens;
- * tokens.css stops it under prefers-reduced-motion. */
-@media (hover: hover) and (pointer: fine) {
-  .disc-report {
-    animation: rise var(--dur-slow) var(--ease) both;
-  }
-  .disc-report:nth-child(2) {
-    animation-delay: var(--stagger);
-  }
-  .disc-report:nth-child(n + 3) {
-    animation-delay: calc(var(--stagger) * 2);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .disc-report {
-    animation: none;
-  }
   .disc-more > summary > svg {
     transition: none;
   }

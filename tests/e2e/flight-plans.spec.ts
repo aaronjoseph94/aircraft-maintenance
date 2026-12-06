@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins flight plans: the ICAO PDF import and review, copies,
  *   search and grouping, and logging a flight from a plan through Start flight
- *   and End flight, which retires the plan.
+ *   and End flight, which retires the plan; and the review dialog keeping its
+ *   no-match warning on a caution surface.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, tests/fixtures/localDateTime,
  *   tests/fixtures/browserClock.
@@ -171,6 +172,32 @@ test("imports the fixed ICAO PDF, projects, persists, logs and removes plans", a
 async function chooseFromMore(row: Locator, action: string) {
   await row.getByRole("button", { name: /^More actions for / }).click();
   await row.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+test("keeps the no-match warning on a caution surface and the guidance plain", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/flight-plans");
+  await uploadIcaoPlan(page);
+  const dialog = page.getByRole("dialog");
+  const warning = dialog.getByText("No unique aircraft match.");
+  const guidance = dialog.getByText("Review the extracted values.");
+  await expect(warning).toBeVisible();
+  const caution = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--warn-bg)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  expect(await backgroundOf(warning)).toBe(caution);
+  expect(await backgroundOf(guidance)).not.toBe(caution);
+});
+
+function backgroundOf(element: Locator) {
+  return element.evaluate((el) => getComputedStyle(el).backgroundColor);
 }
 
 async function uploadIcaoPlan(page: Page) {

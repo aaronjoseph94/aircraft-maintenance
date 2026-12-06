@@ -89,7 +89,6 @@ export function Board() {
       <PageHeader
         eyebrow="BOARD VIEW"
         title="Fleet summary"
-        description="Status, due items, spend and backups. Read-only."
         actions={
           <>
             <DownloadButton summary={summary} onError={setError} />

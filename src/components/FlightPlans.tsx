@@ -16,7 +16,7 @@ import {
   flightPlanImporterVersion,
   flightPlanUploadReport,
 } from "../data/flightPlanDiagnostics";
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState } from "react";
 import { useWorkspace } from "../data/store";
 import {
   useHistoryPages,
@@ -48,6 +48,7 @@ import {
   AirplaneTakeoff,
   CheckCircle,
   Copy,
+  FilePdf,
   HourglassMedium,
   Info,
   Path,
@@ -144,7 +145,7 @@ function PlanList(props: PlanActions & { search: string }) {
   return (
     <>
       {groups.length ? (
-        groups.map((group, index) => (
+        groups.map((group) => (
           <AircraftPlans
             key={group.aircraft.uuid}
             s={s}
@@ -153,7 +154,6 @@ function PlanList(props: PlanActions & { search: string }) {
             checked={checked}
             resumable={props.resumable}
             group={group}
-            index={index}
           />
         ))
       ) : (
@@ -393,12 +393,11 @@ function PlansHelp() {
   );
 }
 
-function AircraftPlans(props: PlanActions & { group: Group; index: number }) {
+function AircraftPlans(props: PlanActions & { group: Group }) {
   const { aircraft, projections, history } = props.group;
   return (
     <section
-      className="ops-plan-group flight-plan-group rise"
-      style={{ "--i": props.index } as CSSProperties}
+      className="ops-plan-group flight-plan-group"
       aria-label={`${aircraft.registration} flight plans`}
     >
       <AircraftPlansHeading group={props.group} />
@@ -899,23 +898,30 @@ function PlanSource(props: {
 }) {
   const { draft } = props;
   return (
-    <>
-      <p className="callout">
+    <div className="ops-plan-source">
+      <p className="ops-plan-source-file">
+        <FilePdf size={18} aria-hidden="true" />
+        <span>
+          {draft.sourceName} · Original aircraft:{" "}
+          <strong>{draft.registration || "Not found"}</strong>.
+        </span>
+      </p>
+      <p className="muted">
         {props.copying
           ? "Set the flight date and departure time before saving. "
           : ""}
-        {draft.sourceName} · Original aircraft:{" "}
-        <strong>{draft.registration || "Not found"}</strong>. Review the
-        extracted values. Cycles and landings default to one; confirm them for
-        this flight. All times below are UTC.
+        Review the extracted values. Cycles and landings default to one; confirm
+        them for this flight. All times below are UTC.
       </p>
+      {/* The only line here that asks the user to act, so it keeps the
+          caution surface instead of reading as muted guidance. */}
       {props.unmatched && (
         <p className="callout">
           No unique aircraft match. Select an aircraft from your active Flight
           Program.
         </p>
       )}
-    </>
+    </div>
   );
 }
 

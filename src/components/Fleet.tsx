@@ -1021,10 +1021,11 @@ function AircraftTotal({ a }: { a: Aircraft }) {
   return <>{seconds === undefined ? "Not recorded" : `${hours(seconds)} h`}</>;
 }
 
-// A string, not markup, so the row can show it whole as the line's title.
+// A string, not markup, so the row can show it whole as the line's title. No
+// program: the screen shows only the program chosen in the account menu.
 function aircraftSub(a: Aircraft) {
   const serial = a.serial ? ` · Serial ${a.serial}` : "";
-  return `${aircraftType(a)}${serial} · ${a.program || "Unassigned"}`;
+  return `${aircraftType(a)}${serial}`;
 }
 
 function AircraftExtras({

@@ -219,48 +219,6 @@ th.dt-num > .dt-sort {
   }
 }
 
-/* ---------- Entry after a sort or page change ----------
- * Rows fade up a few pixels, each a beat after the one above. The fill is
- * backwards only, so nothing is left transformed and the pinned first
- * column sticks again as soon as a row has landed. */
-@keyframes dt-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dt-body > * {
-    animation: dt-enter var(--dur) var(--ease) backwards;
-  }
-  .dt-body > :nth-child(2) {
-    animation-delay: 20ms;
-  }
-  .dt-body > :nth-child(3) {
-    animation-delay: 40ms;
-  }
-  .dt-body > :nth-child(4) {
-    animation-delay: 60ms;
-  }
-  .dt-body > :nth-child(5) {
-    animation-delay: 80ms;
-  }
-  .dt-body > :nth-child(6) {
-    animation-delay: 100ms;
-  }
-  .dt-body > :nth-child(7) {
-    animation-delay: 120ms;
-  }
-  .dt-body > :nth-child(8) {
-    animation-delay: 140ms;
-  }
-  .dt-body > :nth-child(9) {
-    animation-delay: 160ms;
-  }
-  .dt-body > :nth-child(n + 10) {
-    animation-delay: 180ms;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .dt-sort,
   .dt-arrow,

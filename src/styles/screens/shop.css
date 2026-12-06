@@ -202,6 +202,32 @@
 .shop-table-card.shop-list-look table.shop-table {
   --shop-table-min: 0px;
 }
+/* The highlight of a cell row ends at its outer cells' edges, which sat
+ * flush with the lead icon and the last button, too tight. The rows reach
+ * 16px out into the card's padding, and the outer cells pad that back, so the
+ * text stays put and the highlight clears the content. */
+@media (min-width: 760px) {
+  .shop-table-card.shop-list-look > .shop-table-scroll {
+    margin-inline: calc(-1 * var(--shop-row-reach));
+  }
+  .shop-table-card.shop-list-look
+    table.shop-table
+    > :is(thead, tbody)
+    > tr
+    > :is(th, td):first-child {
+    padding-left: var(--shop-row-reach);
+  }
+  .shop-table-card.shop-list-look
+    table.shop-table
+    > :is(thead, tbody)
+    > tr
+    > :is(th, td):last-child {
+    padding-right: var(--shop-row-reach);
+  }
+}
+.shop-table-card.shop-list-look {
+  --shop-row-reach: 16px;
+}
 .shop-lead {
   min-width: 0;
 }
@@ -519,7 +545,11 @@ input[type="checkbox"].shop-check:disabled {
 .shop-select:hover,
 .shop-select:focus-within,
 .shop-date:focus-within {
-  border-color: var(--blue);
+  border-color: var(--field-focus-border);
+}
+.shop-select:focus-within,
+.shop-date:focus-within {
+  box-shadow: var(--field-focus-halo);
 }
 .shop-select select {
   appearance: none;
@@ -744,15 +774,6 @@ input[type="checkbox"].shop-check:disabled {
   }
   .shop-chart-card.shop-hide-phone {
     display: none;
-  }
-}
-@media (hover: hover) and (pointer: fine) {
-  .shop-table-card {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .shop-card,
-  .shop-chart-card {
-    animation: rise 0.5s 0.16s var(--ease) both;
   }
 }
 

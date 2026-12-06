@@ -220,6 +220,12 @@ summary {
 /* Hover states for mouse-and-keyboard screens: touch screens get none that
    sticks after a tap. */
 @media (hover: hover) and (pointer: fine) {
+  /* Promoted before the hover, so the label rides the 1px lift with its
+     pill: promoted only when the lift starts, Chromium redraws the text a
+     frame late and it trails the button. */
+  .button {
+    will-change: transform;
+  }
   .button.primary:hover:not(:disabled) {
     filter: brightness(1.06);
     transform: translateY(var(--lift-button));
@@ -509,8 +515,8 @@ fieldset {
 .field textarea:focus-visible,
 .ds-select:focus-visible {
   outline: 0;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 28%, transparent);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .field input:disabled,
 .field input[readonly],

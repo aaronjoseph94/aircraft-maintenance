@@ -22,7 +22,17 @@ import { PRODUCT_NAME } from "./productIdentity";
 // One or two sentences, as the term tips promise a lay reader.
 const MAX_SENTENCES = 2;
 // The definitions that speak of the app itself.
-const APP_DEFINITIONS = 10;
+const APP_DEFINITIONS = 7;
+// Terms the Glossary page no longer lists: the product's roles and screens
+// explain themselves where they appear, and no term tip or definition links
+// to them. GLOSSARY.md still defines the domain terms for developers.
+const REMOVED_TERMS = [
+  "administrator-system",
+  "alert",
+  "board-member",
+  "demo-mode",
+  "pilot",
+];
 // The terms the owner named for the term tips.
 const REQUIRED = [
   "MEL",
@@ -78,6 +88,12 @@ describe("glossary entries", () => {
   it("covers the terms named for the term tips", () => {
     const terms = new Set(GLOSSARY.map((e) => e.term));
     expect(REQUIRED.filter((t) => !terms.has(t))).toEqual([]);
+  });
+
+  it("leaves out the role and screen terms no tip or definition links to", () => {
+    const ids = new Set(GLOSSARY.map((e) => e.id));
+    for (const removed of REMOVED_TERMS)
+      expect(ids, removed).not.toContain(removed);
   });
 
   it("explains flight tracking and its budget", () => {

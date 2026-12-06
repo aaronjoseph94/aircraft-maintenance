@@ -9,7 +9,7 @@
  *   ./design, ./AircraftPicture, ./AircraftStatus, ./FlightReadiness,
  *   src/styles/screens/dashboard.css and aircraft-card-hero.css.
  */
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AirplaneTakeoff,
@@ -60,8 +60,6 @@ export interface NextDue {
 /** What the Overview passes to draw one aircraft's card. */
 export interface AircraftCardProps {
   aircraft: Aircraft;
-  /** Position on the page; staggers the entrance animation. */
-  index: number;
   /** True for the only card on its page, which fills the row as a hero. */
   lone: boolean;
   /** The workspace snapshot; the card reads the user's permissions from it. */
@@ -95,13 +93,12 @@ export interface AircraftCardProps {
  *   layout shows.
  */
 export function AircraftCard(card: AircraftCardProps) {
-  const { aircraft: a, index, status, pilotView } = card;
+  const { aircraft: a, status, pilotView } = card;
   const headingId = `dash-reg-${a.uuid}`;
   return (
     <article
-      className={"ds-card rise lift dash-card" + (card.lone ? HERO_CLASS : "")}
+      className={"ds-card lift dash-card" + (card.lone ? HERO_CLASS : "")}
       aria-labelledby={headingId}
-      style={{ "--i": index } as CSSProperties}
     >
       <div className="dash-card-zone dash-card-who">
         <CardHead aircraft={a} headingId={headingId} />
@@ -184,10 +181,6 @@ function CardHead({
         <h3 id={headingId}>{a.registration}</h3>
         <p className="dash-card-model" title={`${a.make} ${a.model}`}>
           {aircraftType(a)}
-          <span className="dash-card-program">
-            {" · "}
-            {a.program || "No program assigned"}
-          </span>
         </p>
       </div>
       <AircraftPicture

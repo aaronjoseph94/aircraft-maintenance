@@ -3,8 +3,8 @@
  *   Components, Inventory and Alerts.
  * Layer: UI. Every selector is scoped by an `mx-` class, so nothing here
  *   restyles another screen.
- * Dependencies: src/styles/tokens.css (colours, radii, motion, `rise`,
- *   `grow`), src/styles/design.css (ds-* building blocks).
+ * Dependencies: src/styles/tokens.css (colours, radii, motion, `grow`),
+ *   src/styles/design.css (ds-* building blocks).
  *
  * Record lists keep real <table> markup for assistive technology and the
  * existing tests, and lay each row out with CSS grid. Inspections show their
@@ -55,20 +55,6 @@
   position: relative;
   top: -1px;
 }
-@media (hover: hover) and (pointer: fine) {
-  .mx-stats > .ds-stat-tile {
-    animation: rise 0.5s var(--ease) both;
-  }
-  .mx-stats > .ds-stat-tile:nth-child(2) {
-    animation-delay: var(--stagger);
-  }
-  .mx-stats > .ds-stat-tile:nth-child(3) {
-    animation-delay: calc(2 * var(--stagger));
-  }
-  .mx-stats > .ds-stat-tile:nth-child(n + 4) {
-    animation-delay: calc(3 * var(--stagger));
-  }
-}
 
 /* ---------- Filter row ---------- */
 .mx-filters.ds-toolbar {
@@ -96,8 +82,8 @@
   border-color: var(--blue);
 }
 .mx-select:has(select:focus-visible) {
-  outline: 3px solid var(--blue);
-  outline-offset: 2px;
+  outline: 2px solid transparent;
+  box-shadow: var(--field-focus-halo);
 }
 .mx-select select {
   appearance: none;
@@ -188,11 +174,6 @@
 }
 
 /* ---------- Inspections: one row per schedule, in one card ---------- */
-@media (hover: hover) and (pointer: fine) {
-  .mx-insp-card {
-    animation: rise 0.5s 0.12s var(--ease) both;
-  }
-}
 table.mx-insp-table {
   --cols: minmax(0, 1.6fr) minmax(0, 1fr);
   display: block;
@@ -766,7 +747,8 @@ table.mx-records {
   align-self: stretch;
   padding: 14px 16px;
   border-radius: 18px;
-  background: var(--sheet);
+  background: var(--row-inset-bg, var(--sheet));
+  box-shadow: inset 0 0 0 1px var(--row-inset-line, transparent);
 }
 .mx-inv-group > .mx-fact-label {
   margin: 0;
@@ -1201,9 +1183,6 @@ table.mx-table tbody tr:last-child td {
 
 /* ---------- Motion (mouse-and-keyboard screens only) ---------- */
 @media (hover: hover) and (pointer: fine) {
-  .mx-comp-group.component-group {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
   .mx-location-card {
     transition:
       transform var(--dur-slow) var(--ease),
@@ -1491,7 +1470,7 @@ table.mx-table tbody tr:last-child td {
   color: var(--muted);
   text-wrap: pretty;
 }
-/* Rows stay on the card's white (Aaron's call): unread ones are marked by a
+/* Rows stay on the card's white (the owner's call): unread ones are marked by a
  * dot and a bolder title, and the hidden "Unread:" prefix says the same to a
  * screen reader. Read rows step back through weight rather than opacity, so
  * their text keeps 4.5:1 contrast in both themes. */

@@ -328,7 +328,6 @@
 }
 .dash-card-reasons > .dash-status-reasons {
   margin-top: 4px;
-  animation: rise var(--dur) var(--ease) both;
 }
 .dash-card-warning {
   display: flex;
@@ -987,7 +986,6 @@
   }
   .dash-detail-export[data-open] {
     display: flex;
-    animation: rise var(--dur) var(--ease) both;
   }
   .dash-detail-export .button {
     width: 100%;

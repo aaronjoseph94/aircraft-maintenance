@@ -3,7 +3,7 @@
  *   radii, shadows, motion), shared keyframes, motion utilities and base
  *   typography.
  * Layer: UI. Global rules only: custom properties, keyframes, html and body,
- *   and a few helpers (.rise, .lift, .press, .eyebrow); no screen styles.
+ *   and a few helpers (.lift, .press, .eyebrow); no screen styles.
  * Dependencies: @fontsource/outfit (weights 300–600).
  *
  * The "Sky" language: a pale blue-grey sheet, white cards, navy ink and one
@@ -129,6 +129,14 @@
     drop-shadow(0 8px 9px rgba(15, 27, 61, 0.14));
   --scrim: rgba(15, 27, 61, 0.36);
   --focus-ring: var(--blue);
+  /* Text fields, search bars and dropdowns mark focus with an accent border
+   * and a soft halo, quieter than the solid ring on buttons and links. The
+   * border change carries the 3:1 contrast; the halo only adds emphasis.
+   * Forced-colours mode drops box-shadows, so the controls that had a solid
+   * ring before keep a transparent 2px outline, which that mode paints in a
+   * system colour (src/styles/focusOutline.test.ts lists them). */
+  --field-focus-border: var(--blue);
+  --field-focus-halo: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent);
   /* On the header band one colour cannot mark focus: white fades on its
    * pale end and ink on its deep end. An ink outline over a white halo keeps
    * one of the two at 3:1 or more on every part of it, in both themes. */
@@ -226,17 +234,16 @@
   /* The content sheet's top corners, where it overlaps the header band. */
   --radius-page: clamp(28px, 4vw, 40px);
 
-  /* Motion */
+  /* Motion: short on purpose, so the app feels quick. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 0.18s;
-  --dur: 0.25s;
-  --dur-slow: 0.35s;
-  --dur-theme: 0.35s;
-  --dur-bar: 0.7s;
+  --dur-fast: 0.12s;
+  --dur: 0.15s;
+  --dur-slow: 0.2s;
+  --dur-theme: 0.2s;
+  --dur-bar: 0.4s;
   --lift-card: -3px;
   --lift-button: -1px;
   --press-scale: 0.98;
-  --stagger: 60ms;
 
   color-scheme: light;
 }
@@ -545,16 +552,6 @@
 
 /* Keyframes. tokens.css stops every animation under prefers-reduced-motion
  * (below). */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 /* A bar filling from its start: by transform, not width, so it costs no
  * layout. The origin is in both frames so no rule has to set it. */
 @keyframes grow {
@@ -607,7 +604,6 @@
 
 /* Motion utilities. Only opacity and transform move, nothing loops, and the
  * reduced-motion rule below stops all of it.
- *   .rise   entrance; style={{"--i": n}} staggers a row of cards.
  *   .lift   hover lift for a raised card; no hover state sticks after a tap.
  *   .press  the pressed state of anything tappable, on every kind of screen. */
 .press {
@@ -615,10 +611,6 @@
 }
 .press:active:not(:disabled) {
   transform: scale(var(--press-scale));
-}
-.rise {
-  animation: rise var(--dur-slow) calc(var(--i, 0) * var(--stagger)) var(--ease)
-    both;
 }
 @media (hover: hover) and (pointer: fine) {
   .lift {

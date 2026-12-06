@@ -524,9 +524,6 @@
 /* Only where there is a pointer to hover with (SPEC rule 11); tokens.css
  * stops it under prefers-reduced-motion. */
 @media (hover: hover) and (pointer: fine) {
-  .checklist-reader {
-    animation: rise 0.5s 0.08s var(--ease) both;
-  }
   .checklist-check-button:active .checklist-box > svg {
     transform: scale(var(--press-scale));
   }

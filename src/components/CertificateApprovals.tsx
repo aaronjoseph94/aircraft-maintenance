@@ -33,14 +33,14 @@ export function CertificateApprovals() {
   const { busy, error, approve } = useApprove(refresh);
   if (approvals.error)
     return (
-      <NoticeBar tone="neutral" icon={IdentificationCard} className="rise">
+      <NoticeBar tone="neutral" icon={IdentificationCard}>
         Certificates waiting for approval could not be checked:{" "}
         {approvals.error}
       </NoticeBar>
     );
   if (!approvals.list.length) return null;
   return (
-    <section className="adm-review rise" aria-labelledby="cert-approvals">
+    <section className="adm-review" aria-labelledby="cert-approvals">
       <NoticeBar tone="blue" icon={IdentificationCard}>
         <ApprovalsIntro count={approvals.list.length} />
         <ul className="adm-review-list">

@@ -85,7 +85,7 @@ export interface PagedList<Item> {
   pager: PagerProps;
   /**
    * Changes with the page and the sort. As the `key` of a `dt-body` element
-   * it replays the entry motion; state held inside the rows resets with it.
+   * it remounts the rows, so state held inside them resets with the page.
    */
   motionKey: string;
 }

@@ -100,8 +100,8 @@
   flex: none;
 }
 .ops-select:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-soft);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .ops-select select {
   appearance: none;
@@ -418,6 +418,31 @@
 }
 .ops-upload-report textarea {
   width: 100%;
+}
+/* The imported PDF's name and guidance sit above the form as plain text:
+ * nothing here is wrong yet, it is where the values came from. A warning
+ * inside it keeps its own caution card. */
+.ops-plan-source {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+}
+.ops-plan-source > p {
+  margin: 0;
+  line-height: 1.55;
+}
+.ops-plan-source-file {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 14.5px;
+}
+.ops-plan-source-file > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
 }
 .ops-plan-group {
   container: ops-plan / inline-size;
@@ -927,8 +952,7 @@
   align-items: stretch;
 }
 /* The camera panel is a quiet card until the camera is live; then the
- * picture fills it and the hint sits on a solid pill, readable over any
- * picture in either theme. */
+ * picture fills it and the hint runs along its bottom edge on a navy strip. */
 .ops-camera {
   position: relative;
   isolation: isolate;
@@ -961,6 +985,7 @@
   pointer-events: none;
 }
 .ops-camera[data-state="live"] .ops-viewfinder {
+  inset: 14% 22% 22%;
   border-color: var(--on-blue);
   box-shadow: var(--shadow-lift);
   opacity: 0.9;
@@ -992,21 +1017,44 @@
   line-height: 1.5;
   color: var(--muted);
 }
+/* While the picture runs, the frame sits higher and the hint is one small
+ * line along the bottom edge, below the frame. The strip behind the line is
+ * solid --band-ink, navy in both themes, so the white 13px text keeps 4.5:1
+ * over a white label; the fade above it only softens the strip's top edge.
+ * A fade that reached only 70% at the bottom edge left the text between 2.1:1
+ * and 3.9:1 over white. */
 .ops-camera[data-state="live"] .ops-camera-message {
-  align-self: end;
+  position: absolute;
+  inset: auto 0 0;
   max-width: none;
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  padding: 28px 16px 12px;
+  background: linear-gradient(transparent, var(--band-ink) 28px);
 }
 .ops-camera[data-state="live"] .ops-camera-message > svg,
 .ops-camera[data-state="live"] .ops-camera-message strong {
   display: none;
 }
 .ops-camera[data-state="live"] .ops-camera-message p {
-  color: var(--text);
+  font-size: 13px;
+  color: var(--on-blue);
   font-weight: var(--fw-regular);
+}
+/* Before the picture starts, the frame is a small square around the camera
+ * icon and the words sit below it, so the frame's edge never crosses them.
+ * The icon (32px plus 14px padding each side) sits at the frame's centre. */
+.ops-camera[data-state="idle"] {
+  --finder-size: 120px;
+  --finder-icon: 60px;
+  align-content: start;
+}
+.ops-camera[data-state="idle"] .ops-viewfinder {
+  inset: 24px auto auto 50%;
+  width: var(--finder-size);
+  height: var(--finder-size);
+  translate: -50% 0;
+}
+.ops-camera[data-state="idle"] .ops-camera-message > svg {
+  margin-block: calc((var(--finder-size) - var(--finder-icon)) / 2);
 }
 .ops-camera[data-state="issue"] .ops-viewfinder {
   display: none;
@@ -1056,8 +1104,8 @@
     box-shadow var(--dur-fast);
 }
 .ops-code-field:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px var(--blue-soft);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-halo);
 }
 .ops-code-field > svg {
   flex: none;
@@ -1094,16 +1142,5 @@
   }
   .ops-camera {
     min-height: 240px;
-  }
-}
-
-/* ─────────────────────────────── Motion ──────────────────────────────── */
-
-/* Entry and hover motion only where there is a pointer to hover with
- * (SPEC rule 11); tokens.css stops it under prefers-reduced-motion. Rows
- * inside a list card ride in with the card, which already rises. */
-@media (hover: hover) and (pointer: fine) {
-  .ops-scan {
-    animation: rise 0.5s 0.1s var(--ease) both;
   }
 }

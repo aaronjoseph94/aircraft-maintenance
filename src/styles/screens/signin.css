@@ -61,11 +61,6 @@
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-lift);
 }
-@media (hover: hover) and (pointer: fine) {
-  .welcome-card {
-    animation: rise var(--dur-slow) var(--ease) both;
-  }
-}
 .welcome-card > .ds-wordmark {
   margin: 0 0 26px;
 }

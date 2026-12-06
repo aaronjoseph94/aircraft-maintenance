@@ -90,6 +90,13 @@
 .mcal-day:first-child {
   border-left: 0;
 }
+/* A week is not a record, so it takes no row highlight: the blue wash hid
+ * the grey item chips. Set on the cell, these win over the values rows.css
+ * gives a hovered or focused row. */
+.mcal-day {
+  --row-fill: transparent;
+  --row-on: 0;
+}
 .mcal-day.outside {
   background: color-mix(in srgb, var(--surface2) 55%, transparent);
 }
@@ -318,13 +325,6 @@
   color: var(--blue-ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .mcal-grid-frame,
-  .mcal-undated {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .mcal-undated {
-    animation-delay: 0.16s;
-  }
   .mcal-item:hover {
     transform: translateY(-1px);
     box-shadow:

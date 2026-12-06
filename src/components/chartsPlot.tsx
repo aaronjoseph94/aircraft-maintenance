@@ -50,7 +50,7 @@ export type PlotProps = {
 // reduced-motion preference.
 const ENTRY_MOTION_QUERY =
   "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
-const ENTRY_MS = 700;
+const ENTRY_MS = 300;
 const AXIS_TICK = { fill: "var(--chart-axis)", fontSize: 12 };
 const PLOT_MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
 const Y_AXIS_WIDTH = 44;

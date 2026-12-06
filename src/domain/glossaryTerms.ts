@@ -60,23 +60,11 @@ const ENTRIES = {
     definition:
       "A person who manages one [Flight Program](flight-program): its people, their access, its aircraft and its settings.",
   },
-  "administrator-system": {
-    term: "System administrator",
-    topic: "people",
-    definition:
-      "A person who manages every [Flight Program](flight-program), user and access group in the app.",
-  },
   airworthy: {
     term: "Airworthy",
     topic: "limits",
     definition:
       "The aircraft's recorded maintenance is up to date and nothing on record stops it from flying. The pilot still checks the aircraft before every flight.",
-  },
-  alert: {
-    term: "Alert",
-    topic: "app",
-    definition:
-      "A message in the app about maintenance coming due, a date about to expire or a document to review. Alerts show under the bell and can also arrive by email.",
   },
   annual: {
     term: "Annual inspection",
@@ -102,12 +90,6 @@ const ENTRIES = {
     topic: "app",
     definition:
       "The permanent record of who changed what in the app, when, and why. Entries are never edited or removed.",
-  },
-  "board-member": {
-    term: "Board member",
-    topic: "people",
-    definition:
-      "A person who sees the [board view](board-view) only: a read-only summary of the fleet, costs and backups.",
   },
   "board-view": {
     term: "Board view",
@@ -164,12 +146,6 @@ const ENTRIES = {
     topic: "limits",
     definition:
       "Putting off the repair of a [discrepancy](discrepancy) for a limited time when the rules allow the aircraft to fly safely without the item, usually under the [MEL](mel). The item is labelled with a placard and must be fixed by a deadline.",
-  },
-  "demo-mode": {
-    term: "Demo mode",
-    topic: "app",
-    definition:
-      "A practice copy of the app with made-up aircraft, kept only in your browser. Nothing in it touches real records.",
   },
   discrepancy: {
     term: "Discrepancy",
@@ -321,12 +297,6 @@ const ENTRIES = {
     topic: "people",
     definition:
       "A named set of things people may do, such as log flights or sign off maintenance, on some or all aircraft of a [Flight Program](flight-program).",
-  },
-  pilot: {
-    term: "Pilot",
-    topic: "people",
-    definition:
-      "A person who flies the aircraft. Pilots log flights and report problems; they see the screens they need for flying.",
   },
   placard: {
     term: "Placard",

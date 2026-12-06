@@ -9,7 +9,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -53,8 +52,8 @@ export function TermGrid({
 }) {
   return (
     <dl className="glossary-grid">
-      {entries.map((entry, i) => (
-        <TermCard key={entry.id} entry={entry} index={i} view={view} />
+      {entries.map((entry) => (
+        <TermCard key={entry.id} entry={entry} view={view} />
       ))}
     </dl>
   );
@@ -88,15 +87,7 @@ export function LetterSection({
   );
 }
 
-function TermCard({
-  entry,
-  index,
-  view,
-}: {
-  entry: GlossaryEntry;
-  index: number;
-  view: CardView;
-}) {
+function TermCard({ entry, view }: { entry: GlossaryEntry; view: CardView }) {
   const open = view.open.has(entry.id);
   const panelId = `${glossaryAnchor(entry.id)}-more`;
   const className =
@@ -104,10 +95,7 @@ function TermCard({
     (open ? " open" : "") +
     (view.target === entry.id ? " target" : "");
   return (
-    <div
-      className={className}
-      style={{ "--i": Math.min(index, MAX_STAGGER) } as CSSProperties}
-    >
+    <div className={className}>
       <dt>
         <TermToggle entry={entry} open={open} panelId={panelId} view={view} />
       </dt>
@@ -313,8 +301,6 @@ function topicLabel(entry: GlossaryEntry) {
   return GLOSSARY_TOPICS.find((t) => t.id === entry.topic)?.label;
 }
 
-// Cards further down a letter enter together, so a long letter never waits.
-const MAX_STAGGER = 6;
 // Long enough to read "Link copied" before the button returns.
 const COPIED_MS = 2000;
 const CARD_STEPS: Partial<Record<string, number>> = {
