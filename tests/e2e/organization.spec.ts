@@ -61,7 +61,9 @@ test("an administrator saves the details, they survive a reload, and a save that
 }) => {
   await openDemo(page, SETTINGS);
   await expect(
-    page.getByText("How the app looks and what it keeps on this device."),
+    page.getByText(
+      "Kept on this device only, like favorites and print settings.",
+    ),
   ).toBeVisible();
   const block = await saveSkyline(page);
   await page.reload();
