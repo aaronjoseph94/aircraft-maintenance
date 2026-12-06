@@ -1,6 +1,7 @@
 /**
- * Responsibility: Pins the Settings building blocks: the titled row, the
- *   outside-service panel's opening row and its Update… button.
+ * Responsibility: Pins the Settings building blocks: the card, the titled
+ *   row, the full-width panel row, the outside-service panel's opening row and
+ *   its Update… button.
  * Layer: Test. Vitest suite with server rendering; never shipped in the build.
  * Dependencies: src/components/SettingsBlock.tsx, react-dom/server.
  */
@@ -8,7 +9,13 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Block, IntegrationRow, UpdateButton } from "./SettingsBlock";
+import {
+  Block,
+  Embed,
+  Group,
+  IntegrationRow,
+  UpdateButton,
+} from "./SettingsBlock";
 
 const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(element);
@@ -90,6 +97,33 @@ describe("Block", () => {
   it("is a bare row when it has no title or description, and carries its anchor", () => {
     expect(render(h(Block, { id: "email-sending" }, "BODY"))).toBe(
       '<div id="email-sending" class="set-block">BODY</div>',
+    );
+  });
+});
+
+describe("Group and Embed", () => {
+  it("wraps its rows in one card, in the order given", () => {
+    const html = render(
+      h(
+        Group,
+        null,
+        h(Block, { title: "First" }),
+        h(Block, { title: "Second" }),
+      ),
+    );
+    expect(html).toMatch(/^<div class="set-card">/);
+    expect(html.indexOf("First")).toBeLessThan(html.indexOf("Second"));
+    expect(html.match(/set-card/g)).toHaveLength(1);
+  });
+
+  it("holds a moved-in panel as a row that settings.css can hide when empty", () => {
+    expect(render(h(Embed, null, h("p", null, "Panel")))).toBe(
+      '<div class="set-block set-embed"><p>Panel</p></div>',
+    );
+    // A panel that renders nothing leaves a truly empty row, which the
+    // stylesheet's :empty rules rely on.
+    expect(render(h(Embed, null, null))).toBe(
+      '<div class="set-block set-embed"></div>',
     );
   });
 });
