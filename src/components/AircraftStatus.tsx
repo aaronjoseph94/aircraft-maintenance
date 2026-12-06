@@ -134,7 +134,7 @@ export function dispatchBlocked(
 ) {
   return (
     aircraftStatus(s, aircraftUuid).level === "grounded" &&
-    (!canOverrideDispatch(s) ||
+    (!canOverrideDispatch(s, aircraftUuid) ||
       overrideReason.trim().length < MIN_OVERRIDE_REASON)
   );
 }
@@ -172,7 +172,7 @@ export function DispatchGate({
         status={status}
         label={`${registration} grounding reasons`}
       />
-      {canOverrideDispatch(s) ? (
+      {canOverrideDispatch(s, aircraftUuid) ? (
         <OverrideReasonField reason={reason} onReason={onReason} />
       ) : (
         <p>

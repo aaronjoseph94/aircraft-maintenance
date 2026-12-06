@@ -839,8 +839,9 @@ function saveBlocked(m: Model) {
   return (
     !m.aircraft ||
     (!!m.props.initial && (!m.online || !m.connected)) ||
-    // Administrators stay enabled; their override field is required.
-    (m.grounded && !canOverrideDispatch(m.s))
+    // Maintenance and administrators stay enabled; their override field is
+    // required.
+    (m.grounded && !canOverrideDispatch(m.s, m.aircraft.uuid))
   );
 }
 
