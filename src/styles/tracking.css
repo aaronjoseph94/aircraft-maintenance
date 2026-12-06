@@ -1,9 +1,7 @@
 /*
  * Responsibility: The look of flight tracking outside its screen: the
- *   provider credit, a route's times and legs, and the Settings panel's form
- *   and providers.
- * Layer: UI. Styles for FlightRoute, PositionCredit, TrackingSettings and
- *   TrackingPrices.
+ *   provider credit, a route's times and legs, and the Settings panel's form.
+ * Layer: UI. Styles for FlightRoute, PositionCredit and TrackingSettings.
  * Dependencies: src/styles/tokens.css (colours, spacing, radii, type).
  *
  * Every row wraps rather than scrolls, so the panels fit a 390 px phone;
@@ -75,77 +73,33 @@
   padding: 0;
   border: 0;
 }
+/* Provider and key side by side where there is room, as one column on a
+   phone; the switch always has its own row. The form's one column must be
+   as wide as the panel, or the fieldset shrinks to a single field. The
+   column count comes from the 15rem minimum: with a fixed maximum the
+   browser counts tracks by that maximum and fits only one in a narrow
+   panel. */
+.tracking-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tracking-settings fieldset {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+}
+.tracking-settings .ds-switch {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .tracking-settings .button {
   justify-self: start;
 }
-.tracking-providers {
+
+/* Refusals and failures sit in grid cells whose gap already spaces them, so
+   the shared .error margin would double it. */
+.tracking-budget {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-3);
 }
-.tracking-providers h4 {
+.tracking-settings .error {
   margin: 0;
-  font-size: var(--fs-sub);
-  font-weight: var(--fw-semibold);
-}
-.tracking-providers ul {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tracking-providers li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-.tracking-provider-text {
-  display: grid;
-  flex: 1 1 260px;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.tracking-provider-text p {
-  margin: 0;
-}
-.tracking-provider-text a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.tracking-provider-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-.tracking-prices {
-  display: grid;
-  gap: var(--space-3);
-}
-.tracking-prices summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--blue-ink);
-  font-weight: var(--fw-medium);
-  cursor: pointer;
-}
-.tracking-prices p {
-  margin: 0;
-}
-.tracking-prices fieldset {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: var(--space-2) var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
-}
-.tracking-prices legend {
-  padding: 0;
-  font-weight: var(--fw-semibold);
 }

@@ -21,6 +21,7 @@ import {
   TRACKING_OFF_MESSAGE,
 } from "../domain/tracking";
 import { TRACKING_DENIED_MESSAGE } from "../domain/trackingAccess";
+import type { TrackingSettings } from "../domain/trackingTypes";
 
 const KEY = "demo-key-not-real-0000";
 
@@ -193,5 +194,78 @@ describe("All aircraft and views", () => {
     const view = scopedSnapshot(withDemoTracking(h.get(), Date.now()));
     expect(view).not.toHaveProperty("trackingDemo");
     expect(view.tracking?.status?.configured).toBe(true);
+  });
+});
+
+describe("the demo's monthly dollar cap", () => {
+  const CAP_RANGE =
+    "The monthly tracking cap must be more than $0 and at most $200.";
+  const save = async (
+    h: Awaited<ReturnType<typeof switchedOn>>,
+    fields: Partial<TrackingSettings>,
+  ) => {
+    const { settings } = demoTrackingState(h.get());
+    await h.calls.saveTrackingSettings({ ...settings, ...fields });
+  };
+  const cap = (h: Awaited<ReturnType<typeof switchedOn>>) =>
+    demoTrackingState(h.get()).settings.monthlyCapUsd;
+
+  it("starts at $50 and takes a cap up to $200, with the budget under it", async () => {
+    const h = await switchedOn();
+    expect(cap(h)).toBe(50);
+    await save(h, { monthlyCapUsd: 200, monthlyBudget: 200 });
+    expect(cap(h)).toBe(200);
+    expect(
+      scopedSnapshot(withDemoTracking(h.get(), Date.now())).tracking?.status,
+    ).toMatchObject({ monthlyCapUsd: 200, monthlyBudget: 200 });
+  });
+
+  it("refuses a cap over $200, as the server does, and keeps the old one", async () => {
+    const h = await switchedOn();
+    await expect(save(h, { monthlyCapUsd: 201 })).rejects.toThrow(CAP_RANGE);
+    await expect(save(h, { monthlyCapUsd: 0 })).rejects.toThrow(CAP_RANGE);
+    expect(cap(h)).toBe(50);
+  });
+
+  it("takes one cent and refuses a tenth of one, as the server does", async () => {
+    const h = await switchedOn();
+    await save(h, { monthlyCapUsd: 0.01, monthlyBudget: 0.01 });
+    expect(cap(h)).toBe(0.01);
+    await expect(
+      save(h, { monthlyCapUsd: 0.001, monthlyBudget: 0.001 }),
+    ).rejects.toThrow(
+      "The monthly tracking cap must be in whole cents, such as $12.34.",
+    );
+    expect(cap(h)).toBe(0.01);
+  });
+
+  it("refuses a budget over the cap, wording the cap as dollars", async () => {
+    const h = await switchedOn();
+    await expect(save(h, { monthlyBudget: 50.01 })).rejects.toThrow(
+      "The monthly tracking budget can't be more than $50.",
+    );
+  });
+
+  it("leaves a cap to a system administrator", async () => {
+    const pilot = harness(asPilot(demoSnapshot(), ["read", "tracking"]));
+    await expect(
+      pilot.calls.saveTrackingSettings({
+        ...DEFAULT_TRACKING_SETTINGS,
+        monthlyCapUsd: 200,
+        monthlyBudget: 200,
+      }),
+    ).rejects.toThrow("Administrator permission required.");
+  });
+
+  it("holds a demo saved before the cap to $50", async () => {
+    const h = await switchedOn();
+    const { monthlyCapUsd: _cap, ...old } = demoTrackingState(h.get()).settings;
+    // Stored demo state is typed as complete, but an old one lacks the cap.
+    const settings = old as TrackingSettings;
+    h.set({
+      ...h.get(),
+      trackingDemo: { ...demoTrackingState(h.get()), settings },
+    });
+    expect(cap(h)).toBe(50);
   });
 });

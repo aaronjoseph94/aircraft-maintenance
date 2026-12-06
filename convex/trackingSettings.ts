@@ -32,7 +32,7 @@ import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
 import {
   TRACKING_KEY_ENTITY,
   TRACKING_SETTINGS_ENTITY,
-  assertBudgetWithinCeiling,
+  assertBudgetWithinCap,
   assertUnitUnchanged,
   settingsChange,
   trackingKeySchema,
@@ -77,32 +77,42 @@ export const replaceKey = action({
 });
 
 /**
- * Changes the tracking settings: on or off, the provider, the monthly budget
- * and the price table.
+ * Changes the tracking settings: on or off, the provider, the monthly budget,
+ * its dollar cap and the price table.
  *
  * @param settings - The settings, with the version the form was loaded with.
+ *   Without a cap (a form from before it was settable) the stored cap stays,
+ *   and a provider without prices keeps its stored ones.
  * @returns null. Stores them at the next version and audits
  *   `tracking.settings.updated` with the old and new on/off, provider,
- *   budget and version (and prices when they changed).
+ *   budget, cap and version (and prices when they changed).
  * @throws {ConvexError} "Administrator permission required."; "The monthly
- *   tracking budget can't be more than $50."; "Enter the dollars one tracking
- *   credit costs."; "Enter a price above 0 for each tracking call."; a
- *   field's validation message; STALE_RECORD_MESSAGE for a stale version;
- *   "Change the billing unit at the start of a month; this provider already
- *   has spend this month." for a unit change of a provider with spend in the
- *   billing month (`trackingMonth`).
+ *   tracking cap must be more than $0 and at most $200."; "The monthly
+ *   tracking budget can't be more than $<cap>."; "Enter the dollars one
+ *   tracking credit costs."; "Enter a price above 0 for each tracking
+ *   call."; a field's validation message; STALE_RECORD_MESSAGE for a stale
+ *   version; "Change the billing unit at the start of a month; this provider
+ *   already has spend this month." for a unit change of a provider with
+ *   spend in the billing month (`trackingMonth`).
  */
 export const saveSettings = mutation({
   args: { settings: trackingSettingsValidator },
   handler: async (ctx, args) => {
     const user = await admin(ctx);
     const stored = await readTracking(ctx);
-    // A form from before a provider was added sends no prices for it; it
-    // keeps the stored ones rather than resetting them.
+    // A form from before a provider was added sends no prices for it, and
+    // one from before the cap was settable sends no cap; each keeps the
+    // stored value rather than resetting it.
     const prices = { ...stored.settings.prices, ...args.settings.prices };
+    const monthlyCapUsd =
+      args.settings.monthlyCapUsd ?? stored.settings.monthlyCapUsd;
     const settings = exposeRejections(() => {
-      const parsed = trackingSettingsSchema.parse({ ...args.settings, prices });
-      assertBudgetWithinCeiling(parsed);
+      const parsed = trackingSettingsSchema.parse({
+        ...args.settings,
+        prices,
+        monthlyCapUsd,
+      });
+      assertBudgetWithinCap(parsed);
       return parsed;
     });
     assertVersion(stored, settings.version);

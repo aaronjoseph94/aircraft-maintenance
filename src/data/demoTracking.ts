@@ -26,7 +26,7 @@ import {
   TRACKING_KEY_ENTITY,
   TRACKING_OFF_MESSAGE,
   TRACKING_SETTINGS_ENTITY,
-  assertBudgetWithinCeiling,
+  assertBudgetWithinCap,
   assertUnitUnchanged,
   budgetAllows,
   budgetNearCap,
@@ -356,6 +356,7 @@ function demoStatus(state: TrackingDemoState, now: number): TrackingStatus {
     provider: settings.provider,
     configured: state.keys.includes(settings.provider),
     monthlyBudget: settings.monthlyBudget,
+    monthlyCapUsd: settings.monthlyCapUsd,
     spent: fromMillionths(findUsage(state, month)?.spent ?? 0),
     spentUsd: fromMillionths(monthSpend(state, month).usd),
     nearCap: budgetNearCap(settings, monthSpend(state, month).usd),
@@ -389,7 +390,7 @@ function saveKey(
 function saveSettings(s: Snapshot, input: TrackingSettings) {
   assertAdministrator(s);
   const settings = trackingSettingsSchema.parse(input);
-  assertBudgetWithinCeiling(settings);
+  assertBudgetWithinCap(settings);
   const state = demoTrackingState(s);
   assertVersion(state.settings, settings.version);
   const { units } = monthSpend(state, trackingMonth(Date.now()));

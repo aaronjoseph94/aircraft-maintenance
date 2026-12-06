@@ -383,11 +383,13 @@ const trackingPrices = v.object({
 });
 
 /** The tracking settings, as StoredTrackingSettings; trackingSettingsSchema
- * checks their limits. */
+ * checks their limits. The cap is optional because rows and forms from before
+ * it was settable lack it (completeTrackingSettings fills it in). */
 export const trackingSettingsValidator = v.object({
   enabled: v.boolean(),
   provider: trackingProvider,
   monthlyBudget: v.number(),
+  monthlyCapUsd: v.optional(v.number()),
   prices: v.object({
     flightaware: trackingPrices,
     airnav: trackingPrices,

@@ -18,7 +18,7 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 | Flight tracking (menu: Fly → Track)     | The counts, **Refresh positions**, **All aircraft** and the list of aircraft | [Flight tracking](wiki/Flight-Tracking.md)              |
 | Aircraft and Flight plans               | **Track flight**, which opens Flight tracking on that aircraft               | [Flight tracking](wiki/Flight-Tracking.md#track-flight) |
 | Flight log                              | **Show route** on each accepted flight                                       | [Flight tracking](wiki/Flight-Tracking.md#show-route)   |
-| Settings → System → **Flight tracking** | On or off, provider, monthly budget, prices and keys                         | [Settings](wiki/Settings.md#flight-tracking)            |
+| Settings → System → **Flight tracking** | On or off, provider, API key and the monthly budget in US dollars            | [Settings](wiki/Settings.md#flight-tracking)            |
 
 ## Who may do what
 
@@ -32,21 +32,23 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 Every paid call is admitted by the server in one transaction:
 
 - **Free for 5 minutes.** A position looked up in the last 5 minutes is served to anyone without a call.
-- **Monthly budget**, in the provider's unit (dollars or credits), worth at most **$50 a month**. A credit budget is a whole number of credits. Choosing another provider resets the budget to that provider's default, $50 in its unit (for example 166,666 Flightradar24 credits), and the form says so. A warning shows at 80%; at 100% lookups stop until the month turns.
+- **Monthly budget**, one dollar figure a system administrator sets under Settings → System → Flight tracking: more than $0 and at most **$200** a month, in whole cents, **$50** until it is set ([ADR-0023](adr/0023-flight-tracking-cap-set-in-settings.md)). It is stored as the cap (`monthlyCapUsd`) and as the budget in the provider's own unit: the same dollars for a dollar plan, and for a credit plan the whole credits the figure buys, rounded down so the budget is never worth more than the cap (`budgetForCap`). Choosing another provider keeps the figure and works the budget out again in that provider's unit. A warning shows at 80%; at 100% lookups stop until the month turns. Lowering the figure below what the month has spent stops further paid lookups the same way, and raising it admits the next one.
 - **An equal share per Flight Program**, so one program cannot spend another's.
 - **Per person:** one lookup a minute and 30 a day; a Refresh positions press counts once.
 - **Per aircraft:** one lookup at a time.
 - A failed call is refunded only when the provider certainly did not bill it.
 
-Prices are the providers' published list prices as of December 2026 and can be edited under Settings → System → Flight tracking.
+Prices are the providers' published list prices as of December 2026. They are kept with the settings and checked by the server. The Settings panel does not edit them: it sends the saved prices back unchanged. The server still accepts a price table from a system administrator's own API client, because it does not tell that client from the form; the change is audited, with the whole table before and after in the change log. The server accepts any price that leaves every call worth at least a millionth of a dollar, so a near-zero price per credit makes the dollar budget meaningless for that provider's credits. A provider's plan fees are not counted against the budget, so pick a plan that fits it.
 
 ## Providers
 
-| Provider            | Serves            | Host                        | Notes                                                             |
-| ------------------- | ----------------- | --------------------------- | ----------------------------------------------------------------- |
-| FlightAware AeroAPI | Positions, routes | `aeroapi.flightaware.com`   | Billed per result set                                             |
-| AirNav Radar        | Positions, routes | `api.radarbox.com`          | Monthly credit packs                                              |
-| Flightradar24       | Positions only    | `fr24api.flightradar24.com` | Up to 15 aircraft per call; kept 30 days at most; always credited |
+| Provider            | Serves            | Host                        | Notes                                                                                                                   |
+| ------------------- | ----------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| FlightAware AeroAPI | Positions, routes | `aeroapi.flightaware.com`   | Billed per result set; business use needs the Standard plan ($100 monthly minimum)                                      |
+| AirNav Radar        | Positions, routes | `api.radarbox.com`          | Monthly credit packs, no rollover; from $119.95 for 10,000 (unconfirmed)                                                |
+| Flightradar24       | Positions only    | `fr24api.flightradar24.com` | Explorer: $9 a month, 30,000 credits, 8 per position; up to 15 aircraft per call; kept 30 days at most; always credited |
+
+Plans as the providers published them in December 2026; check them before choosing one. Plans and sign-up: [FlightAware](https://www.flightaware.com/commercial/aeroapi/), [AirNav Radar](https://www.airnavradar.com/api) and [Flightradar24](https://fr24api.flightradar24.com/subscriptions-and-credits). The app itself calls providers from the server alone.
 
 The server calls only these hosts and refuses a redirect. Each call has a 10-second limit and a 4 MB answer limit, and its answer is schema-checked: a coordinate that is not a number or is out of range is read as no position. Provider text is never shown as markup.
 
@@ -54,8 +56,8 @@ The server calls only these hosts and refuses a redirect. Each call has a 10-sec
 
 ## Keys and what is recorded
 
-- A key is entered once under Settings → System → Flight tracking, sealed as the install seals its other secrets, and never shown again. It is read only by the server when it calls the provider, and is never in the change log, an error message, a device's offline copy or a backup.
-- The change log records each settings change (on or off, provider, budget, prices) and each key replacement, with who and when, never the key.
+- A key is typed once into the **API key** field under Settings → System → Flight tracking and saved with the settings (the key first, then the settings), sealed as the install seals its other secrets, and never shown again. It is read only by the server when it calls the provider, and is never in the change log, an error message, a device's offline copy or a backup.
+- The change log records each settings change (on or off, provider, budget, the dollar cap, and the prices when they change) with the values before and after, and each key replacement, with who and when, never the key.
 - Lookups write no record. The position cache keeps each aircraft's last lookup and the last position found; stored routes are appended and never edited.
 - **Positions stay off devices and out of backups, whatever the provider.** The device's offline copy keeps no position (the screen shows none offline), and the nightly backup clears every cached position from every copy, encrypted or not, keeping the rows ([backup runbook](runbooks/backup-restore.md)). This is stricter than Flightradar24's terms require; keeping FlightAware and AirNav positions in backups is a one-word change to the backup's filter if the owner prefers it ([ADR-0021](adr/0021-flight-tracking-and-flightradar24-positions-only.md)).
 

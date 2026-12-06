@@ -3,8 +3,9 @@
  *   administrator saves a key and switches it on, then the Fly → Track
  *   entry, who is refused the screen, the list and its counts, Refresh
  *   positions, the chosen aircraft's card, All aircraft, Track flight from
- *   the Aircraft page, offline, the phone layout, and Flightradar24's
- *   credit line.
+ *   the Aircraft page, offline, the phone layout, Flightradar24's credit
+ *   line, and the settings panel's one monthly budget in US dollars: its
+ *   range, a comma, the saved key's hint and a provider change.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures (demoRoles, shell).
  *
@@ -20,6 +21,8 @@ const PHONE = { width: 390, height: 844 };
 const MIN_TAP_PX = 44;
 const REGISTRATIONS = ["N182DF", "N206DF", "N208DF"];
 const MADE_UP_KEY = "demo-not-a-real-key-0000";
+const COMMA_MESSAGE =
+  "Use a point for decimals, as in 2342.5, and leave out thousands commas.";
 
 test("stays off, out of the menu for members, until switched on", async ({
   page,
@@ -93,31 +96,121 @@ test("a saved key is never shown again, and Fly → Track lists the aircraft", a
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
-test("choosing another provider resets the budget to its default, in its unit", async ({
+test("a provider change keeps the one dollar budget and says nothing of credits", async ({
   page,
 }) => {
   await openDemo(page);
   await page.goto("/settings#system");
-  const settings = page.getByRole("form", { name: "Flight tracking settings" });
+  const settings = flightTrackingForm(page);
+  const budget = settings.getByLabel("Monthly budget (US dollars)");
+  await budget.fill("75.5");
   await settings
     .getByLabel("Provider")
     .selectOption({ label: "Flightradar24" });
-  await expect(settings.getByLabel("Monthly budget (credits)")).toHaveValue(
-    "166666",
-  );
-  await expect(settings.getByRole("status")).toHaveText(
-    "Budget reset to Flightradar24's default, 166,666 credits: it bills in credits.",
-  );
-  await settings
-    .getByLabel("Provider")
-    .selectOption({ label: "FlightAware AeroAPI" });
-  await expect(settings.getByLabel("Monthly budget (US dollars)")).toHaveValue(
-    "50",
-  );
+  await expect(budget).toHaveValue("75.5");
+  await expect(settings.getByLabel(/credits/i)).toHaveCount(0);
+  await expect(settings.getByRole("status")).toHaveCount(0);
   await settings
     .getByRole("button", { name: "Save tracking settings" })
     .click();
   await expect(page.getByText("Flight tracking settings saved.")).toBeVisible();
+  await expect(page.getByText("This month: $0.00 of $75.50")).toBeVisible();
+});
+
+test("the monthly budget is saved up to $200 and shown again after a reload", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await page.goto("/settings#system");
+  const settings = flightTrackingForm(page);
+  const budget = settings.getByLabel("Monthly budget (US dollars)");
+  await expect(budget).toHaveValue("50");
+  await expect(page.getByText("This month: $0.00 of $50.00")).toBeVisible();
+  await budget.fill("200");
+  await settings
+    .getByRole("button", { name: "Save tracking settings" })
+    .click();
+  await expect(page.getByText("Flight tracking settings saved.")).toBeVisible();
+  await page.reload();
+  await expect(budget).toHaveValue("200");
+  await expect(page.getByText("This month: $0.00 of $200.00")).toBeVisible();
+});
+
+const BUDGET_LABEL = "Monthly budget (US dollars)";
+const BUDGET_HINT =
+  "Plan fees aren't counted; pick a plan that fits the budget.";
+const RANGE_MESSAGE = "Enter a monthly budget over $0 and up to $200.";
+const CENTS_MESSAGE = "Enter the monthly budget in whole cents, as in 12.34.";
+
+for (const [entered, message] of [
+  ["250", RANGE_MESSAGE],
+  ["200.01", RANGE_MESSAGE],
+  ["0", RANGE_MESSAGE],
+  ["", RANGE_MESSAGE],
+  ["12.345", CENTS_MESSAGE],
+  ["0.001", CENTS_MESSAGE],
+])
+  test(`a monthly budget of "${entered}" is refused on save, beside its field, and not saved`, async ({
+    page,
+  }) => {
+    await openDemo(page);
+    await page.goto("/settings#system");
+    const settings = flightTrackingForm(page);
+    const budget = settings.getByLabel(BUDGET_LABEL);
+    await budget.fill(entered);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await expect(budget).not.toHaveAttribute("aria-invalid", "true");
+    await budget.press("Enter");
+    const alert = settings.getByRole("alert");
+    await expect(alert).toHaveText(message);
+    await expect(alert.locator("button, input, a, select")).toHaveCount(0);
+    await expect(budget).toHaveAttribute("aria-invalid", "true");
+    await expect(budget).toHaveAccessibleName(BUDGET_LABEL);
+    await expect(budget).toHaveAccessibleDescription(
+      `${BUDGET_HINT} ${message}`,
+    );
+    await expect(page.getByText("Flight tracking settings saved.")).toHaveCount(
+      0,
+    );
+    await expect(page.getByText("This month: $0.00 of $50.00")).toBeVisible();
+  });
+
+test("a decimal comma in the monthly budget is refused, never read as a larger number", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await page.goto("/settings#system");
+  const settings = flightTrackingForm(page);
+  const budget = settings.getByLabel(BUDGET_LABEL);
+  await budget.fill("7,5");
+  await budget.press("Enter");
+  await expect(settings.getByRole("alert")).toHaveText(COMMA_MESSAGE);
+  await budget.fill("7.5");
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(budget).not.toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toHaveAccessibleDescription(BUDGET_HINT);
+});
+
+test("a saved key is hinted in its field, never filled in", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await page.goto("/settings#system");
+  const key = flightTrackingForm(page).getByLabel("API key");
+  await expect(key).not.toHaveAttribute("placeholder", /./);
+  await switchOn(page);
+  await expect(key).toHaveAttribute(
+    "placeholder",
+    "Saved. Leave blank to keep it.",
+  );
+  await expect(key).toHaveValue("");
+  await page.reload();
+  await expect(key).toHaveAttribute(
+    "placeholder",
+    "Saved. Leave blank to keep it.",
+  );
+  await expect(key).toHaveValue("");
+  await expect(page.locator("body")).not.toContainText(MADE_UP_KEY);
 });
 
 test("Refresh positions looks the aircraft up and says what happened to each", async ({
@@ -242,16 +335,17 @@ async function openDemo(page: Page) {
   ).toBeVisible();
 }
 
+/** The Settings panel's one form, for the page opened on Settings → System. */
+function flightTrackingForm(page: Page): Locator {
+  return page.getByRole("form", { name: "Flight tracking settings" });
+}
+
 /** Saves a made-up key for the provider and switches tracking on with it. */
 async function switchOn(page: Page, provider = "FlightAware AeroAPI") {
   await page.goto("/settings#system");
-  await page.getByRole("button", { name: `Update ${provider} key` }).click();
-  const keyForm = page.getByRole("form", { name: `New ${provider} key` });
-  await keyForm.getByLabel("New API key").fill(MADE_UP_KEY);
-  await keyForm.getByRole("button", { name: "Save key" }).click();
-  await expect(keyForm).toHaveCount(0);
-  const settings = page.getByRole("form", { name: "Flight tracking settings" });
+  const settings = flightTrackingForm(page);
   await settings.getByLabel("Provider").selectOption({ label: provider });
+  await settings.getByLabel("API key").fill(MADE_UP_KEY);
   await settings.getByRole("switch", { name: "Tracking on" }).check();
   await settings
     .getByRole("button", { name: "Save tracking settings" })

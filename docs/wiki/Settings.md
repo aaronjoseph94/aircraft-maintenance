@@ -127,7 +127,7 @@ are in [Privacy notice and terms of use](../privacy-and-terms.md).
 | Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
 | FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                                  |
 | Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                           |
-| Flight tracking           | On or off, the provider, the monthly budget, prices and each provider's key ([Flight tracking](#flight-tracking))                                                                                                                              |
+| Flight tracking           | On or off, the provider, its key and the monthly budget in US dollars ([Flight tracking](#flight-tracking))                                                                                                                                    |
 | Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
 | CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
 
@@ -145,18 +145,28 @@ accepts no keys, except flight tracking's, which it checks and drops. How backup
 Only system administrators see this panel. Tracking stays off, and costs
 nothing, until you save a key and switch it on.
 
-1. Choose **Update … key** beside the provider your organization has an
-   account with, enter the key under **New API key** and choose **Save key**.
-   The key is never shown again.
-2. Choose the **Provider**, set the **Monthly budget** (worth at most $50 a
-   month) and check the prices against your plan. Choosing a provider resets
-   the budget to its default, $50 in its unit: dollars for FlightAware,
-   whole credits for AirNav Radar and Flightradar24.
-3. Tick **Tracking on** and choose **Save tracking settings**.
+The panel opens with its status (**Off**, **Needs a key** or **On**) and
+"This month: $12.50 of $50.00", what tracking has spent against your budget.
+
+1. Choose the **Provider** your organization has an account with and enter
+   its key under **API key**. The key is never shown again; once one is
+   saved the field reads "Saved. Leave blank to keep it."
+2. Set the **Monthly budget (US dollars)**: more than $0 and at most $200 a
+   month, in whole cents (as in 12.34), $50 until you set it. It is the most tracking may spend in a
+   month, whichever provider you choose; the app works out the provider's
+   own unit from it (whole credits for AirNav Radar and Flightradar24), and
+   changing the provider keeps the figure. Plan fees aren't counted, so pick
+   a plan that fits it. This panel does not edit the providers' prices; it
+   sends the saved ones back unchanged. A bad figure is refused when you
+   choose **Save tracking settings**, under the field.
+3. Tick **Tracking on** and choose **Save tracking settings**. A key you
+   typed is saved first, then the settings. If the settings are refused, the
+   key stays saved and the form says "The key was saved, but the settings
+   were not." with the reason after it.
 
 Program managers see it at once. Give any other group that should see it
 **See flight tracking** under
-[Administration → Permission groups](Administration.md#permission-groups). Each change, and each key replaced, is in
+[Administration → Permission groups](Administration.md#permission-groups). Each change (the monthly budget included), and each key replaced, is in
 the change log with who and when, never the key. Flightradar24 answers
 positions only, so routes can't be looked up while it is the provider. How it
 works and what it costs: [Flight tracking](Flight-Tracking.md).

@@ -263,6 +263,7 @@ async function readStatus(
     provider: settings.provider,
     configured: Boolean(stored.row?.[keyField(settings.provider)]),
     monthlyBudget: settings.monthlyBudget,
+    monthlyCapUsd: settings.monthlyCapUsd,
     spent: fromMillionths(spend.units[settings.provider] ?? 0),
     spentUsd: fromMillionths(spend.usd),
     nearCap: budgetNearCap(settings, spend.usd),

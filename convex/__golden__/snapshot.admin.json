@@ -694,6 +694,7 @@
    "enabled": false,
    "month": "2026-11",
    "monthlyBudget": 50,
+   "monthlyCapUsd": 50,
    "nearCap": false,
    "prices": {
     "airnav": {

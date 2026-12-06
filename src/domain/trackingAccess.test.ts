@@ -27,6 +27,7 @@ const status = (fields: Partial<TrackingStatus> = {}): TrackingStatus => ({
   provider: "flightaware",
   configured: true,
   monthlyBudget: 50,
+  monthlyCapUsd: 50,
   spent: 0,
   spentUsd: 0,
   nearCap: false,
