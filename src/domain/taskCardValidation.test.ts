@@ -52,7 +52,7 @@ it("allows saving, signing and completing without actual work text", () => {
   expect(completed.status).toBe("completed");
   expect(completed.actualWork).toBe("");
 });
-it("permits a blank date in the form while the backend requires a date before signing", () => {
+it("permits a blank date in the form: the save fills it in", () => {
   const s = demoSnapshot(),
     cmd = taskCardCommand();
   let t = saveTaskCard(s, cmd, now);
@@ -71,13 +71,13 @@ it("permits a blank date in the form while the backend requires a date before si
   expect(
     taskCardSigningWarnings(taskCardFieldsSchema.parse(t), false, t),
   ).toEqual([]);
-  expect(() =>
-    saveTaskCard(
-      s,
-      { action: "sign", uuid: t.uuid, version: t.version, kind: "technician" },
-      now,
-    ),
-  ).toThrow("completion date");
+  expect(t.completionDate).not.toBe("");
+  const signed = saveTaskCard(
+    s,
+    { action: "sign", uuid: t.uuid, version: t.version, kind: "technician" },
+    now,
+  );
+  expect(signed.completionDate).toBe(t.completionDate);
 });
 it("lists missing save fields and all completion blockers without changing stored records", () => {
   const s = demoSnapshot(),
@@ -104,9 +104,10 @@ it("lists missing save fields and all completion blockers without changing store
     },
     card,
   ).join(" ");
-  expect(warnings).toContain("completion date");
-  expect(warnings).toContain("technician signoff");
-  expect(warnings).toContain("inspection signoff");
+  // The save fills the completion date in, so it is no blocker.
+  expect(warnings).toBe(
+    "Save the work, then record technician signoff before completing. Record the required inspection signoff before completing.",
+  );
 });
 
 it("shows each refused field's own message, inside its step or part, and falls back for other errors", () => {

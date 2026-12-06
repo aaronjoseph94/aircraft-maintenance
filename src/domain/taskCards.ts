@@ -75,6 +75,10 @@ export const taskCardStatuses = [
 type TaskStatus = (typeof taskCardStatuses)[number];
 // A template is never worked, so it is only ever a draft or canceled.
 const TEMPLATE_STATUSES: readonly TaskStatus[] = ["draft", "canceled"];
+// A job card starts ready to sign unless its author holds it as a draft
+// (the owner's decision; before it every card started as a draft).
+const NEW_CARD_STATUSES: readonly TaskStatus[] = ["ready", "draft"];
+const COMPLETION_DATE_IN_FUTURE = "Completion date cannot be in the future.";
 
 /** The kinds of evidence a job card's attachments are filed under. */
 export const evidenceCategories = [
@@ -215,11 +219,19 @@ type CardLinks = Pick<
 
 /**
  * A stored job card: its fields, identity, the template it was copied from,
- * and its technician, inspection and step signoffs.
+ * its technician, inspection and step signoffs, and whether the app filled
+ * in its completion date.
+ *
+ * `completionDateFilled` is true while the completion date is one the app
+ * filled in, which the technician's signoff brings up to the day of signing.
+ * It is absent for a date a person entered, which nothing changes, and so for
+ * every date stored before this rule. {@link saveTaskCard} derives it; a
+ * command cannot send it.
  *
  * @throws {z.ZodError} From `parse()` on a missing or invalid field.
  */
 export const taskCardSchema = taskCardFieldsSchema.extend({
+  completionDateFilled: z.literal(true).optional(),
   sourceTaskCardUuid: z.string().uuid().optional(),
   sourceTaskCardVersion: z.number().int().nonnegative().optional(),
   workTaskUuid: z.string().uuid().optional(),
@@ -246,6 +258,12 @@ export type TaskPart = TaskCardFields["partsUsed"][number];
  * or unlink a record, or sign as technician, inspector or for a step; each
  * may carry its request id.
  *
+ * A save may carry `keepCompletionDate`: the person confirms the completion
+ * date sent as the day the work was completed, so it is stored as a date
+ * they entered even when it is the one the app filled in. It only ever
+ * removes the `completionDateFilled` mark: false, or a blank date, changes
+ * nothing.
+ *
  * @throws {z.ZodError} From `parse()` on an unknown action or invalid field.
  */
 export const taskCardCommandSchema = z.discriminatedUnion("action", [
@@ -255,6 +273,7 @@ export const taskCardCommandSchema = z.discriminatedUnion("action", [
     version: z.number().int().nonnegative(),
     ...requestUuidField,
     fields: taskCardFieldsSchema,
+    keepCompletionDate: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("link"),
@@ -281,6 +300,8 @@ export const taskCardCommandSchema = z.discriminatedUnion("action", [
 ]);
 /** A parsed job card command. */
 export type TaskCardCommand = z.infer<typeof taskCardCommandSchema>;
+/** A parsed command that saves a job card's fields. */
+export type TaskCardSave = Extract<TaskCardCommand, { action: "save" }>;
 
 /** A file attached to a job card as evidence of the work. */
 export interface TaskEvidence {
@@ -326,12 +347,13 @@ export function isResultTextField(field: keyof TaskCardFields) {
   return RESULT_TEXT_FIELDS.some((result) => result === field);
 }
 
-/** Whether any work has been recorded on a card: results, parts or a date. */
+// Whether any work has been recorded on a card: results, labor, parts or a
+// test outcome. A completion date alone is not: saves and signoffs fill it
+// in, so it says nothing about work done.
 function hasTaskExecution(t: TaskCardFields) {
   return (
     RESULT_TEXT_FIELDS.some((field) => t[field]) ||
     t.actualLabor !== null ||
-    !!t.completionDate ||
     t.partsUsed.length > 0 ||
     ["pass", "fail"].includes(t.functionalTestOutcome) ||
     t.steps.some((step) => step.result || step.measurement !== null)
@@ -370,11 +392,13 @@ type CertificateHolder = Pick<
   "certifications" | "licenseNumber" | "certificateType"
 >;
 type Signer = CertificateHolder & Pick<Member, "id">;
+type CompletionDating = Pick<
+  TaskCard,
+  "completionDate" | "completionDateFilled"
+>;
 type SignoffCard = CardLinks &
-  Pick<
-    TaskCard,
-    "status" | "completionDate" | "technicianSignoff" | "inspectionSignoff"
-  >;
+  CompletionDating &
+  Pick<TaskCard, "status" | "technicianSignoff" | "inspectionSignoff">;
 /**
  * Why `user` cannot record an inspection signoff, or undefined if they can.
  * The inspection signoff is the 14 CFR 43.7 person's signature, so it needs
@@ -434,16 +458,30 @@ export const cardNumberPrefix = (today: string) => `TC-${today.slice(0, 4)}-`;
  * aircraft, and the card neither archived, closed, nor on a work order that
  * is no longer open.
  */
-export function taskWritable(s: Snapshot, t: TaskCard) {
-  const order = t.workOrderUuid
-    ? s.workOrders?.find((w) => w.uuid === t.workOrderUuid)
-    : undefined;
-  return (
-    can(s, t.aircraftUuid, "maintenance") &&
-    !s.archivedTaskCards?.some((card) => card.uuid === t.uuid) &&
-    !isTaskClosed(t) &&
-    (!t.workOrderUuid || (!!order && isOpenWorkOrder(order)))
-  );
+export const taskWritable = (s: Snapshot, t: TaskCard) =>
+  !taskReadOnlyReason(s, t);
+
+/**
+ * Why the signed-in user may not change or sign a card, in the words a
+ * screen shows beside a signoff button; undefined when
+ * {@link taskWritable}.
+ *
+ * @returns The first that applies: "You need maintenance access to this
+ *   aircraft to change or sign its job cards."; "This job card is archived
+ *   and read-only."; "This job card is completed and read-only." (or
+ *   "canceled"); "This job card's work order is closed, so the card is
+ *   read-only.", also for a work order the snapshot does not hold.
+ */
+export function taskReadOnlyReason(s: Snapshot, t: TaskCard) {
+  if (!can(s, t.aircraftUuid, "maintenance"))
+    return "You need maintenance access to this aircraft to change or sign its job cards.";
+  if (s.archivedTaskCards?.some((card) => card.uuid === t.uuid))
+    return "This job card is archived and read-only.";
+  if (isTaskClosed(t)) return `This job card is ${t.status} and read-only.`;
+  const order = s.workOrders?.find((w) => w.uuid === t.workOrderUuid);
+  if (t.workOrderUuid && !(order && isOpenWorkOrder(order)))
+    return "This job card's work order is closed, so the card is read-only.";
+  return undefined;
 }
 
 /**
@@ -456,7 +494,8 @@ export const evidenceRemovable = (s: Snapshot, t: TaskCard) =>
 /**
  * Whether a card may be unlinked from a record: a writable card not on a
  * work order nor copied from a template, linked to that record, with no
- * recorded work and no signoff.
+ * recorded work and no signoff. A completion date alone is not recorded
+ * work.
  */
 export function canUnlinkTaskCard(s: Snapshot, card: TaskCard, link: TaskLink) {
   return (
@@ -466,9 +505,7 @@ export function canUnlinkTaskCard(s: Snapshot, card: TaskCard, link: TaskLink) {
     !card.sourceTaskCardUuid &&
     card[linkField[link.kind]] === link.uuid &&
     !hasTaskExecution(card) &&
-    !card.technicianSignoff &&
-    !card.inspectionSignoff &&
-    !Object.keys(card.stepSignoffs).length
+    !isTaskSigned(card)
   );
 }
 
@@ -546,24 +583,74 @@ export function taskLinkLocked(
 /**
  * Why `user` may not record each signoff on a job card, in the words
  * {@link saveTaskCard} refuses with; undefined for a signoff they may record.
- * Both job-card screens offer exactly the signoffs left undefined. A signoff
- * already recorded may be recorded again, and a new technician signoff clears
- * the inspection's.
+ * The job-card screens show the reason when a signoff button is clicked. A
+ * signoff already recorded may be recorded again, and a new technician
+ * signoff clears the inspection's. A blank completion date refuses nothing:
+ * the technician's signoff fills it in.
  *
  * @param card - The job card as stored.
  * @param user - The signed-in user.
- * @param asOf - The local date the completion date and the inspector's
- *   certificate are judged on.
- * @returns A refusal per signoff, before connection and access.
+ * @param today - The device's date, which the inspector's certificate and a
+ *   completion date a person entered are judged on. A date the app filled
+ *   in is never found in the future ({@link latestCompletionDate}).
+ * @returns A refusal per signoff, before connection and access
+ *   ({@link taskReadOnlyReason}).
  */
-export function signoffRefusals(card: SignoffCard, user: Signer, asOf: string) {
+export function signoffRefusals(
+  card: SignoffCard,
+  user: Signer,
+  today: string,
+) {
+  const latest = latestCompletionDate(card, today);
   return {
-    technician: signoffRefusal(card, user, "technician", asOf),
-    inspection: signoffRefusal(card, user, "inspection", asOf),
+    technician: signoffRefusal(card, user, "technician", today, latest),
+    inspection: signoffRefusal(card, user, "inspection", today, latest),
   };
 }
 
-/** The fields of a new, empty draft job card for an aircraft. */
+/**
+ * The latest completion date a screen takes for a job card. A person may
+ * enter no date after their own day. The server dates a card by the records
+ * time zone, which can be a day ahead of the device, so the date it filled
+ * in is taken as it stands.
+ *
+ * @param stored - The stored card, if any.
+ * @param today - The device's date.
+ * @returns `today`, or the date the app filled in when that is later.
+ */
+export function latestCompletionDate(
+  stored: CompletionDating | undefined,
+  today: string,
+) {
+  const filled = stored?.completionDateFilled ? stored.completionDate : "";
+  return filled > today ? filled : today;
+}
+
+/**
+ * Whether a completion date is one a person entered, which nothing changes,
+ * and not one the app filled in, which the technician's signoff brings up to
+ * the day of signing.
+ *
+ * @param sent - The card's fields as a save would send them.
+ * @param stored - The stored card, if any.
+ * @returns True for any date but the one the app filled in on the stored
+ *   card, sent back unchanged; false for a blank date.
+ */
+export function hasEnteredCompletionDate(
+  sent: Pick<TaskCardFields, "completionDate">,
+  stored: TaskCard | undefined,
+) {
+  const filled =
+    !!stored?.completionDateFilled &&
+    sent.completionDate === stored.completionDate;
+  return !!sent.completionDate && !filled;
+}
+
+/**
+ * The fields of a new, empty job card for an aircraft, Ready to be worked
+ * and signed. Linked to an inspection, service requirement or discrepancy it
+ * is a template, which {@link saveTaskCard} stores as a draft.
+ */
 export function taskCardDefaults(aircraftUuid: string): TaskCardFields {
   return {
     aircraftUuid,
@@ -598,7 +685,7 @@ export function taskCardDefaults(aircraftUuid: string): TaskCardFields {
     functionalTestRequired: false,
     functionalTestOutcome: "not-required",
     functionalTestResults: "",
-    status: "draft",
+    status: "ready",
   };
 }
 
@@ -659,12 +746,25 @@ export const copyTemplateSteps = (steps: TaskStep[]): TaskStep[] =>
  * `TC-<year>-<nnnn>`, the first number free in the Flight Program; a
  * stored number never changes.
  *
+ * A job card's blank completion date takes the records date on every save,
+ * so nobody types it, except a save that cancels the card; filling it in is
+ * not an edit that clears signoffs. The card remembers that the app filled
+ * it in (`completionDateFilled`): the technician's signoff brings such a
+ * date, or a blank one, up to the records date of the signing, while a date
+ * a person entered is never changed. A date sent back as stored stays the
+ * app's, unless the save keeps it as the person's (`keepCompletionDate`);
+ * any other date sent is the person's. A template holds no
+ * completion date: a Ready card that is, or becomes, one is stored as a
+ * draft without the date the app filled in, and a signed card or a date a
+ * person entered is refused as one.
+ *
  * @param s - The snapshot; its job cards are replaced on success and
  *   untouched on a refusal.
  * @param now - The time to record; the clock by default.
- * @param numbering - The records date whose year a new number takes, and
- *   the program's card numbers to compare in place of the snapshot's
- *   ({@link Numbering}, with {@link cardNumberPrefix}).
+ * @param numbering - The records date a blank completion date takes and
+ *   whose year a new number takes, and the program's card numbers to compare
+ *   in place of the snapshot's ({@link Numbering}, with
+ *   {@link cardNumberPrefix}).
  * @returns The card as saved, one version on.
  * @throws {Rejection} Every refusal of the command, checked in a fixed order;
  *   as {@link validateManualReference}.
@@ -684,7 +784,7 @@ export function saveTaskCard(
     c.action === "save" ? c.fields.aircraftUuid : prior!.aircraftUuid;
   const draft =
     c.action === "sign"
-      ? signTaskCard(s, c, prior!, now)
+      ? signTaskCard(s, c, prior!, now, recordsToday(numbering, now))
       : c.action === "unlink"
         ? unlinkTaskCard(s, c, prior!)
         : editTaskCard(s, c, prior, aircraftUuid, now, numbering);
@@ -737,6 +837,7 @@ export function applyTaskCardCommand(
 type SignCommand = Extract<TaskCardCommand, { action: "sign" }>;
 type UnlinkCommand = Extract<TaskCardCommand, { action: "unlink" }>;
 type EditCommand = Extract<TaskCardCommand, { action: "save" | "link" }>;
+type DatedFields = TaskCardFields & Pick<TaskCard, "completionDateFilled">;
 type Signature = NonNullable<TaskCard["technicianSignoff"]>;
 
 // The checks every job card command passes before its action runs.
@@ -758,38 +859,70 @@ function admittedPrior(s: Snapshot, c: TaskCardCommand) {
   return prior;
 }
 
+// The records date a save dates and numbers by: the server's, else the
+// runtime's local date (the demo).
+const recordsToday = (numbering: Numbering, now: number) =>
+  numbering.today ?? localDate(now);
+
+/**
+ * Whether a job card holds any signoff: technician, inspection or step.
+ *
+ * @param t - The card's signoffs.
+ * @returns True when one or more is recorded.
+ */
+export const isTaskSigned = (
+  t: Pick<TaskCard, "technicianSignoff" | "inspectionSignoff" | "stepSignoffs">,
+) =>
+  !!t.technicianSignoff ||
+  !!t.inspectionSignoff ||
+  Object.keys(t.stepSignoffs).length > 0;
+
 function signTaskCard(
   s: Snapshot,
   c: SignCommand,
   prior: TaskCard,
   now: number,
+  today: string,
 ): TaskCard {
   const refusal = signoffRefusal(prior, s.user, c.kind, latestLocalDate(now));
   if (refusal) throw new Rejection(refusal);
   const signature = { userId: s.user.id, name: s.user.name, at: now };
   const next = { ...prior, stepSignoffs: { ...prior.stepSignoffs } };
   if (c.kind === "step") return signStep(next, c.stepUuid, signature);
-  // Previously recorded steps are history, not a signoff prerequisite.
-  if (c.kind === "technician")
-    return { ...next, technicianSignoff: signature, inspectionSignoff: null };
-  return { ...next, inspectionSignoff: signature };
+  if (c.kind === "inspection") return { ...next, inspectionSignoff: signature };
+  // Previously recorded steps are history, not a signoff prerequisite. The
+  // technician's signoff dates work no person dated: 14 CFR 43.9(a)(2) asks
+  // for the date the work was completed, and a date an earlier save filled
+  // in is only the day of that save.
+  const dated = hasEnteredCompletionDate(prior, prior) ? {} : filledIn(today);
+  return {
+    ...next,
+    ...dated,
+    technicianSignoff: signature,
+    inspectionSignoff: null,
+  };
 }
 
+const filledIn = (completionDate: string) =>
+  ({ completionDate, completionDateFilled: true }) as const;
+
 // What signTaskCard refuses before it signs, in the order it checks; the
-// screens offer a signoff only when this is undefined.
+// screens show it when a signoff button is clicked. The server judges every
+// date on `asOf`, the latest date anywhere; a screen judges on the device's
+// date and takes a later date the app filled in (latestCompletionDate).
 function signoffRefusal(
   card: SignoffCard,
   user: Signer,
   kind: SignCommand["kind"],
-  latest: string,
+  asOf: string,
+  latestCompletion = asOf,
 ) {
   if (isTaskTemplate(card))
     return "Sign the work-order job card, not the reusable template.";
   if (card.status === "draft") return "Make the task ready before signing.";
   if (kind === "step") return undefined;
-  const undated = completionDateProblem(card, latest);
-  if (undated || kind === "technician") return undated;
-  return inspectorRefusal(card, user, latest);
+  if (card.completionDate > latestCompletion) return COMPLETION_DATE_IN_FUTURE;
+  return kind === "technician" ? undefined : inspectorRefusal(card, user, asOf);
 }
 
 function signStep(
@@ -807,12 +940,12 @@ function signStep(
 
 // The inspection signoff is the 14 CFR 43.7 approval: a second, certificated
 // person after the technician.
-function inspectorRefusal(card: SignoffCard, user: Signer, latest: string) {
+function inspectorRefusal(card: SignoffCard, user: Signer, asOf: string) {
   if (!card.technicianSignoff)
     return "Technician signoff is required before inspection signoff.";
   if (card.technicianSignoff.userId === user.id)
     return "Inspection signoff must be by a different person than the technician.";
-  return inspectorCertificateProblem(user, latest);
+  return inspectorCertificateProblem(user, asOf);
 }
 
 function unlinkTaskCard(
@@ -835,19 +968,13 @@ function editTaskCard(
   now: number,
   numbering: Numbering,
 ): TaskCard {
-  const fields =
+  const today = recordsToday(numbering, now);
+  if (c.action === "link") assertLinkFree(prior!, c.link);
+  const sent =
     c.action === "save"
       ? c.fields
       : applyTaskLink(s, taskCardFieldsSchema.parse(prior), c.link);
-  if (c.action === "link") assertLinkFree(prior!, c.link);
-  if (
-    isTaskTemplate(fields) &&
-    (!taskStatusChoices(fields).includes(fields.status) ||
-      hasTaskExecution(fields))
-  )
-    throw new Rejection(
-      "Reusable templates contain instructions only. Record work results and completion on a work-order job card.",
-    );
+  const fields = asTemplate(c, sent, prior);
   validateLinks(s, fields, prior);
   const owner = s.aircraft.find((a) => a.uuid === aircraftUuid)?.programUuid;
   for (const part of fields.partsUsed)
@@ -859,13 +986,73 @@ function editTaskCard(
     c.uuid,
     fields,
     prior,
-    numbering.today ?? localDate(now),
+    today,
   );
-  const f = { ...fields, cardNumber };
-  const next = withSignoffs(s, c, f, prior, now);
-  if (f.status === "completed") assertCompletable(f, next, now);
+  // Dated after validation: only a date a person sent can be in the future.
+  const dating = completionDating(c, fields, prior, today);
+  const f = { ...fields, cardNumber, ...dating };
+  const next = withSignoffs(s, c, f, prior, { now, today });
+  if (f.status === "completed") assertCompletable(f, next);
   return next;
 }
+
+// A template is never worked or signed. A card whose stored copy is signed,
+// or that holds recorded work or a date a person entered, is refused as one
+// whatever status is sent, so no signoff, result or entered date is lost to
+// it. Otherwise a Ready card that is, or becomes, a template is stored as a
+// draft without the date the app filled in, so the status new job cards
+// start in never stops a card being kept as a template.
+function asTemplate(
+  c: EditCommand,
+  sent: TaskCardFields,
+  prior: TaskCard | undefined,
+): TaskCardFields {
+  if (!isTaskTemplate(sent)) return sent;
+  const status = sent.status === "ready" ? "draft" : sent.status;
+  const instructionsOnly =
+    !(prior && isTaskSigned(prior)) &&
+    !isPersonsDate(c, sent, prior) &&
+    !hasTaskExecution(sent) &&
+    taskStatusChoices(sent).includes(status);
+  if (!instructionsOnly)
+    throw new Rejection(
+      "Reusable templates contain instructions only. Record work results and completion on a work-order job card.",
+    );
+  return { ...sent, completionDate: "", status };
+}
+
+// The completion date a save or a link stores, and whether the app filled
+// it in. A person's date stays theirs and the app's own stays the app's. A
+// blank one takes the records date on a save, so nobody has to type it; not
+// on a link, which is not a save, nor on a template (asTemplate), nor on a
+// save that cancels the card, since work called off was never completed.
+function completionDating(
+  c: EditCommand,
+  fields: TaskCardFields,
+  prior: TaskCard | undefined,
+  today: string,
+) {
+  const sent = fields.completionDate;
+  if (isPersonsDate(c, fields, prior)) return { completionDate: sent };
+  if (sent) return filledIn(sent);
+  const fills =
+    c.action === "save" &&
+    !isTaskTemplate(fields) &&
+    fields.status !== "canceled";
+  return fills ? filledIn(today) : { completionDate: "" };
+}
+
+// Whether the date a save or link would store is a person's: one they sent,
+// or the app's own that the save keeps as the day the work was completed
+// (keepCompletionDate), which the date field cannot say by itself because
+// picking the same date again changes nothing.
+const isPersonsDate = (
+  c: EditCommand,
+  fields: TaskCardFields,
+  prior: TaskCard | undefined,
+) =>
+  hasEnteredCompletionDate(fields, prior) ||
+  (!!fields.completionDate && c.action === "save" && !!c.keepCompletionDate);
 
 function assertLinkFree(prior: TaskCard, link: TaskLink) {
   const linked = prior[linkField[link.kind]];
@@ -1027,10 +1214,10 @@ function validateContent(
     throw new Rejection(
       "This CSV task has already been imported for this parent record.",
     );
-  if (!prior && f.status !== "draft")
-    throw new Rejection("New job cards must start as draft.");
-  if (f.completionDate && f.completionDate > latestLocalDate(now))
-    throw new Rejection("Completion date cannot be in the future.");
+  if (!prior && !NEW_CARD_STATUSES.includes(f.status))
+    throw new Rejection("New job cards must start as Ready or Draft.");
+  if (f.completionDate > latestLocalDate(now))
+    throw new Rejection(COMPLETION_DATE_IN_FUTURE);
   if (
     new Set(f.steps.map((x) => x.uuid)).size !== f.steps.length ||
     new Set(f.partsUsed.map((x) => x.uuid)).size !== f.partsUsed.length
@@ -1154,17 +1341,14 @@ function firstFreeNumber(numbers: readonly NumberedRecord[], today: string) {
 function withSignoffs(
   s: Snapshot,
   c: EditCommand,
-  f: TaskCardFields,
+  f: DatedFields,
   prior: TaskCard | undefined,
-  now: number,
+  { now, today }: { now: number; today: string },
 ): TaskCard {
-  const priorFields = prior ? taskCardFieldsSchema.parse(prior) : undefined;
   // A draft is not ready to be signed, so a card set back to draft keeps no
   // signoff.
   const cleared =
-    !priorFields ||
-    f.status === "draft" ||
-    JSON.stringify({ ...priorFields, status: f.status }) !== JSON.stringify(f);
+    !prior || f.status === "draft" || isContentEdit(c, f, prior, today);
   return {
     ...f,
     sourceTaskCardUuid: prior?.sourceTaskCardUuid,
@@ -1181,9 +1365,25 @@ function withSignoffs(
   };
 }
 
-function assertCompletable(f: TaskCardFields, next: TaskCard, now: number) {
+// Whether a save stores more than a new status. Filling in the completion
+// date, or keeping it as the person's, is the save's doing and not an edit,
+// so the stored card is compared as this save would store it untouched. A
+// cleared date refilled on a later day differs from the stored one: an edit.
+function isContentEdit(
+  c: EditCommand,
+  f: DatedFields,
+  prior: TaskCard,
+  today: string,
+) {
+  const stored = { ...taskCardFieldsSchema.parse(prior), status: f.status };
+  const dating = completionDating(c, stored, prior, today);
+  return JSON.stringify({ ...stored, ...dating }) !== JSON.stringify(f);
+}
+
+// The completion date needs no check here: a save has filled it in, and
+// validateContent refused a future one.
+function assertCompletable(f: TaskCardFields, next: TaskCard) {
   const missing = [
-    completionDateProblem(f, latestLocalDate(now)),
     !next.technicianSignoff &&
       "Save the work, then record technician signoff before completing.",
     f.inspectionSignoffRequired &&
@@ -1191,15 +1391,6 @@ function assertCompletable(f: TaskCardFields, next: TaskCard, now: number) {
       "Record the required inspection signoff before completing.",
   ].filter(Boolean);
   if (missing.length) throw new Rejection(missing.join("\n"));
-}
-
-function completionDateProblem(
-  f: Pick<TaskCardFields, "completionDate">,
-  latest: string,
-) {
-  if (!f.completionDate || f.completionDate > latest)
-    return "Enter a completion date (today or earlier) before signing or completing this job card.";
-  return undefined;
 }
 
 function validateStep(step: TaskStep) {

@@ -203,7 +203,9 @@ it("filters templates and job cards by status apart", () => {
   const listed = (status: string) =>
     order(render(TaskCards, {}, [undefined, "", status, "", "number"]));
   expect(listed("template")).toEqual(["TC-1"]);
-  expect(listed("draft")).toEqual(["TC-3"]);
+  // A new card starts as Ready; the template is a draft, and not listed.
+  expect(listed("ready")).toEqual(["TC-3"]);
+  expect(listed("draft")).toEqual([]);
 });
 
 it("orders by zone with zoneless cards last, or by card number", () => {
