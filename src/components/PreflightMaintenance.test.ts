@@ -149,7 +149,7 @@ it("counts only open discrepancies and open work orders on this aircraft", () =>
   const html = summary(a, s);
   expect(html).toContain("<span>Open discrepancies</span><strong>1</strong>");
   expect(html).toContain("Open work orders (2)");
-  expect(html).toContain("<strong>WO-DELAY</strong> · parts-delay · 0 tasks");
+  expect(html).toContain("<strong>WO-DELAY</strong> · Parts delay · 0 tasks");
   expect(html).not.toMatch(/WO-DONE|WO-VOID|WO-ELSEWHERE/);
 });
 
