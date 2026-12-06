@@ -692,6 +692,35 @@
   display: flex;
   align-items: center;
 }
+/* The expiry date is a small line under the row's button, half its old size
+ * but kept at the 12px floor so it stays readable. */
+.set-dates .ds-list-meta {
+  order: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 760px) {
+  .set-dates > .ds-list-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "lead badge action"
+      "lead . meta";
+    row-gap: 4px;
+  }
+  .set-dates .ds-list-lead {
+    grid-area: lead;
+  }
+  .set-dates .ds-list-badge {
+    grid-area: badge;
+  }
+  .set-dates .ds-list-action {
+    grid-area: action;
+  }
+  .set-dates .ds-list-meta {
+    grid-area: meta;
+    justify-self: end;
+  }
+}
 
 /* ---------- Account and certifications form (UserProfile.tsx) ----------
  * The form sits in a dialog, itself a white card, so each group of fields is
