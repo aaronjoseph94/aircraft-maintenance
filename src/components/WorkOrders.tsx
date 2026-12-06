@@ -3,8 +3,9 @@
  *   closing work orders) and the Add to work order button other screens use.
  * Layer: UI. React components; work order rules live in src/domain.
  * Dependencies: react, react-dom, @phosphor-icons/react, src/data/store.ts,
- *   src/domain (model, readings, components, workOrders, workOrderCards,
- *   workOrderComponentWork, workOrderTaskRemoval, listSearch), ./PartsRequests,
+ *   src/domain (model, optionLabels, readings, components, workOrders,
+ *   workOrderCards, workOrderComponentWork, workOrderTaskRemoval,
+ *   listSearch), ./PartsRequests,
  *   ./RequestedComponentMovement, ./TaskCards, ./WorkOrderCosts,
  *   ./WorkOrderComponentWork, ./WorkOrderRevisions, ./ReleaseStatements,
  *   ./LogbookEntry, ./LogbookSample, ./LogbookWording,
@@ -14,6 +15,7 @@
  */
 import { RequestPartsButton } from "./PartsRequests";
 import { localDate } from "../domain/model";
+import { optionLabel } from "../domain/optionLabels";
 import { SECONDS_PER_HOUR } from "../domain/readings";
 import { removedTaskCards } from "../domain/workOrderTaskRemoval";
 import { workOrderMatches } from "../domain/listSearch";
@@ -578,7 +580,7 @@ function WorkOrderStages({
   if (!shown.length) return null;
   const stages = workOrderStatusCounts(shown).map(({ status, count }) => ({
     value: status as string,
-    label: statusLabel(status),
+    label: optionLabel(status),
     count,
   }));
   return (
@@ -593,12 +595,6 @@ function WorkOrderStages({
       onChange={onStage}
     />
   );
-}
-
-// "parts-delay" reads "Parts delay".
-function statusLabel(status: string): string {
-  const words = status.replace(/-/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function WorkOrderFilters({
@@ -1465,7 +1461,9 @@ function PriorityField({ initial }: { initial?: WorkOrder }) {
     <Field label="Priority">
       <select name="priority" defaultValue={initial?.priority ?? "routine"}>
         {workOrderFieldsSchema.shape.priority.options.map((p) => (
-          <option key={p}>{p}</option>
+          <option key={p} value={p}>
+            {optionLabel(p)}
+          </option>
         ))}
       </select>
     </Field>
@@ -1482,7 +1480,9 @@ function StatusField({ initial, draft }: Pick<FormProps, "initial" | "draft">) {
         onChange={(e) => draft.setStatus(e.target.value as WorkOrder["status"])}
       >
         {workOrderStatuses.map((v) => (
-          <option key={v}>{v}</option>
+          <option key={v} value={v}>
+            {optionLabel(v)}
+          </option>
         ))}
       </select>
     </Field>
@@ -1870,7 +1870,7 @@ function TaskStatusField({
       >
         {taskStatuses.map((v) => (
           <option key={v} value={v} disabled={v === "completed" && !!issue}>
-            {v}
+            {optionLabel(v)}
           </option>
         ))}
       </select>
@@ -2195,7 +2195,7 @@ function ArchivedTaskDetails({
         Archived by {entry.removedByName} ·{" "}
         {new Date(entry.removedAt).toLocaleString()}
       </p>
-      <p>Task status at removal: {task.status}</p>
+      <p>Task status at removal: {optionLabel(task.status)}</p>
       {task.notes && <p style={{ whiteSpace: "pre-wrap" }}>{task.notes}</p>}
       {task.partsDelay && <p>Parts delay: {task.partsDelay}</p>}
       {task.maintenanceReference && (

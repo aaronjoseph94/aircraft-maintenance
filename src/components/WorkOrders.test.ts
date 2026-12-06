@@ -363,6 +363,16 @@ describe("work order form", () => {
     },
   );
 
+  it("labels priority and status options, keeping the stored values", () => {
+    order(["Wash"]);
+    const html = act("Details");
+    expect(html).toContain(
+      '<option value="routine" selected="">Routine</option>',
+    );
+    expect(html).toContain('<option value="in-progress">In progress</option>');
+    expect(html).toContain('<option value="parts-delay">Parts delay</option>');
+  });
+
   it("shows a saved order's number read-only", () => {
     const numberInput = (html: string) =>
       html.match(/<input[^>]*name="number"[^>]*>/)?.[0];
