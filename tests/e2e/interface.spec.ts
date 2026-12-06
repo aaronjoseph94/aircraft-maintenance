@@ -464,7 +464,7 @@ test("a theme switch repaints every colour at once, in both directions", async (
   await page.setViewportSize(DESKTOP);
   await demo(page);
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   expect(await fadingAfterThemeSwitch(page, "Switch to dark theme")).toEqual(
     [],
@@ -503,7 +503,7 @@ test.describe("theme before first paint (ui-2)", () => {
     );
   const ready = (page: Page) =>
     expect(
-      page.getByRole("heading", { name: "Your fleet, at a glance." }),
+      page.getByRole("heading", { name: "Fleet overview" }),
     ).toBeVisible();
 
   test("a saved dark theme applies before the body, online and offline", async ({
