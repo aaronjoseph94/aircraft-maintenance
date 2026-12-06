@@ -1,11 +1,13 @@
 /**
- * Responsibility: Pins the transparent outline on the six controls whose
+ * Responsibility: Pins the transparent outline on the five controls whose
  *   focus mark is an accent border or line plus a halo, so forced-colours
  *   mode (which drops box-shadows) still draws where focus is.
  * Layer: Test. Vitest suite; reads the stylesheets, never writes.
  * Dependencies: src/styles/design.css, src/styles/shell.css and the screens'
- *   flight, maintenance, records and work-order-editors stylesheets,
- *   node:fs, node:path.
+ *   flight, maintenance and records stylesheets, node:fs, node:path.
+ *
+ * Each file listed is imported by a component, so its rule reaches the page.
+ * Pinning a rule in a stylesheet nothing imports would assert nothing.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -28,7 +30,6 @@ const HALO_CONTROLS: [file: string, selector: string][] = [
     "screens/flight.css",
     ".flight-meter .flight-meter-readout input:focus-visible",
   ],
-  ["screens/work-order-editors.css", ".job-card-status-select:focus-visible"],
 ];
 
 describe("focus rules that draw a halo", () => {
