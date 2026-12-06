@@ -25,18 +25,18 @@ type ExemptionProps = { record?: Inspection; members: Snapshot["members"] };
 export function CalendarExemptionFields({ record, members }: ExemptionProps) {
   const [exempt, setExempt] = useState(record?.calendarExempt ?? false);
   return (
-    <fieldset>
+    <fieldset className="form-section">
       <legend>Calendar exemption</legend>
-      <label>
+      <label className="checkbox">
         <input
           type="checkbox"
           name="calendarExempt"
           checked={exempt}
           onChange={(event) => setExempt(event.target.checked)}
-        />{" "}
+        />
         Calendar exempt
       </label>
-      <p className="muted">
+      <p className="muted form-hint">
         Retains the calendar requirement and history, but excludes calendar
         deadlines from alerts and counts. Hours and cycles still apply.
         Unchecking restores the deadline from existing compliance.

@@ -52,7 +52,12 @@ export function ScheduleTracking({
         ))}
       </div>
       {DIMENSIONS.map((key) => (
-        <fieldset key={key} hidden={!enabled[key]} disabled={!enabled[key]}>
+        <fieldset
+          key={key}
+          className="form-section"
+          hidden={!enabled[key]}
+          disabled={!enabled[key]}
+        >
           <legend>{DIMENSION_LABELS[key]}</legend>
           <div className="form-grid">{children[key]}</div>
         </fieldset>

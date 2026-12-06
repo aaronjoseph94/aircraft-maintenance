@@ -123,16 +123,15 @@ function ActivationNotices(props: {
       <TemplateIntervals record={t} />
       {t.conditions && <p>{t.conditions}</p>}
       <p>
-        The template remains unchanged. This creates a separate{" "}
+        Creates a separate{" "}
         {component ? "component requirement" : "aircraft inspection"} and{" "}
-        {t.tasks.length} linked job card templates.
+        {t.tasks.length} linked job card templates; the template is unchanged.
       </p>
       {!!props.issue && <p role="alert">{props.issue}</p>}
       {!props.targetCount && (
         <p>
-          No matching {component ? "installed components" : "aircraft"} with
-          maintenance access. Check that the manufacturer and model match the
-          template.
+          No matching {component ? "installed components" : "aircraft"} you can
+          maintain. Check make and model.
         </p>
       )}
       {props.duplicate && (
@@ -235,8 +234,8 @@ function ModeField(props: { mode: Mode; onChange: (mode: Mode) => void }) {
         </select>
       </Field>
       <p>
-        Initial and recurring schedules are created separately. Completing the
-        initial schedule does not activate the recurring schedule.
+        Initial and recurring are separate; finishing the initial doesn’t start
+        the recurring.
       </p>
     </>
   );
@@ -306,10 +305,7 @@ function DescriptionFields({ template: t }: { template: InspectionTemplate }) {
         />
       </Field>
       {description.length > TEMPLATE_DESCRIPTION_MAX_LENGTH && (
-        <p>
-          Shorten the description to 2,000 characters before saving. The full
-          definition remains in the template.
-        </p>
+        <p>Shorten to 2,000 characters. The template keeps the full text.</p>
       )}
       <label>
         <input name="reviewed" type="checkbox" required /> I reviewed model
