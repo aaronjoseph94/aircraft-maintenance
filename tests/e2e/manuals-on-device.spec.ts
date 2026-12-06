@@ -130,7 +130,7 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
       .click(),
   ]);
   await expect(
-    page.getByRole("heading", { name: "Your fleet, at a glance." }),
+    page.getByRole("heading", { name: "Fleet overview" }),
   ).toBeVisible();
   expect(await keptEntries(page)).toEqual([]);
   await openScreen(page, "Reference library");
@@ -146,7 +146,7 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
 async function openDemo(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
-  const home = page.getByRole("heading", { name: "Your fleet, at a glance." });
+  const home = page.getByRole("heading", { name: "Fleet overview" });
   await expect(home).toBeVisible();
   // The service worker controls only pages loaded after it activates.
   await page.evaluate(async () => {
