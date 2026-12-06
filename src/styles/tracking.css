@@ -93,3 +93,13 @@
 .tracking-settings .button {
   justify-self: start;
 }
+
+/* Refusals and failures sit in grid cells whose gap already spaces them, so
+   the shared .error margin would double it. */
+.tracking-budget {
+  display: grid;
+  gap: var(--space-2);
+}
+.tracking-settings .error {
+  margin: 0;
+}
