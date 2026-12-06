@@ -1,7 +1,7 @@
 /**
  * Responsibility: Lays forecast items out on a month: a Monday-first grid of
  *   weeks, an agenda of the month's days that hold items, and the items with
- *   no date, ordered by what is left on their usage limits.
+ *   no date, plus the comparator that ranks those by usage left.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./forecast (projections, ISO date arithmetic).
  *
