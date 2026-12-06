@@ -22,6 +22,7 @@ chose **Most Compatible**, took the photo again, and it saved.
 | "Uploaded file is not a PDF."                                                                                   | Choose a real PDF manual                                      |
 | "The manual could not be downloaded because the connection to the file server was lost."                        | Check the connection, then open or keep the manual again      |
 | "The link to this manual expired before it finished downloading. Open the manual again."                        | Open the manual again from the library                        |
+| "You no longer have access to this manual, so the download stopped."                                            | Ask a Flight Program administrator for access to the aircraft |
 | "This manual's file is no longer stored. Ask a Flight Program administrator to upload it again."                | Ask a Flight Program administrator to upload it again         |
 | "The file server sent an unexpected reply, so the manual was not downloaded."                                   | Try again; if it keeps happening, tell a system administrator |
 
