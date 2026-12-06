@@ -24,5 +24,9 @@ aircraft-cessna-441.webp: supplied by the owner for the Cessna 441 type picture 
 prepared the same way from a near-white background. Shown for a Cessna 441 (Conquest II) without
 an uploaded photo.
 
+The Cessna 182, 185, 206 and 441 and Robinson type pictures were recoloured on 2026-12-06 to the
+same white body and blue lines as aircraft.webp, replacing their cream body and maroon stripes.
+Shape, size, crop and file names are unchanged.
+
 Wordmark: the product name set in Outfit, as text drawn by the app (src/components/design.tsx).
 There is no wordmark image.
