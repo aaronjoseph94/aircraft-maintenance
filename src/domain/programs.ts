@@ -4,7 +4,7 @@
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: src/domain/model.ts, management.ts and expiringItems.ts
  *   (types), adOwnership.ts, boardView.ts, reducedViews.ts,
- *   partsRequests.ts, requiredParts.ts, rejection.ts.
+ *   partsRequests.ts, requiredParts.ts, rejection.ts, trackingAccess.ts.
  *
  * The snapshot query and the demo adapter both send scopedSnapshot(), so what
  * it strips never reaches the browser.
@@ -25,6 +25,7 @@ import type { ExpiringItem } from "./expiringItems";
 import { isBoardView } from "./boardView";
 import { reducedSnapshot } from "./reducedViews";
 import { Rejection } from "./rejection";
+import { scopeTracking } from "./trackingAccess";
 
 // Inventory records are administrator data: they hold costs, vendors and
 // invoices.
@@ -323,6 +324,7 @@ export function scopedSnapshot(s: Snapshot, today?: string): Snapshot {
     ...scopePurchasing(s, scope),
     ...scopeMaintenance(s, scope),
     ...scopePeople(s, scope),
+    tracking: scopeTracking(s, "workspace"),
   };
   return reducedSnapshot(scoped, today) ?? scoped;
 }
