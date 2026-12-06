@@ -73,6 +73,23 @@
   padding: 0;
   border: 0;
 }
+/* Provider and key side by side where there is room, as one column on a
+   phone; the switch always has its own row. The form's one column must be
+   as wide as the panel, or the fieldset shrinks to a single field. The
+   column count comes from the 15rem minimum: with a fixed maximum the
+   browser counts tracks by that maximum and fits only one in a narrow
+   panel. */
+.tracking-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tracking-settings fieldset {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+}
+.tracking-settings .ds-switch {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .tracking-settings .button {
   justify-self: start;
 }
