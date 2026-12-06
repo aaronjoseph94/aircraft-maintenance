@@ -2,7 +2,7 @@
  * Responsibility: Pins tenant isolation: users working in Flight Program B call
  *   every public function on program A's records and get nothing of A's; a
  *   board member of B is refused every write and reads only the board
- *   whitelist.
+ *   whitelist; and the read-tool layer registers no public function.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
  *   convex/memberships.ts, convex/_generated, src/domain (faaSearch,
@@ -1129,6 +1129,18 @@ it("attacks every public function, or says why it need not", async () => {
   ]);
   expect(exported.filter((fn) => !covered.has(fn))).toEqual([]);
   expect([...covered].filter((fn) => !exported.includes(fn))).toEqual([]);
+});
+
+// The read tools reach a program's records for Ask AI and MCP, whose callers
+// are not the app's screens. Only an internal function takes a caller's
+// session, so no client can name the tool runner.
+it("keeps the read-tool layer internal: it registers no public function", async () => {
+  const tools = (await modules["./assistantTools.ts"]()) as Record<
+    string,
+    unknown
+  >;
+  expect(typeof tools.runToolCalls).toBe("function");
+  expect(await listModuleFunctions("./assistantTools.ts")).toEqual([]);
 });
 
 function callQuery<F extends FunctionReference<"query">>(
