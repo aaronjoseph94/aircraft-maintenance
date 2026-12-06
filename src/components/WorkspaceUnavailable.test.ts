@@ -39,8 +39,8 @@ describe("WorkspaceUnavailable", () => {
     const html = render({});
     expect(html).toContain("Your workspace could not be opened.");
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Your records are safe");
-    expect(html).toContain("contact your Flight Program administrator");
+    expect(html).toContain("Nothing was lost");
+    expect(html).toContain("tell your administrator");
     expect(html).toContain("Try again</button>");
     expect(html).toContain("Sign out</button>");
   });

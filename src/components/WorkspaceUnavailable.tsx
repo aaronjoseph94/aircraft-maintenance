@@ -72,13 +72,12 @@ function UnavailableNotice() {
     <>
       <h1>Your workspace could not be opened.</h1>
       <p role="alert">
-        The server could not load your Flight Program&apos;s records just now.
-        Your records are safe: nothing was changed or lost, and entries saved on
-        this device stay queued until the workspace opens.
+        The server could not load your records. Nothing was lost; entries on
+        this device stay queued.
       </p>
       <p>
-        Try again in a few minutes. If this keeps happening, contact your Flight
-        Program administrator and tell them when it started.
+        Try again in a few minutes. If it persists, tell your administrator when
+        it started.
       </p>
     </>
   );
@@ -95,8 +94,8 @@ function KeptCopyChoice(props: { syncedAt: number; onOpen: () => void }) {
         View the copy on this device
       </button>
       <small>
-        Last synced {synced}. Flights and problem reports you add wait on this
-        device until the workspace opens; other changes need it open.
+        Last synced {synced}. New flights and problem reports wait here; other
+        changes need the workspace.
       </small>
     </>
   );
