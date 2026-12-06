@@ -3,9 +3,10 @@
  *   their license copies, and the signed-in user's own certifications button.
  * Layer: UI. React components; saves and files go through the workspace
  *   backend.
- * Dependencies: react-dom, @phosphor-icons/react, src/data/store.ts,
- *   src/data/backend.ts (types), src/domain (certifications, model,
- *   taskCards, accountRules), ./ui.tsx, ./design.tsx.
+ * Dependencies: react, react-dom, @phosphor-icons/react, src/data/store.ts,
+ *   src/data/backend.ts (types), src/domain (certifications, model, fleet,
+ *   taskCards, accountRules), ./ui.tsx, ./design.tsx,
+ *   src/styles/screens/settings.css.
  */
 import { createPortal } from "react-dom";
 import {
@@ -30,6 +31,7 @@ import type { Group, Member, Snapshot } from "../domain/model";
 import type { Program } from "../domain/fleet";
 import { certificationsEffect } from "../domain/taskCards";
 import {
+  ACCOUNT_NAME_MAX_LENGTH,
   endsOwnSystemAdministration,
   OWN_SYSTEM_ADMINISTRATION_REQUIRED,
   PASSWORD_MAX_LENGTH,
@@ -38,13 +40,13 @@ import {
 import { Warning } from "@phosphor-icons/react";
 import { AsyncForm, Field, Modal, errorText } from "./ui";
 import { NoticeBar } from "./design";
+import "../styles/screens/settings.css";
 
 // Legacy airframe, powerplant and IA rows and copies belong to the mechanic
 // certificate (normalizeCertifications).
 const MECHANIC_RATINGS = ["airframe", "powerplant", "ia"] as const;
-// The limits certificationSchema and convex/admin.ts enforce.
+// The limit certificationSchema enforces.
 const CERTIFICATE_NUMBER_MAX_LENGTH = 100;
-const NAME_MAX_LENGTH = 150;
 // Browsers without HEIC support give these photos no MIME type.
 const HEIF_TYPES = new Map([
   ["heic", "image/heic"],
@@ -351,15 +353,14 @@ function AccountFields({
     <>
       {created && (
         <p className="notice">
-          The account has been created. Save again to finish any remaining
-          profile details or license uploads.
+          Account created. Save again to finish the profile and license uploads.
         </p>
       )}
       <Field label="Full name">
         <input
           name="name"
           required
-          maxLength={NAME_MAX_LENGTH}
+          maxLength={ACCOUNT_NAME_MAX_LENGTH}
           defaultValue={initial?.name}
           readOnly={self}
         />
@@ -382,7 +383,7 @@ function InitialPasswordField() {
   return (
     <Field
       label="Initial password"
-      hint={`At least ${PASSWORD_MIN_LENGTH} characters; common passwords are refused. Share privately with the user.`}
+      hint={`At least ${PASSWORD_MIN_LENGTH} characters; common passwords are refused. Share privately.`}
     >
       <input
         name="password"
@@ -471,7 +472,7 @@ function ProgramGroups({
   onSelect: Dispatch<SetStateAction<string[]>>;
 }) {
   return (
-    <fieldset className="panel">
+    <fieldset className="panel set-tile">
       <legend>{program.name}</legend>
       {groups.map((g) => (
         <label className="checkbox" key={g.id}>
@@ -513,13 +514,11 @@ function Certifications({
       {initial?.certifications === undefined && initial?.licenseNumber && (
         <p className="notice">
           Existing profile license: {initial.certificateType}{" "}
-          {initial.licenseNumber}. It is retained until certification selections
-          are saved.
+          {initial.licenseNumber}. Kept until certifications are saved.
         </p>
       )}
       <p className="muted">
-        Select applicable certifications. Leave dates blank if not applicable or
-        not recorded. {certificationsEffect}
+        Select what applies; leave unknown dates blank. {certificationsEffect}
       </p>
       <CertificationPanel kind="pilot" tools={tools} />
       <CertificationPanel kind="mechanic" tools={tools} />
@@ -539,11 +538,11 @@ function CertificationPanel({
   kind: CertificationKind;
   tools: CertificationTools;
 }) {
-  const { editor, copies } = tools;
+  const { editor } = tools;
   const row = editor.rows.find((c) => c.kind === kind);
   const label = certificationLabels[kind];
   return (
-    <fieldset className="panel">
+    <fieldset className="panel set-tile">
       <legend>
         <label className="checkbox">
           <input
@@ -560,22 +559,35 @@ function CertificationPanel({
           print on entries or allow the inspection signoff.
         </p>
       )}
-      {row && (
-        <>
-          <CertificateFields
-            row={row}
-            label={label}
-            onChange={(patch) => editor.update(kind, patch)}
-          />
-          <LicenseCopyInput
-            label={label}
-            onAdd={(files) => editor.addCopies(kind, files)}
-            onError={copies.setError}
-          />
-          <CopyList kind={kind} tools={tools} />
-        </>
-      )}
+      {row && <CertificationDetails row={row} label={label} tools={tools} />}
     </fieldset>
+  );
+}
+
+function CertificationDetails({
+  row,
+  label,
+  tools,
+}: {
+  row: Certification;
+  label: string;
+  tools: CertificationTools;
+}) {
+  const { editor, copies } = tools;
+  return (
+    <>
+      <CertificateFields
+        row={row}
+        label={label}
+        onChange={(patch) => editor.update(row.kind, patch)}
+      />
+      <LicenseCopyInput
+        label={label}
+        onAdd={(files) => editor.addCopies(row.kind, files)}
+        onError={copies.setError}
+      />
+      <CopyList kind={row.kind} tools={tools} />
+    </>
   );
 }
 
@@ -613,7 +625,7 @@ function MechanicRatings({ row, onChange }: RowFieldProps) {
     <div
       aria-label="Mechanic ratings and authorization"
       role="group"
-      style={{ marginLeft: "1rem" }}
+      className="set-ratings"
     >
       {MECHANIC_RATINGS.map((rating) => (
         <label key={rating} className="checkbox">
@@ -678,7 +690,7 @@ function LicenseCopyInput({
   return (
     <Field
       label={`${label} license copies`}
-      hint="PDF, JPEG, PNG, WebP, HEIC or HEIF; up to 5 MiB each. Uploaded when you save."
+      hint="PDF or photo, up to 5 MiB each; uploaded on save."
     >
       <input
         type="file"
@@ -720,7 +732,7 @@ function CopyList({
   return (
     <>
       {pending.map((p) => (
-        <p key={p.id}>
+        <p key={p.id} className="set-copy">
           {p.file.name} · Pending upload{" "}
           <button
             type="button"
@@ -748,7 +760,7 @@ function StoredCopy({
   live: boolean;
 }) {
   return (
-    <p>
+    <p className="set-copy">
       {file.name}{" "}
       <button
         type="button"

@@ -85,14 +85,13 @@ function DeletionPlan({ deletion }: { deletion: Deletion }) {
       onSubmit={() => deletion.remove(plan)}
     >
       <p>
-        Delete <strong>{plan.name}</strong>? This removes the group and its
-        membership from {plan.users.length} user account(s). User accounts and
-        their other groups are kept.
+        Delete <strong>{plan.name}</strong>? {plan.users.length} user account(s)
+        lose it; their accounts and other groups stay.
       </p>
       {plan.users.length > 0 && <AffectedUsers users={plan.users} />}
       <p>
-        Permissions provided only by this group will be removed. Deleting a
-        default group does not recreate it when this program is edited.
+        Permissions only this group grants are removed. A deleted default group
+        is not recreated.
       </p>
       <button type="button" className="button" onClick={deletion.close}>
         Cancel
