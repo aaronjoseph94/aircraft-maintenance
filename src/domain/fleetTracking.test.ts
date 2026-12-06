@@ -224,6 +224,13 @@ describe("reportedRecently and fleetCounts", () => {
     expect(reportedRecently(n182, seen)).toBe(false);
   });
 
+  it("does not count a report time over 5 minutes ahead as recent", () => {
+    const [, n206] = rows;
+    expect(reportedRecently(n206, seen - 5 * 60_000)).toBe(true);
+    expect(reportedRecently(n206, seen - 5 * 60_000 - 1000)).toBe(false);
+    expect(fleetCounts([n206], seen - 10 * 60_000).recent).toBe(0);
+  });
+
   it("does not count an unreadable report time as recent", () => {
     const row: TrackedRow = {
       ...rows[1],

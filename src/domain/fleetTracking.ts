@@ -1,10 +1,10 @@
 /**
- * Responsibility: What the Flight tracking screen lists and maps: a row per
+ * Responsibility: What the Flight tracking screen lists: a row per
  *   aircraft, the aircraft one refresh pays for, the row an address
  *   focuses, and which positions are recent.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./model (types), ./navigation (menuPaths), ./programs,
- *   ./tracking, ./trackingAccess, ./trackingTypes.
+ *   ./tracking, ./trackingAccess, ./trackingAdapter, ./trackingTypes.
  *
  * Only the active program's aircraft the user may track can be refreshed;
  * other programs' show their last stored position only (ADR-0021).
@@ -14,6 +14,7 @@ import { menuPaths } from "./navigation";
 import { activeProgram } from "./programs";
 import { MAX_REFRESH_AIRCRAFT, POSITION_CACHE_MS } from "./tracking";
 import { fleetReport, trackingShown } from "./trackingAccess";
+import { REPORT_CLOCK_SKEW_MS } from "./trackingAdapter";
 import type {
   FleetPosition,
   FleetReport,
@@ -140,14 +141,19 @@ export function refreshSummary(results: RefreshResult[]): string {
 
 /**
  * Whether the aircraft reported its position in the last 5 minutes, the
- * window a refresh treats as up to date; the map draws older ones muted.
+ * window a refresh treats as up to date; the list draws older ones muted.
  *
- * @param now - Epoch ms. A report time after `now` counts as recent; an
+ * @param now - Epoch ms. A report time up to 5 minutes after `now`
+ *   (`REPORT_CLOCK_SKEW_MS`) counts as recent; one further ahead, an
  *   unreadable one or no position does not.
  */
 export function reportedRecently(row: TrackedRow, now: number): boolean {
   const at = seenAt(row);
-  return at !== -Infinity && now - at < POSITION_CACHE_MS;
+  return (
+    at !== -Infinity &&
+    at <= now + REPORT_CLOCK_SKEW_MS &&
+    now - at < POSITION_CACHE_MS
+  );
 }
 
 /**
