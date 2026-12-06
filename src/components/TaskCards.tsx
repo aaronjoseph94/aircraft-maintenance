@@ -891,11 +891,7 @@ function LinkedCardsModal(props: {
   const { view } = props;
   const { orderBy, setOrderBy } = props.order;
   const templates = view.link.kind !== "workOrder";
-  const available = linkableTaskCards(
-    view.s,
-    view.aircraftUuid,
-    view.link,
-  ).sort(cardOrder(orderBy));
+  const available = listLinkableCards(view, orderBy);
   return createPortal(
     <div onSubmit={(e) => e.stopPropagation()}>
       <Modal
@@ -922,6 +918,12 @@ function LinkedCardsModal(props: {
       </Modal>
     </div>,
     document.body,
+  );
+}
+
+function listLinkableCards(view: LinkedView, orderBy: CardOrder) {
+  return linkableTaskCards(view.s, view.aircraftUuid, view.link).sort(
+    cardOrder(orderBy),
   );
 }
 
