@@ -40,6 +40,13 @@
   outline-offset: calc(2px - var(--term-tip-reach));
   border-radius: 3px;
 }
+/* On the header band the shared white halo is a box-shadow, which follows
+ * the 15px reach and crosses the next line; a white outline hugs the word
+ * instead, readable wherever the band's own white text is. */
+.ds-page-header .term-tip-term:focus-visible {
+  outline-color: var(--on-band);
+  box-shadow: none;
+}
 .term-tip-pop {
   position: fixed;
   inset: auto;

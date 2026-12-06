@@ -4,7 +4,8 @@
  *   320 px, labels, figures, group headers and the product name that keep
  *   whole words (a word too wide ends in an ellipsis inside its box), level
  *   figures in normal text, the Glossary's chips and Copy link and the term
- *   tips as 44 px high targets, a focus ring no box clips, the skip link, a
+ *   tips as 44 px high targets, a focus ring no box clips and a white one
+ *   on the header band, the skip link, a
  *   level-1 heading on the not-found page, no chart size warnings and
  *   controls reached with Tab kept clear of the phone tab bar.
  * Layer: Test. Playwright spec against the demo in a production build.
@@ -457,6 +458,27 @@ for (const [width, largeText] of FOCUS_RING_CASES)
     await expect(tip).toBeFocused();
     expect(await tip.evaluate(ringClippers, ".ds-stat-tile")).toEqual([]);
   });
+
+// On the header band a focused term tip hugs its word with a white outline;
+// the band's white halo is a box-shadow and would draw around the whole
+// 15px reach, across the line below.
+test("a term tip on the header band shows a white outline, not the halo", async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE);
+  await openDemo(page);
+  await visit(page, "/airworthiness");
+  const tip = page.locator(".ds-page-header .term-tip-term").first();
+  await tip.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(tip).toBeFocused();
+  const ring = await tip.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { shadow: style.boxShadow, outline: style.outlineColor };
+  });
+  expect(ring).toEqual({ shadow: "none", outline: "rgb(255, 255, 255)" });
+});
 
 // A control reached with Tab on a phone shows above the fixed tab bar, not
 // under it (WCAG 2.4.11).
