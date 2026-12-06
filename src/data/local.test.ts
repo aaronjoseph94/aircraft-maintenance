@@ -1,10 +1,11 @@
 /**
  * Responsibility: Pins the device cache: its database, store and key names,
  *   queue order, the queued photo store, the unsynced counts per namespace,
- *   the listing of work left under other namespaces, and connection release
- *   on another tab's upgrade.
+ *   the listing of work left under other namespaces, connection release on
+ *   another tab's upgrade, and tracking positions kept off the device.
  * Layer: Test. Vitest suite over fake-indexeddb; never shipped in the build.
- * Dependencies: src/data/local.ts, src/data/demo.ts, fake-indexeddb, idb.
+ * Dependencies: src/data/local.ts, src/data/demo.ts, src/domain/model.ts
+ *   (types), fake-indexeddb, idb.
  */
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
@@ -31,6 +32,7 @@ import {
   UNKNOWN_NAMESPACE,
 } from "./local";
 import { demoSnapshot } from "./demo";
+import type { Snapshot } from "../domain/model";
 
 function discrepancy(queuedAt: number, uuid: string, authorId = "user-a") {
   return {
@@ -137,6 +139,33 @@ it("rewrites a cached snapshot that still holds retired work-order fields", asyn
   ]);
   cache.close();
   await expect(removeOperation("retired", "missing")).resolves.toBeUndefined();
+});
+
+it("keeps every provider's positions off the device, even in an older copy", async () => {
+  const position = (provider: "flightaware" | "flightradar24") => ({
+    aircraftUuid: `a-${provider}`,
+    latitude: 38.9,
+    longitude: -104.7,
+    reportedAt: "2026-11-28T15:31:40Z",
+    provider,
+    fetchedAt: 1,
+  });
+  const s = demoSnapshot();
+  s.tracking = {
+    positions: [position("flightaware"), position("flightradar24")],
+  } as Snapshot["tracking"];
+  await saveSnapshot("limited", s);
+  const cache = await openDB("mr-v1");
+  onTestFinished(() => cache.close());
+  const kept: unknown[] = [];
+  expect((await cache.get("snapshots", "limited")).tracking.positions).toEqual(
+    kept,
+  );
+  await cache.put("snapshots", s, "older");
+  expect((await readSnapshot("older"))?.tracking?.positions).toEqual(kept);
+  expect((await cache.get("snapshots", "older")).tracking.positions).toEqual(
+    kept,
+  );
 });
 
 it("counts every author's unsynced entries and photos in each namespace", async () => {

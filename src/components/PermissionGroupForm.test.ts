@@ -195,10 +195,13 @@ describe("permissions", () => {
 
   it("says what each permission lets a member do", () => {
     const html = render(group());
-    expect(boxes(html)).toHaveLength(4);
+    expect(boxes(html)).toHaveLength(5);
     expect(html).toContain('aria-describedby="adm-means-flight"');
     expect(html).toContain(
       'id="adm-means-flight" class="adm-check-means">Log flights on the group&#x27;s aircraft.',
+    );
+    expect(html).toContain(
+      'id="adm-means-tracking" class="adm-check-means">See aircraft positions and routes once tracking is on, and start paid lookups.',
     );
   });
 

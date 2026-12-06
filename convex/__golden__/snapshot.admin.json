@@ -687,6 +687,43 @@
   }
  ],
  "taskEvidence": [],
+ "tracking": {
+  "positions": [],
+  "status": {
+   "configured": false,
+   "enabled": false,
+   "month": "2026-11",
+   "monthlyBudget": 50,
+   "nearCap": false,
+   "prices": {
+    "airnav": {
+     "flights": 1,
+     "position": 1,
+     "track": 1,
+     "unit": "credits",
+     "usdPerCredit": 0.012
+    },
+    "flightaware": {
+     "flights": 0.005,
+     "position": 0.05,
+     "track": 0.012,
+     "unit": "usd"
+    },
+    "flightradar24": {
+     "flights": 8,
+     "position": 8,
+     "track": 8,
+     "unit": "credits",
+     "usdPerCredit": 0.0003
+    }
+   },
+   "provider": "flightaware",
+   "spent": 0,
+   "spentUsd": 0,
+   "unit": "usd",
+   "version": 0
+  }
+ },
  "user": {
   "active": true,
   "activeProgramUuid": "demo-program",

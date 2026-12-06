@@ -31,6 +31,7 @@ export const pilotNavigation = new Set([
   "/checklists",
   "/flights",
   "/discrepancies",
+  "/tracking",
   "/manuals",
   "/sync",
 ]);

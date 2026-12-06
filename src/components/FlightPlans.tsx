@@ -6,7 +6,7 @@
  *   src/data/historyPages.ts, src/data/flightPlanDiagnostics.ts,
  *   src/data/flightPlanPdf.ts (on demand), src/domain (model, flightPlans,
  *   historyReads, pdf/icao), ./ui, ./design, ./OpsList, ./FlightSession,
- *   ./HistoryPager, ./DataTable, ./MoreMenu.
+ *   ./HistoryPager, ./DataTable, ./MoreMenu, ./TrackFlightLink.
  *
  * The workspace keeps plans departing within the six months of flights it
  * keeps, or later, and those filed in the last three (H5, ADR-0013); older
@@ -66,6 +66,7 @@ import {
 import { OpsSelect } from "./OpsList";
 import { MENU_ITEM, MoreMenu } from "./MoreMenu";
 import { FlightSessions, useResumablePlans } from "./FlightSession";
+import { TrackFlightLink } from "./TrackFlightLink";
 
 const OLDER_PLAN_UNCHECKED = "Departed 6+ months ago; reconnect to check";
 const START_NEEDS_CONNECTION =
@@ -440,6 +441,10 @@ function AircraftPlansHeading({ group }: { group: Group }) {
           </>
         )}
       </ul>
+      <TrackFlightLink
+        aircraftUuid={aircraft.uuid}
+        registration={aircraft.registration}
+      />
     </header>
   );
 }

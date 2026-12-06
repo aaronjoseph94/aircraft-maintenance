@@ -5,7 +5,8 @@
  *   whitelist.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
- *   convex/memberships.ts, convex/_generated, src/domain/faaSearch.ts,
+ *   convex/memberships.ts, convex/_generated, src/domain (faaSearch,
+ *   tracking),
  *   tests/fixtures (brandImages, fileLinks).
  *
  * Refusals are pinned by message: one that reads differently for another
@@ -28,6 +29,7 @@ import { PROGRAM as PROGRAM_A } from "./sampleProgram";
 import { syncMemberships } from "./memberships";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { DEFAULT_TRACKING_SETTINGS } from "../src/domain/tracking";
 import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
 
@@ -120,6 +122,10 @@ const DOCUMENT_NOT_FOUND = "Document not found.";
 const LICENSE_COPY_NOT_FOUND = "License copy not found.";
 const EVIDENCE_NOT_FOUND = "Evidence not found.";
 const NO_SESSION = "An active account and session are required.";
+const TRACKING_DENIED =
+  "You do not have permission to see tracking for this aircraft.";
+// Stands in for a sealed key: no case may get as far as opening it.
+const SEALED_PLACEHOLDER = "enc:v2:not-a-real-sealed-key";
 
 type Kind = "query" | "mutation" | "action";
 type Convex = TestConvex<typeof schema>;
@@ -735,6 +741,27 @@ const CASES: Case[] = [
   callAction(api.aircraftSpruceActions.search, "program A", () =>
     stampA({ search: "filter" }),
   ).refuses(STALE_PROGRAM),
+  callAction(api.tracking.locate, "A's aircraft", (a) =>
+    stampB({ aircraftUuid: a.row.aircraft.uuid }),
+  ).refuses(TRACKING_DENIED),
+  callAction(api.tracking.locate, "program A", (a) =>
+    stampA({ aircraftUuid: a.row.aircraft.uuid }),
+  ).refuses(STALE_PROGRAM),
+  callAction(api.tracking.route, "A's flight", (a) =>
+    stampB({ flightUuid: a.row.flights.uuid }),
+  ).refuses(FLIGHT_NOT_FOUND),
+  callAction(api.trackingFleet.refresh, "A's aircraft", (a) =>
+    stampB({ aircraftUuids: [B_AIRCRAFT, a.row.aircraft.uuid] }),
+  ).refuses(TRACKING_DENIED),
+  {
+    ...callQuery(api.trackingFleet.positions, "A's fleet", () => ({})).returns([
+      expect.objectContaining({
+        registration: "N0B",
+        program: "Program B",
+      }),
+    ]),
+    outsiderOnly: true,
+  },
   callQuery(api.groupDeletion.preview, "A's administrators", (a) =>
     stampB({ id: a.adminGroup }),
   ).refuses(GROUP_NOT_FOUND),
@@ -827,6 +854,16 @@ const CASES: Case[] = [
     key: "not-a-real-key",
     version: 0,
   })).refuses(ADMIN),
+  callAction(api.trackingSettings.replaceKey, "the tracking key", () => ({
+    provider: "flightaware",
+    key: "not-a-real-tracking-key",
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(
+    api.trackingSettings.saveSettings,
+    "the tracking settings",
+    () => ({ settings: DEFAULT_TRACKING_SETTINGS }),
+  ).refuses(ADMIN),
   callAction(api.faaCredentials.replace, "the FAA key", () => ({
     key: "not-a-real-key",
     expiresOn: "2099-01-01",
@@ -1301,6 +1338,7 @@ async function seedWorld(
     const groups = await addProgramB(ctx);
     const alice = await addUser(ctx, ALICE_EMAIL, [groups.aAdmins], PROGRAM_A);
     await addFilesOfA(ctx, alice.id);
+    await switchTrackingOn(ctx);
     const own = role === "board" ? groups.bBoard : groups.bAdmins;
     const attackerGroups = memberOfA ? [own, groups.aReaders] : [own];
     const email = "attacker@example.test";
@@ -1311,6 +1349,15 @@ async function seedWorld(
   const a = await t.run((ctx) => readProgramA(ctx, people.alice.id));
   const attacker = t.withIdentity(people.attacker);
   return { t, a, me: people.attacker.id, attacker };
+}
+
+// On, so the tracking cases meet the aircraft checks and not the off switch.
+async function switchTrackingOn(ctx: MutationCtx) {
+  await ctx.db.insert("trackingSettings", {
+    settings: { ...DEFAULT_TRACKING_SETTINGS, enabled: true },
+    flightawareKey: SEALED_PLACEHOLDER,
+    updatedAt: 0,
+  });
 }
 
 async function seedSampleProgram(t: Convex) {

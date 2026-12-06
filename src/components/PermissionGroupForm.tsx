@@ -49,6 +49,11 @@ const PERMISSION_CHOICES = [
     "Manage inspections and components online",
     "Record inspections, ADs and components. Needs a connection.",
   ],
+  [
+    "tracking",
+    "See flight tracking",
+    "See aircraft positions and routes once tracking is on, and start paid lookups.",
+  ],
 ] as const;
 const MEMBERS_NAMED = 3;
 

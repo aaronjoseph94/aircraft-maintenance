@@ -24,6 +24,7 @@
 - [Flight log](Flight-Log.md)
 - [Imports and corrections](Flight-Log-Imports-and-Corrections.md)
 - [Flight plans and checklists](Flight-Plans-and-Checklists.md)
+- [Flight tracking](Flight-Tracking.md)
 - [Guided flight trial](Guided-Flight-Trial.md)
 - [Discrepancies](Discrepancies.md)
 - [Discrepancy limits and extras](Discrepancy-Limits-and-Extras.md)

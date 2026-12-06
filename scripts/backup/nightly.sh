@@ -10,7 +10,8 @@
 
 # Steps:
 #   a. `npx convex export --include-file-storage`, checked: a valid ZIP that
-#      includes file storage and at least one user account;
+#      includes file storage and at least one user account, with every
+#      cached flight-tracking position cleared (ADR-0021);
 #   b. encrypted with age to BACKUP_AGE_PUBLIC_KEY when it is set; without it
 #      the ZIP is stored unencrypted, named .unencrypted.zip, with its sign-in
 #      tables emptied (ADR-0014);
@@ -143,6 +144,9 @@ r2() {
 }
 
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/records-backup.XXXXXX")
+# Absolute, as the ZIP is rewritten from inside subdirectories: a relative
+# TMPDIR would write the rewritten entries to a new ZIP there instead.
+work=$(cd -- "$work" && pwd -P) || fail "Could not open the work directory."
 cleanup() { rm -rf -- "$work"; }
 trap cleanup EXIT
 # 128 + the signal number: the status a shell reports for a killed command.
@@ -294,6 +298,32 @@ empty_sign_in_tables() {
   echo "Sign-in records removed from the unencrypted copy: ${SIGN_IN_TABLES[*]}."
 }
 
+# Clears the position from each cached row of trackingPositions, whatever its
+# provider, and keeps the row; then reads the entry again and refuses a copy
+# that still holds one. An export with no position is left byte for byte.
+drop_positions() {
+  local entry=trackingPositions/documents.jsonl dir="$work/positions" rows held
+  grep -qxF "$entry" "$work/entries.txt" || return 0
+  rows=$(unzip -p "$EXPORT_ZIP" "$entry") ||
+    fail "Could not read the cached positions in the export."
+  held=$(jq -c 'select(.position != null) | ._id' <<<"$rows") ||
+    fail "Could not read the cached positions in the export."
+  [[ -n "$held" ]] || return 0
+  mkdir -p "$dir/trackingPositions"
+  jq -c 'del(.position)' <<<"$rows" >"$dir/$entry" ||
+    fail "Could not remove the positions from the export."
+  (cd "$dir" && zip -qXD "$EXPORT_ZIP" "$entry") ||
+    fail "Could not remove the positions from the export."
+  rm -rf -- "$dir"
+  unzip -tq "$EXPORT_ZIP" >/dev/null 2>&1 ||
+    fail "The export is not a valid ZIP file after removing the positions."
+  held=$(unzip -p "$EXPORT_ZIP" "$entry" | jq -c 'select(.position != null) | ._id') ||
+    fail "Could not read the cached positions in the export."
+  [[ -z "$held" ]] ||
+    fail "Positions remain in the export after removing them; refusing to store it."
+  echo "Flight-tracking positions removed from the copy: they are not records and stay out of backups (ADR-0021)."
+}
+
 uploaded=()
 env_uploaded=false
 read -r year month day stamp iso < <(date -u '+%Y %m %d %Y%m%dT%H%M%SZ %Y-%m-%dT%H:%M:%SZ')
@@ -339,6 +369,10 @@ if [[ "$encrypted" == false ]]; then
   check_auth_tables
   empty_sign_in_tables
 fi
+# The position cache is not a record, and copies are kept 90 days and monthly
+# ones for good, longer than the 30 days Flightradar24's terms allow its data;
+# encrypted or not, none holds a position.
+drop_positions
 
 # Document count per table: one JSON document per line of <table>/documents.jsonl
 # (components are under _components/<name>/). Uploaded files are not read.

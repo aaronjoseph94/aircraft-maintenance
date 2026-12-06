@@ -1,0 +1,197 @@
+/**
+ * Responsibility: Pins the demo's flight tracking against the server's
+ *   rules: off until a system administrator switches it on with a key, the
+ *   permission and program checks, the cache, the budget, routes, All
+ *   aircraft, and that its state never reaches a view.
+ * Layer: Test. Vitest suite; never shipped in the build.
+ * Dependencies: src/data/demoTracking.ts, ./demo (seed), src/domain (model,
+ *   programs, tracking, trackingAccess).
+ */
+import { describe, expect, it } from "vitest";
+import { demoSnapshot } from "./demo";
+import {
+  demoTrackingCalls,
+  demoTrackingState,
+  withDemoTracking,
+} from "./demoTracking";
+import type { Permission, Snapshot } from "../domain/model";
+import { scopedSnapshot } from "../domain/programs";
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  TRACKING_OFF_MESSAGE,
+} from "../domain/tracking";
+import { TRACKING_DENIED_MESSAGE } from "../domain/trackingAccess";
+
+const KEY = "demo-key-not-real-0000";
+
+// The calls over one in-memory snapshot, as demoBackend runs them.
+function harness(start: Snapshot = demoSnapshot()) {
+  let full = structuredClone(start);
+  const calls = demoTrackingCalls(
+    async (change) => {
+      const next = structuredClone(full);
+      change(next);
+      full = next;
+    },
+    async () => full,
+  );
+  return { calls, get: () => full, set: (s: Snapshot) => (full = s) };
+}
+
+async function switchedOn() {
+  const h = harness();
+  await h.calls.updateTrackingKey({
+    provider: "flightaware",
+    key: KEY,
+    version: 0,
+  });
+  const { settings } = demoTrackingState(h.get());
+  await h.calls.saveTrackingSettings({ ...settings, enabled: true });
+  return h;
+}
+
+function asPilot(
+  s: Snapshot,
+  permissions: Snapshot["groups"][number]["permissions"],
+): Snapshot {
+  return {
+    ...s,
+    user: s.members.find((m) => m.id === "demo-pilot")!,
+    groups: s.groups.map((g) =>
+      g.id === "demo-pilots" ? { ...g, permissions, aircraftIds: [] } : g,
+    ),
+  };
+}
+
+describe("the demo's switch", () => {
+  it("starts off, with no key, and refuses every lookup", async () => {
+    const h = harness();
+    expect(demoTrackingState(h.get())).toMatchObject({
+      settings: { enabled: false },
+      keys: [],
+    });
+    await expect(h.calls.trackingLocate("demo-206")).rejects.toThrow(
+      TRACKING_OFF_MESSAGE,
+    );
+    expect(await h.calls.trackingFleet()).toEqual([]);
+  });
+
+  it("lets only a system administrator save a key or settings, and audits each without the key", async () => {
+    const pilot = harness(asPilot(demoSnapshot(), ["read", "tracking"]));
+    await expect(
+      pilot.calls.updateTrackingKey({
+        provider: "flightaware",
+        key: KEY,
+        version: 0,
+      }),
+    ).rejects.toThrow("Administrator permission required.");
+    await expect(
+      pilot.calls.saveTrackingSettings({
+        ...DEFAULT_TRACKING_SETTINGS,
+        enabled: true,
+      }),
+    ).rejects.toThrow("Administrator permission required.");
+    const h = await switchedOn();
+    const actions = h
+      .get()
+      .audit.slice(0, 2)
+      .map((a) => a.action);
+    expect(actions).toEqual([
+      "tracking.settings.updated",
+      "tracking.key.updated",
+    ]);
+    expect(JSON.stringify(h.get())).not.toContain(KEY);
+  });
+
+  it("refuses a save made from a stale form", async () => {
+    const h = await switchedOn();
+    await expect(
+      h.calls.saveTrackingSettings({
+        ...DEFAULT_TRACKING_SETTINGS,
+        enabled: false,
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("lookups once on", () => {
+  it("answers a position and serves it from the cache, charged once", async () => {
+    const h = await switchedOn();
+    const first = await h.calls.trackingLocate("demo-206");
+    const again = await h.calls.trackingLocate("demo-206");
+    expect(again).toEqual(first);
+    expect(demoTrackingState(h.get()).usage).toHaveLength(1);
+  });
+
+  it("refuses an aircraft the user may not track, worded as for another program's", async () => {
+    const h = await switchedOn();
+    h.set(asPilot(h.get(), ["read", "flight"]));
+    await expect(h.calls.trackingLocate("demo-206")).rejects.toThrow(
+      TRACKING_DENIED_MESSAGE,
+    );
+    await expect(h.calls.trackingLocate("no-such-aircraft")).rejects.toThrow(
+      TRACKING_DENIED_MESSAGE,
+    );
+  });
+
+  it("refuses a whole refresh when any aircraft is not the user's to track", async () => {
+    const h = await switchedOn();
+    await expect(
+      h.calls.trackingRefresh(["demo-206", "elsewhere"]),
+    ).rejects.toThrow(TRACKING_DENIED_MESSAGE);
+    expect(demoTrackingState(h.get()).usage).toEqual([]);
+  });
+
+  it("refreshes each aircraft once, the cached ones free", async () => {
+    const h = await switchedOn();
+    await h.calls.trackingLocate("demo-206");
+    const results = await h.calls.trackingRefresh([
+      "demo-206",
+      "demo-208",
+      "demo-206",
+    ]);
+    expect(results.map((r) => r.outcome)).toEqual(["cached", "looked-up"]);
+  });
+});
+
+describe("All aircraft and views", () => {
+  it("lists the fleet's last positions without ids, only to who may read them", async () => {
+    const h = await switchedOn();
+    await h.calls.trackingLocate("demo-206");
+    const fleet = await h.calls.trackingFleet();
+    expect(fleet.map((f) => f.registration)).toContain("N206DF");
+    expect(JSON.stringify(fleet)).not.toContain("demo-206");
+    h.set({
+      ...h.get(),
+      user: { ...h.get().user, isAdmin: false, groupIds: [] },
+    });
+    expect(await h.calls.trackingFleet()).toEqual([]);
+  });
+
+  it("needs See flight tracking as well as read for a member", async () => {
+    const h = await switchedOn();
+    await h.calls.trackingLocate("demo-206");
+    const member = (permissions: Permission[]) => {
+      const s = h.get();
+      h.set({
+        ...s,
+        user: { ...s.user, isAdmin: false, groupIds: ["demo-pilots"] },
+        groups: s.groups.map((g) =>
+          g.id === "demo-pilots" ? { ...g, permissions, aircraftIds: [] } : g,
+        ),
+      });
+    };
+    member(["read", "flight"]);
+    expect(await h.calls.trackingFleet()).toEqual([]);
+    member(["read", "tracking"]);
+    const fleet = await h.calls.trackingFleet();
+    expect(fleet.map((f) => f.registration)).toContain("N206DF");
+  });
+
+  it("never puts the demo's provider state in a view", async () => {
+    const h = await switchedOn();
+    const view = scopedSnapshot(withDemoTracking(h.get(), Date.now()));
+    expect(view).not.toHaveProperty("trackingDemo");
+    expect(view.tracking?.status?.configured).toBe(true);
+  });
+});

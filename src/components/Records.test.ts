@@ -81,6 +81,9 @@ vi.mock("./RequiredParts", () => ({ DiscrepancyParts: () => "PARTS" }));
 vi.mock("./PartsRequests", () => ({ RequestPartsButton: () => null }));
 vi.mock("./TaskCards", () => ({ LinkedTaskCards: () => null }));
 vi.mock("./WorkOrders", () => ({ AddToWorkOrder: () => null }));
+vi.mock("./FlightRoute", () => ({
+  FlightRoute: ({ flight }: { flight: Flight }) => `ROUTE:${flight.uuid}`,
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: Props) => h("a", null, children),
 }));
@@ -348,6 +351,17 @@ describe("Flights columns and actions", () => {
     const card = render(Flights);
     expect(card).toContain("<dt>Type of operation</dt><dd>Banner tow</dd>");
     expect(card).toContain("<dd>Maintenance/ferry</dd>");
+  });
+
+  it("offers a route for accepted flights only", () => {
+    setWorkspace(
+      withFlights(
+        flight("a", "2026-10-01"),
+        flight("b", "2026-10-02", { status: "review" }),
+      ),
+    );
+    const html = render(Flights);
+    expect(html.match(/ROUTE:[a-z]+/g)).toEqual(["ROUTE:a"]);
   });
 
   it("lets administrators correct, or review a held flight, only while connected", () => {

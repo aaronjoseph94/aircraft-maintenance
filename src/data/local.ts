@@ -4,7 +4,7 @@
  *   settings and the demo's manual files; counts and lists what waits to
  *   sync, and clears a user's share of it.
  * Layer: Data. Browser storage only; no React, no network.
- * Dependencies: idb, src/domain/model.ts (types),
+ * Dependencies: idb, src/domain/model.ts (types), src/domain/trackingAccess.ts,
  *   src/domain/workOrderCleanup.ts, src/data/logbookPhotos.ts (types).
  *
  * Records are filed under a workspace namespace ("demo", or "live:" and the
@@ -17,6 +17,7 @@ import {
   type IDBPDatabase,
   type OpenDBCallbacks,
 } from "idb";
+import { withoutPositions } from "../domain/trackingAccess";
 import { cleanWorkOrderSnapshot } from "../domain/workOrderCleanup";
 import type { Snapshot, QueuedOperation } from "../domain/model";
 import type { PendingLogbookPhoto } from "./logbookPhotos";
@@ -74,7 +75,8 @@ export const UNKNOWN_NAMESPACE = "?";
 
 /**
  * Reads a namespace's cached snapshot, without the retired work-order fields
- * (see cleanWorkOrderSnapshot); a copy that held them is rewritten clean.
+ * or positions whose provider limits how long they may be kept, as
+ * {@link saveSnapshot} stores it; a copy that held either is rewritten clean.
  *
  * @param namespace - The workspace namespace.
  * @returns The snapshot, or undefined when none is cached.
@@ -83,7 +85,7 @@ export async function readSnapshot(namespace: string) {
   const connection = await cacheDb();
   const snapshot = await connection.get("snapshots", namespace);
   if (!snapshot) return undefined;
-  const cleaned = cleanWorkOrderSnapshot(snapshot);
+  const cleaned = keptSnapshot(snapshot);
   if (JSON.stringify(cleaned) !== JSON.stringify(snapshot))
     await connection.put("snapshots", cleaned, namespace);
   return cleaned;
@@ -91,15 +93,13 @@ export async function readSnapshot(namespace: string) {
 
 /**
  * Caches a namespace's snapshot, replacing the previous copy, without the
- * retired work-order fields.
+ * retired work-order fields or any tracking position (`withoutPositions`).
  *
  * @param namespace - The workspace namespace.
  * @param snapshot - The snapshot to keep.
  */
 export async function saveSnapshot(namespace: string, snapshot: Snapshot) {
-  await (
-    await cacheDb()
-  ).put("snapshots", cleanWorkOrderSnapshot(snapshot), namespace);
+  await (await cacheDb()).put("snapshots", keptSnapshot(snapshot), namespace);
 }
 
 /**
@@ -432,4 +432,9 @@ async function clearQueuedPhotos(namespace: string, userId: string) {
     cursor = await cursor.continue();
   }
   await tx.done;
+}
+
+// What a device may keep of a snapshot: no tracking position (ADR-0021).
+function keptSnapshot(snapshot: Snapshot): Snapshot {
+  return withoutPositions(cleanWorkOrderSnapshot(snapshot));
 }

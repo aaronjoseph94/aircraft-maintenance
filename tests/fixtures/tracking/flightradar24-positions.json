@@ -1,0 +1,61 @@
+{
+  "data": [
+    {
+      "fr24_id": "3a1b2c3d",
+      "flight": null,
+      "callsign": "N206DF",
+      "lat": 38.9123,
+      "lon": -104.7456,
+      "track": 174,
+      "alt": 8500,
+      "gspeed": 142,
+      "vspeed": 0,
+      "squawk": "1200",
+      "timestamp": "2026-11-28T15:31:40Z",
+      "source": "ADSB",
+      "hex": "A1B2C3",
+      "type": "C206",
+      "reg": "N206DF",
+      "painted_as": null,
+      "operating_as": null,
+      "orig_iata": "APA",
+      "orig_icao": "KAPA",
+      "dest_iata": "PUB",
+      "dest_icao": "KPUB",
+      "eta": "2026-11-28T15:48:00Z"
+    },
+    {
+      "fr24_id": "3a1b2c3e",
+      "flight": null,
+      "callsign": "N182DF",
+      "lat": 39.5701,
+      "lon": -104.8491,
+      "track": 0,
+      "alt": null,
+      "gspeed": null,
+      "vspeed": 0,
+      "squawk": "1200",
+      "timestamp": "2026-11-28T15:30:05Z",
+      "source": "MLAT",
+      "hex": "A1B2C4",
+      "type": "C182",
+      "reg": "N-182DF",
+      "painted_as": null,
+      "operating_as": null,
+      "orig_iata": null,
+      "orig_icao": null,
+      "dest_iata": null,
+      "dest_icao": null,
+      "eta": null
+    },
+    {
+      "fr24_id": "3a1b2c3f",
+      "callsign": "N208DF",
+      "lat": "north",
+      "lon": -104.8,
+      "timestamp": "2026-11-28T15:30:05Z",
+      "source": "ADSB",
+      "reg": "N208DF"
+    }
+  ]
+}

@@ -52,6 +52,7 @@ For system administrators and Flight Program administrators.
 - [Flight log options](flight-log-options.md): the extra fields an aircraft adds to the flight form.
 - [Checklists](checklists.md): ForeFlight checklists and the guided flight trial.
 - [Flight plans](flight-plans.md): reading an ICAO flight plan PDF and flying it.
+- [Flight tracking](flight-tracking.md): where an aircraft was last reported and where a flight went, from the customer's own tracking provider, under a monthly budget.
 - [Reading aids](reading-aids.md): larger text, term tips and the Glossary page (the keyboard shortcuts are gone).
 
 ## Parts and purchasing

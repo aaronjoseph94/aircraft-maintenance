@@ -127,6 +127,7 @@ are in [Privacy notice and terms of use](../privacy-and-terms.md).
 | Email sending             | The install's own Resend key and sender address for alert email (**Update…**). A test email goes to you before anything is saved. **Send test email** and **Turn off email** while it is on. Alert email comes only from here once it is saved |
 | FAA API key and renewal   | **Update…** stores the FAA key and its expiry date. Status: **Active**, **Renew soon**, **Expired**, **No expiry date** or **Not set up**. **Request / renew key at FAA** opens the FAA site.                                                  |
 | Address verification      | The address lookup key (**Update…**)                                                                                                                                                                                                           |
+| Flight tracking           | On or off, the provider, the monthly budget, prices and each provider's key ([Flight tracking](#flight-tracking))                                                                                                                              |
 | Deployment expiring dates | Dates the deployment must renew ([Alerts](Alerts.md#expiring-dates))                                                                                                                                                                           |
 | CSV extract (partial)     | Some tables, all programs                                                                                                                                                                                                                      |
 
@@ -136,8 +137,32 @@ old. Until the first copy is recorded, Off-site backups reads "No off-site
 backup has been recorded yet."
 
 Keys are stored on the server and never shown again or kept offline. The demo
-accepts no keys. How backups and restores work is in the
+accepts no keys, except flight tracking's, which it checks and drops. How backups and restores work is in the
 [backup runbook](../runbooks/backup-restore.md).
+
+### Flight tracking
+
+Only system administrators see this panel. Tracking stays off, and costs
+nothing, until you save a key and switch it on.
+
+1. Choose **Update … key** beside the provider your organization has an
+   account with, enter the key under **New API key** and choose **Save key**.
+   The key is never shown again.
+2. Choose the **Provider**, set the **Monthly budget** (worth at most $50 a
+   month) and check the prices against your plan. Choosing a provider resets
+   the budget to its default, $50 in its unit: dollars for FlightAware,
+   whole credits for AirNav Radar and Flightradar24.
+3. Tick **Tracking on** and choose **Save tracking settings**.
+
+Program managers see it at once. Give any other group that should see it
+**See flight tracking** under
+[Administration → Permission groups](Administration.md#permission-groups). Each change, and each key replaced, is in
+the change log with who and when, never the key. Flightradar24 answers
+positions only, so routes can't be looked up while it is the provider. How it
+works and what it costs: [Flight tracking](Flight-Tracking.md).
+
+In the demo, tracking starts off and takes any well-formed key, which it
+checks and drops; its provider is fake.
 
 In the demo only, System ends with **Download this demo's data**: **Download
 demo data** saves everything the browser's demo holds as one JSON file. It

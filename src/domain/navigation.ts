@@ -3,7 +3,7 @@
  *   columns they are laid out in, and which of them each role sees.
  * Layer: Domain. Pure data and functions; no I/O, no React.
  * Dependencies: ./model (types), ./programs, ./pilotView, ./ownerView,
- *   ./boardView.
+ *   ./boardView, ./trackingAccess.
  *
  * The menu only tidies the way in: permissions and the owner and board views
  * decide what a person reads, and each screen checks its own access.
@@ -13,10 +13,12 @@ import { programPermission } from "./programs";
 import { isPilotView, pilotNavigation } from "./pilotView";
 import { isOwnerView } from "./ownerView";
 import { isBoardView } from "./boardView";
+import { trackingScreenShown } from "./trackingAccess";
 
 const BOARD_PATH = "/board";
 const GLOSSARY_PATH = "/glossary";
 const SETTINGS_PATH = "/settings";
+const TRACKING_PATH = "/tracking";
 // Administration and Costs follow their own rule: every program
 // administrator sees them, an administrator in an owner view included.
 const MANAGEMENT_PATHS = new Set(["/admin", "/costs"]);
@@ -81,6 +83,7 @@ export const OVERVIEW_PATH = "/";
 export const MENU_COLUMNS: readonly MenuColumn[] = [
   { section: "fly", title: "Plan", paths: ["/flight-plans", "/checklists"] },
   { section: "fly", title: "Record", paths: ["/flights", "/discrepancies"] },
+  { section: "fly", title: "Track", paths: [TRACKING_PATH] },
   {
     section: "maintain",
     title: "Due and planned",
@@ -133,6 +136,9 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
   { path: "/checklists", label: "Checklists", section: "fly" },
   { path: "/flights", label: "Flight log", section: "fly" },
   { path: "/discrepancies", label: "Discrepancies", section: "fly" },
+  // Shown only while trackingScreenShown allows it: tracking stays off until
+  // a system administrator switches a provider on.
+  { path: TRACKING_PATH, label: "Flight tracking", section: "fly" },
   { path: "/inspections", label: "Inspections", section: "maintain" },
   { path: "/planning", label: "Planning", section: "maintain" },
   {
@@ -197,8 +203,9 @@ export const MENU_SCREENS: readonly MenuScreen[] = [
  * Board members see only Board view; owners only Overview, plus Board view
  * when they also sit on the board. Pilots see only pilot navigation, and
  * administrator screens need program administration (Administration and
- * Costs even in an owner view). Everyone gets the Glossary, and everyone but
- * owners gets Settings.
+ * Costs even in an owner view). Flight tracking shows only while
+ * `trackingScreenShown` allows it. Everyone gets the Glossary, and everyone
+ * but owners gets Settings.
  *
  * @param s - The snapshot, with the user and their groups.
  * @returns Route paths in {@link MENU_SCREENS} order, each once.
@@ -212,6 +219,7 @@ export function menuPaths(s: Snapshot): string[] {
     pilot: isPilotView(s),
     owner,
     board,
+    tracking: trackingScreenShown(s),
   };
   return MENU_SCREENS.filter((screen) => shownTo(screen, role)).map(
     (screen) => screen.path,
@@ -240,6 +248,7 @@ interface MenuRole {
   pilot: boolean;
   owner: boolean;
   board: boolean;
+  tracking: boolean;
 }
 
 function shownTo(screen: MenuScreen, role: MenuRole): boolean {
@@ -248,6 +257,7 @@ function shownTo(screen: MenuScreen, role: MenuRole): boolean {
   if (path === SETTINGS_PATH) return !role.owner;
   if (path === BOARD_PATH) return role.admin || role.board;
   if (MANAGEMENT_PATHS.has(path)) return role.admin;
+  if (path === TRACKING_PATH && !role.tracking) return false;
   if (screen.adminOnly && !role.admin) return false;
   if (role.owner) return path === OVERVIEW_PATH;
   return !role.pilot || pilotNavigation.has(path);

@@ -3,34 +3,34 @@
   "1": {
    "bytes": 7241665,
    "documents": 5297,
-   "indexRanges": 629
+   "indexRanges": 631
   },
   "2": {
    "bytes": 7243414,
    "documents": 5297,
-   "indexRanges": 629
+   "indexRanges": 631
   },
   "3": {
    "bytes": 7243414,
    "documents": 5297,
-   "indexRanges": 629
+   "indexRanges": 631
   }
  },
  "snapshot.pilot": {
   "1": {
    "bytes": 4176904,
    "documents": 3258,
-   "indexRanges": 264
+   "indexRanges": 265
   },
   "2": {
    "bytes": 4178653,
    "documents": 3258,
-   "indexRanges": 264
+   "indexRanges": 265
   },
   "3": {
    "bytes": 4178653,
    "documents": 3258,
-   "indexRanges": 264
+   "indexRanges": 265
   }
  },
  "snapshot.owner": {

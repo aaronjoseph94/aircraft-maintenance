@@ -4,6 +4,7 @@
  * Layer: Data. Browser only; no Convex server, no React.
  * Dependencies: ./backend, ./store (types), ./local, ./demoAircraftFiles,
  *   ./demoBrandingImages, ./demoFileLinks, ./demoHistory, ./demoSettings,
+ *   ./demoTracking,
  *   ./errors, convex/values (ConvexError), and the src/domain modules it
  *   runs.
  */
@@ -191,6 +192,7 @@ import { groupAccessReports } from "../domain/groupAccessReview";
 import type { Backend } from "./backend";
 import { demoFileLinks } from "./demoFileLinks";
 import { demoHistoryCalls, demoWorkspaceView } from "./demoHistory";
+import { demoTrackingCalls } from "./demoTracking";
 import { errorText } from "./errors";
 import type { Workspace } from "./store";
 type DemoWorkspace = { getState(): Workspace };
@@ -1316,6 +1318,7 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
       return pageAuditEntries(s.audit.filter(canSee), request);
     },
     ...demoHistoryCalls(readFull),
+    ...demoTrackingCalls(modify, readFull),
     ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
     auditSummary: async (period) => {

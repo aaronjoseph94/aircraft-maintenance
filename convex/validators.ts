@@ -30,6 +30,7 @@ export const permission = v.union(
   v.literal("discrepancy"),
   v.literal("resolve"),
   v.literal("maintenance"),
+  v.literal("tracking"),
 );
 
 /**
@@ -335,3 +336,64 @@ export const settingVersionFields = {
   reason: v.optional(v.string()),
   payload: v.string(),
 };
+
+/** A flight-tracking provider (src/domain/trackingTypes.ts). */
+export const trackingProvider = v.union(
+  v.literal("flightaware"),
+  v.literal("airnav"),
+  v.literal("flightradar24"),
+);
+
+/** A cached aircraft position, as TrackingPosition. */
+export const trackingPositionValidator = v.object({
+  aircraftUuid: v.string(),
+  latitude: v.number(),
+  longitude: v.number(),
+  altitudeFt: v.optional(v.number()),
+  groundSpeedKt: v.optional(v.number()),
+  headingDeg: v.optional(v.number()),
+  reportedAt: v.string(),
+  provider: trackingProvider,
+  fetchedAt: v.number(),
+});
+
+/** One leg of a stored route, as TrackedLeg. */
+export const trackedLegValidator = v.object({
+  providerFlightId: v.string(),
+  departedAt: v.optional(v.string()),
+  arrivedAt: v.optional(v.string()),
+  from: v.optional(v.string()),
+  to: v.optional(v.string()),
+  points: v.array(
+    v.object({
+      latitude: v.number(),
+      longitude: v.number(),
+      altitudeFt: v.optional(v.number()),
+      at: v.string(),
+    }),
+  ),
+});
+
+const trackingPrices = v.object({
+  unit: v.union(v.literal("usd"), v.literal("credits")),
+  position: v.number(),
+  flights: v.number(),
+  track: v.number(),
+  usdPerCredit: v.optional(v.number()),
+});
+
+/** The tracking settings, as StoredTrackingSettings; trackingSettingsSchema
+ * checks their limits. */
+export const trackingSettingsValidator = v.object({
+  enabled: v.boolean(),
+  provider: trackingProvider,
+  monthlyBudget: v.number(),
+  prices: v.object({
+    flightaware: trackingPrices,
+    airnav: trackingPrices,
+    // Optional: rows saved before Flightradar24 was offered lack it, and
+    // completeTrackingSettings fills in its list prices.
+    flightradar24: v.optional(trackingPrices),
+  }),
+  version: v.number(),
+});

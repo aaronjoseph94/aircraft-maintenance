@@ -5,7 +5,7 @@
  * Layer: UI (entry). Composes screens; holds no business rules.
  * Dependencies: @tanstack/react-router, src/components (AppShell, screens),
  *   src/data/store.ts, src/domain (ownerView, boardView, aircraftSetup,
- *   legalTexts, settingsAnchors).
+ *   legalTexts, settingsAnchors, fleetTracking).
  */
 import { isOwnerView } from "./domain/ownerView";
 import { isBoardView } from "./domain/boardView";
@@ -34,6 +34,7 @@ import type { Snapshot } from "./domain/model";
 import { Dashboard } from "./components/Dashboard";
 import { EmptyState, Skeleton } from "./components/design";
 import { readSetupStep, type SetupStep } from "./domain/aircraftSetup";
+import { readTrackingSearch } from "./domain/fleetTracking";
 // Loaded at startup: the "Larger text" setting applies on every screen,
 // the sign-in screen included.
 import "./styles/largeText.css";
@@ -123,6 +124,11 @@ const WorkOrders = lazy(() =>
 );
 const FlightPlans = lazy(() =>
   import("./components/FlightPlans").then((m) => ({ default: m.FlightPlans })),
+);
+const FlightTracking = lazy(() =>
+  import("./components/FlightTracking").then((m) => ({
+    default: m.FlightTracking,
+  })),
 );
 const Flights = lazy(() =>
   import("./components/Records").then((m) => ({ default: m.Flights })),
@@ -223,9 +229,19 @@ const setupAircraftRoute = createRoute({
     return <AircraftSetupPage aircraftUuid={aircraftUuid} step={step} />;
   },
 });
+const trackingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/tracking",
+  validateSearch: readTrackingSearch,
+  component: () => {
+    const { aircraft } = trackingRoute.useSearch();
+    return <FlightTracking focus={aircraft} />;
+  },
+});
 const routes = [
   setupRoute,
   setupAircraftRoute,
+  trackingRoute,
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/airworthiness",

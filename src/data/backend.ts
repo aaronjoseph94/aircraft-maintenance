@@ -111,6 +111,14 @@ import type { TaskCsvImport } from "../domain/taskCsv";
 import type { WorkOrderCommand } from "../domain/workOrders";
 import type { ExpiringCommand } from "../domain/expiringItems";
 import type { PushSubscriptionInput } from "../domain/pushSubscription";
+import type {
+  FleetPosition,
+  FlightTrack,
+  RefreshResult,
+  TrackingPosition,
+  TrackingProvider,
+  TrackingSettings,
+} from "../domain/trackingTypes";
 
 /**
  * Every server read and write the screens make beyond the snapshot. Two
@@ -305,6 +313,61 @@ export interface Backend {
    * starts a check, at most once a minute.
    */
   faaCommand(command: FaaCommand): Promise<unknown>;
+
+  /**
+   * Where an aircraft is now, from the flight-tracking provider: the shared
+   * copy while under 5 minutes old, else one paid lookup (at most one a
+   * minute per person) against the monthly budget. No change-log row. The
+   * demo answers from a fake provider.
+   *
+   * @returns The last report, or null when the provider has none (a parked
+   *   aircraft); the snapshot keeps the last position found.
+   */
+  trackingLocate(aircraftUuid: string): Promise<TrackingPosition | null>;
+  /**
+   * A logged flight's route: the stored one, at no cost, else looked up once
+   * (one paid call for the flights and one per leg, at most 6) and stored.
+   * Only accepted flights from their start to 7 days after it; a "not found"
+   * result is retried only after 24 hours. No change-log row; the logged
+   * flight never changes.
+   */
+  trackingRoute(flightUuid: string): Promise<FlightTrack>;
+  /**
+   * Refresh positions: each aircraft's shared copy while under 5 minutes
+   * old, at no cost, else one paid lookup each, all counted as one lookup of
+   * the person (ADR-0021). At most 10 aircraft; no change-log row. The demo
+   * has no per-person limits.
+   *
+   * @param aircraftUuids - Aircraft of the active program the user may track.
+   * @returns One result per aircraft, in the order given; a refused one
+   *   carries the message a single lookup would give.
+   */
+  trackingRefresh(aircraftUuids: string[]): Promise<RefreshResult[]>;
+  /**
+   * The aircraft of every Flight Program the user may read, at their last
+   * stored positions (All aircraft). Never a lookup; none while tracking is
+   * off.
+   */
+  trackingFleet(): Promise<FleetPosition[]>;
+  /**
+   * System administrators: saves a provider's API key, sealed. Writes a
+   * `tracking.key.updated` row without the key. The demo stores no key.
+   *
+   * @param input - The provider, the key and the settings version.
+   */
+  updateTrackingKey(input: {
+    provider: TrackingProvider;
+    key: string;
+    version: number;
+  }): Promise<unknown>;
+  /**
+   * System administrators: switches tracking on or off and sets the
+   * provider, monthly budget (at most $50's worth) and prices. Writes a
+   * `tracking.settings.updated` row.
+   *
+   * @param settings - With the version the form was loaded with.
+   */
+  saveTrackingSettings(settings: TrackingSettings): Promise<unknown>;
   /**
    * Applies an airworthiness directive command to the AD register; a
    * replayed request id changes nothing.
@@ -1106,6 +1169,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindFlightCalls(client),
     ...bindAircraftCalls(client),
     ...bindProgramCalls(client),
+    ...bindTrackingCalls(client),
     ...bindAccountCalls(client),
     ...bindCredentialCalls(client),
     ...bindGroupCalls(client),
@@ -1350,6 +1414,22 @@ function bindAircraftCalls(client: ConvexReactClient) {
         inProgram({ id: id as Id<"aircraftFiles">, reason }),
       ),
     fileLinks: (files) => openFiles(client, files),
+  } satisfies Partial<Backend>;
+}
+
+function bindTrackingCalls(client: ConvexReactClient) {
+  return {
+    trackingLocate: (aircraftUuid) =>
+      client.action(api.tracking.locate, inProgram({ aircraftUuid })),
+    trackingRoute: (flightUuid) =>
+      client.action(api.tracking.route, inProgram({ flightUuid })),
+    trackingRefresh: (aircraftUuids) =>
+      client.action(api.trackingFleet.refresh, inProgram({ aircraftUuids })),
+    trackingFleet: () => client.query(api.trackingFleet.positions, {}),
+    updateTrackingKey: (input) =>
+      client.action(api.trackingSettings.replaceKey, input),
+    saveTrackingSettings: (settings) =>
+      client.mutation(api.trackingSettings.saveSettings, { settings }),
   } satisfies Partial<Backend>;
 }
 

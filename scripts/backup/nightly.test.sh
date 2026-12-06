@@ -2,7 +2,7 @@
 # Responsibility: Tests scripts/backup/nightly.sh and decrypt.sh end to end,
 #   including the Dropbox step, without credentials or network.
 # Layer: Test. Never shipped; never touches a real bucket or deployment.
-# Dependencies: bash, age, age-keygen, zip, unzip, jq, sha256sum, cmp;
+# Dependencies: bash, age, age-keygen, zip, unzip, jq, sha256sum, cmp, realpath;
 #   scripts/backup/nightly.sh, scripts/backup/decrypt.sh.
 #
 # Fake `npx` (Convex CLI), `aws` (R2) and `node` commands come first on PATH,
@@ -112,6 +112,13 @@ case "$1" in
           printf '{"_id":"rl1","identifier":"pilot@example.org","attemptsLeft":5}\n' >"$src/authRateLimits/documents.jsonl"
           echo '{"type":"object","fake-schema-hint":"fake-session-schema-4c1d"}' >"$src/authSessions/generated_schema.jsonl"
           [[ "$mode" != no-verifiers ]] || rm -rf "$src/authVerifiers"
+          if [[ "$mode" == positions ]]; then
+            mkdir -p "$src/trackingPositions"
+            printf '%s\n' \
+              '{"_id":"tp1","aircraftUuid":"a1","checkedAt":1,"found":true,"position":{"latitude":38.9123,"longitude":-104.7456,"provider":"flightradar24","fake-fr24-marker":"fr24-position-7c2e"}}' \
+              '{"_id":"tp2","aircraftUuid":"a2","checkedAt":1,"found":true,"position":{"latitude":39.57,"longitude":-104.85,"provider":"flightaware"}}' \
+              >"$src/trackingPositions/documents.jsonl"
+          fi
         fi
         (cd "$src" && zip -qrX "$path" .)
         rm -rf "$src"
@@ -219,6 +226,25 @@ case "$1 $2" in
 esac
 FAKE
 chmod +x "$bin/npx" "$bin/aws"
+
+# unzip and zip pass through to the real tools, failing a read or skipping a
+# write of an entry named in FAKE_UNZIP_FAIL or FAKE_ZIP_SKIP.
+real_unzip=$(command -v unzip)
+real_zip=$(command -v zip)
+cat >"$bin/unzip" <<FAKE
+#!/usr/bin/env bash
+if [[ -n "\${FAKE_UNZIP_FAIL:-}" && "\$1" == -p && "\$*" == *"\$FAKE_UNZIP_FAIL"* ]]; then
+  echo "fake unzip: read error" >&2
+  exit 9
+fi
+exec "$real_unzip" "\$@"
+FAKE
+cat >"$bin/zip" <<FAKE
+#!/usr/bin/env bash
+[[ -n "\${FAKE_ZIP_SKIP:-}" && "\$*" == *"\$FAKE_ZIP_SKIP"* ]] && exit 0
+exec "$real_zip" "\$@"
+FAKE
+chmod +x "$bin/unzip" "$bin/zip"
 
 # ---------------------------------------------------------------------------
 # Test helpers.
@@ -608,6 +634,53 @@ fresh_bucket plain-record-fails
 run_backup plain-record-fails BACKUP_AGE_PUBLIC_KEY= FAKE_RECORD=fail
 check "plain: recording fails after a good backup: exits non-zero and says so" \
   output_says "backup itself succeeded"
+
+echo "# every cached position leaves every copy (ADR-0021)"
+positions_in() { # positions_in <zip>: each cached row's id and provider
+  zip_entry "$1" trackingPositions/documents.jsonl |
+    jq -r '"\(._id) \(.position.provider // "none")"' | tr '\n' ' '
+}
+POSITIONS_SAID="Flight-tracking positions removed"
+fresh_bucket positions-encrypted
+run_backup positions-encrypted FAKE_EXPORT=positions
+check "encrypted: exits 0 and says the positions were removed" output_says "$POSITIONS_SAID"
+daily_file="$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip\.age$')"
+age -d -i "$tmp/key.txt" "$daily_file" >"$tmp/positions-encrypted.zip"
+check "encrypted: every row stays, without its position, whatever the provider" \
+  test "$(positions_in "$tmp/positions-encrypted.zip")" = "tp1 none tp2 none "
+check "encrypted: no position data left in the copy" \
+  fails grep -qE 'fr24-position-7c2e|39\.57' <<<"$(unzip -p "$tmp/positions-encrypted.zip")"
+check "encrypted: the manifest describes the copy as stored" \
+  test "$(jq -r .plaintext.sha256 "${daily_file%.zip.age}.manifest.json")" = "$(sha_of "$tmp/positions-encrypted.zip")"
+fresh_bucket positions-plain
+run_backup positions-plain BACKUP_AGE_PUBLIC_KEY= FAKE_EXPORT=positions
+check "plain: exits 0" exited_ok
+plain_file="$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip$')"
+check "plain: every row stays, without its position, whatever the provider" \
+  test "$(positions_in "$plain_file")" = "tp1 none tp2 none "
+check "plain: sign-in tables are still emptied" sign_in_tables_empty "$plain_file"
+fresh_bucket positions-none
+run_backup positions-none
+check "without positions the export is stored as it came" \
+  decrypts_to "$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip\.age$')" "$state/last-export.zip"
+check "and nothing is said about them" fails output_says "$POSITIONS_SAID"
+fresh_bucket positions-relative
+# The script runs from the repository root, so the path is relative to it.
+mkdir -p "$tmp/relative"
+relative_tmp=$(realpath --relative-to="$here/../.." "$tmp/relative")
+run_backup positions-relative TMPDIR="$relative_tmp" FAKE_EXPORT=positions
+check "a relative TMPDIR: exits 0" exited_ok
+age -d -i "$tmp/key.txt" "$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip\.age$')" >"$tmp/positions-relative.zip"
+check "a relative TMPDIR: the stored copy holds no position" \
+  test "$(positions_in "$tmp/positions-relative.zip")" = "tp1 none tp2 none "
+failure_case positions-unreadable "an unreadable positions entry" \
+  FAKE_EXPORT=positions FAKE_UNZIP_FAIL=trackingPositions/documents.jsonl
+check "an unreadable positions entry: says so" output_says "Could not read the cached positions"
+check "an unreadable positions entry: nothing uploaded" test -z "$(objects)"
+failure_case positions-left "a rewrite that leaves the positions in" \
+  FAKE_EXPORT=positions FAKE_ZIP_SKIP=trackingPositions/documents.jsonl
+check "positions left in: says so" output_says "Positions remain in the export"
+check "positions left in: nothing uploaded" test -z "$(objects)"
 
 echo "# refusals before anything runs"
 fresh_bucket refusals

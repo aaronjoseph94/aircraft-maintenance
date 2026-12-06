@@ -61,7 +61,8 @@ const flightText = (noun: string, max: number) =>
 
 /**
  * The permissions a group grants over its aircraft (GLOSSARY "Permission
- * group").
+ * group"). `tracking` ("See flight tracking") writes no record, but it lets a
+ * member start a paid tracking lookup.
  */
 export const permissionSchema = z.enum([
   "read",
@@ -69,6 +70,7 @@ export const permissionSchema = z.enum([
   "discrepancy",
   "resolve",
   "maintenance",
+  "tracking",
 ]);
 
 /** One permission a group can grant. */
@@ -430,6 +432,11 @@ export interface Snapshot {
     uploadedAt: number;
     uploadedBy: string;
   }[];
+  /** Flight tracking; absent while it is off, except for system
+   * administrators (scopeTracking in ./trackingAccess). */
+  tracking?: import("./trackingTypes").TrackingSnapshot;
+  /** Demo mode only: the fake tracking provider's state, never in a view. */
+  trackingDemo?: import("./trackingTypes").TrackingDemoState;
 }
 
 /**

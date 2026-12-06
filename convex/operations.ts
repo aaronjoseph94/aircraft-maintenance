@@ -6,12 +6,13 @@
  *   ./programContext, ./access, ./aircraftFiles, ./fileColumns, ./backups,
  *   ./faaCredentials, ./urgentAlerts, ./memberships, ./validators,
  *   ./recordsZone, ./costLedger, ./workingSet, ./historyWindow,
- *   ./windowedPurchasing, ./settingVersions, src/domain (model, programs,
- *   retention, flightSubmission, flightReview, flightTypes, installProfile,
- *   ownerView, boardView, costs, deferrals, requiredParts, rejection,
- *   aircraftStatus).
+ *   ./windowedPurchasing, ./settingVersions, ./trackingSnapshot, src/domain
+ *   (model, programs, retention, flightSubmission, flightReview, flightTypes,
+ *   installProfile, ownerView, boardView, costs, deferrals, requiredParts,
+ *   rejection, aircraftStatus).
  */
 import { v } from "convex/values";
+import { trackingSnapshot } from "./trackingSnapshot";
 import {
   query,
   mutation,
@@ -517,6 +518,7 @@ async function windowedLoad(
       await expiringItemDocs(ctx, program, user.isAdmin === true),
     ),
     aircraft: withProgramNames(state),
+    tracking: await trackingSnapshot(ctx, state, now),
   };
 }
 
