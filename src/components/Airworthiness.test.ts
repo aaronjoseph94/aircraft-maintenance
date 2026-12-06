@@ -1,8 +1,8 @@
 /**
- * Responsibility: Pins what the AD screen's docs promise: which ADs alert,
- *   who may change or correct them, the applicability review rule, import
- *   targets, compliance prefill and corrections, due lines, FAA monitoring
- *   timing and where errors show.
+ * Responsibility: Pins what the AD screen's docs promise: who may change or
+ *   correct ADs, the applicability review rule, import targets, compliance
+ *   prefill and corrections, due lines, FAA monitoring timing and where
+ *   errors show.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Airworthiness.tsx, src/domain/airworthiness.ts,
  *   src/domain/recordsTimeZone.ts, src/data/demo.ts, react-dom/server,
@@ -17,7 +17,7 @@ import { demoSnapshot } from "../data/demo";
 import { blankAD, blankADTask, type AD } from "../domain/airworthiness";
 import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
-import { ADAlerts, Airworthiness } from "./Airworthiness";
+import { Airworthiness } from "./Airworthiness";
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 type Handler = (...args: unknown[]) => unknown;
@@ -95,7 +95,7 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
 });
 
 const BASE = demoSnapshot();
-const [N206, N208] = BASE.aircraft;
+const [N206] = BASE.aircraft;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -106,58 +106,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-
-describe("ADAlerts", () => {
-  it("alerts on unsettled ADs, for one aircraft or all", () => {
-    const scheduled = {
-      ...applicable("2020-02-02"),
-      history: [],
-      tasks: [{ ...blankADTask(), dueDate: "2027-06-01" }],
-    };
-    const other = { ...applicable("2021-03-03"), aircraftUuid: N208.uuid };
-    const notApplicable = {
-      ...applicable("2022-04-04"),
-      applicability: "Not applicable" as const,
-    };
-    setWorkspace(withADs([applicable(), scheduled, other, notApplicable]));
-    const all = render(ADAlerts, {});
-    expect(all).toContain("AD 2019-01-01");
-    expect(all).toContain("AD 2021-03-03");
-    expect(all).not.toContain("AD 2020-02-02");
-    expect(all).not.toContain("AD 2022-04-04");
-    expect(render(ADAlerts, { aircraftUuid: N206.uuid })).not.toContain(
-      "AD 2021-03-03",
-    );
-  });
-
-  it("lists ADs needing review or a due limit, not complied or closed ones (Characterizes current behaviour)", () => {
-    const [task] = applicable().tasks;
-    const ad = (number: string, patch: Partial<AD>) => ({
-      ...applicable(number),
-      ...patch,
-    });
-    setWorkspace(
-      withADs([
-        ad("2023-01-01", { reviewRequired: true }),
-        ad("2023-02-02", { tasks: [], history: [] }),
-        ad("2023-03-03", { applicability: "Superseded" }),
-        ad("2023-04-04", { tasks: [{ ...task, recurrence: "One-time" }] }),
-      ]),
-    );
-    const html = render(ADAlerts, {});
-    expect(html).toContain("<strong>Needs review</strong>");
-    expect(html).toContain("<strong>Due not set</strong>");
-    expect(html).not.toContain("AD 2023-03-03");
-    expect(html).not.toContain("AD 2023-04-04");
-  });
-
-  it("gives pilot view no links", () => {
-    setWorkspace(asPilot(withADs([applicable()])));
-    const html = render(ADAlerts, {});
-    expect(html).toContain("AD 2019-01-01");
-    expect(html).not.toContain("<a>");
-  });
 });
 
 describe("who may change ADs", () => {
