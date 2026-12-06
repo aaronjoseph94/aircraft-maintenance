@@ -6,14 +6,18 @@
  *   flightFluids, auditHistory, optionLabels, retention), ./design,
  *   ./statusTone, ./DataTable, ./HistoryPager, ./ui, ./recordDates,
  *   ./AuditValues, ./Discrepancies (the report dialog), ./StrandedWork (work
- *   from an earlier server), and the flight, logbook photo, paper check,
- *   chart, summary and records package components.
+ *   from an earlier server), ./GroundingOverride, and the flight, logbook
+ *   photo, paper check, chart, summary and records package components.
  */
 import "../styles/screens/records.css";
 import { ReportDialog } from "./Discrepancies";
 import { StrandedWorkSection } from "./StrandedWork";
 import { dateTime, shortDate, TIME_OPTIONS } from "./recordDates";
 import { FlightFluidSummary } from "./FlightFluids";
+import {
+  GroundingOverrideNote,
+  GroundingOverridePill,
+} from "./GroundingOverride";
 import { WeeklySummary } from "./AuditSummary";
 import { AuditValues } from "./AuditValues";
 import { programPermission } from "../domain/programs";
@@ -495,6 +499,9 @@ function FlightCard({ log, flight: f }: FlightProps) {
     <>
       <FlightCardHead log={log} flight={f} aircraft={aircraft} />
       <FlightFacts log={log} flight={f} aircraft={aircraft} />
+      {f.dispatchOverride && (
+        <GroundingOverrideNote override={f.dispatchOverride} />
+      )}
       {!!f.engineStarts?.length && (
         <div className="rec-card-extra rec-starts">
           <h3>Engine starts</h3>
@@ -664,6 +671,9 @@ function FlightRow({ log, flight: f }: FlightProps) {
       <td>
         <strong className="rec-reg">{aircraft?.registration}</strong>
         <span className="rec-when">{dateTime(f.startTime)}</span>
+        {f.dispatchOverride && (
+          <GroundingOverridePill override={f.dispatchOverride} />
+        )}
       </td>
       <RouteCell flight={f} />
       <td>{pilotOf(log.s, f)}</td>
