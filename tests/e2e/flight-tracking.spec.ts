@@ -93,6 +93,33 @@ test("a saved key is never shown again, and Fly → Track lists the aircraft", a
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
+test("choosing another provider resets the budget to its default, in its unit", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await page.goto("/settings#system");
+  const settings = page.getByRole("form", { name: "Flight tracking settings" });
+  await settings
+    .getByLabel("Provider")
+    .selectOption({ label: "Flightradar24" });
+  await expect(settings.getByLabel("Monthly budget (credits)")).toHaveValue(
+    "166666",
+  );
+  await expect(settings.getByRole("status")).toHaveText(
+    "Budget reset to Flightradar24's default, 166,666 credits: it bills in credits.",
+  );
+  await settings
+    .getByLabel("Provider")
+    .selectOption({ label: "FlightAware AeroAPI" });
+  await expect(settings.getByLabel("Monthly budget (US dollars)")).toHaveValue(
+    "50",
+  );
+  await settings
+    .getByRole("button", { name: "Save tracking settings" })
+    .click();
+  await expect(page.getByText("Flight tracking settings saved.")).toBeVisible();
+});
+
 test("Refresh positions looks the aircraft up and says what happened to each", async ({
   page,
 }) => {

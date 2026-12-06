@@ -18,12 +18,14 @@ import {
   MONTHLY_BUDGET_CEILING_USD,
   TRACKING_PROVIDERS,
   assertBudgetWithinCeiling,
+  defaultMonthlyBudget,
   trackingSettingsSchema,
   usdEquivalent,
 } from "../domain/tracking";
 import { Rejection } from "../domain/rejection";
 import { TRACKING_ADAPTERS } from "../domain/trackingProviders";
 import type {
+  TrackingPrices,
   TrackingProvider,
   TrackingSettings as Settings,
   TrackingStatus,
@@ -176,6 +178,11 @@ function SettingsFields({
         value={edit.budget}
         onChange={edit.setBudget}
       />
+      {edit.budgetNote && (
+        <p className="set-hint" role="status">
+          {edit.budgetNote}
+        </p>
+      )}
       <PriceFields
         status={status}
         draft={edit.prices}
@@ -466,6 +473,7 @@ function useSettingsEdit(status: TrackingStatus) {
   const [enabled, setEnabled] = useState(status.enabled);
   const [provider, setProvider] = useState(status.provider);
   const [budget, setBudget] = useState(String(status.monthlyBudget));
+  const [budgetNote, setBudgetNote] = useState("");
   const [prices, setPrices] = useState(() => priceDraftOf(status.prices));
   const draft: Settings = {
     ...settingsOf(status),
@@ -474,14 +482,21 @@ function useSettingsEdit(status: TrackingStatus) {
     monthlyBudget: Number(budget),
     prices: pricesOf(prices, status.prices),
   };
-  const problem = settingsProblem(budget, draft);
+  // A budget means dollars or credits by provider, so none carries over.
+  function chooseProvider(next: TrackingProvider) {
+    const amount = defaultMonthlyBudget(draft.prices[next]);
+    setProvider(next);
+    setBudget(String(amount));
+    setBudgetNote(budgetResetNote(next, draft.prices[next], amount));
+  }
   return {
     draft,
-    problem,
+    problem: settingsProblem(budget, draft),
     budget,
+    budgetNote,
     prices,
     setEnabled,
-    setProvider,
+    setProvider: chooseProvider,
     setBudget,
     setPrices,
   };
@@ -511,6 +526,18 @@ function settingsProblem(entered: string, settings: Settings): string {
     if (refusal instanceof Rejection) return refusal.message;
     throw refusal;
   }
+}
+
+// Says the budget moved and why: the unit it is now counted in.
+function budgetResetNote(
+  provider: TrackingProvider,
+  prices: TrackingPrices,
+  amount: number,
+): string {
+  const name = PROVIDERS[provider].name;
+  const value =
+    prices.unit === "usd" ? dollars(amount) : `${count(amount)} credits`;
+  return `Budget reset to ${name}'s default, ${value}: it bills in ${UNIT_NAMES[prices.unit]}.`;
 }
 
 function trackingPill(status: TrackingStatus): IntegrationStatus {
