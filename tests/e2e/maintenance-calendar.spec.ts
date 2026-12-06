@@ -74,7 +74,11 @@ test("sorts the undated items by column, then back to least usage left", async (
   const header = (name: string) =>
     undated.getByRole("columnheader", { name, exact: true });
   const aircraftColumn = undated.locator("tbody tr td:first-child");
+  // Least usage left first: N206DF has 8.8 h left, N208DF 31.4 h. That is
+  // also Aircraft ascending, so each step pins its aria-sort state too.
   await expect(header("Remaining")).toHaveAttribute("aria-sort", "ascending");
+  await expect(header("Aircraft")).toHaveAttribute("aria-sort", "none");
+  await expect(aircraftColumn).toHaveText(["N206DF", "N208DF"]);
 
   await header("Aircraft").getByRole("button").click();
   await expect(header("Aircraft")).toHaveAttribute("aria-sort", "ascending");
@@ -83,12 +87,20 @@ test("sorts the undated items by column, then back to least usage left", async (
 
   await header("Aircraft").getByRole("button").click();
   await expect(header("Aircraft")).toHaveAttribute("aria-sort", "descending");
+  await expect(header("Remaining")).toHaveAttribute("aria-sort", "none");
   await expect(aircraftColumn).toHaveText(["N208DF", "N206DF"]);
 
   // A third click returns to the screen's own order: least usage left.
   await header("Aircraft").getByRole("button").click();
   await expect(header("Aircraft")).toHaveAttribute("aria-sort", "none");
   await expect(header("Remaining")).toHaveAttribute("aria-sort", "ascending");
+  await expect(aircraftColumn).toHaveText(["N206DF", "N208DF"]);
+
+  // Remaining sorted the other way reverses the list, so the sort, not the
+  // data's own order, decides it.
+  await header("Remaining").getByRole("button").click();
+  await expect(header("Remaining")).toHaveAttribute("aria-sort", "descending");
+  await expect(aircraftColumn).toHaveText(["N208DF", "N206DF"]);
 });
 
 test("becomes an agenda by day on phones", async ({ page }) => {
