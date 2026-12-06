@@ -8,8 +8,8 @@
  *
  * The SDK is called without streaming: a turn is capped at
  * ASSISTANT_MAX_OUTPUT_TOKENS, well inside one request's timeout. Its only
- * way to the network is the pinned fetch, its logging is off, and the root is
- * the provider table's fixed one, never a setting. The assistant's content
+ * way to the network is the pinned fetch, its logging is off, it never
+ * retries, and the root is the provider table's fixed one, never a setting. The assistant's content
  * goes back verbatim on the next call, since thinking blocks must accompany
  * the tool calls they led to.
  */
@@ -42,9 +42,11 @@ export const ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 // A help desk's questions rarely need deep reasoning; medium keeps answers
 // quick and cheap without losing the tool planning.
 const EFFORT = "medium";
-// One retry rides out a dropped connection; more would multiply the wait
-// past the action's limit.
-const MAX_RETRIES = 1;
+// The SDK would retry a 408, 409, 429, a 5xx and a timeout, each on a fresh
+// clock, which could stretch one question to 10 requests and 600 seconds. A
+// failed call is not retried: a question makes at most 5 calls of at most 60
+// seconds each, and the person asks again.
+const MAX_RETRIES = 0;
 // A cache write bills at 1.25 times the input price (the five-minute cache the
 // system block asks for). Metering it at 1x would run under the bill, so a
 // call could pass the cap; a cache read bills below the input price, so

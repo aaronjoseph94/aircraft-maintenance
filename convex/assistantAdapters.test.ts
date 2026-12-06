@@ -557,16 +557,18 @@ describe("what a failure shows", () => {
     ])("answers HTTP %s with one fixed text", async (status, message) => {
       const stub = stubNetwork(status, status);
       await expectFailure(open().next(true), message);
-      // The SDK's one retry is the most a failed call is sent twice.
-      expect(stub.mock.calls.length).toBeLessThanOrEqual(2);
+      // The SDK would retry a 429 and a 5xx; a question's calls are bounded
+      // by the loop alone, so each failed call is sent once.
+      expect(stub).toHaveBeenCalledTimes(1);
     });
 
     it("answers a connection that fails with the generic text", async () => {
-      stubNetwork(
+      const stub = stubNetwork(
         new TypeError(`refused for ${KEY} ${MARKER}`),
         new TypeError(MARKER),
       );
       await expectFailure(open().next(true), UNREACHABLE);
+      expect(stub).toHaveBeenCalledTimes(1);
     });
 
     it("answers a body that is not JSON with the generic text", async () => {
@@ -643,8 +645,8 @@ describe("how long a provider call may take", () => {
     expect(init?.signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(init?.signal?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(3 * CALL_TIMEOUT_MS);
     expect((await outcome).data).toBe(UNREACHABLE);
+    expect(stub).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -743,7 +745,7 @@ describe("logging", () => {
     ["openAi", () => openAiConversation(start(OPENAI_ROOT), "max_tokens")],
     ["anthropic", () => anthropicConversation(start(ANTHROPIC_ROOT))],
   ] as const)(
-    "%s writes nothing to the console, even when it retries",
+    "%s writes nothing to the console when a call fails",
     async (_adapter, open) => {
       const spies = (["log", "info", "warn", "error", "debug"] as const).map(
         (method) => vi.spyOn(globalThis.console, method),
