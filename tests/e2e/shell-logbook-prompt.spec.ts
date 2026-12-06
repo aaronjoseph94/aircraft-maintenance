@@ -1,19 +1,26 @@
 /**
  * Responsibility: Pins that a flight saved from the shell's Log flight
  *   button offers the logbook-photo notice once, on any page, online or
- *   offline, as a polite status that Tab reaches, and that dismissing it
- *   returns focus to the main content.
+ *   offline, painted above the header band, its sentence alone a polite
+ *   status, with Done reached by Tab and dismissing it returning focus to
+ *   the main content.
  * Layer: Test. Playwright suite against the production build in demo mode.
- * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
- *   tests/fixtures/shell.ts.
+ * Dependencies: @playwright/test, sharp (pixel read),
+ *   tests/fixtures/browserClock.ts, tests/fixtures/shell.ts.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import { logFlightButton, openScreen } from "../fixtures/shell";
 
 const NOTICE = "Flight saved.";
+const SENTENCE = "Flight saved. Photo the paper logbook line now or later.";
 // The top bar's controls lie between the closed form and the notice.
 const MAX_TABS = 40;
+// Inside the notice's left padding, clear of its icon and rounded corners.
+const PADDING_PROBE_PX = 6;
+// Antialiasing and colour management can shift a channel by a step or two.
+const CHANNEL_TOLERANCE = 3;
 
 test.beforeEach(async ({ page }) => {
   await pinBrowserClock(page);
@@ -29,6 +36,19 @@ test("a flight logged from the shell on the Overview offers the photo once", asy
 }) => {
   await logFlightFromShell(page);
   await dismissNoticeOnce(page);
+});
+
+test("the shell's notice is painted above the header band", async ({
+  page,
+}) => {
+  await logFlightFromShell(page);
+  const prompt = page.locator(".lp-prompt");
+  const fill = await prompt.evaluate((el) =>
+    getComputedStyle(el).backgroundColor.match(/\d+/g)!.map(Number),
+  );
+  const painted = await paintedInside(page, prompt);
+  const drift = painted.map((channel, i) => Math.abs(channel - fill[i]));
+  expect(Math.max(...drift)).toBeLessThanOrEqual(CHANNEL_TOLERANCE);
 });
 
 test("a flight logged offline from the shell on Aircraft offers the photo once", async ({
@@ -55,13 +75,16 @@ async function logFlightFromShell(page: Page) {
 }
 
 async function dismissNoticeOnce(page: Page) {
-  const notice = page.getByRole("status").filter({ hasText: NOTICE });
-  await expect(notice).toHaveCount(1);
+  const status = page.getByRole("status").filter({ hasText: NOTICE });
+  await expect(status).toHaveText(SENTENCE);
+  await expect(status.getByRole("button")).toHaveCount(0);
   await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(1);
-  const done = notice.getByRole("button", { name: "Done", exact: true });
+  const prompt = page.locator(".lp-prompt");
+  await expect(prompt).not.toHaveAttribute("role");
+  const done = prompt.getByRole("button", { name: "Done", exact: true });
   await tabTo(page, done);
   await page.keyboard.press("Enter");
-  await expect(notice).toHaveCount(0);
+  await expect(prompt).toHaveCount(0);
   await expect(page.locator("#main-content")).toBeFocused();
 }
 
@@ -73,4 +96,20 @@ async function tabTo(page: Page, target: Locator) {
     await page.keyboard.press("Tab");
   }
   await expect(target).toBeFocused();
+}
+
+// The pixel actually painted in the notice's left padding, as [r, g, b]: hit
+// testing finds the notice even where the band is drawn over it.
+async function paintedInside(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  const png = await page.screenshot({
+    clip: {
+      x: box.x + PADDING_PROBE_PX,
+      y: box.y + box.height / 2,
+      width: 1,
+      height: 1,
+    },
+  });
+  const { data } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+  return [data[0], data[1], data[2]];
 }

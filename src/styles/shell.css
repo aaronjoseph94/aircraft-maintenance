@@ -39,9 +39,11 @@ main {
   margin: 0;
 }
 /* The page header paints the band from the top of the page, so whatever
- * comes before it (staging label, demo banner, notices, the workspace error)
- * is lifted above the band, or the band would hide it. .ds-notice is listed
- * so the install notice stays above it without :has (Firefox before 121). */
+ * comes before it (staging label, demo banner, notices, the workspace error,
+ * and the shell's flight-saved notice just above main) is lifted above the
+ * band, or the band would hide it. .ds-notice is listed so the install notice
+ * stays above it without :has (Firefox before 121). */
+.main-area > .ds-notice,
 main > :is(.demo-banner, .notice, .ds-notice, .error),
 main > :has(~ * .ds-page-header),
 main :has(~ .ds-page-header) {
