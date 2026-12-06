@@ -105,8 +105,8 @@ Each new program gets:
 2. Enter the **Group name**.
 3. Tick permissions: **Add flights**, **Report discrepancies**, **Resolve
    discrepancies online**, **Manage inspections and components online**, **See
-   flight tracking** (positions and routes once tracking is on). All groups can
-   read their aircraft.
+   flight tracking** (positions and routes once tracking is on, and paid
+   position lookups). All groups can read their aircraft.
 4. Or tick one role: **Aircraft owner (read-only owner portal)**, **Board member
    (read-only board view)** or **Flight Program administrator**. Owner and
    board groups cannot write.
