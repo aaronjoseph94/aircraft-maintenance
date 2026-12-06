@@ -114,4 +114,16 @@ describe("fetchTracking", () => {
     );
     expect(request).not.toHaveBeenCalled();
   });
+
+  it("refuses a provider flight id that would move the path, before any request", async () => {
+    const request = stubFetch(async () => new Response("{}"));
+    const error = await fetchTracking(
+      "flightaware",
+      "track",
+      { providerFlightId: ".." },
+      KEY,
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TrackingRequestRefused);
+    expect(request).not.toHaveBeenCalled();
+  });
 });
