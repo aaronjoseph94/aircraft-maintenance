@@ -72,8 +72,10 @@ Completion is usually recorded by closing a work order
 4. Choose **Record completion**.
 
 Recurring limits move forward from the completion. A one-time inspection is
-archived. **Record history** under the form, closed until you open it, lists
-every change.
+archived. **Record history** under the form is closed until you open it.
+Beside its title it says whether the record has changes, for example
+**3 changes** or **No recorded changes**, with a plus sign (**50+ changes**)
+while older changes are not loaded yet. Open it to list every change.
 
 ## Airworthiness directives
 
