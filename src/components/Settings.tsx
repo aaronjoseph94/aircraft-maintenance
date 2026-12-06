@@ -11,7 +11,7 @@
  *   ./AircraftSpruce, ./DemoBackup, ./DeviceAlerts, ./EmailSendingSettings,
  *   ./ExpiringDates, ./FaaKeySettings, ./Fleet,
  *   ./LargeText, ./SettingsExtracts, ./SettingsOrganization,
- *   ./SettingsSystem, ./UserProfile),
+ *   ./SettingsSystem, ./TrackingSettings, ./UserProfile),
  *   ./SettingsBlock, ./useDeploymentFeatures, ./design, ./ui,
  *   src/styles/screens/settings.css.
  *
@@ -104,6 +104,7 @@ import { ProgramDialog } from "./Fleet";
 import { AircraftSpruceAccount } from "./AircraftSpruce";
 import { FaaKeySettings } from "./FaaKeySettings";
 import { AddressVerificationSettings } from "./AddressVerificationSettings";
+import { TrackingSettings } from "./TrackingSettings";
 import { DemoBackup } from "./DemoBackup";
 import { DeviceAlertsBlock } from "./DeviceAlerts";
 import { LargeTextBlock } from "./LargeText";
@@ -906,6 +907,9 @@ function SystemSection({ features }: { features: DeploymentFeatures }) {
       </div>
       <div className="set-block set-embed">
         <AddressVerificationSettings />
+      </div>
+      <div className="set-block set-embed">
+        <TrackingSettings />
       </div>
       <ExpiringDates scope="system" />
       <SystemExtract s={s} />
