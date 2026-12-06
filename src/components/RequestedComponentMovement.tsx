@@ -155,7 +155,7 @@ function MovementDetails(props: DetailProps) {
         {component.installed
           ? "Remove this component to inventory."
           : `Install this component on ${props.registration}.`}{" "}
-        Takes effect when the order closes.
+        The movement takes effect when the work order is finished.
       </p>
       {component.installed ? (
         <RemovalFields {...props} />
