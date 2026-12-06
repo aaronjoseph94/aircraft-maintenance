@@ -71,6 +71,8 @@ import { AsyncForm, Field, download, errorText, value } from "./components/ui";
 import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles.css";
+// After the global table and list rules, which the row highlight restyles.
+import "./styles/rows.css";
 import "./styles/screens/signin.css";
 import { Wordmark, initTheme } from "./components/design";
 import {

@@ -3,17 +3,12 @@
  *   (.button, .panel, tables, forms) and the legacy screen styles.
  * Layer: UI. Loaded at startup; unscoped selectors match on any screen.
  * Dependencies: src/styles/tokens.css (custom properties, keyframes),
- *   src/styles/design.css (ds-* markup that some rules here adjust),
- *   src/styles/rows.css (the row highlight).
+ *   src/styles/design.css (ds-* markup that some rules here adjust).
  *
  * Import order decides where this sheet lands: after design.css and some
  * screen sheets, before others and every lazily loaded route sheet. Override
  * a class from here with one more class, not by position.
  */
-/* Imported here, not from main.tsx, so the row highlight loads with the
- * global table and list rules it restyles. */
-@import "./styles/rows.css";
-
 * {
   box-sizing: border-box;
 }
