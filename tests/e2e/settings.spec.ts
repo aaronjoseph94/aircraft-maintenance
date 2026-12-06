@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins Settings: the sections each role sees, the panels moved
  *   out of Administration, Costs and Vendors working from Settings, deep
- *   links, the sticky section list, the theme and alert digest, reaching it
- *   on a phone, and the line owners and board members get in its place.
+ *   links, the sticky section list and its chosen fill, the theme and alert
+ *   digest, reaching it on a phone, and the line owners and board members get
+ *   in its place.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -171,11 +172,12 @@ test("program administrators get Flight Program settings but not System", async 
     .getByRole("button", { name: "Download flights.csv", exact: true })
     .click();
   expect((await download).suggestedFilename()).toBe("demo-program-flights.csv");
-  await page.getByRole("link", { name: "Users and access" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
-  await expect(
-    page.getByRole("heading", { name: "Administration", exact: true }),
-  ).toBeVisible();
+  // The page has no list of links to other screens: the menu reaches them.
+  for (const name of ["Users and access", "Manuals", "Saved addresses"])
+    await expect(
+      page.locator("#program").getByRole("link", { name }),
+    ).toHaveCount(0);
+  await expect(page.getByText("Related pages")).toHaveCount(0);
 });
 
 test("pilots see only My account, Alerts and This device", async ({ page }) => {
@@ -323,7 +325,7 @@ test("a labor rate saved in Settings shows on Costs", async ({ page }) => {
   await program
     .getByLabel("Rate per hour (USD)", { exact: true })
     .fill("95.50");
-  await program.getByRole("button", { name: "Save rate", exact: true }).click();
+  await program.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     program.getByText("Current rate $95.50 per hour."),
   ).toBeVisible();
@@ -476,6 +478,24 @@ test("the side list stays in view and follows the section being read", async ({
   await expect(link("System")).toHaveAttribute("aria-current", "location");
   await expect(link("My account")).not.toHaveAttribute("aria-current");
   await expect(jump).toBeInViewport();
+});
+
+test("the chosen section keeps its blue fill under the pointer and focus", async ({
+  page,
+}) => {
+  await openDemo(page);
+  await expectSettings(page);
+  const jump = page.getByRole("navigation", { name: "Settings sections" });
+  const chosen = jump.getByRole("link", { name: "My account", exact: true });
+  const fill = () =>
+    chosen.evaluate((a) => getComputedStyle(a).backgroundColor);
+  const resting = await fill();
+  // The fill is a real colour, not the transparent chip beside it.
+  expect(resting).not.toBe("rgba(0, 0, 0, 0)");
+  await chosen.hover();
+  await expect.poll(fill).toBe(resting);
+  await chosen.focus();
+  await expect.poll(fill).toBe(resting);
 });
 
 test("phones reach Settings from the More sheet, not the tab bar", async ({

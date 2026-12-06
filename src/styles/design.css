@@ -852,6 +852,7 @@ button.ds-list-row {
     .active,
     [aria-pressed="true"],
     [aria-current="page"],
+    [aria-current="location"],
     [aria-selected="true"]
   ) {
   background: var(--selected);

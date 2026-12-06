@@ -302,6 +302,60 @@ function asMember(changes: Partial<Snapshot["user"]>) {
   s.user = { ...s.user, isAdmin: false, ...changes };
 }
 
+function asProgramAdmin() {
+  asMember({ groupIds: ["demo-pilots"] });
+  s.groups = s.groups.map((g) => ({ ...g, programAdmin: true }));
+}
+
+function blockIds(html: string) {
+  return [...html.matchAll(/<div id="([a-z-]+)" class="set-block/g)].map(
+    (m) => m[1],
+  );
+}
+
+// A program's expiring date, dated by the caller so its status is fixed.
+function expiringItem(label: string, expiresOn: string) {
+  return {
+    uuid: crypto.randomUUID(),
+    programUuid: "demo-program",
+    kind: "insurance" as const,
+    label,
+    expiresOn,
+    warnDays: 60,
+    version: 1,
+  };
+}
+
+// Each expiring date's name and status as the title shows them, in order.
+function expiringTitles(html: string) {
+  return [
+    ...html.matchAll(
+      /<span class="set-date-title"><span>([^<]*)<\/span>(.*?)<\/strong>/g,
+    ),
+  ].map((m) => `${m[1]}·${m[2].replace(/<[^>]+>/g, "")}`);
+}
+
+function blockTitles(html: string) {
+  return [...html.matchAll(/<h3[^>]*>([^<]*)/g)].map((m) => m[1]);
+}
+
+// What every viewer of Settings is offered, in page order.
+const MEMBER_TITLES = [
+  "Password",
+  "Certifications",
+  "Help",
+  "Alert email",
+  "Alerts on this device",
+  "Theme",
+  "Larger text",
+  "Offline data",
+];
+const PROGRAM_TITLES = [
+  "Program details",
+  "Default labor rate",
+  "Program expiring dates",
+];
+
 describe("settings", () => {
   it("shows each section only to those who may use it", () => {
     expect(sections(render(h(Settings)))).toEqual([
@@ -353,6 +407,143 @@ describe("settings", () => {
     asMember({ groupIds: ["demo-pilots"] });
     ui.workspace.hash = "organization-flight-types";
     expect(render()).toContain('href="#account" aria-current="location"');
+  });
+
+  it("shows a system administrator every block, the fork's own included", () => {
+    const html = render(h(Settings));
+    // Organization's blocks in anchor order, then System's.
+    expect(blockIds(html)).toEqual([
+      ...ORGANIZATION_ANCHORS,
+      "offsite-backups",
+      "email-sending",
+    ]);
+    const titles = blockTitles(html);
+    for (const title of [
+      ...MEMBER_TITLES,
+      ...PROGRAM_TITLES,
+      "Records time zone",
+      "Privacy and terms",
+      "Email sending",
+      "Deployment status",
+      "Off-site backups",
+      "Deployment expiring dates",
+    ])
+      expect(titles).toContain(title);
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("keeps Organization and System blocks from a Flight Program administrator", () => {
+    asProgramAdmin();
+    const html = render(h(Settings));
+    expect(blockIds(html)).toEqual([]);
+    expect(blockTitles(html)).toEqual([...MEMBER_TITLES, ...PROGRAM_TITLES]);
+    // The same rule as the Flight Programs screen's button.
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  // The section follows the program the user chose; the button also needs
+  // the snapshot's own program to be that one, as on the Flight Programs screen.
+  it("offers a program administrator no edit when the snapshot is scoped to another program", () => {
+    asProgramAdmin();
+    s.activeProgramUuid = "another-program";
+    const html = render(h(Settings));
+    expect(blockTitles(html)).toContain("Program details");
+    expect(ui.buttons.map((b) => b.text)).not.toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("offers a system administrator the edit whichever program the snapshot is scoped to", () => {
+    s.activeProgramUuid = "another-program";
+    render(h(Settings));
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("tells every role who can change their name, email and access", () => {
+    const roles = [
+      () => undefined,
+      asProgramAdmin,
+      () => asMember({ groupIds: ["demo-pilots"] }),
+    ];
+    for (const become of roles) {
+      become();
+      expect(render(h(Settings))).toMatch(
+        /<\/dl><p class="set-hint">Your name and email are set by a system administrator; your access by your Flight Program administrator\.<\/p>/,
+      );
+    }
+  });
+
+  it("offers a member without program administration only the account, alert and device blocks", () => {
+    asMember({ groupIds: ["demo-pilots"] });
+    const html = render(h(Settings));
+    expect(blockIds(html)).toEqual([]);
+    expect(blockTitles(html)).toEqual(MEMBER_TITLES);
+    expect(ui.buttons.map((b) => b.text)).not.toContain(
+      "Edit Flight Program details",
+    );
+    // Every signed-in view reaches the page that says how records are kept.
+    expect(html).toContain('data-to="/about"');
+  });
+
+  it("asks a system administrator with no Flight Program chosen to choose one", () => {
+    s.user = { ...s.user, activeProgramUuid: "" };
+    const html = render(h(Settings));
+    expect(html).toContain("Choose a Flight Program in the program selector.");
+    expect(blockTitles(html)).not.toContain("Program details");
+    expect(blockTitles(html)).not.toContain("Default labor rate");
+    s.user = { ...s.user, activeProgramUuid: "demo-program" };
+    expect(render()).not.toContain("Choose a Flight Program");
+  });
+
+  it("groups each section's rows into cards, with no entrance motion", () => {
+    const html = render(h(Settings));
+    // Panels embedded in a card are <section>s too, so split on the
+    // sections' own ids.
+    const cards = html
+      .split('<section id="')
+      .slice(1)
+      .map((part) => [
+        part.slice(0, part.indexOf('"')),
+        part.match(/class="set-card"/g)?.length ?? 0,
+      ]);
+    // Characterizes current behaviour: the cards each section groups its rows
+    // in, so a regrouping is a visible, deliberate change.
+    expect(cards).toEqual([
+      ["account", 2],
+      ["alerts", 1],
+      ["device", 2],
+      ["program", 3],
+      ["organization", 4],
+      ["system", 4],
+    ]);
+    // The cards stand still: no staggered "rise" class or --i index remains.
+    expect(html).not.toMatch(/class="[^"]*\brise\b|--i:|set-section-head/);
+  });
+
+  it("shows no line under a section heading and no block that only links", () => {
+    const html = render(h(Settings));
+    // Each section's heading is followed at once by its card.
+    expect(html.match(/<\/h2><div class="set-card">/g)).toHaveLength(6);
+    for (const gone of [
+      "Related pages",
+      "Under the bell",
+      "Open Alerts",
+      "Open Manuals",
+      ">Manuals<",
+    ])
+      expect(html).not.toContain(gone);
+    // Characterizes current behaviour: About these records and the Sync
+    // center are the only links to other pages left in Settings.
+    expect([...html.matchAll(/data-to="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "/about",
+      "/sync",
+    ]);
   });
 
   it("renders the Organization blocks in the order of ORGANIZATION_ANCHORS", () => {
@@ -678,20 +869,46 @@ describe("settings", () => {
   });
 
   it("saves the labor rate in cents and shows the current one", async () => {
-    expect(render(h(Settings))).toContain("No default rate set.");
+    const html = render(h(Settings));
+    expect(html).toContain('<p class="set-value">No default rate set.</p>');
+    // The records caveat stays: a changed rate must not rewrite old entries.
+    expect(html).toContain(
+      "Existing entries keep the rate they were recorded with.",
+    );
     const data = new FormData();
     data.set("rate", "85.5");
-    await (
-      ui.forms.get("Save rate")!.onSubmit as (d: FormData) => Promise<void>
-    )(data);
+    await (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
+      data,
+    );
     expect(calls).toEqual([
       ["costs", { action: "settings.laborRate", laborRateCents: 8550 }],
     ]);
     s.costs = [
       { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
     ] as Snapshot["costs"];
-    expect(render()).toContain("Current rate $85.50 per hour.");
+    expect(render()).toContain(
+      '<p class="set-value">Current rate $85.50 per hour.</p>',
+    );
     expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+  });
+
+  it("puts each expiring date's status beside its name, with no badge column", () => {
+    s.expiringItems = [
+      expiringItem("Hull insurance", "2026-10-01"),
+      expiringItem("Registration", "2027-06-01"),
+    ];
+    const html = render(h(Settings));
+    expect(expiringTitles(html)).toEqual([
+      "Hull insurance·Expired",
+      "Registration·Current",
+    ]);
+    expect(html).not.toContain("ds-list-badge");
+  });
+
+  it("explains the deployment's expiring dates but not a program's", () => {
+    const html = render(h(Settings));
+    expect(html.match(/Only system administrators see them/g)).toHaveLength(1);
+    expect(html).not.toContain("Insurance, registration and other renewals");
   });
 
   it("reports the newest off-site backup or why it cannot", async () => {

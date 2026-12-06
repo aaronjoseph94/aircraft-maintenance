@@ -1,8 +1,8 @@
 /**
  * Responsibility: Settings → Organization: the install-wide blocks every
- *   Flight Program shares, in the order of ORGANIZATION_ANCHORS; today the
- *   Getting started, Details, Look, Flight types, Records time zone and
- *   Privacy and terms blocks.
+ *   Flight Program shares, in cards, in the order of ORGANIZATION_ANCHORS;
+ *   today the Getting started, Details, Look, Flight types, Records time
+ *   zone and Privacy and terms blocks.
  * Layer: UI. React components; system administrators only (Settings checks,
  *   and the server refuses everyone else).
  * Dependencies: react, @phosphor-icons/react, src/data/store, src/domain
@@ -27,16 +27,13 @@ import {
   type FlightTypeCommand,
   type FlightTypeList,
 } from "../domain/flightTypes";
-import {
-  ORGANIZATION_ANCHORS,
-  type OrganizationAnchor,
-} from "../domain/settingsAnchors";
+import type { OrganizationAnchor } from "../domain/settingsAnchors";
 import { GettingStartedSettings } from "./GettingStarted";
 import { OrganizationDetails } from "./OrganizationDetails";
 import { OrganizationLook } from "./OrganizationLook";
 import { PrivacyAndTermsSettings } from "./PrivacyAndTermsSettings";
 import { RecordsTimeZoneBlock } from "./RecordsTimeZoneSettings";
-import { Block } from "./SettingsBlock";
+import { Block, Group } from "./SettingsBlock";
 import {
   AsyncForm,
   Field,
@@ -58,16 +55,33 @@ const BLOCKS: Partial<Record<OrganizationAnchor, ComponentType>> = {
 };
 
 /**
- * The Organization section's blocks, in the order of
+ * The Organization section's cards, by meaning: the setup checklist; who the
+ * organization is and how it looks; the lists flights draw on; the rules its
+ * records follow. Read in order they are exactly {@link ORGANIZATION_ANCHORS}.
+ */
+export const ORGANIZATION_CARDS: readonly (readonly OrganizationAnchor[])[] = [
+  ["getting-started"],
+  ["organization-details", "organization-look"],
+  ["organization-flight-types"],
+  ["records-time-zone", "privacy-and-terms"],
+];
+
+/**
+ * The Organization section's blocks in cards, in the order of
  * {@link ORGANIZATION_ANCHORS}, each with its anchor as its id.
  *
- * @returns The blocks this release has; none for an anchor without one.
+ * @returns One card per entry of {@link ORGANIZATION_CARDS}, holding the
+ *   blocks this release has; none for an anchor without one.
  */
 export function OrganizationBlocks() {
-  return ORGANIZATION_ANCHORS.map((anchor) => {
-    const OrganizationBlock = BLOCKS[anchor];
-    return OrganizationBlock && <OrganizationBlock key={anchor} />;
-  });
+  return ORGANIZATION_CARDS.map((anchors) => (
+    <Group key={anchors[0]}>
+      {anchors.map((anchor) => {
+        const OrganizationBlock = BLOCKS[anchor];
+        return OrganizationBlock && <OrganizationBlock key={anchor} />;
+      })}
+    </Group>
+  ));
 }
 
 type Send = (

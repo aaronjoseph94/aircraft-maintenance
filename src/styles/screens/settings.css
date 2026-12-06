@@ -5,27 +5,27 @@
  * Dependencies: src/styles/tokens.css (colours, radii, spacing, motion),
  *   src/styles/design.css (ds-*), src/styles.css (.panel, .button).
  *
- * Each section is a heading over one card of airy blocks divided by
- * hairlines. A block is a title with a light description; its one control
- * (a switch, chips, a ghost button) sits at the right and drops under the
- * text on a phone. Panels moved here from other screens (FAA key, address
- * verification, Aircraft Spruce, CSV extracts, demo backup) keep their own
- * markup; inside `.set-embed` their card chrome is dropped so they read as
- * blocks of the section card. Phone is below 760px.
+ * One row pattern throughout: a section is an h2 over cards of rows, and a
+ * row is its title (with a status pill or value beside or under it) at the
+ * left and its one action at the right, in an 800px column so the two never
+ * drift apart. Lists and forms a row owns run under it at full width.
+ * Panels moved here from other screens keep their markup; `.set-embed` drops
+ * their card chrome so they read as rows. Phone is below 760px.
  */
 
 /* The page header's band is centred on the header, so the reading width is
    set on what follows the header, never on the page. */
 .set-page {
+  --set-col: 800px;
+  --set-row-pad: var(--space-4) var(--space-6);
   min-width: 0;
 }
 .set-page > :not(.ds-page-header) {
-  max-width: 1040px;
+  max-width: var(--set-col);
 }
 
 /* ---------- In-page section list (anchor chips) ---------- */
 .set-jump {
-  --i: 0;
   margin-bottom: var(--space-7);
 }
 /* Narrower than the side column, the row serves phones and tablets, so each
@@ -45,15 +45,20 @@
 .set-jump > a > svg {
   flex: none;
 }
+/* The section list follows scrolling, so its colours switch at once rather
+ * than fading in behind the reader. */
+.set-jump > a {
+  transition-duration: var(--dur-snap);
+}
 
-/* ---------- Sections: a heading over one card ---------- */
+/* ---------- Sections and cards ---------- */
 .set-sections {
   display: grid;
-  gap: var(--page-gap);
+  gap: var(--space-8);
 }
 .set-section {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   /* Clear the sticky top bar when a #hash scrolls a section into view. */
   scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
@@ -62,52 +67,51 @@
 .set-block[id] {
   scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
 }
-.set-section-head h2 {
-  margin: 0;
+.set-section > h2 {
+  margin: 0 0 var(--space-1);
   font-size: var(--fs-h2);
   font-weight: var(--fw-medium);
   letter-spacing: -0.01em;
   line-height: 1.3;
 }
-.set-section-head p {
-  margin: 2px 0 0;
-  max-width: 70ch;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
-  line-height: 1.55;
-  text-wrap: pretty;
-}
 .set-card {
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-xs);
   transition:
     background-color var(--dur-theme),
     border-color var(--dur-theme);
 }
+/* A card whose panels all render nothing (a reader without the permission)
+   leaves no empty frame behind. */
+.set-card:not(:has(> :not(:empty))) {
+  display: none;
+}
 
-/* ---------- Blocks ---------- */
+/* ---------- Rows ---------- */
 .set-block {
-  /* The space between a block's rows, which an empty row can cancel. */
-  --set-block-row-gap: 14px;
+  /* The space between a row's parts, which an empty live region can cancel. */
+  --set-block-row-gap: var(--space-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--set-block-row-gap) var(--space-6);
   align-items: center;
   min-width: 0;
-  padding: 20px var(--card-pad);
+  min-height: 64px;
+  padding: var(--set-row-pad);
   border-top: 1px solid var(--border);
 }
-.set-block:first-child {
+.set-block:first-child,
+.set-block:empty + .set-block,
+.set-embed:empty + .set-block {
   border-top: 0;
 }
 .set-block:empty {
   display: none;
 }
-/* Everything but the title and its one control spans the card. */
+/* Everything but the title and its one action spans the row. */
 .set-block > * {
   grid-column: 1 / -1;
   min-width: 0;
@@ -119,26 +123,29 @@
 .set-block > .set-block-side {
   grid-column: 2;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+}
+.set-block-text {
+  display: grid;
+  gap: 2px;
 }
 .set-block-text > * {
   margin: 0;
 }
-.set-block h3 {
+.set-block h3,
+.set-integration-title > :is(h2, h3, strong) {
   margin: 0;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: var(--fw-medium);
-  line-height: 1.35;
-}
-.set-block-text > h3 + .set-hint {
-  margin-top: 3px;
+  line-height: 1.4;
 }
 .set-hint {
-  max-width: 70ch;
+  max-width: 64ch;
   color: var(--muted);
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
-  line-height: 1.55;
+  line-height: 1.5;
   text-wrap: pretty;
 }
 .set-hint strong {
@@ -146,9 +153,18 @@
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
+/* A row's current value or status, in ink under its title. */
+.set-value,
+.set-empty {
+  font-size: 14.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.set-value {
+  color: var(--text);
+}
 .set-empty {
   color: var(--muted);
-  font-size: 14.5px;
 }
 .set-actions {
   display: flex;
@@ -158,6 +174,9 @@
 .set-block .button > svg {
   flex: none;
 }
+.set-block .error {
+  margin: 0;
+}
 
 /* A switch at the right of its row: words first, then the track. */
 .set-block-side .ds-switch,
@@ -166,22 +185,52 @@
   justify-content: space-between;
 }
 
-/* Name / value pairs (account, program details, backups) */
+/* Status pills on this page carry no gold: a caution reads as an outlined
+   dot on the neutral wash, and its word says what is wrong. */
+.set-page .ds-tone-warn.ds-pill {
+  --pill-dot: transparent;
+  background: var(--neutral-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.set-page .ds-tone-warn.ds-pill > .ds-pill-dot {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.set-page .ds-tone-warn.ds-icon-tile {
+  color: var(--blue-ink);
+}
+
+/* ---------- Name / value rows (account, program details, backups) ---------- */
 .set-facts.ds-facts {
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-  gap: 18px var(--space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .set-facts > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: baseline;
   min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.set-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
 }
 .set-facts dd {
-  font-size: 16px;
-  line-height: 1.45;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .set-facts dd small {
   display: block;
-  margin-top: 2px;
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
   color: var(--muted);
@@ -201,15 +250,16 @@
   align-items: center;
   min-height: 44px;
   max-width: 100%;
+  margin-block: -10px;
 }
 .set-line {
   display: block;
 }
 
-/* Certifications summary */
+/* ---------- Certifications ---------- */
 .set-certs {
   display: grid;
-  gap: 10px;
+  gap: var(--space-2);
   padding: 0;
   list-style: none;
 }
@@ -224,7 +274,7 @@
 }
 .set-certs strong {
   display: block;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: var(--fw-medium);
 }
 .set-certs small {
@@ -417,31 +467,27 @@
   margin-top: calc(-1 * var(--set-block-row-gap));
 }
 
-/* Theme chips. The chip row's own scroll padding would clip the last chip
-   against the card's edge; two chips never need to scroll. */
+/* ---------- This device ---------- */
+/* The chip row's own scroll padding would clip the last chip against the
+   card's edge; three chips never need to scroll. */
 .set-theme.ds-segmented {
   --chip-bleed: 0px;
   padding: 0;
   overflow: visible;
 }
 .set-theme > button {
-  min-width: 104px;
   justify-content: center;
 }
-
-/* Offline data: the sync status line under the block's text */
 .set-offline-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-4);
+  gap: var(--space-2);
 }
 .set-offline-row > p {
-  flex: 1 1 260px;
   min-width: 0;
   margin: 0;
-  font-size: 15px;
   color: var(--muted);
+  font-size: var(--fs-meta);
 }
 .set-offline-row strong {
   color: var(--text);
@@ -449,31 +495,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Alert email switches: one row each, the words and their hint at the left
-   and the switch at the right. */
+/* ---------- Alert email: one line per switch, its hint under the words ---- */
 .set-switches {
   display: grid;
-}
-.set-switch-row {
-  padding-block: 10px;
-  border-top: 1px solid var(--border);
-}
-.set-switch-row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.set-switch-row:last-child {
-  padding-bottom: 0;
+  gap: var(--space-3);
 }
 .set-switch-row > .ds-switch {
   display: flex;
+  min-height: 0;
 }
 .set-switch-row > .set-hint {
-  margin: -4px 0 0;
   padding-right: 64px;
 }
 
-/* Deployment status (System): a feature name and its pill per line */
+/* ---------- System: deployment status and off-site backups ---------- */
 .set-status-list {
   display: grid;
   margin: 0;
@@ -486,8 +521,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-  min-height: 48px;
-  padding: 8px 0;
+  min-height: 44px;
   border-top: 1px solid var(--border);
   font-size: 15px;
 }
@@ -495,7 +529,6 @@
   border-top: 0;
 }
 
-/* Off-site backups status line (System) */
 .set-backup-status {
   display: flex;
   flex-wrap: wrap;
@@ -514,7 +547,7 @@
   color: var(--text);
 }
 
-/* Notice used inside a block (no program selected) */
+/* Notice used inside a row (no program selected) */
 .set-inline-notice.ds-notice {
   margin: 0;
 }
@@ -578,23 +611,36 @@
   }
 }
 
-/* Labor rate: its words at the left, the form at the right. */
-.set-block > .set-block-text:has(+ .set-form) {
+/* ---------- Labor rate: a short input with Save beside it ----------
+ * The fieldset and field step aside so the label, input, button and any
+ * refusal share one grid; the fieldset still disables its controls. */
+.set-inline-form form {
+  display: grid;
+  grid-template-columns: 8rem auto;
+  align-items: center;
+  gap: 6px var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.set-inline-form fieldset,
+.set-inline-form .field {
+  display: contents;
+}
+.set-inline-form label {
+  grid-column: 1 / -1;
+}
+.set-inline-form input {
   grid-column: 1;
-  align-self: start;
 }
-.set-block > .set-form {
+.set-inline-form .form-footer {
   grid-column: 2;
-  width: 320px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.set-form .field {
-  margin-bottom: var(--space-2);
-}
-.set-form .form-footer {
-  justify-content: flex-start;
-  border-top: 0;
-  padding-top: var(--space-2);
-  margin-top: 0;
+.set-inline-form .error {
+  grid-column: 1 / -1;
+  max-width: 18rem;
 }
 
 /* ---------- Panels moved from other screens ---------- */
@@ -611,21 +657,22 @@
   box-shadow: none;
   animation: none;
 }
+.set-embed > .panel {
+  display: grid;
+  gap: var(--space-2);
+}
 .set-embed > .panel > * {
   margin: 0;
 }
-.set-embed > .panel > * + * {
-  margin-top: 12px;
-}
 .set-embed > .panel > h3 + p {
-  margin-top: 3px;
+  margin-top: calc(2px - var(--space-2));
 }
 .set-embed > .panel > p:not(.error):not(.callout):not([role="alert"]) {
-  max-width: 75ch;
+  max-width: 64ch;
   color: var(--muted);
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 .set-embed > .panel > a,
 .set-embed > .panel > p > a {
@@ -638,36 +685,66 @@
   display: flex;
   align-items: center;
   width: fit-content;
-  min-height: 40px;
+  min-height: 44px;
 }
-.set-embed > .panel > form {
-  max-width: 560px;
+.set-embed > .panel > .button {
+  justify-self: start;
 }
-.set-embed > .panel > form .form-footer {
-  justify-content: flex-start;
-  border-top: 0;
-  padding-top: var(--space-2);
-  margin-top: 0;
+/* The tracking form: each field as wide as its words and value need, side by
+ * side and wrapping, with the switch on its own line. */
+.set-embed form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-embed form fieldset > .ds-switch {
+  flex-basis: 100%;
+}
+.set-embed form .field {
+  flex: 0 1 auto;
+  width: min-content;
+  max-width: 100%;
+  margin: 0;
+}
+.set-embed form .field > label {
+  white-space: nowrap;
+}
+.set-embed form .field > :is(input, select) {
+  width: 20rem;
+  max-width: 100%;
+}
+.set-embed form .field > input[inputmode="decimal"] {
+  width: 8rem;
+}
+.set-embed form > [role="alert"] {
+  margin: var(--space-3) 0 0;
+}
+.set-embed form > .button {
+  margin-top: var(--space-4);
 }
 
-/* CSV extract (CsvExportCard in ProgramUsers.tsx): a title with its
-   download icon, the limits of the extract, then one chip per file. */
+/* ---------- CSV extract (CsvExportCard in ProgramUsers.tsx) ---------- */
 .set-extract-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
 }
 .set-extract-head > svg {
   flex: none;
-  color: var(--blue);
+  color: var(--blue-ink);
 }
 .set-extract-text {
-  margin: 3px 0 14px;
-  max-width: 70ch;
+  margin: 2px 0 var(--space-3);
+  max-width: 64ch;
   color: var(--muted);
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
-  line-height: 1.55;
+  line-height: 1.5;
   text-wrap: pretty;
 }
 /* A long file name wraps inside its chip instead of widening a phone. */
@@ -680,17 +757,51 @@
   overflow-wrap: anywhere;
 }
 
-/* Expiring dates: list rows inside a block, the first flush with the hint. */
+/* ---------- Expiring dates: list rows inside a row ---------- */
 .set-dates > .ds-list-row {
   padding-inline: 0;
 }
 .set-dates > .ds-list-row:first-child {
   border-top: 0;
-  padding-top: 6px;
+  padding-top: 0;
 }
 .set-dates .ds-list-action {
   display: flex;
   align-items: center;
+}
+/* The status pill follows the name, as on the other Settings rows. */
+.set-date-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  white-space: normal;
+}
+/* The expiry date is a small line under the row's button, down from 15px to
+ * the 12px floor so it stays readable. */
+.set-dates .ds-list-meta {
+  order: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 760px) {
+  .set-dates > .ds-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "lead action"
+      "lead meta";
+    row-gap: 4px;
+  }
+  .set-dates .ds-list-lead {
+    grid-area: lead;
+  }
+  .set-dates .ds-list-action {
+    grid-area: action;
+  }
+  .set-dates .ds-list-meta {
+    grid-area: meta;
+    justify-self: end;
+  }
 }
 
 /* ---------- Account and certifications form (UserProfile.tsx) ----------
@@ -742,50 +853,59 @@
   min-height: 44px;
 }
 
-/* ---------- Integration row (SettingsBlock IntegrationRow) ---------- */
-/* Name and short line, then the status pill and Update… button; on a phone
-   the pill and button wrap under the text. */
+/* ---------- Integration row (SettingsBlock IntegrationRow) ----------
+ * The same row as every other: the name and its pill, the short line under
+ * them, and Update… at the right. */
 .set-integration-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+}
+.set-integration-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.set-integration-text:only-child {
+  grid-column: 1 / -1;
+}
+.set-integration-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-.set-integration-text {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-.set-integration-text > h2,
-.set-integration-text > h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: var(--fw-medium);
-  line-height: 1.35;
+  gap: var(--space-1) var(--space-3);
 }
 .set-integration-summary {
-  margin: 3px 0 0;
-  max-width: 75ch;
+  margin: 0;
+  max-width: 64ch;
   color: var(--muted);
   font-size: var(--fs-meta);
   font-weight: var(--fw-light);
-  line-height: 1.55;
-}
-.set-integration-row > .ds-pill,
-.set-integration-row > .button {
-  flex: none;
+  line-height: 1.5;
 }
 /* The FAA button's saved notice follows it in the row; give it a line. */
 .set-integration-row > p {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
+}
+
+/* ---------- Touch screens ---------- */
+/* Every control on the page keeps the 44px tap target under a finger. */
+@media (pointer: coarse) {
+  .set-page :is(.button, .ds-chip, .set-theme > button) {
+    min-height: var(--control-h-touch);
+  }
+  .set-page .ds-switch {
+    min-height: var(--control-h-touch);
+  }
 }
 
 /* ---------- Side column (1024px and up) ----------
  * The section list becomes a column of rows beside the sections and sticks
  * below the top bar, so every section stays one click away down a long
  * System section. The window scrolls the page (as for the top bar), and no
- * ancestor clips overflow, so sticky holds. The cards keep their 1040px
- * reading width beside the column. */
+ * ancestor clips overflow, so sticky holds. */
 @media (min-width: 1024px) {
   .set-page > .set-layout {
     --set-nav-w: 216px;
@@ -793,7 +913,7 @@
     grid-template-columns: var(--set-nav-w) minmax(0, 1fr);
     gap: var(--page-gap);
     align-items: start;
-    max-width: calc(1040px + var(--set-nav-w) + var(--page-gap));
+    max-width: calc(var(--set-col) + var(--set-nav-w) + var(--page-gap));
   }
   .set-jump.ds-segmented {
     --chip-bleed: 0px;
@@ -815,15 +935,14 @@
   }
 }
 
-/* ---------- Tablet and below ---------- */
-@media (max-width: 1099px) {
-  .set-page > :not(.ds-page-header) {
-    max-width: none;
-  }
-}
-
 /* ---------- Phone (<760px) ---------- */
 @media (max-width: 759px) {
+  .set-page {
+    --set-row-pad: var(--space-4);
+  }
+  .set-sections {
+    gap: var(--space-7);
+  }
   /* Every section stays one tap away: two columns, no sideways scroll, so
      the shared row's trailing fade and its room are not wanted here. */
   .set-jump.ds-segmented {
@@ -839,18 +958,14 @@
   }
   .set-block {
     grid-template-columns: minmax(0, 1fr);
-    padding: 18px;
   }
-  /* The control drops to the foot of the block and starts at the left; a
-     switch keeps its words at the left and its track at the right edge. */
+  /* The action drops under the words and starts at the left. */
   .set-block > .set-block-text:has(+ .set-block-side),
   .set-block > .set-block-side {
     grid-column: 1;
   }
   .set-block > .set-block-side {
-    order: 1;
     justify-content: flex-start;
-    min-width: 0;
   }
   /* With larger text a long label ("Add deployment expiring date") is wider
      than a 320px screen, so it wraps instead of pushing the page sideways. */
@@ -862,13 +977,12 @@
     display: flex;
     flex: 1;
   }
-  /* A switch named by the block's title stays beside it. */
+  /* A switch named by the row's title stays beside it. */
   .set-block:has(> .set-block-side > .ds-switch .sr-only) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .set-block:has(> .set-block-side > .ds-switch .sr-only) > .set-block-side {
     grid-column: 2;
-    order: 0;
   }
   /* Three choices do not fit one row at 360px: Match this device wraps to a
      row of its own rather than clipping its label. */
@@ -879,10 +993,16 @@
   }
   .set-theme > button {
     flex: 1 1 auto;
-    justify-content: center;
   }
-  .set-block > .set-form {
-    grid-column: 1;
-    width: auto;
+  .set-facts > div {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .set-embed form .field,
+  .set-embed form .field > :is(input, select) {
+    width: 100%;
+  }
+  .set-embed form .field > input[inputmode="decimal"] {
+    width: 10rem;
   }
 }

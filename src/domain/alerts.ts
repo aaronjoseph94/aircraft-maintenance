@@ -114,10 +114,6 @@ const CERTIFICATE_WARNING_DAYS = 30;
  */
 export const GROUNDING_OVERRIDE_ALERT_DAYS = 7;
 
-/** What the alerts cover, as the Alerts page and Settings describe them. */
-export const ALERT_KINDS_SUMMARY =
-  "Inspections, ADs and component limits coming due, ADs to review, grounded aircraft, your certificates, FAA documents to review and expiring dates, for the aircraft you can access; grounding overrides, for administrators and maintenance on that aircraft; for administrators, stock at or below its minimum and a member's open problem reports piling up.";
-
 /**
  * Immediate emails for urgent alerts allowed per UTC day, for the whole
  * deployment, so Resend's free 100 a day leaves room for the digest; a capped

@@ -236,6 +236,9 @@
 
   /* Motion: short on purpose, so the app feels quick. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A state switch that should feel immediate, such as the Settings section
+   * list following the scroll. */
+  --dur-snap: 0.08s;
   --dur-fast: 0.12s;
   --dur: 0.15s;
   --dur-slow: 0.2s;
