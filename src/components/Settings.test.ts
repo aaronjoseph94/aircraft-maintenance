@@ -445,6 +445,26 @@ describe("settings", () => {
     );
   });
 
+  // The section follows the program the user chose; the button also needs
+  // the snapshot's own program to be that one, as on the Flight Programs screen.
+  it("offers a program administrator no edit when the snapshot is scoped to another program", () => {
+    asProgramAdmin();
+    s.activeProgramUuid = "another-program";
+    const html = render(h(Settings));
+    expect(blockTitles(html)).toContain("Program details");
+    expect(ui.buttons.map((b) => b.text)).not.toContain(
+      "Edit Flight Program details",
+    );
+  });
+
+  it("offers a system administrator the edit whichever program the snapshot is scoped to", () => {
+    s.activeProgramUuid = "another-program";
+    render(h(Settings));
+    expect(ui.buttons.map((b) => b.text)).toContain(
+      "Edit Flight Program details",
+    );
+  });
+
   it("offers a member without program administration only the account, alert and device blocks", () => {
     asMember({ groupIds: ["demo-pilots"] });
     const html = render(h(Settings));
