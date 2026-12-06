@@ -9,7 +9,7 @@
  */
 
 /** The flight-tracking services the app can call, one active at a time. */
-export type TrackingProvider = "flightaware" | "airnav";
+export type TrackingProvider = "flightaware" | "airnav" | "flightradar24";
 
 /** The provider calls the app makes, each priced separately. */
 export type TrackingCall = "position" | "flights" | "track";

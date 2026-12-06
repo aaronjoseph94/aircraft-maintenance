@@ -949,6 +949,7 @@ export default defineSchema({
     settings: trackingSettingsValidator,
     flightawareKey: v.optional(v.string()),
     airnavKey: v.optional(v.string()),
+    flightradar24Key: v.optional(v.string()),
     updatedAt: v.number(),
   }),
   // A cache, not a record: each aircraft's last lookup, whether it found the

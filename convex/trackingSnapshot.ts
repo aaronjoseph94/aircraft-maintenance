@@ -37,11 +37,12 @@ import type {
 
 type Ctx = QueryCtx | MutationCtx;
 type ProgramState = Awaited<ReturnType<typeof context>>;
-type KeyField = "flightawareKey" | "airnavKey";
+type KeyField = "flightawareKey" | "airnavKey" | "flightradar24Key";
 
 const KEY_FIELDS: Record<TrackingProvider, KeyField> = {
   flightaware: "flightawareKey",
   airnav: "airnavKey",
+  flightradar24: "flightradar24Key",
 };
 
 /** The tracking row as stored, with its settings (defaults before any). */

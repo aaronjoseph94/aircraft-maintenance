@@ -3,13 +3,14 @@
  *   answers into tracking positions, flights and tracks.
  * Layer: Domain. Pure functions; the HTTP call is convex/trackingFetch.ts.
  * Dependencies: ./trackingAdapter, ./trackingAirNav, ./trackingFlightAware,
- *   ./trackingTypes.
+ *   ./trackingFlightradar24, ./trackingTypes.
  *
  * Each provider is one adapter object (src/domain/tracking<Provider>.ts);
  * nothing outside the adapters branches on which provider is active.
  */
 import { AIRNAV_ADAPTER } from "./trackingAirNav";
 import { FLIGHTAWARE_ADAPTER } from "./trackingFlightAware";
+import { FLIGHTRADAR24_ADAPTER } from "./trackingFlightradar24";
 import type {
   PositionReport,
   TrackingAdapter,
@@ -45,6 +46,7 @@ export const TRACKING_ADAPTERS: Readonly<
 > = {
   flightaware: FLIGHTAWARE_ADAPTER,
   airnav: AIRNAV_ADAPTER,
+  flightradar24: FLIGHTRADAR24_ADAPTER,
 };
 
 /** An aircraft a position call asks about. */

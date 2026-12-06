@@ -320,6 +320,7 @@ export const settingVersionFields = {
 export const trackingProvider = v.union(
   v.literal("flightaware"),
   v.literal("airnav"),
+  v.literal("flightradar24"),
 );
 
 /** A cached aircraft position, as TrackingPosition. */
@@ -369,6 +370,9 @@ export const trackingSettingsValidator = v.object({
   prices: v.object({
     flightaware: trackingPrices,
     airnav: trackingPrices,
+    // Optional: rows saved before Flightradar24 was offered lack it, and
+    // completeTrackingSettings fills in its list prices.
+    flightradar24: v.optional(trackingPrices),
   }),
   version: v.number(),
 });

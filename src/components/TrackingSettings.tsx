@@ -67,6 +67,11 @@ const PROVIDERS: Record<TrackingProvider, ProviderInfo> = {
     signUp: "https://www.airnavradar.com/api",
     plan: "Monthly credit packs, no rollover; from $119.95 for 10,000 (unconfirmed).",
   },
+  flightradar24: {
+    name: TRACKING_ADAPTERS.flightradar24.name,
+    signUp: "https://fr24api.flightradar24.com/subscriptions-and-credits",
+    plan: "Positions only. Explorer: $9 a month, 30,000 credits, 8 per position. Data kept 30 days at most, credited.",
+  },
 };
 const PROVIDER_NAMES = byProvider((provider) => PROVIDERS[provider].name);
 const UNIT_NAMES = { usd: "US dollars", credits: "credits" } as const;

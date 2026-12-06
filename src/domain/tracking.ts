@@ -155,6 +155,7 @@ const METER_READINGS = [
 export const TRACKING_PROVIDERS: readonly TrackingProvider[] = [
   "flightaware",
   "airnav",
+  "flightradar24",
 ];
 
 const amountSchema = z.number().finite().nonnegative();
@@ -201,11 +202,12 @@ const trackingPricesSchema = z
  */
 export const trackingSettingsSchema: z.ZodType<TrackingSettings> = z.object({
   enabled: z.boolean(),
-  provider: z.enum(["flightaware", "airnav"]),
+  provider: z.enum(["flightaware", "airnav", "flightradar24"]),
   monthlyBudget: amountSchema,
   prices: z.object({
     flightaware: trackingPricesSchema,
     airnav: trackingPricesSchema,
+    flightradar24: trackingPricesSchema,
   }),
   version: z.number().int().nonnegative(),
 });
@@ -244,6 +246,7 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   prices: {
     flightaware: TRACKING_ADAPTERS.flightaware.prices,
     airnav: TRACKING_ADAPTERS.airnav.prices,
+    flightradar24: TRACKING_ADAPTERS.flightradar24.prices,
   },
   version: 0,
 };
