@@ -1,6 +1,8 @@
 /**
  * Responsibility: Pins the Administration layout for system and program
- *   administrators, on desktop and phone, and what moved to Settings.
+ *   administrators, on desktop and phone: no figures, the tab bar, the
+ *   people search, filters and sort, the group cards, aircraft access, and
+ *   what moved to Settings.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -48,16 +50,10 @@ test("administration tabs drive the primary action; backups and keys are in Sett
   await expect(
     admin.getByRole("button", { name: "Reset password", exact: true }),
   ).toBeDisabled();
-  // Backups and integration keys moved to Settings → System.
-  await expect(
-    page.getByText(
-      "FAA and address keys, the deployment's expiring dates and backups: Settings → System.",
-    ),
-  ).toBeVisible();
-  await page
-    .getByRole("link", { name: "Open System settings", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/settings#system$/);
+  // Backups and keys live in Settings → System, which the Settings menu
+  // reaches; Administration carries no notice or link for it.
+  await expect(page.getByText(/Settings → System/)).toHaveCount(0);
+  await page.goto("/settings#system");
   const download = page.waitForEvent("download");
   await page
     .getByRole("region", { name: "System", exact: true })
@@ -74,6 +70,124 @@ test("administration tabs drive the primary action; backups and keys are in Sett
         .getByRole("region", { name: "System", exact: true })
         .getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
+});
+
+test("the tab bar, people filters, group cards and aircraft access explain who can do what", async ({
+  page,
+}) => {
+  await openAdmin(page);
+  // No figures above the tabs, and no gap in the demo for the overview.
+  await expect(page.locator(".ds-kpi-tile")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Overview", exact: true }),
+  ).toHaveCount(0);
+  // One line under the tab bar says what the tab shows.
+  await expect(
+    page.getByText("People get access through their permission groups."),
+  ).toBeVisible();
+  // Search reads names, emails and group names; filters narrow by status.
+  const rows = page.locator(".adm-row");
+  await expect(rows).toHaveCount(2);
+  const search = page.getByRole("searchbox", { name: "Search users" });
+  await search.fill("pilots");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("jordan@example.test");
+  await search.fill("");
+  const filters = page.getByRole("group", { name: "Show users" });
+  await filters
+    .getByRole("button", { name: "Administrators", exact: true })
+    .click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("alex@example.test");
+  await filters.getByRole("button", { name: "No group", exact: true }).click();
+  await expect(page.getByText("No users match", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Show all users", exact: true })
+    .click();
+  await expect(rows).toHaveCount(2);
+  // Name sorts both ways from its column header.
+  const byName = page.getByRole("columnheader", { name: "User", exact: true });
+  await byName.getByRole("button").click();
+  await expect(byName).toHaveAttribute("aria-sort", "ascending");
+  await byName.getByRole("button").click();
+  await expect(byName).toHaveAttribute("aria-sort", "descending");
+  await expect(rows.first()).toContainText("jordan@example.test");
+  // A third click returns to the list's own order.
+  await byName.getByRole("button").click();
+  await expect(byName).toHaveAttribute("aria-sort", "none");
+  await expect(rows.first()).toContainText("alex@example.test");
+
+  const tabs = page.getByRole("group", { name: "Administration sections" });
+  await tabs
+    .getByRole("button", { name: "Permission groups", exact: true })
+    .click();
+  const pilots = page.locator(".adm-group").filter({ hasText: "Pilots" });
+  await expect(pilots.locator(".adm-group-meta")).toContainText(
+    "read, flight, discrepancy",
+  );
+  await expect(pilots.locator(".adm-group-meta")).toContainText(
+    "1 active: Jordan Lee",
+  );
+
+  await tabs.getByRole("button", { name: "Aircraft", exact: true }).click();
+  const n206 = page.locator(".adm-row").filter({ hasText: "N206DF" });
+  await expect(n206).toContainText("1 person");
+  await expect(n206).toContainText("Pilots");
+  // Registration sorts both ways, then back to fleet order.
+  const aircraftRows = page.locator(".adm-row .adm-name");
+  const fleetOrder = await aircraftRows.allTextContents();
+  const byReg = page.getByRole("columnheader", {
+    name: "Registration",
+    exact: true,
+  });
+  await byReg.getByRole("button").click();
+  await expect(aircraftRows).toHaveText([...fleetOrder].sort());
+  await byReg.getByRole("button").click();
+  await expect(aircraftRows).toHaveText([...fleetOrder].sort().reverse());
+  await byReg.getByRole("button").click();
+  await expect(aircraftRows).toHaveText(fleetOrder);
+  // The cross-link leads back to where access is changed.
+  await page
+    .getByRole("button", { name: "edit a permission group", exact: true })
+    .click();
+  await expect(pilots).toBeVisible();
+});
+
+test("the people list restacks on a 360px phone without overflowing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openAdmin(page);
+  await expect(page.locator(".adm-row")).toHaveCount(2);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // The filter chips stay on one row that scrolls inside itself.
+  const filters = page.getByRole("group", { name: "Show users" });
+  // Measured once the card's entrance has settled, as the chips rise with it.
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished)),
+  );
+  const tops = new Set<number>();
+  for (const chip of await filters.getByRole("button").all())
+    tops.add(Math.round((await chip.boundingBox())!.y));
+  expect(tops.size).toBe(1);
+  expect(await filters.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  await filters.getByRole("button", { name: "Disabled", exact: true }).click();
+  await expect(
+    filters.getByRole("button", { name: "Disabled", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await filters.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.locator(".adm-row")).toHaveCount(2);
+  // Every row button is a full-size touch target.
+  for (const button of await page.locator(".adm-actions button").all()) {
+    const box = await button.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test("administration tabs fit a phone without horizontal scrolling", async ({
@@ -166,7 +280,7 @@ test("program administrators see sectioned users, groups and aircraft, with expo
   ).toHaveCount(0);
   await expect(
     page.getByText(
-      "Program details, labor rate, expiring dates, Aircraft Spruce account and exports: Settings → Flight Program.",
+      "Program settings and exports moved to Settings → Flight Program.",
     ),
   ).toBeVisible();
   await page
