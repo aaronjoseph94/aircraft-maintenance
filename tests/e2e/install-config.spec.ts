@@ -19,6 +19,7 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { resetInstall, setInstall } from "../fixtures/installControl";
 import { requestAdoption } from "../../src/data/installConfig";
 import { installConfigSchema } from "../../src/domain/installConfig";
+import { openScreen } from "../fixtures/shell";
 
 const HOME = "Your fleet, at a glance.";
 const INSTALL_CONFIG_KEY = "mr-install-config";
@@ -117,7 +118,7 @@ test.describe("a device that has opened the app before", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
     await queueReport(page);
-    await page.getByRole("link", { name: /Sync center/ }).click();
+    await openScreen(page, "Sync center");
     await expect(
       page.getByRole("heading", { name: "1 pending entry" }),
     ).toBeVisible();
@@ -151,7 +152,7 @@ test.describe("a device that has opened the app before", () => {
         page.evaluate(() => (window as HoldWindow).startHold?.onlineMidStart),
       )
       .toBe(true);
-    await page.getByRole("link", { name: /Sync center/ }).click();
+    await openScreen(page, "Sync center");
     await expect(
       page.getByRole("heading", { name: "0 pending entries" }),
     ).toBeVisible();
@@ -179,15 +180,11 @@ test.describe("a device that has opened the app before", () => {
     ).toBeVisible();
     await context.setOffline(false);
     await page.getByRole("button", { name: "Try again" }).click();
-    const syncCenter = page.getByRole("link", { name: /Sync center/ });
-    await expect(syncCenter).toBeVisible();
-    await syncCenter.click();
+    await openScreen(page, "Sync center");
     await expect(
       page.getByRole("heading", { name: "0 pending entries" }),
     ).toBeVisible();
-    await page
-      .getByRole("link", { name: "Discrepancies", exact: true })
-      .click();
+    await openScreen(page, "Discrepancies");
     await expect(page.getByText(OBSERVATION, { exact: true })).toHaveCount(1);
   });
 });
@@ -356,7 +353,7 @@ test.describe("a settings change while the app is open", () => {
     expect(await stored(page, INSTALL_CONFIG_KEY)).toBe(active);
     expect(await session(page, ADOPT_REQUEST_KEY)).toBeNull();
 
-    await page.getByRole("link", { name: /Sync center/ }).click();
+    await openScreen(page, "Sync center");
     await expect(
       page.getByRole("heading", { name: "1 pending entry" }),
     ).toBeVisible();
@@ -638,7 +635,7 @@ function cacheKeys(page: Page, store: "snapshots" | "outbox") {
 
 /** Opens the problem report form and types the observation, unsaved. */
 async function typeReport(page: Page) {
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page.getByRole("button", { name: "Report a problem" }).click();
   await page.getByLabel("What did you observe?").fill(OBSERVATION);
 }

@@ -13,6 +13,7 @@ import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
 import type { Snapshot } from "../../src/domain/model";
 import type { AD } from "../../src/domain/airworthiness";
 import type { WorkOrder } from "../../src/domain/workOrders";
+import { openScreen } from "../fixtures/shell";
 
 const REFERENCE = "TEST-STALE";
 const THEIR_DESCRIPTION = "Changed in another tab";
@@ -70,7 +71,7 @@ test("saving an inspection two people changed shows the differences and keeps mi
   const row = mine.getByRole("row").filter({ hasText: REFERENCE });
   await expect(row).toContainText("2,450.0");
   await expect(row).toContainText(THEIR_DESCRIPTION);
-  await mine.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(mine, "Change history");
   await expect(
     mine.getByText("Inspection details updated.", { exact: true }),
   ).toHaveCount(2);
@@ -186,7 +187,7 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   await addOverdueAnnual(page);
   await context.setOffline(false);
 
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "1 pending entry" }),
   ).toBeVisible();
@@ -209,12 +210,12 @@ test("a failed entry can be edited and retried from the Sync center", async ({
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(
     page.getByRole("cell", { name: "accepted", exact: true }),
   ).toHaveCount(1);
   // The retried flight filed the pilot's defect as an open report.
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(page.getByText(DEFECT)).toBeVisible();
 });
 
@@ -226,7 +227,7 @@ async function openDemo(page: Page) {
 }
 
 async function createInspection(page: Page) {
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page.getByRole("button", { name: "New inspection" }).click();
   await page.getByLabel("Reference", { exact: true }).fill(REFERENCE);
   await page.getByLabel("Description", { exact: true }).fill("Workshop check");
@@ -240,7 +241,7 @@ async function createInspection(page: Page) {
 }
 
 async function openDetails(page: Page) {
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page
     .getByRole("row")
     .filter({ hasText: REFERENCE })
@@ -305,7 +306,7 @@ async function recordCompliance(page: Page, hours: string) {
 }
 
 async function createWorkOrder(page: Page) {
-  await page.getByRole("link", { name: "Work orders", exact: true }).click();
+  await openScreen(page, "Work orders");
   await page
     .getByRole("button", { name: "Open work order", exact: true })
     .click();
@@ -325,7 +326,7 @@ async function createWorkOrder(page: Page) {
 }
 
 async function openWorkOrder(page: Page) {
-  await page.getByRole("link", { name: "Work orders", exact: true }).click();
+  await openScreen(page, "Work orders");
   await page
     .getByRole("row")
     .filter({ hasText: WORK_ORDER_NUMBER })

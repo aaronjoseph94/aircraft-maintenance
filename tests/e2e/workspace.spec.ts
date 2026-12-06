@@ -8,6 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
+import { openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 const DAY_MS = 86_400_000;
@@ -37,7 +38,7 @@ test("offline flight and discrepancy persist across reload and synchronize once"
     page.getByText("2 entries waiting to send · Offline"),
   ).toBeVisible();
   await page.reload();
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "2 pending entries" }),
   ).toBeVisible();
@@ -50,11 +51,11 @@ test("offline flight and discrepancy persist across reload and synchronize once"
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(
     page.getByRole("cell", { name: "accepted", exact: true }),
   ).toHaveCount(1);
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(
     page.getByText("Offline inspection: oil leak under cowling", {
       exact: true,
@@ -84,7 +85,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
     await expect(page.getByRole("dialog")).not.toBeVisible();
   }
   await context.setOffline(false);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(
     page.getByRole("cell", { name: "Needs review", exact: true }),
   ).toHaveCount(1);
@@ -113,7 +114,7 @@ test("conflicting flights require admin review and preserve audit evidence", asy
   await expect(
     page.getByRole("cell", { name: "accepted", exact: true }),
   ).toHaveCount(2);
-  await page.getByRole("link", { name: "Change history", exact: true }).click();
+  await openScreen(page, "Change history");
   await expect(
     page.getByText("Verified sequence against the pilot log.", { exact: true }),
   ).toBeVisible();
@@ -134,7 +135,7 @@ test("mobile navigation, favorites and discrepancy resolution work", async ({
   await expect(page.locator(".dash-card")).toHaveCount(1);
   // Phone navigation lives in the bottom tab bar's "More" sheet.
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page.getByRole("button", { name: "Record resolution" }).click();
   await page
     .getByLabel("What fixed the problem?")
@@ -173,7 +174,7 @@ test("administration creates aircraft, groups and user access in demo", async ({
   page,
 }) => {
   await demo(page);
-  await page.getByRole("link", { name: "Administration", exact: true }).click();
+  await openScreen(page, "Administration");
   await page.getByRole("button", { name: "Add user", exact: true }).click();
   await page.getByLabel("Full name").fill("Test Mechanic");
   await page.getByLabel("Email", { exact: true }).fill("mechanic@example.test");
@@ -232,7 +233,7 @@ test("starting readings follow aircraft selection and show historical values whe
   await expect(startingHobbs).toHaveValue("2342.2");
   await expect(startingTach).toHaveValue("2262.2");
   await saveSyncedFlight(page, [pinnedFlightTime(4), "2343.2", "2263.2"]);
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   // Each meter column shows the ending reading above its starting reading.
   for (const heading of ["Hobbs", "Tach"])
     await expect(
@@ -276,7 +277,7 @@ async function demo(page: Page) {
 }
 
 async function reportProblem(page: Page, observation: string) {
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page.getByRole("button", { name: "Report a problem" }).click();
   await page.getByLabel("What did you observe?").fill(observation);
   await page.getByRole("button", { name: "Save report" }).click();
