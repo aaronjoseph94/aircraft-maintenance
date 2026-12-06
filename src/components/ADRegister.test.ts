@@ -1,9 +1,10 @@
 /**
- * Responsibility: Pins how the AD register groups and counts an aircraft's
- *   ADs, and which row actions it offers.
+ * Responsibility: Pins how the AD register groups, counts and sorts an
+ *   aircraft's ADs, and which row actions it offers.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/ADRegister.tsx, src/domain/airworthiness.ts,
- *   src/domain/adWorkOrders.ts, src/data/demo.ts (demoSnapshot),
+ *   src/domain/adWorkOrders.ts, src/domain/tableView.ts,
+ *   src/data/demo.ts (demoSnapshot),
  *   react-dom/server.
  */
 // @vitest-environment node
@@ -19,7 +20,8 @@ import {
   type AD,
 } from "../domain/airworthiness";
 import type { Snapshot } from "../domain/model";
-import { ADRegister } from "./ADRegister";
+import { sortRows } from "../domain/tableView";
+import { ADRegister, adRegisterSorts } from "./ADRegister";
 
 // The real button needs the workspace; this stub marks where it would show,
 // by the domain rule the real one renders by.
@@ -107,6 +109,29 @@ describe("ADRegister", () => {
     expect(html).toContain("One-time limits to check: 1");
   });
 
+  it("tones review purple, apart from the gold of due soon", () => {
+    const html = render([ad("a"), ad("b"), stale]);
+    expect(html).toContain(
+      '<span class="ad-review-count review">Needs review: 2</span>',
+    );
+    expect(html).toContain('<span class="ad-review-count">Needs review: 0');
+    expect(html).toMatch(/ds-tone-review"><svg.*?<\/svg>Needs review</);
+  });
+
+  it("shows ten ADs a page and counts the overdue and due-soon ones of the whole group", () => {
+    const html = render([
+      ...Array.from({ length: 10 }, (_, n) => ad(`review-${n}`)),
+      decided("overdue", "2020-01-01"),
+      decided("soon", soon),
+    ]);
+    expect(html.match(/aria-label="View AD /g)).toHaveLength(10);
+    expect(html).toContain("12 ADs");
+    expect(html).toContain("Overdue: 1");
+    expect(html).toContain("Due soon: 1");
+    expect(html).toContain("Showing 1–10 of 12");
+    expect(render([ad("a")])).not.toMatch(/Overdue: |Due soon: |Showing /);
+  });
+
   it("offers a work order whenever one of a tracked AD's actions is open, whatever the AD's status", () => {
     // A second action whose own status outranks the open one's in adStatus.
     const twoActions = (
@@ -140,6 +165,32 @@ describe("ADRegister", () => {
     expect(offered.map((m) => m[1]).sort()).toEqual(
       ["counter", "overdue", "scheduled", "soon", "unset"].sort(),
     );
+  });
+
+  it("keeps the records' order, with sort buttons on all but Actions", () => {
+    const html = render([decided("b", "2099-01-01"), decided("a", soon)]);
+    const rows = [...html.matchAll(/data-work-order="([^"]+)"/g)];
+    expect(rows.map((m) => m[1])).toEqual(["b", "a"]);
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
+    expect(html).toContain('<span role="columnheader">Actions</span>');
+  });
+
+  it("sorts Status most urgent first and the dates oldest first", () => {
+    const withDates = (r: AD, issued: string) => ({
+      ...r,
+      source: { ...r.source, issued },
+    });
+    const records = [
+      withDates(decided("scheduled", "2099-01-01"), "2021-05-01"),
+      withDates(ad("review"), ""),
+      withDates(decided("overdue", "2020-01-01"), "2019-03-01"),
+      withDates(decided("soon", soon), "2020-07-01"),
+    ];
+    const sorts = adRegisterSorts(state, records);
+    const order = (key: keyof typeof sorts) =>
+      sortRows(records, sorts[key], "asc").map((r) => r.uuid);
+    expect(order("status")).toEqual(["overdue", "soon", "review", "scheduled"]);
+    expect(order("issued")).toEqual(["overdue", "soon", "scheduled", "review"]);
   });
 
   it("disables Edit and Clear initial limit unless editable", () => {
