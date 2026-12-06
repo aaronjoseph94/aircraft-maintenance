@@ -13,7 +13,7 @@ import { PdfReader } from "./PdfReader";
 import { MaintenanceCsvImportButton } from "./MaintenanceCsvImport";
 import { ManualDiscoveryButton } from "./ManualDiscovery";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useWorkspace } from "../data/store";
 import { can, type Aircraft, type Snapshot } from "../domain/model";
@@ -276,6 +276,23 @@ export function ManualViewer({ uuid, page }: { uuid: string; page: number }) {
   return (
     <>
       <ViewerHeader manual={manual} page={page} />
+      {renderFileNotices(file)}
+      {file.url ? (
+        <ManualPdf manual={manual} page={page} file={file} />
+      ) : (
+        // Keeping downloads the file afresh, so it stays on offer while the
+        // manual is opening or after it failed to.
+        <div className="manual-viewer-actions">
+          <KeepManualPanel manual={manual} fromDevice={file.fromDevice} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function renderFileNotices(file: ReturnType<typeof useManualFile>) {
+  return (
+    <>
       {file.deviceFailed && <DeviceCopyNotice />}
       {file.error && (
         <NoticeBar tone="danger" icon={WarningCircle} role="alert">
@@ -286,15 +303,6 @@ export function ManualViewer({ uuid, page }: { uuid: string; page: number }) {
         <p role="status" className="muted">
           Opening manual…
         </p>
-      )}
-      {file.url ? (
-        <ManualPdf manual={manual} page={page} file={file} />
-      ) : (
-        // Keeping downloads the file afresh, so it stays on offer while the
-        // manual is opening or after it failed to.
-        <div className="manual-viewer-actions">
-          <KeepManualPanel manual={manual} fromDevice={file.fromDevice} />
-        </div>
       )}
     </>
   );
@@ -458,14 +466,7 @@ function LibraryHeader({
       )}
       <Toolbar
         className="shop-toolbar"
-        end={
-          (kept || aircraftUuid) && (
-            <>
-              {kept && <KeptManualsSummary />}
-              {aircraftUuid && uploadButton}
-            </>
-          )
-        }
+        end={renderToolbarEnd(kept, aircraftUuid, uploadButton)}
       >
         <SearchField
           label="Search manuals"
@@ -475,6 +476,21 @@ function LibraryHeader({
         />
       </Toolbar>
     </>
+  );
+}
+
+function renderToolbarEnd(
+  kept: boolean,
+  aircraftUuid: string | undefined,
+  uploadButton: ReactNode,
+) {
+  return (
+    (kept || aircraftUuid) && (
+      <>
+        {kept && <KeptManualsSummary />}
+        {aircraftUuid && uploadButton}
+      </>
+    )
   );
 }
 
