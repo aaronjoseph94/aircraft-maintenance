@@ -360,14 +360,6 @@ export function POEditor({
   );
 }
 
-function SplitByVendorNote() {
-  return (
-    <p className="callout">
-      Each vendor gets its own draft PO. Check shipping on each before issue.
-    </p>
-  );
-}
-
 // Saves the editor's drafts (one per vendor) under the editor's request id,
 // through the stale-save review.
 function submitDrafts(
