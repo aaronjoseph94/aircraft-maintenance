@@ -350,7 +350,7 @@ function GroundedInFlightNotice({ m }: { m: Model }) {
 function OfflineNotice() {
   return (
     <NoticeBar tone="neutral" icon={CloudSlash} className="flight-notice">
-      Offline · This entry will be saved on this device until it can sync.
+      Offline · Saved on this device until it syncs.
     </NoticeBar>
   );
 }
@@ -370,8 +370,8 @@ function FlightNotices({ m }: { m: Model }) {
       {plan && (
         <NoticeBar icon={ClipboardText} className="flight-notice">
           {m.phase === "preflight"
-            ? "Flight plan details are filled in below. Confirm the actual departure date and pilot, then enter preflight fuel and oil. The saved preflight remains linked to this plan."
-            : "Verify the actual date, pilot, cycles, landings, and ending meter readings below. Saving links this entry to the plan; planned duration is never used as an actual meter reading."}
+            ? "Filled from the plan. Confirm date and pilot, then add fuel and oil. Stays linked to the plan."
+            : "Verify date, pilot, cycles, landings and end readings. Planned duration is never used as a reading."}
         </NoticeBar>
       )}
       {initial && (
@@ -484,7 +484,7 @@ function FlightTimeField({ m }: { m: Model }) {
   return (
     <FlightField
       label="Flight date & time"
-      hint={`Your timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Stored with a UTC timestamp.`}
+      hint={`Time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}; stored in UTC.`}
     >
       <input
         name="time"
@@ -565,7 +565,7 @@ function MeterBoxes({ m, hintId }: { m: Model; hintId: string }) {
           endSrSuffix=" (hours)"
           hint={
             m.phase !== "preflight"
-              ? "Enter the updated cumulative takeoff-to-touchdown hours from the flight-time log. Verify the start against the aircraft flight-time log."
+              ? "New cumulative takeoff-to-touchdown hours; check the start against the log."
               : "Read-only · verify against the aircraft flight-time log"
           }
         />
@@ -783,14 +783,13 @@ function DiscrepancyField({ defaultValue }: { defaultValue?: string }) {
         <>
           <Warning
             size={16}
-            weight="bold"
             className="flight-discrepancy-icon"
             aria-hidden="true"
           />
           Discrepancy
         </>
       }
-      hint="This creates a linked open report, even if the flight requires review."
+      hint="Opens a linked report, even if the flight needs review."
     >
       <textarea
         name="discrepancy"
