@@ -1,0 +1,237 @@
+/*
+ * Responsibility: The one row highlight: the wash of a hovered, keyboard-
+ *   focused or selected list or table row, rounded and covering the row,
+ *   and the focus ring of a row that takes focus itself.
+ * Layer: UI. Global rules keyed to the screens' row classes; no layout.
+ * Dependencies: src/styles/tokens.css (--row-* tokens, --focus-ring, motion).
+ *
+ * A state sets --row-fill and --row-on on the row. A row laid out as a box
+ * paints the fill on an inset ::before behind its content, so every line of
+ * it, actions included, sits on one rounded shape. A real table row paints
+ * its cells and rounds the outer ones, because a <tr> takes no radius.
+ */
+
+/* ---------- Box rows ---------- */
+:where(
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  .set-link,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary,
+  .mx-records > tbody > tr,
+  .mx-insp-row,
+  .wo-orders table.data-table > tbody > tr
+) {
+  position: relative;
+  isolation: isolate;
+}
+:where(
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  .set-link,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary,
+  .mx-records > tbody > tr,
+  .mx-insp-row,
+  .wo-orders table.data-table > tbody > tr,
+  .shop-stack table.shop-table > tbody > tr,
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr,
+  .ops-table-wrap > table.ops-table > tbody > tr
+)::before {
+  content: "";
+  position: absolute;
+  inset: var(--row-top, 0) var(--row-x, var(--row-inset)) var(--row-bottom, 0);
+  z-index: -1;
+  border-radius: var(--row-radius);
+  background: var(--row-fill, transparent);
+  pointer-events: none;
+  transition: background-color var(--dur-fast);
+}
+/* The first and last rows stand in from the card's top and bottom as well,
+ * so the card's own curve never cuts the highlight's corners. A closed
+ * group's summary is its card's last visible line, though its hidden rows
+ * still follow it. Settings links sit inside a block's padding, which
+ * already clears the card. */
+:where(
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary,
+  .mx-records > tbody > tr,
+  .mx-insp-row,
+  .wo-orders table.data-table > tbody > tr,
+  .shop-stack table.shop-table > tbody > tr,
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr,
+  .ops-table-wrap > table.ops-table > tbody > tr
+):first-child {
+  --row-top: var(--row-inset);
+}
+:where(
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary,
+  .mx-records > tbody > tr,
+  .mx-insp-row,
+  .wo-orders table.data-table > tbody > tr,
+  .shop-stack table.shop-table > tbody > tr,
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr,
+  .ops-table-wrap > table.ops-table > tbody > tr
+):last-child,
+details:not([open]) > summary {
+  --row-bottom: var(--row-inset);
+}
+/* These rows' text starts at the card's padding, not its edge, so their
+ * highlight reaches out past the text to the same inset as the others. */
+.mx-records > tbody > tr,
+.set-link {
+  --row-x: calc(var(--row-inset) - var(--card-pad));
+}
+/* Phones narrow the component and inventory cards' padding to 18px. */
+@media (max-width: 759px) {
+  .mx-records > tbody > tr {
+    --row-x: calc(var(--row-inset) - 18px);
+  }
+}
+
+/* ---------- Table rows ---------- */
+/* The cells carry the fill, so a pinned cell keeps it as it scrolls. */
+tbody > tr > td {
+  background-color: var(--row-fill, transparent);
+  transition: background-color var(--dur-fast);
+}
+tbody > tr > td:first-child {
+  border-start-start-radius: calc(var(--row-on, 0) * var(--row-radius));
+  border-end-start-radius: calc(var(--row-on, 0) * var(--row-radius));
+}
+tbody > tr > td:last-child {
+  border-start-end-radius: calc(var(--row-on, 0) * var(--row-radius));
+  border-end-end-radius: calc(var(--row-on, 0) * var(--row-radius));
+}
+/* A narrow screen restacks these tables' rows into grid boxes (at the same
+ * widths as the screens' own sheets), and only then do they take the box
+ * treatment: a table row is no containing block in every browser. */
+:where(
+  .shop-stack table.shop-table > tbody > tr,
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr,
+  .ops-table-wrap > table.ops-table > tbody > tr
+)::before {
+  display: none;
+}
+@media (max-width: 759px) {
+  .shop-stack table.shop-table > tbody > tr {
+    position: relative;
+    isolation: isolate;
+  }
+  .shop-stack table.shop-table > tbody > tr::before {
+    display: block;
+  }
+}
+@media (max-width: 899px) {
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr {
+    position: relative;
+    isolation: isolate;
+  }
+  :is(.jc-cards table.data-table, .adm-table) > tbody > tr::before {
+    display: block;
+  }
+}
+@container ops-plan (max-width: 979px) {
+  .ops-table-wrap > table.ops-table > tbody > tr {
+    position: relative;
+    isolation: isolate;
+  }
+  .ops-table-wrap > table.ops-table > tbody > tr::before {
+    display: block;
+  }
+}
+
+/* ---------- States ---------- */
+/* A tap leaves :hover stuck on a touch screen, so only a fine pointer lights
+ * a row by hovering. Keyboard focus inside a row lights it too, under the
+ * control's own focus ring. */
+@media (hover: hover) and (pointer: fine) {
+  :is(
+    tbody > tr,
+    :is(a, button).ds-row,
+    .mx-alert-row,
+    .disc-report,
+    button.ds-list-row,
+    .ops-row,
+    .set-link,
+    [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+    [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+    .ad-register-group > summary
+  ):hover {
+    --row-fill: var(--row-hover-bg);
+    --row-on: 1;
+  }
+}
+:is(
+  tbody > tr,
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  .set-link,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary
+):is(:focus-visible, :has(:focus-visible)) {
+  --row-fill: var(--row-hover-bg);
+  --row-on: 1;
+}
+/* A row that takes focus itself, such as a group's summary, rings its
+ * highlight in place of the global outline. That outline sits outside the
+ * row's edge, where a card that clips to its curve cuts it off; drawn just
+ * inside the highlight it stays whole on all four sides. :is(), not
+ * :where(), so the reset outranks the global :focus-visible outline in
+ * src/styles.css whichever sheet loads last. */
+:is(
+  :is(a, button).ds-row,
+  .mx-alert-row,
+  .disc-report,
+  button.ds-list-row,
+  .ops-row,
+  .set-link,
+  [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+  [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+  .ad-register-group > summary
+):focus-visible {
+  outline: none;
+}
+:where(
+    :is(a, button).ds-row,
+    .mx-alert-row,
+    .disc-report,
+    button.ds-list-row,
+    .ops-row,
+    .set-link,
+    [role="rowgroup"]:not(.mx-rt-head) > .mx-rt-row,
+    [role="rowgroup"]:not(.ad-register-head) > .ad-register-row,
+    .ad-register-group > summary
+  ):focus-visible::before {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+tbody > tr:is([aria-selected="true"], .is-selected) {
+  --row-fill: var(--row-selected-bg);
+  --row-on: 1;
+}
