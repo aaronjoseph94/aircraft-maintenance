@@ -887,6 +887,13 @@ input[type="radio"] {
 .record-history > details > summary h3 {
   margin: 0;
 }
+/* What the closed fold says about the record's changes; the caret stays at
+ * the far end. */
+.record-history-state {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
 .record-history > details > summary svg {
   color: var(--muted);
   transition: rotate var(--dur-fast);
