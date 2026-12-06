@@ -59,6 +59,10 @@ const RESTRICTED_ROLES: Role[] = ["pilot", "untracked", "owner", "board"];
 const SIGNED_OUT = '{"error":"The person asking is no longer signed in."}';
 const TOO_MANY = '{"error":"Only 8 tool calls run per turn; ask for fewer."}';
 const NOT_JSON = '{"error":"Invalid input: not a JSON object."}';
+const INVALID_INPUT = JSON.stringify({
+  error:
+    "Invalid input: a field is missing, unknown, out of range or of the wrong type.",
+});
 const NO_AIRCRAFT =
   '{"error":"No aircraft with that registration in your workspace."}';
 const NO_WORK_ORDER =
@@ -359,17 +363,25 @@ describe("the tools, over a seeded world", () => {
       [
         "a registration of the wrong type",
         { name: "get_aircraft_status", input: { registration: 5 } },
-        '{"error":"Invalid input: registration: Invalid input: expected string, received number"}',
+        INVALID_INPUT,
       ],
       [
         "an input that is not an object",
         { name: "get_aircraft_status", input: "[1]" },
-        '{"error":"Invalid input: Invalid input: expected object, received array"}',
+        INVALID_INPUT,
       ],
       [
         "an input with a key the tool does not take",
         { name: "get_aircraft_status", input: { registration: "N1", x: 1 } },
-        '{"error":"Invalid input: Unrecognized key: \\"x\\""}',
+        INVALID_INPUT,
+      ],
+      [
+        "a key the caller invented, which is not echoed",
+        {
+          name: "list_aircraft",
+          input: { "<script>1</script>/etc/passwd": 1 },
+        },
+        INVALID_INPUT,
       ],
     ];
 

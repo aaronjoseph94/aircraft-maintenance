@@ -34,6 +34,8 @@ const TOOL_NAMES = [
   "get_work_order",
   "list_stock",
 ];
+const INVALID_INPUT =
+  "Invalid input: a field is missing, unknown, out of range or of the wrong type.";
 const NO_AIRCRAFT = "No aircraft with that registration in your workspace.";
 const NO_WORK_ORDER = "No work order with that number in your workspace.";
 // The limits the tool descriptions and the ADR state, written out here so a
@@ -151,43 +153,36 @@ describe("runAssistantTool refusals", () => {
     };
     for (const name of TOOL_NAMES) {
       const input = { ...valid[name], programUuid: "other" };
-      const error = refusal(v, name, input);
-      expect(error).toMatch(/^Invalid input: /);
-      expect(error).toContain("programUuid");
+      expect(refusal(v, name, input)).toBe(INVALID_INPUT);
     }
   });
 
-  it("refuses an input of the wrong type, naming the field", () => {
-    expect(refusal(v, "get_work_order", { number: 5 })).toBe(
-      "Invalid input: number: Invalid input: expected string, received number",
-    );
-    expect(refusal(v, "list_stock", { lowOnly: "yes" })).toMatch(
-      /^Invalid input: lowOnly: /,
-    );
-    expect(refusal(v, "get_aircraft_status", {})).toMatch(
-      /^Invalid input: registration: /,
-    );
+  it("refuses an input that is missing, out of range or of the wrong type", () => {
+    for (const [name, input] of [
+      ["get_work_order", { number: 5 }],
+      ["list_stock", { lowOnly: "yes" }],
+      ["get_aircraft_status", {}],
+      ["search_help", { query: "x" }],
+      ["search_records", { query: "oil", kinds: ["nope"] }],
+    ] as const)
+      expect(refusal(v, name, input)).toBe(INVALID_INPUT);
   });
 
   it("refuses an input that is not an object", () => {
     for (const input of [null, "N206DF", 7, ["N206DF"]])
-      expect(refusal(v, "get_aircraft_status", input)).toMatch(
-        /^Invalid input: /,
-      );
+      expect(refusal(v, "get_aircraft_status", input)).toBe(INVALID_INPUT);
   });
 
-  it("words a refusal with no stack, file path or zod issue dump", () => {
+  it("repeats nothing the caller sent, a key or a value", () => {
+    const hostile = "<script>alert(1)</script>/etc/passwd";
     const errors = [
-      refusal(v, "get_work_order", { number: 5, extra: LONG_TEXT }),
+      refusal(v, "list_aircraft", { [hostile]: 1 }),
       refusal(v, "list_aircraft", { [LONG_TEXT]: 1 }),
-      refusal(v, "search_records", { query: "oil", kinds: ["nope"] }),
+      refusal(v, "get_work_order", { number: 5, extra: LONG_TEXT }),
+      refusal(v, "get_aircraft_status", { registration: hostile.repeat(20) }),
     ];
-    for (const error of errors) {
-      expect(error.length).toBeLessThanOrEqual(TEXT_MAX);
-      expect(error).not.toMatch(/\bat .*:\d+|\.tsx?\b|node_modules|\/home\//);
-      expect(error).not.toContain('"path"');
-      expect(error).not.toContain("\n");
-    }
+    for (const error of errors) expect(error).toBe(INVALID_INPUT);
+    expect(errors.join("")).not.toMatch(/script|passwd|xxxxx/);
   });
 });
 
@@ -469,7 +464,7 @@ describe("search_records", () => {
   it("finds nothing for a search the tool refuses as too short", () => {
     expect(
       refusal(viewer(partsFixture()), "search_records", { query: "f" }),
-    ).toMatch(/^Invalid input: query: /);
+    ).toBe(INVALID_INPUT);
   });
 });
 

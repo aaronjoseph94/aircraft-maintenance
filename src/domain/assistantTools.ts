@@ -57,6 +57,10 @@ const STOP_WORDS = new Set(
     " ",
   ),
 );
+// One text for every schema refusal: zod's own message echoes a key the
+// caller invents, and the model already holds each tool's schema.
+const INVALID_INPUT =
+  "Invalid input: a field is missing, unknown, out of range or of the wrong type.";
 const NO_AIRCRAFT = "No aircraft with that registration in your workspace.";
 const NO_WORK_ORDER = "No work order with that number in your workspace.";
 
@@ -190,8 +194,9 @@ export function clipToolResult(json: string): string {
  * @param input - The input as the model sent it, already parsed from JSON.
  * @returns The tool's output; or an error for an unknown tool ("Unknown
  *   tool: <name>.", the name cut at 64 characters), an input its schema
- *   refuses ("Invalid input: <field>: <reason>", at most 280 characters), or
- *   a record the viewer cannot see, worded as if it did not exist.
+ *   refuses (the one fixed text INVALID_INPUT, which repeats nothing the
+ *   caller sent), or a record the viewer cannot see, worded as if it did not
+ *   exist.
  */
 export function runAssistantTool(
   viewer: AssistantViewer,
@@ -215,22 +220,10 @@ function define<I>(tool: ToolDefinition<I>) {
     input: tool.input,
     run: (viewer: AssistantViewer, raw: unknown): AssistantToolResult => {
       const parsed = tool.input.safeParse(raw);
-      if (!parsed.success)
-        return { ok: false, error: describeInvalidInput(parsed.error) };
+      if (!parsed.success) return { ok: false, error: INVALID_INPUT };
       return tool.run(viewer, parsed.data);
     },
   };
-}
-
-// One line the model can act on. zod's own message is a JSON dump of every
-// issue, paths included, and echoes any key a caller invents.
-function describeInvalidInput(error: z.ZodError): string {
-  const issues = error.issues.map((issue) =>
-    issue.path.length
-      ? `${issue.path.map(String).join(".")}: ${issue.message}`
-      : issue.message,
-  );
-  return clip(`Invalid input: ${issues.join("; ")}`);
 }
 
 function ok(output: JsonValue): AssistantToolResult {
