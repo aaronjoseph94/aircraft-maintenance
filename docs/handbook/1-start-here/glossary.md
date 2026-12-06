@@ -2,7 +2,7 @@
 
 [Handbook](../README.md)
 
-The words the app uses, and the words it avoids. This page is a copy of [GLOSSARY.md](../../../GLOSSARY.md) from its first section on, kept identical by a test: change both together. In the app, the **Glossary** page and term tips explain them in plain words ([reading and shortcuts](../../reading-and-shortcuts.md)).
+The words the app uses, and the words it avoids. This page is a copy of [GLOSSARY.md](../../../GLOSSARY.md) from its first section on, kept identical by a test: change both together. In the app, the **Glossary** page and term tips explain them in plain words ([reading aids](../../reading-aids.md)).
 
 ## Access
 

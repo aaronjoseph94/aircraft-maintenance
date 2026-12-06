@@ -64,7 +64,7 @@ Every feature, one line each. A feature's name links to its page in the user gui
 | [Records package](../../wiki/Records-Package-and-Exports.md#records-package)             | One aircraft's complete records as one ZIP, for the FAA or a buyer                                                | [Records package](../../records-export.md)                                                                   |
 | [Status sheet](../../wiki/Records-Package-and-Exports.md#status-sheet)                   | The 91.417(a)(2) status records for one aircraft as a PDF                                                         | [Records package](../../records-export.md)                                                                   |
 | [Settings](../../wiki/Settings.md)                                                       | My account, Alerts, This device, Flight Program, System (deployment status, keys, backups); a partial CSV extract | [README: settings on the deployment](../../../README.md#settings-that-live-on-the-deployment)                |
-| [Reading aids](../../wiki/Home.md#words-you-will-see)                                    | Larger text, term tips, glossary, keyboard shortcuts                                                              | [Reading and shortcuts](../../reading-and-shortcuts.md)                                                      |
+| [Reading aids](../../wiki/Home.md#words-you-will-see)                                    | Larger text, term tips, glossary                                                                                  | [Reading aids](../../reading-aids.md)                                                                        |
 
 ## Owners and board
 

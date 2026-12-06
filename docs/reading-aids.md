@@ -1,0 +1,25 @@
+# Larger text, term tips and the Glossary
+
+> **In short:** larger text, term tips and the Glossary page make the app easier to read; none of them changes a record. The keyboard shortcuts are gone.
+
+Features that make the app easier to read. None of them changes a record.
+
+## Larger text
+
+**Settings → This device → Text size → Larger text** makes the whole interface about a fifth larger (118%): text, buttons, fields and tap targets together, for older eyes and gloved hands. Like the theme, it is kept on this device only (`localStorage` key `mr-large-text`) and applied before the first paint, so a reload never flashes the normal size.
+
+The app's sizes are in pixels, so the setting uses CSS zoom on the page rather than a larger root font size. The layout breakpoints still read the real screen width. The top bar steps down by its own width, which larger text shrinks too: first the group icons go, then the **Log flight** word (still the button's name for screen readers), then the carets and the wordmark (the **Overview** button is the same link); every group's name and every control stays. Key figures, figure labels, component group headers and the phone top bar's product name break only between words; a single word too wide for its box ends in an ellipsis. With normal text a figure's label stays on one line, ending in an ellipsis where it does not fit, so the values in a row sit level. On tablets and desktops larger text never squeezes text to a letter a line: the inspections table keeps its three columns only while the due column gets 200 px (otherwise each row's actions move under it), key figures put fewer tiles in a row rather than narrow one below 128 px, the Overview's readiness card keeps 224 px, and the maintenance calendar moves its undated list under the month and keeps each day 84 px wide, scrolling the month inside its card on a tablet with larger text. Every route is checked at phone and tablet sizes with larger text on and off (`tests/e2e/responsive.spec.ts`), those labels word by word on phones (`tests/e2e/phone-accessibility.spec.ts`), and these screens word by word from 760 to 1440 px (`tests/e2e/desktop-whole-words.spec.ts`).
+
+## Term tips
+
+Some aviation words on the key screens are underlined with dots: **Hobbs** and **Tach** in the aircraft detail and the flight form, **deferred** and **MEL** on Discrepancies, **FAA** and **ADs** on Airworthiness directives. Tapping one, or pressing Enter or Space on it, opens a one- or two-sentence explanation; Escape, a tap elsewhere or scrolling closes it. **See all terms** opens the Glossary at that word (in a new tab when the tip is inside a dialog, so a half-filled form is not lost). Only the first occurrence on a screen carries a tip.
+
+## Glossary
+
+**Glossary**, in the Manage menu's **Records** column (the only Manage link besides Board view for owners and board members), explains every term a reader outside aviation meets in the app: abbreviations with their long forms, record-keeping words, the status words (Airworthy, Due soon, Grounded, Overdue, Held for review) and the roles. Every signed-in role reaches it, owners and board members included, and it works offline. It has a search box, an A to Z letter bar, and an anchor for each term (`/glossary#term-mel`); a term opened that way is focused and highlighted. Definitions link to the other terms they use.
+
+The text comes from one typed module, `src/domain/glossaryTerms.ts`, written for lay readers and kept consistent with [GLOSSARY.md](../GLOSSARY.md). Its tests require a definition of at most two sentences for every entry, no duplicate terms, links only to entries that exist, and a definition for every term a screen explains.
+
+## Keyboard shortcuts (removed)
+
+The single-key shortcuts are gone: **/** no longer moves to the search box, **N** no longer opens the flight form, **?** no longer lists shortcuts, and the footer no longer says "Press ? for keyboard shortcuts". Click or tab to a search box instead, and use **Log flight** in the top bar (on a phone, in the bottom bar). Escape still closes dialogs and menus, and the menus still move with the arrow keys.

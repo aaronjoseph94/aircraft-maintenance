@@ -52,7 +52,7 @@ For system administrators and Flight Program administrators.
 - [Flight log options](flight-log-options.md): the extra fields an aircraft adds to the flight form.
 - [Checklists](checklists.md): ForeFlight checklists and the guided flight trial.
 - [Flight plans](flight-plans.md): reading an ICAO flight plan PDF and flying it.
-- [Reading and shortcuts](reading-and-shortcuts.md): larger text, term tips, the Glossary page and keyboard shortcuts.
+- [Reading aids](reading-aids.md): larger text, term tips and the Glossary page (the keyboard shortcuts are gone).
 
 ## Parts and purchasing
 
