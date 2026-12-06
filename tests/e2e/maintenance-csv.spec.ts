@@ -89,7 +89,7 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await validateCsvs(dialog);
   // A task whose parent is in none of the CSVs refuses the whole preview.
   await expect(dialog.getByRole("alert")).toContainText(
-    "parent missing not found",
+    "parent missing was not found",
   );
   await expect(createInspection).toHaveCount(0);
   await dialog.getByLabel("Tasks CSV").setInputFiles(
@@ -114,7 +114,7 @@ test("imports reviewed inspection, component requirement and linked draft task w
   await createJobCard.click();
   await expect(
     dialog.getByRole("region", { name: "CSV task form" }),
-  ).toContainText("Save the parent first");
+  ).toContainText("Save the parent inspection");
   await createInspection.click();
   const form = dialog.getByRole("region", { name: "CSV record form" });
   await form.getByLabel("Target aircraft").selectOption("demo-206");

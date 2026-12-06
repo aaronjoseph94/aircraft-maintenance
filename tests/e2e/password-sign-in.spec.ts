@@ -22,7 +22,7 @@ test("the signed-out screen offers no Google or Microsoft sign-in", async ({
   await expect(page.getByText(/Google|Microsoft/)).toHaveCount(0);
 });
 
-test("My account shows a Password block and no other sign-in method", async ({
+test("My account names the password as the way to sign in", async ({
   page,
 }) => {
   await openDemo(page, "/settings#account");
@@ -31,7 +31,7 @@ test("My account shows a Password block and no other sign-in method", async ({
     account.getByRole("heading", { level: 3, name: "Password", exact: true }),
   ).toBeVisible();
   await expect(
-    account.getByText("Ask a system administrator to reset it."),
+    account.getByText("You sign in with your email and password."),
   ).toBeVisible();
   await expect(account.getByText(/Google|Microsoft/)).toHaveCount(0);
 });
