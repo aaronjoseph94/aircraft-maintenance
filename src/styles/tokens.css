@@ -284,7 +284,7 @@
   --row-hover-bg: #18181c;
   --good: #5fd6a0;
   --good-dot: #2fc27a;
-  --good-bg: #10342f;
+  --good-bg: #0f322d;
   --danger: #ff9aa0;
   --danger-dot: #ff6369;
   --danger-bg: #47212e;
@@ -296,7 +296,7 @@
   --warn-line: rgba(255, 197, 61, 0.6);
   --review: #b9a8ff;
   --review-dot: #9d86ff;
-  --review-bg: #2b2764;
+  --review-bg: #29255e;
   --neutral-dot: #85858e;
   --neutral-bg: #222226;
   /* The deep brand-blue band stays over the black page, the product's

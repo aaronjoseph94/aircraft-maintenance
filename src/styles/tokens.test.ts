@@ -57,9 +57,9 @@ const LABELS_ON_FILLS: Pair[] = [
   ["danger", "danger-bg"],
   ["review", "review-bg"],
   ["blue-ink", "active-bg"],
-  ["muted", "warn-bg"],
-  ["muted", "danger-bg"],
-  ...STATUS_WASHES.map((wash): Pair => ["text", wash]),
+  ...STATUS_WASHES.flatMap((wash) =>
+    ["text", "muted"].map((ink): Pair => [ink, wash]),
+  ),
 ];
 // The band's colour stops under white text, darkest to lightest.
 const BAND_TEXT_STOPS = ["band-deep", "blue-fill", "band-text-end"];
