@@ -165,6 +165,33 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
   ).toBeVisible();
 });
 
+test("the chip says in words that kept manuals may be cleared, and fits a phone", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  // A plain browser tab: the browser will not promise to keep the storage.
+  await page.addInitScript(() => {
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => false;
+  });
+  await openDemo(page);
+  const { row } = await uploadManual(page, "Phone chip manual");
+  await row.getByRole("button", { name: "Keep on this device" }).click();
+  await expect(row.getByText("On this device", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chip = page.getByRole("region", { name: "Manuals on this device" });
+  await expect(chip).toHaveAttribute("data-tone", "warn");
+  const words = chip.getByText("May be cleared if storage runs low", {
+    exact: true,
+  });
+  await expect(words).toBeVisible();
+  const box = (await words.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
 test("says why an online manual did not download, not the browser's error", async ({
   page,
 }) => {

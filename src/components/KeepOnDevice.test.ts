@@ -379,9 +379,38 @@ describe("controls", () => {
     expect(protectedHtml).toContain('title="1 manual · 1.9 MB used. Protected');
     const atRisk = chip({ usage: 0, quota: 1_000_000, persisted: false });
     expect(atRisk).toContain('data-tone="warn"');
-    expect(atRisk).toContain("May be cleared if storage runs low.");
     device.store.setState({ kept: {} });
     expect(render(h(KeptManualsSummary))).toContain('data-tone="neutral"');
+  });
+
+  // The words stay on screen at every width: a touch screen has no hover to
+  // explain a bare warning icon.
+  it("says in words, beside its icon, that kept manuals may be cleared", () => {
+    const kept = { m1: { uuid: "m1", size: 2_000_000 } };
+    const chip = (persisted: boolean) => {
+      device.store.setState({
+        kept,
+        storage: { usage: 0, quota: 1_000_000, persisted },
+      } as never);
+      return render(h(KeptManualsSummary));
+    };
+    const WARNING = "May be cleared if storage runs low";
+    const atRisk = chip(false);
+    expect(atRisk).toContain(
+      `<span class="manual-keep-warning">${WARNING}</span>`,
+    );
+    // The accessible text and the tooltip carry the count and space, and not
+    // the warning again.
+    expect(atRisk.split(WARNING)).toHaveLength(2);
+    expect(atRisk).toContain('title="1 manual · 1.9 MB used."');
+    expect(atRisk).toContain(
+      '<span class="sr-only">1 manual · 1.9 MB used.</span>',
+    );
+    const safe = chip(true);
+    expect(safe).not.toContain("manual-keep-warning");
+    expect(safe).not.toContain(WARNING);
+    device.store.setState({ kept: {} });
+    expect(render(h(KeptManualsSummary))).not.toContain("manual-keep-warning");
   });
 
   it("shows On this device in the viewer's controls only once the manual is kept", () => {

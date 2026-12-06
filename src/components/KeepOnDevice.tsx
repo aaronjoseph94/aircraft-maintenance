@@ -373,8 +373,10 @@ export function KeepManualPanel({
 /**
  * The library's chip for kept manuals: how many and the space left, with an
  * icon for whether the browser protects them from clean-up. The count and
- * space used, and the protection, are its tooltip and accessible text.
- * Renders nothing where kept manuals are unsupported.
+ * space used are its tooltip and accessible text. A protected or empty
+ * state is told by the icon and those texts; the warning that kept manuals
+ * may be cleared is written beside the icon at every width, since a touch
+ * screen has no hover. Renders nothing where kept manuals are unsupported.
  */
 export function KeptManualsSummary() {
   const namespace = useWorkspace((s) => s.namespace);
@@ -389,7 +391,11 @@ export function KeptManualsSummary() {
       ? `${formatBytes(Math.max(0, storage.quota - storage.usage))} left`
       : undefined;
   const protection = protectionOf(!!storage.persisted, manuals.length);
-  const detail = [summarySub(manuals.length, used), protection.label]
+  const warning = protection.tone === "warn" ? protection.label : "";
+  const detail = [
+    summarySub(manuals.length, used),
+    !warning && protection.label,
+  ]
     .filter(Boolean)
     .join(" ");
   return (
@@ -404,6 +410,12 @@ export function KeptManualsSummary() {
         {[`${manuals.length} on device`, left].filter(Boolean).join(" · ")}
       </span>
       <span className="sr-only">{detail}</span>
+      {warning && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="manual-keep-warning">{warning}</span>
+        </>
+      )}
     </section>
   );
 }
@@ -483,8 +495,10 @@ function summarySub(count: number, used: number): string {
   return `${count} ${count === 1 ? "manual" : "manuals"} · ${formatBytes(used)} used.`;
 }
 
-// The chip's icon says whether kept manuals survive the browser's clean-up,
-// so the risk stays in view without the words.
+// The chip's icon says whether kept manuals survive the browser's clean-up.
+// The words for the at-risk state are shown beside it as well, never in the
+// tooltip alone (a touch screen has no hover); the protected state's words
+// stay in the tooltip and the screen-reader text.
 function protectionOf(persisted: boolean, count: number) {
   if (persisted)
     return {
@@ -496,6 +510,6 @@ function protectionOf(persisted: boolean, count: number) {
   return {
     icon: Warning,
     tone: "warn",
-    label: "May be cleared if storage runs low.",
+    label: "May be cleared if storage runs low",
   } as const;
 }
