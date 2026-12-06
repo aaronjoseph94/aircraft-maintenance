@@ -48,11 +48,9 @@ test("a pilot with maintenance on the aircraft overrides its grounding and the f
   await expect(rows).toContainText("N206DF");
 
   await page.setViewportSize(PHONE);
-  const note = page
-    .locator(".rec-flight-card")
-    .filter({
-      has: page.getByRole("heading", { name: "Grounding overridden" }),
-    });
+  const note = page.locator(".rec-flight-card").filter({
+    has: page.getByRole("heading", { name: "Grounding overridden" }),
+  });
   await expect(note).toHaveCount(1);
   await expect(note).toContainText(REASON);
   await expect(
