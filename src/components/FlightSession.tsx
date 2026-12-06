@@ -309,8 +309,7 @@ function SessionPanel({ flow }: FlowProps) {
     <section className="panel flight-session-panel flight-session">
       <SessionHead flow={flow} />
       <p className="flight-note">
-        Preflight is saved in this browser on this device. Return here to end
-        the flight. Aircraft totals update after the completed flight is
+        Preflight saved on this device. End the flight here; totals update once
         accepted.
       </p>
       <ErrorNotice error={flow.store.error} />
@@ -331,10 +330,7 @@ function SessionHead({ flow }: FlowProps) {
       <IconTile icon={AirplaneTakeoff} tone="blue" />
       <div className="flight-session-intro">
         <h2>Start flight / End flight</h2>
-        <p>
-          Verify aircraft → flight details → preflight fuel and oil → save → end
-          flight.
-        </p>
+        <p>Verify → details → fuel and oil → save → end.</p>
       </div>
       <button
         className="button primary"
@@ -344,8 +340,7 @@ function SessionHead({ flow }: FlowProps) {
           flow.setStarting(true);
         }}
       >
-        <AirplaneTakeoff size={17} weight="bold" aria-hidden="true" /> Start
-        flight
+        <AirplaneTakeoff size={17} aria-hidden="true" /> Start flight
       </button>
     </div>
   );
@@ -374,8 +369,7 @@ function SessionRow({ flow, session }: SessionProps) {
           disabled={!a}
           onClick={() => flow.setEnding(session)}
         >
-          <AirplaneLanding size={16} weight="bold" aria-hidden="true" /> End
-          flight
+          <AirplaneLanding size={16} aria-hidden="true" /> End flight
         </button>
         <button
           className="button small"
@@ -456,7 +450,7 @@ function PlanNotice({ plan }: { plan: FlightPlan }) {
       Planned flight: {plan.origin} → {plan.destination} ·{" "}
       {new Date(plan.departureAt).toLocaleString()}.{" "}
       {plan.pilotText && `Planned pilot: ${plan.pilotText}. `}
-      Verify the aircraft first, then confirm the prefilled flight details.
+      Verify the aircraft, then confirm the details.
     </NoticeBar>
   );
 }
@@ -468,8 +462,7 @@ function AircraftCheck({ s, aircraft }: { s: Snapshot; aircraft: Aircraft }) {
       <FlightSection title="1. Verify maintenance data">
         {!online || !connected ? (
           <NoticeBar tone="neutral" icon={CloudSlash} className="flight-notice">
-            Offline · Showing the last synchronized maintenance data and meter
-            readings.
+            Offline · Showing data from the last sync.
           </NoticeBar>
         ) : null}
         <PreflightMaintenance aircraft={aircraft} snapshot={s} />
@@ -534,9 +527,8 @@ function PreflightStep({ flow, verified }: FlowProps & { verified: Verified }) {
   return (
     <>
       <NoticeBar tone="good" icon={CheckCircle} className="flight-notice">
-        Maintenance and starting readings verified for {aircraft.registration}.
-        Enter flight information, then preflight fuel and oil. Save before
-        leaving this page.
+        {aircraft.registration} verified. Add flight details, fuel and oil; save
+        before leaving.
       </NoticeBar>
       <button
         className="button small flight-back"
@@ -581,10 +573,9 @@ function EndDialog({ flow, session }: SessionProps) {
       onClose={() => closeEnd(flow)}
     >
       <NoticeBar icon={AirplaneLanding} className="flight-notice">
-        Your preflight data is loaded below. Confirm actual flight details and
-        enter closing meter readings
-        {turbine ? ", engine-start duration and maximum EGT" : ""}. Saving
-        completes the flight log entry.
+        Preflight loaded. Confirm details and enter closing readings
+        {turbine ? ", start duration and max EGT" : ""}. Saving completes the
+        entry.
       </NoticeBar>
       <FlightForm
         aircraftUuid={session.input.aircraftUuid}
