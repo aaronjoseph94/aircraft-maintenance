@@ -21,7 +21,8 @@ import type {
   ComponentSetup,
   ComponentTemplate,
 } from "../domain/componentTemplates";
-import { ComponentTemplatesPanel } from "./ComponentTemplates";
+import { ComponentTemplatesPanel, pendingSorts } from "./ComponentTemplates";
+import { sortRows } from "../domain/tableView";
 
 type Control = {
   onChange: (event: { target: Record<string, unknown> }) => unknown;
@@ -473,5 +474,21 @@ describe("preview", () => {
     toggle("Attached part", true);
     await change("Target aircraft", { value: "demo-206" });
     expect(checkbox("Attached part").checked).toBe(false);
+  });
+});
+
+describe("component setup sorts", () => {
+  it("orders the setup list by aircraft registration or part number", () => {
+    const sorts = pendingSorts(demoSnapshot().aircraft);
+    type Setup = Parameters<typeof sorts.part.value>[0];
+    const rows = [
+      { aircraftUuid: "demo-208", row: { model: "B", partNumber: "P-2" } },
+      { aircraftUuid: "demo-182", row: { model: "A", partNumber: "P-3" } },
+      { aircraftUuid: "demo-206", row: { model: "C", partNumber: "P-1" } },
+    ] as unknown as Setup[];
+    const models = (key: keyof typeof sorts) =>
+      sortRows(rows, sorts[key], "asc").map((d) => d.row.model);
+    expect(models("aircraft")).toEqual(["A", "C", "B"]);
+    expect(models("part")).toEqual(["C", "B", "A"]);
   });
 });

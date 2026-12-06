@@ -268,7 +268,13 @@ function PendingTable({
   );
 }
 
-function pendingSorts(aircraft: Snapshot["aircraft"]) {
+/**
+ * How each sortable column of the component setup list orders its rows.
+ *
+ * @param aircraft - The aircraft whose registrations name the rows.
+ * @returns Sorts by component model, aircraft registration and part number.
+ */
+export function pendingSorts(aircraft: Snapshot["aircraft"]) {
   const registration = (d: ComponentSetup) =>
     aircraft.find((a) => a.uuid === d.aircraftUuid)?.registration;
   return {
