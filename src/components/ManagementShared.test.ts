@@ -169,6 +169,14 @@ describe("change history", () => {
     ).toBe("2+ changes");
   });
 
+  it("gives a lower bound, not an exact count, when a re-read failed", () => {
+    expect(
+      folded(
+        page({ entries: changes(2), isDone: true, error: "Network down" }),
+      ),
+    ).toBe("2+ changes");
+  });
+
   it("says the changes could not be loaded after a failed read, not that there are none", () => {
     const failed = folded(page({ error: "Network down" }));
     expect(failed).toBe("Could not load changes");

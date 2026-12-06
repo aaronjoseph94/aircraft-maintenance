@@ -111,12 +111,13 @@ export function History({ uuid }: { uuid: string }) {
  * What a folded Record history says about the record's changes, from what
  * has loaded so far. Never says there are none unless the whole history was
  * read and was empty: a record changed in a way not yet loaded, a failed read
- * and an offline device that holds only recent entries all stay unclaimed.
+ * (a failed re-read keeps the old entries and their done flag) and an offline
+ * device that holds only recent entries all stay unclaimed.
  *
  * @returns "No recorded changes", "1 change", "3 changes", a lower bound such
- *   as "50+ changes" while older pages remain, offline or a read is under
- *   way, "Could not load changes" when the first read failed, or "" while
- *   nothing can be said yet.
+ *   as "50+ changes" while older pages remain, offline, a read is under way
+ *   or a read failed after entries loaded, "Could not load changes" when the
+ *   first read failed, or "" while nothing can be said yet.
  */
 export function historyState(
   history: Pick<
@@ -125,7 +126,7 @@ export function historyState(
   >,
 ): string {
   const { entries, isDone, loading, error, offline } = history;
-  const complete = isDone && !loading && !offline;
+  const complete = isDone && !loading && !offline && !error;
   if (entries.length > 0) return countChanges(entries.length, complete);
   if (error) return "Could not load changes";
   return complete ? "No recorded changes" : "";
