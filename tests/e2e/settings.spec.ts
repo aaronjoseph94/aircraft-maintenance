@@ -10,6 +10,12 @@
  * what.
  */
 import { test, expect, type Page } from "@playwright/test";
+import {
+  menuLink,
+  openAccount,
+  openMenuGroup,
+  openScreen,
+} from "../fixtures/shell";
 
 const SECTIONS = [
   "My account",
@@ -23,7 +29,7 @@ const SECTIONS = [
 const TOP_BAR_PX = 64;
 const PHONE = { width: 390, height: 844 };
 const REDUCED_VIEW_NOTE =
-  "No Settings page here: the sun and moon button at the top switches the theme, and your administrators change your name, email, password or access.";
+  "Theme: the sun and moon button. Other changes: ask an administrator.";
 const PROGRAM_ADMIN: MemberGroup = {
   id: "program-admin",
   name: "Program administrators",
@@ -88,18 +94,18 @@ test("system administrators see all six sections with the moved panels", async (
     .getByRole("button", { name: "Download aircraft.csv", exact: true })
     .click();
   expect((await download).suggestedFilename()).toMatch(/^aircraft-.+\.csv$/);
-  // Settings is the last Manage link and sits beside My certifications.
-  await expect(page.locator("#nav-group-manage a").last()).toHaveText(
+  // Settings is the last Manage link, and the account panel links it
+  // beside My certifications.
+  const manage = await openMenuGroup(page, "Manage");
+  await expect(manage.getByRole("link").last()).toHaveAccessibleName(
     "Settings",
   );
+  await expect(menuLink(manage, "Administration")).toBeVisible();
+  const account = await openAccount(page);
   await expect(
-    page.getByRole("link", { name: "Administration", exact: true }),
+    account.getByRole("link", { name: "Settings", exact: true }),
   ).toBeVisible();
-  const footer = page.locator(".profile-links");
-  await expect(
-    footer.getByRole("link", { name: "Settings", exact: true }),
-  ).toBeVisible();
-  await footer
+  await account
     .getByRole("button", { name: "My certifications", exact: true })
     .click();
   await expect(
@@ -107,7 +113,7 @@ test("system administrators see all six sections with the moved panels", async (
   ).toBeVisible();
   // Administration keeps users, groups and aircraft only.
   await page.getByRole("button", { name: "Close dialog" }).click();
-  await page.getByRole("link", { name: "Administration", exact: true }).click();
+  await openScreen(page, "Administration");
   for (const heading of [
     "CSV extract (partial)",
     "FAA API key and renewal",
@@ -183,12 +189,13 @@ test("pilots see only My account, Alerts and This device", async ({ page }) => {
       page.getByRole("heading", { name: heading, exact: true }),
     ).toHaveCount(0);
   await expect(page.locator("#account")).toContainText("Pilot");
-  await expect(
-    page.getByRole("link", { name: "Administration", exact: true }),
-  ).toHaveCount(0);
-  await expect(page.locator("#nav-group-manage a").last()).toHaveText(
+  const manage = await openMenuGroup(page, "Manage");
+  await expect(menuLink(manage, "Administration")).toHaveCount(0);
+  await expect(manage.getByRole("link").last()).toHaveAccessibleName(
     "Settings",
   );
+  // The open panel and its scrim cover the page until it closes.
+  await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: "Edit my certifications", exact: true })
     .click();
@@ -201,14 +208,23 @@ test("the owner view has no Settings link and keeps its portal", async ({
   page,
 }) => {
   await openDemo(page, "/");
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByRole("button", { name: "Preview owner portal", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Your aircraft", exact: true }),
   ).toBeVisible();
+  const manage = await openMenuGroup(page, "Manage");
+  await expect(menuLink(manage, "Glossary")).toBeVisible();
+  await expect(menuLink(manage, "Settings")).toHaveCount(0);
+  const account = await openAccount(page);
   await expect(
-    page.getByRole("link", { name: "Settings", exact: true }),
+    account.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible();
+  await expect(
+    account.getByRole("link", { name: "Settings", exact: true }),
   ).toHaveCount(0);
   await page.goto("/settings");
   await expect(
@@ -221,7 +237,7 @@ test("the owner view has no Settings link and keeps its portal", async ({
     .getByRole("button", { name: "Exit owner preview", exact: true })
     .click();
   await expect(
-    page.getByRole("link", { name: "Settings", exact: true }).first(),
+    menuLink(await openMenuGroup(page, "Manage"), "Settings"),
   ).toBeVisible();
 });
 
@@ -481,14 +497,23 @@ test("phones reach Settings from the More sheet, not the tab bar", async ({
 });
 
 for (const view of ["owner portal", "board view"])
-  test(`the ${view}'s More sheet says where the theme and account settings are`, async ({
+  test(`the ${view}'s account panel and More sheet say where the theme and account settings are`, async ({
     page,
   }) => {
     await openDemo(page, "/");
-    // The preview buttons are hidden on phones.
-    await page
+    // The previews are in the desktop account panel.
+    await (
+      await openAccount(page)
+    )
       .getByRole("button", { name: `Preview ${view}`, exact: true })
       .click();
+    // On a desktop the account panel says it in place of the Settings link.
+    const panel = await openAccount(page);
+    await expect(panel.getByText(REDUCED_VIEW_NOTE)).toBeVisible();
+    await expect(
+      panel.getByRole("link", { name: "Settings", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.setViewportSize(PHONE);
     await page.getByRole("button", { name: "More", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "All sections" });
