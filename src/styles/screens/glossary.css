@@ -138,8 +138,9 @@
   color: var(--muted);
   opacity: 0.4;
 }
-/* With a mouse, smaller letters fit A to Z on one row of a laptop. */
-@media (pointer: fine) {
+/* With a mouse on a wide window, smaller letters fit A to Z on one row of a
+   laptop; a phone-width window keeps them 44px, as the tokens' controls do. */
+@media (pointer: fine) and (min-width: 760px) {
   .glossary-letters a,
   .glossary-letters .off {
     width: 36px;
@@ -415,7 +416,6 @@
   .glossary-topic-chip {
     flex: none;
     gap: 6px;
-    min-height: 34px;
     padding: 0 6px 0 12px;
     font-size: 13px;
   }
@@ -429,5 +429,17 @@
   }
   .glossary-term dd {
     padding: 0 18px 16px;
+  }
+}
+
+/* Where a finger points (the same query as the tokens' touch controls), the
+   chips, the Copy link button and its fallback field are 44px targets. The
+   topic chips scroll in one line, so the height costs no extra row. */
+@media (max-width: 759px), (pointer: coarse) {
+  .glossary-topic-chip,
+  .glossary-chip,
+  .glossary-copy,
+  .glossary-manual {
+    min-height: var(--control-h-touch);
   }
 }
