@@ -120,9 +120,8 @@ function TaskCsvImportForm(props: FormProps) {
   return (
     <>
       <p>
-        Choose one destination for the entire file. Template imports append
-        reusable checklist instructions. Inspection imports create one linked,
-        unsigned draft job card per row.
+        One destination per file. Templates get reusable tasks; inspections get
+        an unsigned draft job card per row.
       </p>
       <DestinationFields destination={destination} review={review} />
       <ImportNotes kind={kind} manual={destination.manual} />
@@ -275,18 +274,16 @@ function ImportNotes({ kind, manual }: { kind: TargetKind; manual: string }) {
     <>
       <p>
         Accepted columns: {taskCsvHeaders.join(", ")}. Optional: Applicability.
-        The existing tasks.csv format is also accepted; its parent IDs are
-        replaced by the destination you choose here.
+        tasks.csv also works; its parent IDs are ignored.
       </p>
       <p>
         {manual
-          ? "PDF pages will be validated against the selected manual and linked for viewing."
-          : "Manual references and PDF page numbers will be preserved as text without a PDF link."}
+          ? "PDF pages are checked and linked to the manual."
+          : "Manual references stay as text, without a PDF link."}
       </p>
       {kind === "template" && (
         <p>
-          Adding tasks to a template affects future inspections created from it.
-          To add tasks to an inspection already created, choose that inspection
+          Affects future inspections only. For an existing inspection, pick it
           directly.
         </p>
       )}
@@ -367,7 +364,7 @@ function ImportPreview({
         </strong>
       </p>
       <PreviewTable tasks={preview.tasks} review={review} />
-      <label>
+      <label className="checkbox">
         <input type="checkbox" required /> I reviewed this file and want every
         task attached to {targetName}.
       </label>
@@ -380,7 +377,7 @@ function PreviewTable(props: { tasks: TemplateTask[]; review: Review }) {
   return (
     <>
       <div className="table-wrap">
-        <table>
+        <table className="data-table csv-preview-table">
           <thead>
             <tr>
               <th>Item code</th>
