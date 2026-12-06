@@ -5,7 +5,8 @@
  *   whitelist.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
- *   convex/memberships.ts, convex/_generated, src/domain/faaSearch.ts,
+ *   convex/memberships.ts, convex/_generated, src/domain (faaSearch,
+ *   tracking),
  *   tests/fixtures (brandImages, fileLinks).
  *
  * Refusals are pinned by message: one that reads differently for another
@@ -28,6 +29,7 @@ import { PROGRAM as PROGRAM_A } from "./sampleProgram";
 import { syncMemberships } from "./memberships";
 import { blankSearch, searchAssets } from "../src/domain/faaSearch";
 import { STALE_RECORD_MESSAGE } from "../src/domain/rejection";
+import { DEFAULT_TRACKING_SETTINGS } from "../src/domain/tracking";
 import { pngOf } from "../tests/fixtures/brandImages";
 import { FILE_LINKS } from "../tests/fixtures/fileLinks";
 
@@ -825,6 +827,16 @@ const CASES: Case[] = [
     key: "not-a-real-key",
     version: 0,
   })).refuses(ADMIN),
+  callAction(api.trackingSettings.replaceKey, "the tracking key", () => ({
+    provider: "flightaware",
+    key: "not-a-real-tracking-key",
+    version: 0,
+  })).refuses(ADMIN),
+  callMutation(
+    api.trackingSettings.saveSettings,
+    "the tracking settings",
+    () => ({ settings: DEFAULT_TRACKING_SETTINGS }),
+  ).refuses(ADMIN),
   callAction(api.faaCredentials.replace, "the FAA key", () => ({
     key: "not-a-real-key",
     expiresOn: "2099-01-01",
