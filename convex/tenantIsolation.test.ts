@@ -2,7 +2,8 @@
  * Responsibility: Pins tenant isolation: users working in Flight Program B call
  *   every public function on program A's records and get nothing of A's; a
  *   board member of B is refused every write and reads only the board
- *   whitelist.
+ *   whitelist; and the read-tool layer registers no public function and is the
+ *   only code that reaches the snapshot of an account proven another way.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/schema.ts, convex/sampleProgram.ts (program A),
  *   convex/memberships.ts, convex/_generated, src/domain (faaSearch,
@@ -39,6 +40,13 @@ const modules = import.meta.glob([
   "!./**/*.test.ts",
   "!./**/*.d.ts",
 ]);
+const sources = import.meta.glob<string>(
+  ["./**/*.ts", "!./**/*.test.ts", "!./**/*.d.ts", "!./_generated/**"],
+  { query: "?raw", import: "default" },
+);
+// The definition, which also serves the session's snapshot, and the tool
+// layer's identityViewer, which reads the account again before calling it.
+const IDENTITY_SNAPSHOT_FILES = ["./assistantTools.ts", "./operations.ts"];
 const TABLES = Object.keys(schema.tables) as TableNames[];
 const STORAGE = "_storage";
 const PROGRAM_B = "program-b";
@@ -1131,6 +1139,39 @@ it("attacks every public function, or says why it need not", async () => {
   expect([...covered].filter((fn) => !exported.includes(fn))).toEqual([]);
 });
 
+// The read tools reach a program's records for Ask AI and MCP, whose callers
+// are not the app's screens. Only an internal function takes a caller's
+// session, so no client can name the tool runner.
+it("keeps the read-tool layer internal: it registers no public function", async () => {
+  const tools = (await modules["./assistantTools.ts"]()) as Record<
+    string,
+    unknown
+  >;
+  expect(typeof tools.runToolCalls).toBe("function");
+  expect(await listModuleFunctions("./assistantTools.ts")).toEqual([]);
+});
+
+// An account proven another way (an MCP token) arrives with a copy of its user
+// row that may be stale. identityViewer reads the account again and refuses a
+// disabled one; identitySnapshot trusts the copy it is given, so any other
+// caller could give a disabled or demoted account its old view.
+it("keeps identitySnapshot behind identityViewer: no other file names it", async () => {
+  expect(await filesNaming("identitySnapshot")).toEqual(
+    IDENTITY_SNAPSHOT_FILES,
+  );
+});
+
+it("keeps identitySnapshot a plain function that no client or runQuery can name", async () => {
+  const operations = (await modules["./operations.ts"]()) as Record<
+    string,
+    unknown
+  >;
+  const snapshot = operations.identitySnapshot as { isInternal?: boolean };
+  expect(typeof snapshot).toBe("function");
+  expect(isPublicFunction(snapshot)).toBe(false);
+  expect(snapshot.isInternal).toBeUndefined();
+});
+
 function callQuery<F extends FunctionReference<"query">>(
   fn: F,
   target: string,
@@ -1636,6 +1677,21 @@ async function listModuleFunctions(path: string): Promise<string[]> {
   return exports
     .filter(([, value]) => isPublicFunction(value))
     .map(([name]) => `${module}:${name}`);
+}
+
+// The files whose code contains the name: a comment may warn against it,
+// which is no use of it. Only comments that start a line are dropped, so a
+// "/*" inside a string cannot hide code and a trailing comment still counts.
+async function filesNaming(name: string): Promise<string[]> {
+  const named = await Promise.all(
+    Object.entries(sources).map(async ([path, load]) => {
+      const code = (await load())
+        .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      return code.includes(name) ? path : undefined;
+    }),
+  );
+  return named.filter((path): path is string => path !== undefined).sort();
 }
 
 // Convex's builders mark what they register. Reading the marks, not the

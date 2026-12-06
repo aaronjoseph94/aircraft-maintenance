@@ -1,6 +1,8 @@
 /**
- * Responsibility: The workspace snapshot query, the offline outbox's submit,
- *   and the problem-report and flight-review mutations.
+ * Responsibility: The workspace snapshot query and the readers behind it
+ *   (viewerSnapshot for a session, identitySnapshot for a proven account),
+ *   the offline outbox's submit, and the problem-report and flight-review
+ *   mutations.
  * Layer: Server. Convex query and mutations; the rules live in src/domain.
  * Dependencies: convex/values, ./_generated, ./runCommand, ./collections,
  *   ./programContext, ./access, ./aircraftFiles, ./fileColumns, ./backups,
@@ -126,20 +128,53 @@ type Ctx = QueryCtx | MutationCtx;
  */
 export const snapshot = query({
   args: {},
-  handler: async (ctx): Promise<Snapshot | null> => {
-    const identity = await activeIdentity(ctx);
-    if (!identity) return null;
-    const state = await context(ctx, identity.user);
-    const now = Date.now();
-    if (!isOwnerView(state) && !isBoardView(state))
-      return workspaceSnapshot(ctx, identity, state, now);
-    // The board's "this year" and "this quarter" turn over at the program's
-    // midnight, not the server's UTC one.
-    const today = await recordsDate(ctx, now);
-    const records = await reducedViewRecords(ctx, identity, state, now, today);
-    return addReducedViewExtras(ctx, workspaceWindow(records, now, today));
-  },
+  handler: (ctx): Promise<Snapshot | null> => viewerSnapshot(ctx),
 });
+
+/**
+ * The snapshot query's answer for any query that has the caller's session:
+ * the one scoping every reader of a person's records goes through, the read
+ * tools of Ask AI and MCP included.
+ *
+ * @returns As `snapshot`: null without an active account and session.
+ * @throws {z.ZodError} When a stored payload no longer parses.
+ */
+export async function viewerSnapshot(ctx: QueryCtx): Promise<Snapshot | null> {
+  const identity = await activeIdentity(ctx);
+  if (!identity) return null;
+  return identitySnapshot(ctx, identity);
+}
+
+/**
+ * The same snapshot for an account the caller has already authenticated
+ * another way, such as an MCP token, where there is no session. The
+ * account's own active program and groups scope it exactly as they do for
+ * viewerSnapshot: every step stays here, so no caller gets a wider read.
+ *
+ * @param identity - The account and when it proved who it is, shown as
+ *   `authenticatedAt`. The account must have been read in this same query,
+ *   as activeIdentity does, so its role, groups, selected program and active
+ *   flag are those stored now. An older copy may be stale, so only
+ *   identityViewer (convex/assistantTools.ts) calls this for a proven account,
+ *   after reading it again; convex/tenantIsolation.test.ts fails when any
+ *   other file names this function.
+ * @returns As `snapshot`, for that account.
+ * @throws {z.ZodError} When a stored payload no longer parses.
+ */
+export async function identitySnapshot(
+  ctx: QueryCtx,
+  identity: Identity,
+): Promise<Snapshot> {
+  const state = await context(ctx, identity.user);
+  const now = Date.now();
+  if (!isOwnerView(state) && !isBoardView(state))
+    return workspaceSnapshot(ctx, identity, state, now);
+  // The board's "this year" and "this quarter" turn over at the program's
+  // midnight, not the server's UTC one.
+  const today = await recordsDate(ctx, now);
+  const records = await reducedViewRecords(ctx, identity, state, now, today);
+  return addReducedViewExtras(ctx, workspaceWindow(records, now, today));
+}
 
 /**
  * The signed-in account's id, without loading the program. The app asks only
@@ -382,7 +417,11 @@ async function addReducedViewExtras(ctx: QueryCtx, snapshot: Snapshot) {
   return snapshot;
 }
 
-type Identity = { user: Doc<"users">; session: Doc<"authSessions"> };
+/** An account and the moment it proved who it is: a session's or a token's. */
+export type Identity = {
+  user: Doc<"users">;
+  session: Pick<Doc<"authSessions">, "_creationTime">;
+};
 type ProgramState = Awaited<ReturnType<typeof context>>;
 
 async function workspaceSnapshot(
