@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the charts on the maintenance screens: the status
- *   share of the listed inspections and Planning's twelve-month workload,
- *   each with its accessible name, its numbers as text and a drawn plot.
+ *   share of the listed inspections (a ring with no hover card) and
+ *   Planning's twelve-month workload, each with its accessible name, its
+ *   numbers as text and a drawn plot.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/viewport.ts.
  *
@@ -9,7 +10,7 @@
  * It has no flights, so only its two annuals (due in 24 and 84 days) are
  * projected on Planning; both are inspections.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { resizeTo } from "../fixtures/viewport";
 
 const PHONE = { width: 390, height: 844 };
@@ -36,8 +37,13 @@ test("Inspections shows how many listed schedules hold each status", async ({
   // On track is the accent, not the green of airworthy.
   await expect(legend.nth(2).locator(".ds-chart-swatch")).toHaveCSS(
     "background-color",
-    "rgb(37, 99, 235)",
+    "rgb(31, 95, 207)",
   );
+
+  // A ring has no hover card: the legend already lists every part.
+  await hoverRing(page, chart);
+  await expect(chart.locator(".recharts-tooltip-wrapper")).toHaveCount(0);
+  await expect(page.locator(".ds-chart-tip")).toHaveCount(0);
 
   await page.getByLabel("Aircraft", { exact: true }).selectOption({
     label: "N208DF",
@@ -82,6 +88,23 @@ test("Planning charts the items due in each of the next twelve months", async ({
   await resizeTo(page, PHONE);
   await expect(chart).toBeVisible();
 });
+
+// Moves the pointer onto the ring's first part, a point on its outline that
+// the stroke paints, then waits a frame for any hover card to draw.
+async function hoverRing(page: Page, chart: Locator) {
+  const outline = chart.locator(".recharts-pie-sector path").first();
+  const point = await outline.evaluate((path: SVGPathElement) => {
+    const onRing = path.getPointAtLength(path.getTotalLength() / 4);
+    return new DOMPoint(onRing.x, onRing.y).matrixTransform(
+      path.getScreenCTM() ?? undefined,
+    );
+  });
+  await page.mouse.move(point.x - 2, point.y - 2);
+  await page.mouse.move(point.x, point.y);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => done(null))),
+  );
+}
 
 async function openDemo(page: Page, route: string) {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));

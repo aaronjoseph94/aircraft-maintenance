@@ -2,7 +2,8 @@
  * Responsibility: Keeps public/theme-init.js, which cannot import, reading the
  *   same storage keys the app writes, titling the page from the stored
  *   install config only when the schema would accept its name, and setting
- *   the accent the app last painted, else the stored config's.
+ *   the accent the app last painted, else the stored config's, and
+ *   colouring the browser bar with the band once the stylesheets apply.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/design.tsx, LargeText.tsx,
  *   installBranding.ts and src/data/installConfig.ts (read as text),
@@ -22,6 +23,9 @@ const read = (path: string) => readFileSync(path, "utf8");
 const BUILT_IN_TITLE = "Built-in title";
 // U+1F6E9, two UTF-16 units: the schema counts it as one character.
 const SMALL_AIRPLANE = "\u{1F6E9}";
+// The theme-color metas in index.html.
+const SKY = "#1f5fcf";
+const SKY_DARK = "#123a96";
 
 /** The string a module declares as `const <name> = "<value>"`. */
 function declaredKey(source: string, name: string): string {
@@ -133,18 +137,45 @@ describe("the accent before the app loads", () => {
   });
 });
 
+describe("the browser bar before the app loads", () => {
+  it("takes the band colour of the theme and accent at the first frame", () => {
+    expect(pageAfterInit({}, " #a21caf").browserBar).toEqual([
+      "#a21caf",
+      "#a21caf",
+    ]);
+  });
+
+  it("keeps index.html's colours before the stylesheets apply", () => {
+    expect(pageAfterInit({}, "").browserBar).toEqual([SKY, SKY_DARK]);
+  });
+});
+
 function titleAfterInit(stored: string | null): string {
   return pageAfterInit(
     stored === "blocked" ? stored : { "mr-install-config": stored },
   ).title;
 }
 
-// Runs the script over fake storage holding these keys.
+// Runs the script over fake storage holding these keys, then its first
+// frame, with the stylesheets giving the page this --browser-bar.
 function pageAfterInit(
   stored: Readonly<Record<string, string | null>> | "blocked",
-): { title: string; accent?: string } {
+  browserBar = "",
+): { title: string; accent?: string; browserBar: string[] } {
   const attributes: Record<string, string> = {};
+  const metas = [SKY, SKY_DARK].map((content) => ({
+    content,
+    setAttribute(_: string, value: string) {
+      this.content = value;
+    },
+  }));
+  const frames: (() => void)[] = [];
   const page = {
+    requestAnimationFrame: (frame: () => void) => frames.push(frame),
+    getComputedStyle: () => ({
+      getPropertyValue: (name: string) =>
+        name === "--browser-bar" ? browserBar : "",
+    }),
     localStorage: {
       getItem: (key: string) => {
         if (stored === "blocked")
@@ -155,6 +186,8 @@ function pageAfterInit(
     window: { matchMedia: () => ({ matches: false }) },
     document: {
       title: BUILT_IN_TITLE,
+      querySelectorAll: (selector: string) =>
+        selector === 'meta[name="theme-color"]' ? metas : [],
       documentElement: {
         classList: { add: () => {} },
         setAttribute: (name: string, value: string) => {
@@ -164,5 +197,10 @@ function pageAfterInit(
     },
   };
   runInNewContext(read("public/theme-init.js"), page);
-  return { title: page.document.title, accent: attributes["data-accent"] };
+  frames.forEach((frame) => frame());
+  return {
+    title: page.document.title,
+    accent: attributes["data-accent"],
+    browserBar: metas.map((meta) => meta.content),
+  };
 }

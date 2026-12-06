@@ -5,12 +5,13 @@
  *   the page's icon links, the accent to <html data-accent>, the logo version
  *   to the logo's readers; the profile's name, accent and logo win over the
  *   config's once the workspace has them.
- * Layer: UI. Module state read through React hooks, and the page's <html>
- *   and <link>s.
+ * Layer: UI. Module state read through React hooks, and the page's <html>,
+ *   <link>s and browser bar.
  * Dependencies: react, src/data/store.ts, src/domain/branding.ts,
  *   src/domain/hiddenCharacters.ts,
  *   src/domain/installConfig.ts (types), src/domain/installProfile.ts
- *   (type), src/domain/organization.ts, src/domain/productIdentity.ts.
+ *   (type), src/domain/organization.ts, src/domain/productIdentity.ts,
+ *   ./browserBar.
  *
  * Browsers cache an icon by its URL, so a new version in the query makes them
  * fetch the install's current icons. The config comes before sign-in and the
@@ -34,6 +35,7 @@ import type {
 import type { CachedProfile } from "../domain/installProfile";
 import { organizationOf } from "../domain/organization";
 import { PRODUCT_NAME } from "../domain/productIdentity";
+import { paintBrowserBar } from "./browserBar";
 
 const ICON_RELS = ["icon", "apple-touch-icon"];
 const VERSION_QUERY = "?v=";
@@ -78,9 +80,10 @@ const listeners = new Set<() => void>();
  * @param branding - The install's name, environment, icons version, accent
  *   and logo version; an accent id this release lacks paints as the
  *   default.
- * @param doc - The page: its <html> takes `data-accent`, and its links with
- *   an `icon` or `apple-touch-icon` rel token are versioned (links without
- *   an `href` are left alone).
+ * @param doc - The page: its <html> takes `data-accent` (and the browser bar
+ *   that accent's band colour), and its links with an `icon` or
+ *   `apple-touch-icon` rel token are versioned (links without an `href` are
+ *   left alone).
  */
 export function applyInstallBranding(
   branding: Pick<
@@ -107,7 +110,8 @@ export function applyInstallBranding(
  * @param profile - The workspace's cached profile; undefined once it is
  *   gone. A copy without an organization or branding (never saved, or cached
  *   by an older release) keeps the config's name or accent.
- * @param doc - The page whose <html> takes `data-accent`.
+ * @param doc - The page whose <html> takes `data-accent`, and whose browser
+ *   bar takes that accent's band colour.
  */
 export function applyProfileBranding(
   profile: CachedProfile | undefined,
@@ -195,6 +199,7 @@ function paint(doc: Document): void {
   logoVersion = override.logo ? override.logo.version : configLogo;
   const accent = override.accent ?? remembered ?? configAccent;
   doc.documentElement.setAttribute("data-accent", accent);
+  paintBrowserBar(doc);
   if (accent !== painted) rememberAccent(accent);
   painted = accent;
   for (const listener of listeners) listener();

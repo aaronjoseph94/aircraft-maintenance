@@ -16,6 +16,7 @@ import {
   EmptyState,
   Facts,
   ListRow,
+  PageHeader,
   ProgressTrack,
   SearchField,
   Segmented,
@@ -80,6 +81,34 @@ describe("design markup", () => {
     );
     expect(pill).toContain("<svg data-icon");
     expect(pill).not.toContain("ds-pill-dot");
+  });
+
+  it("draws a page header's art beside the heading, hidden from readers", () => {
+    const plain = html(h(PageHeader, { title: "Fleet", accent: "overview" }));
+    expect(plain).toContain('class="ds-page-heading"');
+    expect(plain).toContain('Fleet <span class="ds-accent">overview</span>');
+    expect(plain).not.toContain("has-art");
+    expect(plain).not.toContain("ds-page-art");
+    const art = h("img", { src: "/a.webp", alt: "" });
+    const withArt = html(h(PageHeader, { title: "Fleet", art }));
+    expect(withArt).toContain('class="ds-page-header has-art"');
+    expect(withArt).toContain(
+      '<div class="ds-page-art" aria-hidden="true"><img src="/a.webp" alt=""/></div>',
+    );
+  });
+
+  it("gives a status pill its tone's icon only when asked, and review a dot", () => {
+    const pill = (props: object) =>
+      html(h(StatusPill, { children: "Due", ...props }));
+    const toneIcon = (tone: string) =>
+      pill({ tone, toneIcon: true }).match(/<svg[^>]*>.*?<\/svg>/)?.[0];
+    expect(pill({ tone: "warn" })).toContain("ds-pill-dot");
+    expect(pill({ tone: "warn" })).not.toContain("<svg");
+    const icons = ["good", "warn", "danger", "blue", "neutral"].map(toneIcon);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(toneIcon("warning")).toBe(toneIcon("warn"));
+    expect(pill({ toneIcon: true })).toContain('ds-tone-neutral"><svg');
+    expect(pill({ tone: "review", toneIcon: true })).toContain("ds-pill-dot");
   });
 
   it("lists facts as labelled values, one column each by default", () => {

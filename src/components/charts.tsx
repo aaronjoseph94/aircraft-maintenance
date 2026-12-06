@@ -32,6 +32,7 @@ import {
 } from "./chartData";
 import "../styles/charts.css";
 
+/** The chart data types, re-exported so screens import only from here. */
 export type { ChartFormat, ChartRow, ChartSeries, ChartSlice, ChartTone };
 
 const BarPlot = lazy(() =>
@@ -55,7 +56,10 @@ export type AxisChartProps = {
   series: readonly ChartSeries[];
   /** Heads the category column of the data table, such as "Month". */
   categoryLabel: string;
-  /** Formats axis ticks, tooltips and the data table; plain numbers if left out. */
+  /**
+   * Formats axis ticks, tooltips and the data table; plain numbers if left
+   * out.
+   */
   format?: ChartFormat;
   /** The plot's height in CSS pixels; defaults to 220. */
   height?: number;
@@ -98,7 +102,9 @@ export function BarChart({
  *
  * @param props.slices - Drawn clockwise from the top in this order; parts
  *   of zero keep their legend line but draw nothing.
- * @param props.center - Shown inside the ring, such as the total.
+ * @param props.center - Shown inside the ring, such as the total. Kept for
+ *   screens not yet on the Sky layout, which shows no figure in the ring.
+ * @param props.hideOnPhone - Hides the whole figure below 760px.
  * @returns A figure named by `label`; the legend is its text alternative.
  */
 export function Donut({
@@ -132,7 +138,7 @@ export function Donut({
         <PlotBoundary fallback={null}>
           <Suspense fallback={<span className="ds-chart-loading round" />}>
             <div className="ds-chart-plot" aria-hidden="true">
-              <DonutPlot slices={slices} format={format} />
+              <DonutPlot slices={slices} />
             </div>
           </Suspense>
         </PlotBoundary>
@@ -151,7 +157,8 @@ export function Donut({
  *   "8.8 h remaining"; shown at the right and read as the meter's value.
  * @param props.tone - "warn" and "danger" only when the amount is a status;
  *   the words must say so too.
- * @param props.note - A light line under the track, such as "Due at 2,350.0 h".
+ * @param props.note - A light line under the track, such as "Due at
+ *   2,350.0 h".
  */
 export function Meter({
   label,

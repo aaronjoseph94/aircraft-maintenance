@@ -1,0 +1,353 @@
+/**
+ * Responsibility: Pins the palette's promises in both themes: WCAG 2.2 AA
+ *   contrast for each text, status, control and chart colour on the surfaces
+ *   it is drawn on, white text and the focus ring on the header band, a dark
+ *   value for every colour, no brown anywhere, and a browser bar that
+ *   matches the band.
+ * Layer: Test. Vitest suite; reads the stylesheet and the page, never writes.
+ * Dependencies: src/styles/tokens.css, index.html, node:fs, node:path.
+ */
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+type Palette = Map<string, string>;
+type Pair = [front: string, back: string];
+
+const REPO_ROOT = join(import.meta.dirname, "../..");
+// WCAG 2.2: SC 1.4.3 for text, SC 1.4.11 for controls and graphics.
+const TEXT_MIN_CONTRAST = 4.5;
+const UI_MIN_CONTRAST = 3;
+// Page, card, inset and a field's fill: every colour below is drawn on each.
+// In dark the page is black and the rest near-black greys.
+const SURFACES = ["bg", "surface", "surface2", "field"];
+const TEXT_ON_SURFACES = [
+  "text",
+  "muted",
+  "faint",
+  "blue",
+  "blue-ink",
+  "good",
+  "warn",
+  "danger",
+  "review",
+];
+const STATUS_WASHES = [
+  "good-bg",
+  "warn-bg",
+  "danger-bg",
+  "active-bg",
+  "review-bg",
+  "neutral-bg",
+];
+// A highlighted row keeps its title, its muted lines and its links.
+const ROW_WASHES = ["row-hover-bg", "row-selected-bg"];
+// Buttons, chips, pills, selected rows and the tinted notices.
+const LABELS_ON_FILLS: Pair[] = [
+  ["on-blue", "blue-fill"],
+  ["blue-on-white", "on-blue"],
+  ["blue-on-soft", "blue-soft"],
+  ["muted", "blue-soft"],
+  ["text", "selected"],
+  ...ROW_WASHES.flatMap((wash) =>
+    ["text", "muted", "blue-ink"].map((ink): Pair => [ink, wash]),
+  ),
+  ["good", "good-bg"],
+  ["danger", "danger-bg"],
+  ["review", "review-bg"],
+  ["blue-ink", "active-bg"],
+  ...STATUS_WASHES.flatMap((wash) =>
+    ["text", "muted"].map((ink): Pair => [ink, wash]),
+  ),
+];
+// The band's colour stops under white text, darkest to lightest.
+const BAND_TEXT_STOPS = ["band-deep", "blue-fill", "band-text-end"];
+const STATUS_DOTS: Pair[] = [
+  ["good-dot", "good-bg"],
+  ["warn-dot", "warn-bg"],
+  ["danger-dot", "danger-bg"],
+  ["active-dot", "active-bg"],
+  ["review-dot", "review-bg"],
+  ["neutral-dot", "neutral-bg"],
+];
+// A status icon or dot drawn straight on the page, a card or an inset. A
+// caution icon is --warn-icon.
+const STATUS_MARKS = [
+  "good-dot",
+  "danger-dot",
+  "active-dot",
+  "review-dot",
+  "neutral-dot",
+  "warn-icon",
+];
+// The focus ring is --blue, which the text minimum already holds higher.
+const CONTROL_EDGES = ["field-border", "switch-off"];
+// A card holds the plots; an inset is the track of a stacked bar and a meter.
+const CHART_SURFACES = ["surface", "surface2"];
+const CHART_FILLS = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-slate",
+  "chart-good",
+  "chart-warn",
+  "chart-danger",
+  "series-1",
+  "series-2",
+  "series-3",
+  "series-4",
+];
+// Gold cannot reach 3:1 on white without turning brown, which the owner
+// ruled out; a caution dot or segment always carries a label or a legend
+// entry.
+const LIGHT_CHART_EXEMPT = ["chart-warn"];
+const LIGHT_DOT_EXEMPT = "warn-dot";
+// The owner chose a gold caution icon in light too (1.89:1 on white). Caution is
+// never colour alone: the icon's shape and the ink status words carry it
+// (WCAG 1.4.1). Dark still holds 3:1.
+const LIGHT_ICON_EXEMPT = "warn-icon";
+// Colours that hold in both themes: white and the labels on white chips,
+// and the band's light-only stops.
+const SHARED_BY_THEMES = [
+  "on-blue",
+  "blue-on-white",
+  "sky",
+  "sky-pale",
+  "on-band",
+  "on-band-soft",
+  "band-ink",
+];
+// Hue, in degrees. Orange runs from red-orange to gold; a yellow-range hue
+// reads as brown, tan or olive once it is dark, and stays gold while light.
+const ORANGE_HUES = [12, 38];
+const YELLOW_HUES = [38, 70];
+const BROWN_MAX_LIGHTNESS = 0.45;
+// Below this a colour is a grey, whatever its hue.
+const TINT_MIN_SATURATION = 0.2;
+
+const css = readFileSync(join(REPO_ROOT, "src/styles/tokens.css"), "utf8");
+const light = declarations(/:root \{([^}]*)\}/);
+const darkOwn = declarations(/\.dark \{([^}]*)\}/);
+// Dark overrides light; a token it leaves out keeps the light value.
+const dark: Palette = new Map([...light, ...darkOwn]);
+const THEMES: [name: string, palette: Palette][] = [
+  ["light", light],
+  ["dark", dark],
+];
+
+describe.each(THEMES)("the %s palette", (_name, palette) => {
+  it("keeps text at 4.5:1 on the page, a card and an inset", () => {
+    const pairs = TEXT_ON_SURFACES.flatMap(onEachSurface);
+    expect(below(palette, pairs, TEXT_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("keeps labels at 4.5:1 on their fills, and ink on every status wash", () => {
+    expect(below(palette, LABELS_ON_FILLS, TEXT_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("keeps white text at 4.5:1 along the header band", () => {
+    const pairs = BAND_TEXT_STOPS.map((stop): Pair => ["on-band", stop]);
+    expect(below(palette, pairs, TEXT_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("keeps the band's focus ring at 3:1 on every stop of the band", () => {
+    const ink = colour(palette, "band-focus-ink");
+    const halo = colour(palette, haloToken(palette));
+    const faint = bandStops(palette).filter(
+      (stop) =>
+        Math.max(contrast(ink, stop), contrast(halo, stop)) < UI_MIN_CONTRAST,
+    );
+    expect(faint).toEqual([]);
+  });
+
+  it("keeps status icons and dots at 3:1 on each surface, all but the gold icon in light", () => {
+    const pairs = STATUS_MARKS.filter(
+      (mark) => palette === dark || mark !== LIGHT_ICON_EXEMPT,
+    ).flatMap(onEachSurface);
+    expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("keeps each status dot at 3:1 on its wash, all but gold in light", () => {
+    const pairs = STATUS_DOTS.filter(
+      ([dot]) => palette === dark || dot !== LIGHT_DOT_EXEMPT,
+    );
+    expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("has no brown, tan, orange or amber", () => {
+    const brown = [...palette.keys()].filter((name) => {
+      const value = palette.get(name) ?? "";
+      return /^#[0-9a-f]{6}$/.test(value) && isBrownOrOrange(value);
+    });
+    expect(brown).toEqual([]);
+  });
+});
+
+describe("the light palette's graphics", () => {
+  it("draws a caution icon in the gold of the caution dot", () => {
+    expect(colour(light, "warn-icon")).toBe(colour(light, "warn-dot"));
+  });
+
+  it("keeps chart fills at 3:1 on a card, all but gold", () => {
+    const pairs = CHART_FILLS.map((fill): Pair => [fill, "surface"]);
+    expect(below(light, pairs, UI_MIN_CONTRAST)).toEqual(
+      LIGHT_CHART_EXEMPT.map((fill) => expect.stringContaining(`--${fill} `)),
+    );
+  });
+});
+
+describe("the dark palette's graphics", () => {
+  it("keeps a caution chip's icon at 3:1 on its wash", () => {
+    const pairs: Pair[] = [["warn-icon", "warn-bg"]];
+    expect(below(dark, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("keeps field borders and the off switch at 3:1", () => {
+    const pairs = CONTROL_EDGES.flatMap(onEachSurface);
+    expect(below(dark, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+
+  it("draws caution in gold, apart from the neutral chip", () => {
+    expect(colour(dark, "warn-icon")).toBe(colour(dark, "warn-dot"));
+    expect(colour(dark, "warn-dot")).not.toBe(colour(dark, "neutral-dot"));
+    expect(dark.get("warn-line")).not.toBe("transparent");
+  });
+
+  it("keeps chart fills at 3:1 on a card and on a bar's track", () => {
+    const pairs = CHART_FILLS.flatMap((fill) =>
+      CHART_SURFACES.map((surface): Pair => [fill, surface]),
+    );
+    expect(below(dark, pairs, UI_MIN_CONTRAST)).toEqual([]);
+  });
+});
+
+it("gives every colour a dark value, but the few that hold in both", () => {
+  const lightOnly = [...light]
+    .filter(([name, value]) => /#[0-9a-f]{6}/.test(value) && !darkOwn.has(name))
+    .map(([name]) => name);
+  expect(lightOnly).toEqual(SHARED_BY_THEMES);
+});
+
+it("colours the browser bar as the header band in each theme", () => {
+  const page = readFileSync(join(REPO_ROOT, "index.html"), "utf8");
+  expect(themeColor(page, "light")).toBe(colour(light, "browser-bar"));
+  expect(themeColor(page, "dark")).toBe(colour(dark, "browser-bar"));
+});
+
+/** The custom properties declared in the first block `block` matches. */
+function declarations(block: RegExp): Palette {
+  const body = css.match(block)?.[1];
+  if (!body) throw new Error(`tokens.css has no block matching ${block}.`);
+  return new Map(
+    [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [
+      m[1],
+      m[2].trim(),
+    ]),
+  );
+}
+
+/** A token's colour as #rrggbb, following `var(--other)` aliases. */
+function colour(palette: Palette, name: string): string {
+  const value = palette.get(name);
+  if (!value) throw new Error(`tokens.css does not define --${name}.`);
+  const alias = value.match(/^var\(--([a-z0-9-]+)\)$/);
+  if (alias) return colour(palette, alias[1]);
+  if (!/^#[0-9a-f]{6}$/.test(value))
+    throw new Error(`--${name} is not a #rrggbb colour: ${value}`);
+  return value;
+}
+
+/** The colours of the `--band` gradient's stops, left to right. */
+function bandStops(palette: Palette): string[] {
+  const band = palette.get("band") ?? "";
+  const stops = [...band.matchAll(/(var\(--([a-z0-9-]+)\)|#[0-9a-f]{6})/g)];
+  if (stops.length === 0) throw new Error(`--band has no colour stops.`);
+  return stops.map((m) => (m[2] ? colour(palette, m[2]) : m[1]));
+}
+
+/** The token that colours the white halo inside the band's focus outline. */
+function haloToken(palette: Palette): string {
+  const name = palette.get("band-focus-halo")?.match(/var\(--([a-z0-9-]+)\)/);
+  if (!name) throw new Error("--band-focus-halo names no colour token.");
+  return name[1];
+}
+
+function channels(hex: string): number[] {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+// WCAG 2.2 relative luminance of an sRGB colour.
+function luminance(hex: string): number {
+  const [red, green, blue] = channels(hex).map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// Hue in degrees, then saturation and lightness from 0 to 1 (HSL).
+function hsl(hex: string): [hue: number, saturation: number, light: number] {
+  const [red, green, blue] = channels(hex).map((value) => value / 255);
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const lightness = (max + min) / 2;
+  if (max === min) return [0, 0, lightness];
+  const spread = max - min;
+  const saturation = spread / (1 - Math.abs(2 * lightness - 1));
+  if (max === red)
+    return [
+      (60 * ((green - blue) / spread) + 360) % 360,
+      saturation,
+      lightness,
+    ];
+  if (max === green)
+    return [60 * ((blue - red) / spread) + 120, saturation, lightness];
+  return [60 * ((red - green) / spread) + 240, saturation, lightness];
+}
+
+function isBrownOrOrange(hex: string): boolean {
+  const [hue, saturation, lightness] = hsl(hex);
+  if (saturation < TINT_MIN_SATURATION) return false;
+  const within = ([from, to]: number[]) => hue >= from && hue < to;
+  return (
+    within(ORANGE_HUES) ||
+    (within(YELLOW_HUES) && lightness < BROWN_MAX_LIGHTNESS)
+  );
+}
+
+function onEachSurface(front: string): Pair[] {
+  return SURFACES.map((surface): Pair => [front, surface]);
+}
+
+/** The pairs under `minimum`, as "--a on --b: ratio", for a readable diff. */
+function below(palette: Palette, pairs: Pair[], minimum: number): string[] {
+  return pairs
+    .map(([front, back]) => ({
+      pair: `--${front} on --${back}`,
+      ratio: contrast(colour(palette, front), colour(palette, back)),
+    }))
+    .filter(({ ratio }) => ratio < minimum)
+    .map(({ pair, ratio }) => `${pair}: ${ratio.toFixed(2)}`);
+}
+
+/** The `theme-color` the page declares for a device in `scheme`. */
+function themeColor(page: string, scheme: "light" | "dark"): string {
+  const meta = [...page.matchAll(/<meta\b[^>]*>/g)]
+    .map((m) => m[0])
+    .find(
+      (tag) =>
+        tag.includes('name="theme-color"') &&
+        tag.includes(`(prefers-color-scheme: ${scheme})`),
+    );
+  const content = meta?.match(/content="([^"]+)"/)?.[1];
+  if (!content) throw new Error(`index.html has no ${scheme} theme-color.`);
+  return content;
+}

@@ -5,7 +5,7 @@
  * Layer: UI. Presentational React components and hooks; no workspace data
  *   beyond the install's aircraft photo address.
  * Dependencies: react, @phosphor-icons/react, src/styles/design.css,
- *   ./brandingImages.
+ *   ./brandingImages, ./browserBar.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -27,8 +27,18 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
-import { MagnifyingGlass, X, type IconWeight } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  Circle,
+  Info,
+  MagnifyingGlass,
+  WarningCircle,
+  WarningOctagon,
+  X,
+  type IconWeight,
+} from "@phosphor-icons/react";
 import { useBrandingImageSrc } from "./brandingImages";
+import { paintBrowserBar } from "./browserBar";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
@@ -44,13 +54,20 @@ const AIRCRAFT_SRC = "/branding/aircraft.webp";
 const AIRCRAFT_PIXELS = { width: 640, height: 250 } as const;
 const AIRCRAFT_WIDTH = 128;
 const PILL_ICON_SIZE = 14;
+// A status needs a word and an icon, never colour alone; each tone has one.
+const TONE_ICON: Record<Tone, IconType> = {
+  good: CheckCircle,
+  warn: WarningCircle,
+  danger: WarningOctagon,
+  blue: Info,
+  neutral: Circle,
+};
 // Enough cards to fill a desktop row and hint at more below.
 const SKELETON_PAGE_CARDS = 4;
 
 /**
  * A Phosphor icon component, passed as `Airplane`, not `<Airplane />`.
- * Weights: regular by default, duotone in KPI and list tiles (set here),
- * bold inside primary buttons, fill for a selected favourite star.
+ * Weight: regular everywhere, buttons included, as in the menu bar.
  */
 export type IconType = ComponentType<{
   size?: number | string;
@@ -64,6 +81,17 @@ export type IconType = ComponentType<{
 export type Tone = "good" | "warn" | "danger" | "neutral" | "blue";
 // Older screens name the warn tone "warning"; both are accepted.
 type ToneInput = Tone | "warning";
+/**
+ * A status pill's tone: a {@link Tone}, or "review" for a record that waits
+ * for a sign-off or an approval.
+ */
+export type PillTone = Tone | "review";
+type PageHeadingProps = {
+  eyebrow?: string;
+  title: string;
+  accent?: string;
+  description?: ReactNode;
+};
 type DialogProps = {
   onClose: () => void;
   title: string;
@@ -176,47 +204,49 @@ export function useTheme() {
 /* ───────────────────────────── Layout ──────────────────────────── */
 
 /**
- * A page's heading block: small uppercase eyebrow, large h1, light
- * description, and actions on the right that wrap on phones.
+ * A page's heading block, drawn on the sky band the content sheet overlaps:
+ * small uppercase eyebrow (the screen's group), large light h1, a one-line
+ * description, and actions on the right that wrap under the text on phones.
+ * Inside a dialog it is a plain heading with no band.
  *
- * @param props.accent - A second clause in blue inside the same h1: "Your
- *   fleet," and "at a glance." read "Your fleet, at a glance.".
+ * @param props.accent - A second clause in blue inside the same h1: "Fleet"
+ *   and "overview" read "Fleet overview".
  * @param props.hero - Kept for older callers; every page heading is now the
  *   same size.
+ * @param props.art - A picture for the band's right, such as
+ *   `<AircraftPicture>`, drawn in a fixed 64:25 box beside the text from
+ *   760 px and smaller under it below. Hidden from assistive technology, so
+ *   pass art only where the page already says what it shows.
  */
 export function PageHeader({
-  eyebrow,
-  title,
-  accent,
-  description,
   actions,
+  art,
   hero = false,
   className,
-}: {
-  eyebrow?: string;
-  title: string;
-  accent?: string;
-  description?: ReactNode;
+  ...heading
+}: PageHeadingProps & {
   actions?: ReactNode;
+  art?: ReactNode;
   hero?: boolean;
   className?: string;
 }) {
+  const hasArt = Boolean(art);
   return (
-    <header className={cx("ds-page-header", hero && "hero", className)}>
-      <div>
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-        <h1>
-          {title}
-          {accent && (
-            <>
-              {" "}
-              <span className="ds-accent">{accent}</span>
-            </>
-          )}
-        </h1>
-        {description && <p className="ds-page-description">{description}</p>}
-      </div>
+    <header
+      className={cx(
+        "ds-page-header",
+        hero && "hero",
+        hasArt && "has-art",
+        className,
+      )}
+    >
+      <PageHeading {...heading} />
       {actions && <div className="ds-page-actions">{actions}</div>}
+      {hasArt && (
+        <div className="ds-page-art" aria-hidden="true">
+          {art}
+        </div>
+      )}
     </header>
   );
 }
@@ -302,28 +332,36 @@ export function SearchField({
 /* ───────────────────────── Status / data ───────────────────────── */
 
 /**
- * A status pill: a word with an icon or a coloured dot, so status never
- * rests on colour alone.
+ * A status pill: a word in ink on a tinted chip, with an icon or a coloured
+ * dot, so status never rests on colour alone.
  *
- * @param props.tone - Defaults to neutral.
+ * @param props.tone - Defaults to neutral; "blue" is work under way.
  * @param props.icon - Shown in place of the dot.
+ * @param props.toneIcon - Without `icon`, shows the tone's own icon (check,
+ *   caution, stop, info or ring); a "review" pill keeps its dot.
  * @param props.dot - False leaves the dot out.
  */
 export function StatusPill({
   tone: t,
-  icon: Icon,
+  icon,
+  toneIcon = false,
   dot = true,
   children,
   className,
 }: {
-  tone?: ToneInput;
+  tone?: ToneInput | "review";
   icon?: IconType;
+  toneIcon?: boolean;
   dot?: boolean;
   children: ReactNode;
   className?: string;
 }) {
+  const resolved = t === "review" ? t : tone(t);
+  const Icon =
+    icon ?? (toneIcon && resolved !== "review" ? TONE_ICON[resolved] : null);
+  const toneClass = "ds-tone-" + resolved;
   return (
-    <span className={cx("ds-pill", "ds-tone-" + tone(t), className)}>
+    <span className={cx("ds-pill", toneClass, className)}>
       {Icon && <Icon size={PILL_ICON_SIZE} aria-hidden="true" />}
       {!Icon && dot && <span className="ds-pill-dot" aria-hidden="true" />}
       {children}
@@ -369,37 +407,36 @@ export function Facts({
 }
 
 /**
- * A Phosphor icon in a tone's colour; decorative, so hidden from screen
- * readers.
+ * A Phosphor icon, in the regular weight, in a tone's colour; decorative, so
+ * hidden from screen readers.
  *
- * @param props.tone - Defaults to blue.
+ * @param props.tone - Defaults to blue; "review" for a record that waits for
+ *   a sign-off.
  * @param props.size - lg (the default), md or sm.
- * @param props.weight - Defaults to duotone.
  */
 export function IconTile({
   icon: Icon,
   tone: t,
   size = "lg",
-  weight = "duotone",
   className,
 }: {
   icon: IconType;
-  tone?: ToneInput;
+  tone?: ToneInput | "review";
   size?: "lg" | "md" | "sm";
-  weight?: IconWeight;
   className?: string;
 }) {
+  const resolved = t === "review" ? t : tone(t, "blue");
   return (
     <span
       className={cx(
         "ds-icon-tile",
         size !== "lg" && size,
-        "ds-tone-" + tone(t, "blue"),
+        "ds-tone-" + resolved,
         className,
       )}
       aria-hidden="true"
     >
-      <Icon size={TILE_ICON_SIZES[size]} weight={weight} aria-hidden="true" />
+      <Icon size={TILE_ICON_SIZES[size]} weight="regular" aria-hidden="true" />
     </span>
   );
 }
@@ -433,7 +470,7 @@ export function KpiStrip({
  *
  * @param props.tone - The icon's tone; defaults to blue.
  * @param props.valueTone - Colours the value, such as warn for inspections
- *   coming due or danger for open discrepancies.
+ *   coming due or danger for overdue ones.
  */
 export function KpiTile({
   label,
@@ -446,7 +483,7 @@ export function KpiTile({
   label: ReactNode;
   value: ReactNode;
   icon?: IconType;
-  tone?: ToneInput;
+  tone?: ToneInput | "review";
   valueTone?: ToneInput;
   footnote?: ReactNode;
 }) {
@@ -497,7 +534,7 @@ export function StatTile({
 }
 
 /**
- * A progress bar.
+ * A progress bar: a rounded fill on a rounded track.
  *
  * @param props.value - From 0 to 1; clamped, and shown to a tenth of a
  *   percent.
@@ -541,9 +578,9 @@ export function ProgressTrack({
 
 /**
  * A loading placeholder shaped like what is coming, so content does not pop
- * in: a page heading over a grid of cards, or one section card. The shapes
- * pulse unless the user prefers reduced motion, and screen readers hear one
- * polite "Loading" instead of them.
+ * in: a page heading on the sky band over a grid of cards, or one section
+ * card. The shapes pulse unless the user prefers reduced motion, and screen
+ * readers hear one polite "Loading" instead of them.
  *
  * @param props.shape - "page" (the default) or "section".
  */
@@ -552,7 +589,10 @@ export function Skeleton({ shape = "page" }: { shape?: "page" | "section" }) {
   return (
     <div className={cx("ds-skeleton", shape)} role="status">
       <span className="sr-only">Loading</span>
-      <div className="ds-skeleton-head" aria-hidden="true">
+      <div
+        className={cx("ds-skeleton-head", shape === "page" && "ds-page-header")}
+        aria-hidden="true"
+      >
         <span className="ds-skeleton-line title" />
         <span className="ds-skeleton-line" />
       </div>
@@ -668,7 +708,7 @@ export function NoticeBar({
     >
       {Icon && (
         <span className="ds-notice-icon">
-          <Icon size={INLINE_ICON_SIZE} weight="duotone" aria-hidden="true" />
+          <Icon size={INLINE_ICON_SIZE} weight="regular" aria-hidden="true" />
         </span>
       )}
       <div className="ds-notice-body">{children}</div>
@@ -1043,8 +1083,9 @@ function followSystemTheme() {
 }
 
 function applyTheme(theme: Theme) {
-  if (typeof document !== "undefined")
-    document.documentElement.classList.toggle("dark", theme === "dark");
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  paintBrowserBar(document);
 }
 
 // Surfaces with a colour transition (cards, the page, controls) would fade
@@ -1075,6 +1116,29 @@ function progressRole(label: string | undefined, pct: number) {
     "aria-valuemax": 100,
     "aria-valuenow": pct,
   } as const;
+}
+
+function PageHeading({
+  eyebrow,
+  title,
+  accent,
+  description,
+}: PageHeadingProps) {
+  return (
+    <div className="ds-page-heading">
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+      <h1>
+        {title}
+        {accent && (
+          <>
+            {" "}
+            <span className="ds-accent">{accent}</span>
+          </>
+        )}
+      </h1>
+      {description && <p className="ds-page-description">{description}</p>}
+    </div>
+  );
 }
 
 function ListRowContent({
@@ -1124,13 +1188,7 @@ function SegmentButton({
       aria-current={mode === "current" && selected ? "page" : undefined}
       onClick={() => onChange(o.value)}
     >
-      {Icon && (
-        <Icon
-          size={17}
-          weight={selected ? "duotone" : "regular"}
-          aria-hidden="true"
-        />
-      )}
+      {Icon && <Icon size={17} weight="regular" aria-hidden="true" />}
       {o.label}
       {o.count !== undefined && o.count !== "" && (
         <span className="ds-seg-count" aria-hidden="true">

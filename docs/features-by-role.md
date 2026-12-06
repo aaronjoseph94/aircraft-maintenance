@@ -51,7 +51,7 @@
 
 ## The look
 
-- **One design across the app**: white pages and cards, the Outfit font, one accent colour (Cobalt, #2563EB, unless a system administrator picks another of the six presets under [Settings → Organization → Look](organization.md#look)), and status colours kept for status only (green for airworthy, amber for due soon, red for grounded or overdue), always with a word and an icon.
+- **One design across the app**: white pages and cards, the Outfit font, one accent colour (Cobalt, the Sky blue #1F5FCF, unless a system administrator picks another of the six presets under [Settings → Organization → Look](organization.md#look)), and status colours kept for status only (green for airworthy, amber for due soon, red for grounded or overdue), always with a word and an icon.
 - **Navigation**: a white sidebar on desktops grouped under Fly, Maintain and Manage, an icon rail on tablets, and a bottom tab bar with **Log flight** and a **More** sheet on phones. Lists restack on phones instead of scrolling sideways.
 - **Charts** for fleet readiness and hours flown, inspections, the flight log, work orders, stock levels, costs and more, each with a text alternative.
 - **A stock Cessna picture** on every aircraft card until an aircraft photo is uploaded, and icons from Phosphor. Motion is subtle and stops when the device asks for reduced motion.

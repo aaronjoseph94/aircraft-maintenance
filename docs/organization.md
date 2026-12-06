@@ -66,12 +66,19 @@ again replaces them.
 ## Look
 
 The **Look** block (`/settings#organization-look`) sets the install's
-**accent color**: Cobalt (the standard), Navy, Indigo, Violet, Plum or
-Slate. A preview shows a button, a link and a tab in the chosen color before
-you save.
+**accent color**: Cobalt (the standard, Sky blue `#1F5FCF`), Navy, Indigo,
+Violet, Plum or Slate. A preview shows a button, a link and a tab in the
+chosen color before you save.
 
-**Where it shows.** Buttons, links, focus rings, tabs and charts, in every
-view and on the sign-in screen, in the light and dark themes. Status keeps
+**Cobalt changed with the Sky design.** The standard accent was `#2563EB`
+and is now the Sky blue `#1F5FCF` (`#9CBCFF` in the dark theme), under the
+same name. Every install on Cobalt, chosen or by default, turns Sky blue on
+update with nothing to save. Home-screen icons generated from the accent
+before the update keep the old blue until they are generated again.
+
+**Where it shows.** Buttons, links, focus rings, tabs, charts and the
+header band, with the phone browser's bar over it, in every view and on the
+sign-in screen, in the light and dark themes. Status keeps
 its own colors (green, amber and red), and PDFs, email and the home-screen
 icon's theme color keep the standard look.
 
