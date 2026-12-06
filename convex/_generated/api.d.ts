@@ -97,6 +97,7 @@ import type * as spruceHttp from "../spruceHttp.js";
 import type * as storageReferences from "../storageReferences.js";
 import type * as taskCards from "../taskCards.js";
 import type * as taskImports from "../taskImports.js";
+import type * as tracking from "../tracking.js";
 import type * as trackingBudget from "../trackingBudget.js";
 import type * as trackingFetch from "../trackingFetch.js";
 import type * as trackingGuards from "../trackingGuards.js";
@@ -207,6 +208,7 @@ declare const fullApi: ApiFromModules<{
   storageReferences: typeof storageReferences;
   taskCards: typeof taskCards;
   taskImports: typeof taskImports;
+  tracking: typeof tracking;
   trackingBudget: typeof trackingBudget;
   trackingFetch: typeof trackingFetch;
   trackingGuards: typeof trackingGuards;

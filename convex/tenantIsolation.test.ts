@@ -122,6 +122,10 @@ const DOCUMENT_NOT_FOUND = "Document not found.";
 const LICENSE_COPY_NOT_FOUND = "License copy not found.";
 const EVIDENCE_NOT_FOUND = "Evidence not found.";
 const NO_SESSION = "An active account and session are required.";
+const TRACKING_DENIED =
+  "You do not have permission to see tracking for this aircraft.";
+// Stands in for a sealed key: no case may get as far as opening it.
+const SEALED_PLACEHOLDER = "enc:v2:not-a-real-sealed-key";
 
 type Kind = "query" | "mutation" | "action";
 type Convex = TestConvex<typeof schema>;
@@ -735,6 +739,15 @@ const CASES: Case[] = [
   callAction(api.aircraftSpruceActions.search, "program A", () =>
     stampA({ search: "filter" }),
   ).refuses(STALE_PROGRAM),
+  callAction(api.tracking.locate, "A's aircraft", (a) =>
+    stampB({ aircraftUuid: a.row.aircraft.uuid }),
+  ).refuses(TRACKING_DENIED),
+  callAction(api.tracking.locate, "program A", (a) =>
+    stampA({ aircraftUuid: a.row.aircraft.uuid }),
+  ).refuses(STALE_PROGRAM),
+  callAction(api.tracking.route, "A's flight", (a) =>
+    stampB({ flightUuid: a.row.flights.uuid }),
+  ).refuses(FLIGHT_NOT_FOUND),
   callQuery(api.groupDeletion.preview, "A's administrators", (a) =>
     stampB({ id: a.adminGroup }),
   ).refuses(GROUP_NOT_FOUND),
@@ -1311,6 +1324,7 @@ async function seedWorld(
     const groups = await addProgramB(ctx);
     const alice = await addUser(ctx, ALICE_EMAIL, [groups.aAdmins], PROGRAM_A);
     await addFilesOfA(ctx, alice.id);
+    await switchTrackingOn(ctx);
     const own = role === "board" ? groups.bBoard : groups.bAdmins;
     const attackerGroups = memberOfA ? [own, groups.aReaders] : [own];
     const email = "attacker@example.test";
@@ -1321,6 +1335,15 @@ async function seedWorld(
   const a = await t.run((ctx) => readProgramA(ctx, people.alice.id));
   const attacker = t.withIdentity(people.attacker);
   return { t, a, me: people.attacker.id, attacker };
+}
+
+// On, so the tracking cases meet the aircraft checks and not the off switch.
+async function switchTrackingOn(ctx: MutationCtx) {
+  await ctx.db.insert("trackingSettings", {
+    settings: { ...DEFAULT_TRACKING_SETTINGS, enabled: true },
+    flightawareKey: SEALED_PLACEHOLDER,
+    updatedAt: 0,
+  });
 }
 
 async function seedSampleProgram(t: Convex) {
