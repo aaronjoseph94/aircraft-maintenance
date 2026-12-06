@@ -614,7 +614,9 @@ function resolveExplicitEvents(
 // An event overrides only the counters it changed, on top of the flights
 // before it. What it set stands as set: counters are often brought up to date
 // before the paper log is entered, so a flight logged later and dated before
-// the change is accepted, and its readings count only up to the change (the
+// the change is accepted, and its readings count only up to the change: it
+// adds nothing to a counter the change set, so a set time source reading
+// leaves its hours out of total time, inspections and component time (the
 // decision table is in docs/aircraft-programs.md). The one reading it relies
 // on without setting is the time source in use after a time source or total
 // time adjustment change, because total time adds that reading to the
