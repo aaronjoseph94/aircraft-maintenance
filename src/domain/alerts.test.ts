@@ -3,8 +3,8 @@
  *   the email preference and the digest email.
  * Layer: Test. Vitest over pure domain functions.
  * Dependencies: src/domain/alerts.ts, alertDigest.ts, airworthiness.ts,
- *   components.ts, faa.ts, model.ts; src/data/demo.ts (seed),
- *   tests/fixtures/dueFleet.ts.
+ *   components.ts, faa.ts, management.ts, model.ts, navigation.ts,
+ *   programs.ts; src/data/demo.ts (seed), tests/fixtures/dueFleet.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -33,7 +33,15 @@ import {
 import { adAircraftUuid } from "./adOwnership";
 import type { Component, ComponentRequirement } from "./components";
 import type { FaaCandidate } from "./faa";
-import { totalSeconds, type Snapshot } from "./model";
+import type { Stock } from "./management";
+import {
+  totalSeconds,
+  type Flight,
+  type Permission,
+  type Snapshot,
+} from "./model";
+import { menuPaths } from "./navigation";
+import { scopedSnapshot } from "./programs";
 
 const today = "2026-10-30";
 const plus = (days: number) =>
@@ -408,6 +416,240 @@ describe("permission filtering", () => {
     expect(
       computeAlerts({ ...limited, user: { ...pilot, active: false } }, today),
     ).toEqual([]);
+  });
+});
+
+// A member of the demo program: with `permissions` on every aircraft, or
+// administering the program when `programAdmin`.
+function asMember(
+  s: Snapshot,
+  permissions: Permission[],
+  programAdmin = false,
+): Snapshot {
+  return {
+    ...s,
+    user: {
+      ...s.members[1],
+      id: "viewer",
+      groupIds: ["viewers"],
+      activeProgramUuid: "demo-program",
+    },
+    groups: [
+      {
+        id: "viewers",
+        name: "Viewers",
+        programUuid: "demo-program",
+        aircraftIds: [],
+        permissions: ["read", ...permissions],
+        programAdmin,
+      },
+    ],
+  };
+}
+
+describe("low-stock alerts", () => {
+  const lot = (quantity: number, minimum = 2, uuid = "lot"): Stock => ({
+    kind: "stock",
+    uuid,
+    version: 1,
+    partNumber: "CH48110-1",
+    description: "Oil filter",
+    alternates: "",
+    category: "part",
+    condition: "new",
+    locationUuid: "shelf",
+    quantity,
+    minimum,
+  });
+  const withLots = (...lots: Stock[]): Snapshot => ({
+    ...fleet(),
+    management: lots,
+  });
+  const stockAlerts = (s: Snapshot) =>
+    computeAlerts(s, today).filter((a) => a.kind === "low-stock");
+
+  it("alerts at and below the minimum, not above it", () => {
+    expect(stockAlerts(withLots(lot(3)))).toEqual([]);
+    expect(stockAlerts(withLots(lot(2)))).toEqual([
+      {
+        key: "low-stock|lot",
+        kind: "low-stock",
+        severity: "warning",
+        title: "Oil filter needs replenishment",
+        detail: "P/N CH48110-1 · 2 on hand, minimum 2",
+        entityUuid: "lot",
+        link: "/inventory",
+      },
+    ]);
+    expect(stockAlerts(withLots(lot(1)))).toHaveLength(1);
+    expect(stockAlerts(withLots(lot(0)))).toHaveLength(1);
+  });
+  it("keys the alert by the lot alone, so a count that moves while low is not a new alert", () => {
+    const key = (q: number) => stockAlerts(withLots(lot(q)))[0].key;
+    expect(key(1)).toBe(key(2));
+    expect(key(0)).toBe(key(2));
+  });
+  it("raises one alert per lot", () => {
+    const alerts = stockAlerts(withLots(lot(0), lot(1, 2, "lot-2"), lot(5)));
+    expect(alerts.map((a) => a.entityUuid).sort()).toEqual(["lot", "lot-2"]);
+  });
+  // Characterizes current behaviour: the alert follows needsReorder, as the
+  // Inventory screen's "at or below reorder" count does, so a lot with a zero
+  // minimum alerts only once it is empty.
+  it("alerts a lot with a zero minimum only when none is on hand", () => {
+    expect(stockAlerts(withLots(lot(1, 0)))).toEqual([]);
+    expect(stockAlerts(withLots(lot(0, 0)))).toHaveLength(1);
+  });
+  it("clears once the stock is restored or the lot is removed", () => {
+    expect(stockAlerts(withLots(lot(1)))).toHaveLength(1);
+    expect(stockAlerts(withLots(lot(3)))).toEqual([]);
+    expect(stockAlerts(withLots())).toEqual([]);
+  });
+  it("is only for members who can open the inventory screen", () => {
+    const s = withLots(lot(1));
+    const pilot = asMember(s, ["flight"]);
+    expect(stockAlerts(pilot)).toEqual([]);
+    const mechanic = asMember(s, ["maintenance"]);
+    expect(menuPaths(mechanic)).not.toContain("/inventory");
+    expect(stockAlerts(mechanic)).toEqual([]);
+    const admin = asMember(s, [], true);
+    expect(menuPaths(admin)).toContain("/inventory");
+    expect(stockAlerts(admin)).toHaveLength(1);
+  });
+  it("leaves out another program's stock once the workspace is scoped", () => {
+    const shelf = (uuid: string, programUuid: string) => ({
+      kind: "location" as const,
+      uuid,
+      version: 1,
+      programUuid,
+      name: uuid,
+      address: "",
+      contact: "",
+    });
+    const s = asMember(
+      {
+        ...fleet(),
+        programs: [
+          ...(fleet().programs ?? []),
+          { ...fleet().programs![0], uuid: "other-program", name: "Other" },
+        ],
+        management: [
+          shelf("shelf", "demo-program"),
+          shelf("far-shelf", "other-program"),
+          lot(0),
+          { ...lot(0, 2, "far-lot"), locationUuid: "far-shelf" },
+        ],
+      },
+      [],
+      true,
+    );
+    expect(stockAlerts(scopedSnapshot(s)).map((a) => a.entityUuid)).toEqual([
+      "lot",
+    ]);
+  });
+  it("is not urgent: it waits for the daily digest", () => {
+    expect(URGENT_ALERT_KINDS).not.toContain("low-stock");
+  });
+});
+
+describe("grounding override alerts", () => {
+  const AT = Date.parse(today) + 15 * 3_600_000;
+  const overridden = (by: string, aircraftUuid = "demo-206"): Flight => ({
+    uuid: "f-override",
+    aircraftUuid,
+    authorId: by,
+    pilotId: by,
+    submittedAt: AT,
+    status: "accepted",
+    startTime: new Date(AT).toISOString(),
+    landings: 1,
+    cycles: 1,
+    origin: "AAA",
+    destination: "BBB",
+    operation: "Mission",
+    flightRules: "VFR",
+    remarks: "",
+    discrepancy: "",
+    dispatchOverride: {
+      by,
+      name: "Jordan Lee",
+      reason: "Inspected the alternator myself",
+      at: AT,
+      items: [
+        {
+          kind: "discrepancy",
+          label: "Open discrepancy: Alternator inoperative",
+          entityUuid: "d1",
+        },
+      ],
+    },
+  });
+  const withFlight = (f: Flight, s = fleet()): Snapshot => ({
+    ...s,
+    flights: [f],
+  });
+  const overrideAlerts = (s: Snapshot, day = today) =>
+    computeAlerts(s, day).filter((a) => a.kind === "grounding-override");
+
+  it("tells an administrator who overrode, why, and what was grounding", () => {
+    expect(overrideAlerts(withFlight(overridden("demo-pilot")))).toEqual([
+      {
+        key: "grounding-override|f-override",
+        kind: "grounding-override",
+        severity: "info",
+        title: "N206DF grounding overridden by Jordan Lee",
+        detail:
+          "Inspected the alternator myself · Open discrepancy: Alternator inoperative",
+        aircraftUuid: "demo-206",
+        entityUuid: "f-override",
+        link: "/flights",
+      },
+    ]);
+  });
+  it("reaches maintenance and program administrators, not flight-only pilots", () => {
+    const s = withFlight(overridden("demo-pilot"));
+    expect(overrideAlerts(asMember(s, ["maintenance"]))).toHaveLength(1);
+    expect(overrideAlerts(asMember(s, [], true))).toHaveLength(1);
+    expect(overrideAlerts(asMember(s, ["flight", "discrepancy"]))).toEqual([]);
+  });
+  it("lists one alert for a member who is both administrator and maintenance", () => {
+    const s = asMember(withFlight(overridden("demo-pilot")), ["maintenance"]);
+    s.groups = [
+      ...s.groups,
+      { ...s.groups[0], id: "admins", programAdmin: true },
+    ];
+    s.user = { ...s.user, groupIds: ["viewers", "admins"] };
+    expect(overrideAlerts(s)).toHaveLength(1);
+  });
+  it("leaves out maintenance on another aircraft only", () => {
+    const s = asMember(withFlight(overridden("demo-pilot")), ["maintenance"]);
+    s.groups = [{ ...s.groups[0], aircraftIds: ["demo-208"] }];
+    expect(overrideAlerts(s)).toEqual([]);
+  });
+  it("leaves out maintenance held in another program", () => {
+    const s = asMember(withFlight(overridden("demo-pilot")), ["maintenance"]);
+    s.groups = [{ ...s.groups[0], programUuid: "other-program" }];
+    expect(overrideAlerts(s)).toEqual([]);
+  });
+  it("leaves out the person who overrode", () => {
+    const s = asMember(withFlight(overridden("viewer")), ["maintenance"]);
+    expect(overrideAlerts(s)).toEqual([]);
+  });
+  it("names an override recorded before the items were kept by its reason", () => {
+    const f = overridden("demo-pilot");
+    delete f.dispatchOverride!.items;
+    expect(overrideAlerts(withFlight(f))[0].detail).toBe(
+      "Inspected the alternator myself",
+    );
+  });
+  it("keeps one key per flight and ends after the alert window", () => {
+    const s = withFlight(overridden("demo-pilot"));
+    expect(overrideAlerts(s, plus(1))[0].key).toBe(overrideAlerts(s)[0].key);
+    expect(overrideAlerts(s, plus(7))).toHaveLength(1);
+    expect(overrideAlerts(s, plus(8))).toEqual([]);
+  });
+  it("is not urgent: it waits for the daily digest", () => {
+    expect(URGENT_ALERT_KINDS).not.toContain("grounding-override");
   });
 });
 
