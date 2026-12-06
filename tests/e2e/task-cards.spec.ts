@@ -1,10 +1,13 @@
 /**
  * Responsibility: Pins job cards: a linked card's notes, evidence, parts and
- *   signoffs; a new card's signing advice and completion-date hint; no
- *   signoff offered until a completion date is saved; inspector signoff
- *   only with an approved maintenance certificate on file;
- *   the stock picker's usable quantities and expired lots; and no
- *   unreachable scrolling region on an empty list.
+ *   signoffs; a new card starting Ready with its completion date filled in,
+ *   and a date entered by hand kept by the signoff; a filled-in date kept
+ *   with "Keep this date", and a date after the device's refused; a signoff
+ *   button that saves unsaved changes first; signoff buttons that stay
+ *   clickable and say why a click cannot sign (a draft, the same person, no
+ *   approved maintenance certificate on file) until the card changes; the
+ *   stock picker's usable quantities and expired lots; and no unreachable
+ *   scrolling region on an empty list.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:path, src/domain/model (localDate),
  *   tests/fixtures/demoCertificates, tests/fixtures/shell.
@@ -16,12 +19,16 @@ import { approveOwnCertificatesInStore } from "../fixtures/demoCertificates";
 import { openAccount } from "../fixtures/shell";
 
 const DAY_MS = 86400000;
-const NEW_CARD_SIGNING =
-  "Save the job card first: Task status unlocks after the first save. Then change it to Ready or In progress and save again before signing.";
-const COMPLETION_DATE_HINT =
-  "Required for technician and inspection signoff — today or earlier. Completing without one is refused.";
-const NO_COMPLETION_DATE =
-  "Enter a completion date (today or earlier) before signing or completing this job card.";
+const DATE_FILLED_HINT =
+  "Set to the signing day. Enter it if the work finished another day.";
+const DATE_KEEP_HINT =
+  "Moves to the signing day unless you choose Keep this date or enter the finish day.";
+const DATE_ENTERED_HINT =
+  "Entered by hand; signing won’t change it. Clear it to auto-fill.";
+const FUTURE_DATE = "Completion date cannot be in the future.";
+const DRAFT_REFUSAL = "Make the task ready before signing.";
+const SAME_PERSON =
+  "Inspection signoff must be by a different person than the technician.";
 const INSPECTOR_HINT =
   "Add your certificate type and number under My certifications to sign as inspector.";
 const PENDING_HINT =
@@ -83,11 +90,11 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   await draft
     .getByLabel("Notes / remarks", { exact: true })
     .fill("Measure system pressure, expected 10–20 psi.");
-  await expect(
-    draft.getByRole("status").filter({ hasText: "Before signing:" }),
-  ).toContainText(NEW_CARD_SIGNING);
-  await expect(draft.getByLabel("Task status", { exact: true })).toBeDisabled();
-  await expect(draft.getByText(COMPLETION_DATE_HINT)).toBeVisible();
+  // A new job card starts as Ready; its status unlocks after the first save.
+  const newStatus = draft.getByLabel("Task status", { exact: true });
+  await expect(newStatus).toHaveValue("ready");
+  await expect(newStatus).toBeDisabled();
+  await expect(draft.getByText(DATE_FILLED_HINT)).toBeVisible();
   await saveButton(draft).click();
   const editor = page.getByRole("dialog", {
     name: "Job card TC-BROWSER",
@@ -116,7 +123,14 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
     .getByLabel("Actual work performed")
     .fill("Measured system pressure and replaced seal");
   await editor.getByLabel("Actual labor (hours)").fill("1.5");
-  await editor.getByLabel("Completion date", { exact: true }).fill(localDate());
+  // The first save filled the blank completion date with today's date.
+  const completionDate = editor.getByLabel("Completion date", { exact: true });
+  await expect(completionDate).toHaveValue(localDate());
+  await expect(editor.getByText(DATE_KEEP_HINT)).toBeVisible();
+  // The work was finished yesterday: a date entered by hand is the person's.
+  const yesterday = localDate(Date.now() - DAY_MS);
+  await completionDate.fill(yesterday);
+  await expect(editor.getByText(DATE_ENTERED_HINT)).toBeVisible();
   await editor
     .getByText("Parts used and component changes", { exact: true })
     .click();
@@ -149,18 +163,28 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   await editor
     .getByLabel("Part 1 Serial / lot", { exact: true })
     .fill("LOT-42");
-  await saveButton(editor).click();
+  // One click: the signoff saves the unsaved changes first, then signs.
   await editor
     .getByRole("button", { name: "Technician signoff", exact: true })
     .click();
-  await expect(editor.getByText(/Technician: Alex Morgan/)).toBeVisible();
-  // The technician cannot also give the independent inspection signoff.
   await expect(
-    editor.getByRole("button", { name: "Inspection signoff", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    editor.getByText(/must be by a different person than the technician/),
+    editor.getByText(/Technician: Signed off by Alex Morgan/),
   ).toBeVisible();
+  await expect(
+    editor.getByLabel("Part 1 Serial / lot", { exact: true }),
+  ).toHaveValue("LOT-42");
+  // Signing moves only a date the app filled in.
+  await expect(completionDate).toHaveValue(yesterday);
+  // The technician cannot also give the independent inspection signoff: the
+  // button stays clickable and says why.
+  const inspection = editor.getByRole("button", {
+    name: "Inspection signoff",
+    exact: true,
+  });
+  await expect(inspection).toBeEnabled();
+  await inspection.click();
+  await expect(editor.getByRole("alert")).toHaveText(SAME_PERSON);
+  await expect(editor.getByText("Inspection: Pending")).toBeVisible();
   await editor
     .getByLabel("Task status", { exact: true })
     .selectOption("completed");
@@ -194,48 +218,77 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   ).toHaveValue("Pressure stable at 15 psi.");
 });
 
-test("offers no technician or inspection signoff until a completion date is saved", async ({
+test("a job card set back to Draft says why a click cannot sign, and signs from the list once Ready", async ({
   page,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/task-cards");
   await page.getByRole("button", { name: "New job card", exact: true }).click();
   const draft = page.getByRole("dialog", { name: "New job card", exact: true });
-  await draft.getByLabel("Card number (automatic if blank)").fill("TC-UNDATED");
+  await draft.getByLabel("Card number (automatic if blank)").fill("TC-DRAFT");
   await draft.getByLabel("Title", { exact: true }).fill("Brake wear check");
   await saveButton(draft).click();
   const editor = page.getByRole("dialog", {
-    name: "Job card TC-UNDATED",
+    name: "Job card TC-DRAFT",
     exact: true,
   });
-  await editor
-    .getByLabel("Task status", { exact: true })
-    .selectOption("in-progress");
+  const status = editor.getByLabel("Task status", { exact: true });
+  await expect(status).toHaveValue("ready");
+  const technician = editor.getByRole("button", {
+    name: "Technician signoff",
+    exact: true,
+  });
+  // A person enters no date after this device's, and nothing is saved.
+  const completionDate = editor.getByLabel("Completion date", { exact: true });
+  await completionDate.fill(localDate(Date.now() + DAY_MS));
+  await technician.click();
+  await expect(
+    editor.locator(".job-card-signoffs").getByRole("alert"),
+  ).toHaveText(FUTURE_DATE);
+  // The date the first save filled in is kept as the day the work was done.
+  await completionDate.fill(localDate());
+  await expect(editor.getByText(DATE_KEEP_HINT)).toBeVisible();
+  const keep = editor.getByRole("button", { name: "Keep this date" });
+  await keep.click();
+  await expect(editor.getByText(DATE_ENTERED_HINT)).toBeVisible();
+  await expect(keep).toHaveCount(0);
+  await status.selectOption("draft");
+  // The form's unsaved Draft status is judged, and nothing is saved.
+  await expect(technician).toBeEnabled();
+  await technician.click();
+  await expect(editor.getByRole("alert")).toHaveText(DRAFT_REFUSAL);
   await saveButton(editor).click();
-  for (const name of ["Technician signoff", "Inspection signoff"]) {
-    const sign = editor.getByRole("button", { name, exact: true });
-    await expect(sign).toBeDisabled();
-    await expect(sign).toHaveAccessibleDescription(NO_COMPLETION_DATE);
-  }
+  await expect(editor.getByText("Technician: Pending")).toBeVisible();
+  // The save stored the kept date as the person's.
+  await expect(completionDate).toHaveValue(localDate());
+  await expect(editor.getByText(DATE_ENTERED_HINT)).toBeVisible();
+  // The reason was said of the card before the save.
+  await expect(editor.getByRole("alert")).toHaveCount(0);
   await editor
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
-  const row = page.getByRole("row").filter({ hasText: "TC-UNDATED" });
+  const row = page.getByRole("row").filter({ hasText: "TC-DRAFT" });
   for (const name of ["Technician signoff", "Inspection signoff"]) {
     const sign = row.getByRole("button", { name, exact: true });
-    await expect(sign).toBeDisabled();
-    await expect(sign).toHaveAttribute("title", NO_COMPLETION_DATE);
+    await expect(sign).toBeEnabled();
+    await sign.click();
+    await expect(row.getByRole("alert")).toHaveText(DRAFT_REFUSAL);
   }
-  // With today's date saved, the technician signoff is offered and recorded.
+  await expect(row).toContainText("Technician: Pending");
   await row
-    .getByRole("button", { name: "Details for TC-UNDATED", exact: true })
-    .click();
-  await editor.getByLabel("Completion date", { exact: true }).fill(localDate());
-  await saveButton(editor).click();
-  await editor
+    .getByLabel("Task status for TC-DRAFT", { exact: true })
+    .selectOption("ready");
+  // The card changed, so the reason no longer describes it.
+  await expect(row.getByRole("alert")).toHaveCount(0);
+  await row
     .getByRole("button", { name: "Technician signoff", exact: true })
     .click();
-  await expect(editor.getByText(/Technician: Alex Morgan/)).toBeVisible();
+  await expect(row).toContainText("Technician: Signed off by Alex Morgan");
+  await expect(row).toContainText("Signed off on");
+  await expect(row.getByRole("alert")).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: "Technician signed", exact: true }),
+  ).toBeEnabled();
 });
 
 test("inspection signoff waits for a certificate on file, technician signoff does not", async ({
@@ -253,18 +306,15 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     exact: true,
   });
   await editor
-    .getByLabel("Task status", { exact: true })
-    .selectOption("in-progress");
-  await editor
     .getByLabel("Actual work performed")
     .fill("Adjusted cable tension");
-  await editor.getByLabel("Completion date", { exact: true }).fill(localDate());
-  await saveButton(editor).click();
   // The demo user has no certificate on file and can still sign the work.
   await editor
     .getByRole("button", { name: "Technician signoff", exact: true })
     .click();
-  await expect(editor.getByText(/Technician: Alex Morgan/)).toBeVisible();
+  await expect(
+    editor.getByText(/Technician: Signed off by Alex Morgan/),
+  ).toBeVisible();
   await editor
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
@@ -276,8 +326,10 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     name: "Inspection signoff",
     exact: true,
   });
-  await expect(compact).toBeDisabled();
-  await expect(compact).toHaveAttribute("title", INSPECTOR_HINT);
+  const refused = row.getByRole("alert");
+  await expect(compact).toBeEnabled();
+  await compact.click();
+  await expect(refused).toHaveText(INSPECTOR_HINT);
   await row
     .getByRole("button", { name: "Details for TC-INSPECT", exact: true })
     .click();
@@ -285,10 +337,12 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     name: "Inspection signoff",
     exact: true,
   });
-  await expect(editor.getByText(/Technician: Jordan Lee/)).toBeVisible();
-  await expect(inspect).toBeDisabled();
-  await expect(inspect).toHaveAccessibleDescription(INSPECTOR_HINT);
-  await expect(editor.getByText(INSPECTOR_HINT, { exact: true })).toBeVisible();
+  await expect(
+    editor.getByText(/Technician: Signed off by Jordan Lee/),
+  ).toBeVisible();
+  await expect(inspect).toBeEnabled();
+  await inspect.click();
+  await expect(editor.getByRole("alert")).toHaveText(INSPECTOR_HINT);
   await editor
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
@@ -307,9 +361,8 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     .getByRole("button", { name: "Save certifications", exact: true })
     .click();
   await expect(profile).toHaveCount(0);
-  await expect(compact).toBeDisabled();
-  await expect(compact).toHaveAttribute(
-    "title",
+  await compact.click();
+  await expect(refused).toHaveText(
     "Add a mechanic, repairman or inspection authorization certificate under My certifications to sign as inspector.",
   );
   await openCertifications();
@@ -328,19 +381,18 @@ test("inspection signoff waits for a certificate on file, technician signoff doe
     .click();
   await expect(profile).toHaveCount(0);
   // Filed by its holder, the certificate waits for another administrator.
-  await expect(compact).toBeDisabled();
-  await expect(compact).toHaveAttribute("title", PENDING_HINT);
+  await compact.click();
+  await expect(refused).toHaveText(PENDING_HINT);
   await approveOwnCertificatesInStore(page);
   await page.reload();
-  await expect(compact).toBeEnabled();
   await row
     .getByRole("button", { name: "Details for TC-INSPECT", exact: true })
     .click();
-  await expect(editor.getByText(INSPECTOR_HINT, { exact: true })).toHaveCount(
-    0,
-  );
   await inspect.click();
-  await expect(editor.getByText(/Inspection: Alex Morgan/)).toBeVisible();
+  await expect(
+    editor.getByText(/Inspection: Signed off by Alex Morgan/),
+  ).toBeVisible();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
 });
 
 test("job-card stock picker shows usable quantity and refuses expired lots", async ({
