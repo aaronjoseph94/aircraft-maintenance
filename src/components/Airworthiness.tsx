@@ -1,7 +1,7 @@
 /**
  * Responsibility: The airworthiness directives screen (an aircraft's AD
  *   register, compliance records and reports, Word and FAA imports, FAA
- *   monitoring) and the dashboard's AD alerts.
+ *   monitoring).
  * Layer: UI. React components; AD rules live in src/domain.
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
  *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
@@ -14,7 +14,6 @@ import { localDate, type Snapshot } from "../domain/model";
 import { ADWorkOrderButton } from "./ADWorkOrderButton";
 import { WorkOrderNumber } from "./WorkOrderNumber";
 import { useExportIdentity } from "./useExportIdentity";
-import { isPilotView } from "../domain/pilotView";
 import { adRemaining } from "../domain/adRemaining";
 import { memberLicense } from "../domain/certifications";
 import { PartsAvailability } from "./RequiredParts";
@@ -43,7 +42,6 @@ import { can } from "../domain/model";
 import { programPermission } from "../domain/programs";
 import {
   AD_RECURRING_CHOICES,
-  SETTLED_AD_STATUSES,
   REASON_MAX_LENGTH,
   REQUIRED_COMPLIANCE_FIELDS,
   adAircraftUuid,
@@ -165,100 +163,6 @@ type WorkOrder = NonNullable<Snapshot["workOrders"]>[number];
 type FaaMonitor = ReturnType<typeof useFaaMonitor>;
 
 const groupKey = (e: ADSource) => [e.section, e.make, e.model].join(" / ");
-
-/**
- * The AD alerts panel: tracked ADs that still need attention, and FAA
- * documents awaiting maintenance review.
- *
- * @param props.aircraftUuid - One aircraft's ADs; all aircraft when omitted.
- * @returns The panel. Pilot view gets plain text where others get links to
- *   the AD screen, and no link to manage ADs.
- */
-export function ADAlerts({ aircraftUuid }: { aircraftUuid?: string }) {
-  const s = useWorkspace((x) => x.snapshot)!;
-  const pilotView = isPilotView(s);
-  const rows = (s.airworthiness ?? []).filter(
-    (r) =>
-      (!aircraftUuid || adAircraftUuid(s, r) === aircraftUuid) &&
-      !SETTLED_AD_STATUSES.includes(adStatus(s, r)),
-  );
-  const pending = pendingFaaReviews(s, aircraftUuid);
-  return (
-    <div>
-      <h3>Airworthiness directives</h3>
-      {pending > 0 && (
-        <p>
-          {pilotView ? (
-            `${pending} FAA document(s) awaiting maintenance review.`
-          ) : (
-            <Link to="/airworthiness">
-              {pending} new or changed FAA documents need review
-            </Link>
-          )}
-        </p>
-      )}
-      {rows.length ? (
-        rows.map((r) => (
-          <ADAlert key={r.uuid} s={s} record={r} pilotView={pilotView} />
-        ))
-      ) : (
-        <p>No AD alerts in recorded data.</p>
-      )}
-      {!pilotView && (
-        <Link to="/airworthiness" className="standalone-link">
-          Manage ADs and compliance reports
-        </Link>
-      )}
-    </div>
-  );
-}
-
-function pendingFaaReviews(s: Snapshot, aircraftUuid?: string) {
-  return (s.faaMonitors ?? [])
-    .filter((m) => !aircraftUuid || m.aircraftUuid === aircraftUuid)
-    .reduce(
-      (n, m) =>
-        n +
-        monitoringReviewCandidates(s, m.aircraftUuid, m.candidates).filter(
-          (c) => !c.reviewReason,
-        ).length,
-      0,
-    );
-}
-
-function ADAlert({
-  s,
-  record: r,
-  pilotView,
-}: {
-  s: Snapshot;
-  record: AD;
-  pilotView: boolean;
-}) {
-  const label = (
-    <>
-      {s.aircraft.find((a) => a.uuid === r.aircraftUuid)?.registration} · AD{" "}
-      {r.source.number}
-    </>
-  );
-  return (
-    <div className="list-row">
-      <span>
-        {pilotView ? (
-          <span>{label}</span>
-        ) : (
-          <Link to="/airworthiness">{label}</Link>
-        )}
-        {staleInitialLimits(r).map((stale) => (
-          <small className="ad-stale-limit" key={stale.taskUuid}>
-            {staleInitialLimitNotice(r, stale)}
-          </small>
-        ))}
-      </span>
-      <strong>{adStatus(s, r)}</strong>
-    </div>
-  );
-}
 
 /**
  * The AD screen for one aircraft at a time: its register and counts, Word

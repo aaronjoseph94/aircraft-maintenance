@@ -286,9 +286,11 @@
   flex: none;
   color: var(--warn-icon);
 }
+/* The ring is the focus ring's blue, at 3:1 or more on a card in both
+ * themes; a halo in the caution wash vanished on the card. */
 .field.flight-field.flight-discrepancy textarea:focus {
   border-color: var(--warn-dot);
-  box-shadow: 0 0 0 3px var(--warn-bg);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 /* ---------- Flight rules: segmented radio group ---------- */

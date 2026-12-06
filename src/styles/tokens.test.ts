@@ -2,10 +2,12 @@
  * Responsibility: Pins the palette's promises in both themes: WCAG 2.2 AA
  *   contrast for each text, status, control and chart colour on the surfaces
  *   it is drawn on, white text and the focus ring on the header band, a dark
- *   value for every colour, no brown anywhere, and a browser bar that
- *   matches the band.
- * Layer: Test. Vitest suite; reads the stylesheet and the page, never writes.
- * Dependencies: src/styles/tokens.css, index.html, node:fs, node:path.
+ *   value for every colour, no brown, orange or cream in the light, dark
+ *   or printed palette tokens (translucent ones as painted on the page), and
+ *   a browser bar that matches the band.
+ * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
+ * Dependencies: src/styles/tokens.css, src/components/planning.css (print
+ *   palette), index.html, node:fs, node:path.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -125,8 +127,14 @@ const SHARED_BY_THEMES = [
 const ORANGE_HUES = [12, 38];
 const YELLOW_HUES = [38, 70];
 const BROWN_MAX_LIGHTNESS = 0.45;
+// Above this a yellow-range hue is a pale wash: cream, not gold.
+const CREAM_MIN_LIGHTNESS = 0.8;
 // Below this a colour is a grey, whatever its hue.
 const TINT_MIN_SATURATION = 0.2;
+// Colour functions CSS has that the palette reader does not convert.
+const UNREAD_COLOUR_FUNCTIONS = /\b(?:oklch|oklab|lab|lch|hwb|color)\(/i;
+// CSS Values 4 angle units.
+const DEGREES_PER_UNIT = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 
 const css = readFileSync(join(REPO_ROOT, "src/styles/tokens.css"), "utf8");
 const light = declarations(/:root \{([^}]*)\}/);
@@ -137,6 +145,14 @@ const THEMES: [name: string, palette: Palette][] = [
   ["light", light],
   ["dark", dark],
 ];
+// Paper takes the light palette with the Planning sheet's overrides.
+const print: Palette = new Map([
+  ...light,
+  ...blocksOf(
+    readFileSync(join(REPO_ROOT, "src/components/planning.css"), "utf8"),
+    /\.planning \{([^}]*)\}/g,
+  ),
+]);
 
 describe.each(THEMES)("the %s palette", (_name, palette) => {
   it("keeps text at 4.5:1 on the page, a card and an inset", () => {
@@ -175,14 +191,6 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
       ([dot]) => palette === dark || dot !== LIGHT_DOT_EXEMPT,
     );
     expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
-  });
-
-  it("has no brown, tan, orange or amber", () => {
-    const brown = [...palette.keys()].filter((name) => {
-      const value = palette.get(name) ?? "";
-      return /^#[0-9a-f]{6}$/.test(value) && isBrownOrOrange(value);
-    });
-    expect(brown).toEqual([]);
   });
 });
 
@@ -224,6 +232,52 @@ describe("the dark palette's graphics", () => {
   });
 });
 
+const PALETTES = [...THEMES, ["print", print] as const];
+
+it.each(PALETTES)(
+  "the %s palette has no brown, tan, orange or amber, translucent or not",
+  (_name, palette) => {
+    expect(tokensPainted(palette, isBrownOrOrange)).toEqual([]);
+  },
+);
+
+it.each(PALETTES)(
+  "the %s palette has no cream or pale yellow, translucent or not",
+  (_name, palette) => {
+    expect(tokensPainted(palette, isCream)).toEqual([]);
+  },
+);
+
+describe("the palette reader", () => {
+  const onWhite = (value: string): Palette =>
+    new Map([
+      ["bg", "#ffffff"],
+      ["token", value],
+    ]);
+
+  it.each([
+    "rgb(100% 96% 82%)",
+    "hsl(0.133turn 100% 91%)",
+    "hsl(75grad 100% 91%)",
+    "hsl(0.836rad 100% 91%)",
+    "rgba(255 245 209 / 100%)",
+  ])("reads %s as cream", (value) => {
+    expect(tokensPainted(onWhite(value), isCream)).toEqual(["token"]);
+  });
+
+  it.each(["oklch(97% 0.05 95)", "color(srgb 1 0.96 0.82)", "#fff5d"])(
+    "refuses %s rather than pass it unread",
+    (value) => {
+      expect(() => tokensPainted(onWhite(value), isCream)).toThrow();
+    },
+  );
+
+  it("passes a colour-mix of known colours through", () => {
+    const mixed = onWhite("color-mix(in srgb, #fff5d1 90%, white)");
+    expect(tokensPainted(mixed, isCream)).toEqual(["token"]);
+  });
+});
+
 it("gives every colour a dark value, but the few that hold in both", () => {
   const lightOnly = [...light]
     .filter(([name, value]) => /#[0-9a-f]{6}/.test(value) && !darkOwn.has(name))
@@ -241,6 +295,20 @@ it("colours the browser bar as the header band in each theme", () => {
 function declarations(block: RegExp): Palette {
   const body = css.match(block)?.[1];
   if (!body) throw new Error(`tokens.css has no block matching ${block}.`);
+  return customProperties(body);
+}
+
+/**
+ * The custom properties of every block `blocks` (a global regex) matches in
+ * `sheet`, later blocks overriding earlier ones.
+ */
+function blocksOf(sheet: string, blocks: RegExp): Palette {
+  const bodies = [...sheet.matchAll(blocks)].map((m) => m[1]);
+  if (!bodies.length) throw new Error(`No block matches ${blocks}.`);
+  return new Map(bodies.flatMap((body) => [...customProperties(body)]));
+}
+
+function customProperties(body: string): Palette {
   return new Map(
     [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [
       m[1],
@@ -277,6 +345,122 @@ function haloToken(palette: Palette): string {
 
 function channels(hex: string): number[] {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+/**
+ * The colours written in a CSS value as #rgb to #rrggbbaa, rgb(), rgba(),
+ * hsl() or hsla(), as [red, green, blue, alpha] with channels 0 to 255.
+ * Named colours are not read; the other colour functions (oklch() and the
+ * like) throw, so a token written in one cannot pass unread.
+ *
+ * @throws Error naming the colour function or channel it cannot read.
+ */
+function colourLiterals(value: string): number[][] {
+  const unread = value.match(UNREAD_COLOUR_FUNCTIONS);
+  if (unread)
+    throw new Error(`The colour reader cannot read ${unread[0]}): ${value}`);
+  const literals = value.matchAll(/#([0-9a-f]+)\b|(rgba?|hsla?)\(([^)]*)\)/gi);
+  return [...literals].map(([, hex, fn, args]) =>
+    hex ? hexChannels(hex) : functionChannels(fn.toLowerCase(), args),
+  );
+}
+
+function hexChannels(hex: string): number[] {
+  if (![3, 4, 6, 8].includes(hex.length))
+    throw new Error(`#${hex} is not a CSS hex colour.`);
+  const full =
+    hex.length <= 4 ? [...hex].map((digit) => digit + digit).join("") : hex;
+  const [red, green, blue, alpha = 255] = (full.match(/../g) ?? []).map(
+    (pair) => parseInt(pair, 16),
+  );
+  return [red, green, blue, alpha / 255];
+}
+
+// Both the comma and the space syntax: "rgba(245, 176, 20, 0.7)" and
+// "hsl(48 100% 90% / 0.5)"; an rgb() channel may be a percentage and an
+// hsl() hue may carry an angle unit.
+function functionChannels(fn: string, args: string): number[] {
+  const parts = args.split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3 || parts.length > 4)
+    throw new Error(`The colour reader cannot read ${fn}(${args}).`);
+  const [a, b, c, alpha = "1"] = parts;
+  const opacity = scalar(alpha, 1);
+  if (fn.startsWith("rgb"))
+    return [scalar(a, 255), scalar(b, 255), scalar(c, 255), opacity];
+  return [...hslToRgb(degrees(a), scalar(b, 100), scalar(c, 100)), opacity];
+}
+
+// A channel: "50%" is half of `whole`, and a bare number is itself.
+function scalar(token: string, whole: number): number {
+  const { value, unit } = numberToken(token);
+  if (unit === "%") return (value / 100) * whole;
+  if (unit) throw new Error(`A colour channel cannot be an angle: ${token}`);
+  return value;
+}
+
+// A hue in degrees; a bare number is already degrees.
+function degrees(token: string): number {
+  const { value, unit } = numberToken(token);
+  if (unit === "%") throw new Error(`A hue cannot be a percentage: ${token}`);
+  return unit ? value * DEGREES_PER_UNIT[unit] : value;
+}
+
+function numberToken(token: string) {
+  const match = token.match(
+    /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i,
+  );
+  if (!match) throw new Error(`The colour reader cannot read "${token}".`);
+  const unit = match[2]?.toLowerCase() as
+    keyof typeof DEGREES_PER_UNIT | "%" | undefined;
+  return { value: Number(match[1]), unit };
+}
+
+// CSS Color 4's hsl-to-rgb, with saturation and lightness in percent.
+function hslToRgb(hue: number, saturation: number, light: number): number[] {
+  const s = saturation / 100;
+  const l = light / 100;
+  const turn = ((hue % 360) + 360) % 360;
+  const at = (n: number) => {
+    const k = (n + turn / 30) % 12;
+    return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [0, 8, 4].map((n) => at(n) * 255);
+}
+
+/**
+ * The tokens with a colour that `ruledOut` rejects, a translucent one judged
+ * as drawn on the page.
+ */
+function tokensPainted(
+  palette: Palette,
+  ruledOut: (hex: string) => boolean,
+): string[] {
+  const backdrop = paintedBg(palette);
+  return [...palette]
+    .filter(([, value]) =>
+      colourLiterals(value).some((c) => ruledOut(toHex(over(c, backdrop)))),
+    )
+    .map(([name]) => name);
+}
+
+// The page colour as [r, g, b]; paper writes it as #fff.
+function paintedBg(palette: Palette): number[] {
+  const value = palette.get("bg") ?? "";
+  const alias = value.match(/^var\(--([a-z0-9-]+)\)$/);
+  const opaque = alias ? colour(palette, alias[1]) : value;
+  return colourLiterals(opaque)[0].slice(0, 3);
+}
+
+// A translucent [r, g, b, a] composited over an opaque backdrop.
+function over([red, green, blue, alpha]: number[], backdrop: number[]) {
+  return [red, green, blue].map(
+    (c, i) => c * alpha + backdrop[i] * (1 - alpha),
+  );
+}
+
+function toHex(rgb: number[]): string {
+  const pairs = rgb.map((c) => Math.round(c).toString(16).padStart(2, "0"));
+  return `#${pairs.join("")}`;
 }
 
 // WCAG 2.2 relative luminance of an sRGB colour.
@@ -320,6 +504,17 @@ function isBrownOrOrange(hex: string): boolean {
   return (
     within(ORANGE_HUES) ||
     (within(YELLOW_HUES) && lightness < BROWN_MAX_LIGHTNESS)
+  );
+}
+
+// A pale yellow wash reads as cream, which the owner ruled out with brown.
+function isCream(hex: string): boolean {
+  const [hue, saturation, lightness] = hsl(hex);
+  return (
+    saturation >= TINT_MIN_SATURATION &&
+    hue >= YELLOW_HUES[0] &&
+    hue < YELLOW_HUES[1] &&
+    lightness > CREAM_MIN_LIGHTNESS
   );
 }
 

@@ -35,6 +35,10 @@ import { errorText } from "./ui";
 import "../styles/screens/logbook-photos.css";
 
 const BYTES_PER_KB = 1024;
+// Long enough for a screen reader to register the empty live region before
+// its sentence arrives.
+const ANNOUNCE_DELAY_MS = 100;
+const PROMPT_REST = "Photo the paper logbook line now or later.";
 const PDF_TYPE = "application/pdf";
 
 /** The flight or work order a photo is attached to, on its aircraft. */
@@ -140,6 +144,9 @@ function LogbookPhotoControl({
 /**
  * The notice shown once a flight is saved, offering to photograph its
  * logbook line now; the photos already attached appear beside the control.
+ * Its sentence shows from the first paint and is read once, from a hidden
+ * polite status filled just after mount; the controls and thumbnails sit
+ * outside it, so attaching a photo announces nothing more.
  *
  * @param props.target - The flight just saved, which may still be in the
  *   outbox: a photo then waits on the device until it syncs.
@@ -152,9 +159,17 @@ export function LogbookPhotoPrompt({
   target: LogbookPhotoTarget;
   onDismiss: () => void;
 }) {
+  const announced = useAfterMount(ANNOUNCE_DELAY_MS);
   return (
     <NoticeBar tone="good" icon={Camera} className="lp-prompt">
-      <strong>Flight saved.</strong> Photo the paper logbook line now or later.
+      {/* Seen from the first paint so nothing moves; read once, by the
+       * hidden live region that receives the same words after mount. */}
+      <span className="lp-prompt-text" aria-hidden="true">
+        <strong>Flight saved.</strong> {PROMPT_REST}
+      </span>
+      <span role="status" className="sr-only">
+        {announced && `Flight saved. ${PROMPT_REST}`}
+      </span>
       <LogbookPhotoStrip
         target={target}
         label="Add a photo of the logbook line"
@@ -187,6 +202,18 @@ export function PendingThumbnail({ photo }: { photo: PendingLogbookPhoto }) {
       <span className="lp-badge">{photo.error ? "Failed" : "Waiting"}</span>
     </span>
   );
+}
+
+// True once `delayMs` has passed since the component mounted. A live region
+// inserted with its text already in it is not announced by every screen
+// reader (iOS VoiceOver among them), so the text follows the empty region.
+function useAfterMount(delayMs: number): boolean {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAfter(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+  return after;
 }
 
 // A record on screen that the workspace lacks came from a history page: the

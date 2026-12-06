@@ -124,7 +124,7 @@ describe("LogbookPhotoStrip", () => {
 });
 
 describe("LogbookPhotoPrompt", () => {
-  it("says the flight is saved and offers the photo control and Done", () => {
+  it("shows its sentence at once but hidden, and mounts its live region empty", () => {
     workspace = {
       snapshot: demoSnapshot(),
       pendingPhotos: [],
@@ -133,7 +133,12 @@ describe("LogbookPhotoPrompt", () => {
     const html = renderToStaticMarkup(
       h(LogbookPhotoPrompt, { target: TARGET, onDismiss: () => undefined }),
     );
-    expect(html).toContain("Flight saved.");
+    expect(html).toMatch(/^<div class="[^"]*lp-prompt[^"]*">/);
+    expect(html).toContain(
+      '<span class="lp-prompt-text" aria-hidden="true"><strong>Flight saved.</strong> Photo the paper logbook line now or later.</span>',
+    );
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toContain('<span role="status" class="sr-only"></span>');
     expect(html).toContain("Add a photo of the logbook line");
     expect(html).toContain(">Done<");
   });

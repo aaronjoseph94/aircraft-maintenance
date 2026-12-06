@@ -191,6 +191,11 @@ const render = (root: unknown, props: object, seeds: unknown[]) => {
   hooks.clicks.clear();
   return renderToStaticMarkup(createElement(root as never, props));
 };
+// The first <select> whose opening tag carries `attribute`, options and all.
+const selectWith = (html: string, attribute: string) =>
+  html.match(
+    new RegExp(`<select[^>]*${attribute}[^>]*>.*?</select>`, "s"),
+  )?.[0];
 // Card numbers in order of first appearance.
 const order = (html: string) => [...new Set(html.match(/TC-\d+/g))];
 const TEMPLATE = card(1, { inspectionUuid: "demo-insp-1" });
@@ -220,6 +225,50 @@ it("filters templates and job cards by status apart", () => {
   // A new card starts as Ready; the template is a draft, and not listed.
   expect(listed("ready")).toEqual(["TC-3"]);
   expect(listed("draft")).toEqual([]);
+});
+
+it("shows each status as a label and keeps the stored value", () => {
+  workspace.snapshot = snapshot([card(5, { status: "in-progress" })]);
+  const html = render(TaskCards, {}, [undefined, "", "", "", "number"]);
+  // The row's select and the status filter share these values, so each is
+  // read on its own.
+  const row = selectWith(html, 'class="job-card-status-select"');
+  expect(row).toContain('title="In progress"');
+  expect(row).toContain('<option value="in-progress" selected="">In progress');
+  expect(row).toContain(
+    '<option value="awaiting-parts">Awaiting parts</option>',
+  );
+  const filter = selectWith(html, 'aria-label="Task status filter"');
+  expect(filter).toContain('<option value="in-progress">In progress</option>');
+  expect(filter).toContain(
+    '<option value="awaiting-parts">Awaiting parts</option>',
+  );
+});
+
+it("labels the job card form's status options, keeping the stored values", () => {
+  workspace.snapshot = snapshot([]);
+  const archived = card(15, {
+    workOrderUuid: CLOSED.uuid,
+    status: "awaiting-inspection",
+  });
+  older.loaded = {
+    ...{ loading: false, error: "", offline: false },
+    history: {
+      workOrder: { ...CLOSED, aircraftUuid: "demo-206" },
+      ...{ taskCards: [], archivedTaskCards: [archived], costs: [] },
+      ...{ taskEvidence: [], workOrderAttachments: [], partsRequests: [] },
+    },
+  };
+  const html = render(ArchivedJobCardButton, { card: archived }, [true]);
+  const status = html.match(
+    />Task status<\/label><select[^>]*>.*?<\/select>/s,
+  )?.[0];
+  expect(status).toContain(
+    '<option value="awaiting-inspection" selected="">Awaiting inspection',
+  );
+  expect(status).toContain(
+    '<option value="awaiting-parts">Awaiting parts</option>',
+  );
 });
 
 it("orders by zone with zoneless cards last, or by card number", () => {

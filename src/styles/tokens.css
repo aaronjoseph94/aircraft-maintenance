@@ -64,13 +64,18 @@
   --good-bg: #dff6e8;
   --warn: var(--text);
   --warn-dot: #f5b014;
-  --warn-bg: #fff5d1;
+  /* A cool grey, not a pale yellow: the owner ruled out cream, so caution is
+   * the gold dot, bar, icon and edge on a grey wash, as in dark. */
+  --warn-bg: #f1f3f8;
   /* A caution icon, on a chip, a tile or straight on a card, and a chip's
    * edge. The icon is gold in both themes, the owner's call: in light it is
    * 1.89:1 on white, but its shape and the ink words beside it carry the
-   * caution (WCAG 1.4.1). Light needs no edge; dark makes it gold. */
+   * caution (WCAG 1.4.1). The gold edge of a caution chip or notice parts
+   * it from the neutral one and from the sheet, whose greys are nearly the
+   * wash's: a visual cue under 3:1 by design (1.4.11 asks no boundary of a
+   * static notice), since a gold dark enough for 3:1 is dark amber. */
   --warn-icon: var(--warn-dot);
-  --warn-line: transparent;
+  --warn-line: rgba(245, 176, 20, 0.7);
   --danger: #b3232a;
   --danger-dot: #e5484d;
   --danger-bg: #ffe5e6;
@@ -156,10 +161,6 @@
   --series-3: var(--chart-3);
   --series-4: var(--chart-slate);
 
-  /* Legacy names: --navy for --band-ink; --fs-kpi for screens not yet on
-   * the shared stat tile. */
-  --navy: var(--band-ink);
-
   /* Typography */
   --font:
     Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -177,7 +178,6 @@
   --fs-h1: clamp(32px, 4.2vw, 56px);
   --fs-h1-hero: var(--fs-h1);
   --fs-h2: 20px;
-  --fs-kpi: 30px;
 
   /* Spacing (8pt rhythm) */
   --space-1: 4px;
@@ -293,7 +293,10 @@
   --warn-bg: #2a2a31;
   --warn-dot: #ffc53d;
   --warn-icon: var(--warn-dot);
-  --warn-line: rgba(255, 197, 61, 0.6);
+  /* At 0.75 the edge paints gold: lightness 0.51 on the wash, 0.46 on the
+   * black page. At 0.6 it was 0.44 on the wash, under the 0.45 at which the
+   * palette test calls a gold brown. */
+  --warn-line: rgba(255, 197, 61, 0.75);
   --review: #b9a8ff;
   --review-dot: #9d86ff;
   --review-bg: #29255e;

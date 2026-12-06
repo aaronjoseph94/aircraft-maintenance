@@ -2,7 +2,8 @@
  * Responsibility: Pins logbook page photos on flights: the offer after a
  *   flight saves, a photo kept on the device while the flight waits offline
  *   and uploaded once it syncs, the thumbnail on the flight row, the
- *   full-size view and archiving with a reason.
+ *   full-size view and archiving with a reason; attaching leaves the offer's
+ *   live sentence as it was.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/localDateTime,
  *   tests/fixtures/samplePhoto.
@@ -14,6 +15,7 @@ import { openScreen } from "../fixtures/shell";
 
 const HOUR_MS = 60 * 60 * 1000;
 const THUMBNAIL = { name: "Open logbook photo icon-192.png", exact: true };
+const SENTENCE = "Flight saved. Photo the paper logbook line now or later.";
 
 test("offers a photo after a flight saves, shows it on the row and archives it with a reason", async ({
   page,
@@ -22,9 +24,13 @@ test("offers a photo after a flight saves, shows it on the row and archives it w
   await page.goto("/flights");
   await logFlight(page, "PHOTO-ONLINE");
   const prompt = page.locator(".lp-prompt");
-  await expect(prompt).toContainText("Flight saved.");
+  const sentence = prompt.locator(".sr-only[role=status]");
+  await expect(sentence).toHaveText(SENTENCE);
   await prompt.locator("input[type=file]").setInputFiles(PHOTO);
   await expect(prompt.getByRole("button", THUMBNAIL)).toBeVisible();
+  // The thumbnail lands outside the live region, which keeps its words.
+  await expect(sentence.getByRole("button")).toHaveCount(0);
+  await expect(sentence).toHaveText(SENTENCE);
   await prompt.getByRole("button", { name: "Done", exact: true }).click();
   await expect(prompt).toHaveCount(0);
   const row = page.getByRole("row").filter({ hasText: "PHOTO-ONLINE" });

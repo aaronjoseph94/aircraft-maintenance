@@ -140,7 +140,7 @@ const SECTION_META: Record<
   device: {
     label: "This device",
     icon: DeviceMobile,
-    description: "Kept on this device only, like favorites and print settings.",
+    description: "Kept on this device only, like theme and text size.",
   },
   program: {
     label: "Flight Program",

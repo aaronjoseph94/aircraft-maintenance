@@ -3,17 +3,12 @@
  *   (.button, .panel, tables, forms) and the legacy screen styles.
  * Layer: UI. Loaded at startup; unscoped selectors match on any screen.
  * Dependencies: src/styles/tokens.css (custom properties, keyframes),
- *   src/styles/design.css (ds-* markup that some rules here adjust),
- *   src/styles/rows.css (the row highlight).
+ *   src/styles/design.css (ds-* markup that some rules here adjust).
  *
  * Import order decides where this sheet lands: after design.css and some
  * screen sheets, before others and every lazily loaded route sheet. Override
  * a class from here with one more class, not by position.
  */
-/* Imported here, not from main.tsx, so the row highlight loads with the
- * global table and list rules it restyles. */
-@import "./styles/rows.css";
-
 * {
   box-sizing: border-box;
 }
@@ -149,7 +144,9 @@ summary {
 }
 
 /* ================= Global primitives ================= */
-/* A glass chip on the header band, like the band's other small print. */
+/* A solid navy chip at the band's deep end: white text holds on it over
+ * any part of the band, and on a page with no band, where a see-through
+ * fill would take the sheet's pale colour. */
 .demo-banner {
   width: fit-content;
   max-width: 100%;
@@ -157,7 +154,7 @@ summary {
   padding: 4px 12px;
   border: 1px solid var(--glass-line);
   border-radius: var(--radius-pill);
-  background: var(--glass);
+  background: var(--band-deep);
   color: var(--on-band);
   font-size: 13px;
 }

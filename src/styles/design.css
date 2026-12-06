@@ -578,18 +578,6 @@
   font-size: 13px;
   font-weight: var(--fw-light);
 }
-/* Legacy: a list's column labels, for screens not yet on DataTable. */
-.ds-row-head {
-  padding-block: 13px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: var(--fw-regular);
-}
-@media (max-width: 759px) {
-  .ds-row-head {
-    display: none;
-  }
-}
 @media (max-width: 759px) {
   .ds-row {
     padding-inline: 18px;
@@ -981,8 +969,14 @@ button.ds-list-row {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* The gold edge, as on the warn pill, is a visual cue: in light the grey
+ * wash all but vanishes on the sheet. It is not a WCAG 1.4.11 fix and need
+ * not reach 3:1 (a static notice needs no boundary; the words and icon carry
+ * it), and a gold dark enough for 3:1 would be the dark amber the owner
+ * ruled out, so do not darken it. */
 .ds-notice.ds-tone-warn {
   background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
 }
 .ds-notice.ds-tone-warn > .ds-notice-icon {
   color: var(--warn-icon);
@@ -1358,7 +1352,10 @@ html:has(dialog.ds-dialog[open]) {
   font-size: var(--control-fs);
   color: var(--text);
   padding: 0;
-  min-height: calc(var(--control-h) - 2px);
+  /* Edge to edge in the bordered field, so the whole control is the tap
+   * target (44px on touch), not a box 2px short. */
+  min-height: var(--control-h);
+  margin-block: -1px;
 }
 
 /* ---------- Motion ----------

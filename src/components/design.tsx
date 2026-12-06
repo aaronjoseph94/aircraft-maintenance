@@ -685,7 +685,8 @@ export function EmptyState({
 }
 
 /**
- * An inline notice, such as the amber "Local demo." bar.
+ * An inline notice, such as the "Local demo." caution bar: grey with a gold
+ * edge.
  *
  * @param props.tone - Defaults to blue.
  * @param props.role - "status" or "alert" when it should be announced.

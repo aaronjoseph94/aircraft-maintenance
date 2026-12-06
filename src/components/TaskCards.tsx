@@ -4,7 +4,7 @@
  * Layer: UI. React components; job card rules live in src/domain.
  * Dependencies: react, react-dom, zod (ZodError), src/data (store,
  *   historyPages),
- *   src/domain (model, ata, management, programs, shelfLife,
+ *   src/domain (model, ata, management, optionLabels, programs, shelfLife,
  *   taskCardValidation, taskCardZone, taskCards, workOrderCards, workOrders,
  *   listSearch), ./PartsRequests, ./WorkOrderRevisions, ./LogbookWording,
  *   ./TaskCsvImport, ./Manuals, ./NumberInput, ./design, ./DataTable,
@@ -17,6 +17,7 @@
 import { ZodError } from "zod";
 import { RequestPartsButton } from "./PartsRequests";
 import { localDate } from "../domain/model";
+import { optionLabel } from "../domain/optionLabels";
 import { WorkOrderRevisions } from "./WorkOrderRevisions";
 import { taskCardZone as cardZone } from "../domain/taskCardZone";
 import {
@@ -160,7 +161,7 @@ const PART_TEXT_FIELDS = [
  *   TC-10), aircraft by registration and ATA chapter by its label.
  */
 export const CARD_SORTS = {
-  status: { type: "text", value: (l) => label(l.card.status) },
+  status: { type: "text", value: (l) => optionLabel(l.card.status) },
   card: {
     type: "custom",
     compare: (a, b) => compareCardNumbers(a.card, b.card),
@@ -502,7 +503,7 @@ function CardFilters({ s, filters: f }: { s: Snapshot; filters: FilterState }) {
         <option value="template">Reusable templates</option>
         {taskCardStatuses.map((v) => (
           <option key={v} value={v}>
-            {label(v)}
+            {optionLabel(v)}
           </option>
         ))}
       </ShopSelect>
@@ -740,14 +741,14 @@ function JobCardStatus({ card }: { card: TaskCard }) {
         className="job-card-status-select"
         aria-label={`Task status for ${card.cardNumber}`}
         aria-busy={busy}
-        title={label(card.status)}
+        title={optionLabel(card.status)}
         value={card.status}
         disabled={!writable || busy}
         onChange={(event) => choose(event.target.value)}
       >
         {statuses.map((status) => (
           <option key={status} value={status}>
-            {label(status)}
+            {optionLabel(status)}
           </option>
         ))}
       </select>
@@ -1599,7 +1600,7 @@ function StatusField({ e }: { e: Editor }) {
       >
         {taskStatusChoices(e.f).map((v) => (
           <option key={v} value={v}>
-            {label(v)}
+            {optionLabel(v)}
           </option>
         ))}
       </select>
@@ -2124,7 +2125,7 @@ function Evidence({ card, writable }: { card: TaskCard; writable: boolean }) {
               file={{ kind: "taskEvidence", id: f.uuid }}
               name={f.name}
             />{" "}
-            · {label(f.category)}{" "}
+            · {optionLabel(f.category)}{" "}
             {writable && s && evidenceRemovable(s, card) && (
               <DeleteFileButton
                 name={f.name}
@@ -2165,7 +2166,7 @@ function EvidenceUpload(props: {
         <select name="category">
           {evidenceCategories.map((v) => (
             <option key={v} value={v}>
-              {label(v)}
+              {optionLabel(v)}
             </option>
           ))}
         </select>
@@ -2181,7 +2182,6 @@ function EvidenceUpload(props: {
   );
 }
 
-const label = (s: string) => s.replaceAll("-", " ");
 const nullableNumber = (s: string) => (s === "" ? null : Number(s));
 
 function cardLine(s: Snapshot, card: TaskCard): CardLine {
