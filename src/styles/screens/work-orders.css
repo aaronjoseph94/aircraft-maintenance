@@ -1018,3 +1018,16 @@ ul.job-card-summary-list .job-card-status-error {
   gap: 10px;
   margin-top: 12px;
 }
+
+/* Phones and touch screens: the toggle's own box reaches the 44px tap
+ * target, rather than a pseudo-element that measuring and some assistive
+ * tools do not see. */
+@media (max-width: 759px), (pointer: coarse) {
+  .wo-progress > .wo-tasks-toggle {
+    min-height: var(--control-h-touch);
+    margin-bottom: 0;
+  }
+  .wo-tasks-toggle::after {
+    content: none;
+  }
+}
