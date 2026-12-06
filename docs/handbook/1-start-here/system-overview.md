@@ -64,7 +64,7 @@ Daily jobs run on the records time zone's clock: an hourly tick at :02 UTC runs 
 - A **Flight Program** is the unit that owns aircraft, locations, stock and memberships. It is the first access boundary ([Flight Program access](../../flight-program-access.md)).
 - One deployment holds every program. The server filters every read and checks every write by program.
 - Flights, problem reports and inspections follow their aircraft. Stock belongs to its location's program.
-- A user can belong to several programs with different permissions in each, and picks the active one at the top of the sidebar (under **All sections** on a phone). Switching needs a connection.
+- A user can belong to several programs with different permissions in each, and picks the active one in the selector in the account panel (your initials at the right of the top bar; under **All sections** on a phone). Switching needs a connection.
 - Only a system administrator moves records between programs (**Transfer record** on **Flight Programs**), with a reason. Cost records stay with the program that paid.
 - Isolation is tested: `convex/tenantIsolation.test.ts` attacks every public function from another program.
 
