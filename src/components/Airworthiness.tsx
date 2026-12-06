@@ -5,9 +5,9 @@
  * Layer: UI. React components; AD rules live in src/domain.
  * Dependencies: src/data (store, adImport, historyLoads, adReport on
  *   demand), src/domain (airworthiness, faa, listSearch, recordsDay,
- *   recordsSettings and the AD helpers), ./design, ./ui, ./TermTip,
- *   ./WorkOrderNumber, ./useExportIdentity and the AD, FAA, parts and ops
- *   components.
+ *   recordsSettings and the AD helpers), ./design, ./ui, ./popover,
+ *   ./TermTip, ./WorkOrderNumber, ./useExportIdentity, ./adDetails.css and
+ *   the AD, FAA, parts and ops components.
  */
 import { ADTrackingFields } from "./ADTrackingFields";
 import { localDate, type Snapshot } from "../domain/model";
@@ -34,7 +34,14 @@ import {
   type FaaCandidate,
   type FaaCommand,
 } from "../domain/faa";
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import { useWorkspace, type Workspace } from "../data/store";
 import { loadWorkOrders } from "../data/historyLoads";
@@ -73,6 +80,7 @@ import {
 } from "../domain/airworthiness";
 import { importADDocx, type ADImport } from "../data/adImport";
 import { Field, Modal, errorText, safeHref, useRevealError } from "./ui";
+import { usePanelDismiss } from "./popover";
 import { useStaleSave, type StaleSaveOptions } from "./StaleSave";
 import type { FieldSpecs } from "../domain/fieldDiff";
 import { AD_KEEP_MINE } from "../domain/keepMineRules";
@@ -98,11 +106,13 @@ import {
   SearchField,
   StatsStrip,
   StatTile,
+  StatusPill,
   Toolbar,
   type IconType,
   type PillTone,
 } from "./design";
 import { adStatusTone } from "./statusTone";
+import "./adDetails.css";
 import { OpsSelect } from "./OpsList";
 import { TermTip } from "./TermTip";
 
@@ -420,13 +430,24 @@ function selectAircraft(ad: ADScreen, aircraft: string) {
 }
 
 function WordImportMenu({ ad }: ADProps) {
+  const { menu, open, toggle } = useDismissableDetails();
   return (
-    <details className="ops-more">
-      <summary className="button">
+    <details ref={menu} className="ops-more" open={open}>
+      <summary
+        className="button"
+        onClick={(e) => {
+          // Toggled here, not on the details' toggle event, which arrives a
+          // task later: an Escape pressed in between would not close it.
+          e.preventDefault();
+          toggle();
+        }}
+      >
         <DotsThree size={18} aria-hidden="true" />
         Other import options
       </summary>
-      <div className="ops-more-menu">
+      {/* Focusable so a click on the panel's padding keeps focus inside it:
+          otherwise <main> takes the focus and the dismiss hook sees it leave. */}
+      <div className="ops-more-menu" tabIndex={-1}>
         <label className="button ops-file-button">
           <FileDoc size={18} aria-hidden="true" />
           Import Word report
@@ -442,6 +463,23 @@ function WordImportMenu({ ad }: ADProps) {
       </div>
     </details>
   );
+}
+
+/**
+ * Open state of a details menu, closed by Escape (focus back on its
+ * summary) or a click outside it. Without it the menu stays open over the
+ * main menu and other panels.
+ */
+function useDismissableDetails() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback((returnFocus: boolean) => {
+    setOpen(false);
+    if (returnFocus) menu.current?.querySelector("summary")?.focus();
+  }, []);
+  usePanelDismiss(menu, open, close);
+  const toggle = useCallback(() => setOpen((shown) => !shown), []);
+  return { menu, open, toggle };
 }
 
 function importWordReport(ad: ADScreen, input: HTMLInputElement) {
@@ -655,7 +693,7 @@ function ADDetails({ ad, record: r }: RecordProps) {
       <section className="panel">
         <ADSummary ad={ad} record={r} />
         <button
-          className="button"
+          className="button ad-detail-edit"
           disabled={!ad.editable || ad.busy}
           onClick={() => {
             ad.setError("");
@@ -675,23 +713,26 @@ function ADDetails({ ad, record: r }: RecordProps) {
 }
 
 function ADSummary({ ad, record: r }: RecordProps) {
+  const status = adStatus(ad.state, r);
   return (
     <>
       <div className="section-heading">
         <h2>AD {r.source.number}</h2>
-        <strong>{adStatus(ad.state, r)}</strong>
+        <StatusPill tone={adStatusTone(status)}>{status}</StatusPill>
       </div>
-      <p>
-        {r.source.section} · {r.source.subject}
-      </p>
-      <p>
-        {r.componentUuid
-          ? ad.components.find((c) => c.uuid === r.componentUuid)?.serial ||
-            "Component serial not recorded"
-          : ad.aircraftRecord?.registration}{" "}
-        · Effective {r.source.effective || "not recorded"} · Recurring:{" "}
-        {r.source.recurring}
-      </p>
+      <div className="ad-detail-meta">
+        <p>
+          {r.source.section} · {r.source.subject}
+        </p>
+        <p>
+          {r.componentUuid
+            ? ad.components.find((c) => c.uuid === r.componentUuid)?.serial ||
+              "Component serial not recorded"
+            : ad.aircraftRecord?.registration}{" "}
+          · Effective {r.source.effective || "not recorded"} · Recurring:{" "}
+          {r.source.recurring}
+        </p>
+      </div>
       {r.source.supersededBy && (
         <p>
           Source supersession reference: {r.source.supersededBy} — review
@@ -862,7 +903,7 @@ function taskWorkOrder(workOrders: WorkOrder[], taskUuid: string) {
 function ComplianceHistory({ ad, record: r }: RecordProps) {
   const entries = effectiveCompliance(r);
   return (
-    <details>
+    <details className="ad-detail-history">
       <summary>
         Compliance history ({entries.length}) and source history (
         {r.sourceHistory.length})
@@ -1180,9 +1221,11 @@ function ADDraftForm({ ad, draft }: DraftProps) {
         }}
       >
         <DraftFields ad={ad} draft={draft} needsReason={needsReason} />
-        <button className="button primary" disabled={ad.busy} type="submit">
-          Save AD
-        </button>
+        <div className="form-footer">
+          <button className="button primary" disabled={ad.busy} type="submit">
+            Save AD
+          </button>
+        </div>
         <FormError alertRef={reveal.alertRef} error={ad.error} />
       </form>
       {stale.dialog}
