@@ -47,9 +47,10 @@ flowchart TD
 
 ## Logging a flight
 
-| Message                                                                                        | Fix                                                                                                                                               |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "N206DF is grounded: … Resolve these items or ask a Flight Program administrator to override." | The aircraft may not fly. Resolve or defer the items, or an administrator records an override ([dispatch gate](Flight-Log.md#the-dispatch-gate)). |
+| Message                                                                                                                 | Fix                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "N206DF is grounded: … Resolve or defer these items, or ask maintenance or a Flight Program administrator to override." | The aircraft may not fly. Resolve or defer the items, or maintenance or an administrator records an override ([dispatch gate](Flight-Log.md#the-dispatch-gate)). |
+| "Only maintenance for this aircraft or a Flight Program administrator can override a grounded aircraft."                | Ask someone with maintenance access to the aircraft, or an administrator                                                                                         |
 
 | "Explain the dispatch override in 10–1000 characters." | Write a longer reason |
 | "Use a point for decimals, as in 2342.5, and leave out thousands commas." | Type `2342.5`, not `2342,5` or `2,342.5` |
