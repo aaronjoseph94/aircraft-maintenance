@@ -118,7 +118,7 @@ export function nextSort<Key extends string>(
  */
 export function paginate<Row>(rows: readonly Row[], page: number): Page<Row> {
   const total = rows.length;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = pageCountOf(total);
   const shown = Math.min(pageCount, Math.max(1, Math.floor(page) || 1));
   const start = (shown - 1) * PAGE_SIZE;
   const visible = rows.slice(start, start + PAGE_SIZE);
@@ -153,7 +153,7 @@ export function pageNumbers(
 }
 
 /**
- * Names what a view's page belongs to, for {@link rememberedPage}.
+ * Names what a view's page belongs to, for {@link pageMemoryFor}.
  *
  * @param sort - The sort now.
  * @param resetKey - The caller's filters or search text.
@@ -170,16 +170,29 @@ export function viewSignature(
 }
 
 /**
- * The page to show: the remembered one, or page 1 once the sort or the
- * reset key has changed since it was chosen. Rows added or removed (older
- * history loaded, a sync) keep the page; {@link paginate} clamps it if the
- * list shrinks below it.
+ * What to remember as the page of the view now. A view keeps its page while
+ * rows are added or removed (older history loaded, a sync), so the person
+ * stays where they were.
+ *
+ * A page that can no longer be shown is forgotten, not just hidden, so it
+ * cannot return on its own later: page 1 once the sort or reset key has
+ * changed (also when it changes back to an earlier view), and the last page
+ * when the list has shrunk below it.
  *
  * @param memory - The page last chosen and the view it was chosen in.
  * @param signature - The view now, from {@link viewSignature}.
+ * @param total - How many rows the view holds now.
+ * @returns `memory` itself while it is still right, so callers can compare
+ *   by identity; otherwise a new memory for this view.
  */
-export function rememberedPage(memory: PageMemory, signature: string): number {
-  return memory.signature === signature ? memory.page : 1;
+export function pageMemoryFor(
+  memory: PageMemory,
+  signature: string,
+  total: number,
+): PageMemory {
+  if (memory.signature !== signature) return { page: 1, signature };
+  const page = Math.min(memory.page, pageCountOf(total));
+  return page === memory.page ? memory : { page, signature };
 }
 
 function comparatorFor<Row>(sort: ColumnSort<Row>): {
@@ -213,6 +226,10 @@ function toNumber(value: string | number | Date | null | undefined): number {
   if (value === null || value === undefined) return Number.NaN;
   if (typeof value === "string") return Date.parse(value);
   return typeof value === "number" ? value : value.getTime();
+}
+
+function pageCountOf(total: number): number {
+  return Math.max(1, Math.ceil(total / PAGE_SIZE));
 }
 
 function rangeText(start: number, count: number, total: number): string {

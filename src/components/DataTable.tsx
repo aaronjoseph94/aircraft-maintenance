@@ -22,7 +22,7 @@ import {
   nextSort,
   pageNumbers,
   paginate,
-  rememberedPage,
+  pageMemoryFor,
   sortRows,
   viewSignature,
   type ColumnSort,
@@ -128,7 +128,7 @@ const PRINT_QUERY = "print";
  *   sorts its column ascending, then descending, then back to the first
  *   sort, as {@link nextSort} words it. The view returns to page 1 each time
  *   the sort or `options.resetKey` changes; added or removed rows keep the
- *   page.
+ *   page, and a list that shrinks below it moves to its last page for good.
  */
 export function useTableView<Row, Key extends string>(
   rows: readonly Row[],
@@ -350,11 +350,9 @@ const ARIA_SORT = {
   none: "none",
 } as const;
 
-// The page is stored with the view it was chosen in, so a new sort or reset
-// key reads as page 1 in the same render: no effect, and no frame showing a
-// page that no longer exists. The store is reset in that render too, or the
-// old page would come back when the person returns to the old view (a filter
-// typed and cleared).
+// The page is stored with the view it was chosen in, and corrected in the
+// render in which that view changes or shrinks: no effect, and no frame
+// showing a page that no longer exists.
 function usePaging<Row>(
   rows: readonly Row[],
   sort: SortState | null,
@@ -364,9 +362,9 @@ function usePaging<Row>(
   const [memory, setMemory] = useState<PageMemory>({ page: 1, signature });
   const [announcement, setAnnouncement] = useState("");
   const printing = usePrinting();
-  const page = rememberedPage(memory, signature);
-  if (memory.signature !== signature) setMemory({ page, signature });
-  const view = paginate(rows, page);
+  const current = pageMemoryFor(memory, signature, rows.length);
+  if (current !== memory) setMemory(current);
+  const view = paginate(rows, current.page);
   return {
     items: printing ? [...rows] : view.rows,
     pager: {

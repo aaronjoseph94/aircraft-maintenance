@@ -11,7 +11,7 @@ import {
   nextSort,
   pageNumbers,
   paginate,
-  rememberedPage,
+  pageMemoryFor,
   sortRows,
   viewSignature,
   type ColumnSort,
@@ -231,32 +231,23 @@ describe("pageNumbers", () => {
   });
 });
 
-describe("rememberedPage", () => {
-  const signature = viewSignature({ key: "name", direction: "asc" }, "q");
+describe("pageMemoryFor", () => {
+  const sorted = viewSignature({ key: "name", direction: "asc" }, "q");
+  const unsorted = viewSignature(null, "q");
 
-  it("keeps the page while the sort and reset key hold", () => {
-    expect(rememberedPage({ page: 3, signature }, signature)).toBe(3);
+  it("keeps the memory itself while the sort and reset key hold", () => {
+    const memory = { page: 3, signature: sorted };
+    expect(pageMemoryFor(memory, sorted, 50)).toBe(memory);
   });
 
-  it("keeps the page when rows are appended, as older history loads", () => {
-    const rows = Array.from({ length: 25 }, (_, i) => i);
-    const page = rememberedPage({ page: 2, signature }, signature);
-    const before = paginate(rows, page);
-    const after = paginate([...rows, 25, 26, 27, 28, 29, 30], page);
-    expect(after.page).toBe(2);
-    expect(after.rows).toEqual(before.rows);
-  });
-
-  it("keeps the page number, clamped, when the list shrinks below it", () => {
-    const rows = Array.from({ length: 25 }, (_, i) => i);
-    const page = rememberedPage({ page: 3, signature }, signature);
-    const after = paginate(rows.slice(0, 12), page);
-    expect(after.page).toBe(2);
-    expect(after.rangeText).toBe("Showing 11–12 of 12");
+  it("keeps the page when rows are added, as older history loads", () => {
+    const memory = { page: 2, signature: sorted };
+    expect(pageMemoryFor(memory, sorted, 25)).toBe(memory);
+    expect(pageMemoryFor(memory, sorted, 31)).toBe(memory);
   });
 
   it("returns to page 1 when the sort or reset key changes", () => {
-    const memory = { page: 3, signature };
+    const memory = { page: 3, signature: sorted };
     const changed = [
       viewSignature({ key: "name", direction: "desc" }, "q"),
       viewSignature({ key: "quantity", direction: "asc" }, "q"),
@@ -264,7 +255,30 @@ describe("rememberedPage", () => {
       viewSignature({ key: "name", direction: "asc" }, "other"),
       viewSignature({ key: "name", direction: "asc" }, undefined),
     ];
-    for (const next of changed) expect(rememberedPage(memory, next)).toBe(1);
+    for (const signature of changed) {
+      expect(pageMemoryFor(memory, signature, 50)).toEqual({
+        page: 1,
+        signature,
+      });
+    }
+  });
+
+  it("does not bring a page back when the view returns to the one it was chosen in", () => {
+    const chosen = { page: 3, signature: sorted };
+    const elsewhere = pageMemoryFor(chosen, unsorted, 50);
+    const back = pageMemoryFor(elsewhere, sorted, 50);
+    expect(back).toEqual({ page: 1, signature: sorted });
+  });
+
+  it("moves to the last page for good when the list shrinks below the page", () => {
+    const chosen = { page: 3, signature: sorted };
+    const shrunk = pageMemoryFor(chosen, sorted, 12);
+    expect(shrunk).toEqual({ page: 2, signature: sorted });
+    expect(pageMemoryFor(shrunk, sorted, 50)).toBe(shrunk);
+    expect(pageMemoryFor(chosen, sorted, 0)).toEqual({
+      page: 1,
+      signature: sorted,
+    });
   });
 });
 
