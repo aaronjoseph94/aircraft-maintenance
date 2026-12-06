@@ -261,9 +261,10 @@ async function enqueueFlights(
 function ImportHelp() {
   return (
     <p className="muted">
-      Export a CSV from ForeFlight (Logbook › Export) or Garmin Pilot. Rows
-      match by registration; rows missing this aircraft&apos;s meter reading
-      cannot be imported.
+      Export your logbook as CSV from ForeFlight (Logbook › Export) or Garmin
+      Pilot. Rows are matched to aircraft by registration and validated like a
+      manually logged flight. Logbooks rarely record Hobbs or tach; rows without
+      this aircraft&apos;s required meter reading cannot be imported.
     </p>
   );
 }
@@ -352,7 +353,7 @@ function PreviewSummary({ preview, held }: { preview: Preview; held: number }) {
       {duplicates} possible duplicates. {preview.otherAircraft} for other
       aircraft skipped.
       {held > 0 &&
-        ` ${held} selected flights predate the records and go to administrator review.`}
+        ` ${held} selected flights predate existing records or readings and will be held for administrator review.`}
       {preview.deviceOnly &&
         " Offline: duplicates checked against this device only."}
     </p>

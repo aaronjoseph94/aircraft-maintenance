@@ -371,7 +371,7 @@ function FlightNotices({ m }: { m: Model }) {
         <NoticeBar icon={ClipboardText} className="flight-notice">
           {m.phase === "preflight"
             ? "Filled from the plan. Confirm date and pilot, then add fuel and oil. Stays linked to the plan."
-            : "Verify date, pilot, cycles, landings and end readings. Planned duration is never used as a reading."}
+            : "Verify the actual date, pilot, cycles, landings, and ending meter readings below. Saving links this entry to the plan; planned duration is never used as an actual meter reading."}
         </NoticeBar>
       )}
       {initial && (

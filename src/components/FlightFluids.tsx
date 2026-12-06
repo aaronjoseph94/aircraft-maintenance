@@ -96,8 +96,9 @@ export function FlightFluidFields({
         </h3>
       </div>
       <p className="flight-note">
-        Start level is before additions; 0 if none added. Units do not convert.
-        Switching oil mode clears that engine’s readings.
+        Starting level is before additions. Enter 0 when none was added. Use the
+        same unit for measured readings; changing units does not convert values.
+        Switching between measured and range oil clears that engine’s readings.
       </p>
       {rows.map((row) => (
         <FluidFields
@@ -174,7 +175,9 @@ function FluidFields({ row, options }: { row: FluidRow; options: Options }) {
       </h4>
       {reading.unit === "range" && (
         <p className="flight-note">
-          Levels sit between Add and Full. Range levels cannot give consumption.
+          Levels describe the range between the Add and Full marks. Quantity
+          added is recorded separately; consumption cannot be calculated from
+          range levels.
         </p>
       )}
       <div className="flight-grid">
