@@ -199,11 +199,6 @@
   color: var(--text);
   font-weight: var(--fw-medium);
 }
-@media (hover: hover) and (pointer: fine) {
-  .ad-register-group {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-}
 /* Below the desktop width a row restacks: the directive, its status, the two
  * dates side by side with their own captions, then the actions. The header
  * row stays for screen readers only. */

@@ -23,17 +23,6 @@
   padding: 18px 20px;
   background: var(--surface2);
 }
-@media (hover: hover) and (pointer: fine) {
-  .engine-chart {
-    animation: rise 0.5s var(--ease) both;
-  }
-  .engine-chart:nth-child(2) {
-    animation-delay: var(--stagger);
-  }
-  .engine-chart:nth-child(n + 3) {
-    animation-delay: calc(2 * var(--stagger));
-  }
-}
 .engine-table {
   margin-top: 14px;
   border: 1px solid var(--border);
