@@ -154,8 +154,10 @@ export async function viewerSnapshot(ctx: QueryCtx): Promise<Snapshot | null> {
  * @param identity - The account and when it proved who it is, shown as
  *   `authenticatedAt`. The account must have been read in this same query,
  *   as activeIdentity does, so its role, groups, selected program and active
- *   flag are those stored now; a caller that holds an older copy reads it
- *   again first (identityViewer in convex/assistantTools.ts does).
+ *   flag are those stored now. An older copy may be stale, so only
+ *   identityViewer (convex/assistantTools.ts) calls this for a proven account,
+ *   after reading it again; convex/tenantIsolation.test.ts fails when any
+ *   other file names this function.
  * @returns As `snapshot`, for that account.
  * @throws {z.ZodError} When a stored payload no longer parses.
  */
