@@ -49,6 +49,8 @@ Every install runs the same release build and reads its own settings at load tim
 
 Then `migrations:reconcileCostLedger` must answer `differing: 0`. After a restore or an import, also run `flightTotals:reconcile`, which compares every aircraft's totals and flights' starting readings with a replay of its flights. If it lists any aircraft, change nothing (a counter change would make the aircraft's later replays refuse), keep its output and escalate to the vendor; a non-empty result blocks going live until the vendor has looked at it. None of these changes a record or writes a change-log row. Why each exists is in [history paging](history-paging.md#before-deploying-s7).
 
+**Once, at the release where new job cards start as Ready,** run `migrations:readyDraftJobCards` (first with `'{"dryRun": true}'` to see the count). Unlike the history migrations it changes records: it switches unsigned draft job cards on open work to Ready and writes a change-log entry for each, by System. Which cards, what it records and why it runs only once are in [job cards](task-cards.md#switching-existing-draft-job-cards-to-ready).
+
 ### Data from the original app
 
 This product was built from an app made for a single operator. It cannot load anything that app stored, and there is no migration:
