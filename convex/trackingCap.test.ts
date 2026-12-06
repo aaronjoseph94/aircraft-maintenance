@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the monthly dollar cap on flight tracking's server
  *   side: who may set it, its range, the budget held under it, what a form
- *   without it keeps, a row saved before it, the audit trail, and that a new
- *   cap bears on the next paid call.
+ *   without it keeps, prices that are not the list prices, a row saved before
+ *   it, the audit trail (price changes included), and that a new cap bears on
+ *   the next paid call.
  * Layer: Test. convex-test suite with the provider stubbed; never shipped.
  * Dependencies: convex (tracking, trackingSettings, operations),
  *   tests/fixtures/trackingWorld.ts, src/domain (rejection, tracking).
@@ -15,7 +16,10 @@ import {
   budgetUsedUpMessage,
   trackingMonth,
 } from "../src/domain/tracking";
-import type { TrackingSettings } from "../src/domain/trackingTypes";
+import type {
+  TrackingPrices,
+  TrackingSettings,
+} from "../src/domain/trackingTypes";
 import {
   OTHER_PROGRAM,
   OWNED,
@@ -213,10 +217,13 @@ describe("a form that sends less than the settings hold", () => {
     expect((await status())?.prices.flightradar24).toEqual(flightradar24);
   });
 
-  it("round-trips the prices the snapshot shows, as the panel sends them", async () => {
-    const before = (await status())?.prices;
-    await save({ prices: before });
-    expect((await status())?.prices).toEqual(before);
+  it("round-trips prices that are not the list prices, as the panel sends them", async () => {
+    const custom = dearerThanList();
+    await save({ prices: custom });
+    const shown = (await status())?.prices;
+    expect(shown).toEqual(custom);
+    await save({ prices: shown });
+    expect((await status())?.prices).toEqual(custom);
   });
 });
 
@@ -290,6 +297,38 @@ describe("the audit trail", () => {
       monthlyBudget: 100,
     });
     expect(JSON.stringify(rows)).not.toContain(TEST_KEY);
+  });
+
+  it("records a changed price table whole, before and after", async () => {
+    await switchOn(world);
+    const custom = dearerThanList();
+    await save({ prices: custom });
+    const [change] = await settingsChanges();
+    expect(JSON.parse(change.before ?? "{}").prices).toEqual(
+      DEFAULT_TRACKING_SETTINGS.prices,
+    );
+    expect(JSON.parse(change.after ?? "{}").prices).toEqual(custom);
+  });
+
+  // Characterizes current behaviour: the panel no longer edits prices, but a
+  // system administrator's own client may still send a price table, and a
+  // credit price near zero makes the dollar cap bound nothing for it.
+  it("takes a near-zero credit price from an administrator's client, and audits it", async () => {
+    await switchOn(world);
+    const { prices } = DEFAULT_TRACKING_SETTINGS;
+    const nearZero = { ...prices.airnav, usdPerCredit: 0.000_001 };
+    await save({
+      provider: "airnav",
+      prices: { ...prices, airnav: nearZero },
+      monthlyBudget: 50_000_000,
+    });
+    expect(await status()).toMatchObject({
+      provider: "airnav",
+      monthlyBudget: 50_000_000,
+      monthlyCapUsd: 50,
+    });
+    const [change] = await settingsChanges();
+    expect(JSON.parse(change.after ?? "{}").prices.airnav).toEqual(nearZero);
   });
 
   it("writes nothing for a cap that was refused", async () => {
@@ -377,6 +416,27 @@ describe("the key an administrator pastes", () => {
     expect(refusal).not.toContain(bad);
   });
 });
+
+/** The list prices with every provider's call prices and credit rate raised. */
+function dearerThanList(): TrackingSettings["prices"] {
+  const dearer = (listed: TrackingPrices): TrackingPrices => ({
+    ...listed,
+    position: listed.position + 1,
+    ...(listed.usdPerCredit && { usdPerCredit: listed.usdPerCredit * 2 }),
+  });
+  const { prices } = DEFAULT_TRACKING_SETTINGS;
+  return {
+    flightaware: dearer(prices.flightaware),
+    airnav: dearer(prices.airnav),
+    flightradar24: dearer(prices.flightradar24),
+  };
+}
+
+/** The settings changes in the audit trail, newest first. */
+async function settingsChanges() {
+  const rows = await world.t.run((ctx) => ctx.db.query("audit").collect());
+  return rows.filter((r) => r.action === "tracking.settings.updated").reverse();
+}
 
 function locate(role: Role = "pilot") {
   return world
