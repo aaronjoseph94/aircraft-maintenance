@@ -18,6 +18,7 @@ import {
   Toolbar,
 } from "./design";
 import { IconSelect, RowsCell, RowsRow, RowsTable } from "./MaintenanceUi";
+import { Pager, useTableView, type TableSorts } from "./DataTable";
 import {
   MAX_TEMPLATES_PER_DELETION,
   templateDeletionPreview,
@@ -93,8 +94,7 @@ export function TemplateEditor({
       }}
     >
       <p>
-        Templates contain reusable requirements. Last compliance, aircraft
-        registration, serial numbers and due dates belong to the individual
+        Reusable requirements only. Compliance and due dates live on each
         aircraft or component schedule.
       </p>
       <TemplateIdentityFields record={record} />
@@ -562,7 +562,7 @@ function TemplatesTitle(props: ScreenProps) {
       eyebrow="MAINTENANCE"
       title="Inspection"
       accent="templates"
-      description="Reusable inspection and component requirements, grouped by model. Intervals only; no compliance history."
+      description="Reusable intervals by model. No compliance history."
       actions={<TemplateActions {...props} />}
     />
   );
@@ -761,10 +761,9 @@ function DeletionSummary({
   return (
     <>
       <p>
-        This permanently deletes the selected templates, their embedded task
-        definitions, and {taskCards.length} associated reusable job cards and
-        attachments. Existing inspection schedules, component requirements, and
-        independent work-order job cards remain.
+        Permanently deletes these templates, their tasks and {taskCards.length}{" "}
+        linked job cards and files. Schedules, component requirements and
+        work-order job cards stay.
       </p>
       <ul>
         {templates.map((t) => (
@@ -816,29 +815,57 @@ const TEMPLATE_COLUMNS = [
 const TEMPLATE_COLS =
   "minmax(0, 1.1fr) minmax(0, 0.95fr) minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 1.65fr)";
 const SELECT_COL = "28px ";
+const TEMPLATE_SORTS = {
+  name: { type: "text", value: (t) => t.name },
+  tasks: { type: "number", value: (t) => t.tasks.length },
+} satisfies TableSorts<InspectionTemplate>;
 
 function TemplateGroups(props: ScreenProps) {
   const groups = Map.groupBy(props.records, templateGroupLabel);
-  const { deleting } = props.screen;
   return [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([label, entries]) => (
-      <section className="mx-tpl-group" key={label}>
-        <h3>{label}</h3>
-        <RowsTable
-          label={`${label} templates`}
-          columns={
-            deleting ? ["Select", ...TEMPLATE_COLUMNS] : TEMPLATE_COLUMNS
-          }
-          cols={(deleting ? SELECT_COL : "") + TEMPLATE_COLS}
-          hiddenColumns={["Select", "Actions"]}
-        >
-          {entries.map((t) => (
-            <TemplateRow key={t.uuid} template={t} {...props} />
-          ))}
-        </RowsTable>
-      </section>
+      <TemplateGroup key={label} label={label} entries={entries} {...props} />
     ));
+}
+
+// Ten templates a page. While templates are being selected for deletion the
+// whole group shows, in its first order and unsorted: "Select all visible"
+// must select only what is in sight.
+function TemplateGroup({
+  label,
+  entries,
+  ...props
+}: ScreenProps & { label: string; entries: InspectionTemplate[] }) {
+  const { deleting } = props.screen;
+  const view = useTableView(entries, TEMPLATE_SORTS, {
+    resetKey: props.records.length,
+  });
+  const sorts = {
+    Template: view.th("name"),
+    "Tasks / source": view.th("tasks"),
+  };
+  return (
+    <section className="mx-tpl-group">
+      <h3>{label}</h3>
+      <RowsTable
+        label={`${label} templates`}
+        columns={deleting ? ["Select", ...TEMPLATE_COLUMNS] : TEMPLATE_COLUMNS}
+        cols={(deleting ? SELECT_COL : "") + TEMPLATE_COLS}
+        hiddenColumns={["Select", "Actions"]}
+        sorts={deleting ? undefined : sorts}
+        footer={
+          !deleting && (
+            <Pager {...view.pager} label={`${label} template pages`} />
+          )
+        }
+      >
+        {(deleting ? entries : view.rows).map((t) => (
+          <TemplateRow key={t.uuid} template={t} {...props} />
+        ))}
+      </RowsTable>
+    </section>
+  );
 }
 
 function templateGroupLabel({ applicability: a, group }: InspectionTemplate) {
@@ -943,9 +970,7 @@ function ActivateDialog({
   const kind = template.applicability.kind;
   const done = () => {
     screen.setCreatedKind(kind);
-    screen.setNotice(
-      "Schedule and linked job card templates created. The template is unchanged.",
-    );
+    screen.setNotice("Schedule and linked job cards created.");
     screen.setActivating(undefined);
   };
   return (
@@ -1021,11 +1046,9 @@ function ImportGuidance() {
     <>
       <NoticeBar icon={Info}>
         <strong>Manufacturer and model must match the aircraft profile.</strong>{" "}
-        Use the same manufacturer name and model recorded under Aircraft. For
-        example, “Cessna” will not match “Cessna Aircraft Company”. If they do
-        not match, the aircraft will not appear when you create an inspection
-        from the imported template. Component templates must match the target
-        component’s manufacturer and model instead.
+        Use the exact names under Aircraft (“Cessna” won’t match “Cessna
+        Aircraft Company”) or it won’t appear. Component templates match the
+        component.
       </NoticeBar>
       <p className="mx-tpl-intro">
         Choose a model and group for this batch. Download the interval-only
@@ -1086,8 +1109,7 @@ function ImportPreview({ backend, screen, writable }: ScreenProps) {
     >
       <p className="mx-tpl-intro">
         {preview.length} rows · {preview.length - errors} valid · {errors}{" "}
-        errors. Rows marked not applicable or unused start unselected. Review
-        intervals and notes before saving.
+        errors. Unused or N/A rows start unselected. Check intervals and notes.
       </p>
       <PreviewTable screen={screen} />
       <label className="mx-tpl-confirm">

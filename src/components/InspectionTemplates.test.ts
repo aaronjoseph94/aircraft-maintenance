@@ -288,7 +288,7 @@ describe("editor", () => {
   it("names the created schedule's screen after an activation", () => {
     act("Create component requirement");
     expect(act("activation done")).toContain(
-      'Schedule and linked job card templates created. The template is unchanged. <a href="/components">Open Components</a>',
+      'Schedule and linked job cards created. <a href="/components">Open Components</a>',
     );
   });
 });
