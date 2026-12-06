@@ -164,11 +164,7 @@ test("the Glossary searches, jumps by letter and opens at a linked term", async 
   await openDemo(page);
   await openScreen(page, "Glossary");
   await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
-  await expect(
-    page.getByText(
-      "The aviation and record-keeping words used in the app, in plain language.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText("Aviation terms in plain words.")).toBeVisible();
   await page.getByRole("searchbox", { name: "Search terms" }).fill("minimum");
   await expect(page.getByRole("status").filter({ hasText: "term" })).toHaveText(
     "1 term",
@@ -185,11 +181,44 @@ test("the Glossary searches, jumps by letter and opens at a linked term", async 
   await page.goto("/glossary#term-ia");
   await expect(page.locator("#term-ia")).toBeFocused();
   await page
-    .locator(".glossary-term.target dd")
+    .locator(".glossary-term.target .glossary-def")
     .getByRole("link", { name: "annual inspection" })
     .click();
   await expect(page).toHaveURL(/#term-annual$/);
   await expect(page.locator("#term-annual")).toBeFocused();
+});
+
+test("the Glossary filters by topic, opens cards and moves between related terms", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await page.goto("/glossary");
+  const search = page.getByRole("searchbox", { name: "Search terms" });
+  await expect(search).toBeVisible();
+  const people = page
+    .getByRole("group", { name: "Filter by topic" })
+    .getByRole("button", { name: /^People & roles/ });
+  await people.click();
+  await expect(people).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#term-pilot")).toBeVisible();
+  await expect(page.locator("#term-hobbs")).toHaveCount(0);
+  const ia = page.locator("#term-ia");
+  await ia.click();
+  await expect(ia).toHaveAttribute("aria-expanded", "true");
+  // A related chip opens its term like a link: the filter clears, and the
+  // term is focused and open.
+  await page
+    .locator("#term-ia-more")
+    .getByRole("link", { name: "Annual inspection" })
+    .click();
+  await expect(page).toHaveURL(/#term-annual$/);
+  await expect(people).toHaveAttribute("aria-pressed", "false");
+  const annual = page.locator("#term-annual");
+  await expect(annual).toBeFocused();
+  await expect(annual).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#term-aog")).toBeFocused();
 });
 
 for (const view of ["owner portal", "board view"])

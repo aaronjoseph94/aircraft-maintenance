@@ -1,108 +1,433 @@
 /*
- * Responsibility: The Glossary page's layout: search row, letter jump bar and
- *   the A to Z term list.
- * Layer: UI. Styles for src/components/Glossary.tsx.
- * Dependencies: src/styles/tokens.css (colours, radii, shadows, type sizes).
+ * Responsibility: The Glossary page's look: search and topic chips, the
+ *   sticky A to Z bar and the grid of term cards that open.
+ * Layer: UI. Styles for src/components/Glossary.tsx and GlossaryCards.tsx.
+ * Dependencies: src/styles/tokens.css (colours, radii, shadows, type sizes,
+ *   the top bar's height, motion and the rise keyframes).
  *
- * Headings and terms keep clear of the sticky top bar (64px) and the letter
- * bar when the page jumps to them.
+ * The page header's band is centred on the header, so the reading width is
+ * set on what follows the header, never on the page. The letter bar is one
+ * row at every width (it scrolls sideways when narrow), so headings and
+ * cards can keep a fixed distance clear of it when the page jumps to them.
  */
 .glossary {
-  max-width: 880px;
+  --glossary-bar-h: 64px;
+  --glossary-jump-clear: calc(var(--topbar-h) + var(--glossary-bar-h) + 16px);
+  min-width: 0;
 }
+.glossary > :not(.ds-page-header) {
+  max-width: 1200px;
+}
+
+/* Search, count and topic chips. */
 .glossary-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  margin-bottom: 14px;
+  margin-bottom: var(--space-3);
 }
 .glossary-tools .ds-search {
-  flex: 1 1 260px;
+  flex: 0 1 560px;
+  min-width: min(100%, 240px);
 }
 .glossary-count {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
 }
-/* Letter chips: sticky under the top bar, on the page's own white. */
-.glossary-letters {
-  position: sticky;
-  top: 64px;
-  z-index: 5;
+.glossary-topics {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 0;
-  margin-bottom: 4px;
-  background: var(--bg);
+  gap: 8px;
+  margin-bottom: var(--space-2);
 }
-.glossary-letters a {
-  display: inline-grid;
-  place-items: center;
-  min-width: 38px;
-  min-height: 38px;
-  border: 1px solid var(--border);
+.glossary-topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h-small);
+  padding: 0 7px 0 14px;
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  box-shadow: var(--shadow-xs);
-  color: var(--blue-ink);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--control-fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+/* Hover only where it can end, and never over the chosen topic's blue. */
+@media (hover: hover) {
+  .glossary-topic-chip:hover:not(:disabled, [aria-pressed="true"]) {
+    background: var(--tint);
+  }
+}
+.glossary-topic-chip[aria-pressed="true"] {
+  border-color: var(--blue-fill);
+  background: var(--blue-fill);
+  color: var(--on-blue);
+}
+.glossary-topic-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.glossary-topic-count {
+  min-width: 26px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+.glossary-topic-chip[aria-pressed="true"] .glossary-topic-count {
+  background: var(--on-blue);
+  color: var(--blue-on-white);
+}
+
+/* Letter bar: sticky under the top bar, on the sheet's own colour. */
+.glossary-letters {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--glossary-bar-h);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--bg);
+  box-shadow: 0 1px 0 var(--border);
+}
+.glossary-letters a,
+.glossary-letters .off {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
+}
+.glossary-letters a {
+  color: var(--blue-ink);
   text-decoration: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .glossary-letters a:hover {
-  background: var(--blue-soft);
-  border-color: var(--blue-soft);
+  background: var(--tint);
+}
+.glossary-letters a:active {
+  transform: scale(var(--press-scale));
+}
+.glossary-letters a[aria-current] {
+  background: var(--blue-fill);
+  color: var(--on-blue);
+}
+.glossary-letters .off {
+  color: var(--muted);
+  opacity: 0.4;
+}
+/* With a mouse, smaller letters fit A to Z on one row of a laptop. */
+@media (pointer: fine) {
+  .glossary-letters a,
+  .glossary-letters .off {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Letter headings, each followed by a hairline to the edge. */
+.glossary-results {
+  margin-top: var(--space-5);
 }
 .glossary-group h2 {
-  scroll-margin-top: 150px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  scroll-margin-top: var(--glossary-jump-clear);
   margin: var(--space-7) 0 var(--space-3);
-  font-size: var(--fs-h2);
+  font-size: 24px;
   font-weight: var(--fw-medium);
-  letter-spacing: -0.01em;
 }
-.glossary-group dl {
+.glossary-group h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  gap: 14px;
   margin: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-  overflow: hidden;
 }
+
+/* A term card: the term is its toggle; the definition always shows. */
 .glossary-term {
-  padding: 17px var(--card-pad);
-  border-top: 1px solid var(--border);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: rise var(--dur-slow) calc(var(--i, 0) * var(--stagger)) var(--ease)
+    backwards;
+  /* Keeps .lift's own transitions, which this rule would otherwise replace. */
+  transition:
+    border-color var(--dur) var(--ease),
+    transform var(--dur-slow) var(--ease),
+    box-shadow var(--dur-slow);
 }
-.glossary-term:first-child {
-  border-top: 0;
+.glossary-term.open {
+  border-color: var(--selected-ring);
 }
+/* The term the address names: the selected wash with its ring, and one
+ * soft pulse as the page arrives at it. */
 .glossary-term.target {
-  background: var(--blue-soft);
+  border-color: var(--selected-ring);
+  background: var(--selected);
+  animation: glossary-arrive 1.2s var(--ease) both;
+}
+@keyframes glossary-arrive {
+  from {
+    box-shadow: 0 0 0 8px var(--selected-ring);
+  }
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.glossary-term:has(.glossary-toggle:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .glossary-term dt {
-  scroll-margin-top: 150px;
-  font-size: 16px;
+  margin: 0;
+}
+.glossary-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-3);
+  width: 100%;
+  scroll-margin-top: var(--glossary-jump-clear);
+  padding: 18px 18px 6px 20px;
+  border: 0;
+  border-radius: var(--radius-tile) var(--radius-tile) 0 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.glossary-toggle:focus-visible {
+  outline: none;
+}
+.glossary-name {
+  overflow-wrap: anywhere;
+  font-size: 17px;
   font-weight: var(--fw-medium);
+  line-height: 1.35;
 }
 .glossary-long {
-  display: block;
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-light);
+  grid-column: 1;
+  overflow-wrap: anywhere;
   color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.glossary-caret {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  color: var(--blue-ink);
+  transition:
+    transform var(--dur-slow) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.glossary-toggle:hover .glossary-caret {
+  background: var(--tint);
+}
+.open .glossary-caret {
+  transform: rotate(180deg);
 }
 .glossary-term dd {
-  margin: 4px 0 0;
+  margin: 0;
+  padding: 0 20px 18px;
+}
+.glossary-def {
+  margin: 0;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
-.glossary-term dd a {
+.glossary-def a {
   color: var(--blue-ink);
 }
+.glossary mark {
+  border-radius: 4px;
+  padding: 0 1px;
+  background: var(--selected-ring);
+  color: var(--text);
+}
+
+/* The opened part: grows from nothing by its grid row, so the height eases
+ * without measuring it in script. */
+.glossary-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-slow) var(--ease);
+}
+.open .glossary-more {
+  grid-template-rows: 1fr;
+}
+.glossary-more-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.open .glossary-more-inner {
+  opacity: 1;
+}
+.glossary-more-inner > :first-child {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.glossary-related-label {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-eyebrow);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.glossary-related ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.glossary-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--tint);
+  color: var(--blue-on-soft);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.glossary-chip:hover {
+  background: var(--selected-ring);
+}
+.glossary-chip:active {
+  transform: scale(var(--press-scale));
+}
+.glossary-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.glossary-topic {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.glossary-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-small);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--blue-ink);
+  font: inherit;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.glossary-copy:hover {
+  background: var(--tint);
+}
+.glossary-manual {
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: var(--control-h-small);
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-meta);
+}
+
+/* Said to screen readers only: the copy message and chip counts' unit. */
+.glossary-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (max-width: 759px) {
-  .glossary-term {
-    padding: 15px 18px;
+  .glossary {
+    --glossary-bar-h: 56px;
+  }
+  /* One line that scrolls (.ds-strip in design.css), with chips the size
+   * of the shared ones on a phone. */
+  .glossary-topics {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .glossary-topic-chip {
+    flex: none;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 6px 0 12px;
+    font-size: 13px;
+  }
+  .glossary-topic-count {
+    min-width: 22px;
+    padding: 1px 6px;
+    font-size: 12px;
+  }
+  .glossary-toggle {
+    padding: 16px 14px 4px 18px;
+  }
+  .glossary-term dd {
+    padding: 0 18px 16px;
   }
 }
