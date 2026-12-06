@@ -52,6 +52,12 @@ describe("ShopTableCard", () => {
       'class="shop-table-card shop-stack shop-list-look"',
     );
   });
+
+  it("puts the footer under the scrolling table, not inside it", () => {
+    expect(card({ footer: "pager" })).toMatch(
+      /<div class="shop-table-scroll">rows<\/div>pager<\/section>$/,
+    );
+  });
 });
 
 describe("ShopLead", () => {

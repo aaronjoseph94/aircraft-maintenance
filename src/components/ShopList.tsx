@@ -30,7 +30,9 @@ import "../styles/screens/shop.css";
  * @param props.label - Accessible name of the card's `<section>`.
  * @param props.title - Heading (h2) for a head row; `actions` also shows it.
  * @param props.stack - Below 760px, lays rows out as cards: cells show their
- *   `data-label`, and `.shop-wide` cells span the card.
+ *   `data-label`, `.shop-wide` cells span the card, and sortable headers
+ *   become a row of "Sort by" pills.
+ * @param props.footer - Shown under the scrolling table, such as its Pager.
  * @returns The card section wrapping `children` in the scrolling container.
  */
 export function ShopTableCard({
@@ -38,6 +40,7 @@ export function ShopTableCard({
   title,
   actions,
   stack = false,
+  footer,
   className,
   children,
 }: {
@@ -45,6 +48,7 @@ export function ShopTableCard({
   title?: ReactNode;
   actions?: ReactNode;
   stack?: boolean;
+  footer?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -64,13 +68,14 @@ export function ShopTableCard({
         </div>
       )}
       <div className="shop-table-scroll">{children}</div>
+      {footer}
     </section>
   );
 }
 
 /**
- * The lead of a list-style row, for a table's first cell: a duotone icon
- * tile, a title and an optional muted sub-line.
+ * The lead of a list-style row, for a table's first cell: an icon tile, a
+ * title and an optional muted sub-line.
  *
  * @param props.tone - Tile tone; missing or `neutral` draws the blue tile, as
  *   the design's generic list rows do.
@@ -142,7 +147,7 @@ export function ShopSelect({
 /**
  * A stats-strip tile with an optional footnote.
  *
- * @param props.tone - Colours the value as a warning, danger or good figure.
+ * @param props.tone - Marks the value with a caution, alert or good dot.
  * @returns A `div.ds-stat-tile` holding the label, value and footnote.
  */
 export function ShopStat({
