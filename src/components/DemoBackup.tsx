@@ -31,7 +31,9 @@ export function DemoBackup() {
     <div className="panel">
       <h3>Download this demo&apos;s data</h3>
       <p className="set-hint">
-        One JSON file; it can&apos;t be imported into a live deployment.
+        Saves everything this browser&apos;s demo holds (Flight Programs,
+        aircraft, work orders, components, job cards and uploaded files) as one
+        JSON file. It cannot be imported into a live deployment.
       </p>
       <button
         type="button"
@@ -93,7 +95,7 @@ function summarizeBackup({
     ? `${pendingOperations.length} pending entries included. `
     : "";
   const missing = missingManualFiles.length
-    ? `${missingManualFiles.length} manual files missing here; metadata included.`
+    ? `${missingManualFiles.length} manual files are unavailable in this browser; their metadata is included.`
     : "";
   return `Download started: ${snapshot.aircraft.length} aircraft, ${snapshot.workOrders?.length ?? 0} work orders, ${components} components. ${pending}${missing}`;
 }

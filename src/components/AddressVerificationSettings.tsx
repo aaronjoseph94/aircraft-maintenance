@@ -154,7 +154,7 @@ function GeoapifyIntro() {
     <>
       <p>
         Geoapify lookups for U.S. and international addresses, capped at 2,900 a
-        day (free plan: 3,000). Results do not certify postal delivery.
+        day (free plan: 3,000). Results do not certify postal deliverability.
       </p>
       <p>
         <a
