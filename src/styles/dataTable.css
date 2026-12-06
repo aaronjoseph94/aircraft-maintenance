@@ -176,7 +176,7 @@ th.dt-num > .dt-sort {
   background: var(--tint);
 }
 :is(.dt-page, .dt-step):active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 .dt-page[aria-current="page"] {
   background: var(--blue-fill);
