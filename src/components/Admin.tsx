@@ -1,31 +1,37 @@
 /**
- * Responsibility: The Administration screen: users, permission groups and
- *   aircraft access.
+ * Responsibility: The Administration screen for system administrators: the
+ *   overview, then users, permission groups and aircraft access as tabs, and
+ *   the dialogs that change them.
  * Layer: UI. React components; the server enforces every permission shown.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/data/backend.ts (types), src/domain (programs,
- *   groupAircraft, model, groupAccessReview, accountRules, usersByGroup),
- *   ./CertificateApprovals, ./DeleteGroupButton, ./PermissionGroupForm,
- *   ./GroupAccessReview, ./ProgramUsers, ./UserProfile, ./Fleet,
- *   ./charts, ./ui, ./design, src/styles/screens/admin.css.
+ *   model, groupAccessReview, accountRules, usersByGroup),
+ *   ./AdminOverview, ./AdminPeople, ./AdminGroupCards, ./AdminAircraftAccess,
+ *   ./CertificateApprovals, ./PermissionGroupForm, ./GroupAccessReview,
+ *   ./ProgramUsers, ./UserProfile, ./Fleet, ./charts, ./ui, ./design,
+ *   src/styles/screens/admin.css.
+ *
+ * Each task has one place: people under Users, what a group grants under
+ * Permission groups, who reaches an aircraft under Aircraft. The overview
+ * above the tabs points at what needs attention.
  */
+import { AdminOverview } from "./AdminOverview";
+import { AircraftAccessTable } from "./AdminAircraftAccess";
+import { GroupCards } from "./AdminGroupCards";
+import { PeopleTable, PeopleToolbar, usePeopleView } from "./AdminPeople";
 import { CertificateApprovals } from "./CertificateApprovals";
-import { DeleteGroupButton } from "./DeleteGroupButton";
-import { Link } from "@tanstack/react-router";
 import { GroupForm } from "./PermissionGroupForm";
 import { GroupAccessNotice, useGroupAccessReview } from "./GroupAccessReview";
-import { ListHead, MemberAvatar, ProgramUsers } from "./ProgramUsers";
+import { ProgramUsers } from "./ProgramUsers";
 import { BarChart } from "./charts";
 import { usersByGroup } from "../domain/usersByGroup";
 import { programPermission } from "../domain/programs";
-import { groupAircraftLabel } from "../domain/groupAircraft";
 import { UserProfileForm } from "./UserProfile";
 import { AircraftForm } from "./Fleet";
 import { useMemo, useState } from "react";
 import {
   AirplaneTilt,
   FolderLock,
-  GearSix,
   Info,
   Key,
   PencilSimple,
@@ -35,13 +41,7 @@ import {
 } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import type { Backend } from "../data/backend";
-import {
-  aircraftMeterLabels,
-  type Aircraft,
-  type Group,
-  type Member,
-  type Snapshot,
-} from "../domain/model";
+import type { Group, Member, Snapshot } from "../domain/model";
 import type { GroupAccessReport } from "../domain/groupAccessReview";
 import { AsyncForm, Field, Modal, errorText } from "./ui";
 import {
@@ -50,12 +50,10 @@ import {
 } from "../domain/accountRules";
 import {
   EmptyState,
-  IconTile,
   NoticeBar,
   PageHeader,
   SectionHeading,
   Segmented,
-  StatusPill,
 } from "./design";
 import "../styles/screens/admin.css";
 
@@ -69,6 +67,7 @@ type UserActions = {
   onReset: (member: Member) => void;
 };
 type Dialogs = ReturnType<typeof useAdminDialogs>;
+type Screen = ReturnType<typeof useAdminScreen>;
 type FormProps = {
   dialog: AdminDialog;
   reports: GroupAccessReport[];
@@ -87,8 +86,7 @@ const CHART_HEIGHT = 180;
 // label.
 const wholeUsers = (count: number) =>
   Number.isInteger(count) ? String(count) : "";
-// The header's add button: its label and the dialog it opens, by tab.
-const ADD: Record<AdminTab, { label: string; dialog: NewDialog }> = {
+const ADD_BUTTON: Record<AdminTab, { label: string; dialog: NewDialog }> = {
   users: { label: "Add user", dialog: "user" },
   groups: { label: "Add group", dialog: "group" },
   aircraft: { label: "Add aircraft", dialog: "aircraft" },
@@ -101,46 +99,111 @@ const ADD: Record<AdminTab, { label: string; dialog: NewDialog }> = {
  * instead. Every change needs a connection.
  */
 export function Administration() {
-  const { snapshot, backend, online, connected, demo } = useWorkspace();
-  const s = snapshot!;
-  const [tab, setTab] = useState<AdminTab>("users");
-  const dialogs = useAdminDialogs();
-  const enabled = online && connected;
-  const access = useGroupAccessReview(
-    s.user.isAdmin && tab === "groups" && enabled,
-    dialogs.groupSaves,
+  const s = useWorkspace().snapshot!;
+  if (s.user.isAdmin) return <SystemAdministration s={s} />;
+  return programPermission(s, "admin") ? (
+    <ProgramUsers key={s.activeProgramUuid} />
+  ) : (
+    <EmptyState title="Administrator access required" />
   );
-  if (!s.user.isAdmin) return <ProgramAdministration s={s} />;
-  const { setDialog, setReset } = dialogs;
-  const actions = { enabled, demo, onReset: setReset };
+}
+
+function SystemAdministration({ s }: { s: Snapshot }) {
+  const { backend, demo } = useWorkspace();
+  const screen = useAdminScreen(s);
+  const { tab, enabled, dialogs, access } = screen;
   return (
     <div className="adm-page">
       <AdminHeader
         tab={tab}
         enabled={enabled}
         demo={demo}
-        onTab={setTab}
-        onAdd={() => setDialog(ADD[tab].dialog)}
+        onAdd={() => dialogs.setDialog(ADD_BUTTON[tab].dialog)}
       />
-      {tab === "users" && <CertificateApprovals />}
-      {tab === "users" && <UserList s={s} {...actions} onEdit={setDialog} />}
-      {tab === "users" && <UsersByGroup s={s} />}
-      {tab === "groups" && (
-        <GroupAccessNotice
-          {...access}
-          activeProgramUuid={s.activeProgramUuid}
-          disabled={!enabled}
-          onEdit={(r) => void editReviewed(r, s, backend, setDialog)}
-        />
-      )}
-      {tab === "groups" && (
-        <GroupList s={s} enabled={enabled} onEdit={setDialog} />
-      )}
-      {tab === "aircraft" && <AircraftList aircraft={s.aircraft} />}
-      <SettingsMoved />
+      <AdminOverview
+        members={s.members}
+        groups={screen.groups}
+        allGroups={s.groups}
+        onShowUngrouped={screen.showUngrouped}
+        onShowGroups={() => screen.setTab("groups")}
+      />
+      <CertificateApprovals />
+      <AdminTabs s={s} screen={screen} demo={demo} backend={backend} />
       <AdminDialogs {...dialogs} reports={access.reports} enabled={enabled} />
     </div>
   );
+}
+
+// One card holds the tab bar, a line on what the tab shows, and the tab's
+// list, so the list reads as part of the tab that chose it.
+function AdminTabs({
+  s,
+  screen,
+  demo,
+  backend,
+}: {
+  s: Snapshot;
+  screen: Screen;
+  demo: boolean;
+  backend: Backend | null | undefined;
+}) {
+  const { tab } = screen;
+  return (
+    <>
+      <div className="adm-card rise">
+        <Segmented
+          label="Administration sections"
+          className="adm-tabs"
+          options={TABS}
+          value={tab}
+          onChange={(t) => screen.setTab(t as AdminTab)}
+        />
+        {/* Keyed by tab, so each tab's content eases in when it is chosen. */}
+        <div key={tab} className="adm-panel">
+          <p className="adm-intro">
+            <TabIntro s={s} screen={screen} />
+          </p>
+          {tab === "users" && <UsersPanel screen={screen} demo={demo} />}
+          {tab === "groups" && (
+            <GroupsPanel s={s} screen={screen} backend={backend} />
+          )}
+          {tab === "aircraft" && <AircraftPanel s={s} screen={screen} />}
+        </div>
+      </div>
+      {tab === "users" && <UsersByGroup s={s} />}
+    </>
+  );
+}
+
+// The screen's state: the tab, the open dialog, the people search, and the
+// group access check, which is asked only while its tab shows and only for a
+// system administrator.
+function useAdminScreen(s: Snapshot) {
+  const { online, connected } = useWorkspace();
+  const [tab, setTab] = useState<AdminTab>("users");
+  const dialogs = useAdminDialogs();
+  const people = usePeopleView(s.members, s.groups);
+  const enabled = online && connected;
+  const access = useGroupAccessReview(
+    s.user.isAdmin && tab === "groups" && enabled,
+    dialogs.groupSaves,
+  );
+  const groups = s.groups.filter((g) => g.programUuid === s.activeProgramUuid);
+  const showUngrouped = () => {
+    people.setQuery("");
+    people.setFilter("nogroup");
+    setTab("users");
+  };
+  return {
+    tab,
+    setTab,
+    dialogs,
+    people,
+    enabled,
+    access,
+    groups,
+    showUngrouped,
+  };
 }
 
 function useAdminDialogs() {
@@ -189,14 +252,6 @@ function AdminDialogs({
   );
 }
 
-function ProgramAdministration({ s }: { s: Snapshot }) {
-  return programPermission(s, "admin") ? (
-    <ProgramUsers key={s.activeProgramUuid} />
-  ) : (
-    <EmptyState title="Administrator access required" />
-  );
-}
-
 // A group in another program is edited with that program active, so its
 // aircraft can be listed. A failed switch shows as the workspace error.
 async function editReviewed(
@@ -223,13 +278,11 @@ function AdminHeader({
   tab,
   enabled,
   demo,
-  onTab,
   onAdd,
 }: {
   tab: AdminTab;
   enabled: boolean;
   demo: boolean;
-  onTab: (tab: AdminTab) => void;
   onAdd: () => void;
 }) {
   return (
@@ -237,39 +290,20 @@ function AdminHeader({
       <PageHeader
         eyebrow="WORKSPACE MANAGEMENT"
         title="Administration"
-        description="Manage your team, aircraft, and the permissions that connect them."
-        actions={<AddButton tab={tab} enabled={enabled} onAdd={onAdd} />}
+        description="Who can do what, on which aircraft."
+        actions={
+          <button
+            className="button primary adm-primary"
+            disabled={!enabled}
+            onClick={onAdd}
+          >
+            <Plus size={18} aria-hidden="true" />
+            {ADD_BUTTON[tab].label}
+          </button>
+        }
       />
       <AdminNotices enabled={enabled} demo={demo} />
-      <Segmented
-        label="Administration sections"
-        className="adm-tabs rise"
-        options={TABS}
-        value={tab}
-        onChange={(t) => onTab(t as AdminTab)}
-      />
     </>
-  );
-}
-
-function AddButton({
-  tab,
-  enabled,
-  onAdd,
-}: {
-  tab: AdminTab;
-  enabled: boolean;
-  onAdd: () => void;
-}) {
-  return (
-    <button
-      className="button primary adm-primary"
-      disabled={!enabled}
-      onClick={onAdd}
-    >
-      <Plus size={18} weight="bold" aria-hidden="true" />
-      {ADD[tab].label}
-    </button>
   );
 }
 
@@ -283,26 +317,119 @@ function AdminNotices({ enabled, demo }: { enabled: boolean; demo: boolean }) {
       )}
       {demo && (
         <NoticeBar tone="warn" icon={Info} className="rise">
-          <strong>Local demo.</strong> Changes stay in this browser. Demo users
-          cannot sign in and passwords are not stored.
+          <strong>Local demo.</strong> Browser-only; no sign-in or stored
+          passwords.
         </NoticeBar>
       )}
     </>
   );
 }
 
-function UserList({ s, ...actions }: UserActions & { s: Snapshot }) {
+function UsersPanel({ screen, demo }: { screen: Screen; demo: boolean }) {
+  const { people, dialogs, enabled } = screen;
+  const actions = {
+    enabled,
+    demo,
+    onEdit: dialogs.setDialog,
+    onReset: dialogs.setReset,
+  };
   return (
-    <section className="adm-list rise" aria-label="Users">
-      <ListHead lead="User" status="Status" actions="Actions" />
-      {s.members.map((user) => (
-        <div className="adm-row list-row" key={user.id}>
-          <UserIdentity user={user} groups={s.groups} />
-          <UserStatus user={user} />
-          <UserButtons user={user} {...actions} />
-        </div>
-      ))}
-    </section>
+    <>
+      <PeopleToolbar view={people} />
+      <PeopleTable
+        view={people}
+        label="Users"
+        actions={(user) => <UserButtons user={user} {...actions} />}
+      />
+    </>
+  );
+}
+
+function GroupsPanel({
+  s,
+  screen,
+  backend,
+}: {
+  s: Snapshot;
+  screen: Screen;
+  backend: Backend | null | undefined;
+}) {
+  const { enabled, access } = screen;
+  const onEdit = screen.dialogs.setDialog;
+  return (
+    <>
+      <GroupAccessNotice
+        {...access}
+        activeProgramUuid={s.activeProgramUuid}
+        disabled={!enabled}
+        onEdit={(r) => void editReviewed(r, s, backend, onEdit)}
+      />
+      <GroupList s={s} screen={screen} />
+    </>
+  );
+}
+
+function GroupList({ s, screen }: { s: Snapshot; screen: Screen }) {
+  if (!screen.groups.length) {
+    return (
+      <EmptyState title="No permission groups">
+        Create a group, set its access, then add people.
+      </EmptyState>
+    );
+  }
+  return (
+    <GroupCards
+      groups={screen.groups}
+      members={s.members}
+      aircraft={s.aircraft}
+      label="Permission groups"
+      enabled={screen.enabled}
+      onEdit={screen.dialogs.setDialog}
+    />
+  );
+}
+
+function AircraftPanel({ s, screen }: { s: Snapshot; screen: Screen }) {
+  if (!s.aircraft.length)
+    return (
+      <EmptyState title="Add your first aircraft">
+        Use verified opening meter readings and counters.
+      </EmptyState>
+    );
+  return (
+    <AircraftAccessTable
+      aircraft={s.aircraft}
+      groups={screen.groups}
+      members={s.members}
+      label="Aircraft"
+    />
+  );
+}
+
+function TabIntro({ s, screen }: { s: Snapshot; screen: Screen }) {
+  if (screen.tab === "users")
+    return <>People get access through their permission groups.</>;
+  if (screen.tab === "groups") {
+    const program = s.programs?.find((p) => p.uuid === s.activeProgramUuid);
+    return (
+      <>
+        Permission groups in {program?.name ?? "this Flight Program"}, each
+        covering some or all aircraft.
+      </>
+    );
+  }
+  return <AircraftIntro onEditGroup={() => screen.setTab("groups")} />;
+}
+
+function AircraftIntro({ onEditGroup }: { onEditGroup: () => void }) {
+  return (
+    <>
+      Who reaches each aircraft. To change it,{" "}
+      <button type="button" className="text-button" onClick={onEditGroup}>
+        edit a permission group
+      </button>
+      .
+    </>
   );
 }
 
@@ -319,7 +446,7 @@ function UsersByGroup({ s }: { s: Snapshot }) {
   );
   if (!rows.length) return null;
   return (
-    <section className="ds-section adm-chart rise">
+    <section className="ds-section adm-chart">
       <SectionHeading
         title="Users by permission group"
         note="Active accounts; a user in two groups counts in both"
@@ -339,48 +466,9 @@ function UsersByGroup({ s }: { s: Snapshot }) {
   );
 }
 
-function UserIdentity({ user, groups }: { user: Member; groups: Group[] }) {
-  const names = user.groupIds
-    .map((id) => groups.find((g) => g.id === id)?.name)
-    .filter(Boolean)
-    .join(", ");
-  const groupText = names || "No Flight Program groups assigned";
-  return (
-    <div className="adm-lead">
-      <MemberAvatar name={user.name} admin={user.active && user.isAdmin} />
-      <div className="adm-text">
-        <strong className="adm-name">{user.name}</strong>
-        <span className="adm-sub" title={`${user.email} · ${groupText}`}>
-          <span>{user.email}</span>
-          <span className="adm-sep" aria-hidden="true">
-            {" · "}
-          </span>
-          <span>{groupText}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function UserStatus({ user }: { user: Member }) {
-  const [tone, label] = memberStatus(user);
-  return (
-    <StatusPill dot={false} tone={tone} className="adm-badge">
-      {label}
-    </StatusPill>
-  );
-}
-
-// A disabled account is Disabled whatever its role (#53).
-function memberStatus(user: Member) {
-  if (!user.active) return ["neutral", "Disabled"] as const;
-  if (user.isAdmin) return ["blue", "Administrator"] as const;
-  return ["good", "Active"] as const;
-}
-
 function UserButtons({ user, ...a }: UserActions & { user: Member }) {
   return (
-    <div className="adm-actions">
+    <>
       <button
         className="button small adm-button"
         disabled={!a.enabled}
@@ -390,117 +478,14 @@ function UserButtons({ user, ...a }: UserActions & { user: Member }) {
         Edit access
       </button>
       <button
-        className="button small adm-icon-button"
-        aria-label="Reset password"
-        title="Reset password"
+        className="button small adm-button"
         disabled={!a.enabled || a.demo}
         onClick={() => a.onReset(user)}
       >
-        <Key size={16} aria-hidden="true" />
+        <Key size={15} aria-hidden="true" />
+        Reset password
       </button>
-    </div>
-  );
-}
-
-function GroupList({
-  s,
-  enabled,
-  onEdit,
-}: {
-  s: Snapshot;
-  enabled: boolean;
-  onEdit: (group: Group) => void;
-}) {
-  const groups = s.groups.filter((g) => g.programUuid === s.activeProgramUuid);
-  if (!groups.length)
-    return (
-      <EmptyState title="No permission groups" className="rise">
-        Create a group, assign aircraft and permissions, then add users to it.
-      </EmptyState>
-    );
-  return (
-    <section className="adm-groups rise" aria-label="Permission groups">
-      {groups.map((group) => (
-        <article className="adm-group list-row" key={group.id}>
-          <div className="adm-group-head">
-            <IconTile icon={FolderLock} size="md" />
-            <strong className="adm-group-name">{group.name}</strong>
-          </div>
-          <p className="adm-group-meta">{groupSummary(group, s)}</p>
-          <div className="adm-actions adm-group-actions">
-            <button
-              className="button small adm-button"
-              disabled={!enabled}
-              onClick={() => onEdit(group)}
-            >
-              Edit group
-            </button>
-            <DeleteGroupButton group={group} />
-          </div>
-        </article>
-      ))}
-    </section>
-  );
-}
-
-// Permissions · program · the aircraft the group covers.
-function groupSummary(group: Group, s: Snapshot) {
-  const program = s.programs?.find((p) => p.uuid === group.programUuid);
-  return [
-    group.permissions.join(", ") || "No permissions",
-    program?.name ?? "Unassigned",
-    groupScope(group, s.aircraft),
-  ].join(" · ");
-}
-
-function groupScope(group: Group, aircraft: Aircraft[]) {
-  if (group.programAdmin) return "Flight Program administrator";
-  if (group.owner && !group.aircraftIds.length)
-    return "Aircraft owner · No aircraft assigned";
-  if (group.board)
-    return `Board (read-only) · ${groupAircraftLabel(group, aircraft)}`;
-  return groupAircraftLabel(group, aircraft);
-}
-
-function AircraftList({ aircraft }: { aircraft: Aircraft[] }) {
-  if (!aircraft.length)
-    return (
-      <EmptyState title="Add your first aircraft" className="rise">
-        Use verified opening meter readings and counters.
-      </EmptyState>
-    );
-  return (
-    <section className="adm-list rise" aria-label="Aircraft">
-      <ListHead lead="Aircraft" status="Tracking" />
-      {aircraft.map((a) => (
-        <div className="adm-row list-row" key={a.uuid}>
-          <div className="adm-lead">
-            <IconTile icon={AirplaneTilt} tone="neutral" />
-            <div className="adm-text">
-              <strong className="adm-name">{a.registration}</strong>
-              <span className="adm-sub">
-                {a.make} {a.model} · {a.serial}
-              </span>
-            </div>
-          </div>
-          <StatusPill dot={false} tone="neutral" className="adm-badge">
-            {aircraftMeterLabels[a.meter]} tracking
-          </StatusPill>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function SettingsMoved() {
-  return (
-    <NoticeBar icon={GearSix} className="adm-moved rise">
-      FAA and address keys, the deployment&apos;s expiring dates and backups:
-      Settings → System.{" "}
-      <Link to="/settings" hash="system">
-        Open System settings
-      </Link>
-    </NoticeBar>
+    </>
   );
 }
 
@@ -530,6 +515,7 @@ function DialogForm({ dialog, reports, onClose, onGroupDone }: FormProps) {
       initial={group}
       review={group && reports.find((r) => r.groupId === group.id)}
       onDone={onGroupDone}
+      onCancel={onClose}
     />
   );
 }
@@ -570,7 +556,7 @@ function NewPasswordField() {
   return (
     <Field
       label="New password"
-      hint={`At least ${PASSWORD_MIN_LENGTH} characters. A short phrase is easier to remember than a jumble; common passwords are refused.`}
+      hint={`At least ${PASSWORD_MIN_LENGTH} characters; common passwords are refused.`}
     >
       <input
         type="password"

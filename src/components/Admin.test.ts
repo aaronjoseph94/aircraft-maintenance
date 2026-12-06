@@ -115,11 +115,7 @@ vi.mock("./UserProfile", () => ({
   UserProfileForm: stub("UserProfileForm"),
 }));
 vi.mock("./Fleet", () => ({ AircraftForm: stub("AircraftForm") }));
-vi.mock("./ProgramUsers", () => ({
-  ProgramUsers: stub("ProgramUsers"),
-  MemberAvatar: stub("MemberAvatar"),
-  ListHead: stub("ListHead"),
-}));
+vi.mock("./ProgramUsers", () => ({ ProgramUsers: stub("ProgramUsers") }));
 vi.mock("./charts", () => ({ BarChart: stub("BarChart") }));
 vi.mock("./DeleteGroupButton", () => ({
   DeleteGroupButton: stub("DeleteGroupButton"),
@@ -129,7 +125,7 @@ vi.mock("./design", async (importOriginal) => {
   return {
     ...design,
     Segmented: (props: Parameters<typeof design.Segmented>[0]) => {
-      ui.stubs.set("Segmented", props as never);
+      ui.stubs.set(`Segmented:${props.label}`, props as never);
       return design.Segmented(props);
     },
   };
@@ -200,11 +196,17 @@ function click(text: string, index = 0) {
   return render();
 }
 
-function tab(name: string) {
+function choose(control: string, value: string) {
   render();
-  (ui.stubs.get("Segmented")?.onChange as (t: string) => void)?.(name);
+  const props = ui.stubs.get(`Segmented:${control}`);
+  if (!props) throw Error(`No control "${control}"`);
+  (props.onChange as (v: string) => void)(value);
   return render();
 }
+
+const tab = (name: string) => choose("Administration sections", name);
+const names = (html: string) =>
+  [...html.matchAll(/adm-name">([^<]+)</g)].map((m) => m[1]);
 
 function group(fields: Partial<Group>): Group {
   return {
@@ -246,7 +248,7 @@ describe("access", () => {
     );
     s.user = { ...s.user, groupIds: ["admins"] };
     expect(render()).toBe("[ProgramUsers]");
-    expect(ui.reviews.at(-1)).toEqual([false, 0]);
+    expect(ui.reviews).toEqual([]);
   });
 });
 
@@ -254,13 +256,14 @@ describe("users", () => {
   it("lists each user's groups and status, with demo and offline notices", () => {
     s.members.push({ ...s.members[1], id: "off", name: "Off", active: false });
     const html = render();
-    expect(html).toContain("alex@example.test · No Flight Program groups");
-    expect(html).toContain('title="jordan@example.test · Pilots"');
-    expect(html.match(/>(Administrator|Active|Disabled)</g)).toEqual([
-      ">Administrator<",
-      ">Active<",
-      ">Disabled<",
-    ]);
+    expect(names(html)).toEqual(["Alex Morgan", "Jordan Lee", "Off"]);
+    expect(html).toContain("No groups: administrators reach everything");
+    expect(html.match(/<li>Pilots<\/li>/g)).toHaveLength(2);
+    expect(
+      [...html.matchAll(/adm-badge"><span[^>]*><\/span>([^<]+)</g)].map(
+        (m) => m[1],
+      ),
+    ).toEqual(["Administrator", "Active", "Disabled"]);
     expect(html).not.toContain("Administration requires a connection.");
     expect(buttons("Reset password")[0].disabled).toBe(false);
     ui.workspace.demo = true;
@@ -272,6 +275,31 @@ describe("users", () => {
     expect(render()).toContain("Administration requires a connection.");
     for (const name of ["Add user", "Edit access", "Reset password"])
       expect(buttons(name)[0].disabled).toBe(true);
+  });
+
+  it("says in one line what the tab shows", () => {
+    expect(render()).toContain(
+      '<p class="adm-intro">People get access through their permission groups.',
+    );
+    expect(buttons("About")).toHaveLength(0);
+  });
+
+  it("filters and searches the list, and offers everyone again", () => {
+    s.members.push({ ...s.members[1], id: "off", name: "Off", active: false });
+    expect(names(choose("Show users", "disabled"))).toEqual(["Off"]);
+    expect(names(choose("Show users", "admins"))).toEqual(["Alex Morgan"]);
+    const none = choose("Show users", "nogroup");
+    expect(none).toContain("No users match");
+    expect(names(click("Show all users"))).toHaveLength(3);
+  });
+
+  it("points at active users in no group, and shows them", () => {
+    expect(render()).not.toContain('aria-label="Overview"');
+    s.members.push({ ...s.members[1], id: "new", name: "New", groupIds: [] });
+    expect(tab("groups")).toContain("1 active user is in no permission group.");
+    const html = click("Show users with no group");
+    expect(names(html)).toEqual(["New"]);
+    expect(html).toContain("No Flight Program groups assigned");
   });
 
   it("creates a user, or edits one's access", () => {
@@ -288,7 +316,7 @@ describe("users", () => {
     render();
     const html = click("Reset password", 1);
     expect(html).toContain("Reset password · Jordan Lee");
-    expect(html).toContain(`At least ${PASSWORD_MIN_LENGTH} characters.`);
+    expect(html).toContain(`At least ${PASSWORD_MIN_LENGTH} characters;`);
     const data = new FormData();
     data.set("password", "correct horse battery staple");
     await ui.forms.get("Reset password")!(data);
@@ -313,19 +341,17 @@ describe("permission groups", () => {
       { ...s.programs![0], uuid: "other", name: "Other" },
     ];
     const html = tab("groups");
-    expect(html).toContain(
-      "read · Demo Flight Operations · Flight Program administrator",
-    );
-    expect(html).toContain(
-      "No permissions · Demo Flight Operations · Aircraft owner · No aircraft assigned",
-    );
-    expect(html).toContain(
-      "No permissions · Demo Flight Operations · 1 aircraft",
-    );
+    expect(html).toContain("Permission groups in Demo Flight Operations, each");
+    expect(html).toContain("<dd>Everything in this Flight Program</dd>");
+    expect(html).toContain("<dd>No aircraft assigned</dd>");
+    expect(html).toMatch(/<dd>1 aircraft: N\w+<\/dd>/);
+    expect(html).toContain("<dd>No permissions</dd>");
     expect(html).not.toContain("Other");
-    expect(html).toMatch(
-      /read, flight, discrepancy · Demo Flight Operations · /,
-    );
+    expect(html).toContain("<dd>read, flight, discrepancy</dd>");
+    expect(html).toMatch(/<dd>3 aircraft: N\w+, N\w+, N\w+<\/dd>/);
+    expect(html).toContain("<dd>1 active: Jordan Lee</dd>");
+    expect(html.match(/No active members/g)).toHaveLength(3);
+    expect(html).toContain("3 permission groups are unused");
     expect(ui.reviews.at(-1)).toEqual([true, 0]);
     s.groups[4] = { ...s.groups[4], programUuid: "nowhere" };
     expect(tab("groups")).not.toContain("Pilots");
@@ -392,6 +418,13 @@ describe("aircraft", () => {
     const html = tab("aircraft");
     expect(html).toContain("Cessna 206 Stationair · DEMO-demo-206");
     expect(html.match(/Hobbs tracking/g)).toHaveLength(3);
+    // Jordan Lee, through Pilots, which holds read and flight.
+    expect(html.match(/>1 person</g)).toHaveLength(6);
+    expect(html.match(/>0 people</g)).toHaveLength(3);
+    expect(click("edit a permission group")).toContain(
+      "Permission groups in Demo Flight Operations, each",
+    );
+    tab("aircraft");
     expect(click("Add aircraft")).toMatch(/<h2 id="[^"]+">Add aircraft</);
     expect(ui.stubs.get("AircraftForm")).toBeDefined();
     s.aircraft = [];
