@@ -5,7 +5,7 @@
  * Layer: UI. Presentational React components and hooks; no workspace data
  *   beyond the install's aircraft photo address.
  * Dependencies: react, @phosphor-icons/react, src/styles/design.css,
- *   ./brandingImages.
+ *   ./brandingImages, ./browserBar.
  *
  * Screens build from these and from the global primitives in src/styles.css
  * (.button, .panel, .field, tables), styled by the tokens in
@@ -38,6 +38,7 @@ import {
   type IconWeight,
 } from "@phosphor-icons/react";
 import { useBrandingImageSrc } from "./brandingImages";
+import { paintBrowserBar } from "./browserBar";
 import "../styles/design.css";
 
 const DESKTOP_QUERY = "(min-width: 1100px)";
@@ -1082,8 +1083,9 @@ function followSystemTheme() {
 }
 
 function applyTheme(theme: Theme) {
-  if (typeof document !== "undefined")
-    document.documentElement.classList.toggle("dark", theme === "dark");
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  paintBrowserBar(document);
 }
 
 // Surfaces with a colour transition (cards, the page, controls) would fade
