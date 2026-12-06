@@ -293,7 +293,10 @@
   --warn-bg: #2a2a31;
   --warn-dot: #ffc53d;
   --warn-icon: var(--warn-dot);
-  --warn-line: rgba(255, 197, 61, 0.6);
+  /* At 0.75 the edge paints gold: lightness 0.51 on the wash, 0.46 on the
+   * black page. At 0.6 it was 0.44 on the wash, under the 0.45 at which the
+   * palette test calls a gold brown. */
+  --warn-line: rgba(255, 197, 61, 0.75);
   --review: #b9a8ff;
   --review-dot: #9d86ff;
   --review-bg: #29255e;

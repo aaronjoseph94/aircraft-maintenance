@@ -2,8 +2,9 @@
  * Responsibility: Pins the palette's promises in both themes: WCAG 2.2 AA
  *   contrast for each text, status, control and chart colour on the surfaces
  *   it is drawn on, white text and the focus ring on the header band, a dark
- *   value for every colour, no brown anywhere, no cream in the screen or
- *   printed palettes, and a browser bar that matches the band.
+ *   value for every colour, no brown, orange or cream in the light, dark
+ *   or printed palette tokens (translucent ones as painted on the page), and
+ *   a browser bar that matches the band.
  * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
  * Dependencies: src/styles/tokens.css, src/components/planning.css (print
  *   palette), index.html, node:fs, node:path.
@@ -187,14 +188,6 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
     );
     expect(below(palette, pairs, UI_MIN_CONTRAST)).toEqual([]);
   });
-
-  it("has no brown, tan, orange or amber", () => {
-    const brown = [...palette.keys()].filter((name) => {
-      const value = palette.get(name) ?? "";
-      return /^#[0-9a-f]{6}$/.test(value) && isBrownOrOrange(value);
-    });
-    expect(brown).toEqual([]);
-  });
 });
 
 describe("the light palette's graphics", () => {
@@ -235,17 +228,19 @@ describe("the dark palette's graphics", () => {
   });
 });
 
-it.each([...THEMES, ["print", print] as const])(
+const PALETTES = [...THEMES, ["print", print] as const];
+
+it.each(PALETTES)(
+  "the %s palette has no brown, tan, orange or amber, translucent or not",
+  (_name, palette) => {
+    expect(tokensPainted(palette, isBrownOrOrange)).toEqual([]);
+  },
+);
+
+it.each(PALETTES)(
   "the %s palette has no cream or pale yellow, translucent or not",
   (_name, palette) => {
-    // A translucent colour is judged as drawn on the page.
-    const backdrop = paintedBg(palette);
-    const cream = [...palette]
-      .filter(([, value]) =>
-        colourLiterals(value).some((c) => isCream(toHex(over(c, backdrop)))),
-      )
-      .map(([name]) => name);
-    expect(cream).toEqual([]);
+    expect(tokensPainted(palette, isCream)).toEqual([]);
   },
 );
 
@@ -361,6 +356,22 @@ function hslToRgb(hue: number, saturation: number, light: number): number[] {
     return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
   return [0, 8, 4].map((n) => at(n) * 255);
+}
+
+/**
+ * The tokens with a colour that `ruledOut` rejects, a translucent one judged
+ * as drawn on the page.
+ */
+function tokensPainted(
+  palette: Palette,
+  ruledOut: (hex: string) => boolean,
+): string[] {
+  const backdrop = paintedBg(palette);
+  return [...palette]
+    .filter(([, value]) =>
+      colourLiterals(value).some((c) => ruledOut(toHex(over(c, backdrop)))),
+    )
+    .map(([name]) => name);
 }
 
 // The page colour as [r, g, b]; paper writes it as #fff.
