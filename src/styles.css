@@ -149,7 +149,9 @@ summary {
 }
 
 /* ================= Global primitives ================= */
-/* A glass chip on the header band, like the band's other small print. */
+/* A solid navy chip at the band's deep end: white text holds on it over
+ * any part of the band, and on a page with no band, where a see-through
+ * fill would take the sheet's pale colour. */
 .demo-banner {
   width: fit-content;
   max-width: 100%;
@@ -157,7 +159,7 @@ summary {
   padding: 4px 12px;
   border: 1px solid var(--glass-line);
   border-radius: var(--radius-pill);
-  background: var(--glass);
+  background: var(--band-deep);
   color: var(--on-band);
   font-size: 13px;
 }

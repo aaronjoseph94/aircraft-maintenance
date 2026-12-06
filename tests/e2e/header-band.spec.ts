@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins that the page header's band never hides what sits
  *   above the header in the main area (the staging label, the demo banner,
- *   the update and install notices, a workspace error), and that the browser
- *   bar takes the band's colour in the app's theme.
+ *   the update and install notices, a workspace error), that the demo banner
+ *   is a solid chip, and that the browser bar takes the band's colour in the
+ *   app's theme.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -17,6 +18,7 @@ const SIZES = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "phone", width: 390, height: 844 },
 ];
+const THEMES = ["light", "dark"] as const;
 const WORKSPACE_ERROR = "Could not save the entry. Try again.";
 // Copies of what App.tsx renders above the screen that the demo cannot
 // raise: the staging label (StagingLabel.tsx), the update notice
@@ -59,6 +61,41 @@ for (const size of SIZES) {
     for (const notice of NOTICES)
       await expectPainted(page.getByText(notice.text, { exact: true }));
   });
+}
+
+test("the demo banner is a solid navy chip in both themes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/");
+  for (const theme of THEMES) {
+    await page.evaluate((t) => localStorage.setItem("mr-theme", t), theme);
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(
+      theme === "dark" ? /\bdark\b/ : /^(?![\s\S]*\bdark\b)/,
+    );
+    const banner = page.locator("main > .demo-banner");
+    await expect(banner).toBeVisible();
+    const fill = await banner.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const band = getComputedStyle(document.documentElement);
+      return {
+        background: style.backgroundColor,
+        backdrop: style.backdropFilter,
+        bandDeep: band.getPropertyValue("--band-deep").trim(),
+      };
+    });
+    expect(fill.backdrop).toBe("none");
+    expect(fill.background).toBe(rgbOf(fill.bandDeep));
+  }
+});
+
+// "#rrggbb" as the computed "rgb(r, g, b)".
+function rgbOf(hex: string): string {
+  const [red, green, blue] = [1, 3, 5].map((start) =>
+    parseInt(hex.slice(start, start + 2), 16),
+  );
+  return `rgb(${red}, ${green}, ${blue})`;
 }
 
 // The workspace shows its error as this paragraph, between the notices and
