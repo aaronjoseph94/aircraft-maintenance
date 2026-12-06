@@ -2,8 +2,8 @@
  * Responsibility: Pins the palette's promises in both themes: WCAG 2.2 AA
  *   contrast for each text, status, control and chart colour on the surfaces
  *   it is drawn on, white text and the focus ring on the header band, a dark
- *   value for every colour, no brown anywhere, and a browser bar that
- *   matches the band.
+ *   value for every colour, no brown or cream anywhere, and a browser bar
+ *   that matches the band.
  * Layer: Test. Vitest suite; reads the stylesheet and the page, never writes.
  * Dependencies: src/styles/tokens.css, index.html, node:fs, node:path.
  */
@@ -125,6 +125,8 @@ const SHARED_BY_THEMES = [
 const ORANGE_HUES = [12, 38];
 const YELLOW_HUES = [38, 70];
 const BROWN_MAX_LIGHTNESS = 0.45;
+// Above this a yellow-range hue is a pale wash: cream, not gold.
+const CREAM_MIN_LIGHTNESS = 0.8;
 // Below this a colour is a grey, whatever its hue.
 const TINT_MIN_SATURATION = 0.2;
 
@@ -183,6 +185,14 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
       return /^#[0-9a-f]{6}$/.test(value) && isBrownOrOrange(value);
     });
     expect(brown).toEqual([]);
+  });
+
+  it("has no cream or pale yellow", () => {
+    const cream = [...palette.keys()].filter((name) => {
+      const value = palette.get(name) ?? "";
+      return /^#[0-9a-f]{6}$/.test(value) && isCream(value);
+    });
+    expect(cream).toEqual([]);
   });
 });
 
@@ -320,6 +330,17 @@ function isBrownOrOrange(hex: string): boolean {
   return (
     within(ORANGE_HUES) ||
     (within(YELLOW_HUES) && lightness < BROWN_MAX_LIGHTNESS)
+  );
+}
+
+// A pale yellow wash reads as cream, which the owner ruled out with brown.
+function isCream(hex: string): boolean {
+  const [hue, saturation, lightness] = hsl(hex);
+  return (
+    saturation >= TINT_MIN_SATURATION &&
+    hue >= YELLOW_HUES[0] &&
+    hue < YELLOW_HUES[1] &&
+    lightness > CREAM_MIN_LIGHTNESS
   );
 }
 
