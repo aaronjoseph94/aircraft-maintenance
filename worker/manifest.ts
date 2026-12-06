@@ -14,6 +14,9 @@ const MANIFEST_ICONS = [
   { path: ICON_PATHS.icon512, sizes: "512x512", purpose: "any" },
   { path: ICON_PATHS.maskable512, sizes: "512x512", purpose: "maskable" },
 ] as const;
+// The default accent's header band (--browser-bar in src/styles/tokens.css),
+// for the installed app's title bar before the page sets its own.
+const THEME_COLOR = "#1f5fcf";
 
 /** The web app manifest members an install sets (W3C Web App Manifest). */
 export interface WebAppManifest {
@@ -53,7 +56,7 @@ export function manifestFor(
     short_name: shortName ?? appName,
     description: "Aircraft flights, discrepancies, and maintenance status",
     lang: "en",
-    theme_color: "#ffffff",
+    theme_color: THEME_COLOR,
     background_color: "#ffffff",
     display: "standalone",
     start_url: "/",
