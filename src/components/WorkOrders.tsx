@@ -9,7 +9,8 @@
  *   ./WorkOrderComponentWork, ./WorkOrderRevisions, ./ReleaseStatements,
  *   ./LogbookEntry, ./LogbookSample, ./LogbookWording,
  *   ./ComponentCloseoutCorrection, ./ShopList, ./WorkOrderList, ./design,
- *   ./FileLink, ./ui.
+ *   ./FileLink, ./ui, src/domain/shopCharts,
+ *   src/styles/screens/work-orders.css.
  */
 import { RequestPartsButton } from "./PartsRequests";
 import { localDate } from "../domain/model";
@@ -107,15 +108,30 @@ import {
   NoticeBar,
   PageHeader,
   SearchField,
+  Segmented,
   StatTile,
   StatsStrip,
+  StatusPill,
   Switch,
   Toolbar,
+  type Tone,
 } from "./design";
+import { workOrderStatusCounts } from "../domain/shopCharts";
+import "../styles/screens/work-orders.css";
 import { NamedFileLink } from "./FileLink";
 import { ShopSelect } from "./ShopList";
-import { WorkOrderCards, WorkOrderStatusChart } from "./WorkOrderList";
+import { WorkOrderCards } from "./WorkOrderList";
 import { Airplane, Plus, WifiSlash } from "@phosphor-icons/react";
+
+/** The stage filter's value for every stage. */
+const ALL_STAGES = "";
+const TASK_TONE: Record<WorkTask["status"], Tone> = {
+  requested: "neutral",
+  "in-progress": "blue",
+  "parts-delay": "warn",
+  completed: "good",
+  cancelled: "neutral",
+};
 
 const CLOSE_WARNING =
   "Closing this work order is permanent. You will no longer be able to modify the work order or its job cards. You can still view tasks and attachments.";
@@ -207,25 +223,23 @@ export function WorkOrders() {
   const filter = useWorkOrderFilter();
   const older = useOlderWorkOrders(workspace!, filter.aircraft);
   const { s } = older;
-  const inScope = (w: WorkOrder) =>
-    !filter.aircraft || w.aircraftUuid === filter.aircraft;
-  const scoped = (workspace!.workOrders ?? []).filter(inScope);
-  const shown = (s.workOrders ?? [])
-    .filter(inScope)
-    .filter((w) => filter.showClosed || isOpenWorkOrder(w));
-  const list = shown
-    .filter((w) => workOrderMatches(w, filter.search))
-    .sort(compareWorkOrderList);
+  const { scoped, shown, stage, list } = listedOrders(workspace!, s, filter);
   const enabled = online && connected;
+  const resetKey = [filter.aircraft, filter.showClosed, stage, filter.search];
   return (
     <HistoryRecordsContext.Provider value={s}>
       <WorkOrdersHeader s={s} enabled={enabled} onOpen={setSelected} />
       <WorkOrderCounts scoped={scoped} />
-      <WorkOrderStatusChart orders={scoped} />
+      <WorkOrderStages shown={shown} stage={stage} onStage={filter.setStage} />
       <WorkOrderFilters s={s} filter={filter} />
       {!enabled && <OfflineNotice />}
       {list.length ? (
-        <WorkOrderCards s={s} list={list} onSelect={setSelected} />
+        <WorkOrderCards
+          s={s}
+          list={list}
+          onSelect={setSelected}
+          resetKey={resetKey.join("|")}
+        />
       ) : (
         <NoWorkOrders anyInScope={!!scoped.length} anyListed={!!shown.length} />
       )}
@@ -240,6 +254,28 @@ export function WorkOrders() {
       )}
     </HistoryRecordsContext.Provider>
   );
+}
+
+// `scoped` is the workspace's orders for the chosen aircraft, which the
+// counts cover; `shown` adds loaded older orders and drops closed ones unless
+// asked for; `list` narrows that to the stage and the search.
+function listedOrders(
+  workspace: Snapshot,
+  s: Snapshot,
+  filter: ReturnType<typeof useWorkOrderFilter>,
+) {
+  const inScope = (w: WorkOrder) =>
+    !filter.aircraft || w.aircraftUuid === filter.aircraft;
+  const scoped = (workspace.workOrders ?? []).filter(inScope);
+  const shown = (s.workOrders ?? [])
+    .filter(inScope)
+    .filter((w) => filter.showClosed || isOpenWorkOrder(w));
+  const stage = stageInView(shown, filter.stage);
+  const list = shown
+    .filter((w) => stage === ALL_STAGES || w.status === stage)
+    .filter((w) => workOrderMatches(w, filter.search))
+    .sort(compareWorkOrderList);
+  return { scoped, shown, stage, list };
 }
 
 // Every older work order is closed, so only the closed list pages them.
@@ -274,14 +310,17 @@ function useWorkOrderFilter() {
   const [aircraft, setAircraft] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [search, setSearch] = useState("");
+  const [stage, setStage] = useState(ALL_STAGES);
   return {
-    aircraft,
-    setAircraft,
-    showClosed,
-    setShowClosed,
-    search,
-    setSearch,
+    ...{ aircraft, setAircraft, showClosed, setShowClosed },
+    ...{ search, setSearch, stage, setStage },
   };
+}
+
+// A stage none of the listed orders is in any more (the last one moved on,
+// or closed orders were hidden) would list nothing: show every stage.
+function stageInView(shown: WorkOrder[], stage: string) {
+  return shown.some((w) => w.status === stage) ? stage : ALL_STAGES;
 }
 
 // Opening the dialog again starts over from the first item.
@@ -499,14 +538,14 @@ function WorkOrdersHeader({
       eyebrow="MAINTENANCE"
       title="Work"
       accent="orders"
-      description="Scoped maintenance work with requested items, job cards, parts and signoffs through close-out."
+      description="Maintenance work, from request to close-out."
       actions={
         <button
           className="button primary"
           disabled={!enabled || !maintains}
           onClick={() => onOpen("new")}
         >
-          <Plus size={18} weight="bold" aria-hidden="true" />
+          <Plus size={18} aria-hidden="true" />
           Open work order
         </button>
       }
@@ -517,12 +556,49 @@ function WorkOrdersHeader({
 function WorkOrderCounts({ scoped }: { scoped: WorkOrder[] }) {
   const counts = workOrderCounts(scoped, today());
   return (
-    <StatsStrip className="shop-stats">
+    <StatsStrip className="wo-stats">
       <StatTile label="Open" value={counts.open} />
       <StatTile label="In progress" value={counts.inProgress} />
       <StatTile label="Closed this month" value={counts.closedThisMonth} />
     </StatsStrip>
   );
+}
+
+// One pill per stage the listed orders are in, each with its count, so the
+// pills never offer an empty list.
+function WorkOrderStages({
+  shown,
+  stage,
+  onStage,
+}: {
+  shown: WorkOrder[];
+  stage: string;
+  onStage: (stage: string) => void;
+}) {
+  if (!shown.length) return null;
+  const stages = workOrderStatusCounts(shown).map(({ status, count }) => ({
+    value: status as string,
+    label: statusLabel(status),
+    count,
+  }));
+  return (
+    <Segmented
+      label="Filter by status"
+      className="wo-stages"
+      options={[
+        { value: ALL_STAGES, label: "All", count: shown.length },
+        ...stages,
+      ]}
+      value={stage}
+      onChange={onStage}
+    />
+  );
+}
+
+// "parts-delay" reads "Parts delay".
+function statusLabel(status: string): string {
+  const words = status.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function WorkOrderFilters({
@@ -534,7 +610,7 @@ function WorkOrderFilters({
 }) {
   return (
     <Toolbar
-      className="shop-toolbar"
+      className="wo-toolbar"
       end={
         <Switch
           label="Include closed work orders"
@@ -582,8 +658,8 @@ function NoWorkOrders({
   return (
     <EmptyState title="No work orders">
       {anyInScope
-        ? "No open work orders match. Include closed work orders to see completed and cancelled orders."
-        : "Open a work order for an aircraft, then add inspections, discrepancies and component service requirements."}
+        ? "No open work orders match. Include closed ones to see the rest."
+        : "Open a work order for an aircraft, then add work to it."}
     </EmptyState>
   );
 }
@@ -605,7 +681,7 @@ function WorkOrderDialog({
   return (
     <HistoryRecordsContext.Provider value={records.s}>
       <Modal
-        className="work-order-modal shop-wo-dialog"
+        className="work-order-modal"
         title={isNew ? "Open work order" : selected.number}
         onClose={onClose}
       >
@@ -768,7 +844,7 @@ function AircraftReadings({
   turbine: boolean | undefined;
 }) {
   return (
-    <dl className="details-grid shop-readings">
+    <dl className="wo-readings">
       <ReadingItem term="Aircraft total time">
         {hours(r.totalSeconds)} h
       </ReadingItem>
@@ -1693,7 +1769,9 @@ function TaskSummary({ task: t, index }: { task: WorkTask; index: number }) {
     <summary className="work-order-task-summary" title={t.description}>
       <span className="work-order-task-number">Task {index + 1}</span>
       <strong className="work-order-task-title">{t.description}</strong>
-      <span className="badge">{t.status.replace(/-/g, " ")}</span>
+      <StatusPill tone={TASK_TONE[t.status]}>
+        {t.status.replace(/-/g, " ")}
+      </StatusPill>
     </summary>
   );
 }

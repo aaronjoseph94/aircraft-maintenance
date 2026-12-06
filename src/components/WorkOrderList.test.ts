@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins the work order cards and the status chart: what each
- *   card says about progress, status and tasks, and the chart's parts.
+ * Responsibility: Pins the work orders table: what each row says about
+ *   progress, status and tasks, and its paging.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/WorkOrderList.tsx, react-dom/server,
  *   src/domain/workOrders.ts, src/data/demo.ts, tests/fixtures/workOrders.ts.
@@ -16,11 +16,7 @@ import {
   type WorkOrder,
 } from "../domain/workOrders";
 import { workOrderCommand } from "../../tests/fixtures/workOrders";
-import {
-  WorkOrderCards,
-  WorkOrderStatusChart,
-  WorkOrderStatusPill,
-} from "./WorkOrderList";
+import { WorkOrderCards, WorkOrderStatusPill } from "./WorkOrderList";
 
 const s = demoSnapshot();
 
@@ -31,6 +27,8 @@ function order(tasks: string[], patch: Partial<WorkOrder> = {}): WorkOrder {
   );
   return Object.assign(saveWorkOrder(s, command), patch);
 }
+
+const HEADER_ROWS = 1;
 
 const text = (html: string) =>
   html.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, "|");
@@ -46,6 +44,13 @@ describe("WorkOrderCards", () => {
     );
     expect(text(html)).toContain("|1 of 2 tasks|");
     expect(text(html)).toContain("|In progress|");
+    // Characterizes current behaviour: the priority shows as stored.
+    expect(text(html)).toContain("|Supervisor||routine|");
+    // The count folds the task list into the row until it is pressed.
+    expect(html).toMatch(
+      /<button type="button" class="wo-tasks-toggle" aria-expanded="false" aria-controls="([^"]+)">.*?<\/button>.*<ul id="\1" hidden="">/,
+    );
+    expect(text(html)).toContain("|Requested work: ||1 of 2 tasks|");
     expect(html).toContain('<li class="done">');
     expect(text(html)).toContain("|Drain oil||Completed|");
     expect(text(html)).toContain(
@@ -53,10 +58,11 @@ describe("WorkOrderCards", () => {
     );
     // One parts delay, from the task; no discrepancy is on the order.
     expect(html).toContain(
-      '<td data-label="Parts delays"><span class="shop-count-warn">1</span>',
+      '<td data-label="Parts delays"><span class="ds-pill ds-tone-warn">' +
+        '<span class="ds-pill-dot" aria-hidden="true"></span>1</span>',
     );
     expect(html).toContain(
-      '<td data-label="Open discrepancies"><span class="shop-zero">0</span>',
+      '<td data-label="Open discrepancies"><span class="wo-zero">0</span>',
     );
   });
 
@@ -69,7 +75,8 @@ describe("WorkOrderCards", () => {
       h(WorkOrderCards, { s, list: [order([])], onSelect: vi.fn() }),
     );
     expect(text(none)).toContain("|0 of 0 tasks|");
-    expect(none).toContain('<td class="shop-order-tasks"></td>');
+    expect(none).toContain('<td class="wo-tasks"></td>');
+    expect(none).not.toContain("wo-tasks-toggle");
   });
 
   it("gives each order one row with a Details button", () => {
@@ -80,70 +87,38 @@ describe("WorkOrderCards", () => {
         onSelect: vi.fn(),
       }),
     );
-    expect(html.match(/<tr /g)).toHaveLength(2);
+    expect(html.match(/<tr>/g)).toHaveLength(HEADER_ROWS + 2);
     expect(
       html.match(/<button class="button small">Details<\/button>/g),
     ).toHaveLength(2);
   });
+
+  it("shows 10 orders a page, in the order given, under sortable headers", () => {
+    const list = Array.from({ length: 11 }, (_, i) =>
+      order([], { number: `WO-${i}` }),
+    );
+    const html = renderToStaticMarkup(
+      h(WorkOrderCards, { s, list, onSelect: vi.fn() }),
+    );
+    expect(html.match(/<tr>/g)).toHaveLength(HEADER_ROWS + 10);
+    expect(text(html)).toContain("|Showing 1–10 of 11|");
+    expect(html.indexOf("WO-0")).toBeLessThan(html.indexOf("WO-9"));
+    expect(html).not.toContain("WO-10");
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(7);
+  });
 });
 
 describe("WorkOrderStatusPill", () => {
-  it("words the status and takes amber only for an order that waits", () => {
+  it("words the status: gold waits on parts, violet on an approval", () => {
     const pill = (status: WorkOrder["status"]) =>
       renderToStaticMarkup(h(WorkOrderStatusPill, { status }));
     expect(pill("parts-delay")).toMatch(
       /^<span class="ds-pill ds-tone-warn"><svg.*<\/svg>Parts delay<\/span>$/,
     );
-    expect(pill("awaiting-approval")).toContain("ds-tone-warn");
+    expect(pill("awaiting-approval")).toContain("ds-tone-review");
     expect(pill("in-progress")).toContain("ds-tone-blue");
     expect(pill("completed")).toContain("ds-tone-good");
     expect(pill("open")).toContain("ds-tone-neutral");
     expect(pill("cancelled")).toContain("ds-tone-neutral");
-  });
-});
-
-describe("WorkOrderStatusChart", () => {
-  it("names the figure and lists each status with its count and share", () => {
-    const orders = [
-      order([], { status: "completed" }),
-      order([]),
-      order([]),
-      order([], { status: "parts-delay" }),
-    ];
-    const html = renderToStaticMarkup(h(WorkOrderStatusChart, { orders }));
-    expect(html).toContain('aria-label="Work orders by status"');
-    expect(text(html)).toContain("4 work orders, closed ones included");
-    expect(text(html)).toMatch(/Open\|+2\|+50%/);
-    expect(text(html)).toMatch(/Parts delay\|+1\|+25%/);
-    expect(text(html)).toMatch(/Completed\|+1\|+25%/);
-    expect(text(html)).not.toContain("Cancelled");
-  });
-
-  it("fills each status with its own chart tone, in status order", () => {
-    const statuses: WorkOrder["status"][] = [
-      "cancelled",
-      "completed",
-      "parts-delay",
-      "awaiting-approval",
-      "in-progress",
-      "open",
-    ];
-    const orders = statuses.map((status) => order([], { status }));
-    const html = renderToStaticMarkup(h(WorkOrderStatusChart, { orders }));
-    const bar = html.match(/<div class="ds-stack-bar"[^]*?<\/div>/)![0];
-    expect(bar.match(/var\(--chart-[a-z0-9]+\)/g)).toEqual([
-      "var(--chart-slate)",
-      "var(--chart-1)",
-      "var(--chart-3)",
-      "var(--chart-warn)",
-      "var(--chart-good)",
-      "var(--chart-5)",
-    ]);
-  });
-
-  it("renders nothing without work orders", () => {
-    expect(renderToStaticMarkup(h(WorkOrderStatusChart, { orders: [] }))).toBe(
-      "",
-    );
   });
 });
