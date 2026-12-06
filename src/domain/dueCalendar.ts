@@ -1,16 +1,18 @@
 /**
  * Responsibility: Lays forecast items out on a month: a Monday-first grid of
  *   weeks, an agenda of the month's days that hold items, and the items with
- *   no date.
+ *   no date, ordered by what is left on their usage limits.
  * Layer: Domain. Pure functions; no I/O, no React.
  * Dependencies: ./forecast (projections, ISO date arithmetic).
  *
  * Dates are calendar days as ISO strings, moved in UTC (forecast.addDays), so
  * a daylight-saving change in the device's zone never skips or repeats a day.
  */
-import { addDays, weekOf, type Projection } from "./forecast";
+import { addDays, weekOf, type Projection, type Remaining } from "./forecast";
 
 const DAYS_PER_WEEK = 7;
+// The order units group in: hours, then cycles, then landings.
+const USAGE_LIMITS = ["seconds", "cycles", "landings"] as const;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** An item the calendar can place: dated when it has a projection. */
@@ -92,6 +94,37 @@ export function shiftMonth(month: string, delta: number): string {
   const shifted = Math.floor(total / 12);
   const m = total - shifted * 12 + 1;
   return `${String(shifted).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * Orders items by what is left on their usage limits, least first.
+ *
+ * Hours, cycles and landings do not compare with one another, so an item is
+ * ranked by its first limit in that order: overdue items (any limit at 0 or
+ * less) first, then hours, then cycles, then landings, each smallest first.
+ *
+ * @param a - What is left on the first item; undefined when unreadable.
+ * @param b - What is left on the second item.
+ * @returns A sort comparison; items with no usage limit come last.
+ */
+export function compareUsageLeft(a?: Remaining, b?: Remaining): number {
+  const left = usageLeft(a);
+  const right = usageLeft(b);
+  if (!left || !right) return Number(!left) - Number(!right);
+  if (left.overdue !== right.overdue)
+    return Number(right.overdue) - Number(left.overdue);
+  return left.rank - right.rank || left.amount - right.amount;
+}
+
+function usageLeft(r?: Remaining) {
+  if (!r) return undefined;
+  const rank = USAGE_LIMITS.findIndex((limit) => r[limit] !== undefined);
+  if (rank < 0) return undefined;
+  return {
+    overdue: USAGE_LIMITS.some((limit) => (r[limit] ?? 1) <= 0),
+    rank,
+    amount: r[USAGE_LIMITS[rank]] ?? 0,
+  };
 }
 
 function gridDays(month: string) {
