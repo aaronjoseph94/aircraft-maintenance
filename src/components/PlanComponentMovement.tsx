@@ -1,6 +1,6 @@
 /**
  * Responsibility: Plans a component's installation or removal as work on a
- *   new or open work order; the component moves when that order closes.
+ *   new or open work order; the component moves when that order is completed.
  * Layer: UI. React component; work order rules live in src/domain.
  * Dependencies: src/data/store.ts, src/domain (model, programs, components,
  *   workOrders, requiredParts), ./ui.tsx.
@@ -62,8 +62,9 @@ export function PlanComponentMovement({
     >
       <OrderField target={target} />
       <p>
-        It stays put until the order closes; closeout records the move in the
-        logbook.
+        The component stays in its current location until this work order is
+        completed. Complete its task and review the component work at closeout
+        to record the movement in the logbook.
       </p>
       <AircraftField target={target} />
       {c.installed ? <RemovalFields s={s!} /> : <InstallFields />}

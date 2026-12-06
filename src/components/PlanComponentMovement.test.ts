@@ -98,6 +98,14 @@ describe("PlanComponentMovement", () => {
     expect(html).toContain('<input maxLength="150" required="" id=');
   });
 
+  it("says the move waits for a completed order and its closeout review", () => {
+    // A cancelled order closes without moving the component (workOrders.ts).
+    expect(render()).toContain(
+      "until this work order is completed. Complete its task and review the " +
+        "component work at closeout to record the movement in the logbook.",
+    );
+  });
+
   it("asks where to install a loose component, on any aircraft", () => {
     const html = render({ ...workOrderComponent(), installed: false });
     expect(html).toContain("Installation position");
