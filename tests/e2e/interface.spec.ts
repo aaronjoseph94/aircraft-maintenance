@@ -1,12 +1,13 @@
 /**
  * Responsibility: Pins the shell's and the shared dialog's interface: nested
- *   Escape, focus kept clear of sticky footers, focus-ring contrast, the Job
- *   cards link, the sections sheet, the theme before first paint, a theme
- *   switch with no half-faded surfaces, the chosen chip's label under the
- *   pointer, and every accent preset's button and focus ring contrast.
+ *   Escape, focus kept clear of sticky footers, the menu panel's keyboard
+ *   and focus-ring contrast, the Job cards link, the phone's sections sheet,
+ *   the theme before first paint, a theme switch with no half-faded
+ *   surfaces, the chosen chip's label under the pointer, and every accent
+ *   preset's button and focus ring contrast.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures/viewport.ts,
- *   src/domain/branding.ts (ACCENT_PRESETS).
+ *   tests/fixtures/shell.ts, src/domain/branding.ts (ACCENT_PRESETS).
  *
  * Regression tests for interface bugs found in pre-release testing; the
  * (ui-*) tags in test names are those bugs' ids.
@@ -14,13 +15,22 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ACCENT_PRESETS } from "../../src/domain/branding";
 import { resizeTo } from "../fixtures/viewport";
+import {
+  menuButton,
+  menuLink,
+  openAccount,
+  openMenuGroup,
+  openScreen,
+} from "../fixtures/shell";
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 900, height: 1100 };
+const TABLET_PORTRAIT = { width: 1024, height: 1366 };
 // Upper bounds on Tab presses, so a focus trap fails a test instead of
 // hanging it.
 const DIALOG_TAB_LIMIT = 90;
-const SIDEBAR_TAB_LIMIT = 40;
+const MENU_TAB_LIMIT = 40;
 // WCAG 2.2 focus indicators: at least 2 CSS px thick (SC 2.4.13) and 3:1
 // against adjacent colours (SC 1.4.11).
 const FOCUS_RING_MIN_WIDTH_PX = 2;
@@ -128,43 +138,120 @@ test.describe("Tab keeps dialog fields clear of the sticky footer (ui-3)", () =>
     });
 });
 
-test("Tab down the desktop sidebar keeps each link clear of the profile footer (ui-7)", async ({
+test("the desktop menu panel takes the keyboard: focus in, arrows and Tab through it, Escape back to its button (ui-7)", async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP);
   await demo(page);
-  await page.locator(".sidebar .brand").focus();
-  const hidden: string[] = [];
-  for (let i = 0; i < SIDEBAR_TAB_LIMIT; i++) {
-    await page.keyboard.press("Tab");
+  const manage = menuButton(page, "Manage");
+  const panel = page.getByRole("group", { name: "Manage", exact: true });
+  await expect(manage).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await manage.focus();
+  await page.keyboard.press("Enter");
+  await expect(manage).toHaveAttribute("aria-expanded", "true");
+  await expect(menuLink(panel, "Aircraft")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menuLink(panel, "Flight Programs")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menuLink(panel, "Settings")).toBeFocused();
+  await page.keyboard.press("Home");
+  // Every link scrolls into the panel's view as Tab reaches it.
+  const clipped: string[] = [];
+  for (let i = 0; i < MENU_TAB_LIMIT; i++) {
     const result = await page.evaluate(() => {
       const a = document.activeElement as HTMLElement;
-      if (!a.closest(".sidebar")) return "out";
-      if (a.closest(".profile")) return null;
-      const profile = document.querySelector(".sidebar .profile")!;
-      return a.getBoundingClientRect().bottom >
-        profile.getBoundingClientRect().top + 0.5
+      const box = a.closest(".menu-panel")?.getBoundingClientRect();
+      if (!box) return "out";
+      const link = a.getBoundingClientRect();
+      return link.top < box.top - 0.5 || link.bottom > box.bottom + 0.5
         ? a.textContent!.trim()
         : null;
     });
     if (result === "out") break;
-    if (result) hidden.push(result);
+    if (result) clipped.push(result);
+    await page.keyboard.press("Tab");
   }
-  expect(hidden).toEqual([]);
+  expect(clipped).toEqual([]);
+  // Tabbing past the last screen left the menu, which closed behind it.
+  await expect(panel).toHaveCount(0);
+  await manage.click();
+  await expect(menuLink(panel, "Aircraft")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(manage).toBeFocused();
+  await manage.click();
+  await panel.getByRole("button", { name: "Close menu", exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(manage).toBeFocused();
+  // A click on the dimmed page closes it too.
+  await manage.click();
+  await expect(panel).toBeVisible();
+  await page.mouse.click(DESKTOP.width / 2, DESKTOP.height - 20);
+  await expect(panel).toHaveCount(0);
+  await expect(manage).toHaveAttribute("aria-expanded", "false");
 });
 
-test("sidebar links draw an unclipped focus ring with 3:1 contrast in both themes (ui-6)", async ({
+test("the account panel opens from the keyboard and Escape returns to its button", async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP);
   await demo(page);
+  const button = page.getByRole("button", { name: "Account", exact: true });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("group", { name: "Account", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  for (const name of ["My certifications", "Sign out"])
+    await expect(
+      panel.getByRole("button", { name, exact: true }),
+    ).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByLabel("Active Flight Program")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test("the menu marks the current screen and closes when a screen is chosen", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await demo(page);
+  const fly = await openMenuGroup(page, "Fly");
+  // Menu links carry the screen's name only, no line under it.
+  await expect(menuLink(fly, "Flight log")).toHaveText("Flight log");
+  await menuLink(fly, "Flight log").click();
+  await expect(fly).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Flight log" }),
+  ).toBeVisible();
+  await expect(menuButton(page, "Fly")).toHaveAttribute("aria-current", "true");
+  const reopened = await openMenuGroup(page, "Fly");
+  await expect(menuLink(reopened, "Flight log")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(menuLink(reopened, "Flight log")).toBeFocused();
+});
+
+test("menu links draw a focus ring with 3:1 contrast in both themes (ui-6)", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await demo(page, "/flights");
   for (const theme of ["light", "dark"]) {
     if (theme === "dark")
       await page
         .getByRole("button", { name: "Switch to dark theme", exact: true })
         .click();
-    for (const href of ["/", "/flights", "/discrepancies"]) {
-      await page.locator(`.sidebar nav a[href='${href}']`).focus();
+    await openMenuGroup(page, "Fly");
+    // "/flights" is the current screen's link here, with its own fill.
+    for (const href of ["/flights", "/discrepancies"]) {
+      await page.locator(`.menu-panel a[href='${href}']`).focus();
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
       const ring = await page.evaluate(() => {
@@ -174,27 +261,22 @@ test("sidebar links draw an unclipped focus ring with 3:1 contrast in both theme
           focusVisible: a.matches(":focus-visible"),
           style: cs.outlineStyle,
           width: parseFloat(cs.outlineWidth),
-          offset: parseFloat(cs.outlineOffset),
           color: cs.outlineColor,
           link: cs.backgroundColor,
-          sidebar: getComputedStyle(a.closest("aside")!).backgroundColor,
+          panel: getComputedStyle(a.closest(".menu-panel")!).backgroundColor,
         };
       });
       expect(ring.focusVisible).toBe(true);
       expect(ring.style).not.toBe("none");
       expect(ring.width).toBeGreaterThanOrEqual(FOCUS_RING_MIN_WIDTH_PX);
-      // Drawn inside the link, so the collapsible group's overflow cannot
-      // clip it.
-      expect(ring.offset + ring.width).toBeLessThanOrEqual(0);
-      expect(contrast(ring.color, ring.sidebar)).toBeGreaterThanOrEqual(
+      expect(contrast(ring.color, ring.panel)).toBeGreaterThanOrEqual(
         FOCUS_RING_MIN_CONTRAST,
       );
-      // Inside the link the ring also meets the link's own (translucent)
-      // fill; "/" is the active link here.
       expect(
-        contrast(ring.color, over(ring.link, ring.sidebar)),
+        contrast(ring.color, over(ring.link, ring.panel)),
       ).toBeGreaterThanOrEqual(FOCUS_RING_MIN_CONTRAST);
     }
+    await page.keyboard.press("Escape");
   }
 });
 
@@ -208,7 +290,7 @@ test("every accent's primary button text and focus ring keep their contrast in b
   await page.emulateMedia({ reducedMotion: "reduce" });
   await demo(page, "/settings#organization-look");
   const button = page.getByRole("button", { name: "Save accent color" });
-  const link = page.locator(".sidebar nav a[href='/flights']");
+  const link = page.locator(".menu-panel a[href='/flights']");
   for (const theme of ["light", "dark"]) {
     if (theme === "dark")
       await page
@@ -229,15 +311,17 @@ test("every accent's primary button text and focus ring keep their contrast in b
         contrast(label.text, label.fill),
         `${theme} ${accent} button`,
       ).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+      await openMenuGroup(page, "Fly");
       await link.focus();
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
       const ring = await link.evaluate((a) => ({
         color: getComputedStyle(a).outlineColor,
-        sidebar: getComputedStyle(a.closest("aside")!).backgroundColor,
+        panel: getComputedStyle(a.closest(".menu-panel")!).backgroundColor,
       }));
+      await page.keyboard.press("Escape");
       expect(
-        contrast(ring.color, ring.sidebar),
+        contrast(ring.color, ring.panel),
         `${theme} ${accent} focus ring`,
       ).toBeGreaterThanOrEqual(FOCUS_RING_MIN_CONTRAST);
     }
@@ -272,93 +356,101 @@ test("the chosen chip keeps a readable label under the pointer", async ({
 });
 
 test.describe("Job cards navigation (ui-4)", () => {
-  test("the sidebar lists Job cards under Maintain", async ({ page }) => {
+  test("the menu lists Job cards under Maintain, in Work", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await demo(page);
-    await page
-      .locator("#nav-group-maintain")
-      .getByRole("link", { name: "Job cards", exact: true })
-      .click();
+    const maintain = await openMenuGroup(page, "Maintain");
+    await menuLink(
+      maintain.getByRole("list", { name: "Work" }),
+      "Job cards",
+    ).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Job cards", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".topbar-title")).toHaveText("Job cards");
+    // The screen is named in the document title; the top bar shows none.
+    await expect(page).toHaveTitle(screenTitle("Job cards"));
     await expect(
       page.getByRole("button", { name: "New job card", exact: true }),
     ).toBeVisible();
   });
 
-  for (const [w, h, button] of [
-    [900, 1100, "All sections"],
-    [390, 844, "More"],
-  ] as const)
-    test(`the ${button} sheet lists Job cards at ${w}px`, async ({ page }) => {
-      await page.setViewportSize({ width: w, height: h });
-      await demo(page);
-      await page.getByRole("button", { name: button, exact: true }).click();
-      const sheet = page.getByRole("dialog", { name: "All sections" });
-      await sheet
-        .getByRole("navigation", { name: "Maintain" })
-        .getByRole("link", { name: "Job cards", exact: true })
-        .click();
-      await expect(sheet).toHaveCount(0);
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Job cards", exact: true }),
-      ).toBeVisible();
-    });
+  test("a tablet's Maintain panel lists Job cards", async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await demo(page);
+    const maintain = await openMenuGroup(page, "Maintain");
+    await menuLink(
+      maintain.getByRole("list", { name: "Work" }),
+      "Job cards",
+    ).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Job cards", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("the phone's More sheet lists Job cards", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await demo(page);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "All sections" });
+    await sheet
+      .getByRole("navigation", { name: "Maintain" })
+      .getByRole("link", { name: "Job cards", exact: true })
+      .click();
+    await expect(sheet).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Job cards", exact: true }),
+    ).toBeVisible();
+  });
 
   test("pilots and the owner view do not get the link", async ({ page }) => {
     await demo(page);
     await expect(
-      page.getByRole("link", { name: "Job cards", exact: true }),
+      menuLink(await openMenuGroup(page, "Maintain"), "Job cards"),
     ).toBeVisible();
-    await page
+    await (
+      await openAccount(page)
+    )
       .getByRole("button", { name: "Preview owner portal", exact: true })
       .click();
     await expect(
       page.getByRole("heading", { name: "Your aircraft", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Job cards", exact: true }),
-    ).toHaveCount(0);
+    // An owner's menu has no Maintain group at all.
+    await expect(menuButton(page, "Manage")).toBeVisible();
+    await expect(menuButton(page, "Maintain")).toHaveCount(0);
     await page
       .getByRole("button", { name: "Exit owner preview", exact: true })
       .click();
+    // openMenuGroup does nothing while the button is absent, so wait for the
+    // full menu to return before opening it.
+    await expect(menuButton(page, "Maintain")).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Job cards", exact: true }),
+      menuLink(await openMenuGroup(page, "Maintain"), "Job cards"),
     ).toBeVisible();
     await becomeMember(page, pilot);
     await expect(
-      page.getByRole("link", { name: "Flight log", exact: true }),
+      menuLink(await openMenuGroup(page, "Fly"), "Flight log"),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Job cards", exact: true }),
-    ).toHaveCount(0);
+    await expect(menuButton(page, "Maintain")).toHaveCount(0);
   });
 });
 
-test("the All sections sheet stays closed after the window passes through desktop width (ui-5)", async ({
+test("the All sections sheet stays closed after the window passes through tablet width (ui-5)", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1024, height: 1366 });
+  await page.setViewportSize(PHONE);
   await demo(page);
   const sheet = page.getByRole("dialog", { name: "All sections" });
-  const sheetButton = page.getByRole("button", {
-    name: "All sections",
-    exact: true,
-  });
+  const sheetButton = page.getByRole("button", { name: "More", exact: true });
   await sheetButton.click();
   await expect(sheet).toBeVisible();
-  await resizeTo(page, { width: 1366, height: 1024 });
+  await resizeTo(page, TABLET_PORTRAIT);
   await expect(sheet).toHaveCount(0);
-  await page
-    .getByRole("complementary")
-    .getByRole("link", { name: "Vendors", exact: true })
-    .click();
+  await openScreen(page, "Vendors");
   await expect(
     page.getByRole("heading", { level: 1, name: "Vendors", exact: true }),
   ).toBeVisible();
-  await resizeTo(page, { width: 1024, height: 1366 });
+  await resizeTo(page, PHONE);
   await expect(sheetButton).toBeVisible();
   await expect(sheet).toHaveCount(0);
   // It still opens on request.
@@ -619,4 +711,9 @@ function over(top: string, backdrop: string) {
   const base = backdrop.match(/\d+(\.\d+)?/g)!.map(Number);
   const mix = [r, g, b].map((v, i) => Math.round(v * a + base[i] * (1 - a)));
   return `rgb(${mix.join(", ")})`;
+}
+
+// The document title the shell gives a screen: its name, then the install's.
+function screenTitle(name: string) {
+  return new RegExp(`^${name} · `);
 }
