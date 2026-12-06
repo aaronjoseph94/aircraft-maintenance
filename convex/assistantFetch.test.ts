@@ -199,14 +199,18 @@ describe("assistantFetch: redirects", () => {
       () =>
         new Response(null, { status: 307, headers: { location: ELSEWHERE } }),
     );
-    expect(await call()).toEqual({ status: 307, json: undefined });
+    expect(await call()).toEqual({ ok: false, status: 307 });
   });
 });
 
 describe("assistantFetch: what comes back", () => {
   it("parses a 2xx body", async () => {
     stubNetwork(() => jsonReply({ answer: [1, 2] }));
-    expect(await call()).toEqual({ status: 200, json: { answer: [1, 2] } });
+    expect(await call()).toEqual({
+      ok: true,
+      status: 200,
+      json: { answer: [1, 2] },
+    });
   });
 
   it.each([400, 401, 403, 404, 429, 500, 503, 529])(
@@ -218,7 +222,7 @@ describe("assistantFetch: what comes back", () => {
       });
       stubNetwork(() => new Response(body, { status }));
       const reply = await call();
-      expect(reply).toEqual({ status, json: undefined });
+      expect(reply).toEqual({ ok: false, status });
       expect(cancelled).toBe(true);
     },
   );
@@ -230,9 +234,11 @@ describe("assistantFetch: what comes back", () => {
 
   it("reads a body of exactly the limit", async () => {
     stubNetwork(() => new Response(bodyOf(MAX_PROVIDER_BODY_BYTES)));
-    const reply = await call();
-    expect(reply.status).toBe(200);
-    expect(reply.json).toHaveProperty("pad");
+    expect(await call()).toMatchObject({
+      ok: true,
+      status: 200,
+      json: { pad: expect.any(String) },
+    });
   });
 
   it("refuses a body one byte over the limit", async () => {

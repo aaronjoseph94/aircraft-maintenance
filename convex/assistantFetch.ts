@@ -21,13 +21,13 @@ import {
  * body this big is not an answer. */
 export const MAX_PROVIDER_BODY_BYTES = 1_048_576;
 
-/** What a provider answered. */
-export interface ProviderReply {
-  status: number;
-  /** The parsed body of a 2xx answer; undefined for any other status, whose
-   * body is never read. */
-  json: unknown;
-}
+/**
+ * What a provider answered: a 2xx with its parsed body, or any other status
+ * on its own. The body of an error status is never read, so a provider's own
+ * words about a failure cannot travel further.
+ */
+export type ProviderReply =
+  { ok: true; status: number; json: unknown } | { ok: false; status: number };
 
 /** A fetch the Anthropic SDK can be given in place of the global one. */
 export type PinnedFetch = (
@@ -42,7 +42,9 @@ export type PinnedFetch = (
  * @param path - The address to call, relative to the root.
  * @param init - The method, headers (the key among them) and body.
  * @param signal - Aborts the request and the reading of the answer.
- * @returns The status, and the parsed body when the status is 2xx.
+ * @returns The status, and the parsed body when the status is 2xx; any other
+ *   status, a 3xx that was returned rather than refused included, is
+ *   reported without a body.
  * @throws {ConvexError} "Ask AI could not reach its provider. Try again
  *   later." when the address is not https on the root's host, the request
  *   fails or is redirected, the answer outlasts the signal, or a 2xx body is
@@ -58,9 +60,9 @@ export async function assistantFetch(
   const response = await send(url, init, signal);
   if (!response.ok) {
     await discardBody(response);
-    return { status: response.status, json: undefined };
+    return { ok: false, status: response.status };
   }
-  return { status: response.status, json: await readJson(response) };
+  return { ok: true, status: response.status, json: await readJson(response) };
 }
 
 /**
@@ -81,10 +83,10 @@ export function pinnedFetch(root: string): PinnedFetch {
       init ?? {},
       signal,
     );
-    return new Response(
-      reply.json === undefined ? null : JSON.stringify(reply.json),
-      { status: reply.status, headers: { "content-type": "application/json" } },
-    );
+    return new Response(reply.ok ? JSON.stringify(reply.json) : null, {
+      status: reply.status,
+      headers: { "content-type": "application/json" },
+    });
   };
 }
 
