@@ -23,6 +23,10 @@ import {
   flightFields,
   permission,
   settingVersionFields,
+  trackedLegValidator,
+  trackingPositionValidator,
+  trackingProvider,
+  trackingSettingsValidator,
 } from "./validators";
 
 /**
@@ -939,6 +943,56 @@ export default defineSchema({
   privacyNoticeVersions: settingVersionsTable(),
   termsOfUseVersions: settingVersionsTable(),
   gettingStartedVersions: settingVersionsTable(),
+  // The one flight-tracking row (convex/trackingSettings.ts): the settings
+  // and each provider's key, sealed (convex/secrets.ts).
+  trackingSettings: defineTable({
+    settings: trackingSettingsValidator,
+    flightawareKey: v.optional(v.string()),
+    airnavKey: v.optional(v.string()),
+    updatedAt: v.number(),
+  }),
+  // A cache, not a record: each aircraft's last lookup, whether it found the
+  // aircraft, and the last position any lookup found, shared by every viewer.
+  trackingPositions: defineTable({
+    aircraftUuid: v.string(),
+    programUuid: v.string(),
+    checkedAt: v.number(),
+    found: v.boolean(),
+    position: v.optional(trackingPositionValidator),
+  }).index("aircraft", ["aircraftUuid"]),
+  // When a flight-tracking lookup started, by subject: "person:<user id>" for
+  // a person's last uncached lookup (the per-person gap); "aircraft:<uuid>"
+  // and "flight:<uuid>" for a position or route lookup in flight.
+  trackingLookups: defineTable({
+    subject: v.string(),
+    startedAt: v.number(),
+    // A person's row only: their uncached lookups on that records date.
+    day: v.optional(v.string()),
+    lookups: v.optional(v.number()),
+  }).index("subject", ["subject"]),
+  // Routes of logged flights, appended once per fetch and never patched;
+  // the newest row of a flight is its route.
+  flightTracks: defineTable({
+    flightUuid: v.string(),
+    aircraftUuid: v.string(),
+    programUuid: v.string(),
+    provider: trackingProvider,
+    fetchedAt: v.number(),
+    found: v.boolean(),
+    legs: v.array(trackedLegValidator),
+  }).index("flight", ["flightUuid"]),
+  // Tracking spend per UTC billing month and provider, in integer
+  // millionths: `spent` in the provider's unit (dollars or credits), and
+  // `spentUsd` in dollars at each call's price when it was reserved, which
+  // the cap counts so later price edits never rewrite past spend. One row
+  // per Flight Program, for its share of the budget.
+  trackingUsage: defineTable({
+    month: v.string(),
+    provider: trackingProvider,
+    programUuid: v.string(),
+    spent: v.number(),
+    spentUsd: v.number(),
+  }).index("month", ["month", "provider", "programUuid"]),
 });
 
 /** A table of one setting's versions, read newest first by `version`. */
