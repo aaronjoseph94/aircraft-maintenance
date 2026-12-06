@@ -39,10 +39,7 @@ for (const viewport of VIEWPORTS) {
     test("the Overview's AD alerts show a section skeleton while loading", async ({
       page,
     }) => {
-      const release = await holdChunk(
-        page,
-        /\/assets\/Airworthiness-[^/]+\.js$/,
-      );
+      const release = await holdChunk(page, /\/assets\/ADAlerts-[^/]+\.js$/);
       await openDemo(page, "/");
       const ads = page.locator(".dash-ads");
       await expect(ads.getByRole("status")).toHaveText("Loading");
