@@ -6,7 +6,7 @@
  *   src/data/historyPages.ts, src/data/flightPlanDiagnostics.ts,
  *   src/data/flightPlanPdf.ts (on demand), src/domain (model, flightPlans,
  *   historyReads, pdf/icao), ./ui, ./design, ./OpsList, ./FlightSession,
- *   ./HistoryPager.
+ *   ./HistoryPager, ./DataTable, ./MoreMenu.
  *
  * The workspace keeps plans departing within the six months of flights it
  * keeps, or later, and those filed in the last three (H5, ADR-0013); older
@@ -24,6 +24,7 @@ import {
   withHistory,
 } from "../data/historyPages";
 import { HistoryPager, windowSummary } from "./HistoryPager";
+import { Pager, usePagedList } from "./DataTable";
 import { MAX_RECORD_LOOKUPS } from "../domain/historyReads";
 import { can, hours, type Snapshot } from "../domain/model";
 import {
@@ -49,6 +50,7 @@ import {
   Copy,
   HourglassMedium,
   Info,
+  Path,
   UploadSimple,
   WifiSlash,
 } from "@phosphor-icons/react";
@@ -62,12 +64,12 @@ import {
   Toolbar,
 } from "./design";
 import { OpsSelect } from "./OpsList";
+import { MENU_ITEM, MoreMenu } from "./MoreMenu";
 import { FlightSessions, useResumablePlans } from "./FlightSession";
 
-const OLDER_PLAN_UNCHECKED =
-  "Departed over 6 months ago; whether it flew needs a connection";
+const OLDER_PLAN_UNCHECKED = "Departed 6+ months ago; reconnect to check";
 const START_NEEDS_CONNECTION =
-  "Starting needs a connection: this device's copy of the plan may be out of date.";
+  "Reconnect to start: this copy may be out of date.";
 
 type Draft = ParsedPlan & { sourceName: string; sourceHash: string };
 type Group = ReturnType<typeof planGroups>[number];
@@ -254,10 +256,10 @@ function PlansHeader({
       eyebrow="FLIGHT OPERATIONS"
       title="Flight"
       accent="plans"
-      description="Upload an ICAO PDF, review the plan, and check maintenance across the aircraft’s queue."
+      description="Upload a plan and check maintenance."
       actions={
         <label className="button primary ops-file-button">
-          <UploadSimple size={18} weight="bold" aria-hidden="true" />
+          <UploadSimple size={18} aria-hidden="true" />
           Upload flight plan PDF
           <input
             type="file"
@@ -332,8 +334,7 @@ function UploadReport({ upload }: { upload: Upload }) {
   return (
     <div className="callout ops-upload-report">
       <p>
-        The upload report identifies where this failed. Copy it for
-        troubleshooting; it excludes the PDF name and contents.
+        The report shows where it failed. It excludes the PDF name and contents.
       </p>
       <button
         type="button"
@@ -368,9 +369,8 @@ function UploadReport({ upload }: { upload: Upload }) {
 function OfflineNotice() {
   return (
     <NoticeBar tone="neutral" icon={WifiSlash}>
-      Reconnect to upload, change or start plans. A flight whose preflight is
-      saved on this device resumes offline. Cached projections use the last
-      synchronized aircraft data.
+      Reconnect to upload, change or start plans. A preflight saved here resumes
+      offline. Projections use the last sync.
     </NoticeBar>
   );
 }
@@ -380,11 +380,10 @@ function PlansHelp() {
     <p className="ops-help">
       <Info size={17} aria-hidden="true" />
       <span>
-        Times are UTC. Maintenance projections include the full queue for each
-        aircraft, even when searching.{" "}
+        Times are UTC. Projections count each aircraft’s full queue.{" "}
         <span id="ops-plan-upload-hint">
-          PDF upload: the original single-page ICAO form, up to 10 MiB ·
-          Importer {flightPlanImporterVersion}.
+          PDF: single-page ICAO form, max 10 MiB · Importer{" "}
+          {flightPlanImporterVersion}.
         </span>
       </span>
     </p>
@@ -406,8 +405,11 @@ function AircraftPlans(props: PlanActions & { group: Group; index: number }) {
   );
 }
 
+// The flag count covers the whole queue, so a flagged plan on a later page of
+// the table is announced on every page.
 function AircraftPlansHeading({ group }: { group: Group }) {
   const { aircraft, projections, last } = group;
+  const flagged = projections.filter((p) => p.flags.length).length;
   return (
     <header className="ops-plan-head flight-plan-group-heading">
       <div className="ops-plan-title">
@@ -416,21 +418,26 @@ function AircraftPlansHeading({ group }: { group: Group }) {
           {aircraft.registration} <small>{aircraft.model}</small>
         </h2>
       </div>
-      <p className="ops-plan-summary">
-        <span>
+      <ul className="ops-plan-summary" aria-label="Queue summary">
+        <li>
           <strong>{projections.length}</strong> queued
-        </span>
+        </li>
+        {flagged > 0 && (
+          <li className="warn">
+            <strong>{flagged}</strong> with maintenance flags
+          </li>
+        )}
         {last && (
           <>
-            <span>
+            <li>
               Full queue <strong>{durationLabel(last.minutes)}</strong>
-            </span>
-            <span>
+            </li>
+            <li>
               Projected total <strong>{totalLabel(last.totalSeconds)}</strong>
-            </span>
+            </li>
           </>
         )}
-      </p>
+      </ul>
     </header>
   );
 }
@@ -440,31 +447,41 @@ function totalLabel(seconds: number | undefined) {
   return seconds === undefined ? "Not recorded" : <>{hours(seconds)} h</>;
 }
 
+// The queue keeps its departure order: Cumulative and the maintenance flags
+// are projected along it, so sorting by another column would misread them.
 function QueueTable(props: PlanActions & { group: Group }) {
+  const { aircraft, projections } = props.group;
+  const paged = usePagedList(projections);
   return (
-    <div className="table-wrap flight-plan-table ops-table-wrap">
-      <table className="ops-table">
-        <thead>
-          <tr>
-            <th>Departure (UTC)</th>
-            <th>Route</th>
-            <th>Estimate</th>
-            <th>Cumulative</th>
-            <th>Maintenance requirements</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {props.group.projections.map((projection) => (
-            <QueueRow
-              key={projection.plan.uuid}
-              {...props}
-              projection={projection}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="table-wrap flight-plan-table ops-table-wrap">
+        <table className="ops-table">
+          <thead>
+            <tr>
+              <th>Departure (UTC)</th>
+              <th>Route</th>
+              <th>Estimate</th>
+              <th>Cumulative</th>
+              <th>Maintenance requirements</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paged.items.map((projection) => (
+              <QueueRow
+                key={projection.plan.uuid}
+                {...props}
+                projection={projection}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager
+        {...paged.pager}
+        label={`${aircraft.registration} queued plan pages`}
+      />
+    </>
   );
 }
 
@@ -482,11 +499,11 @@ function QueueRow(
         <span className="ops-cell-sub">{isoDate(p.departureAt)}</span>
         <strong className="ops-cell-main">{isoTime(p.departureAt)}</strong>
       </td>
-      <RouteCell plan={p} registration={aircraft.registration} />
+      <RouteCell plan={p} />
       <td className="ops-num" data-label="Estimate">
         {durationLabel(p.durationMinutes)}
         {aircraft.turbine && (
-          <span className="ops-cell-sub">{p.cycles} cycles</span>
+          <span className="ops-cell-sub">{plural(p.cycles, "cycle")}</span>
         )}
       </td>
       <td className="ops-num" data-label="Cumulative">
@@ -502,20 +519,28 @@ function QueueRow(
   );
 }
 
-function RouteCell(props: { plan: FlightPlan; registration: string }) {
-  const { plan: p } = props;
+// The aircraft is the card's own heading, so the row names only the rules,
+// the level and, on request, the filed route.
+function RouteCell({ plan: p }: { plan: FlightPlan }) {
   return (
     <td className="ops-col-route" data-label="Route">
       <strong className="ops-cell-main">
         {p.origin} → {p.destination}
       </strong>
       <span className="ops-cell-sub">
-        {props.registration} · {p.flightRules} · {p.level || "Level not set"}
+        {rulesLabel(p.flightRules)} · {p.level || "Level not set"}
       </span>
-      <details className="ops-plan-route">
-        <summary>Route</summary>
-        <small>{p.route || "No route entered"}</small>
-      </details>
+      {p.route ? (
+        <details className="ops-plan-route">
+          <summary>
+            <Path size={15} aria-hidden="true" />
+            Filed route
+          </summary>
+          <small>{p.route}</small>
+        </details>
+      ) : (
+        <span className="ops-cell-sub">No route entered</span>
+      )}
     </td>
   );
 }
@@ -526,7 +551,7 @@ function MaintenanceFlags({ flags }: { flags: string[] }) {
     <details className="ops-plan-flags">
       <summary>
         <StatusPill tone="warn">
-          {flags.length} maintenance {flags.length === 1 ? "flag" : "flags"}
+          {plural(flags.length, "maintenance flag")}
         </StatusPill>
       </summary>
       <ul>
@@ -538,48 +563,88 @@ function MaintenanceFlags({ flags }: { flags: string[] }) {
   );
 }
 
+// One line per plan: the flight first, then Edit, then the occasional Copy
+// and Remove behind More. A plan with a flight logged or queued offers no
+// flight, edit or removal, only its status and a copy.
 function QueueActions(props: PlanActions & { plan: FlightPlan }) {
   const { plan: p, dialogs } = props;
+  const { queue } = useWorkspace();
+  const start = useStartState(props);
   const disabled = !props.allowed(p.aircraftUuid);
+  const status = flightStatus(props.s, queue, p.uuid);
   return (
     <div className="ops-cell-actions">
+      <div className="flight-plan-action-row">
+        {status ?? (
+          <>
+            <button
+              type="button"
+              className="button small primary"
+              disabled={start.disabled}
+              aria-describedby={start.explained ? start.noteId : undefined}
+              onClick={() => dialogs.setLogging(p)}
+            >
+              Start / resume flight
+            </button>
+            <button
+              type="button"
+              className="button small"
+              disabled={disabled}
+              onClick={() => dialogs.setEditing(p)}
+            >
+              Edit plan
+            </button>
+          </>
+        )}
+        <PlanMenu {...props} disabled={disabled} removable={!status} />
+      </div>
+      {!status && start.explained && (
+        <small id={start.noteId} className="ops-cell-sub ops-cell-note">
+          {START_NEEDS_CONNECTION}
+        </small>
+      )}
+    </div>
+  );
+}
+
+// Remove sits last, below a rule and in the danger colour, so it is never
+// chosen in place of Copy.
+function PlanMenu(
+  props: PlanActions & {
+    plan: FlightPlan;
+    disabled: boolean;
+    removable: boolean;
+  },
+) {
+  const { plan: p, dialogs, disabled } = props;
+  const when = `${isoDate(p.departureAt)} ${isoTime(p.departureAt)}`;
+  return (
+    <MoreMenu
+      label={`More actions for ${p.origin} → ${p.destination}, ${when}`}
+    >
       <button
-        className="button small"
+        type="button"
+        {...MENU_ITEM}
         disabled={disabled}
         onClick={() => dialogs.setCopying(p)}
       >
         Copy plan
       </button>
-      <PlanProgress {...props} disabled={disabled} />
-    </div>
-  );
-}
-
-// A plan with a flight logged or queued offers no flight, edit or removal.
-function PlanProgress(
-  props: PlanActions & { plan: FlightPlan; disabled: boolean },
-) {
-  const { plan: p, dialogs, disabled } = props;
-  const { queue } = useWorkspace();
-  if (linkedPlanFlight(props.s, p.uuid))
-    return <StatusPill tone="warn">Flight awaiting review</StatusPill>;
-  if (pendingFlight(queue, p.uuid))
-    return <StatusPill>Flight pending sync</StatusPill>;
-  const button = (
-    className: string,
-    label: string,
-    open: (plan: FlightPlan) => void,
-  ) => (
-    <button className={className} disabled={disabled} onClick={() => open(p)}>
-      {label}
-    </button>
-  );
-  return (
-    <>
-      <FlyButton {...props} />
-      {button("button small", "Edit plan", dialogs.setEditing)}
-      {button("button small", "Remove", dialogs.setRemoving)}
-    </>
+      {props.removable && (
+        <>
+          <hr className="flight-plan-menu-rule" />
+          <button
+            type="button"
+            {...MENU_ITEM}
+            className={`${MENU_ITEM.className} danger`}
+            disabled={disabled}
+            onClick={() => dialogs.setRemoving(p)}
+          >
+            Remove
+          </button>
+        </>
+      )}
+    </MoreMenu>
   );
 }
 
@@ -587,40 +652,39 @@ function PlanProgress(
 // ended flight in the outbox, so it works offline. Starting stays online, so
 // a plan another pilot flew, changed or removed since the last sync is never
 // started from a stale copy.
-function FlyButton(props: PlanActions & { plan: FlightPlan }) {
-  const { plan: p, dialogs } = props;
+function useStartState(props: PlanActions & { plan: FlightPlan }) {
   const { online, connected } = useWorkspace();
   const noteId = useId();
-  const permitted = can(props.s, p.aircraftUuid, "flight");
+  const permitted = can(props.s, props.plan.aircraftUuid, "flight");
   const needsConnection =
-    !(online && connected) && !props.resumable.has(p.uuid);
-  const explained = permitted && needsConnection;
-  return (
-    <>
-      <button
-        className="button small soft"
-        disabled={!permitted || needsConnection}
-        aria-describedby={explained ? noteId : undefined}
-        onClick={() => dialogs.setLogging(p)}
-      >
-        Start / resume flight
-      </button>
-      {explained && (
-        <small id={noteId} className="ops-cell-sub ops-cell-note">
-          {START_NEEDS_CONNECTION}
-        </small>
-      )}
-    </>
-  );
+    !(online && connected) && !props.resumable.has(props.plan.uuid);
+  return {
+    noteId,
+    disabled: !permitted || needsConnection,
+    explained: permitted && needsConnection,
+  };
+}
+
+function flightStatus(
+  s: Snapshot,
+  queue: ReturnType<typeof useWorkspace.getState>["queue"],
+  planUuid: string,
+) {
+  if (linkedPlanFlight(s, planUuid))
+    return <StatusPill tone="warn">Flight awaiting review</StatusPill>;
+  if (pendingFlight(queue, planUuid))
+    return <StatusPill>Flight pending sync</StatusPill>;
+  return undefined;
 }
 
 function PlanHistory(props: PlanActions & { group: Group }) {
   const { aircraft, history } = props.group;
+  const paged = usePagedList(history);
   return (
     <details className="ops-plan-history">
       <summary>Logged and removed plans ({history.length})</summary>
       <ul>
-        {history.map((p) => (
+        {paged.items.map((p) => (
           <li key={p.uuid}>
             <span>
               {aircraft.registration} · {isoDate(p.departureAt)} · {p.origin} →{" "}
@@ -636,6 +700,10 @@ function PlanHistory(props: PlanActions & { group: Group }) {
           </li>
         ))}
       </ul>
+      <Pager
+        {...paged.pager}
+        label={`${aircraft.registration} logged and removed plan pages`}
+      />
     </details>
   );
 }
@@ -656,7 +724,7 @@ function PlanDialogs(props: {
           onSaved={() => {
             d.setLogging(undefined);
             d.setFlightMessage(
-              "Preflight saved in this browser. Use Start / resume flight on this plan, or End flight in the Flight log, to enter closing readings.",
+              "Preflight saved. Finish it with Start / resume flight or End flight in the Flight log.",
             );
           }}
         />
@@ -738,8 +806,8 @@ function RemovePlanDialog(props: {
         }}
       >
         <p>
-          Remove {plan.origin} → {plan.destination} from the queue? Its estimate
-          will no longer count toward maintenance projections.
+          Remove {plan.origin} → {plan.destination} from the queue? It stops
+          counting toward projections.
         </p>
       </AsyncForm>
     </Modal>
@@ -827,18 +895,14 @@ function PlanSource(props: {
     <>
       <p className="callout">
         {props.copying
-          ? "Review the copied plan and set the flight date and departure time before saving. "
+          ? "Set the flight date and departure time before saving. "
           : ""}
         {draft.sourceName} · Original aircraft:{" "}
-        <strong>{draft.registration || "Not found"}</strong>. Review the
-        extracted values. Cycles and landings default to one; confirm them for
-        this flight. All times below are UTC.
+        <strong>{draft.registration || "Not found"}</strong>. Check the
+        extracted values; cycles and landings default to one. Times are UTC.
       </p>
       {props.unmatched && (
-        <p className="callout">
-          No unique aircraft match. Select an aircraft from your active Flight
-          Program.
-        </p>
+        <p className="callout">No unique match. Select an aircraft.</p>
       )}
     </>
   );
@@ -1201,6 +1265,14 @@ function planFrom(
     status: "proposed",
     createdAt: c.initial?.createdAt ?? Date.now(),
   };
+}
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function rulesLabel(rule: FlightPlan["flightRules"]) {
+  return FLIGHT_RULE_OPTIONS.find(([code]) => code === rule)?.[1] ?? rule;
 }
 
 function isoDate(iso: string) {

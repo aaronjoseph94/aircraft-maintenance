@@ -117,8 +117,7 @@ const flyButton = (html: string, destination: string) => {
   const note = noteId && row!.match(new RegExp(`id="${noteId}"[^>]*>([^<]*)<`));
   return { disabled: button[0].includes('disabled=""'), note: note?.[1] };
 };
-const START_NOTE =
-  "Starting needs a connection: this device&#x27;s copy of the plan may be out of date.";
+const START_NOTE = "Reconnect to start: this copy may be out of date.";
 
 describe("FlightPlans", () => {
   it("projects the full queue even when the search hides a plan", () => {
@@ -160,6 +159,21 @@ describe("FlightPlans", () => {
     expect(html).toContain("Flight awaiting review");
     expect(html).toContain("Flight pending sync");
     expect(html).not.toContain("Edit plan");
+    expect(html).not.toContain(">Remove<");
+    expect(html.match(/>Copy plan</g)).toHaveLength(2);
+  });
+
+  it("counts one cycle and many cycles, and names a plan's flight rules", () => {
+    const turbine = [{ ...base.aircraft[0], turbine: true }];
+    const html = render({}, {
+      aircraft: turbine,
+      flightPlans: [plan(1), { ...plan(2), cycles: 2, route: "DCT ABC" }],
+    } as Partial<Snapshot>);
+    expect(html).toContain(">1 cycle<");
+    expect(html).toContain(">2 cycles<");
+    expect(html).toContain("IFR · Level not set");
+    expect(html).toContain("No route entered");
+    expect(html).toContain("Filed route</summary><small>DCT ABC</small>");
   });
 
   it("cancels a removed plan rather than deleting it", async () => {
@@ -203,7 +217,10 @@ describe("FlightPlans", () => {
     const html = render({});
     workspace.online = true;
     expect(html).toMatch(/type="file"[^>]*disabled=""/);
-    expect(html).toContain('<button class="button small" disabled="">Copy');
+    expect(html).toContain(
+      'role="menuitem" class="more-menu-item" disabled="">Copy plan',
+    );
+    expect(html).toContain('class="button small" disabled="">Edit plan');
   });
 
   it("resumes a preflight saved on this device offline, but starts no flight", () => {
@@ -224,7 +241,11 @@ describe("FlightPlans", () => {
       disabled: true,
       note: START_NOTE,
     });
-    expect(html).not.toMatch(/<button class="button small">(Edit|Remove)/);
+    // Edit and Remove stay disabled offline, even beside a resumable plan.
+    expect(html).toMatch(/class="button small" disabled="">Edit plan/);
+    expect(html).not.toMatch(
+      /class="[^"]*"( type="button")?>(Edit plan|Remove)</,
+    );
     const online = render({});
     expect(flyButton(online, "KB2")).toEqual({
       disabled: false,
