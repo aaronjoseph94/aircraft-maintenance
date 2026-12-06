@@ -5,7 +5,7 @@
  *   domain's.
  * Dependencies: react, src/data (store, historyPages), src/domain (vendors,
  *   purchaseOrders, management and model types, costs/units),
- *   ./HistoryPager, ./ui, ./design.
+ *   ./HistoryPager, ./DataTable, ./ui, ./design.
  *
  * The workspace keeps open orders and those changed in the window (H5,
  * ADR-0013), so a vendor's whole history needs its older pages: the totals
@@ -25,10 +25,19 @@ import { CENTS_PER_DOLLAR } from "../domain/costs/units";
 import { HistoryPager, windowSummary } from "./HistoryPager";
 import { Modal } from "./ui";
 import { EmptyState } from "./design";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
+
+const ORDER_SORTS = {
+  number: { type: "text", value: (p) => p.number },
+  status: { type: "text", value: (p) => poStatus(p) },
+  created: { type: "date", value: (p) => p.createdAt },
+  total: { type: "number", value: (p) => poTotal(p) },
+} satisfies TableSorts<PurchaseOrder>;
 
 /**
- * The dialog listing a vendor's purchase orders, newest first, with the
- * total ordered on those listed, by currency, and Load older.
+ * The dialog listing a vendor's purchase orders, newest first until a
+ * column is sorted and ten a page, with the total ordered on those listed,
+ * by currency, and Load older.
  *
  * @param props.vendor - The vendor, matched by name as vendorKey matches.
  * @param props.onClose - Closes the dialog.
@@ -80,29 +89,35 @@ function OrderedTotal({ orders }: { orders: PurchaseOrder[] }) {
 }
 
 function OrderTable({ orders }: { orders: PurchaseOrder[] }) {
+  const view = useTableView(orders, ORDER_SORTS);
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>PO number</th>
-            <th>Status</th>
-            <th>Created</th>
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {orders.map((p) => (
-            <tr key={p.uuid}>
-              <td>{p.number}</td>
-              <td>{poStatus(p)}</td>
-              <td>{new Date(p.createdAt).toISOString().slice(0, 10)}</td>
-              <td>{cash(poTotal(p), p.currency)}</td>
+    <>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <SortableTh {...view.th("number")}>PO number</SortableTh>
+              <SortableTh {...view.th("status")}>Status</SortableTh>
+              <SortableTh {...view.th("created")}>Created</SortableTh>
+              <SortableTh numeric {...view.th("total")}>
+                Total
+              </SortableTh>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((p) => (
+              <tr key={p.uuid}>
+                <td>{p.number}</td>
+                <td>{poStatus(p)}</td>
+                <td>{new Date(p.createdAt).toISOString().slice(0, 10)}</td>
+                <td className="dt-num">{cash(poTotal(p), p.currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...view.pager} label="Vendor order pages" />
+    </>
   );
 }
 

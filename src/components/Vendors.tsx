@@ -4,7 +4,8 @@
  * Layer: UI. React components; vendors save through the workspace backend.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (management, programs, vendors),
- *   ./AddressFields, ./ShopList, ./VendorOrders, ./design, ./ui.
+ *   ./AddressFields, ./ShopList, ./VendorOrders, ./DataTable, ./design,
+ *   ./ui.
  */
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
@@ -24,6 +25,7 @@ import {
 } from "./design";
 import { ShopLead, ShopTableCard } from "./ShopList";
 import { VendorOrders } from "./VendorOrders";
+import { Pager, SortableTh, useTableView, type TableSorts } from "./DataTable";
 import { ArrowLeft, GearSix, Plus, Storefront } from "@phosphor-icons/react";
 
 const DETAIL_FIELDS = [
@@ -31,6 +33,11 @@ const DETAIL_FIELDS = [
   ["accountNumber", "Account number", undefined],
   ["paymentTerms", "Payment terms", undefined],
 ] as const;
+
+const VENDOR_SORTS = {
+  name: { type: "text", value: (v) => v.name },
+  account: { type: "text", value: (v) => v.accountNumber },
+} satisfies TableSorts<Vendor>;
 
 type EditorProps = {
   initial: Vendor;
@@ -128,7 +135,7 @@ export function Vendors() {
       <>
         {vendorsHeader()}
         <EmptyState title="Inventory administrator access required">
-          Vendors are managed by Flight Program inventory administrators.
+          Inventory administrators manage vendors.
         </EmptyState>
       </>
     );
@@ -251,7 +258,7 @@ const vendorsHeader = (action?: ReactNode) => (
   <PageHeader
     eyebrow="PURCHASING"
     title="Vendors"
-    description="Suppliers and repair stations, with the contact, address and account details your purchase orders use."
+    description="Suppliers and repair stations."
     actions={action}
   />
 );
@@ -263,12 +270,16 @@ function VendorDirectory(
   const vendors = all.filter((v) => matchesSearch(v, props.search));
   return (
     <>
-      <Link to="/purchase-orders" className="shop-back-link">
-        <ArrowLeft size={16} aria-hidden="true" />
-        Back to purchase orders
-      </Link>
       {vendorsHeader(<AddVendorButton {...props} />)}
-      <Toolbar className="shop-toolbar">
+      <Toolbar
+        className="shop-toolbar"
+        end={
+          <Link to="/purchase-orders" className="shop-back-link">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to purchase orders
+          </Link>
+        }
+      >
         <SearchField
           label="Search vendors"
           placeholder="Name, contact or email"
@@ -279,19 +290,31 @@ function VendorDirectory(
       {vendors.length ? (
         <VendorTable {...props} vendors={vendors} />
       ) : (
-        <EmptyState title="No vendors">
-          {all.length
-            ? "No vendors match the search."
-            : "Add a vendor here or quick add one from a purchase order."}
-        </EmptyState>
+        <NoVendors any={all.length > 0} />
       )}
-      <NoticeBar icon={GearSix}>
-        The Aircraft Spruce account is linked in Settings → Flight Program.{" "}
-        <Link to="/settings" hash="program">
-          Open Flight Program settings
-        </Link>
-      </NoticeBar>
+      <SpruceSettingsNotice />
     </>
+  );
+}
+
+function NoVendors({ any }: { any: boolean }) {
+  return (
+    <EmptyState title="No vendors">
+      {any
+        ? "No vendors match the search."
+        : "Add a vendor here or quick add one from a purchase order."}
+    </EmptyState>
+  );
+}
+
+function SpruceSettingsNotice() {
+  return (
+    <NoticeBar icon={GearSix}>
+      Link Aircraft Spruce in Settings → Flight Program.{" "}
+      <Link to="/settings" hash="program">
+        Open Flight Program settings
+      </Link>
+    </NoticeBar>
   );
 }
 
@@ -302,27 +325,37 @@ function AddVendorButton({ disabled, onEdit }: Omit<ListProps, "s">) {
       disabled={disabled}
       onClick={() => onEdit({ ...newVendor(), name: "" })}
     >
-      <Plus size={18} weight="bold" aria-hidden="true" />
+      <Plus size={18} aria-hidden="true" />
       Add vendor
     </button>
   );
 }
 
-function VendorTable(props: ListProps & { vendors: Vendor[] }) {
+// The body is not remounted on a sort or page change: a row holds its open
+// Orders dialog.
+function VendorTable(props: ListProps & { vendors: Vendor[]; search: string }) {
+  const view = useTableView(props.vendors, VENDOR_SORTS, {
+    resetKey: props.search,
+  });
   return (
-    <ShopTableCard label="Vendors" className="shop-list-look" stack>
+    <ShopTableCard
+      label="Vendors"
+      className="shop-list-look"
+      stack
+      footer={<Pager {...view.pager} label="Vendor pages" />}
+    >
       <table className="shop-table">
         <thead>
           <tr>
-            <th>Vendor</th>
-            <th>Account</th>
-            <th>
+            <SortableTh {...view.th("name")}>Vendor</SortableTh>
+            <SortableTh {...view.th("account")}>Account</SortableTh>
+            <th scope="col">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {props.vendors.map((v) => (
+          {view.rows.map((v) => (
             <VendorRow key={vendorKey(v.name)} {...props} vendor={v} />
           ))}
         </tbody>
@@ -341,25 +374,20 @@ function VendorRow({
   const [orders, setOrders] = useState(false);
   const a = v.addressDetails;
   const place = [a?.city, a?.region].filter(Boolean).join(", ");
-  const details = [place, a?.contactName, a?.email, a?.phone];
+  const sub = [place, a?.contactName, a?.email, a?.phone]
+    .filter(Boolean)
+    .join(" · ");
+  // The name and details end in an ellipsis on a narrow screen; the cell's
+  // title keeps them reachable.
   return (
     <tr>
-      <td className="shop-lead-cell shop-wide">
-        <ShopLead
-          icon={Storefront}
-          title={v.name}
-          sub={details.filter(Boolean).join(" · ")}
-        />
+      <td
+        className="shop-lead-cell shop-wide"
+        title={sub ? `${v.name}\n${sub}` : v.name}
+      >
+        <ShopLead icon={Storefront} title={v.name} sub={sub} />
       </td>
-      <td className="shop-nowrap" data-label="Account">
-        {v.accountNumber ? (
-          <span className="ds-list-meta">
-            <span className="shop-meta-label">Acct</span> {v.accountNumber}
-          </span>
-        ) : (
-          <span className="shop-zero">No account number</span>
-        )}
-      </td>
+      <AccountCell accountNumber={v.accountNumber} />
       <td className="shop-actions-cell">
         <button className="button small" onClick={() => setOrders(true)}>
           Orders
@@ -375,6 +403,20 @@ function VendorRow({
         {orders && <VendorOrders vendor={v} onClose={() => setOrders(false)} />}
       </td>
     </tr>
+  );
+}
+
+function AccountCell({ accountNumber }: { accountNumber?: string }) {
+  return (
+    <td className="shop-nowrap" data-label="Account">
+      {accountNumber ? (
+        <span className="ds-list-meta">
+          <span className="shop-meta-label">Acct</span> {accountNumber}
+        </span>
+      ) : (
+        <span className="shop-zero">No account number</span>
+      )}
+    </td>
   );
 }
 
@@ -460,8 +502,8 @@ function AddVendorPrompt({
       </div>
       <small>
         {nameOnly
-          ? "Use the vendor name only. Contact details can be managed separately under Vendors."
-          : "Quick add saves the name only. Add vendor opens the full details form."}
+          ? "Name only; add contact details under Vendors."
+          : "Quick add: name only. Add vendor: full form."}
       </small>
     </div>
   );

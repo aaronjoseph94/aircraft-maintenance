@@ -73,6 +73,19 @@ describe("Vendors", () => {
     expect(render()).toContain(">Orders<");
     expect(render()).not.toContain("1 order");
   });
+
+  it("sorts by vendor and account, ten vendors a page", () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      ...acme,
+      uuid: `v${i}`,
+      name: `Vendor ${String(i).padStart(2, "0")}`,
+    }));
+    workspace.snapshot = { ...demoSnapshot(), management: many };
+    const html = render();
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(2);
+    expect(html.match(/>Orders</g)).toHaveLength(10);
+    expect(html).toContain("Showing 1–10 of 11");
+  });
 });
 
 describe("VendorPicker", () => {
