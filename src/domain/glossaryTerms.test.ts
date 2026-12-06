@@ -1,12 +1,14 @@
 /**
  * Responsibility: Pins the plain-language glossary: complete, unique, short
- *   entries whose links resolve, and its search, grouping and link parsing.
+ *   entries with a known topic whose links resolve, and its search, grouping
+ *   and link parsing.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/glossaryTerms.ts, src/domain/productIdentity.ts.
  */
 import { describe, expect, it } from "vitest";
 import {
   GLOSSARY,
+  GLOSSARY_TOPICS,
   definitionParts,
   glossaryAnchor,
   glossaryEntry,
@@ -51,6 +53,13 @@ describe("glossary entries", () => {
         e.id,
       ).toBeLessThanOrEqual(MAX_SENTENCES);
     }
+  });
+
+  it("gives each entry one of the Glossary page's topics", () => {
+    const known = new Set<string>(GLOSSARY_TOPICS.map((t) => t.id));
+    expect(
+      GLOSSARY.filter((e) => !known.has(e.topic)).map((e) => e.id),
+    ).toEqual([]);
   });
 
   it("has no duplicate terms, ignoring case", () => {
