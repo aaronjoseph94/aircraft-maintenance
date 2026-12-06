@@ -296,6 +296,39 @@ it("keeps the date a job card save filled in as the person's, as the server does
   });
 });
 
+it("keeps a signed job card's date when the technician signs again, as the server does", async () => {
+  const { backend, stored } = await demo("demo-task-card-resign");
+  const command = taskCardCommand();
+  const card = async () =>
+    (await stored()).taskCards!.find((t) => t.uuid === command.uuid)!;
+  const signAt = async (at: string) => {
+    vi.setSystemTime(Date.parse(at));
+    const { version } = await card();
+    await backend.taskCard({
+      action: "sign",
+      uuid: command.uuid,
+      version,
+      kind: "technician",
+    });
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.parse("2026-12-01T18:00:00Z"));
+    await backend.taskCard(command);
+    await signAt("2026-12-01T19:00:00Z");
+    const signed = await card();
+    await signAt("2026-12-05T18:00:00Z");
+    expect(await card()).toMatchObject({
+      version: signed.version + 1,
+      completionDate: signed.completionDate,
+      completionDateFilled: true,
+    });
+    expect(signed.completionDate).toBe("2026-12-01");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("saves and cancels a flight plan, auditing each as the server does, with the program", async () => {
   const { backend, stored } = await demo("demo-flight-plan");
   const plan = flightPlan(demoSnapshot().aircraft[0]);
