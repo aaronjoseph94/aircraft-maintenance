@@ -40,11 +40,10 @@ const STATUS_TONES: Record<ExpiringStatus, Tone> = {
   expiring: "warn",
   expired: "danger",
 };
-const DESCRIPTIONS: Record<ExpiringScope, string> = {
-  system:
-    "Dates the deployment must renew: the Cloudflare token, the FAA DRS API key, the push keys. Only system administrators see them; an alert goes out from the warning window and when a date passes.",
-  program: "Insurance, registration and other renewals, alerted when due.",
-};
+// Only the deployment's dates need explaining: an administrator cannot guess
+// which keys they cover or when the alert fires. A program's are self-evident.
+const SYSTEM_DESCRIPTION =
+  "Dates the deployment must renew: the Cloudflare token, the FAA DRS API key, the push keys. Only system administrators see them; an alert goes out from the warning window and when a date passes.";
 // One page holds both scopes, so the heading and the add button say whose.
 const SCOPE_LABELS: Record<ExpiringScope, { title: string; add: string }> = {
   system: {
@@ -75,7 +74,7 @@ export function ExpiringDates({ scope }: { scope: ExpiringScope }) {
   return (
     <Block
       title={SCOPE_LABELS[scope].title}
-      description={DESCRIPTIONS[scope]}
+      description={scope === "system" ? SYSTEM_DESCRIPTION : undefined}
       side={
         <button
           type="button"
@@ -149,16 +148,18 @@ function ExpiringRow({
     <ListRow
       icon={CalendarBlank}
       tone={STATUS_TONES[status]}
-      title={item.label}
+      title={
+        <span className="set-date-title">
+          <span>{item.label}</span>
+          <StatusPill tone={STATUS_TONES[status]}>
+            {statusLabel(status, daysUntil(today, item.expiresOn))}
+          </StatusPill>
+        </span>
+      }
       sub={[expiringKindLabels[item.kind], aircraft?.registration, item.note]
         .filter(Boolean)
         .join(" · ")}
       meta={`Expires ${item.expiresOn}`}
-      badge={
-        <StatusPill tone={STATUS_TONES[status]}>
-          {statusLabel(status, daysUntil(today, item.expiresOn))}
-        </StatusPill>
-      }
       action={<RowAction item={item} live={live} onEdit={onEdit} />}
     />
   );

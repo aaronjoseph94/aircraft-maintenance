@@ -313,6 +313,28 @@ function blockIds(html: string) {
   );
 }
 
+// A program's expiring date, dated by the caller so its status is fixed.
+function expiringItem(label: string, expiresOn: string) {
+  return {
+    uuid: crypto.randomUUID(),
+    programUuid: "demo-program",
+    kind: "insurance" as const,
+    label,
+    expiresOn,
+    warnDays: 60,
+    version: 1,
+  };
+}
+
+// Each expiring date's name and status as the title shows them, in order.
+function expiringTitles(html: string) {
+  return [
+    ...html.matchAll(
+      /<span class="set-date-title"><span>([^<]*)<\/span>(.*?)<\/strong>/g,
+    ),
+  ].map((m) => `${m[1]}·${m[2].replace(/<[^>]+>/g, "")}`);
+}
+
 function blockTitles(html: string) {
   return [...html.matchAll(/<h3[^>]*>([^<]*)/g)].map((m) => m[1]);
 }
@@ -813,20 +835,46 @@ describe("settings", () => {
   });
 
   it("saves the labor rate in cents and shows the current one", async () => {
-    expect(render(h(Settings))).toContain("No default rate set.");
+    const html = render(h(Settings));
+    expect(html).toContain('<p class="set-value">No default rate set.</p>');
+    // The records caveat stays: a changed rate must not rewrite old entries.
+    expect(html).toContain(
+      "Existing entries keep the rate they were recorded with.",
+    );
     const data = new FormData();
     data.set("rate", "85.5");
-    await (
-      ui.forms.get("Save rate")!.onSubmit as (d: FormData) => Promise<void>
-    )(data);
+    await (ui.forms.get("Save")!.onSubmit as (d: FormData) => Promise<void>)(
+      data,
+    );
     expect(calls).toEqual([
       ["costs", { action: "settings.laborRate", laborRateCents: 8550 }],
     ]);
     s.costs = [
       { kind: "settings", programUuid: "demo-program", laborRateCents: 8550 },
     ] as Snapshot["costs"];
-    expect(render()).toContain("Current rate $85.50 per hour.");
+    expect(render()).toContain(
+      '<p class="set-value">Current rate $85.50 per hour.</p>',
+    );
     expect(ui.fields.get("Rate per hour (USD)")!.defaultValue).toBe("85.50");
+  });
+
+  it("puts each expiring date's status beside its name, with no badge column", () => {
+    s.expiringItems = [
+      expiringItem("Hull insurance", "2026-10-01"),
+      expiringItem("Registration", "2027-06-01"),
+    ];
+    const html = render(h(Settings));
+    expect(expiringTitles(html)).toEqual([
+      "Hull insurance·Expired",
+      "Registration·Current",
+    ]);
+    expect(html).not.toContain("ds-list-badge");
+  });
+
+  it("explains the deployment's expiring dates but not a program's", () => {
+    const html = render(h(Settings));
+    expect(html.match(/Only system administrators see them/g)).toHaveLength(1);
+    expect(html).not.toContain("Insurance, registration and other renewals");
   });
 
   it("reports the newest off-site backup or why it cannot", async () => {

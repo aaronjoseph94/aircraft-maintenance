@@ -777,15 +777,16 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
     <section className="set-block" aria-labelledby="labor-rate-heading">
       <div className="set-block-text">
         <h3 id="labor-rate-heading">Default labor rate</h3>
+        <p className="set-value">{rateHint(rate)}</p>
         <p className="set-hint">
           Applied to labor that maintenance users record. Existing entries keep
           the rate they were recorded with.
         </p>
       </div>
-      <div className="set-form">
+      <div className="set-block-side set-inline-form">
         <AsyncForm
           key={rate}
-          submitLabel="Save rate"
+          submitLabel="Save"
           disabled={!online || !connected}
           onSubmit={async (data) => {
             await backend!.costs({
@@ -794,7 +795,7 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
             });
           }}
         >
-          <Field label="Rate per hour (USD)" hint={rateHint(rate)}>
+          <Field label="Rate per hour (USD)">
             <input
               name="rate"
               required

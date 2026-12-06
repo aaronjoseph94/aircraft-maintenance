@@ -325,7 +325,7 @@ test("a labor rate saved in Settings shows on Costs", async ({ page }) => {
   await program
     .getByLabel("Rate per hour (USD)", { exact: true })
     .fill("95.50");
-  await program.getByRole("button", { name: "Save rate", exact: true }).click();
+  await program.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     program.getByText("Current rate $95.50 per hour."),
   ).toBeVisible();

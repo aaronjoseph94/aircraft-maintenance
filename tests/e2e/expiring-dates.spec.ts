@@ -5,7 +5,7 @@
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const DAY_MS = 86_400_000;
 const isoDate = (offsetDays: number) =>
@@ -42,6 +42,19 @@ async function addDate(
   await expect(dialog).toHaveCount(0);
 }
 
+/** The status pill follows the name on the same line, not in its own column. */
+async function expectStatusBesideName(
+  scope: Locator,
+  name: string,
+  status: string,
+) {
+  const nameBox = await scope.getByText(name, { exact: true }).boundingBox();
+  const pillBox = await scope.getByText(status).boundingBox();
+  expect(pillBox!.x).toBeGreaterThanOrEqual(nameBox!.x + nameBox!.width);
+  expect(pillBox!.y).toBeLessThan(nameBox!.y + nameBox!.height);
+  expect(nameBox!.y).toBeLessThan(pillBox!.y + pillBox!.height);
+}
+
 test("expiring dates are recorded per Flight Program and system-wide, alert under the bell, and archive", async ({
   page,
 }) => {
@@ -60,6 +73,7 @@ test("expiring dates are recorded per Flight Program and system-wide, alert unde
   });
   await expect(program.getByText("Hull policy", { exact: true })).toBeVisible();
   await expect(program.getByText("10 days left")).toBeVisible();
+  await expectStatusBesideName(program, "Hull policy", "10 days left");
 
   await addDate(page, "#system", {
     label: "Entra client secret",

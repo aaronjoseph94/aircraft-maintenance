@@ -153,9 +153,18 @@
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
+/* A row's current value or status, in ink under its title. */
+.set-value,
+.set-empty {
+  font-size: 14.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.set-value {
+  color: var(--text);
+}
 .set-empty {
   color: var(--muted);
-  font-size: 14.5px;
 }
 .set-actions {
   display: flex;
@@ -602,23 +611,36 @@
   }
 }
 
-/* Labor rate: its words at the left, the form at the right. */
-.set-block > .set-block-text:has(+ .set-form) {
+/* ---------- Labor rate: a short input with Save beside it ----------
+ * The fieldset and field step aside so the label, input, button and any
+ * refusal share one grid; the fieldset still disables its controls. */
+.set-inline-form form {
+  display: grid;
+  grid-template-columns: 8rem auto;
+  align-items: center;
+  gap: 6px var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.set-inline-form fieldset,
+.set-inline-form .field {
+  display: contents;
+}
+.set-inline-form label {
+  grid-column: 1 / -1;
+}
+.set-inline-form input {
   grid-column: 1;
-  align-self: start;
 }
-.set-block > .set-form {
+.set-inline-form .form-footer {
   grid-column: 2;
-  width: 320px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.set-form .field {
-  margin-bottom: var(--space-2);
-}
-.set-form .form-footer {
-  justify-content: flex-start;
-  border-top: 0;
-  padding-top: var(--space-2);
-  margin-top: 0;
+.set-inline-form .error {
+  grid-column: 1 / -1;
+  max-width: 18rem;
 }
 
 /* ---------- Panels moved from other screens ---------- */
@@ -747,6 +769,14 @@
   display: flex;
   align-items: center;
 }
+/* The status pill follows the name, as on the other Settings rows. */
+.set-date-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  white-space: normal;
+}
 /* The expiry date is a small line under the row's button, half its old size
  * but kept at the 12px floor so it stays readable. */
 .set-dates .ds-list-meta {
@@ -756,17 +786,14 @@
 }
 @media (min-width: 760px) {
   .set-dates > .ds-list-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "lead badge action"
-      "lead . meta";
+      "lead action"
+      "lead meta";
     row-gap: 4px;
   }
   .set-dates .ds-list-lead {
     grid-area: lead;
-  }
-  .set-dates .ds-list-badge {
-    grid-area: badge;
   }
   .set-dates .ds-list-action {
     grid-area: action;
@@ -977,9 +1004,5 @@
   }
   .set-embed form .field > input[inputmode="decimal"] {
     width: 10rem;
-  }
-  .set-block > .set-form {
-    grid-column: 1;
-    width: auto;
   }
 }

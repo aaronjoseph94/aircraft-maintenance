@@ -65,7 +65,7 @@ test("a money field refuses 45,50 instead of saving $4,550.00", async ({
   await page.goto("/settings");
   const section = page.getByRole("region", { name: "Default labor rate" });
   const rate = section.getByLabel("Rate per hour (USD)");
-  const save = section.getByRole("button", { name: "Save rate", exact: true });
+  const save = section.getByRole("button", { name: "Save", exact: true });
   await rate.fill("45,50");
   await save.click();
   await expect(section.getByRole("alert")).toHaveText(COMMA_MESSAGE);
