@@ -92,10 +92,7 @@ function MovementPanel(props: MovementProps & DraftProps) {
         onChange={(selected) => patch({ selected })}
       />
       {!components.length && (
-        <p>
-          No eligible components are available. Receive new components into
-          inventory first.
-        </p>
+        <p>No eligible components. Receive them into inventory first.</p>
       )}
       {component && (
         <MovementDetails
@@ -158,7 +155,7 @@ function MovementDetails(props: DetailProps) {
         {component.installed
           ? "Remove this component to inventory."
           : `Install this component on ${props.registration}.`}{" "}
-        The movement takes effect when the work order is finished.
+        Takes effect when the order closes.
       </p>
       {component.installed ? (
         <RemovalFields {...props} />

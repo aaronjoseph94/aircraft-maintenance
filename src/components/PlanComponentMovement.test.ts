@@ -165,9 +165,7 @@ describe("PlanComponentMovement", () => {
     const order = openOrder();
     s.workOrders = [];
     render();
-    await expect(submit()).rejects.toThrow(
-      "This work order is no longer open.",
-    );
+    await expect(submit()).rejects.toThrow("This work order is closed.");
     const work = {
       componentUuid: "engine",
       version: 0,
@@ -178,9 +176,7 @@ describe("PlanComponentMovement", () => {
     };
     s.workOrders = [{ ...order, componentWork: [work] }];
     render();
-    await expect(submit()).rejects.toThrow(
-      "This component is already included.",
-    );
+    await expect(submit()).rejects.toThrow("Already in that work order.");
     expect(sent).toEqual([]);
   });
 });
