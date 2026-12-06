@@ -5,7 +5,7 @@
  * Layer: Server. Convex reads only; who sees what is src/domain/trackingAccess.
  * Dependencies: convex/_generated, convex/collections, convex/programContext,
  *   convex/secrets (types), src/domain (model, tracking, trackingAccess,
- *   trackingTypes).
+ *   trackingProviders, trackingTypes).
  *
  * This is the one reader of the tracking row for snapshots, so what leaves
  * the server about the keys (whether one is saved) is decided here.
@@ -26,6 +26,7 @@ import {
   type MonthSpend,
 } from "../src/domain/tracking";
 import { canSeeTracking } from "../src/domain/trackingAccess";
+import { positionExpired } from "../src/domain/trackingProviders";
 import type {
   FlightTrack,
   TrackingPosition,
@@ -173,6 +174,22 @@ export function freshAnswer(
 }
 
 /**
+ * A stored position while its provider's terms still let it be shown. The
+ * daily sweep normally removes it first; checking on read keeps a missed
+ * sweep from showing it past the limit (ADR-0021).
+ *
+ * @param position - The aircraft's stored position, if any.
+ * @param now - The current time (epoch ms).
+ * @returns The position, or undefined once `positionExpired` at `now`.
+ */
+export function shownPosition(
+  position: TrackingPosition | undefined,
+  now: number,
+): TrackingPosition | undefined {
+  return position && !positionExpired(position, now, 0) ? position : undefined;
+}
+
+/**
  * A logged flight's newest stored route, its route. Checks no access.
  *
  * @returns The route without its program, or null before the first lookup.
@@ -229,7 +246,7 @@ export async function trackingSnapshot(
     : [];
   return {
     ...(status && { status }),
-    positions: await readPositions(ctx, trackable),
+    positions: await readPositions(ctx, trackable, now),
   };
 }
 
@@ -259,13 +276,12 @@ async function readStatus(
 async function readPositions(
   ctx: QueryCtx,
   aircraft: { uuid: string }[],
+  now: number,
 ): Promise<TrackingPosition[]> {
   const rows = await perAircraft(aircraft, async (aircraftUuid) => {
-    const row = await ctx.db
-      .query("trackingPositions")
-      .withIndex("aircraft", (q) => q.eq("aircraftUuid", aircraftUuid))
-      .first();
-    return row?.position ? [row.position] : [];
+    const row = await positionRow(ctx, aircraftUuid);
+    const position = shownPosition(row?.position, now);
+    return position ? [position] : [];
   });
   return rows;
 }

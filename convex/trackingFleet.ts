@@ -29,6 +29,7 @@ import {
   freshAnswer,
   positionRow,
   readTracking,
+  shownPosition,
   trackingIsOn,
 } from "./trackingSnapshot";
 import {
@@ -63,9 +64,11 @@ type RefreshLookup =
  *
  * @returns One row per aircraft `fleetAircraftVisible` allows (any aircraft
  *   in a program for a system administrator; else those one of the caller's
- *   own read groups covers, owner and board groups not counted), with only
+ *   own groups with read and See flight tracking or program administration
+ *   covers, owner and board groups not counted), with only
  *   its registration, model, program name and `fleetReport` of its last
- *   position found (null before one), in `compareFleetPositions` order.
+ *   position found (null before one, or once `shownPosition` withholds
+ *   it), in `compareFleetPositions` order.
  *   None while tracking is off or has no key.
  * @throws {Error} "An active account and session are required."
  */
@@ -84,12 +87,15 @@ export const positions = query({
         names.has(a.programUuid ?? "") &&
         fleetAircraftVisible({ user, groups }, a),
     );
+    const now = Date.now();
     const rows = await Promise.all(
       placed.map(async (a) => ({
         registration: a.registration,
         model: a.model,
         program: names.get(a.programUuid ?? "") ?? "",
-        position: fleetReport((await positionRow(ctx, a.uuid))?.position),
+        position: fleetReport(
+          shownPosition((await positionRow(ctx, a.uuid))?.position, now),
+        ),
       })),
     );
     return rows.sort(compareFleetPositions);
@@ -183,10 +189,10 @@ export const refreshAccess = internalQuery({
 });
 
 // The admitted aircraft are asked about in as few calls as the provider
-// allows (`registrationsPerCall`). Every call runs at once, so each answers inside its in-flight
-// markers' hold (LOOKUP_IN_FLIGHT_MS). A refusal or failed call is its
-// aircraft's result; anything else is rethrown once all have settled, so no
-// answer already paid for goes unsaved.
+// allows (`registrationsPerCall`). Every call runs at once, so each answers
+// inside its in-flight markers' hold (LOOKUP_IN_FLIGHT_MS). A refusal or
+// failed call is its aircraft's result; anything else is rethrown once all
+// have settled, so no answer already paid for goes unsaved.
 async function lookUpStale(
   ctx: ActionCtx,
   stale: Extract<RefreshLookup, { cached: false }>[],
