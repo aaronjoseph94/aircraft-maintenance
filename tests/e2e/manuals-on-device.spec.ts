@@ -7,6 +7,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { jsPDF } from "jspdf";
+import { openAccount, openScreen } from "../fixtures/shell";
 
 test("keeps a manual on this device and opens it offline from the library and an inspection reference", async ({
   page,
@@ -36,7 +37,7 @@ test("keeps a manual on this device and opens it offline from the library and an
   expect(entries[0]).toContain(uuid);
   expect(entries[0]).not.toContain("blob:");
 
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page
     .getByRole("row")
     .filter({ hasText: "100-hour inspection" })
@@ -59,7 +60,7 @@ test("keeps a manual on this device and opens it offline from the library and an
 
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole("link", { name: "Reference library" }).first().click();
+  await openScreen(page, "Reference library");
   await expect(row.getByText("On this device", { exact: true })).toBeVisible();
   await row.getByRole("link", { name: "Open manual", exact: true }).click();
   await expect(page.locator(".pdf-reader canvas")).toHaveAttribute(
@@ -69,7 +70,7 @@ test("keeps a manual on this device and opens it offline from the library and an
   const panel = page.getByRole("region", { name: "This device" });
   await expect(panel).toContainText("Opened from this device");
 
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page
     .getByRole("link", { name: /Hangar maintenance manual.*PDF page 2/ })
     .click();
@@ -94,7 +95,7 @@ test("keeps a manual on this device and opens it offline from the library and an
   ).toBeDisabled();
   expect(await keptEntries(page)).toEqual([]);
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Reference library" }).first().click();
+  await openScreen(page, "Reference library");
   await expect(
     row.getByRole("button", { name: "Keep on this device" }),
   ).toBeVisible();
@@ -124,13 +125,15 @@ test("keeps a manual from the viewer and removes kept manuals on sign-out", asyn
   // Sign-out reloads the page and clears kept manuals, but not the library.
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
-    page.getByRole("button", { name: "Sign out", exact: true }).click(),
+    (await openAccount(page))
+      .getByRole("button", { name: "Sign out", exact: true })
+      .click(),
   ]);
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),
   ).toBeVisible();
   expect(await keptEntries(page)).toEqual([]);
-  await page.getByRole("link", { name: "Reference library" }).first().click();
+  await openScreen(page, "Reference library");
   await expect(
     page
       .getByRole("row")
@@ -159,7 +162,7 @@ async function openDemo(page: Page) {
  * @returns The manual's library row and its uuid, read from the Open link.
  */
 async function uploadManual(page: Page, title: string) {
-  await page.getByRole("link", { name: "Reference library" }).first().click();
+  await openScreen(page, "Reference library");
   await page
     .getByRole("button", { name: "Upload manual", exact: true })
     .click();

@@ -8,6 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
+import { openAccount, openScreen } from "../fixtures/shell";
 
 // Written by npm run test:local when it provisions the local administrator.
 const LOCAL_ADMIN_FILE = ".env.local-admin.json";
@@ -37,7 +38,7 @@ test("real Convex login, offline reload and automatic discrepancy sync", async (
   ).toBeVisible();
   const description = "Live offline test " + Date.now();
   await reportProblem(page, description);
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "1 pending entry" }),
   ).toBeVisible();
@@ -45,7 +46,7 @@ test("real Convex login, offline reload and automatic discrepancy sync", async (
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(page.getByText(description, { exact: true })).toHaveCount(1);
 });
 
@@ -57,7 +58,11 @@ test("offline sign-out clears sign-in tokens and deletes an unsynced entry only 
   await context.setOffline(true);
   const description = "Deleted at sign-out " + Date.now();
   await reportProblem(page, description);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Sign out", exact: true })
+    .click();
   const warning = page.getByRole("dialog", { name: "1 entry hasn't synced" });
   // Sign-out reloads the page.
   await Promise.all([
@@ -76,11 +81,11 @@ test("offline sign-out clears sign-in tokens and deletes an unsynced entry only 
   ).toBe(0);
   await context.setOffline(false);
   await login(page);
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(page.getByText(description, { exact: true })).toHaveCount(0);
 });
 
@@ -111,7 +116,7 @@ async function signInForOffline(page: Page) {
 }
 
 async function reportProblem(page: Page, description: string) {
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await page.getByRole("button", { name: "Report a problem" }).click();
   await page.getByLabel("What did you observe?").fill(description);
   await page.getByRole("button", { name: "Save report" }).click();
