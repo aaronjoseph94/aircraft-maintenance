@@ -233,17 +233,21 @@ describe("bounds on what a provider reports", () => {
   });
 
   it("drops a flight whose id could steer a path, and reads a bad code as absent", () => {
-    const flights = parseProviderFlights("flightaware", {
-      flights: [
-        { fa_flight_id: "..", actual_off: "2026-12-04T10:00:00Z" },
-        { fa_flight_id: "a".repeat(65), actual_off: "2026-12-04T10:00:00Z" },
-        {
-          fa_flight_id: "F2",
-          origin: { code_icao: "K".repeat(65) },
-          destination: { code_iata: "<b>" },
-        },
-      ],
-    });
+    const flights = parseProviderFlights(
+      "flightaware",
+      {
+        flights: [
+          { fa_flight_id: "..", actual_off: "2026-12-04T10:00:00Z" },
+          { fa_flight_id: "a".repeat(65), actual_off: "2026-12-04T10:00:00Z" },
+          {
+            fa_flight_id: "F2",
+            origin: { code_icao: "K".repeat(65) },
+            destination: { code_iata: "<b>" },
+          },
+        ],
+      },
+      FETCHED,
+    );
     expect(flights).toEqual([
       expect.objectContaining({
         providerFlightId: "F2",
@@ -254,31 +258,39 @@ describe("bounds on what a provider reports", () => {
   });
 
   it("drops an AirNav flight whose registration is over 10 characters", () => {
-    const flights = parseProviderFlights("airnav", {
-      flights: [
-        {
-          aircraftRegistration: "N".repeat(11),
-          actualTakeoff: "2026-12-04T10:00:00Z",
-        },
-      ],
-    });
+    const flights = parseProviderFlights(
+      "airnav",
+      {
+        flights: [
+          {
+            aircraftRegistration: "N".repeat(11),
+            actualTakeoff: "2026-12-04T10:00:00Z",
+          },
+        ],
+      },
+      FETCHED,
+    );
     expect(flights).toEqual([]);
   });
 });
 
 describe("flights, tracks and refusals", () => {
   it("reads FlightAware flights by their typed airport codes", () => {
-    const flights = parseProviderFlights("flightaware", {
-      flights: [
-        {
-          fa_flight_id: "F1",
-          actual_off: "2026-12-04T10:00:00Z",
-          origin: { code: "L 39.57 -104.85", code_icao: "KAPA" },
-          destination: null,
-        },
-        { fa_flight_id: "" },
-      ],
-    });
+    const flights = parseProviderFlights(
+      "flightaware",
+      {
+        flights: [
+          {
+            fa_flight_id: "F1",
+            actual_off: "2026-12-04T10:00:00Z",
+            origin: { code: "L 39.57 -104.85", code_icao: "KAPA" },
+            destination: null,
+          },
+          { fa_flight_id: "" },
+        ],
+      },
+      FETCHED,
+    );
     expect(flights).toEqual([
       {
         providerFlightId: "F1",
@@ -290,13 +302,61 @@ describe("flights, tracks and refusals", () => {
     ]);
   });
 
+  it("drops route times over 5 minutes after the fetch", () => {
+    const ahead = (ms: number) => new Date(FETCHED + ms).toISOString();
+    const late = ahead(5 * 60_000 + 1000);
+    const flights = parseProviderFlights(
+      "flightaware",
+      {
+        flights: [
+          { fa_flight_id: "F1", actual_off: late },
+          {
+            fa_flight_id: "F2",
+            actual_off: "2026-12-04T10:00:00Z",
+            actual_on: late,
+          },
+          {
+            fa_flight_id: "F3",
+            actual_off: "2026-12-04T10:00:00Z",
+            actual_on: ahead(5 * 60_000),
+          },
+        ],
+      },
+      FETCHED,
+    );
+    expect(flights.map((f) => [f.providerFlightId, f.arrivedAt])).toEqual([
+      ["F2", undefined],
+      ["F3", ahead(5 * 60_000)],
+    ]);
+    expect(flights[0]).not.toHaveProperty("arrivedAt");
+    const points = parseProviderTrack(
+      "airnav",
+      {
+        flights: [
+          {
+            positions: [
+              { latitude: 1, longitude: 2, timestamp: ahead(0) },
+              { latitude: 1, longitude: 2, timestamp: "2999-01-01T00:00:00Z" },
+            ],
+          },
+        ],
+      },
+      FETCHED,
+    );
+    expect(points).toHaveLength(1);
+  });
+
   it("leaves malformed track points out", () => {
-    const points = parseProviderTrack("flightaware", {
-      positions: [
-        { latitude: 1, longitude: 2, timestamp: "2026-12-04T10:00:00Z" },
-        { latitude: 100, longitude: 2, timestamp: "2026-12-04T10:00:00Z" },
-      ],
-    });
+    const points = parseProviderTrack(
+      "flightaware",
+      {
+        positions: [
+          { latitude: 1, longitude: 2, timestamp: "2026-12-04T10:00:00Z" },
+          { latitude: 100, longitude: 2, timestamp: "2026-12-04T10:00:00Z" },
+        ],
+      },
+      FETCHED,
+    );
     expect(points).toHaveLength(1);
   });
 

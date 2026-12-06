@@ -432,7 +432,11 @@ async function listLegs(
     from: new Date(window.from).toISOString(),
     to: new Date(window.to).toISOString(),
   });
-  const candidates = parseProviderFlights(reservation.provider, answer);
+  const candidates = parseProviderFlights(
+    reservation.provider,
+    answer,
+    Date.now(),
+  );
   return {
     provider: reservation.provider,
     matched: matchLegs(flight, candidates),
@@ -458,7 +462,10 @@ async function fetchLegs(
     const answer = await callProvider(ctx, reservation, "track", {
       providerFlightId: leg.providerFlightId,
     });
-    tracked.push({ ...leg, points: parseProviderTrack(provider, answer) });
+    tracked.push({
+      ...leg,
+      points: parseProviderTrack(provider, answer, Date.now()),
+    });
   }
   return tracked;
 }

@@ -263,16 +263,26 @@ export function positionExpired(
  *
  * @param provider - The provider that answered.
  * @param json - The answer, unvalidated.
+ * @param fetchedAt - When the answer arrived (epoch ms).
  * @returns The flights in the provider's order, times as ISO 8601 UTC,
  *   airports as ICAO, else IATA, else FAA LID codes. AirNav flights that
  *   have not taken off are left out: their id is made from the takeoff time.
- *   Empty for malformed JSON.
+ *   A flight departing more than 5 minutes after `fetchedAt` is left out,
+ *   and such an arrival read as none. Empty for malformed JSON.
  */
 export function parseProviderFlights(
   provider: TrackingProvider,
   json: unknown,
+  fetchedAt: number,
 ): ProviderFlight[] {
-  return TRACKING_ADAPTERS[provider].flights(json);
+  return TRACKING_ADAPTERS[provider]
+    .flights(json)
+    .filter((f) => !f.departedAt || reportedInTime(f.departedAt, fetchedAt))
+    .map((f) => {
+      if (!f.arrivedAt || reportedInTime(f.arrivedAt, fetchedAt)) return f;
+      const { arrivedAt: _ahead, ...flight } = f;
+      return flight;
+    });
 }
 
 /**
@@ -280,14 +290,19 @@ export function parseProviderFlights(
  *
  * @param provider - The provider that answered.
  * @param json - The answer, unvalidated.
- * @returns The points in the provider's order, malformed points left out;
- *   for AirNav, the path of the first flight found. Empty for malformed JSON.
+ * @param fetchedAt - When the answer arrived (epoch ms).
+ * @returns The points in the provider's order, malformed points and those
+ *   more than 5 minutes after `fetchedAt` left out; for AirNav, the path of
+ *   the first flight found. Empty for malformed JSON.
  */
 export function parseProviderTrack(
   provider: TrackingProvider,
   json: unknown,
+  fetchedAt: number,
 ): TrackPoint[] {
-  return TRACKING_ADAPTERS[provider].track(json);
+  return TRACKING_ADAPTERS[provider]
+    .track(json)
+    .filter((p) => reportedInTime(p.at, fetchedAt));
 }
 
 /**
