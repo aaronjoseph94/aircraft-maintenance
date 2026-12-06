@@ -6,6 +6,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { openAccount } from "../fixtures/shell";
 
 const TITLE = "About these records";
 
@@ -22,13 +23,21 @@ test("the owner and board previews reach About these records from the footer, an
 
   // A preview keeps the current route, so each one starts from the overview.
   await page.goto("/");
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   await expectOwnerPortal(page);
   await openFromFooter(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Exit owner preview" }).click();
 
-  await page.getByRole("button", { name: "Preview board view" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview board view" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Fleet summary" }),
   ).toBeVisible();
@@ -44,7 +53,11 @@ test("an owner opens About these records offline, from the cached workspace", as
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   await expectOwnerPortal(page);
   // The reload puts the page under the worker, whose cache serves the next
   // start and the page's code with no network at all.
@@ -74,6 +87,12 @@ async function expectAboutPage(page: Page) {
   await expect(
     page.getByRole("heading", { level: 1, name: TITLE, exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".topbar-title")).toHaveText(TITLE);
+  // The screen is named in the document title; the top bar shows none.
+  await expect(page).toHaveTitle(screenTitle(TITLE));
   await expect(page.getByRole("main")).toBeVisible();
+}
+
+// The document title the shell gives a screen: its name, then the install's.
+function screenTitle(name: string) {
+  return new RegExp(`^${name} · `);
 }

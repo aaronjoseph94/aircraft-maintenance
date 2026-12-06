@@ -12,6 +12,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { resetInstall, setInstall } from "../fixtures/installControl";
+import { openScreen } from "../fixtures/shell";
 
 const LABEL = "Staging · test data only";
 const DEMO_BANNER =
@@ -80,7 +81,7 @@ test("screen readers meet the label once, in place, as the screens change", asyn
     ),
   ).toBeNull();
 
-  await page.getByRole("link", { name: "Discrepancies", exact: true }).click();
+  await openScreen(page, "Discrepancies");
   await expect(
     page.getByRole("heading", { level: 1, name: "Discrepancies" }),
   ).toBeVisible();

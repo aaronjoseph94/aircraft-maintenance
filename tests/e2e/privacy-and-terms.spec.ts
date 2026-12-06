@@ -10,6 +10,7 @@
  * and, against an empty local backend, in first-administrator.spec.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { openAccount } from "../fixtures/shell";
 
 const DEMO_NOTICE = "Demo: an install's administrator publishes its own.";
 const DRAFT_LINE =
@@ -62,7 +63,11 @@ test("the owner view reaches the privacy notice from About these records", async
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Preview owner portal" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview owner portal" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Your aircraft", exact: true }),
   ).toBeVisible();
@@ -75,14 +80,19 @@ test("the owner view reaches the privacy notice from About these records", async
     .getByRole("link", { name: "Privacy notice" })
     .click();
   await expectLegalPage(page, "Privacy notice");
-  await expect(page.locator(".topbar-title")).toHaveText("Privacy notice");
+  // The screen is named in the document title; the top bar shows none.
+  await expect(page).toHaveTitle(screenTitle("Privacy notice"));
 });
 
 test("the board view reaches the terms of use from About these records", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Preview board view" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview board view" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Fleet summary" }),
   ).toBeVisible();
@@ -95,7 +105,8 @@ test("the board view reaches the terms of use from About these records", async (
     .getByRole("link", { name: "Terms of use" })
     .click();
   await expectLegalPage(page, "Terms of use");
-  await expect(page.locator(".topbar-title")).toHaveText("Terms of use");
+  // The screen is named in the document title; the top bar shows none.
+  await expect(page).toHaveTitle(screenTitle("Terms of use"));
 });
 
 test("Settings → Organization → Privacy and terms opens the editor from the template, and Publish is disabled in the demo", async ({
@@ -139,4 +150,9 @@ async function expectLegalPage(page: Page, title: string) {
   await expect(
     page.getByRole("heading", { level: 1, name: title, exact: true }),
   ).toBeVisible();
+}
+
+// The document title the shell gives a screen: its name, then the install's.
+function screenTitle(name: string) {
+  return new RegExp(`^${name} · `);
 }
