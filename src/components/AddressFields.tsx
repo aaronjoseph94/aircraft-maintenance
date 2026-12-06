@@ -85,8 +85,8 @@ export function AddressFields(props: AddressFieldsProps) {
       </legend>
       {!value && legacy && (
         <p className="muted">
-          Existing address retained below. Separate its city, state/province and
-          postal code before confirming.
+          Old address kept below. Split city, state and postal code before
+          confirming.
         </p>
       )}
       {name && (
@@ -156,8 +156,8 @@ function useAddressLookup() {
       setSuggestions(found);
       setNotice(
         found.length
-          ? "Review suggested matches. Street-only or city-only matches do not verify the full address."
-          : "No matching address found. Check the details or confirm manually.",
+          ? "Partial (street or city) matches don't verify the address."
+          : "No match. Check the details or confirm manually.",
       );
     } catch (error) {
       setNotice(errorText(error, "Address lookup failed."));
@@ -306,8 +306,8 @@ function AddressConfirmation({
       )}
       <p className="muted" role="status">
         {address.confirmed
-          ? "Confirmed by you. Required fields and formats checked; deliverability has not been verified."
-          : "Review the full address and contact information before confirming."}
+          ? "Confirmed by you. Format checked; delivery not verified."
+          : "Review address and contact before confirming."}
       </p>
     </>
   );
