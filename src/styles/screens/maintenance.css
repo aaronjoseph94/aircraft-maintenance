@@ -1563,3 +1563,37 @@ table.mx-table tbody tr:last-child td {
 .component-tag-details > summary {
   padding-block: 10px;
 }
+
+/* Stock item and location dialogs (Management.tsx): the Flight Program line
+ * and Print Label share the top row, and the form reads in titled parts. */
+.mx-dialog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.mx-dialog-head > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.mx-form-section {
+  padding-block: 18px 2px;
+  border-top: 1px solid var(--border);
+}
+.mx-form-section > h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+}
+/* The checkbox spans the grid and keeps a 44px row, clear of the fields. */
+.mx-check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 0 12px;
+}
