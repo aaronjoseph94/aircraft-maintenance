@@ -57,10 +57,11 @@ The server calls only these hosts and refuses a redirect. Each call has a 10-sec
 - A key is entered once under Settings → System → Flight tracking, sealed as the install seals its other secrets, and never shown again. It is read only by the server when it calls the provider, and is never in the change log, an error message, a device's offline copy or a backup.
 - The change log records each settings change (on or off, provider, budget, prices) and each key replacement, with who and when, never the key.
 - Lookups write no record. The position cache keeps each aircraft's last lookup and the last position found; stored routes are appended and never edited.
+- **Positions stay off devices and out of backups, whatever the provider.** The device's offline copy keeps no position (the screen shows none offline), and the nightly backup clears every cached position from every copy, encrypted or not, keeping the rows ([backup runbook](runbooks/backup-restore.md)). This is stricter than Flightradar24's terms require; keeping FlightAware and AirNav positions in backups is a one-word change to the backup's filter if the owner prefers it ([ADR-0021](adr/0021-flight-tracking-and-flightradar24-positions-only.md)).
 
 ## Privacy and retention
 
-- **Flightradar24's 30 days.** Its positions are kept only in the position cache. The daily "Tracking storage limit sweep" (`convex/trackingRetention.ts`, run by `convex/crons.ts`) clears each one 29 days after it arrived, a day early so none outlives 30 days between runs, and keeps the row with its lookup time. The snapshot and All aircraft also withhold a position once it reaches 30 days, so a missed sweep never shows one past the limit. The device's offline copy leaves them out, and the nightly backup clears them from every copy, encrypted or not ([backup runbook](runbooks/backup-restore.md)).
+- **Flightradar24's 30 days.** Its positions are kept only in the position cache. The daily "Tracking storage limit sweep" (`convex/trackingRetention.ts`, run by `convex/crons.ts`) clears each one 29 days after it arrived, a day early so none outlives 30 days between runs, and keeps the row with its lookup time. The snapshot and All aircraft also withhold a position once it reaches 30 days, so a missed sweep never shows one past the limit.
 - **Offline:** the Flight tracking screen says "Flight tracking needs a connection" and lists nothing, so nothing stale is shown as live.
 
 ## In the demo
