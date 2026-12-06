@@ -2639,7 +2639,7 @@ function StockCategoryFields({
           name="oil"
           defaultChecked={record?.kind === "stock" && !!record.oil}
         />{" "}
-        Engine oil (drawn down when flights log oil)
+        Engine oil (flight users can draw it down when logging oil added)
       </label>
     </>
   );
