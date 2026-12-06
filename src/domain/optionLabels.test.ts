@@ -1,12 +1,12 @@
 /**
- * Responsibility: Pins how a fixed option's stored value reads on a screen
- *   or a printed PDF, and which values the rule would damage.
+ * Responsibility: Pins how a fixed option's stored value reads on a screen,
+ *   and which values the rule would damage.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/optionLabels.ts, src/domain (workOrders,
  *   taskCards).
  */
 import { describe, expect, it } from "vitest";
-import { labelOptionColumns, optionLabel } from "./optionLabels";
+import { optionLabel } from "./optionLabels";
 import { evidenceCategories, taskCardStatuses } from "./taskCards";
 import {
   taskStatuses,
@@ -82,23 +82,5 @@ describe("optionLabel", () => {
     expect(optionLabel("Alex Morgan-Reyes")).toBe("Alex Morgan Reyes");
     expect(optionLabel("FROM_LAST_COMPLIED")).toBe("FROM LAST COMPLIED");
     expect(optionLabel("flightTimeLog")).toBe("FlightTimeLog");
-  });
-});
-
-describe("labelOptionColumns", () => {
-  it("labels the named columns only, in new rows", () => {
-    const rows = [
-      ["WO-0007", "in-progress", "routine", "Fit MS20995-C32 safety wire"],
-      ["WO-0008", "parts-delay", "urgent", "Re-torque the c-clamp"],
-    ];
-    expect(labelOptionColumns(rows, [1, 2])).toEqual([
-      ["WO-0007", "In progress", "Routine", "Fit MS20995-C32 safety wire"],
-      ["WO-0008", "Parts delay", "Urgent", "Re-torque the c-clamp"],
-    ]);
-    expect(rows[0].slice(1, 3)).toEqual(["in-progress", "routine"]);
-  });
-
-  it("returns no rows for no rows", () => {
-    expect(labelOptionColumns([], [0])).toEqual([]);
   });
 });
