@@ -25,6 +25,7 @@ import type {
 import {
   ASSISTANT_MAX_OUTPUT_TOKENS,
   ASSISTANT_REQUEST_TIMEOUT_MS,
+  isTokenCount,
   meteredUsage,
   providerFailure,
   unusableTurn,
@@ -168,21 +169,17 @@ function readMessage(
   };
 }
 
-// Cache writes and reads are billed as input too; counting them at the full
-// input price can only overstate spend, never let a call past the cap. A
-// count that is not a number makes the sum unusable, so the caller estimates.
+// Cache writes and reads are billed as input too. Each count must be
+// believable on its own, since a negative one would hide real input inside a
+// sound-looking sum; otherwise the caller estimates.
 function billedInputTokens(usage: BetaUsage | undefined): number | undefined {
   const counts: unknown[] = [
     usage?.input_tokens,
     usage?.cache_creation_input_tokens ?? 0,
     usage?.cache_read_input_tokens ?? 0,
   ];
-  let total = 0;
-  for (const count of counts) {
-    if (typeof count !== "number") return undefined;
-    total += count;
-  }
-  return total;
+  if (!counts.every(isTokenCount)) return undefined;
+  return counts.reduce((total, count) => total + count, 0);
 }
 
 function toolCallsOf(content: BetaContentBlock[]): ToolCall[] {

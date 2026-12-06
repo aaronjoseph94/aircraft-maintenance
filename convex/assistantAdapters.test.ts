@@ -440,6 +440,53 @@ describe("anthropicConversation", () => {
     },
   );
 
+  // Each count is believed or not on its own: a sum can look sound while one
+  // of its parts, such as a negative cache count, hides the real input.
+  it.each([
+    [
+      "a negative cache read",
+      { input_tokens: 100_000, cache_read_input_tokens: -99_999 },
+    ],
+    [
+      "a negative cache write",
+      { input_tokens: 100_000, cache_creation_input_tokens: -99_999 },
+    ],
+    [
+      "fractional input and cache write counts",
+      { input_tokens: 0.5, cache_creation_input_tokens: 0.5 },
+    ],
+    [
+      "a fractional cache read",
+      { input_tokens: 1, cache_read_input_tokens: 0.5 },
+    ],
+    [
+      "a cache read over the bound",
+      { input_tokens: 1, cache_read_input_tokens: 10_000_001 },
+    ],
+  ])(
+    "meters an answer with %s by the estimate and marks it unusable",
+    async (_name, counts) => {
+      const stub = stubNetwork(
+        anthropicMessage([{ type: "text", text: "Hi." }], "end_turn", {
+          output_tokens: 20,
+          ...counts,
+        }),
+      );
+      const turn = await anthropicConversation(start(ANTHROPIC_ROOT)).next(
+        true,
+      );
+      expect(turn).toEqual({
+        text: "",
+        toolCalls: [],
+        stop: "unusable",
+        usage: {
+          inputTokens: Math.ceil(sent(stub, 0).raw.length / 3),
+          outputTokens: 4096,
+        },
+      });
+    },
+  );
+
   it("treats a cache count that is not a number as unusable", async () => {
     stubNetwork(
       anthropicMessage([{ type: "text", text: "Hi." }], "end_turn", {
