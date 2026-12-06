@@ -822,8 +822,10 @@
   gap: 10px;
   margin-right: auto;
 }
-/* "More" folds the exports away on phones only (see the phone query). */
-.dash-detail-more {
+/* "More" folds the exports away on phones only (see the phone query). The
+   parent in the selector outranks .button's display, which a bare class
+   ties and loses to. */
+.dash-detail-actions > .dash-detail-more {
   display: none;
 }
 /* Form 337 copies on the aircraft record (AircraftFiles.tsx). */
@@ -925,11 +927,14 @@
   overflow: hidden;
   pointer-events: none;
 }
-@media (max-width: 759px) {
-  /* A finger needs 44px where a pointer manages with the quiet 32px link. */
+/* A finger needs the touch height where a pointer manages with the quiet
+   32px link, on touch tablets as on phones. */
+@media (max-width: 759px), (pointer: coarse) {
   .dash-card-reasons > summary {
-    min-height: 44px;
+    min-height: var(--control-h-touch);
   }
+}
+@media (max-width: 759px) {
   .dash-detail .ds-dialog-body {
     gap: 18px;
     padding-top: 20px;
