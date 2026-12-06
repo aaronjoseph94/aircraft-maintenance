@@ -1,24 +1,22 @@
 /**
  * Responsibility: Pins the comfort features: the "Larger text" device
- *   setting, the waiting-to-send line, term tips, the Glossary page and the
- *   desktop keyboard shortcuts, at phone and desktop sizes.
+ *   setting, the waiting-to-send line, term tips, the Glossary page and that
+ *   the keyboard shortcuts are gone, at phone and desktop sizes.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test.
+ * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
+ *   tests/fixtures/shell.ts.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock, pinnedFlightTime } from "../fixtures/browserClock";
+import { logFlightButton, openAccount, openScreen } from "../fixtures/shell";
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
-// The sidebar layout's first screens, where larger text leaves less page
-// than the 1100 px desktop (AppShell, largeText.css), with each route's
-// top-bar title: Airworthiness directives is the longest.
-const LARGE_TEXT_DESKTOPS: [number, string, string][] = [
-  [1100, "/board", "Board view"],
-  [1100, "/airworthiness", "Airworthiness directives"],
-  [1200, "/airworthiness", "Airworthiness directives"],
-  [1299, "/airworthiness", "Airworthiness directives"],
-];
+// Top bar widths where larger text leaves the least room: the tablet's
+// narrowest, the steps of the bar's container queries (shell.css) and the
+// desktop's first widths.
+const LARGE_TEXT_BARS = [760, 900, 1100, 1200, 1299];
+const MENU_TABS = ["Overview", "Fly", "Maintain", "Manage"];
 // The "Larger text" zoom in src/styles/largeText.css.
 const TEXT_ZOOM = 1.18;
 
@@ -44,27 +42,33 @@ test("Larger text grows the interface on this device, survives a reload and fits
   await expect(page.locator("html")).not.toHaveClass(/\blarge-text\b/);
 });
 
-// The sidebar layout starts at 1100 px of screen, which larger text turns into
-// about 932 px of page: the demo's full top bar ran 9 px past the screen and
-// squeezed the page title to nothing. Only the demo's preview buttons give
-// way up to 1299 px; "Connected" keeps its word, not colour alone.
-for (const [width, route, name] of LARGE_TEXT_DESKTOPS)
-  test(`Larger text keeps the top bar's title and connection word in full on ${route} at ${width} px`, async ({
+// Larger text turns 760 px of screen into about 644 px of page. The bar
+// steps down by its own width (shell.css): every group keeps its name, and
+// Log flight, the connection icon and the account button stay inside it.
+for (const width of LARGE_TEXT_BARS)
+  test(`Larger text keeps every menu name and top bar control in full at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(() => localStorage.setItem("mr-large-text", "on"));
     await openDemo(page);
     await expect(page.locator("html")).toHaveClass(/\blarge-text\b/);
-    await page.goto(route);
+    await page.goto("/airworthiness");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await sidewaysScroll(page)).toBe(false);
-    const title = page.locator(".topbar-title > span");
-    await expect(title).toHaveText(name);
-    expect(await shownInFull(title)).toBe(true);
-    const connection = page.locator(".connection-label");
-    await expect(connection).toHaveText("Connected");
-    expect(await shownInFull(connection)).toBe(true);
+    const menu = page.getByRole("navigation", { name: "Main" });
+    for (const name of MENU_TABS) {
+      const tab = menu.getByText(name, { exact: true });
+      await expect(tab).toBeVisible();
+      expect(await shownInFull(tab)).toBe(true);
+    }
+    const bar = page.locator(".topbar");
+    for (const control of [
+      logFlightButton(page),
+      page.locator(".connection"),
+      page.getByRole("button", { name: "Account", exact: true }),
+    ])
+      expect(await insideOf(control, bar)).toBe(true);
   });
 
 test("the waiting-to-send line counts offline entries and links to the Sync center", async ({
@@ -124,7 +128,7 @@ test("the Glossary searches, jumps by letter and opens at a linked term", async 
   page,
 }) => {
   await openDemo(page);
-  await page.getByRole("link", { name: "Glossary", exact: true }).click();
+  await openScreen(page, "Glossary");
   await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
   await expect(
     page.getByText(
@@ -159,40 +163,39 @@ for (const view of ["owner portal", "board view"])
     page,
   }) => {
     await openDemo(page);
-    await page.getByRole("button", { name: `Preview ${view}` }).click();
-    await page.getByRole("link", { name: "Glossary", exact: true }).click();
+    await (
+      await openAccount(page)
+    )
+      .getByRole("button", { name: `Preview ${view}` })
+      .click();
+    await openScreen(page, "Glossary");
     await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
     await expect(page.locator("#term-airworthy")).toBeAttached();
   });
 
-test("keyboard shortcuts: / searches, n logs a flight, ? lists them, and typing or a dialog turns them off", async ({
+// The /, N and ? shortcuts were removed: the keys type into fields and do
+// nothing elsewhere. Search, Log flight and Escape on dialogs still work.
+test("the keyboard shortcuts are gone, and search, Log flight and Escape still work", async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP);
   await openDemo(page);
-  await expect(page.getByText("for keyboard shortcuts")).toBeVisible();
-  await page.keyboard.press("/");
+  await expect(page.getByText(/keyboard shortcuts/i)).toHaveCount(0);
   const search = page.locator('main input[type="search"]').first();
-  await expect(search).toBeFocused();
-  await search.fill("");
+  for (const key of ["/", "n", "?"]) {
+    await page.keyboard.press(key);
+    await expect(search).not.toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await search.click();
   await page.keyboard.type("n/");
   await expect(search).toHaveValue("n/");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await search.blur();
-  await page.keyboard.press("Alt+n");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.keyboard.press("n");
+  await logFlightButton(page).click();
   const flight = page.getByRole("dialog", { name: "Log a flight" });
   await expect(flight).toBeVisible();
-  await page.keyboard.press("?");
-  await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(flight).toHaveCount(0);
-  await page.keyboard.press("?");
-  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await expect(help).toContainText("Log a new flight");
-  await page.keyboard.press("Escape");
-  await expect(help).toHaveCount(0);
 });
 
 test("touch-only phones show no shortcut hint", async ({ browser }) => {
@@ -203,7 +206,7 @@ test("touch-only phones show no shortcut hint", async ({ browser }) => {
   });
   const page = await context.newPage();
   await openDemo(page);
-  await expect(page.getByText("for keyboard shortcuts")).toHaveCount(0);
+  await expect(page.getByText(/keyboard shortcuts/i)).toHaveCount(0);
   await context.close();
 });
 
@@ -234,4 +237,18 @@ async function sidewaysScroll(page: Page) {
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
+}
+
+// Whether a control's box lies within the container's, so nothing on the
+// bar is pushed past its edge.
+async function insideOf(
+  control: ReturnType<Page["locator"]>,
+  container: ReturnType<Page["locator"]>,
+) {
+  const [inner, outer] = await Promise.all([
+    control.boundingBox(),
+    container.boundingBox(),
+  ]);
+  if (!inner || !outer) return false;
+  return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width;
 }
