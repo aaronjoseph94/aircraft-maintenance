@@ -152,14 +152,17 @@ The panel opens with its status (**Off**, **Needs a key** or **On**) and
    its key under **API key**. The key is never shown again; once one is
    saved the field reads "Saved. Leave blank to keep it."
 2. Set the **Monthly budget (US dollars)**: more than $0 and at most $200 a
-   month, $50 until you set it. It is the most tracking may spend in a
+   month, in whole cents (as in 12.34), $50 until you set it. It is the most tracking may spend in a
    month, whichever provider you choose; the app works out the provider's
    own unit from it (whole credits for AirNav Radar and Flightradar24), and
    changing the provider keeps the figure. Plan fees aren't counted, so pick
-   a plan that fits it. The providers' prices are not edited here.
+   a plan that fits it. This panel does not edit the providers' prices; it
+   sends the saved ones back unchanged. A bad figure is refused when you
+   choose **Save tracking settings**, under the field.
 3. Tick **Tracking on** and choose **Save tracking settings**. A key you
-   typed is saved first, then the settings; if the settings are refused, the
-   key stays saved and the form says so.
+   typed is saved first, then the settings. If the settings are refused, the
+   key stays saved and the form says "The key was saved, but the settings
+   were not." with the reason after it.
 
 Program managers see it at once. Give any other group that should see it
 **See flight tracking** under

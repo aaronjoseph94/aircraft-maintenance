@@ -32,13 +32,13 @@ The aircraft is found by its **registration** (N-number), not a call sign.
 Every paid call is admitted by the server in one transaction:
 
 - **Free for 5 minutes.** A position looked up in the last 5 minutes is served to anyone without a call.
-- **Monthly budget**, one dollar figure a system administrator sets under Settings → System → Flight tracking: more than $0 and at most **$200** a month, **$50** until it is set ([ADR-0023](adr/0023-flight-tracking-cap-set-in-settings.md)). It is stored as the cap (`monthlyCapUsd`) and as the budget in the provider's own unit: the same dollars for a dollar plan, and for a credit plan the whole credits the figure buys, rounded down so the budget is never worth more than the cap (`budgetForCap`). Choosing another provider keeps the figure and works the budget out again in that provider's unit. A warning shows at 80%; at 100% lookups stop until the month turns. Lowering the figure below what the month has spent stops further paid lookups the same way, and raising it admits the next one.
+- **Monthly budget**, one dollar figure a system administrator sets under Settings → System → Flight tracking: more than $0 and at most **$200** a month, in whole cents, **$50** until it is set ([ADR-0023](adr/0023-flight-tracking-cap-set-in-settings.md)). It is stored as the cap (`monthlyCapUsd`) and as the budget in the provider's own unit: the same dollars for a dollar plan, and for a credit plan the whole credits the figure buys, rounded down so the budget is never worth more than the cap (`budgetForCap`). Choosing another provider keeps the figure and works the budget out again in that provider's unit. A warning shows at 80%; at 100% lookups stop until the month turns. Lowering the figure below what the month has spent stops further paid lookups the same way, and raising it admits the next one.
 - **An equal share per Flight Program**, so one program cannot spend another's.
 - **Per person:** one lookup a minute and 30 a day; a Refresh positions press counts once.
 - **Per aircraft:** one lookup at a time.
 - A failed call is refunded only when the provider certainly did not bill it.
 
-Prices are the providers' published list prices as of December 2026. They are kept with the settings and checked by the server, but are not edited in Settings: the form sends the saved prices back unchanged. A provider's plan fees are not counted against the budget, so pick a plan that fits it.
+Prices are the providers' published list prices as of December 2026. They are kept with the settings and checked by the server. The Settings panel does not edit them: it sends the saved prices back unchanged. The server still accepts a price table from a system administrator's own API client, because it does not tell that client from the form; the change is audited, with the whole table before and after in the change log. The server accepts any price that leaves every call worth at least a millionth of a dollar, so a near-zero price per credit makes the dollar budget meaningless for that provider's credits. A provider's plan fees are not counted against the budget, so pick a plan that fits it.
 
 ## Providers
 
