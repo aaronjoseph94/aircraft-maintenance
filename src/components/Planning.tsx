@@ -427,8 +427,14 @@ function exportCsv({ s, today, planned, unprojected, registration }: Plan) {
   );
 }
 
-// Status codes such as "due-soon" read as "Due soon".
-function statusText(item: ForecastItem) {
+/**
+ * A forecast item's status as the screen and the CSV word it.
+ *
+ * @param item - The item; an overdue projection reads "Overdue".
+ * @returns The status code in sentence case, hyphens as spaces: "due-soon"
+ *   reads "Due soon".
+ */
+export function statusText(item: ForecastItem) {
   const text = (item.projection?.overdue ? "overdue" : item.status).replace(
     /-/g,
     " ",
