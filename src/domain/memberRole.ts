@@ -1,6 +1,6 @@
 /**
- * Responsibility: The one-line role a member is shown under, in the sidebar
- *   profile and in Settings.
+ * Responsibility: The one-line role a member is shown under, in the account
+ *   panel, the phone's "All sections" sheet and Settings.
  * Layer: Domain. Pure function; no I/O, no React.
  * Dependencies: ./model (types), ./programs, ./pilotView, ./ownerView,
  *   ./boardView.

@@ -936,8 +936,8 @@ function DialogPanel({
  * set in the app font. A logo that fails to load (offline at a version the
  * device lacks, or removed) shows the name instead, never a broken image.
  *
- * @param props.size - Phone top bar (sm), sidebar (md, the default) or the
- *   signed-out card (lg).
+ * @param props.size - Phone top bar (sm), tablet and desktop top bar (md,
+ *   the default) or the signed-out card (lg).
  * @param props.name - The install's name, as shown; the logo's accessible
  *   name too.
  * @param props.logo - The logo's address, if the install has one.
