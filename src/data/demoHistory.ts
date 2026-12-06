@@ -4,8 +4,8 @@
  *   history reads: older pages, one work order, records by uuid, flights
  *   over a span and the cost report.
  * Layer: Data. Browser only; no Convex server, no React.
- * Dependencies: ./backend (types), ./demoSettings, src/domain (retention,
- *   historyReads, costs/costReport, programs, model).
+ * Dependencies: ./backend (types), ./demoSettings, ./demoTracking,
+ *   src/domain (retention, historyReads, costs/costReport, programs, model).
  *
  * Each read scopes the full snapshot as the server's workspace query does,
  * then runs the domain function the server's queries are tested against
@@ -14,6 +14,7 @@
 import type { Backend } from "./backend";
 import { demoInstallProfile } from "./demoSettings";
 import { historyPage, workspaceWindow } from "../domain/retention";
+import { withDemoTracking } from "./demoTracking";
 import {
   flightRange,
   lookupRecords,
@@ -56,7 +57,7 @@ export function demoWorkspaceView(full: Snapshot, now = Date.now()): Snapshot {
     settingVersions: _versions,
     brandingAssets: _assets,
     ...view
-  } = workspaceWindow(full, now);
+  } = workspaceWindow(withDemoTracking(full, now), now);
   return {
     ...view,
     installProfile: demoInstallProfile(full),

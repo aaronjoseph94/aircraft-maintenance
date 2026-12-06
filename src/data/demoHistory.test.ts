@@ -6,9 +6,11 @@
  *   no setting versions.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/data/demoHistory.ts, src/data/demoSettings.ts,
+ *   src/data/demoTracking.ts,
  *   src/data/demo.ts (seed), src/domain (retention, historyReads, programs,
  *   flightTypes, installProfile, settingVersions, record schemas).
  */
+import { withDemoTracking } from "./demoTracking";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DEMO_BOARD_ID,
@@ -304,9 +306,10 @@ describe("demoWorkspaceView", () => {
       flights: [flight("old-flight", N206, OLD), flight("new", N206, NOW)],
     };
     const view = demoWorkspaceView(full, NOW);
-    // The view never carries the version rows the seed holds.
+    // The view never carries the version rows the seed holds; its tracking
+    // is the demo provider's, scoped as the server's would be.
     expect(view).toEqual({
-      ...scopedSnapshot(retainedSnapshot(full, NOW)),
+      ...scopedSnapshot(retainedSnapshot(withDemoTracking(full, NOW), NOW)),
       settingVersions: undefined,
       installProfile: demoInstallProfile(full),
     });
