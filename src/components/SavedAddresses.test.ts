@@ -247,7 +247,7 @@ describe("SavedAddressPicker", () => {
     expect(html).toContain(
       '<option value="__current" selected="">Dock 4 (saved on this document)</option>',
     );
-    expect(html).toContain("Review and save this address to confirm it");
+    expect(html).toContain("Save this address to confirm it");
   });
 
   it("saves a reviewed address to the program before using it", async () => {
@@ -282,6 +282,8 @@ describe("SavedAddresses", () => {
   it("searches by name, recipient or city and marks unconfirmed addresses", async () => {
     const html = await mount(h(SavedAddresses));
     expect(html).toContain("Not confirmed");
+    // Name, recipient and city sort; the actions column does not.
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(3);
     expect(html).toContain('<span class="shop-zero">No recipient</span>');
     for (const [search, shown] of [
       ["MIAMI", "Forwarder"],
@@ -336,7 +338,7 @@ describe("for a member who is not an administrator", () => {
     ui.states = [];
     loaded = { entries: [], locations: [] };
     expect(await mount(h(SavedAddresses))).toContain(
-      "A Flight Program administrator adds them here or from a request or PO.",
+      "A program administrator adds them.",
     );
   });
 
@@ -353,7 +355,7 @@ describe("for a member who is not an administrator", () => {
     expect(html).toContain("Dock 4 (saved on this document)");
     expect(html).not.toContain("Review selected address");
     expect(html).toContain(
-      "A Flight Program administrator must review and save this address to confirm it before the PO is issued.",
+      "A program administrator must confirm this address before issue.",
     );
   });
 

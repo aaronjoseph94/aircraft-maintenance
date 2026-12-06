@@ -5,7 +5,8 @@
  * Dependencies: react, react-dom, @phosphor-icons/react, src/data/store.ts,
  *   src/data/backend.ts (types), src/domain/addresses.ts,
  *   src/domain/programs.ts, src/domain/savedAddresses.ts (types),
- *   ./AddressFields.tsx, ./ShopList.tsx, ./design.tsx, ./ui.tsx.
+ *   ./AddressFields.tsx, ./ShopList.tsx, ./DataTable.tsx, ./design.tsx,
+ *   ./ui.tsx.
  *
  * Only Flight Program administrators may save an address (the server refuses
  * anyone else), so only they are offered the ways to save one: Add new
@@ -36,8 +37,16 @@ import {
   PageHeader,
   SearchField,
   Toolbar,
+  StatusPill,
 } from "./design";
-import { ShopLead, ShopPill, ShopTableCard } from "./ShopList";
+import { ShopLead, ShopTableCard } from "./ShopList";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import { MapPin, Plus, WarningCircle } from "@phosphor-icons/react";
 
 // Sent after every save, so each open picker and directory reloads.
@@ -49,6 +58,11 @@ const NEW_CHOICE = "__new";
 // The limit savedAddressInput sets.
 const NAME_MAX_LENGTH = 200;
 const EMPTY_CHOICES: AddressChoices = { entries: [], locations: [] };
+const ADDRESS_SORTS = {
+  name: { type: "text", value: (e) => e.name },
+  recipient: { type: "text", value: (e) => e.address.contactName },
+  city: { type: "text", value: (e) => e.address.city },
+} satisfies TableSorts<SavedAddress>;
 
 type PickerProps = {
   label: string;
@@ -65,6 +79,14 @@ type RowProps = {
   offline: boolean;
   canSave: boolean;
   onEdit: () => void;
+};
+type AddressTableProps = {
+  shown: SavedAddress[];
+  search: string;
+  any: boolean;
+  canSave: boolean;
+  offline: boolean;
+  onEdit: (entry: SavedAddress) => void;
 };
 type DirectoryHeaderProps = {
   offline: boolean;
@@ -255,8 +277,8 @@ function DraftFields({
         onChange={(address) => onDraft({ ...draft, address })}
       />
       <p>
-        Include the recipient's name in Contact name. Saving confirms these
-        details and makes this address available to this Flight Program's users.
+        Recipient goes in Contact name. Saving confirms it and shares it with
+        the program.
       </p>
     </>
   );
@@ -317,8 +339,8 @@ function usePicker(
 
 function unconfirmedHint(canSave: boolean) {
   return canSave
-    ? "Review and save this address to confirm it before issuing the PO."
-    : "A Flight Program administrator must review and save this address to confirm it before the PO is issued.";
+    ? "Save this address to confirm it before issue."
+    : "A program administrator must confirm this address before issue.";
 }
 
 // A document's address matches an entry by name, text and confirmation.
@@ -351,9 +373,7 @@ function chooseSource(p: Picker, mode: string) {
 // An inventory address with issues opens for review instead of being used.
 function applyInventoryAddress(p: Picker) {
   if (!p.location) {
-    p.setError(
-      "This inventory location's address is unavailable. Choose a saved address or add one.",
-    );
+    p.setError("Location address unavailable. Choose or add a saved one.");
     return;
   }
   const address = {
@@ -493,13 +513,10 @@ function Directory({ programUuid }: { programUuid: string }) {
         search={search}
         onSearch={setSearch}
       />
-      {error && (
-        <NoticeBar tone="danger" icon={WarningCircle} role="alert">
-          {error}
-        </NoticeBar>
-      )}
+      {error && <DirectoryError error={error} />}
       <AddressTable
         shown={shown}
+        search={search}
         any={choices.entries.length > 0}
         canSave={canSave}
         offline={offline}
@@ -517,6 +534,14 @@ function Directory({ programUuid }: { programUuid: string }) {
         />
       )}
     </>
+  );
+}
+
+function DirectoryError({ error }: { error: string }) {
+  return (
+    <NoticeBar tone="danger" icon={WarningCircle} role="alert">
+      {error}
+    </NoticeBar>
   );
 }
 
@@ -539,7 +564,7 @@ function DirectoryHeader({
         eyebrow="PURCHASING"
         title="Saved"
         accent="addresses"
-        description="Ship-to, return and billing addresses for requests and purchase orders, shared only with this Flight Program's users."
+        description="Shipping and billing addresses, this program only."
         actions={
           canSave && (
             <button
@@ -547,7 +572,7 @@ function DirectoryHeader({
               disabled={offline}
               onClick={onAdd}
             >
-              <Plus size={18} weight="bold" aria-hidden="true" />
+              <Plus size={18} aria-hidden="true" />
               Add new address
             </button>
           )
@@ -567,33 +592,25 @@ function DirectoryHeader({
 
 function AddressTable({
   shown,
+  search,
   any,
   canSave,
   offline,
   onEdit,
-}: {
-  shown: SavedAddress[];
-  any: boolean;
-  canSave: boolean;
-  offline: boolean;
-  onEdit: (entry: SavedAddress) => void;
-}) {
+}: AddressTableProps) {
+  const view = useTableView(shown, ADDRESS_SORTS, { resetKey: search });
   if (!shown.length) return <NoAddresses any={any} canSave={canSave} />;
   return (
-    <ShopTableCard label="Saved addresses" className="shop-list-look" stack>
-      <table className="shop-table">
-        <thead>
-          <tr>
-            <th>Address name</th>
-            <th>Recipient</th>
-            <th>City / country</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((e) => (
+    <ShopTableCard
+      label="Saved addresses"
+      className="shop-list-look"
+      stack
+      footer={<Pager {...view.pager} label="Saved address pages" />}
+    >
+      <table className="shop-table address-table">
+        <AddressTableHead th={view.th} />
+        <tbody key={view.motionKey} className="dt-body">
+          {view.rows.map((e) => (
             <AddressRow
               key={e.uuid}
               entry={e}
@@ -605,6 +622,25 @@ function AddressTable({
         </tbody>
       </table>
     </ShopTableCard>
+  );
+}
+
+function AddressTableHead({
+  th,
+}: {
+  th: (key: keyof typeof ADDRESS_SORTS) => ThSortProps;
+}) {
+  return (
+    <thead>
+      <tr>
+        <SortableTh {...th("name")}>Address name</SortableTh>
+        <SortableTh {...th("recipient")}>Recipient</SortableTh>
+        <SortableTh {...th("city")}>City / Country</SortableTh>
+        <th scope="col">
+          <span className="sr-only">Actions</span>
+        </th>
+      </tr>
+    </thead>
   );
 }
 
@@ -620,7 +656,7 @@ function noAddressesHint(any: boolean, canSave: boolean) {
   if (any) return "No saved address matches the search.";
   return canSave
     ? "Add one here or from a request or PO."
-    : "A Flight Program administrator adds them here or from a request or PO.";
+    : "A program administrator adds them.";
 }
 
 function AddressRow({ entry: e, offline, canSave, onEdit }: RowProps) {
@@ -638,32 +674,45 @@ function AddressRow({ entry: e, offline, canSave, onEdit }: RowProps) {
           }
         />
       </td>
-      <td data-label="Recipient">
+      <td
+        className="shop-nowrap shop-recipient"
+        data-label="Recipient"
+        title={e.address.contactName || undefined}
+      >
         {e.address.contactName || (
           <span className="shop-zero">No recipient</span>
         )}
       </td>
-      <td data-label="City / country">
+      <td data-label="City / Country">
         <span className="ds-list-meta">
           {e.address.city}, {e.address.country}
         </span>
       </td>
-      <td className="shop-actions-cell">
-        <span className="shop-actions">
-          {!e.address.confirmed && (
-            <ShopPill tone="warn">Not confirmed</ShopPill>
-          )}
-          {canSave && (
-            <button
-              className="button small"
-              disabled={offline}
-              onClick={onEdit}
-            >
-              Edit address
-            </button>
-          )}
-        </span>
-      </td>
+      <AddressActionsCell
+        entry={e}
+        offline={offline}
+        canSave={canSave}
+        onEdit={onEdit}
+      />
     </tr>
+  );
+}
+
+function AddressActionsCell({ entry: e, offline, canSave, onEdit }: RowProps) {
+  return (
+    <td className="shop-actions-cell">
+      <span className="shop-actions">
+        {!e.address.confirmed && (
+          <StatusPill toneIcon tone="warn">
+            Not confirmed
+          </StatusPill>
+        )}
+        {canSave && (
+          <button className="button small" disabled={offline} onClick={onEdit}>
+            Edit address
+          </button>
+        )}
+      </span>
+    </td>
   );
 }
