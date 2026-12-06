@@ -36,8 +36,9 @@ import "../styles/screens/logbook-photos.css";
 
 const BYTES_PER_KB = 1024;
 // Long enough for a screen reader to register the empty live region before
-// its sentence arrives; too short to see.
+// its sentence arrives.
 const ANNOUNCE_DELAY_MS = 100;
+const PROMPT_REST = "Photo the paper logbook line now or later.";
 const PDF_TYPE = "application/pdf";
 
 /** The flight or work order a photo is attached to, on its aircraft. */
@@ -143,8 +144,9 @@ function LogbookPhotoControl({
 /**
  * The notice shown once a flight is saved, offering to photograph its
  * logbook line now; the photos already attached appear beside the control.
- * Only its sentence is a polite status, announced once: the controls and
- * thumbnails sit outside it, so attaching a photo announces nothing more.
+ * Its sentence shows from the first paint and is read once, from a hidden
+ * polite status filled just after mount; the controls and thumbnails sit
+ * outside it, so attaching a photo announces nothing more.
  *
  * @param props.target - The flight just saved, which may still be in the
  *   outbox: a photo then waits on the device until it syncs.
@@ -160,13 +162,13 @@ export function LogbookPhotoPrompt({
   const announced = useAfterMount(ANNOUNCE_DELAY_MS);
   return (
     <NoticeBar tone="good" icon={Camera} className="lp-prompt">
-      <span role="status" className="lp-prompt-text">
-        {announced && (
-          <>
-            <strong>Flight saved.</strong> Photo the paper logbook line now or
-            later.
-          </>
-        )}
+      {/* Seen from the first paint so nothing moves; read once, by the
+       * hidden live region that receives the same words after mount. */}
+      <span className="lp-prompt-text" aria-hidden="true">
+        <strong>Flight saved.</strong> {PROMPT_REST}
+      </span>
+      <span role="status" className="sr-only">
+        {announced && `Flight saved. ${PROMPT_REST}`}
       </span>
       <LogbookPhotoStrip
         target={target}
