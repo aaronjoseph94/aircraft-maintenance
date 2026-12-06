@@ -60,27 +60,20 @@ const render = (snapshot: Snapshot, status = "open") => {
   );
 };
 
+// The Rate column's sortable header, up to its sort arrow.
+const RATE_HEADER = 'class="dt-sort">Rate<';
+
 describe("WorkOrderCosts", () => {
   it("shows administrators amounts, parts and other costs", () => {
     const html = render(base);
-    for (const text of [
-      "Total",
-      "<th>Rate</th>",
-      "Parts issued",
-      "Other costs",
-    ])
+    for (const text of ["Total", RATE_HEADER, "Parts issued", "Other costs"])
       expect(html).toContain(text);
   });
 
   it("shows maintainers labor only", () => {
     const html = render(maintainer);
     expect(html).toContain("Add labor");
-    for (const text of [
-      "Total",
-      "<th>Rate</th>",
-      "Parts issued",
-      "Other costs",
-    ])
+    for (const text of ["Total", RATE_HEADER, "Parts issued", "Other costs"])
       expect(html).not.toContain(text);
   });
 
