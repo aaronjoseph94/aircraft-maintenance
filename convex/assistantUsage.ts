@@ -1,0 +1,233 @@
+/**
+ * Responsibility: Admits each Ask AI question (who asks, in which program,
+ *   whether Ask AI is on, the monthly cap and the per-person rate limit) and
+ *   meters every provider call into the monthly ledger.
+ * Layer: Server. Internal mutations; the cap rules are
+ *   src/domain/assistantCap.
+ * Dependencies: convex (access, assistantStore, programContext, rateLimits,
+ *   recordsZone, userErrors), src/domain (assistantCap, assistantSettings,
+ *   programs).
+ *
+ * Neither the question nor the answer is stored: the ledger keeps only who
+ * asked, in which program, and the tokens and cost.
+ */
+import { ConvexError, v } from "convex/values";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { currentUser } from "./access";
+import {
+  keyMatches,
+  monthSpendMicros,
+  readAssistant,
+  type StoredAssistant,
+  type StoredAssistantWithKey,
+} from "./assistantStore";
+import { context } from "./programContext";
+import { DAY, HOUR, consumeAll } from "./rateLimits";
+import { recordsDate } from "./recordsZone";
+import { exposeRejections } from "./userErrors";
+import {
+  capMonth,
+  capNearlyReached,
+  capReached,
+  capUsedUpMessage,
+  usageCostMicros,
+} from "../src/domain/assistantCap";
+import {
+  ASSISTANT_BASE_URL_MESSAGE,
+  ASSISTANT_OFF_MESSAGE,
+  assistantBaseUrl,
+  assistantQuestionSchema,
+  isApiRoot,
+  type AssistantSettings,
+} from "../src/domain/assistantSettings";
+import { activeProgram } from "../src/domain/programs";
+
+/** Questions one person may ask in an hour. */
+export const ASSISTANT_HOURLY_LIMIT = 20;
+/** Questions one person may ask in a UTC day. */
+export const ASSISTANT_DAILY_LIMIT = 100;
+
+/** What an admitted question may use: the settings and the sealed key. */
+export interface Admission {
+  userId: string;
+  /** The Flight Program the question is counted under; "" for a system
+   * administrator in the unassigned records. */
+  programUuid: string;
+  /** The cap month the question's calls are counted in, YYYY-MM. */
+  month: string;
+  /** The records date the model is told, YYYY-MM-DD. */
+  today: string;
+  /** The question as asked, trimmed. */
+  question: string;
+  settings: AssistantSettings;
+  /** The API root the key was saved for, and the only host it is sent to. */
+  baseUrl: string;
+  sealedKey: string;
+}
+
+/**
+ * Admits one question, in one transaction, and counts it against the person's
+ * limits. The checks run in the order below and the first to fail decides the
+ * refusal; a refused question counts against nothing.
+ *
+ * @param programUuid - The Flight Program the panel was opened in; none for
+ *   a system administrator in the unassigned records.
+ * @param question - The question as typed.
+ * @returns What the action needs to make the calls.
+ * @throws {Error} The session refusal of currentUser.
+ * @throws {ConvexError} In this order: "Flight Program permission denied."
+ *   without a program; "Flight Program changed. Reopen the form in the
+ *   correct program."; "Ask a question of up to 2,000 characters.";
+ *   ASSISTANT_OFF_MESSAGE (off, or no key saved for the provider and API root
+ *   in force); the API-address message for a root that is not a public https
+ *   root; "This month's Ask AI budget is used up; it resets on 1 <Month>.";
+ *   "You've asked Ask AI 20 questions this hour. Try again later." or
+ *   "You've asked Ask AI 100 questions today. Try again tomorrow."
+ */
+export const admit = internalMutation({
+  args: { programUuid: v.optional(v.string()), question: v.string() },
+  handler: async (ctx, args): Promise<Admission> => {
+    const user = await currentUser(ctx);
+    const programUuid = await assertProgram(ctx, user, args.programUuid);
+    const question = exposeRejections(() =>
+      assistantQuestionSchema.parse(args.question),
+    );
+    const stored = await readAssistant(ctx);
+    assertAskable(stored);
+    const baseUrl = assistantBaseUrl(stored.settings);
+    const month = capMonth(Date.now());
+    await assertUnderCap(ctx, stored.settings, month);
+    await consumeAll(ctx, askAllowances(user._id));
+    return {
+      userId: user._id,
+      programUuid,
+      month,
+      today: await recordsDate(ctx, Date.now()),
+      question,
+      settings: stored.settings,
+      baseUrl,
+      sealedKey: stored.row.key,
+    };
+  },
+});
+
+/**
+ * Adds one provider call's tokens and cost, at the settings' prices now, to
+ * the person's ledger row for the month and program. Never stores text.
+ *
+ * @param month - The cap month the call is counted in, YYYY-MM.
+ * @param programUuid - The Flight Program the question was asked in.
+ * @param userId - The person who asked.
+ * @param inputTokens - Tokens read, as reported or estimated.
+ * @param outputTokens - Tokens written, as reported or estimated.
+ * @returns Whether the month has now reached its cap, and whether it has
+ *   reached 80% of it, so the loop stops before another call.
+ */
+export const record = internalMutation({
+  args: {
+    month: v.string(),
+    programUuid: v.string(),
+    userId: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { settings } = await readAssistant(ctx);
+    const costMicros = usageCostMicros(args, settings);
+    await addToLedger(ctx, { ...args, costMicros });
+    const spent = await monthSpendMicros(ctx, args.month);
+    return {
+      capReached: capReached(settings.monthlyCapUsd, spent),
+      nearCap: capNearlyReached(settings.monthlyCapUsd, spent),
+    };
+  },
+});
+
+// A system administrator working in the unassigned records has no program;
+// their calls are counted under "".
+async function assertProgram(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  expected: string | undefined,
+) {
+  const state = await context(ctx, user);
+  const program = activeProgram(state);
+  if (program === undefined && !state.user.isAdmin)
+    throw new ConvexError("Flight Program permission denied.");
+  if (program !== expected)
+    throw new ConvexError(
+      "Flight Program changed. Reopen the form in the correct program.",
+    );
+  return program ?? "";
+}
+
+// The key is sent only to the root it was saved for, and that root must still
+// be a public https address even if the row was changed behind the app.
+function assertAskable(
+  stored: StoredAssistant,
+): asserts stored is StoredAssistantWithKey {
+  if (!stored.settings.enabled || !keyMatches(stored))
+    throw new ConvexError(ASSISTANT_OFF_MESSAGE);
+  if (!isApiRoot(assistantBaseUrl(stored.settings)))
+    throw new ConvexError(ASSISTANT_BASE_URL_MESSAGE);
+}
+
+async function assertUnderCap(
+  ctx: MutationCtx,
+  settings: AssistantSettings,
+  month: string,
+) {
+  const spent = await monthSpendMicros(ctx, month);
+  if (capReached(settings.monthlyCapUsd, spent))
+    throw new ConvexError(capUsedUpMessage(month));
+}
+
+function askAllowances(userId: string) {
+  return [
+    {
+      key: `assistant:hour:${userId}`,
+      limit: ASSISTANT_HOURLY_LIMIT,
+      windowMs: HOUR,
+      message: `You've asked Ask AI ${ASSISTANT_HOURLY_LIMIT} questions this hour. Try again later.`,
+    },
+    {
+      key: `assistant:day:${userId}`,
+      limit: ASSISTANT_DAILY_LIMIT,
+      windowMs: DAY,
+      message: `You've asked Ask AI ${ASSISTANT_DAILY_LIMIT} questions today. Try again tomorrow.`,
+    },
+  ];
+}
+
+async function addToLedger(
+  ctx: MutationCtx,
+  entry: {
+    month: string;
+    programUuid: string;
+    userId: string;
+    inputTokens: number;
+    outputTokens: number;
+    costMicros: number;
+  },
+) {
+  const row = await ctx.db
+    .query("assistantUsage")
+    .withIndex("month", (q) =>
+      q
+        .eq("month", entry.month)
+        .eq("programUuid", entry.programUuid)
+        .eq("userId", entry.userId),
+    )
+    .unique();
+  if (!row) {
+    await ctx.db.insert("assistantUsage", { ...entry, calls: 1 });
+    return;
+  }
+  await ctx.db.patch(row._id, {
+    calls: row.calls + 1,
+    inputTokens: row.inputTokens + entry.inputTokens,
+    outputTokens: row.outputTokens + entry.outputTokens,
+    costMicros: row.costMicros + entry.costMicros,
+  });
+}

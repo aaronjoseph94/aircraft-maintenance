@@ -21,6 +21,7 @@ import type * as alerts from "../alerts.js";
 import type * as assistantSettings from "../assistantSettings.js";
 import type * as assistantStore from "../assistantStore.js";
 import type * as assistantTools from "../assistantTools.js";
+import type * as assistantUsage from "../assistantUsage.js";
 import type * as attachments from "../attachments.js";
 import type * as audit from "../audit.js";
 import type * as auditHistory from "../auditHistory.js";
@@ -137,6 +138,7 @@ declare const fullApi: ApiFromModules<{
   assistantSettings: typeof assistantSettings;
   assistantStore: typeof assistantStore;
   assistantTools: typeof assistantTools;
+  assistantUsage: typeof assistantUsage;
   attachments: typeof attachments;
   audit: typeof audit;
   auditHistory: typeof auditHistory;
