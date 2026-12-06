@@ -64,14 +64,17 @@ stops the download.
 **What this is for.** A kept manual opens in the hangar with no signal.
 
 1. Choose the cloud button (**Keep on this device**) on the manual's row, or
-   **Keep on this device** in the viewer.
+   **Keep on this device** beside **Download PDF** in the viewer. The viewer's
+   button shows the file's size.
 2. Wait for the download. The row shows progress, with **Cancel download**,
    then **On this device**. Only a complete copy is kept; if the download
    fails, the row says why and nothing is kept.
 
 **What you'll see.** The manual opens offline from the library, the viewer
-and every reference. The library shows how many manuals are kept and the
-space they use. **Remove from this device** deletes the copy.
+and every reference. At the end of the search bar, a small chip shows how many
+manuals are kept and how much space is left; hover over it, or use a screen
+reader, for the space they use and whether the browser protects them from
+clean-up. **Remove from this device** deletes the copy.
 
 A kept copy is removed when you sign out, when your access to it ends, or when
 another Flight Program is chosen. The browser may also remove it when storage
