@@ -204,7 +204,9 @@ test("creates a linked job card with notes, execution, parts, evidence and signo
   await page.goto("/task-cards");
   await page.reload();
   const taskRow = page.getByRole("row").filter({ hasText: "TC-BROWSER" });
-  await expect(taskRow).toContainText("completed");
+  await expect(
+    taskRow.getByLabel("Task status for TC-BROWSER", { exact: true }),
+  ).toHaveValue("completed");
   await taskRow
     .getByRole("button", { name: "Details for TC-BROWSER", exact: true })
     .click();

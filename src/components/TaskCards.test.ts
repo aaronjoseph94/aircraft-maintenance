@@ -222,6 +222,16 @@ it("filters templates and job cards by status apart", () => {
   expect(listed("draft")).toEqual([]);
 });
 
+it("shows each status as a label and keeps the stored value", () => {
+  workspace.snapshot = snapshot([card(5, { status: "in-progress" })]);
+  const html = render(TaskCards, {}, [undefined, "", "", "", "number"]);
+  expect(html).toContain('<option value="in-progress">In progress</option>');
+  expect(html).toContain(
+    '<option value="awaiting-parts">Awaiting parts</option>',
+  );
+  expect(html).toContain('title="In progress"');
+});
+
 it("orders by zone with zoneless cards last, or by card number", () => {
   const onItem = { workOrderUuid: OPEN.uuid, workTaskUuid: uuid(50) };
   const cards = [
