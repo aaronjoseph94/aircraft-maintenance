@@ -102,23 +102,34 @@ describe("the bounded replay", () => {
     expect(changes.aircraft.landings).toBe(changed.landings);
   });
 
-  it("reaches the next landings change when a flight moves across one", () => {
-    const { s, flights } = flownLine(8);
-    const events = [
-      setLandings(s, hoursAfter(flights[4], 3), 100),
-      setLandings(s, hoursAfter(flights[6], 3), 200),
-    ];
-    const stored = { ...s.aircraft[0], counterEvents: events };
-    s.aircraft[0] = rebuildFlights(stored, s.flights).aircraft;
-    // Moved past the first change, flight 4's landing now counts, until the
-    // second change sets the landings again.
-    const moved = { ...flights[4], startTime: hoursAfter(flights[4], 6) };
-    const review = acceptAsLogged(moved);
-    expect(replay(s, moved).kind).toBe("replayed");
-    const changes = reviewFlight(s, review, loaderWindow(s, review));
-    expect(changes.aircraft).toEqual(reviewInFull(s, review).aircraft);
-    expect(changes.aircraft.landings).toBe(200 + 1);
-  });
+  // A change at the flight's own start counts after the flight, so moving
+  // the flight later crosses it too.
+  it.each([
+    ["three hours after its start", 3],
+    ["at its start", 0],
+  ])(
+    "reaches the next landings change when a flight moves across one %s",
+    (_, hours) => {
+      const { s, flights } = flownLine(8);
+      const events = [
+        setLandings(s, hoursAfter(flights[4], hours), 100),
+        setLandings(s, hoursAfter(flights[6], 3), 200),
+      ];
+      const stored = { ...s.aircraft[0], counterEvents: events };
+      s.aircraft[0] = rebuildFlights(stored, s.flights).aircraft;
+      // Moved past the first change, flight 4's landing now counts, until the
+      // second change sets the landings again.
+      const moved = { ...flights[4], startTime: hoursAfter(flights[4], 6) };
+      const review = acceptAsLogged(moved);
+      expect(replay(s, moved).kind).toBe("replayed");
+      const full = reviewInFull(s, review).aircraft;
+      expect(reviewFlight(s, review, loaderWindow(s, review)).aircraft).toEqual(
+        full,
+      );
+      expect(reviewFlight(s, review).aircraft).toEqual(full);
+      expect(full.landings).toBe(200 + 1);
+    },
+  );
 
   // Characterizes current behaviour: accepted flights sharing an instant are
   // a duplicate the app cannot store. The start index orders them by uuid,
