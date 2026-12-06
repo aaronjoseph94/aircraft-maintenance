@@ -107,7 +107,7 @@ export function OffsiteBackups() {
     <Block
       id="offsite-backups"
       title="Off-site backups"
-      description={`Each run copies everything to Cloudflare R2, started by hand for now; unencrypted without a backup key. Warns after ${STALE_HOURS} hours.`}
+      description={`Each backup run uploads a copy of all records and files to Cloudflare R2 (not encrypted unless a backup key is set). For now, whoever runs the deployment starts each run by hand. If the newest copy is more than ${STALE_HOURS} hours old, this panel shows a warning; system administrators who get the daily alert email are also emailed, when email is set up.`}
     >
       {demo ? (
         <p className="set-empty">
@@ -118,6 +118,10 @@ export function OffsiteBackups() {
       ) : (
         <p className="set-hint">{backupWaitText(failed, connected)}</p>
       )}
+      <p className="set-hint">
+        Restoring a backup is done by whoever runs the deployment, following the
+        backup and restore runbook.
+      </p>
     </Block>
   );
 }
@@ -171,7 +175,8 @@ function BackupStatus({
       {copy && <BackupFacts copy={copy} />}
       {!wantsAlertEmails(s.user, s.groups, s.activeProgramUuid) && (
         <p className="set-hint">
-          Warnings show only here: your daily digest is off.
+          Your alert email is off, so backup warnings show only here. Turn on
+          “Email me a daily alert digest” under Alerts to get them by email.
         </p>
       )}
     </>

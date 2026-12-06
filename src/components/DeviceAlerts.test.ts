@@ -46,12 +46,12 @@ beforeEach(() => {
 it("asks an iPhone tab to add the app to the Home Screen", () => {
   device.homeScreen = true;
   expect(renderToStaticMarkup(h(DeviceAlertsBlock))).toContain(
-    "On iPhone or iPad, add the app to the Home Screen first (iOS 16.4+).",
+    "On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later); Safari alone cannot receive alerts.",
   );
 });
 
 it("sends an administrator to whoever deploys the app when push has no keys", () => {
   expect(renderToStaticMarkup(h(DeviceAlertsBlock))).toContain(
-    "Device alerts are off for this deployment; its operator can turn them on.",
+    "Alerts on devices are not turned on for this deployment. A system administrator can ask whoever deploys the app to set them up.",
   );
 });
