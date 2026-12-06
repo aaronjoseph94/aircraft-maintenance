@@ -1,16 +1,20 @@
 /**
  * Responsibility: Pins the inventory scanner: typed codes refused or opened,
- *   a label link opened from the Scan dialog, and a QR code read by the camera.
+ *   a label link opened from the Scan dialog, a QR code read by the camera,
+ *   and the live hint staying readable over a white picture.
  * Layer: Test. Playwright spec against the demo in a production build.
- * Dependencies: @playwright/test, qrcode.
+ * Dependencies: @playwright/test, qrcode, sharp, tests/fixtures/contrast.ts.
  *
  * The camera is stubbed in the page, because Chromium builds differ: CI's
  * headless shell neither refuses the camera as the full browser does nor
  * plays the fake-device video. The stub refuses access, or streams a canvas
- * showing one QR code, which the scanner decodes with jsQR like any frame.
+ * showing one QR code (or none), which the scanner decodes with jsQR like
+ * any frame.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import QRCode from "qrcode";
+import sharp from "sharp";
+import { contrastRatio, parseRgb, type Rgb } from "../fixtures/contrast";
 
 const CAMERA_PART = "SCAN-CAM-1";
 const TYPED_PART = "SCAN-TYPED-1";
@@ -22,6 +26,12 @@ const QUIET_ZONE_MODULES = 4;
 // The stub redraws its canvas so the stream keeps delivering frames, as a
 // camera does, rather than resting on its first frame.
 const REDRAW_INTERVAL_MS = 100;
+const PHONE = { width: 390, height: 844 };
+// WCAG 2.2 SC 1.4.3: the 13px hint is not large text.
+const TEXT_MIN_CONTRAST = 4.5;
+const THEMES = ["light", "dark"] as const;
+const RGB_BYTES = 3;
+const HINT = "Point the camera at an inventory label’s QR code.";
 
 /** The stubbed camera's picture: a QR code's dark modules on a frame. */
 interface QrFrame {
@@ -99,6 +109,35 @@ test("reports a camera code that matches nothing, then opens the item once it ex
   await expectStockItem(page, CAMERA_PART);
 });
 
+for (const colorScheme of THEMES) {
+  test(`the live hint stays readable over a white picture in the ${colorScheme} theme`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.emulateMedia({ colorScheme });
+    await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+    await streamBlankFrame(page);
+    await page.goto("/scan");
+    const hint = page
+      .locator('.ops-camera[data-state="live"]')
+      .getByText(HINT, { exact: true });
+    await expect(hint).toBeVisible();
+    // Without this a failed theme switch would pass as a second light run.
+    expect(
+      await page.evaluate(() =>
+        document.documentElement.classList.contains("dark"),
+      ),
+    ).toBe(colorScheme === "dark");
+    const text = parseRgb(
+      await hint.evaluate((el) => getComputedStyle(el).color),
+    );
+    // Hide the words, so the screenshot holds only what is behind them.
+    await hint.evaluate((el) => (el.style.color = "transparent"));
+    const worst = await lowestContrast(await hint.screenshot(), text);
+    expect(worst).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+  });
+}
+
 /** Creates a storage location and one stock item in it, on /inventory. */
 async function createStockItem(page: Page, partNumber: string) {
   await page.goto("/inventory");
@@ -172,6 +211,35 @@ async function streamQrCode(page: Page, text: string) {
       ]),
     redrawMs: REDRAW_INTERVAL_MS,
   } satisfies QrFrame);
+}
+
+/** Makes the camera a stream of a plain white frame: no code to read. */
+async function streamBlankFrame(page: Page) {
+  await page.addInitScript(installQrCamera, {
+    width: FRAME_WIDTH,
+    height: FRAME_HEIGHT,
+    span: 1,
+    dark: [],
+    redrawMs: REDRAW_INTERVAL_MS,
+  } satisfies QrFrame);
+}
+
+/**
+ * The lowest contrast of `text` against any pixel of a PNG screenshot: the
+ * worst place a letter could land.
+ */
+async function lowestContrast(png: Buffer, text: Rgb) {
+  const { data } = await sharp(png)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let lowest = Infinity;
+  for (let at = 0; at < data.length; at += RGB_BYTES)
+    lowest = Math.min(
+      lowest,
+      contrastRatio([data[at], data[at + 1], data[at + 2]], text),
+    );
+  return lowest;
 }
 
 // Runs in the page, so it uses only its argument and browser globals. The

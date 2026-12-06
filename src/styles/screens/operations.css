@@ -952,8 +952,7 @@
   align-items: stretch;
 }
 /* The camera panel is a quiet card until the camera is live; then the
- * picture fills it and the hint runs along its bottom edge on a dark fade,
- * readable over any picture in either theme. */
+ * picture fills it and the hint runs along its bottom edge on a navy strip. */
 .ops-camera {
   position: relative;
   isolation: isolate;
@@ -1019,17 +1018,17 @@
   color: var(--muted);
 }
 /* While the picture runs, the frame sits higher and the hint is one small
- * line along the bottom edge, below the frame. --band-ink is navy in both
- * themes, so the white text stays readable over any picture. */
+ * line along the bottom edge, below the frame. The strip behind the line is
+ * solid --band-ink, navy in both themes, so the white 13px text keeps 4.5:1
+ * over a white label; the fade above it only softens the strip's top edge.
+ * A fade that reached only 70% at the bottom edge left the text between 2.1:1
+ * and 3.9:1 over white. */
 .ops-camera[data-state="live"] .ops-camera-message {
   position: absolute;
   inset: auto 0 0;
   max-width: none;
   padding: 28px 16px 12px;
-  background: linear-gradient(
-    transparent,
-    color-mix(in srgb, var(--band-ink) 70%, transparent)
-  );
+  background: linear-gradient(transparent, var(--band-ink) 28px);
 }
 .ops-camera[data-state="live"] .ops-camera-message > svg,
 .ops-camera[data-state="live"] .ops-camera-message strong {
