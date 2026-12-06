@@ -82,6 +82,7 @@
   border-color: var(--blue);
 }
 .mx-select:has(select:focus-visible) {
+  outline: 2px solid transparent;
   box-shadow: var(--field-focus-halo);
 }
 .mx-select select {
