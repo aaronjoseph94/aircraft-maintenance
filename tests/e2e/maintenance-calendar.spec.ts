@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins the maintenance calendar on the demo fleet: the month
  *   grid on desktops and the agenda on phones, overdue items on today, month
- *   navigation, the aircraft filter, the undated list and item links.
+ *   navigation, the aircraft filter, the undated table's sort cycle (a list
+ *   on phones) and item links.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  *
@@ -38,7 +39,9 @@ test("lays the month out as a grid with overdue items on today (desktop)", async
     name: "Due by hours, no date",
   });
   await expect(undated.getByRole("link")).toHaveCount(2);
-  await expect(undated).toContainText("N208DF · 100-hour inspection");
+  await expect(
+    undated.getByRole("row").filter({ hasText: "N208DF" }),
+  ).toContainText("100-hour inspection");
 
   const annual = inDays(84);
   await showMonth(page, annual);
@@ -53,6 +56,7 @@ test("lays the month out as a grid with overdue items on today (desktop)", async
     0,
   );
   await expect(undated.getByRole("link")).toHaveCount(0);
+  await expect(undated).toContainText("Every usage limit has a date");
 
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.getByLabel("Aircraft", { exact: true }).selectOption("");
@@ -60,11 +64,41 @@ test("lays the month out as a grid with overdue items on today (desktop)", async
   await expect(page).toHaveURL(/\/inspections$/);
 });
 
+test("sorts the undated items by column, then back to least usage left", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openDemo(page);
+  await page.goto("/planning/calendar");
+  const undated = page.getByRole("table", { name: "Due by hours, no date" });
+  const header = (name: string) =>
+    undated.getByRole("columnheader", { name, exact: true });
+  const aircraftColumn = undated.locator("tbody tr td:first-child");
+  await expect(header("Remaining")).toHaveAttribute("aria-sort", "ascending");
+
+  await header("Aircraft").getByRole("button").click();
+  await expect(header("Aircraft")).toHaveAttribute("aria-sort", "ascending");
+  await expect(header("Remaining")).toHaveAttribute("aria-sort", "none");
+  await expect(aircraftColumn).toHaveText(["N206DF", "N208DF"]);
+
+  await header("Aircraft").getByRole("button").click();
+  await expect(header("Aircraft")).toHaveAttribute("aria-sort", "descending");
+  await expect(aircraftColumn).toHaveText(["N208DF", "N206DF"]);
+
+  // A third click returns to the screen's own order: least usage left.
+  await header("Aircraft").getByRole("button").click();
+  await expect(header("Aircraft")).toHaveAttribute("aria-sort", "none");
+  await expect(header("Remaining")).toHaveAttribute("aria-sort", "ascending");
+});
+
 test("becomes an agenda by day on phones", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openDemo(page);
   await page.goto("/planning/calendar");
   await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(
+    page.getByRole("list", { name: "Due by hours, no date" }).getByRole("link"),
+  ).toHaveCount(2);
   const soon = inDays(24);
   await showMonth(page, soon);
   const agenda = page.getByRole("list", { name: /^Due in / });

@@ -1,18 +1,20 @@
 /**
  * Responsibility: The maintenance calendar: a month of what falls due across
  *   the fleet, as a grid on wider screens and a day-by-day agenda on phones,
- *   with the items that have no date listed beside it.
+ *   then the items that have no date, least usage left first.
  * Layer: UI. Read-only; projections from src/domain/forecast.ts, laid out by
  *   src/domain/dueCalendar.ts.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (dueCalendar, forecast, model), ./Planning
- *   (readable items, tones), ./OpsList, ./design, ./maintenanceCalendar.css.
+ *   (readable items, tones, status words), ./statusTone (type),
+ *   ./OpsList, ./DataTable, ./design, ./maintenanceCalendar.css.
  */
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Airplane, CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import {
+  compareUsageLeft,
   dueMonth,
   monthOf,
   shiftMonth,
@@ -20,9 +22,28 @@ import {
 } from "../domain/dueCalendar";
 import type { ForecastItem } from "../domain/forecast";
 import { localDate, type Snapshot } from "../domain/model";
-import { forecastTone, readableAircraft, readableForecast } from "./Planning";
+import {
+  forecastTone,
+  readableAircraft,
+  readableForecast,
+  statusText,
+} from "./Planning";
+import type { DueTone } from "./statusTone";
 import { OpsSelect } from "./OpsList";
-import { EmptyState, PageHeader, Toolbar, useBreakpoint } from "./design";
+import {
+  EmptyState,
+  PageHeader,
+  StatusPill,
+  Toolbar,
+  useBreakpoint,
+} from "./design";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type TableView,
+} from "./DataTable";
 import "./maintenanceCalendar.css";
 
 const WEEKDAYS = [
@@ -40,15 +61,39 @@ const ITEM_SCREENS = {
   ad: "/airworthiness",
 } as const;
 const BASIS_WORDS = { hours: "hours", cycles: "cycles", landings: "landings" };
+const UNDATED_TITLE = "Due by hours, no date";
+// Scheduled and unknown items share a tone, so usage left orders them.
+const TONE_RANK: Record<DueTone, number> = { danger: 0, warn: 1, neutral: 2 };
 
 type Calendar = ReturnType<typeof useCalendar>;
 type CalendarProps = { calendar: Calendar };
+type UndatedRow = { item: ForecastItem; registration: string };
+type UndatedKey = "aircraft" | "item" | "remaining" | "status";
+
+const byUsageLeft = (a: UndatedRow, b: UndatedRow) =>
+  compareUsageLeft(a.item.remainingValues, b.item.remainingValues);
+const UNDATED_SORTS: TableSorts<UndatedRow, UndatedKey> = {
+  aircraft: { type: "text", value: (r) => r.registration },
+  item: { type: "text", value: (r) => r.item.title },
+  remaining: {
+    type: "custom",
+    compare: byUsageLeft,
+    isBlank: (r) => !r.item.remainingValues,
+  },
+  status: {
+    type: "custom",
+    compare: (a, b) =>
+      TONE_RANK[forecastTone(a.item)] - TONE_RANK[forecastTone(b.item)] ||
+      byUsageLeft(a, b),
+  },
+};
+const LEAST_LEFT_FIRST = { key: "remaining", direction: "asc" } as const;
 
 /**
  * The maintenance calendar screen: every inspection, component requirement
  * and AD task the user may read, on the date it falls due, a month at a
  * time. Usage-limited items sit on the date the forecast projects; overdue
- * items sit on today; items with no date are listed apart.
+ * items sit on today; items with no date are listed below the month.
  *
  * @returns The screen; it changes no records.
  */
@@ -70,7 +115,7 @@ export function MaintenanceCalendar() {
         ) : (
           <MonthGrid calendar={calendar} />
         )}
-        <Undated calendar={calendar} />
+        <Undated calendar={calendar} phone={phone} />
       </div>
     </div>
   );
@@ -82,16 +127,16 @@ function useCalendar() {
   const [month, setMonth] = useState(monthOf(today));
   const [aircraft, setAircraft] = useState("");
   const all = useMemo(() => readableForecast(s, today), [s, today]);
-  const items = all.filter((i) => !aircraft || i.aircraftUuid === aircraft);
-  return {
-    s,
-    today,
-    month,
-    setMonth,
-    aircraft,
-    setAircraft,
-    layout: dueMonth(items, month),
-  };
+  // Memoised so the undated table keeps its sorted rows between renders.
+  const layout = useMemo(
+    () =>
+      dueMonth(
+        all.filter((i) => !aircraft || i.aircraftUuid === aircraft),
+        month,
+      ),
+    [all, aircraft, month],
+  );
+  return { s, today, month, setMonth, aircraft, setAircraft, layout };
 }
 
 function CalendarToolbar({ calendar: c }: CalendarProps) {
@@ -227,22 +272,112 @@ function Agenda({ calendar: c }: CalendarProps) {
   );
 }
 
-function Undated({ calendar: c }: CalendarProps) {
+function Undated({ calendar: c, phone }: CalendarProps & { phone: boolean }) {
   const { undated } = c.layout;
+  const rows = useMemo(
+    () =>
+      undated.map((item) => ({
+        item,
+        registration: registrationOf(c.s, item),
+      })),
+    [undated, c.s],
+  );
+  const view = useTableView(rows, UNDATED_SORTS, {
+    initialSort: LEAST_LEFT_FIRST,
+    resetKey: c.aircraft,
+  });
   return (
     <aside className="mcal-undated" aria-labelledby="mcal-undated-title">
-      <h2 id="mcal-undated-title">Due by hours, no date</h2>
-      <p className="mcal-help">
-        Limits in hours, cycles or landings with too little flight history to
-        project a date.
-      </p>
-      {undated.length ? (
-        <DueList items={undated} s={c.s} label="Due by hours, no date" />
-      ) : (
-        <p className="mcal-help">None.</p>
+      <header className="mcal-undated-head">
+        <h2 id="mcal-undated-title">{UNDATED_TITLE}</h2>
+        <span className="mcal-count">{countText(undated.length)}</span>
+        <p className="mcal-help">
+          Limits in hours, cycles or landings with too little flight history to
+          project a date.
+        </p>
+      </header>
+      {!undated.length && (
+        <EmptyState title="Every usage limit has a date" className="mcal-empty">
+          Nothing is waiting on more flight history.
+        </EmptyState>
       )}
+      {undated.length > 0 &&
+        (phone ? (
+          <UndatedList rows={view.rows} motionKey={view.motionKey} />
+        ) : (
+          <UndatedTable view={view} />
+        ))}
+      <Pager {...view.pager} label="Items with no date, pages" />
     </aside>
   );
+}
+
+function UndatedTable({ view }: { view: TableView<UndatedRow, UndatedKey> }) {
+  return (
+    <div className="table-wrap">
+      <table
+        className="data-table mcal-undated-table"
+        aria-label={UNDATED_TITLE}
+      >
+        <thead>
+          <tr>
+            <SortableTh {...view.th("aircraft")}>Aircraft</SortableTh>
+            <SortableTh {...view.th("item")}>Item</SortableTh>
+            <SortableTh {...view.th("remaining")}>Remaining</SortableTh>
+            <SortableTh {...view.th("status")}>Status</SortableTh>
+          </tr>
+        </thead>
+        <tbody key={view.motionKey} className="dt-body">
+          {view.rows.map(({ item, registration }) => (
+            <tr key={item.key}>
+              <td className="mcal-reg">{registration}</td>
+              <td className="mcal-item-cell">
+                <Link to={ITEM_SCREENS[item.kind]} className="mcal-row-link">
+                  {item.title}
+                </Link>
+                {item.detail && <span className="mcal-sub">{item.detail}</span>}
+              </td>
+              <td>{item.remaining || "—"}</td>
+              <td>
+                <UndatedStatus item={item} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Phones get a list in the same order: four columns do not fit 390px.
+function UndatedList({
+  rows,
+  motionKey,
+}: {
+  rows: UndatedRow[];
+  motionKey: string;
+}) {
+  return (
+    <ul
+      key={motionKey}
+      className="mcal-undated-list dt-body"
+      aria-label={UNDATED_TITLE}
+    >
+      {rows.map(({ item, registration }) => (
+        <li key={item.key}>
+          <Link to={ITEM_SCREENS[item.kind]} className="mcal-row-link">
+            {registration} · {item.title}
+          </Link>
+          <span className="mcal-sub">{item.remaining || "—"}</span>
+          <UndatedStatus item={item} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function UndatedStatus({ item }: { item: ForecastItem }) {
+  return <StatusPill tone={forecastTone(item)}>{statusText(item)}</StatusPill>;
 }
 
 function DueList({
@@ -269,14 +404,16 @@ function DueLink({ item, s }: { item: ForecastItem; s: Snapshot }) {
   const tone = forecastTone(item);
   const overdue = !!item.projection?.overdue;
   const basis = item.projection?.basis;
+  const name = `${registrationOf(s, item)} · ${item.title}`;
+  // A narrow day cell cuts a long word with an ellipsis; the title keeps
+  // the whole name reachable.
   return (
     <Link
       to={ITEM_SCREENS[item.kind]}
       className={"mcal-item mcal-tone-" + (overdue ? "danger" : tone)}
+      title={name}
     >
-      <strong>
-        {registrationOf(s, item)} · {item.title}
-      </strong>
+      <strong>{name}</strong>
       {overdue && <span className="mcal-overdue">Overdue</span>}
       {basis && basis !== "calendar" && !overdue && (
         <span className="mcal-note">Projected by {BASIS_WORDS[basis]}</span>
@@ -286,6 +423,10 @@ function DueLink({ item, s }: { item: ForecastItem; s: Snapshot }) {
       )}
     </Link>
   );
+}
+
+function countText(count: number) {
+  return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
 function registrationOf(s: Snapshot, item: ForecastItem) {

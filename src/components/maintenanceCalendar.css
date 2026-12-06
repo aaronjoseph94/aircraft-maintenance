@@ -1,12 +1,13 @@
 /*
  * Responsibility: Layout of the maintenance calendar: the month toolbar, the
- *   seven-column month grid, the phone agenda and the undated side list.
+ *   full-width month grid, the phone agenda and the undated section below.
  * Layer: UI. Every selector is scoped by an `mcal-` class.
  * Dependencies: src/styles/tokens.css (colours, radii, shadows, motion),
- *   src/styles.css (.sr-only, .icon-button, .button).
+ *   src/styles.css (.sr-only, .icon-button, .button, .table-wrap),
+ *   src/styles/dataTable.css (.data-table, .dt-pager).
  *
- * An item's tint follows its status; an overdue item also says "Overdue",
- * so the status never rests on colour alone.
+ * An item is ink on a wash with a dot in its status colour; an overdue item
+ * also says "Overdue", so the status never rests on colour alone.
  */
 .mcal-toolbar {
   justify-content: space-between;
@@ -20,10 +21,13 @@
      drop below the month rather than push the page sideways. */
   min-width: 0;
 }
+.mcal-nav > .button {
+  min-height: var(--control-h);
+}
 .mcal-nav > .icon-button {
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border);
+  width: var(--control-h);
+  height: var(--control-h);
+  border: 1px solid var(--control-border);
   border-radius: 50%;
   background: var(--surface);
   box-shadow: var(--shadow-xs);
@@ -37,14 +41,10 @@
   letter-spacing: -0.01em;
   text-align: center;
 }
-.mcal {
-  container: mcal / inline-size;
-}
 .mcal-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  align-items: start;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
 }
 /* A day keeps 84px, room for a word such as "inspection" at 12px with the
  * narrow padding below; with less, the month scrolls sideways in its card
@@ -69,17 +69,17 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: var(--fw-regular);
-  letter-spacing: 0.08em;
   text-align: left;
-  text-transform: uppercase;
 }
 .mcal-grid abbr {
   text-decoration: none;
 }
 .mcal-day {
-  height: 104px;
+  /* A minimum: a busy day grows its whole week rather than clipping. Room
+   * for two chips keeps most weeks even. */
+  height: 148px;
   white-space: normal;
   padding: 10px 12px;
   vertical-align: top;
@@ -126,24 +126,44 @@
   padding: 0;
   list-style: none;
 }
+/* An item without a due state is neutral, as its status pill is in the list
+ * view; blue would mark it as an action or the active state. */
 .mcal-item {
+  --mcal-dot: var(--neutral-dot);
+  --mcal-edge: transparent;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 1px;
   padding: 6px 8px;
-  border-radius: 9px;
-  background: var(--blue-soft);
-  color: var(--blue-on-soft);
-  font-size: 12px;
-  line-height: 1.3;
+  border-radius: 10px;
+  background: var(--neutral-bg);
+  box-shadow: inset 0 0 0 1px var(--mcal-edge);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.35;
   text-decoration: none;
-  overflow-wrap: anywhere;
   transition:
     transform var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast);
 }
+/* Lines break between words only; a word too long for a narrow day cell
+ * ends in an ellipsis, and the link's title holds the full name. */
+.mcal-item > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .mcal-item strong {
   font-weight: var(--fw-medium);
+}
+.mcal-item strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--mcal-dot);
 }
 .mcal-item:hover strong {
   text-decoration: underline;
@@ -152,13 +172,14 @@
   outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
-.mcal-tone-warning {
+.mcal-tone-warn {
+  --mcal-dot: var(--warn-dot);
+  --mcal-edge: var(--warn-line);
   background: var(--warn-bg);
-  color: var(--warn);
 }
 .mcal-tone-danger {
+  --mcal-dot: var(--danger-dot);
   background: var(--danger-bg);
-  color: var(--danger);
 }
 .mcal-overdue {
   font-weight: var(--fw-semibold);
@@ -173,20 +194,99 @@
   font-weight: var(--fw-light);
 }
 .mcal-undated {
-  padding: var(--card-pad);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow);
+  overflow: hidden;
 }
-.mcal-undated h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+.mcal-undated-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  /* 20px matches the .data-table cells below, so the text shares one edge. */
+  padding: var(--card-pad) 20px var(--space-4);
+}
+.mcal-undated-head h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
   font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
 }
-.mcal-undated .mcal-item {
-  padding: 9px 12px;
-  font-size: 13.5px;
+.mcal-count {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.mcal-undated-head .mcal-help {
+  flex-basis: 100%;
+  margin: 0;
+}
+.mcal-undated .table-wrap {
+  border-top: 1px solid var(--border);
+}
+.mcal-undated-table td {
+  white-space: normal;
+}
+.mcal-reg {
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.mcal-item-cell {
+  min-width: 14em;
+}
+.mcal-row-link {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+}
+.mcal-row-link:hover {
+  color: var(--blue-ink);
+  text-decoration: underline;
+}
+.mcal-row-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.mcal-sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-light);
+}
+.mcal-undated .mcal-empty {
+  margin: 0 20px 20px;
+}
+.mcal-undated-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.mcal-undated-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-3);
+  padding: var(--space-3) 20px;
+  border-top: 1px solid var(--border);
+}
+.mcal-undated-list > li:first-child {
+  border-top: 0;
+}
+.mcal-undated-list .mcal-row-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.mcal-undated-list .ds-pill {
+  grid-row: 1 / span 2;
+  grid-column: 2;
 }
 .mcal-agenda {
   display: grid;
@@ -208,7 +308,10 @@
   font-weight: var(--fw-medium);
 }
 .mcal-agenda .mcal-item {
+  min-height: 44px;
+  align-content: center;
   padding: 10px 12px;
+  border-radius: var(--radius-control);
   font-size: 14px;
 }
 .mcal-today {
@@ -219,18 +322,24 @@
   .mcal-undated {
     animation: rise 0.5s 0.1s var(--ease) both;
   }
+  .mcal-undated {
+    animation-delay: 0.16s;
+  }
   .mcal-item:hover {
     transform: translateY(-1px);
-    box-shadow: var(--shadow-xs);
+    box-shadow:
+      inset 0 0 0 1px var(--mcal-edge),
+      var(--shadow-xs);
   }
 }
+.mcal-item:active {
+  transform: scale(var(--press-scale));
+}
 
-/* The undated list sits beside the month only when the month keeps its full
- * padding there: 700px of days, the 24px gap and the 280px list. Below
- * that it moves under the month. */
-@container mcal (max-width: 1003px) {
-  .mcal-body {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1099px) {
+  .mcal-day {
+    height: 128px;
+    padding: 8px;
   }
 }
 /* Days under 100px (60px of text, 12px and 8px padding a side) trade
