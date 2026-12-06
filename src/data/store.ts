@@ -85,6 +85,8 @@ export interface Workspace {
   blocked: boolean;
   error: string;
   notice: string;
+  /** True once the app's files are cached, so it opens without a network. */
+  offlineReady: boolean;
   favorites: string[];
   backend: Backend | null;
   /**
@@ -343,6 +345,9 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   blocked: false,
   error: "",
   notice: "",
+  // A controlling service worker means an earlier visit already cached the
+  // app; the first install reports itself through main.tsx.
+  offlineReady: !!globalThis.navigator?.serviceWorker?.controller,
   favorites: [],
   backend: null,
   async initialize(namespace, demo) {
