@@ -155,7 +155,7 @@ _Avoid_: schedule (bare), check
 A reusable definition of an inspection's headers and tasks, activated onto an aircraft to create inspections.
 
 **Job card**:
-The executable card where findings, actual work, parts used, evidence and signoffs are recorded (`TC-YYYY-NNNN`, the year in the records time zone, when its number is left blank). A job card in a work order is the order's own copy of a job card template, and later template edits do not change it; a job card can also stand on its own.
+The executable card where findings, actual work, parts used, evidence and signoffs are recorded (`TC-YYYY-NNNN`, the year in the records time zone, when its number is left blank). A job card in a work order is the order's own copy of a job card template, and later template edits do not change it; a job card can also stand on its own. A new job card starts Ready, so one click signs it; its blank completion date fills itself with the records date on a save and at the technician's signoff, and a date a person entered or kept is never changed.
 _Avoid_: task card
 
 **Job card template**:
