@@ -1,5 +1,5 @@
 /**
- * Responsibility: Pins Ask AI's admission and ledger: the order of the seven
+ * Responsibility: Pins Ask AI's admission and ledger: the order of the eight
  *   admission checks and that a refusal spends no rate-limit use, the
  *   per-person hourly and daily limits, the monthly cap (below, at, over,
  *   and $0), and the metering of each call into a row per month, Flight
@@ -28,6 +28,7 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   type AssistantSettings,
 } from "../src/domain/assistantSettings";
+import type { Permission } from "../src/domain/model";
 import {
   ASK_KEY,
   SESSION_REFUSAL,
@@ -48,6 +49,8 @@ const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
 const NO_PROGRAM = "Flight Program permission denied.";
 const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
+const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
+const BOARD_READ_ONLY = "Board access is read-only.";
 // The limits written out, so changing one fails a test.
 const HOURLY_LIMIT = 20;
 const DAILY_LIMIT = 100;
@@ -133,14 +136,30 @@ async function seedUnsafeRoot() {
   );
 }
 
-async function newPerson(fields: { isAdmin?: boolean; programUuid?: string }) {
+// A person with no group, or with one group in `programUuid` that gives only
+// `permissions`.
+async function newPerson(fields: {
+  isAdmin?: boolean;
+  programUuid?: string;
+  permissions?: Permission[];
+}) {
   const ids = await world.t.run(async (ctx) => {
+    const groupIds = fields.permissions
+      ? [
+          await ctx.db.insert("groups", {
+            programUuid: fields.programUuid ?? PROGRAM,
+            name: "newcomer group",
+            aircraftIds: [],
+            permissions: fields.permissions,
+          }),
+        ]
+      : [];
     const userId = await ctx.db.insert("users", {
       active: true,
       isAdmin: fields.isAdmin === true,
       name: "newcomer",
       email: "newcomer@example.test",
-      groupIds: [],
+      groupIds,
       activeProgramUuid: fields.programUuid,
     });
     const session = await ctx.db.insert("authSessions", {
@@ -241,7 +260,35 @@ describe("the order of the admission checks", () => {
     ).rejects.toThrow(SESSION_REFUSAL);
   });
 
-  it("2. then the Flight Program", async () => {
+  it("2. then who may use the Flight Program, before which one it is", async () => {
+    await everythingElseFails();
+    const withoutRead = await newPerson({
+      programUuid: PROGRAM,
+      permissions: ["tracking"],
+    });
+    const attempts: [() => Promise<unknown>, string][] = [
+      [
+        () => admit("owner", { programUuid: OTHER_PROGRAM, question: " " }),
+        OWNER_READ_ONLY,
+      ],
+      [
+        () => admit("board", { programUuid: OTHER_PROGRAM, question: " " }),
+        BOARD_READ_ONLY,
+      ],
+      [
+        () =>
+          withoutRead.mutation(internal.assistantUsage.admit, {
+            programUuid: OTHER_PROGRAM,
+            question: " ",
+          }),
+        NO_PROGRAM,
+      ],
+    ];
+    for (const [attempt, message] of attempts)
+      await expectRefusedWithoutSpendingAUse(attempt, message);
+  });
+
+  it("3. then the Flight Program", async () => {
     await everythingElseFails();
     await expectRefusedWithoutSpendingAUse(
       () => admit("pilot", { programUuid: OTHER_PROGRAM, question: " " }),
@@ -253,7 +300,7 @@ describe("the order of the admission checks", () => {
     );
   });
 
-  it("3. then the question", async () => {
+  it("4. then the question", async () => {
     await everythingElseFails();
     await expectRefusedWithoutSpendingAUse(
       () => admit("pilot", { question: "   " }),
@@ -261,7 +308,7 @@ describe("the order of the admission checks", () => {
     );
   });
 
-  it("4. then Ask AI being on with a key for its provider", async () => {
+  it("5. then Ask AI being on with a key for its provider", async () => {
     await everythingElseFails();
     await expectRefusedWithoutSpendingAUse(
       () => admit("pilot"),
@@ -274,7 +321,7 @@ describe("the order of the admission checks", () => {
     );
   });
 
-  it("5. then the root being a public https address", async () => {
+  it("6. then the root being a public https address", async () => {
     await everythingElseFails();
     await seedUnsafeRoot();
     await expectRefusedWithoutSpendingAUse(
@@ -283,7 +330,7 @@ describe("the order of the admission checks", () => {
     );
   });
 
-  it("6. then the month's cap", async () => {
+  it("7. then the month's cap", async () => {
     await everythingElseFails();
     await switchAssistantOn(world, { monthlyCapUsd: 1 });
     await expectRefusedWithoutSpendingAUse(
@@ -292,7 +339,7 @@ describe("the order of the admission checks", () => {
     );
   });
 
-  it("7. then the person's hourly limit, before their daily one", async () => {
+  it("8. then the person's hourly limit, before their daily one", async () => {
     await switchAssistantOn(world);
     await setRate("pilot", "hour", HOURLY_LIMIT);
     await setRate("pilot", "day", DAILY_LIMIT);

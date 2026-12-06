@@ -63,6 +63,9 @@ const PROVIDER_MARKER = "PROVIDER-WORDS-9f3c1a";
 
 const WRONG_PROGRAM =
   "Flight Program changed. Reopen the form in the correct program.";
+const NO_READ = "Flight Program permission denied.";
+const OWNER_READ_ONLY = "Aircraft owner access is read-only.";
+const BOARD_READ_ONLY = "Board access is read-only.";
 const QUESTION_MESSAGE = "Ask a question of up to 2,000 characters.";
 const HOUR_MESSAGE =
   "You've asked Ask AI 20 questions this hour. Try again later.";
@@ -429,6 +432,55 @@ describe("ask: refused before any provider call", () => {
   it("spends no rate-limit use on a refusal before the limits", async () => {
     stubModel([{ text: "x" }]);
     await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(await rateRows()).toEqual([]);
+  });
+});
+
+describe("ask: who may ask", () => {
+  beforeEach(() => switchOn());
+
+  // The pilot's only group, with read taken away: still a member of the
+  // Flight Program, but one who may not read it.
+  async function takeReadFromPilot() {
+    await world.t.run(async (ctx) => {
+      const pilot = await ctx.db.get(world.ids.pilot.userId);
+      const [groupId] = pilot?.groupIds ?? [];
+      await ctx.db.patch(groupId, { permissions: ["tracking"] });
+    });
+  }
+
+  it.each<[string, Role]>([
+    ["a member with read permission", "pilot"],
+    ["a system administrator", "admin"],
+  ])("answers %s, and meters the call to them", async (_who, role) => {
+    stubModel([{ text: "N206MA is due." }]);
+    expect((await ask(role)).answer).toBe("N206MA is due.");
+    expect(calls).toHaveLength(1);
+    expect(await ledger()).toMatchObject([
+      { userId: world.ids[role].userId, programUuid: PROGRAM, calls: 1 },
+    ]);
+  });
+
+  it.each<[string, Role, string]>([
+    ["an aircraft owner", "owner", OWNER_READ_ONLY],
+    ["a board member", "board", BOARD_READ_ONLY],
+  ])(
+    "refuses %s with the read-only text, and calls no provider",
+    async (_who, role, message) => {
+      const stub = stubModel([{ text: "x" }]);
+      await expectRefused(ask(role), message);
+      expect(stub).not.toHaveBeenCalled();
+      expect(await ledger()).toEqual([]);
+      expect(await rateRows()).toEqual([]);
+    },
+  );
+
+  it("refuses a member without read permission, and calls no provider", async () => {
+    await takeReadFromPilot();
+    const stub = stubModel([{ text: "x" }]);
+    await expectRefused(ask("pilot"), NO_READ);
+    expect(stub).not.toHaveBeenCalled();
+    expect(await ledger()).toEqual([]);
     expect(await rateRows()).toEqual([]);
   });
 });

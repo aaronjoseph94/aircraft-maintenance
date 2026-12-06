@@ -22,7 +22,7 @@ import {
   type StoredAssistant,
   type StoredAssistantWithKey,
 } from "./assistantStore";
-import { context } from "./programContext";
+import { checkContext } from "./programContext";
 import { DAY, HOUR, consumeAll } from "./rateLimits";
 import { recordsDate } from "./recordsZone";
 import { exposeRejections } from "./userErrors";
@@ -76,9 +76,11 @@ export interface Admission {
  * @param question - The question as typed.
  * @returns What the action needs to make the calls.
  * @throws {Error} The session refusal of currentUser.
- * @throws {ConvexError} In this order: "Flight Program permission denied."
- *   without a program; "Flight Program changed. Reopen the form in the
- *   correct program."; "Ask a question of up to 2,000 characters.";
+ * @throws {ConvexError} In this order: the refusals of checkContext
+ *   ("Flight Program permission denied." without read permission; "Aircraft
+ *   owner access is read-only."; "Board access is read-only."; "Flight Program
+ *   changed. Reopen the form in the correct program."); "Ask a question of up
+ *   to 2,000 characters.";
  *   ASSISTANT_OFF_MESSAGE (off, or no key saved for the provider and API root
  *   in force); the API-address message for a root that is not a public https
  *   root; "This month's Ask AI budget is used up; it resets on 1 <Month>.";
@@ -144,22 +146,17 @@ export const record = internalMutation({
   },
 });
 
-// A system administrator working in the unassigned records has no program;
-// their calls are counted under "".
+// Ask AI sends text out of the install, so it takes the gate every
+// program-scoped command takes: read permission, and no owner or board view,
+// which are read-only by design. A system administrator working in the
+// unassigned records has no program; their calls are counted under "".
 async function assertProgram(
   ctx: MutationCtx,
   user: Doc<"users">,
   expected: string | undefined,
 ) {
-  const state = await context(ctx, user);
-  const program = activeProgram(state);
-  if (program === undefined && !state.user.isAdmin)
-    throw new ConvexError("Flight Program permission denied.");
-  if (program !== expected)
-    throw new ConvexError(
-      "Flight Program changed. Reopen the form in the correct program.",
-    );
-  return program ?? "";
+  const state = await checkContext(ctx, expected, user);
+  return activeProgram(state) ?? "";
 }
 
 // The key is sent only to the root it was saved for, and that root must still
