@@ -205,7 +205,20 @@ export function TaskCards() {
     <>
       <JobCardsTitle s={s} live={live} onCreate={() => setSelected({})} />
       <JobCardCounts s={s} aircraft={filters.aircraft} />
-      <Toolbar className="wo-toolbar">
+      <Toolbar
+        className="wo-toolbar"
+        end={
+          <ShopSelect
+            label="Order by"
+            icon={SortAscending}
+            value={orderBy}
+            onChange={(v) => setOrderBy(v as CardOrder)}
+          >
+            <option value="zone">Order by zone</option>
+            <option value="number">Order by card number</option>
+          </ShopSelect>
+        }
+      >
         <SearchField
           label="Search job cards"
           placeholder="Card, title, aircraft or work order"
@@ -213,15 +226,6 @@ export function TaskCards() {
           onChange={filters.setSearch}
         />
         <CardFilters s={s} filters={filters} />
-        <ShopSelect
-          label="Order by"
-          icon={SortAscending}
-          value={orderBy}
-          onChange={(v) => setOrderBy(v as CardOrder)}
-        >
-          <option value="zone">Order by zone</option>
-          <option value="number">Order by card number</option>
-        </ShopSelect>
       </Toolbar>
       {!live && (
         <NoticeBar tone="warn" icon={WifiSlash}>

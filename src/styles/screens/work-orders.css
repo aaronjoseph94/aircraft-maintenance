@@ -51,7 +51,8 @@
     width: 100%;
     margin-left: 0;
   }
-  .wo-toolbar > label:not(.ds-search) select {
+  .wo-toolbar > label:not(.ds-search) select,
+  .wo-toolbar > .ds-toolbar-end > .shop-select {
     flex: 1;
   }
 }
