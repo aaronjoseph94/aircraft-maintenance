@@ -4,19 +4,19 @@
    "bytes": 7249685,
    "documents": 5298,
    "gets": 2,
-   "indexRanges": 627
+   "indexRanges": 629
   },
   "mechanic": {
    "bytes": 4173163,
    "documents": 3257,
    "gets": 4,
-   "indexRanges": 261
+   "indexRanges": 262
   },
   "pilot": {
    "bytes": 4178363,
    "documents": 3258,
    "gets": 3,
-   "indexRanges": 261
+   "indexRanges": 262
   },
   "owner": {
    "bytes": 1071307,
@@ -36,19 +36,19 @@
    "bytes": 7251434,
    "documents": 5298,
    "gets": 2,
-   "indexRanges": 627
+   "indexRanges": 629
   },
   "mechanic": {
    "bytes": 4174912,
    "documents": 3257,
    "gets": 4,
-   "indexRanges": 261
+   "indexRanges": 262
   },
   "pilot": {
    "bytes": 4180112,
    "documents": 3258,
    "gets": 3,
-   "indexRanges": 261
+   "indexRanges": 262
   },
   "owner": {
    "bytes": 1071307,

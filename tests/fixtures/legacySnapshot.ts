@@ -5,8 +5,8 @@
  * Layer: Test. Fixture for convex-test suites; never shipped in the build.
  * Dependencies: convex (_generated, access, collections, programContext,
  *   aircraftFiles, faaCredentials, memberships, backups, costLedger,
- *   workingSet, recordsZone), src/domain (programs, ownerView, boardView,
- *   costs, model).
+ *   workingSet, recordsZone, trackingSnapshot), src/domain (programs,
+ *   ownerView, boardView, costs, model).
  *
  * The oracle for the windowed snapshot (ADR-0013, stage S7): the server's
  * result must equal this load narrowed by the window. Kept as it was, so a
@@ -45,6 +45,7 @@ import { latestCopy } from "../../convex/backups";
 import { ledgerRowsOf } from "../../convex/costLedger";
 import { budgetAndSettingsDocs } from "../../convex/workingSet";
 import { recordsDate } from "../../convex/recordsZone";
+import { trackingSnapshot } from "../../convex/trackingSnapshot";
 import { activeProgram, programPermission } from "../../src/domain/programs";
 import {
   isOwnerView,
@@ -205,6 +206,9 @@ async function fullSnapshot(
       await expiringItemDocs(ctx, program, user.isAdmin === true),
     ),
     aircraft: withProgramNames(state),
+    // Tracking keeps no history, so the window cannot change it: the server's
+    // own reader is the oracle's too.
+    tracking: await trackingSnapshot(ctx, state, Date.now()),
   };
 }
 
