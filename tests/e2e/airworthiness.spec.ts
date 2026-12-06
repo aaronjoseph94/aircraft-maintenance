@@ -388,13 +388,28 @@ test("saves a superseded AD and its replacement reference", async ({
   await expect(page.getByText(/Superseded by: 2026-03-01/)).toBeVisible();
 });
 
-test("AD numbers are 44 px tap targets on a phone", async ({ page }) => {
+test("AD numbers and FAA links are 44 px tap targets on a phone", async ({
+  page,
+}) => {
+  // The demo's ADs carry no FAA URL, so one is added to show the link.
+  const dialog = await fillRecurringHoursAD(
+    page,
+    "2026-02-01",
+    "Inspect hinge",
+  );
+  await dialog
+    .getByLabel("FAA document URL", { exact: true })
+    .fill("https://drs.faa.gov/browse/AD/doctypeDetails");
+  await saveAD(dialog);
   await page.setViewportSize(PHONE);
   await openFirstRegisterGroup(page);
   const view = page.getByRole("button", { name: /^View AD / }).first();
-  await expect(view).toBeVisible();
-  const box = await view.boundingBox();
-  expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
+  const faa = page.getByRole("link", { name: /^FAA/ }).first();
+  for (const target of [view, faa]) {
+    await expect(target).toBeVisible();
+    const box = await target.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
+  }
 });
 
 /** Opens a new AD with one recurring action due at 2300 hours, every 100. */
