@@ -1,8 +1,9 @@
 /**
  * Responsibility: Pins the Discrepancies list with realistic reports: the
  *   summary figures, one primary action per open report, each report's
- *   standing in words, resolutions under All, and on a phone a list that
- *   never scrolls sideways, 44px tap targets and tools under More actions.
+ *   standing in words, sorting by a column header on a wide screen,
+ *   resolutions under All, and on a phone a list that never scrolls
+ *   sideways, 44px tap targets and tools under More actions.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -30,7 +31,7 @@ test("desktop list shows figures, the column header and each report's standing",
   await expect(head).toBeVisible();
   await expect(head).toHaveText(/Problem\s*Reported\s*Status/);
 
-  const reports = page.getByRole("main").getByRole("article");
+  const reports = reportRows(page);
   await expect(reports).toHaveCount(OPEN_REPORTS);
   for (const open of await reports.all())
     await expect(open.locator(".button.primary")).toHaveCount(1);
@@ -51,12 +52,32 @@ test("desktop list shows figures, the column header and each report's standing",
   expect(await scrollWidth(page)).toBeLessThanOrEqual(DESKTOP.width);
 });
 
+// Ascending, then descending, then the list's own order again.
+test("a column header sorts the reports, most pressing status first", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await openSeeded(page);
+  const status = page.getByRole("columnheader", { name: "Status" });
+  const ownFirst = await reportRows(page).first().textContent();
+  await expect(status).toHaveAttribute("aria-sort", "none");
+  await status.getByRole("button").click();
+  await expect(status).toHaveAttribute("aria-sort", "ascending");
+  await expect(reportRows(page).first()).toContainText("Nose gear shimmy");
+  await status.getByRole("button").click();
+  await expect(status).toHaveAttribute("aria-sort", "descending");
+  await expect(reportRows(page).last()).toContainText("Nose gear shimmy");
+  await status.getByRole("button").click();
+  await expect(status).toHaveAttribute("aria-sort", "none");
+  await expect(reportRows(page).first()).toHaveText(ownFirst ?? "");
+});
+
 test("All adds resolved reports with their resolution and no primary action", async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP);
   await openSeeded(page);
-  const reports = page.getByRole("main").getByRole("article");
+  const reports = reportRows(page);
   await page
     .getByRole("group", { name: "Show", exact: true })
     .getByRole("button", { name: "All", exact: true })
@@ -101,8 +122,15 @@ test("phone list fits 360px, folds tools under More actions and keeps 44px targe
   expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
 });
 
+function reportRows(page: Page) {
+  return page
+    .getByRole("table", { name: "Discrepancy reports", exact: true })
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell") });
+}
+
 function report(page: Page, text: string) {
-  return page.getByRole("main").getByRole("article").filter({ hasText: text });
+  return reportRows(page).filter({ hasText: text });
 }
 
 function figure(page: Page, label: string) {
@@ -129,9 +157,7 @@ async function openSeeded(page: Page) {
   ).toBeVisible();
   await page.evaluate(storeReports, seededReports(Date.now()));
   await page.goto("/discrepancies");
-  await expect(page.getByRole("main").getByRole("article")).toHaveCount(
-    OPEN_REPORTS,
-  );
+  await expect(reportRows(page)).toHaveCount(OPEN_REPORTS);
 }
 
 interface SeedRow {
