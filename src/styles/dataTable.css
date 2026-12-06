@@ -1,0 +1,278 @@
+/*
+ * Responsibility: Sortable column headers, the roomy .data-table look, the
+ *   pager, and the soft entry of rows after a sort or page change.
+ * Layer: UI. Styles for src/components/DataTable.tsx.
+ * Dependencies: src/styles/tokens.css (colours, type, radii, motion).
+ *
+ * The header button and the pager work in any table or list. The table look
+ * is opt-in through .data-table, so a screen's own table classes keep
+ * working until that screen adopts it.
+ */
+
+/* ---------- Sortable header ----------
+ * The header button and the pager are small controls under a mouse, and
+ * keep the 44px tap target on phones and touch screens. */
+:is(.dt-sort, .dt-page, .dt-step) {
+  --dt-control-h: var(--control-h-small);
+}
+@media (max-width: 759px), (pointer: coarse) {
+  :is(.dt-sort, .dt-page, .dt-step) {
+    --dt-control-h: var(--control-h-touch);
+  }
+}
+th.dt-th {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.dt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: var(--dt-control-h);
+  min-height: var(--dt-control-h);
+  /* The negative margin keeps the label on the column's text edge while the
+   * padding gives the focus ring and the press target some room. */
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.dt-sort:hover,
+[aria-sort="ascending"] > .dt-sort,
+[aria-sort="descending"] > .dt-sort {
+  color: var(--text);
+}
+.dt-sort:active {
+  transform: scale(var(--press-scale));
+}
+.dt-sort:focus-visible,
+.dt-page:focus-visible,
+.dt-step:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+/* The idle arrow is the muted ink at full strength, so it holds 3:1 as a
+ * graphic in both themes (WCAG 1.4.11); the sorted column's arrow is blue
+ * on a soft blue disc, unmistakably stronger. */
+.dt-arrow {
+  flex: none;
+  color: var(--muted);
+  transition:
+    color var(--dur-fast) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.dt-sort:hover > .dt-arrow {
+  color: var(--text);
+}
+.dt-arrow.is-asc,
+.dt-arrow.is-desc {
+  box-sizing: content-box;
+  /* The disc grows outward, so sorting does not shift the label. */
+  margin: -3px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue-on-soft);
+}
+.dt-arrow.is-desc {
+  transform: rotate(180deg);
+}
+
+/* ---------- Number columns ---------- */
+.dt-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* The arrow sits before the label so the label stays over its figures. */
+th.dt-num > .dt-sort {
+  flex-direction: row-reverse;
+}
+
+/* ---------- Table look ---------- */
+.data-table th {
+  padding-right: 20px;
+  padding-left: 20px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.data-table th:not(.dt-th) {
+  height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.data-table td {
+  /* On a table cell, height is a minimum: taller content still grows it. */
+  height: 52px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------- Pager ---------- */
+.dt-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.dt-pager-range {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.dt-pager-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Each page number is a square at least as wide as it is tall. */
+.dt-page,
+.dt-step {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: var(--dt-control-h);
+  min-height: var(--dt-control-h);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--control-fs-small);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.dt-step {
+  padding: 0 var(--control-pad-x-small);
+  border-color: var(--field-border);
+  background: var(--surface);
+  font-weight: var(--fw-medium);
+}
+:is(.dt-page, .dt-step):hover {
+  background: var(--tint);
+}
+:is(.dt-page, .dt-step):active {
+  transform: scale(0.98);
+}
+.dt-page[aria-current="page"] {
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-weight: var(--fw-medium);
+}
+.dt-step[aria-disabled="true"] {
+  border-color: var(--border);
+  background: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  transform: none;
+}
+.dt-pager-gap {
+  min-width: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+@media (max-width: 759px), (pointer: coarse) {
+  .dt-page,
+  .dt-step {
+    font-size: var(--fs-meta);
+  }
+  .dt-step {
+    padding: 0 var(--space-4);
+  }
+}
+@media (max-width: 560px) {
+  .dt-pager {
+    justify-content: center;
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+  .dt-pager-range {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .dt-pager-pages {
+    justify-content: center;
+  }
+}
+
+/* ---------- Entry after a sort or page change ----------
+ * Rows fade up a few pixels, each a beat after the one above. The fill is
+ * backwards only, so nothing is left transformed and the pinned first
+ * column sticks again as soon as a row has landed. */
+@keyframes dt-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dt-body > * {
+    animation: dt-enter var(--dur) var(--ease) backwards;
+  }
+  .dt-body > :nth-child(2) {
+    animation-delay: 20ms;
+  }
+  .dt-body > :nth-child(3) {
+    animation-delay: 40ms;
+  }
+  .dt-body > :nth-child(4) {
+    animation-delay: 60ms;
+  }
+  .dt-body > :nth-child(5) {
+    animation-delay: 80ms;
+  }
+  .dt-body > :nth-child(6) {
+    animation-delay: 100ms;
+  }
+  .dt-body > :nth-child(7) {
+    animation-delay: 120ms;
+  }
+  .dt-body > :nth-child(8) {
+    animation-delay: 140ms;
+  }
+  .dt-body > :nth-child(9) {
+    animation-delay: 160ms;
+  }
+  .dt-body > :nth-child(n + 10) {
+    animation-delay: 180ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-sort,
+  .dt-arrow,
+  .dt-page,
+  .dt-step {
+    transition: none;
+  }
+}
+/* A printout holds every row (DataTable.tsx shows them all while printing),
+ * so page controls would only mislead on paper. */
+@media print {
+  .dt-pager {
+    display: none;
+  }
+}
