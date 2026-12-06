@@ -631,6 +631,20 @@ describe("grounding override alerts", () => {
     s.groups = [{ ...s.groups[0], programUuid: "other-program" }];
     expect(overrideAlerts(s)).toEqual([]);
   });
+  it("tells an administrator nothing of another program's or an unknown aircraft's flight in an unnarrowed snapshot", () => {
+    const s = asMember(
+      withFlight(overridden("demo-pilot", "other-206")),
+      [],
+      true,
+    );
+    s.aircraft = [
+      ...s.aircraft,
+      { ...s.aircraft[0], uuid: "other-206", programUuid: "other-program" },
+    ];
+    expect(overrideAlerts(s)).toEqual([]);
+    s.flights = [overridden("demo-pilot", "unknown-aircraft")];
+    expect(overrideAlerts(s)).toEqual([]);
+  });
   it("leaves out the person who overrode", () => {
     const s = asMember(withFlight(overridden("viewer")), ["maintenance"]);
     expect(overrideAlerts(s)).toEqual([]);

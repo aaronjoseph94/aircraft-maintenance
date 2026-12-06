@@ -41,7 +41,7 @@ import {
   type Member,
   type Snapshot,
 } from "./model";
-import { programPermission } from "./programs";
+import { activeProgram, programPermission } from "./programs";
 import { programShare } from "./programShare";
 import {
   highReportBacklogs,
@@ -678,26 +678,28 @@ function lowStockAlert(lot: Stock): Alert {
 
 // ADR-0022: everyone who could have overridden the grounding is told, except
 // the person who did. The key names only the flight, so each override is
-// listed once in the digest however often it is recomputed.
+// listed once in the digest however often it is recomputed. The aircraft must
+// be in the active program: the administrator half of canOverrideDispatch does
+// not look at the aircraft, so a snapshot not narrowed to the program would
+// otherwise tell administrators of other programs' flights.
 function groundingOverrideAlerts(s: Snapshot, today: string): Alert[] {
   const since = Date.parse(today) - GROUNDING_OVERRIDE_ALERT_DAYS * DAY_MS;
   return s.flights.flatMap((f): Alert[] => {
     const override = f.dispatchOverride;
     if (!override || override.at < since || override.by === s.user.id)
       return [];
+    const aircraft = s.aircraft.find((a) => a.uuid === f.aircraftUuid);
+    if (!aircraft || aircraft.programUuid !== activeProgram(s)) return [];
     if (!canOverrideDispatch(s, f.aircraftUuid)) return [];
-    return [groundingOverrideAlert(s, f, override)];
+    return [groundingOverrideAlert(aircraft.registration, f, override)];
   });
 }
 
 function groundingOverrideAlert(
-  s: Snapshot,
+  registration: string,
   f: Flight,
   override: NonNullable<Flight["dispatchOverride"]>,
 ): Alert {
-  const registration =
-    s.aircraft.find((a) => a.uuid === f.aircraftUuid)?.registration ??
-    "An aircraft";
   const items = (override.items ?? []).map((r) => r.label);
   return {
     key: alertKey("grounding-override", f.uuid),
