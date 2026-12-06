@@ -413,6 +413,13 @@ describe("readyDraftJobCards", () => {
     { dryRun?: boolean },
     { changed: number; remaining: number }
   >("migrations:readyDraftJobCards");
+  const readyDraftsPage = makeFunctionReference<
+    "mutation",
+    { cursor: string | null; dryRun: boolean },
+    { drafts: number; cursor: string | null }
+  >("migrations:readyDraftJobCardsPage");
+  // Each page is one transaction, which Convex bounds in reads and writes.
+  const PAGE_SIZE = 25;
   const id = (n: number) =>
     `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const card = (n: number, patch: Partial<TaskCard> = {}) =>
@@ -482,7 +489,9 @@ describe("readyDraftJobCards", () => {
     card(19, {
       technicianSignoff: { userId: "tech", name: "Tech", at: 1 },
     }),
-    card(20, { stepSignoffs: { step: { userId: "tech", name: "Tech", at: 1 } } }),
+    card(20, {
+      stepSignoffs: { step: { userId: "tech", name: "Tech", at: 1 } },
+    }),
     card(21, { aircraftUuid: "aircraft-not-on-record" }),
   ];
   const archived = [card(17), card(18)];
@@ -559,6 +568,20 @@ describe("readyDraftJobCards", () => {
     const uuids = switched.map((c) => c.uuid);
     await expectDerivedColumns(t, "taskCards", uuids);
     await expectRecordNumbers(t, "taskCards", uuids);
+  });
+
+  it("switches at most 25 cards in one transaction, and says where to go on", async () => {
+    const t = await seeded();
+    const first = await t.mutation(readyDraftsPage, {
+      cursor: null,
+      dryRun: false,
+    });
+    expect(first.drafts).toBe(PAGE_SIZE);
+    expect(first.cursor).not.toBeNull();
+    const { audit } = await stored(t);
+    expect(audit.map((row) => row.entityUuid)).toEqual(
+      switched.slice(0, PAGE_SIZE).map((c) => c.uuid),
+    );
   });
 
   it("leaves templates, cards on closed work orders, archived and other cards as they are", async () => {
