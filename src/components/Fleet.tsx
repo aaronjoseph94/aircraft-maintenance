@@ -5,10 +5,11 @@
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
  *   src/data/store.ts, src/domain (aircraftType, aircraftStatus, addresses,
  *   programs, programContact, programTransfers, model, fleet, readings,
- *   aircraftSetup), ./Costs, ./AircraftStatus, ./AircraftPhoto,
- *   ./AircraftPicture, ./AddressFields, ./Components, ./DataTable,
- *   ./DrsComboBox, ./EngineTrends, ./ManagementShared, ./Manuals, ./OpsList,
- *   ./design, ./ui, src/styles/screens/fleet.css.
+ *   aircraftSetup, trackingAccess), ./Costs, ./AircraftStatus,
+ *   ./AircraftPhoto, ./AircraftPicture, ./AddressFields, ./Components,
+ *   ./DataTable, ./DrsComboBox, ./EngineTrends, ./ManagementShared,
+ *   ./Manuals, ./OpsList, ./TrackFlightLink, ./design, ./ui,
+ *   src/styles/screens/fleet.css.
  */
 import { AircraftCostSummary } from "./Costs";
 import {
@@ -80,6 +81,8 @@ import {
   StatusPill,
 } from "./design";
 import { OpsList, OpsMeters, OpsRow } from "./OpsList";
+import { TrackFlightLink } from "./TrackFlightLink";
+import { trackingShown } from "../domain/trackingAccess";
 import "../styles/screens/fleet.css";
 import { aircraftType } from "../domain/aircraftType";
 
@@ -921,14 +924,8 @@ function AircraftRow(props: RowProps) {
       meta={<AircraftTotal a={a} />}
       badge={<AircraftStatusBadge status={status} />}
       actions={
-        maintenance && (
-          <button
-            className="button small"
-            disabled={!props.writable}
-            onClick={props.onEdit}
-          >
-            Edit aircraft
-          </button>
+        (maintenance || trackingShown(s, a.uuid)) && (
+          <RowActions {...props} maintenance={maintenance} />
         )
       }
       extra={<AircraftExtras {...props} maintenance={maintenance} />}
@@ -940,6 +937,24 @@ function AircraftRow(props: RowProps) {
         label={`${a.registration} status reasons`}
       />
     </OpsRow>
+  );
+}
+
+function RowActions({
+  aircraft: a,
+  writable,
+  onEdit,
+  maintenance,
+}: RowProps & { maintenance: boolean }) {
+  return (
+    <>
+      <TrackFlightLink aircraftUuid={a.uuid} registration={a.registration} />
+      {maintenance && (
+        <button className="button small" disabled={!writable} onClick={onEdit}>
+          Edit aircraft
+        </button>
+      )}
+    </>
   );
 }
 
