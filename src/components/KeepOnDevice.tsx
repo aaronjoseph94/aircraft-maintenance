@@ -386,10 +386,7 @@ export function KeptManualsSummary() {
   const manuals =
     scope === scopeOf(namespace, userId) ? Object.values(kept) : [];
   const used = manuals.reduce((total, m) => total + m.size, 0);
-  const left =
-    storage.quota !== undefined && storage.usage !== undefined
-      ? `${formatBytes(Math.max(0, storage.quota - storage.usage))} left`
-      : undefined;
+  const left = describeSpaceLeft(storage);
   const protection = protectionOf(!!storage.persisted, manuals.length);
   const warning = protection.tone === "warn" ? protection.label : "";
   const detail = [
@@ -418,6 +415,11 @@ export function KeptManualsSummary() {
       )}
     </section>
   );
+}
+
+function describeSpaceLeft(storage: DeviceManuals["storage"]) {
+  if (storage.quota === undefined || storage.usage === undefined) return;
+  return `${formatBytes(Math.max(0, storage.quota - storage.usage))} left`;
 }
 
 /** Says the kept copy could not be opened and the online file is opening. */
