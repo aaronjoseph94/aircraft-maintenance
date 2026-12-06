@@ -6,15 +6,14 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect } from "@playwright/test";
+import { openAccount, openScreen } from "../fixtures/shell";
 test("program directory and aircraft total-time setup persist through editing and reload", async ({
   page,
   context,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
   await page.goto("/");
-  await page
-    .getByRole("link", { name: "Flight Programs", exact: true })
-    .click();
+  await openScreen(page, "Flight Programs");
   await page
     .getByRole("button", { name: "Add Flight Program", exact: true })
     .click();
@@ -41,10 +40,12 @@ test("program directory and aircraft total-time setup persist through editing an
     .getByRole("button", { name: "Save Flight Program", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByLabel("Active Flight Program", { exact: true })
     .selectOption({ label: "Flight training program" });
-  await page.getByRole("link", { name: "Administration", exact: true }).click();
+  await openScreen(page, "Administration");
   await page
     .getByRole("button", { name: "Permission groups", exact: true })
     .click();
@@ -61,7 +62,7 @@ test("program directory and aircraft total-time setup persist through editing an
         .filter({ has: page.getByText(name, { exact: true }) }),
     ).toHaveCount(1);
   }
-  await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+  await openScreen(page, "Aircraft");
   await page.getByRole("button", { name: "Add aircraft", exact: true }).click();
   await page.getByLabel("Registration", { exact: true }).fill("N500TEST");
   await page.getByLabel("Make", { exact: true }).fill("Cessna");
@@ -120,10 +121,7 @@ test("program directory and aircraft total-time setup persist through editing an
     .getByRole("button", { name: "Save aircraft", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Flight Programs", exact: true })
-    .click();
+  await openScreen(page, "Flight Programs");
   await page
     .getByRole("list", { name: "Flight Programs", exact: true })
     .getByRole("listitem")
@@ -137,12 +135,14 @@ test("program directory and aircraft total-time setup persist through editing an
     .getByRole("button", { name: "Save Flight Program", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await page.getByRole("link", { name: "Aircraft", exact: true }).click();
+  await openScreen(page, "Aircraft");
   await page.reload();
   await expect(row).toContainText("Regional training program");
   await expect(row).toContainText("1,050.0 h");
   await expect(row).toContainText("Adjustment -150.0 h");
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByLabel("Active Flight Program", { exact: true })
     .selectOption({ label: "Demo Flight Operations" });
   await expect(row).not.toBeVisible();
@@ -152,14 +152,18 @@ test("program directory and aircraft total-time setup persist through editing an
       .getByRole("listitem")
       .filter({ hasText: "N206DF" }),
   ).toBeVisible();
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByLabel("Active Flight Program", { exact: true })
     .selectOption({ label: "Regional training program" });
   await expect(row).toBeVisible();
   // Switching programs and editing aircraft need a connection.
   await context.setOffline(true);
   await expect(
-    page.getByLabel("Active Flight Program", { exact: true }),
+    (await openAccount(page)).getByLabel("Active Flight Program", {
+      exact: true,
+    }),
   ).toBeDisabled();
   await expect(
     row.getByRole("button", { name: "Edit aircraft", exact: true }),

@@ -14,6 +14,7 @@ import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PRODUCT_NAME } from "../../src/domain/productIdentity";
+import { openAccount } from "../fixtures/shell";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>["promise"]>;
 
@@ -140,7 +141,9 @@ test("maintenance users export a complete records package for one aircraft", asy
   expect(orientations).toContain("portrait");
   // Owners keep the status sheet only.
   await detail.getByRole("button", { name: "Close dialog" }).click();
-  await page
+  await (
+    await openAccount(page)
+  )
     .getByRole("button", { name: "Preview owner portal", exact: true })
     .click();
   await expect(
@@ -153,7 +156,10 @@ test("maintenance users export a complete records package for one aircraft", asy
     .getByRole("button", { name: "Exit owner preview", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Preview owner portal", exact: true }),
+    (await openAccount(page)).getByRole("button", {
+      name: "Preview owner portal",
+      exact: true,
+    }),
   ).toBeVisible();
   // The History screen exports the aircraft it is filtered to.
   await page.goto("/history");

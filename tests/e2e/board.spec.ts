@@ -12,6 +12,13 @@ import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { saveDemoOrganization } from "../fixtures/demoOrganization";
 import { pinBrowserClock } from "../fixtures/browserClock";
+import {
+  menuButton,
+  menuLink,
+  openAccount,
+  openMenuGroup,
+  openScreen,
+} from "../fixtures/shell";
 
 // 02:00 UTC on 2 June is still 1 June in New York, the demo's records zone.
 const NEW_YORK_EVENING = Date.parse("2026-06-02T02:00:00Z");
@@ -24,15 +31,24 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   await expect(
     page.getByRole("heading", { name: "Your fleet, at a glance." }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Preview board view" }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Preview board view" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Fleet summary" }),
   ).toBeVisible();
+  // The board's menu is the board view and the Glossary, and nothing else.
+  const manage = await openMenuGroup(page, "Manage");
+  await expect(menuLink(manage, "Board view")).toBeVisible();
+  await expect(manage.getByRole("link")).toHaveCount(2);
+  for (const group of ["Fly", "Maintain"] as const)
+    await expect(menuButton(page, group)).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: "Board view", exact: true }),
-  ).toBeVisible();
-  for (const name of ["Overview", "Flight log", "Administration", "Settings"])
-    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+    page.getByRole("link", { name: "Overview", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(
     page.locator(".ds-kpi-label", { hasText: "Airworthy" }),
   ).toBeVisible();
@@ -87,7 +103,7 @@ test("board preview shows the read-only fleet summary and nothing else", async (
   ).toBeVisible();
 
   // Administrators open the same view from the navigation and keep theirs.
-  await page.getByRole("link", { name: "Board view", exact: true }).click();
+  await openScreen(page, "Board view");
   await expect(
     page.getByRole("heading", { name: "Fleet summary" }),
   ).toBeVisible();
