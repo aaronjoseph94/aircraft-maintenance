@@ -16,6 +16,7 @@ import { addSavedAddress } from "../fixtures/savedAddress";
 import { partsFixture } from "../fixtures/requiredParts";
 import type { Snapshot } from "../../src/domain/model";
 import type { RequiredPart } from "../../src/domain/requiredParts";
+import { openScreen } from "../fixtures/shell";
 
 test("inspection vendor POs ship, receive once, attach documents and retain history", async ({
   page,
@@ -73,9 +74,7 @@ test("inspection vendor POs ship, receive once, attach documents and retain hist
     .getByRole("button", { name: "Save draft PO", exact: true })
     .click();
   await expect(dialog).not.toBeVisible();
-  await page
-    .getByRole("link", { name: "Purchase orders", exact: true })
-    .click();
+  await openScreen(page, "Purchase orders");
   await expect(vendorRow(page, "Tire Vendor A")).toBeVisible();
   await expect(vendorRow(page, "Tire Vendor B")).toBeVisible();
   await vendorRow(page, "Tire Vendor A").getByRole("button").click();

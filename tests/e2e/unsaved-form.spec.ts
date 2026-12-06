@@ -7,6 +7,7 @@
  * Dependencies: @playwright/test.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { openScreen } from "../fixtures/shell";
 
 const QUESTION = "Discard what you have entered in this form?";
 const REMARKS = "Night leg, crosswind landing";
@@ -42,7 +43,7 @@ test("Back asks before discarding a filled-in flight form", async ({
   page,
 }) => {
   // Give Back somewhere to go: the Flight log, then the overview again.
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await expect(page).toHaveURL(/\/flights/);
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   const remarks = await openFilledFlightForm(page);

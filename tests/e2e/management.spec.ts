@@ -10,6 +10,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { localDate } from "../../src/domain/model";
 import { openMovementOrder } from "../fixtures/workOrderTasks";
+import { openScreen } from "../fixtures/shell";
 
 const DAY_MS = 86400000;
 // Service age counts average months (365.25 / 12 days), not calendar months.
@@ -26,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 test("creates a recurring inspection, completes it, and preserves history", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await openScreen(page, "Inspections");
   await page.getByRole("button", { name: "New inspection" }).click();
   await page.getByLabel("ATA Chapter", { exact: true }).selectOption("05");
   await page.getByLabel("Reference", { exact: true }).fill("TEST-100");
@@ -74,7 +75,7 @@ test("creates a recurring inspection, completes it, and preserves history", asyn
 test("creates a component, installs, removes, and records overhaul", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await openScreen(page, "Components");
   await page.getByRole("button", { name: "New component" }).click();
   await page
     .getByLabel("Component type", { exact: true })
@@ -136,7 +137,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
   page,
   context,
 }) => {
-  await page.getByRole("link", { name: "Inventory", exact: true }).click();
+  await openScreen(page, "Inventory");
   await page.getByRole("button", { name: "New location" }).click();
   await page.getByLabel("Location name").fill("Main hangar");
   await page
@@ -201,7 +202,7 @@ test("manages stock balances, rejects over-issue, and disables offline writes", 
 test("records legacy component fields, verified baselines, and separate service requirements", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await openScreen(page, "Components");
   await page.getByRole("button", { name: "New component" }).click();
   // Component type is now a fixed category; the name identifies the part.
   await page
