@@ -6,7 +6,7 @@
  * Dependencies: react, src/data/store.ts (useWorkspace),
  *   src/domain/programs.ts (programPermission),
  *   src/domain/inventoryAttachments.ts, src/components/FileLink.tsx,
- *   src/components/ui.tsx.
+ *   src/components/ui.tsx, @phosphor-icons/react, ./inventoryAttachments.css.
  */
 import { useState, type MouseEvent } from "react";
 import { useWorkspace } from "../data/store";
@@ -16,7 +16,9 @@ import {
   type InventoryAttachment,
 } from "../domain/inventoryAttachments";
 import { useFileLink } from "./FileLink";
-import { AsyncForm, DeleteFileButton, Field } from "./ui";
+import { Paperclip } from "@phosphor-icons/react";
+import { AsyncForm, DeleteFileButton } from "./ui";
+import "./inventoryAttachments.css";
 
 const BYTES_PER_KB = 1024;
 const DOWNLOAD_URL_LIFETIME_MS = 1000;
@@ -33,8 +35,9 @@ type AttachmentsProps = {
 type Uploads = ReturnType<typeof useUploads>;
 
 /**
- * A file input that adds to a list of picked attachments, each listed with
- * its size and a button to remove it.
+ * A "Choose files" button that adds to a list of picked attachments, each
+ * listed with its size and a button to remove it. The file input inside it
+ * is named "Inventory attachment file".
  *
  * @param props.files - The files picked so far.
  * @param props.onChange - Called with the whole new list after each pick or
@@ -50,19 +53,23 @@ export function InventoryFilePicker({
 }) {
   return (
     <>
-      <Field label="Inventory attachment file">
+      <label className="button inv-picker">
+        <Paperclip size={16} aria-hidden="true" />
+        Choose files
         <input
           type="file"
           multiple
           accept=".pdf,.jpg,.jpeg,.png,.webp"
+          aria-label="Inventory attachment file"
+          className="inv-picker-input"
           onChange={(event) => {
             onChange([...files, ...Array.from(event.target.files ?? [])]);
             event.target.value = "";
           }}
         />
-      </Field>
+      </label>
       {!!files.length && (
-        <ul>
+        <ul className="inv-picked">
           {files.map((file, index) => (
             <li key={fileKey(file)}>
               {file.name} · {sizeLabel(file.size)}{" "}
@@ -104,11 +111,10 @@ export function InventoryAttachments({
   const admin = !!snapshot && programPermission(snapshot, "admin");
   const live = online && connected;
   return (
-    <section aria-label="Inventory attachments">
+    <section aria-label="Inventory attachments" className="inv-attachments">
       <h3>Attachments</h3>
-      <p>
-        Attach item photos, invoices, certificates or other supporting
-        documents. PDF, JPEG, PNG or WebP, up to 7 MiB per file.
+      <p className="inv-attachments-hint">
+        PDF, JPEG, PNG or WebP, up to 7 MiB each.
       </p>
       {!live ? (
         <p className="notice">
@@ -182,9 +188,10 @@ function AttachmentList({
   files: InventoryAttachment[];
   onDelete?: (uuid: string) => Promise<unknown>;
 }) {
-  if (!files.length) return <p>No attachments yet.</p>;
+  if (!files.length)
+    return <p className="inv-attachments-empty">No attachments yet.</p>;
   return (
-    <ul style={{ listStyle: "none", padding: 0 }}>
+    <ul className="inv-files">
       {files.map((f) => (
         <Attachment
           key={f.uuid}
@@ -203,23 +210,13 @@ function Attachment({
   file: InventoryAttachment;
   onDelete?: () => Promise<unknown>;
 }) {
-  const [downloadError, setDownloadError] = useState("");
   const { url, status } = useFileLink(
     { kind: "inventoryFile", id: file.uuid },
     { keepFresh: true },
   );
-  async function download(event: MouseEvent<HTMLAnchorElement>) {
-    event.preventDefault();
-    setDownloadError("");
-    try {
-      await saveCopy(url, file.name);
-    } catch {
-      // Whatever the cause, the user can only reconnect and retry.
-      setDownloadError("Download failed. Reconnect and try again.");
-    }
-  }
+  const { downloadError, download } = useDownload(url, file);
   return (
-    <li className="panel">
+    <li className="inv-file">
       {url && file.type.startsWith("image/") && (
         <ImagePreview url={url} name={file.name} />
       )}
@@ -234,7 +231,11 @@ function Attachment({
         <p>{status === "waiting" ? "Opening…" : UNAVAILABLE}</p>
       )}
       {onDelete && <DeleteFileButton name={file.name} onDelete={onDelete} />}
-      {downloadError && <p role="alert">{downloadError}</p>}
+      {downloadError && (
+        <p role="alert" className="error">
+          {downloadError}
+        </p>
+      )}
     </li>
   );
 }
@@ -242,12 +243,7 @@ function Attachment({
 function ImagePreview({ url, name }: { url: string; name: string }) {
   return (
     <a href={url} target="_blank" rel="noreferrer" aria-label={`View ${name}`}>
-      <img
-        src={url}
-        alt={name}
-        loading="lazy"
-        style={{ maxWidth: "100%", maxHeight: 200, objectFit: "contain" }}
-      />
+      <img src={url} alt={name} loading="lazy" className="inv-file-preview" />
     </a>
   );
 }
@@ -280,6 +276,21 @@ function FileLinks({
 
 // The download attribute is ignored on cross-origin links such as file
 // links, so the file is fetched and saved from a blob URL.
+function useDownload(url: string, file: InventoryAttachment) {
+  const [downloadError, setDownloadError] = useState("");
+  async function download(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    setDownloadError("");
+    try {
+      await saveCopy(url, file.name);
+    } catch {
+      // Whatever the cause, the user can only reconnect and retry.
+      setDownloadError("Download failed. Reconnect and try again.");
+    }
+  }
+  return { downloadError, download };
+}
+
 async function saveCopy(url: string, name: string): Promise<void> {
   const response = await fetch(url);
   if (!response.ok) throw new Error("Download failed");
