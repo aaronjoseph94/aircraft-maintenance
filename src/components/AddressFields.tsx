@@ -3,10 +3,11 @@
  *   confirms, with a lookup that suggests matching addresses.
  * Layer: UI. Lookups go through the workspace backend; the address goes back
  *   through `onChange` or a hidden form input.
- * Dependencies: react, src/data/store.ts (useWorkspace),
+ * Dependencies: react, @phosphor-icons/react, src/data/store.ts,
  *   src/domain/addressLookup.ts, src/domain/addresses.ts, src/components/ui.tsx.
  */
-import { useState, type CSSProperties } from "react";
+import { useId, useState } from "react";
+import { CheckCircle, Info } from "@phosphor-icons/react";
 import { useWorkspace } from "../data/store";
 import { lookupInput, type AddressSuggestion } from "../domain/addressLookup";
 import {
@@ -15,10 +16,11 @@ import {
   formatAddress,
   type Address,
 } from "../domain/addresses";
-import { Field, errorText } from "./ui";
+import { errorText } from "./ui";
 
-// In form order. Each field's label is the fieldset's label, a dash, then this.
-const ADDRESS_INPUTS = [
+// In form order: where the address is, then who to reach there. Each field
+// shows only its own name; screen readers hear the card's label before it.
+const PLACE_INPUTS = [
   ["organization", "Company / organization"],
   ["street", "Street address"],
   ["street2", "Apartment / suite / building"],
@@ -26,10 +28,13 @@ const ADDRESS_INPUTS = [
   ["region", "State / province"],
   ["postalCode", "ZIP / postal code"],
   ["country", "Country"],
+] as const;
+const CONTACT_INPUTS = [
   ["contactName", "Contact name"],
   ["email", "Email"],
   ["phone", "Phone"],
 ] as const;
+const STATUS_ICON_SIZE = 16;
 const INPUT_TYPES: Partial<Record<AddressInputKey, string>> = {
   email: "email",
   phone: "tel",
@@ -39,15 +44,8 @@ const INPUT_TYPES: Partial<Record<AddressInputKey, string>> = {
 // a street-, city- or postcode-level match is not.
 const USABLE_MATCH_LEVELS = ["building", "amenity"];
 
-const FIELDSET_STYLE: CSSProperties = {
-  padding: 14,
-  border: "1px solid var(--border)",
-  borderRadius: 8,
-  margin: "12px 0",
-  minWidth: 0,
-};
-
-type AddressInputKey = (typeof ADDRESS_INPUTS)[number][0];
+type AddressInputKey =
+  (typeof PLACE_INPUTS)[number][0] | (typeof CONTACT_INPUTS)[number][0];
 type AddressLookup = ReturnType<typeof useAddressLookup>;
 type AddressFieldsProps = {
   label: string;
@@ -75,14 +73,8 @@ export function AddressFields(props: AddressFieldsProps) {
   const { label, value, legacy = "", name } = props;
   const { address, lookup, ...form } = useAddressForm(props);
   return (
-    <fieldset
-      disabled={lookup.busy}
-      className="address-fields"
-      style={FIELDSET_STYLE}
-    >
-      <legend>
-        <strong>{label}</strong>
-      </legend>
+    <fieldset disabled={lookup.busy} className="address-fields">
+      <legend>{label}</legend>
       {!value && legacy && (
         <p className="muted">
           Old address kept below. Split city, state and postal code before
@@ -93,14 +85,11 @@ export function AddressFields(props: AddressFieldsProps) {
         <input type="hidden" name={name} value={JSON.stringify(address)} />
       )}
       <AddressInputs label={label} address={address} onEdit={form.edit} />
-      <AddressLookupPanel
+      <AddressActions
         lookup={lookup}
         address={address}
-        onUse={form.update}
-      />
-      <AddressConfirmation
-        address={address}
         issues={form.issues}
+        onUse={form.update}
         onConfirm={form.confirm}
       />
     </fieldset>
@@ -178,30 +167,99 @@ function AddressInputs({
   address: Address;
   onEdit: (key: AddressInputKey, text: string) => void;
 }) {
+  const input = ([key, title]: readonly [AddressInputKey, string]) => (
+    <AddressInput
+      key={key}
+      name={key}
+      group={label}
+      title={title}
+      value={address[key]}
+      onEdit={onEdit}
+    />
+  );
   return (
     <>
-      <div className="form-grid">
-        {ADDRESS_INPUTS.map(([key, title]) => (
-          <Field key={key} label={`${label} — ${title}`}>
-            <input
-              value={address[key]}
-              type={INPUT_TYPES[key] ?? "text"}
-              onChange={(e) => onEdit(key, e.target.value)}
-            />
-          </Field>
-        ))}
-      </div>
-      <details>
-        <summary>Address preview</summary>
-        <p style={{ whiteSpace: "pre-line" }}>
-          {formatAddress(address) || "Enter an address."}
-        </p>
-      </details>
+      <div className="address-grid">{PLACE_INPUTS.map(input)}</div>
+      <p className="address-subhead">Contact</p>
+      <div className="address-grid">{CONTACT_INPUTS.map(input)}</div>
     </>
   );
 }
 
-function AddressLookupPanel({
+// Keeps each field's accessible name "<card label> — <field>" while showing
+// only the field's own name.
+function AddressInput({
+  name,
+  group,
+  title,
+  value,
+  onEdit,
+}: {
+  name: AddressInputKey;
+  group: string;
+  title: string;
+  value: string;
+  onEdit: (key: AddressInputKey, text: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className={`field address-${name}`}>
+      <label htmlFor={id}>
+        <span className="sr-only">{group} — </span>
+        {title}
+      </label>
+      <input
+        id={id}
+        value={value}
+        type={INPUT_TYPES[name] ?? "text"}
+        onChange={(e) => onEdit(name, e.target.value)}
+      />
+    </div>
+  );
+}
+
+function AddressActions({
+  lookup,
+  address,
+  issues,
+  onUse,
+  onConfirm,
+}: {
+  lookup: AddressLookup;
+  address: Address;
+  issues: string[];
+  onUse: (address: Address) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="address-actions">
+      <div className="address-buttons">
+        <button
+          type="button"
+          className="button small"
+          disabled={!lookup.available}
+          onClick={() => lookup.run(address)}
+        >
+          {lookup.busy ? "Looking up address…" : "Look up address"}
+        </button>
+        <button type="button" className="button small" onClick={onConfirm}>
+          Check & confirm address
+        </button>
+      </div>
+      <LookupResults lookup={lookup} address={address} onUse={onUse} />
+      <AddressConfirmation address={address} issues={issues} />
+      <div className="address-foot">
+        <details className="address-preview">
+          <summary>Address preview</summary>
+          <p>{formatAddress(address) || "Enter an address."}</p>
+        </details>
+        <LookupCredit />
+      </div>
+    </div>
+  );
+}
+
+function LookupResults({
   lookup,
   address,
   onUse,
@@ -212,14 +270,6 @@ function AddressLookupPanel({
 }) {
   return (
     <>
-      <button
-        type="button"
-        className="button"
-        disabled={!lookup.available}
-        onClick={() => lookup.run(address)}
-      >
-        {lookup.busy ? "Looking up address…" : "Look up address"}
-      </button>
       {lookup.notice && <p role="status">{lookup.notice}</p>}
       {lookup.suggestions.map((candidate, index) => (
         <SuggestionCard
@@ -228,7 +278,6 @@ function AddressLookupPanel({
           onUse={() => onUse(applySuggestion(address, candidate))}
         />
       ))}
-      <LookupCredit />
     </>
   );
 }
@@ -265,7 +314,7 @@ function SuggestionCard({
 // so its links are inline text and keep their text size (WCAG 2.5.8).
 function LookupCredit() {
   return (
-    <p className="muted">
+    <p className="address-credit">
       <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">
         Powered by Geoapify
       </a>
@@ -286,17 +335,13 @@ function LookupCredit() {
 function AddressConfirmation({
   address,
   issues,
-  onConfirm,
 }: {
   address: Address;
   issues: string[];
-  onConfirm: () => void;
 }) {
+  const Icon = address.confirmed ? CheckCircle : Info;
   return (
     <>
-      <button type="button" className="button small" onClick={onConfirm}>
-        Check & confirm address
-      </button>
       {issues.length > 0 && (
         <ul role="alert" className="error">
           {issues.map((issue) => (
@@ -304,7 +349,12 @@ function AddressConfirmation({
           ))}
         </ul>
       )}
-      <p className="muted" role="status">
+      <p
+        className="address-status"
+        data-confirmed={address.confirmed}
+        role="status"
+      >
+        <Icon size={STATUS_ICON_SIZE} aria-hidden="true" />
         {address.confirmed
           ? "Confirmed by you. Format checked; delivery not verified."
           : "Review address and contact before confirming."}

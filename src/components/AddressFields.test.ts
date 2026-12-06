@@ -1,7 +1,9 @@
 /**
- * Responsibility: Pins the address fields' labels and order, the legacy
- *   note, the hidden form input and when lookup is offered. Editing, lookup
- *   and confirming need a browser: tests/e2e/addresses.spec.ts covers them.
+ * Responsibility: Pins the address fields' labels and order, the contact
+ *   under its own heading, the two buttons sharing a row, the confirmation
+ *   status, the legacy note, the hidden form input and when lookup is
+ *   offered. Editing, lookup, confirming and the card's layout need a
+ *   browser: tests/e2e/addresses.spec.ts covers them.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/AddressFields.tsx, src/domain/addresses.ts,
  *   react-dom/server.
@@ -30,8 +32,10 @@ const LEGACY_NOTE = "Old address kept below.";
 
 describe("AddressFields", () => {
   it("labels each field with the fieldset's label, in form order", () => {
-    const labels = [...render({}).matchAll(/<label[^>]*>([^<]*)</g)];
-    expect(labels.map((m) => m[1])).toEqual(
+    // The card's label is screen-reader only; each field shows its own name.
+    const labels = [...render({}).matchAll(/<label[^>]*>(.*?)<\/label>/g)];
+    const names = labels.map((m) => m[1].replace(/<[^>]+>/g, ""));
+    expect(names).toEqual(
       [
         "Company / organization",
         "Street address",
@@ -44,6 +48,41 @@ describe("AddressFields", () => {
         "Email",
         "Phone",
       ].map((title) => `Ship — ${title}`),
+    );
+  });
+
+  it("shows only each field's own name", () => {
+    expect(render({})).toContain(
+      '<span class="sr-only">Ship — </span>Street address</label>',
+    );
+  });
+
+  it("lays out the place first, then the contact under its own heading", () => {
+    const html = render({});
+    const at = (text: string) => html.indexOf(text);
+    expect(at("address-street")).toBeLessThan(at("address-country"));
+    expect(at("address-country")).toBeLessThan(
+      at('<p class="address-subhead">Contact</p>'),
+    );
+    expect(at('<p class="address-subhead">Contact</p>')).toBeLessThan(
+      at("address-contactName"),
+    );
+  });
+
+  it("keeps Look up address and Check & confirm address in one row", () => {
+    const row = render({}).match(/<div class="address-buttons">(.*?)<\/div>/);
+    expect(row?.[1]).toMatch(
+      /Look up address<\/button><button.*Check &amp; confirm address/,
+    );
+  });
+
+  it("marks the confirmation status for the card to colour", () => {
+    const value = { ...blankAddress(), confirmed: true };
+    expect(render({ value })).toContain(
+      '<p class="address-status" data-confirmed="true" role="status">',
+    );
+    expect(render({})).toContain(
+      '<p class="address-status" data-confirmed="false" role="status">',
     );
   });
 

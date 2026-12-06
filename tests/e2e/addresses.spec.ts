@@ -1,6 +1,7 @@
 /**
  * Responsibility: Pins a location address's separate contact fields, its
- *   confirmation, and its reuse as a purchase order's shipping address.
+ *   confirmation, its reuse as a purchase order's shipping address, and the
+ *   card's layout: fields below the title, two buttons in one row.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test.
  */
@@ -118,4 +119,34 @@ test("location addresses retain separate contact fields and autofill PO shipping
   await expect(
     page.getByRole("button", { name: "Update Geoapify API key" }),
   ).toBeDisabled();
+});
+
+test("the address card keeps its fields below its title and its two buttons in one row", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("mr-demo", "true"));
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  // The dialog's entrance moves its boxes; measure once it has settled.
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
+  const card = dialog.locator("fieldset.address-fields");
+  // A named card holds a hidden input right after its title. If only that
+  // input clears the title's float, the grid squeezes to nothing beside it.
+  const { title, grid } = await card.evaluate((el) => {
+    const box = (selector: string) =>
+      el.querySelector(selector)!.getBoundingClientRect();
+    return { title: box("legend"), grid: box(".address-grid") };
+  });
+  expect(grid.top).toBeGreaterThanOrEqual(title.bottom);
+  expect(grid.width).toBeGreaterThan(title.width / 2);
+  const lookup = await card
+    .getByRole("button", { name: "Look up address" })
+    .boundingBox();
+  const confirm = await card
+    .getByRole("button", { name: "Check & confirm address", exact: true })
+    .boundingBox();
+  expect(Math.abs(lookup!.y - confirm!.y)).toBeLessThan(2);
 });
