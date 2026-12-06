@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins who may override a grounded aircraft at submission
- *   (ADR-0019), that the server agrees with the device's rule, what the
+ *   (ADR-0022), that the server agrees with the device's rule, what the
  *   flight and the change log record, and who is told in the daily digest.
  * Layer: Test. convex-test suite with a stubbed email provider; never
  *   shipped in the build.

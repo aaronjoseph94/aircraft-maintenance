@@ -1,6 +1,6 @@
 /**
  * Responsibility: Pins the demo adapter's grounding override against the
- *   server's rules (ADR-0019): maintenance may override through the outbox,
+ *   server's rules (ADR-0022): maintenance may override through the outbox,
  *   a flight-only pilot is refused the same way, the flight keeps the
  *   override and its grounding items, and the alert reaches administrators.
  * Layer: Test. Vitest suite with fake IndexedDB; never shipped in the build.
