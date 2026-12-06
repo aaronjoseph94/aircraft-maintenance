@@ -1,10 +1,10 @@
 /**
  * Responsibility: Pins the Settings page: which sections each role sees, the
- *   section links and block anchors, account facts and alert email, pending
- *   entries, program details, labor rate, CSV exports and off-site backup
- *   status.
+ *   section links and block anchors, account facts, the password change and
+ *   alert email, pending entries, program details, labor rate, CSV exports
+ *   and off-site backup status.
  * Layer: Test. Vitest suite; never shipped in the build.
- * Dependencies: src/components/Settings.tsx, react-dom/server,
+ * Dependencies: src/components (Settings, ChangePassword), react-dom/server,
  *   src/data/demo.ts (seed), src/domain (model types, settingsAnchors).
  *
  * Server rendering keeps no state and calls no handlers, so mocks keep each
@@ -21,6 +21,7 @@ import type { Snapshot } from "../domain/model";
 import { zoneLabel } from "../domain/recordsTimeZone";
 import { ORGANIZATION_ANCHORS } from "../domain/settingsAnchors";
 import { Settings } from "./Settings";
+import { PASSWORDS_DIFFER } from "./ChangePassword";
 
 type Props = Record<string, unknown>;
 type Control = { onChange: (event: { target: Props }) => void } & Props;
@@ -184,6 +185,8 @@ function stub(name: string) {
 }
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
+const PASSWORD_COPY =
+  "You stay signed in on this device; other devices sign out, and alerts turn off on every device. A forgotten password is reset by a system administrator.";
 let s: Snapshot;
 let calls: unknown[][];
 let element: Parameters<typeof renderToStaticMarkup>[0];
@@ -743,10 +746,76 @@ describe("settings", () => {
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*On<\/span>/,
     );
-    expect(html).toContain(
-      "You sign in with your email and password. Ask a system administrator to reset it.",
-    );
+    expect(html).toContain(PASSWORD_COPY);
     expect(html).not.toMatch(/Google|Microsoft/);
+  });
+
+  it("changes the password in a dialog, checking the confirmation before asking the server", async () => {
+    const html = render(h(Settings));
+    expect(html).toContain(PASSWORD_COPY);
+    expect(html).not.toContain("Ask a system administrator to reset it");
+    const changes: string[][] = [];
+    ui.workspace.backend = {
+      ...(ui.workspace.backend as Props),
+      changeMyPassword: async (current: string, next: string) =>
+        void changes.push([current, next]),
+    };
+    (
+      ui.buttons.find((b) => b.text === "Change password")!.props
+        .onClick as () => void
+    )();
+    expect(render()).toContain('<dialog aria-label="Change password">');
+    const input = (label: string) => {
+      const { type, autoComplete, minLength, maxLength, required } =
+        ui.fields.get(label)!;
+      return { type, autoComplete, minLength, maxLength, required };
+    };
+    expect(input("Current password")).toEqual({
+      type: "password",
+      autoComplete: "current-password",
+      minLength: undefined,
+      maxLength: undefined,
+      required: true,
+    });
+    for (const label of ["New password", "Confirm new password"])
+      expect(input(label)).toEqual({
+        type: "password",
+        autoComplete: "new-password",
+        minLength: 15,
+        maxLength: 128,
+        required: true,
+      });
+    const submit = (next: string, confirm: string) => {
+      const data = new FormData();
+      data.set("currentPassword", "the old one");
+      data.set("newPassword", next);
+      data.set("confirmPassword", confirm);
+      return (
+        ui.forms.get("Change password")!.onSubmit as (
+          d: FormData,
+        ) => Promise<void>
+      )(data);
+    };
+    await expect(
+      submit("a long unusual phrase", "a long unusual phrasE"),
+    ).rejects.toThrow(PASSWORDS_DIFFER);
+    expect(changes).toEqual([]);
+    await submit("a long unusual phrase", "a long unusual phrase");
+    expect(changes).toEqual([["the old one", "a long unusual phrase"]]);
+    const after = render();
+    expect(after).not.toContain("<dialog");
+    expect(after).toContain(
+      '<p role="status" class="set-hint">Password changed. Alerts are off on every device, this one included; turn them on again under Alerts on this device.</p>',
+    );
+  });
+
+  it("offers no password change offline", () => {
+    ui.workspace.connected = false;
+    const html = render(h(Settings));
+    expect(html).toContain("Reconnect to change your password.");
+    expect(
+      ui.buttons.find((b) => b.text === "Change password")!.props.disabled,
+    ).toBe(true);
   });
 
   it("says the digest's hour in the records time zone, and a device on another offset", () => {
