@@ -3,7 +3,7 @@
  *   Recharts, themed only through the design tokens.
  * Layer: UI. Presentational; loaded on demand by ./charts.tsx, the only
  *   module that may import this one.
- * Dependencies: react, recharts, ./chartData.ts.
+ * Dependencies: react, recharts, ./chartData.ts, ./chartsTip.tsx.
  *
  * Recharts and its d3 and state libraries are about a third of a megabyte,
  * so they live in this chunk and never in the first load. The plots are
@@ -15,6 +15,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   Bar,
@@ -26,7 +27,6 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-  type TooltipContentProps,
 } from "recharts";
 import {
   chartColor,
@@ -35,6 +35,7 @@ import {
   type ChartSeries,
   type ChartSlice,
 } from "./chartData";
+import { PlotTip } from "./chartsTip";
 
 /** What a bar plot draws: flat rows from `plotRows` and its series. */
 export type PlotProps = {
@@ -53,6 +54,9 @@ const ENTRY_MS = 700;
 const AXIS_TICK = { fill: "var(--chart-axis)", fontSize: 12 };
 const PLOT_MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
 const Y_AXIS_WIDTH = 44;
+// What the value axis and the margins take from the plot's width; the
+// category columns share the rest.
+const AXES_WIDTH = Y_AXIS_WIDTH + PLOT_MARGIN.left + PLOT_MARGIN.right;
 const MAX_BAR_WIDTH = 36;
 const BAR_TOP_RADIUS: [number, number, number, number] = [6, 6, 0, 0];
 // A slim ring keeps the bright status fills calm beside the legend.
@@ -78,12 +82,17 @@ export function BarPlot({
 }: PlotProps & { stacked: boolean }) {
   const animate = entryMotionAllowed();
   const top = series.length - 1;
+  const frame = useRef<HTMLDivElement>(null);
+  const columnWidth = (plotWidth: number) =>
+    (plotWidth - AXES_WIDTH) / rows.length;
   return (
-    <WhenSized>
+    <WhenSized frame={frame}>
       <BarChart data={rows} margin={PLOT_MARGIN} accessibilityLayer={false}>
         {axes(format, wholeNumbers)}
         <Tooltip
-          content={tipContent(format)}
+          content={
+            <PlotTip format={format} frame={frame} columnWidth={columnWidth} />
+          }
           cursor={{ fill: "var(--chart-cursor)" }}
         />
         {series.map((s, i) => (
@@ -106,15 +115,10 @@ export function BarPlot({
 
 /**
  * A ring of shares, read clockwise from 12 o'clock in the order given; a
- * share of 0 draws nothing.
+ * share of 0 draws nothing. It has no hover card: the legend beside it
+ * already lists every part with its value and share.
  */
-export function DonutPlot({
-  slices,
-  format,
-}: {
-  slices: readonly ChartSlice[];
-  format: ChartFormat;
-}) {
+export function DonutPlot({ slices }: { slices: readonly ChartSlice[] }) {
   const data = drawnSlices(slices).map(({ color, ...slice }) => ({
     ...slice,
     fill: color,
@@ -122,7 +126,6 @@ export function DonutPlot({
   return (
     <WhenSized>
       <PieChart accessibilityLayer={false}>
-        <Tooltip content={tipContent(format)} />
         <Pie
           data={data}
           dataKey="value"
@@ -143,8 +146,16 @@ export function DonutPlot({
 
 // A plot hidden on phones (display: none) or not yet laid out has no size;
 // Recharts warns "width(0) and height(0)" for it. Draw it once it has one.
-function WhenSized({ children }: { children: ReactElement }) {
-  const frame = useRef<HTMLDivElement>(null);
+// A plot with a hover card passes `frame`, which the card is placed from.
+function WhenSized({
+  children,
+  frame: given,
+}: {
+  children: ReactElement;
+  frame?: RefObject<HTMLDivElement | null>;
+}) {
+  const own = useRef<HTMLDivElement>(null);
+  const frame = given ?? own;
   const [sized, setSized] = useState(false);
   useEffect(() => {
     const el = frame.current;
@@ -154,7 +165,7 @@ function WhenSized({ children }: { children: ReactElement }) {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [frame]);
   return (
     <div ref={frame} className="ds-plot-frame">
       {sized && (
@@ -186,36 +197,6 @@ function axes(format: ChartFormat, wholeNumbers = false): ReactNode {
         width={Y_AXIS_WIDTH}
       />
     </>
-  );
-}
-
-type TipProps = Pick<TooltipContentProps, "active" | "payload" | "label">;
-
-function tipContent(format: ChartFormat) {
-  return ({ active, payload, label }: TipProps) => (
-    <PlotTip active={active} payload={payload} label={label} format={format} />
-  );
-}
-
-// The hover card: the category, then each series with its colour and value.
-function PlotTip({
-  active,
-  payload,
-  label,
-  format,
-}: TipProps & { format: ChartFormat }) {
-  if (!active || !payload.length) return null;
-  return (
-    <div className="ds-chart-tip">
-      {label !== undefined && <strong>{label}</strong>}
-      {payload.map((entry) => (
-        <span key={`${entry.dataKey}-${entry.name}`}>
-          <i style={{ background: entry.color ?? entry.payload?.fill }} />
-          {entry.name}
-          <b>{format(Number(entry.value))}</b>
-        </span>
-      ))}
-    </div>
   );
 }
 
