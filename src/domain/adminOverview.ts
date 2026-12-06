@@ -171,7 +171,8 @@ export function groupAircraftNames(
  * every aircraft without a group and are counted only through their groups.
  * Someone whose read groups there are all owner or board groups gets the
  * owner portal or the board view, not the records, so is not counted as
- * seeing records (`reducedViewGroups` in programs.ts).
+ * seeing records (`reducedViewGroups` in programs.ts); a system
+ * administrator never gets a reduced view, so is.
  *
  * @param aircraft - The aircraft.
  * @param groups - Every group.
@@ -183,7 +184,7 @@ export function groupAircraftNames(
 export function aircraftAccess(
   aircraft: Pick<Aircraft, "uuid" | "programUuid">,
   groups: readonly Group[],
-  members: readonly Pick<Member, "active" | "groupIds">[],
+  members: readonly Pick<Member, "active" | "groupIds" | "isAdmin">[],
 ): AircraftAccess {
   const readable = groups.filter(
     (g) =>
@@ -198,7 +199,9 @@ export function aircraftAccess(
   const people = (grants: (g: Group) => boolean) =>
     members.filter(
       (m) =>
-        m.active && inAny(m, reaching.filter(grants)) && inAny(m, ordinary),
+        m.active &&
+        inAny(m, reaching.filter(grants)) &&
+        (m.isAdmin || inAny(m, ordinary)),
     ).length;
   return {
     groups: reaching,

@@ -193,6 +193,23 @@ describe("aircraftAccess", () => {
     expect(a3.groups.map((g) => g.id)).toContain("a3-owners");
   });
 
+  it("counts a system administrator in an owner group as seeing records", () => {
+    const covering = [
+      ...groups,
+      group("a3-owners", { owner: true, aircraftIds: ["a3"] }),
+    ];
+    const people = [
+      member("admin", { isAdmin: true, groupIds: ["a3-owners"] }),
+      member("owner", { groupIds: ["a3-owners"] }),
+    ];
+    const a3 = aircraftAccess(
+      { uuid: "a3", programUuid: PROGRAM },
+      covering,
+      people,
+    );
+    expect(a3.see).toBe(1);
+  });
+
   it("leaves out groups limited to other aircraft, and unnamed owner groups", () => {
     expect(access("a2")).toMatchObject({ see: 2, fly: 2, maintain: 1 });
     expect(access("a2").groups.map((g) => g.id)).toEqual([
