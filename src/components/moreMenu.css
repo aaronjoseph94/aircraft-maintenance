@@ -1,0 +1,89 @@
+/*
+ * Responsibility: The "More" overflow menu's look: a square ⋯ button and
+ *   the menu of actions it opens.
+ * Layer: UI. Styles for src/components/MoreMenu.tsx.
+ * Dependencies: src/styles/tokens.css, src/styles.css (.button).
+ *
+ * The menu is placed by script in the top layer, so the browser's default
+ * centred popover position is cleared here.
+ */
+.button.small.more-menu-button {
+  justify-content: center;
+  width: var(--control-h-small);
+  padding: 0;
+  flex: none;
+}
+.button.more-menu-button[aria-expanded="true"] {
+  border-color: var(--blue);
+  background: var(--selected);
+}
+/* The 44px touch target of .button.small, kept square. */
+@media (pointer: coarse) {
+  .button.small.more-menu-button {
+    width: var(--control-h-touch);
+  }
+}
+.more-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 220px;
+  max-width: calc(100vw / var(--text-zoom, 1) - 16px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+.more-menu:popover-open {
+  display: grid;
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .more-menu:popover-open {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.more-menu:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.more-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 4px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.more-menu-item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--selected);
+  outline: none;
+}
+.more-menu-item:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+@media (pointer: coarse) {
+  .more-menu-item {
+    min-height: 44px;
+  }
+}
