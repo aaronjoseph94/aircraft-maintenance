@@ -211,6 +211,20 @@ describe("admission", () => {
     expect(admission.programUuid).toBe("");
   });
 
+  it("refuses a system administrator who names a program other than their active one", async () => {
+    await switchAssistantOn(world);
+    await expect(
+      admit("admin", { programUuid: OTHER_PROGRAM }),
+    ).rejects.toThrow(WRONG_PROGRAM);
+    await world.t.run((ctx) =>
+      ctx.db.patch(world.ids.admin.userId, { activeProgramUuid: "" }),
+    );
+    await expect(admit("admin", { programUuid: PROGRAM })).rejects.toThrow(
+      WRONG_PROGRAM,
+    );
+    expect(await rateRows()).toEqual([]);
+  });
+
   it("refuses a person with no Flight Program", async () => {
     await switchAssistantOn(world);
     const person = await newPerson({});

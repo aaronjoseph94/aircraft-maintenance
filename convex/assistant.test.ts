@@ -380,6 +380,14 @@ describe("ask: refused before any provider call", () => {
     expect(stub).not.toHaveBeenCalled();
   });
 
+  it("refuses a system administrator's question for another program, and calls no provider", async () => {
+    await switchOn();
+    const stub = stubModel([{ text: "x" }]);
+    await expectRefused(ask("admin", QUESTION, OTHER_PROGRAM), WRONG_PROGRAM);
+    expect(stub).not.toHaveBeenCalled();
+    expect(await ledger()).toEqual([]);
+  });
+
   it.each([
     ["an empty question", ""],
     ["a blank question", "   \n "],
