@@ -6,51 +6,208 @@
  *   so screen styles never collide with them.
  * Dependencies: src/styles/tokens.css (tokens, keyframes, motion utilities).
  *
- * Hover lifts and entrances sit inside (hover: hover) and (pointer: fine),
- * so touch screens show content at once; tokens.css stops all motion for
- * people who ask for less of it.
+ * Hover lifts sit inside (hover: hover) and (pointer: fine), so none sticks
+ * after a tap; tokens.css stops all motion for people who ask for less.
  */
 
-/* ---------- Page header ---------- */
+/* ---------- Page header ----------
+ * On a routed screen the header is the sky band: ::before paints the band
+ * from the top of the page (the top bar sits on it) down through the header,
+ * and ::after is the rounded top of the content sheet overlapping it. Both
+ * are as wide as the window; the shell clips what falls outside it. Inside a
+ * dialog there is no band: the header is a plain heading. */
 .ds-page-header {
+  --band-fill: var(--band-text);
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: var(--page-gap);
+  gap: 16px 24px;
+  margin-bottom: var(--space-1);
+  padding: var(--space-2) 0 calc(var(--radius-page) + var(--space-6));
+  color: var(--on-band);
 }
-.ds-page-header > div:first-child {
+.ds-page-header::before,
+.ds-page-header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  /* The header is centred in the main area, which is the window's width;
+   * this spans exactly that, so the band meets the top bar. */
+  left: calc(50% - 50vw);
+  width: 100vw;
+  pointer-events: none;
+}
+.ds-page-header::before {
+  /* Tall enough to reach the top of the page past the top bar, the page
+   * padding and any notice above the header. */
+  top: -1200px;
+  bottom: 0;
+  background: var(--band-fill);
+}
+.ds-page-header::after {
+  bottom: -1px;
+  height: var(--radius-page);
+  border-radius: var(--radius-page) var(--radius-page) 0 0;
+  background: var(--bg);
+}
+/* From desktop width the text keeps to the band's dark left half, so the
+ * band can pale to the right. */
+@media (min-width: 1100px) {
+  .ds-page-header {
+    --band-fill: var(--band);
+  }
+  .ds-page-header > .ds-page-heading {
+    max-width: 50%;
+  }
+}
+.ds-page-heading {
+  flex: 1 1 320px;
   min-width: 0;
 }
 .ds-page-header .eyebrow {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
+  color: var(--on-band);
 }
 .ds-page-header h1 {
   margin: 0;
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-light);
   font-size: var(--fs-h1);
-  line-height: 1.08;
+  line-height: 1.1;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
 .ds-accent {
-  color: var(--blue);
+  color: var(--on-band-soft);
 }
 .ds-page-header .ds-page-description {
-  margin: 12px 0 0;
-  color: var(--muted);
+  margin: 10px 0 0;
+  color: var(--on-band);
   font-size: var(--fs-sub);
-  font-weight: var(--fw-light);
+  font-weight: var(--fw-regular);
   line-height: 1.5;
-  max-width: 60ch;
+  max-width: 52ch;
   text-wrap: pretty;
+}
+/* Links and term tips in a description stay readable on the band. */
+.ds-page-header .ds-page-description :is(a, button) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ds-page-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 10px 12px;
   align-items: center;
+  max-width: 100%;
+}
+/* On the band the one primary action is solid white with ink, as blue on
+ * blue would vanish; the rest are glass, like the top bar's controls, so the
+ * primary stands out in both themes. */
+.ds-page-actions .button.primary {
+  background: var(--on-band);
+  color: var(--band-ink);
+  box-shadow: var(--shadow);
+}
+.ds-page-actions .button:not(.primary) {
+  border-color: var(--glass-line);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--on-band);
+}
+.ds-page-actions :is(.text-button, .ds-link) {
+  color: var(--on-band);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ds-page-header :focus-visible {
+  outline-color: var(--band-focus-ink);
+  box-shadow: var(--band-focus-halo);
+}
+/* A header's art keeps a fixed 64:25 box (the aircraft picture's), so the
+ * header does not move while the picture loads. From 760px it takes its own
+ * column on the right, beside the text and actions and never under them;
+ * below that it drops under the text at a smaller size. */
+.ds-page-art {
+  flex: 1 1 100%;
+  max-width: 280px;
+  margin-left: auto;
+  aspect-ratio: 64 / 25;
+  min-width: 0;
+}
+.ds-page-art > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (min-width: 760px) {
+  .ds-page-header.has-art {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(200px, 38%, 520px));
+  }
+  .has-art > :is(.ds-page-heading, .ds-page-actions) {
+    grid-column: 1;
+    max-width: none;
+  }
+  .has-art > .ds-page-art {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    width: 100%;
+    max-width: none;
+  }
+  .has-art:has(> .ds-page-actions) > .ds-page-art {
+    grid-row: 1 / span 2;
+  }
+}
+.ds-dialog .ds-page-header {
+  padding: 0;
+  margin-bottom: var(--page-gap);
+  color: inherit;
+}
+.ds-dialog .ds-page-header::before,
+.ds-dialog .ds-page-header::after {
+  content: none;
+}
+.ds-dialog .ds-page-header :is(.eyebrow, .ds-page-description) {
+  color: var(--muted);
+}
+.ds-dialog .ds-accent {
+  color: var(--blue);
+}
+/* A phone header leaves room for content above the fold (about 300px at
+ * 390px wide): tighter spacing, one full-width primary, and the secondary
+ * actions as a compact wrapping row under it. */
+@media (max-width: 759px) {
+  .ds-page-header {
+    gap: 10px;
+    padding: 0 0 calc(var(--radius-page) + var(--space-1));
+  }
+  .ds-page-header .eyebrow {
+    margin-bottom: 4px;
+  }
+  .ds-page-header .ds-page-description {
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .ds-page-actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .ds-page-actions .button.primary {
+    order: -1;
+    flex: 1 1 100%;
+  }
+  .ds-page-actions .button:not(.primary) {
+    padding: 7px 12px;
+    font-size: var(--control-fs-small);
+    gap: 6px;
+  }
 }
 
 /* ---------- Section heading ---------- */
@@ -90,13 +247,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 6px 2px;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--blue-ink);
-  font-size: 14px;
+  font-size: var(--control-fs);
   font-weight: var(--fw-medium);
   white-space: nowrap;
 }
@@ -105,48 +262,61 @@
   text-underline-offset: 3px;
 }
 
-/* ---------- Status pill ---------- */
+/* ---------- Status pill ----------
+ * A tinted chip with an 8px dot and ink text: the dot and the wash carry
+ * the tone, the word carries the meaning, and no status colours text. */
 .ds-pill {
+  --pill-dot: var(--neutral-dot);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
+  gap: 7px;
+  padding: 4px 11px;
   border-radius: var(--radius-pill);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: var(--fw-medium);
-  line-height: 1.3;
+  line-height: 1.4;
   white-space: nowrap;
-  background: var(--surface2);
-  color: var(--muted);
+  background: var(--neutral-bg);
+  color: var(--text);
 }
 .ds-pill-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--pill-dot);
   flex: none;
 }
 .ds-pill > svg {
   flex: none;
 }
 .ds-tone-good.ds-pill {
+  --pill-dot: var(--good-dot);
   background: var(--good-bg);
-  color: var(--good);
 }
 .ds-tone-warn.ds-pill {
+  --pill-dot: var(--warn-dot);
   background: var(--warn-bg);
-  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+.ds-tone-warn.ds-pill > svg {
+  color: var(--warn-icon);
 }
 .ds-tone-danger.ds-pill {
+  --pill-dot: var(--danger-dot);
   background: var(--danger-bg);
-  color: var(--danger);
 }
 .ds-tone-blue.ds-pill {
-  background: var(--blue-soft);
-  color: var(--blue-on-soft);
+  --pill-dot: var(--active-dot);
+  background: var(--active-bg);
+}
+.ds-tone-review.ds-pill {
+  --pill-dot: var(--review-dot);
+  background: var(--review-bg);
 }
 
-/* ---------- Icon tile: a bare Phosphor icon in its tone ---------- */
+/* ---------- Icon tile: a bare Phosphor icon in its tone ----------
+ * A status icon takes its dot's colour, as a pill's dot does; caution takes
+ * --warn-icon, the one token for every caution icon. */
 .ds-icon-tile {
   display: grid;
   place-items: center;
@@ -154,13 +324,16 @@
   color: var(--blue-ink);
 }
 .ds-tone-good.ds-icon-tile {
-  color: var(--good);
+  color: var(--good-dot);
 }
 .ds-tone-warn.ds-icon-tile {
-  color: var(--warn);
+  color: var(--warn-icon);
 }
 .ds-tone-danger.ds-icon-tile {
-  color: var(--danger);
+  color: var(--danger-dot);
+}
+.ds-tone-review.ds-icon-tile {
+  color: var(--review-dot);
 }
 .ds-tone-neutral.ds-icon-tile {
   color: var(--muted);
@@ -202,50 +375,51 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: var(--page-gap);
 }
-/* From 1100px, --kpi-cols tiles across, each at least 128px: room for the
-   longest label or footnote word at the 12px of a narrow tile (the
-   container rule below). With less room, as with larger text up to about
-   1260px, fewer tiles share a row rather than split words. A track's
-   minimum is an even share of the row (gap 18px), less 1px so rounding
-   never drops a column. */
 @media (min-width: 1100px) {
   .ds-kpi-strip {
-    --kpi-share: calc((100% + 18px) / var(--kpi-cols, 4) - 18px - 1px);
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(max(128px, var(--kpi-share)), 1fr)
-    );
+    grid-template-columns: repeat(var(--kpi-cols, 4), minmax(0, 1fr));
   }
 }
 .ds-stats-strip {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   margin-bottom: 22px;
 }
-/* The column stays the tile's width, so a long label word cannot push the
-   tile's content into its padding. */
+/* Four tiles go two by two until all four fit, never three and an orphan.
+ * :where() keeps this below a screen's own column rule. */
+@media (max-width: 899px) {
+  .ds-stats-strip:where(:has(> :nth-child(4):last-child)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Compact: the counts are a glance, not the page's main content. Overview's
+ * KPI tiles and every screen's stat tiles share one size and look. */
+.ds-kpi-tile,
+.ds-stat-tile {
+  padding: 16px 20px;
+  border-radius: var(--radius-tile);
+  gap: 6px;
+}
 .ds-kpi-tile {
-  padding: 22px 24px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
   align-content: start;
   container-type: inline-size;
 }
 /* When the label's longest word does not fit beside the icon, the icon moves
-   above the label (wrap-reverse) rather than squeeze it until the page's
-   break-anywhere rule cuts words in half. */
+ * above the label (wrap-reverse) rather than squeeze it until the page's
+ * break-anywhere rule cuts words in half. */
 .ds-kpi-label {
   display: flex;
   flex-wrap: wrap-reverse;
   justify-content: space-between;
   gap: 10px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.35;
 }
 /* Breaks only between words; a word wider than the tile ends in an ellipsis.
-   `clip`, unlike `hidden`, keeps the longest word as the label's minimum
-   width, and that minimum is what moves the icon. */
+ * `clip`, unlike `hidden`, keeps the longest word as the label's minimum
+ * width, and that minimum is what moves the icon. */
 .ds-kpi-label > span:first-child {
   flex: 1 1 0;
   max-width: 100%;
@@ -253,10 +427,13 @@
   overflow-wrap: normal;
   text-overflow: ellipsis;
 }
-.ds-kpi-value {
+/* The one style for a summary figure on every screen: light, never bold.
+ * Screens add a status dot beside it, never their own size or weight. */
+.ds-kpi-value,
+.ds-stat-value {
   font-variant-numeric: tabular-nums;
-  font-weight: var(--fw-medium);
-  font-size: var(--fs-kpi);
+  font-weight: var(--fw-light);
+  font-size: 30px;
   line-height: 1;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -274,41 +451,38 @@
   color: var(--blue);
 }
 .ds-kpi-foot {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: var(--fw-light);
   color: var(--muted);
 }
 /* Two tiles across on a phone narrower than about 360 px with larger text:
-   "discrepancies" does not fit at 14 px even on a line of its own. */
+ * "discrepancies" does not fit at 13 px even on a line of its own. */
 @container (max-width: 90px) {
   .ds-kpi-label,
   .ds-kpi-foot {
     font-size: 12px;
   }
 }
+/* A label may wrap; it takes the spare height so the figures in one row of
+ * tiles still line up. */
 .ds-stat-tile {
-  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
 }
-/* One line, ending in an ellipsis where it does not fit, so the values in a
-   row of tiles sit level; with larger text it wraps between words instead
-   (largeText.css). */
 .ds-stat-label {
   display: block;
-  font-size: var(--fs-meta);
+  flex-grow: 1;
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--muted);
-  white-space: nowrap;
+  /* Wraps between words only; a word wider than the tile ends in an
+   * ellipsis rather than being cut by the page's break-anywhere rule. */
   overflow: hidden;
   overflow-wrap: normal;
   text-overflow: ellipsis;
 }
 .ds-stat-value {
   display: block;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--fw-medium);
-  font-size: 28px;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  margin-top: 4px;
   white-space: nowrap;
 }
 @media (max-width: 759px) {
@@ -316,11 +490,13 @@
   .ds-stats-strip {
     gap: 12px;
   }
-  .ds-kpi-tile {
-    padding: 18px;
+  .ds-kpi-tile,
+  .ds-stat-tile {
+    padding: 14px 16px;
   }
-  .ds-kpi-value {
-    font-size: 32px;
+  .ds-kpi-value,
+  .ds-stat-value {
+    font-size: 26px;
   }
 }
 
@@ -384,26 +560,21 @@
   font-size: 13px;
   font-weight: var(--fw-light);
 }
+/* Legacy: a list's column labels, for screens not yet on DataTable. */
 .ds-row-head {
   padding-block: 13px;
   color: var(--muted);
   font-size: 12px;
   font-weight: var(--fw-regular);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-:is(button, a).ds-row:hover,
-button.ds-list-row:hover {
-  background: color-mix(in srgb, var(--surface2) 60%, transparent);
 }
 @media (max-width: 759px) {
   .ds-row-head {
     display: none;
   }
+}
+@media (max-width: 759px) {
   .ds-row {
     padding-inline: 18px;
-  }
-  .ds-row {
     padding-block: 15px;
   }
 }
@@ -460,6 +631,7 @@ button.ds-list-row {
 }
 .ds-list-sub {
   display: block;
+  max-width: var(--meta-measure);
   font-size: 13.5px;
   font-weight: var(--fw-light);
   color: var(--muted);
@@ -515,50 +687,46 @@ button.ds-list-row {
   }
 }
 
-/* ---------- Progress track ---------- */
+/* ---------- Progress track: a rounded bar, never tick marks ---------- */
 .ds-progress {
+  --progress-fill: var(--blue-fill);
   position: relative;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--surface2);
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
 }
 .ds-progress.thin {
-  height: 4px;
+  height: 6px;
 }
 .ds-progress-fill {
   height: 100%;
+  min-width: 0;
   border-radius: inherit;
-  background: var(--blue);
+  background: var(--progress-fill);
   transition: width var(--dur-bar) var(--ease);
 }
 .ds-progress-marker {
   position: absolute;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--surface);
-  border: 3px solid var(--blue);
+  border: 4px solid var(--progress-fill);
   transform: translate(-50%, -50%);
   box-shadow: var(--shadow-xs);
 }
-.ds-tone-good > .ds-progress-fill {
-  background: var(--good);
+.ds-tone-good.ds-progress {
+  --progress-fill: var(--good-dot);
 }
-.ds-tone-warn > .ds-progress-fill {
-  background: var(--warn);
+.ds-tone-warn.ds-progress {
+  --progress-fill: var(--warn-dot);
 }
-.ds-tone-danger > .ds-progress-fill {
-  background: var(--danger);
+.ds-tone-danger.ds-progress {
+  --progress-fill: var(--danger-dot);
 }
-.ds-tone-good > .ds-progress-marker {
-  border-color: var(--good);
-}
-.ds-tone-warn > .ds-progress-marker {
-  border-color: var(--warn);
-}
-.ds-tone-danger > .ds-progress-marker {
-  border-color: var(--danger);
+.ds-tone-neutral.ds-progress {
+  --progress-fill: var(--neutral-dot);
 }
 
 /* ---------- Switch ---------- */
@@ -566,7 +734,7 @@ button.ds-list-row {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: var(--control-h);
   color: var(--text);
   font-size: 15px;
   cursor: pointer;
@@ -600,7 +768,7 @@ button.ds-list-row {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--on-blue);
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.25);
   transition: transform var(--dur-slow) var(--ease);
 }
@@ -621,7 +789,7 @@ button.ds-list-row {
   cursor: not-allowed;
 }
 
-/* ---------- Chips: Segmented and FilterChips ----------
+/* ---------- Chips: Segmented and .ds-chips rows ----------
  * One row of pill buttons; the chosen one is filled cobalt. The row scrolls
  * sideways inside itself rather than widening a phone's page, and its
  * padding keeps the chips' shadows and focus rings from being clipped. */
@@ -629,8 +797,13 @@ button.ds-list-row {
 .ds-chips {
   display: flex;
   gap: 8px;
-  max-width: 100%;
-  margin: -4px;
+  /* The row bleeds past its box by its padding, so its cap is the box plus
+   * that bleed. A plain 100% sized the row to its own flex line minus the
+   * bleed, so it scrolled and clipped its last chip. A row set flush sets
+   * the bleed to 0, never the margin alone. */
+  --chip-bleed: 4px;
+  max-width: calc(100% + 2 * var(--chip-bleed));
+  margin: calc(-1 * var(--chip-bleed));
   padding: 4px 4px 6px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -639,36 +812,40 @@ button.ds-list-row {
   flex-wrap: wrap;
   overflow: visible;
 }
+.ds-page-actions > .ds-segmented {
+  --chip-bleed: 0px;
+}
 .ds-segmented > :is(button, a),
 .ds-chip {
   display: inline-flex;
   align-items: center;
   flex: none;
   gap: 7px;
-  min-height: 40px;
-  padding: 8px 15px;
-  border: 1px solid var(--border);
+  min-height: var(--control-h-small);
+  padding: var(--control-pad-y-small) var(--control-pad-x-small);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  color: var(--muted);
-  box-shadow: var(--shadow-xs);
+  color: var(--text);
   font: inherit;
-  font-size: var(--fs-meta);
+  font-size: var(--control-fs-small);
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-slow),
-    color var(--dur-slow),
-    border-color var(--dur-slow);
+    background-color var(--dur),
+    color var(--dur),
+    border-color var(--dur),
+    transform var(--dur-fast) var(--ease);
 }
-/* Not the chosen chip: ink on its cobalt fill would fall below 4.5:1. */
+/* Not the chosen chip, which keeps its blue fill under the pointer. */
 :is(.ds-segmented > :is(button, a), .ds-chip):hover:not(
     .active,
     [aria-pressed="true"],
     [aria-current="page"],
     [aria-selected="true"]
   ) {
-  color: var(--text);
+  background: var(--selected);
+  border-color: var(--selected-ring);
 }
 .ds-segmented > :is([aria-pressed="true"], [aria-current="page"]),
 .ds-segmented > [aria-selected="true"],
@@ -678,12 +855,82 @@ button.ds-list-row {
   border-color: var(--blue-fill);
   color: var(--on-blue);
   font-weight: var(--fw-medium);
-  box-shadow: var(--shadow);
 }
 .ds-seg-count {
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   opacity: 0.75;
+}
+
+/* ---------- Pills on phones ----------
+ * Below 760px every pill steps down a size, and a row of chips stays one
+ * line that scrolls sideways (.ds-strip gives a screen's own chip row the
+ * same behaviour). Chips stay at least 32px tall with 6px between them:
+ * above WCAG 2.2's 24px target size, below the 44px of the main buttons.
+ * Status pills are not tap targets, so they shrink to about 24px.
+ *
+ * The trailing edge fades to hint at more chips. The row's end padding is
+ * as wide as the fade, so a row that fits, or one scrolled to its end,
+ * shows every chip whole. The fade is static, not scroll-driven: a scroll
+ * timeline's animation never finishes, and waits for animations to end
+ * would hang on it. scroll-padding keeps a chip that Tab brings into view
+ * clear of the fade. */
+@media (max-width: 759px) {
+  .ds-segmented,
+  .ds-chips:not(.wrap),
+  .ds-strip {
+    --strip-fade: 20px;
+    gap: 6px;
+    max-width: calc(100% + 2 * var(--chip-bleed));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--strip-fade);
+    padding-inline-end: var(--strip-fade);
+    mask-image: linear-gradient(to left, transparent, #000 var(--strip-fade));
+  }
+  /* The same room as .ds-segmented keeps focus rings from being clipped.
+   * Positioned, so visually hidden (absolute) text in a chip scrolls with
+   * the row instead of widening the page. */
+  .ds-strip {
+    --chip-bleed: 4px;
+    position: relative;
+    margin-inline: calc(-1 * var(--chip-bleed));
+    padding-block: 4px 6px;
+    padding-left: 4px;
+  }
+  .ds-chips.wrap {
+    gap: 6px;
+  }
+  :is(.ds-segmented, .ds-chips:not(.wrap), .ds-strip)::-webkit-scrollbar {
+    display: none;
+  }
+  :is(.ds-segmented, .ds-chips, .ds-strip) > * {
+    scroll-snap-align: start;
+  }
+  .ds-segmented > :is(button, a),
+  .ds-chip {
+    gap: 5px;
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+  :is(.ds-segmented > :is(button, a), .ds-chip) > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .ds-seg-count {
+    font-size: 12px;
+  }
+  .ds-pill {
+    gap: 5px;
+    padding: 3px 9px;
+  }
+  .ds-pill-dot {
+    width: 7px;
+    height: 7px;
+  }
 }
 
 /* ---------- Notice bar ---------- */
@@ -720,19 +967,19 @@ button.ds-list-row {
   background: var(--warn-bg);
 }
 .ds-notice.ds-tone-warn > .ds-notice-icon {
-  color: var(--warn);
+  color: var(--warn-icon);
 }
 .ds-notice.ds-tone-danger {
   background: var(--danger-bg);
 }
 .ds-notice.ds-tone-danger > .ds-notice-icon {
-  color: var(--danger);
+  color: var(--danger-dot);
 }
 .ds-notice.ds-tone-good {
   background: var(--good-bg);
 }
 .ds-notice.ds-tone-good > .ds-notice-icon {
-  color: var(--good);
+  color: var(--good-dot);
 }
 .ds-notice.ds-tone-neutral {
   background: var(--surface2);
@@ -752,7 +999,7 @@ button.ds-list-row {
   font-size: 15px;
   font-weight: var(--fw-light);
 }
-.ds-empty :is(h1, h3) {
+.ds-empty h3 {
   margin: 0 0 6px;
   color: var(--text);
   font-size: 17px;
@@ -772,8 +1019,8 @@ button.ds-list-row {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: var(--control-h-small);
+  height: var(--control-h-small);
   border-radius: 50%;
   border: 0;
   background: var(--surface2);
@@ -781,7 +1028,8 @@ button.ds-list-row {
   cursor: pointer;
   transition:
     background-color var(--dur-fast),
-    color var(--dur-fast);
+    color var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
 }
 .ds-round-button:hover {
   background: var(--blue-soft);
@@ -789,11 +1037,11 @@ button.ds-list-row {
 }
 /* Legacy: for the dark panels of screens not yet moved to white. */
 .ds-round-button.on-navy {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: color-mix(in srgb, var(--on-band) 12%, transparent);
+  color: var(--on-band);
 }
 .ds-round-button.on-navy:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--on-band) 20%, transparent);
 }
 
 /* ---------- Dialog: centred modal ≥760px, bottom sheet below ---------- */
@@ -812,7 +1060,7 @@ dialog.ds-dialog {
   place-items: center;
   overflow: hidden;
   color: var(--text);
-  animation: fade 0.2s both;
+  animation: fade var(--dur) both;
 }
 dialog.ds-dialog:not([open]) {
   display: none;
@@ -834,7 +1082,7 @@ html:has(dialog.ds-dialog[open]) {
   color: var(--text);
   border-radius: var(--radius-modal);
   box-shadow: var(--shadow-overlay);
-  animation: pop 0.4s var(--ease) both;
+  animation: pop var(--dur-slow) var(--ease) both;
   text-align: left;
 }
 .ds-dialog.narrow .ds-dialog-panel {
@@ -895,7 +1143,7 @@ html:has(dialog.ds-dialog[open]) {
     width: 100%;
     max-height: 92vh;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    animation: sheet 0.35s var(--ease) both;
+    animation: sheet var(--dur-slow) var(--ease) both;
   }
   .ds-dialog-header {
     padding: 20px 18px 8px;
@@ -944,7 +1192,7 @@ html:has(dialog.ds-dialog[open]) {
 .ds-skeleton-line,
 .ds-skeleton-card {
   display: block;
-  background: var(--surface2);
+  background: var(--border);
   animation: ds-pulse 1.4s ease-in-out infinite;
 }
 .ds-skeleton-line {
@@ -959,6 +1207,13 @@ html:has(dialog.ds-dialog[open]) {
 }
 .ds-skeleton.section .ds-skeleton-line.title {
   height: 20px;
+}
+/* The page placeholder's heading sits on the band, as the heading will. */
+.ds-skeleton-head.ds-page-header {
+  justify-content: start;
+}
+.ds-page-header > .ds-skeleton-line {
+  background: var(--glass-line);
 }
 .ds-skeleton-cards {
   display: grid;
@@ -1021,7 +1276,7 @@ html:has(dialog.ds-dialog[open]) {
   max-height: 56px;
 }
 /* Most logos are drawn for white paper and vanish on the dark theme, so
-   there the logo sits on a white tile. */
+ * there the logo sits on a white tile. */
 .dark .ds-wordmark-logo img {
   padding: 4px 6px;
   border-radius: var(--radius-tile);
@@ -1044,18 +1299,29 @@ html:has(dialog.ds-dialog[open]) {
   gap: 10px;
   margin-left: auto;
 }
+/* A toolbar's filters stand as tall as its search field and buttons, so the
+ * row keeps one height. Phones keep their smaller chips (below). */
+@media (min-width: 760px) {
+  .ds-toolbar :is(.ds-segmented > :is(button, a), .ds-chip) {
+    min-height: var(--control-h);
+  }
+}
+.ds-toolbar .ds-select {
+  min-height: var(--control-h);
+  padding-block: 6px;
+}
 
 /* ---------- Search field ---------- */
 .ds-search {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   background: var(--surface);
   border-radius: 13px;
   box-shadow: var(--shadow-xs);
-  padding: 0 14px;
-  min-height: 46px;
+  padding: 0 13px;
+  min-height: var(--control-h);
   color: var(--muted);
   flex: 0 1 260px;
   min-width: 150px;
@@ -1071,26 +1337,44 @@ html:has(dialog.ds-dialog[open]) {
   width: 100%;
   min-width: 0;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--control-fs);
   color: var(--text);
   padding: 0;
-  min-height: 40px;
+  min-height: calc(var(--control-h) - 2px);
 }
 
-/* ---------- Motion for mouse-and-keyboard screens ---------- */
+/* ---------- Motion ----------
+ * Pressing a chip or a round button gives a little, and entrances play, on
+ * every kind of screen; hover states are for mouse-and-keyboard screens. The
+ * page header's text rises, not the header, so the band behind it stays
+ * put. tokens.css stops all of it under prefers-reduced-motion. */
+:is(.ds-chip, .ds-segmented > :is(button, a), .ds-round-button):active {
+  transform: scale(var(--press-scale));
+}
+.ds-page-heading,
+.ds-page-actions,
+.ds-page-art {
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+.ds-page-actions,
+.ds-page-art {
+  animation-delay: var(--stagger);
+}
+.ds-kpi-strip,
+.ds-stats-strip {
+  animation: rise var(--dur-slow) var(--stagger) var(--ease) both;
+}
+.ds-list-card,
+.ds-rows {
+  animation: rise var(--dur-slow) calc(var(--stagger) * 2) var(--ease) both;
+}
+.ds-progress-fill {
+  transform-origin: left;
+  animation: grow var(--dur-bar) var(--ease) both;
+}
 @media (hover: hover) and (pointer: fine) {
-  .ds-page-header {
-    animation: rise 0.5s var(--ease) both;
-  }
-  .ds-kpi-strip,
-  .ds-stats-strip {
-    animation: rise 0.5s 0.06s var(--ease) both;
-  }
-  .ds-list-card,
-  .ds-rows {
-    animation: rise 0.5s 0.1s var(--ease) both;
-  }
-  .ds-progress-fill {
-    animation: grow var(--dur-bar) var(--ease) both;
+  .ds-page-actions .button:not(.primary):hover:not(:disabled) {
+    border-color: var(--on-band);
+    background: var(--band-ink);
   }
 }
