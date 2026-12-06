@@ -12,7 +12,13 @@ import { describe, expect, it, vi } from "vitest";
 import { demoSnapshot } from "../data/demo";
 import type { Snapshot } from "../domain/model";
 import type { WorkOrder } from "../domain/workOrders";
-import { WorkOrderCosts } from "./WorkOrderCosts";
+import {
+  LABOR_SORTS,
+  OTHER_SORTS,
+  PART_SORTS,
+  WorkOrderCosts,
+} from "./WorkOrderCosts";
+import { sortRows } from "../domain/tableView";
 
 const base = demoSnapshot();
 const workspace = { snapshot: base as Snapshot, online: true, connected: true };
@@ -92,5 +98,29 @@ describe("WorkOrderCosts", () => {
 
   it("renders nothing for a user without maintenance permission", () => {
     expect(render(pilot)).toBe("");
+  });
+});
+
+describe("cost table sorts", () => {
+  it("orders labor by technician, parts by amount and other costs by date", () => {
+    type Labor = Parameters<typeof LABOR_SORTS.technician.value>[0];
+    type Part = Parameters<typeof PART_SORTS.amount.value>[0];
+    type Other = Parameters<typeof OTHER_SORTS.date.value>[0];
+    const labor = ["Maya", "Ali", "Kim"].map(
+      (technician) => ({ technician }) as Labor,
+    );
+    const parts = [300, 100, 200].map((totalCents) => ({ totalCents }) as Part);
+    const other = ["2026-03-01", "2026-01-01", "2026-02-01"].map(
+      (date) => ({ date }) as Other,
+    );
+    expect(
+      sortRows(labor, LABOR_SORTS.technician, "asc").map((e) => e.technician),
+    ).toEqual(["Ali", "Kim", "Maya"]);
+    expect(
+      sortRows(parts, PART_SORTS.amount, "desc").map((p) => p.totalCents),
+    ).toEqual([300, 200, 100]);
+    expect(sortRows(other, OTHER_SORTS.date, "asc").map((e) => e.date)).toEqual(
+      ["2026-01-01", "2026-02-01", "2026-03-01"],
+    );
   });
 });

@@ -40,20 +40,23 @@ type View = {
   run: (command: CostCommand) => Promise<void>;
 };
 type ViewProps = { view: View };
-const LABOR_SORTS = {
+/** How each sortable column of the labor table orders its entries. */
+export const LABOR_SORTS = {
   date: { type: "date", value: (e) => e.date },
   technician: { type: "text", value: (e) => e.technician },
   hours: { type: "number", value: (e) => laborSeconds(e) },
   rate: { type: "number", value: (e) => e.rateCents ?? 0 },
   amount: { type: "number", value: (e) => laborCents(e) },
 } satisfies TableSorts<Costs["labor"][number]>;
-const PART_SORTS = {
+/** How each sortable column of the parts issued table orders its lines. */
+export const PART_SORTS = {
   part: { type: "text", value: (p) => p.partNumber },
   quantity: { type: "number", value: (p) => p.quantity },
   unitCost: { type: "number", value: (p) => p.unitCents },
   amount: { type: "number", value: (p) => p.totalCents },
 } satisfies TableSorts<Costs["parts"][number]>;
-const OTHER_SORTS = {
+/** How each sortable column of the other costs table orders its entries. */
+export const OTHER_SORTS = {
   date: { type: "date", value: (e) => e.date },
   description: { type: "text", value: (e) => e.description },
   amount: { type: "number", value: (e) => e.amountCents },
