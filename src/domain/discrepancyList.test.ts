@@ -14,6 +14,7 @@ import {
   mayHaveOlderWorkOrders,
   reportStanding,
   reportWorkOrders,
+  safetyFirst,
 } from "./discrepancyList";
 import type { Discrepancy, Snapshot } from "./model";
 import type { TaskCard } from "./taskCards";
@@ -96,6 +97,67 @@ describe("listedReports", () => {
       reports: [],
       anyListed: false,
     });
+  });
+});
+
+describe("safetyFirst", () => {
+  const PAGE = 10;
+  const grounding = (uuid: string, createdAt: number) =>
+    report(uuid, { grounding: true, createdAt });
+  const expired = (uuid: string, createdAt: number) =>
+    report(uuid, { deferral: deferral("2026-11-01"), createdAt });
+
+  it("puts grounding and expired reports first, then the rest, newest first", () => {
+    const reports = [
+      report("open-new", { createdAt: 9 }),
+      report("deferred", { deferral: deferral("2026-12-01"), createdAt: 8 }),
+      report("fixed", { grounding: true, status: "resolved", createdAt: 7 }),
+      expired("expired-old", 1),
+      report("open-old", { createdAt: 2 }),
+      grounding("grounding", 3),
+    ];
+    expect(safetyFirst(reports, TODAY).map((d) => d.uuid)).toEqual([
+      "grounding",
+      "expired-old",
+      "open-new",
+      "deferred",
+      "fixed",
+      "open-old",
+    ]);
+  });
+
+  it("keeps reports created together in their order and leaves the input", () => {
+    const reports = [report("a"), grounding("g1", 0), report("b")];
+    reports.push(grounding("g2", 0));
+    const before = reports.map((d) => d.uuid);
+    expect(safetyFirst(reports, TODAY).map((d) => d.uuid)).toEqual([
+      "g1",
+      "g2",
+      "a",
+      "b",
+    ]);
+    expect(reports.map((d) => d.uuid)).toEqual(before);
+  });
+
+  it("brings every grounding or expired report onto the first page", () => {
+    // 25 reports, newest first by uuid number; the 8 that ground the
+    // aircraft are among the oldest, so newest first would page them out.
+    const reports = Array.from({ length: 25 }, (_, i) => {
+      const at = 100 - i;
+      if (i % 3 === 0 && i >= 6) return grounding(`g${i}`, at);
+      if (i === 23) return expired(`x${i}`, at);
+      return report(`o${i}`, { createdAt: at });
+    });
+    const grounds = (d: Discrepancy) => /^[gx]/.test(d.uuid);
+    expect(reports.slice(0, PAGE).filter(grounds)).toHaveLength(2);
+    const firstPage = safetyFirst(reports, TODAY).slice(0, PAGE);
+    expect(firstPage.filter(grounds)).toHaveLength(
+      reports.filter(grounds).length,
+    );
+    const many = Array.from({ length: 25 }, (_, i) =>
+      i % 2 ? grounding(`g${i}`, i) : report(`o${i}`, { createdAt: 50 + i }),
+    );
+    expect(safetyFirst(many, TODAY).slice(0, PAGE).every(grounds)).toBe(true);
   });
 });
 
