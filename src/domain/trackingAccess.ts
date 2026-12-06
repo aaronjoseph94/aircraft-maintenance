@@ -28,7 +28,7 @@ import type {
 export const TRACKING_DENIED_MESSAGE =
   "You do not have permission to see tracking for this aircraft.";
 
-/** The position fields the fleet map shows of any program's aircraft. */
+/** The position fields All aircraft shows; the provider names the credit. */
 export const FLEET_REPORT_FIELDS = [
   "latitude",
   "longitude",
@@ -93,8 +93,8 @@ export function trackingScreenShown(s: Snapshot): boolean {
 }
 
 /**
- * A stored position as the fleet map shows it to anyone signed in
- * (ADR-0021).
+ * A stored position as All aircraft shows it to whoever
+ * `fleetAircraftVisible` lets see the aircraft (ADR-0021).
  *
  * @param position - The aircraft's last position found, if any.
  * @returns `FLEET_REPORT_FIELDS` only; null without a position.
