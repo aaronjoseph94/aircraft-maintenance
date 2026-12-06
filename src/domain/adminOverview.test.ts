@@ -170,6 +170,29 @@ describe("aircraftAccess", () => {
     ]);
   });
 
+  it("does not count owner or board members as seeing records", () => {
+    const covering = [
+      ...groups,
+      group("a3-owners", { owner: true, aircraftIds: ["a3"] }),
+      group("board", { board: true }),
+      group("a3-pilots", { aircraftIds: ["a3"], permissions: ["read"] }),
+    ];
+    const reduced = [
+      member("owner", { groupIds: ["a3-owners"] }),
+      member("director", { groupIds: ["board", "a3-owners"] }),
+      // An ordinary group as well gives the workspace, where the owner
+      // group's aircraft are records too.
+      member("both", { groupIds: ["a3-owners", "mechanics"] }),
+    ];
+    const a3 = aircraftAccess(
+      { uuid: "a3", programUuid: PROGRAM },
+      covering,
+      reduced,
+    );
+    expect(a3.see).toBe(1);
+    expect(a3.groups.map((g) => g.id)).toContain("a3-owners");
+  });
+
   it("leaves out groups limited to other aircraft, and unnamed owner groups", () => {
     expect(access("a2")).toMatchObject({ see: 2, fly: 2, maintain: 1 });
     expect(access("a2").groups.map((g) => g.id)).toEqual([

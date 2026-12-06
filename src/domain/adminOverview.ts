@@ -169,31 +169,37 @@ export function groupAircraftNames(
  * only in the aircraft's Flight Program and with `read`, as on the server; a
  * program-administrator group grants everything. System administrators reach
  * every aircraft without a group and are counted only through their groups.
+ * Someone whose read groups there are all owner or board groups gets the
+ * owner portal or the board view, not the records, so is not counted as
+ * seeing records (`reducedViewGroups` in programs.ts).
  *
  * @param aircraft - The aircraft.
  * @param groups - Every group.
  * @param members - Every account; disabled ones are not counted.
  * @returns The groups reaching the aircraft, and how many active people can
- *   see it, add flights to it, and manage its maintenance; a person in two
- *   groups counts once.
+ *   see its records, add flights to it, and manage its maintenance; a person
+ *   in two groups counts once.
  */
 export function aircraftAccess(
   aircraft: Pick<Aircraft, "uuid" | "programUuid">,
   groups: readonly Group[],
   members: readonly Pick<Member, "active" | "groupIds">[],
 ): AircraftAccess {
-  const reaching = groups.filter(
+  const readable = groups.filter(
     (g) =>
-      g.programUuid === aircraft.programUuid &&
-      g.permissions.includes("read") &&
-      groupCoversAircraft(g, aircraft.uuid),
+      g.programUuid === aircraft.programUuid && g.permissions.includes("read"),
   );
-  const people = (grants: (g: Group) => boolean) => {
-    const granting = reaching.filter(grants);
-    return members.filter(
-      (m) => m.active && granting.some((g) => m.groupIds.includes(g.id)),
+  const reaching = readable.filter((g) =>
+    groupCoversAircraft(g, aircraft.uuid),
+  );
+  const ordinary = readable.filter((g) => !g.owner && !g.board);
+  const inAny = (m: Pick<Member, "groupIds">, list: readonly Group[]) =>
+    list.some((g) => m.groupIds.includes(g.id));
+  const people = (grants: (g: Group) => boolean) =>
+    members.filter(
+      (m) =>
+        m.active && inAny(m, reaching.filter(grants)) && inAny(m, ordinary),
     ).length;
-  };
   return {
     groups: reaching,
     see: people(() => true),
