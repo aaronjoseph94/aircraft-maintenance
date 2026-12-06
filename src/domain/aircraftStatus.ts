@@ -207,6 +207,10 @@ export function groundedDuringFlight(
 /** Shortest dispatch-override reason accepted, in characters after trimming. */
 export const MIN_OVERRIDE_REASON = 10;
 
+/** The refusal for an override from a user without the access to make one. */
+export const OVERRIDE_REFUSAL =
+  "Only maintenance for this aircraft or a Flight Program administrator can override a grounded aircraft.";
+
 /**
  * A grounding override stored with the flight: who, when, why, and the
  * grounding reasons at that moment. `items` is absent on overrides recorded
@@ -241,9 +245,10 @@ export const canOverrideDispatch = (s: Snapshot) =>
  * @returns The override to store with the flight, with the grounding reasons
  *   at `now`; undefined when the aircraft is not grounded (a reason given is
  *   then unused). The override resolves nothing: the items stay open.
- * @throws {Rejection} When a non-administrator gives a reason (even if not
- *   grounded); "<registration> is grounded: <reasons>. …" without a reason;
- *   "Explain the dispatch override in 10–1000 characters." for a bad reason.
+ * @throws {Rejection} OVERRIDE_REFUSAL when a user who may not override gives
+ *   a reason (even if not grounded); "<registration> is grounded: <reasons>.
+ *   …" without a reason; "Explain the dispatch override in 10–1000
+ *   characters." for a bad reason.
  */
 export function dispatchGate(
   s: Snapshot,
@@ -253,9 +258,7 @@ export function dispatchGate(
   now = Date.now(),
 ): DispatchOverride | undefined {
   if (overrideReason !== undefined && !canOverrideDispatch(s))
-    throw new Rejection(
-      "Only a Flight Program administrator can override a grounded aircraft.",
-    );
+    throw new Rejection(OVERRIDE_REFUSAL);
   const status = aircraftStatus(s, aircraftUuid, today);
   if (status.level !== "grounded") return undefined;
   const registration =
@@ -263,7 +266,7 @@ export function dispatchGate(
     "This aircraft";
   if (overrideReason === undefined)
     throw new Rejection(
-      `${registration} is grounded: ${status.reasons.map((r) => r.label).join("; ")}. Resolve these items or ask a Flight Program administrator to override.`,
+      `${registration} is grounded: ${status.reasons.map((r) => r.label).join("; ")}. Resolve or defer these items, or ask maintenance or a Flight Program administrator to override.`,
     );
   const reason = overrideReason.trim();
   if (

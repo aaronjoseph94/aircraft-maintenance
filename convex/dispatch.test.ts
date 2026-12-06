@@ -5,7 +5,8 @@
  *   deferrals.
  * Layer: Test. convex-test suite; never shipped in the build.
  * Dependencies: convex/operations.ts (submit, deferDiscrepancy),
- *   convex/schema.ts, src/domain/model.ts, src/data/demo.ts (fixture).
+ *   convex/schema.ts, src/domain/model.ts, src/domain/aircraftStatus.ts,
+ *   src/data/demo.ts (fixture).
  */
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
@@ -15,6 +16,7 @@ import schema from "./schema";
 import { demoSnapshot } from "../src/data/demo";
 import type { FlightInput } from "../src/domain/model";
 import { localDate } from "../src/domain/model";
+import { OVERRIDE_REFUSAL } from "../src/domain/aircraftStatus";
 
 const modules = import.meta.glob([
   "./**/*.ts",
@@ -173,14 +175,14 @@ describe("dispatch gate at submission", () => {
       pilot.mutation(api.operations.submit, { operation: flight(ids.pilot) }),
     ).rejects.toThrow("Annual inspection overdue");
   });
-  it("rejects overrides from non-administrators", async () => {
+  it("rejects overrides from flight-only pilots", async () => {
     const { t, pilot, ids, flight, report } = await fixture();
     await t.run((ctx) => ctx.db.insert("discrepancies", report()));
     await expect(
       pilot.mutation(api.operations.submit, {
         operation: flight(ids.pilot, "Ferry flight to the repair shop"),
       }),
-    ).rejects.toThrow("Only a Flight Program administrator");
+    ).rejects.toThrow(OVERRIDE_REFUSAL);
   });
   it("stores a program administrator override on the flight and in the audit log", async () => {
     const { t, admin, ids, flight, report } = await fixture();

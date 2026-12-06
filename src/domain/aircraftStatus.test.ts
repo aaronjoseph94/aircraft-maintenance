@@ -17,6 +17,7 @@ import { demoSnapshot } from "../data/demo";
 import {
   aircraftStatus,
   dispatchGate,
+  OVERRIDE_REFUSAL,
   earliestLocalDate,
   groundedDuringFlight,
   shownAircraftStatus,
@@ -529,13 +530,13 @@ describe("dispatch gate", () => {
       dispatchGate(demoSnapshot(), N206, "Ferry flight to repair shop", today),
     ).toBe(undefined);
   });
-  it("rejects overrides from non-administrators, even when not grounded", () => {
+  it("rejects overrides from flight-only users, even when not grounded", () => {
     expect(() =>
       dispatchGate(pilot(grounded()), N206, "Ferry flight approved", today),
-    ).toThrow("Only a Flight Program administrator");
+    ).toThrow(OVERRIDE_REFUSAL);
     expect(() =>
       dispatchGate(pilot(setup()), N206, "Ferry flight approved", today),
-    ).toThrow("Only a Flight Program administrator");
+    ).toThrow(OVERRIDE_REFUSAL);
     expect(() =>
       dispatchGate(pilot(grounded()), N206, undefined, today),
     ).toThrow("is grounded");
