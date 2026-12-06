@@ -8,7 +8,11 @@
  * arranges the rows a screen already holds.
  */
 
-/** Rows on one page of any table or long list. */
+/**
+ * Rows shown on one page of a table or long list. A screen's load size (how
+ * many records one request or "Show more" brings in) is a separate, larger
+ * number and is not this one.
+ */
 export const PAGE_SIZE = 10;
 
 /** Stands for the hidden pages in a {@link pageNumbers} list. */

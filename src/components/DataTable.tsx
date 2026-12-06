@@ -102,9 +102,9 @@ export interface TableView<Row, Key extends string> {
   motionKey: string;
 }
 
-/** One column of a {@link DataTable}. */
-export interface DataTableColumn<Row> {
-  key: string;
+/** One column of a {@link DataTable}; `Key` is the union of its keys. */
+export interface DataTableColumn<Row, Key extends string = string> {
+  key: Key;
   header: ReactNode;
   cell(row: Row): ReactNode;
   /** Right-aligns the column, header included. */
@@ -294,24 +294,33 @@ export function Pager(props: PagerProps) {
 }
 
 /**
+ * What {@link DataTable} takes. Name the column keys as `Key` (a union of
+ * string literals) and `initialSort` accepts only one of them.
+ */
+export interface DataTableProps<Row, Key extends string = string> {
+  /** The table's accessible name. */
+  label: string;
+  /** Define outside the component, as for {@link useTableView}'s `sorts`. */
+  columns: readonly DataTableColumn<Row, Key>[];
+  rows: readonly Row[];
+  /** A stable key for each row. */
+  rowKey(row: Row): string;
+  /** The column and direction to start sorted by. */
+  initialSort?: SortState<Key>;
+  /** As {@link TableViewOptions.resetKey}. */
+  resetKey?: string | number;
+}
+
+/**
  * A simple table built from column definitions: sortable headers, 10 rows a
  * page and the pager, inside the scrolling `.table-wrap`. Tables with their
  * own row markup use {@link useTableView} directly.
  *
- * @param props.label - The table's accessible name.
- * @param props.columns - Define outside the component, as for the hook.
- * @param props.rowKey - A stable key for each row.
- * @param props.initialSort - A column key and direction to start sorted by.
- * @param props.resetKey - As {@link TableViewOptions.resetKey}.
+ * @param props - See {@link DataTableProps}.
  */
-export function DataTable<Row>(props: {
-  label: string;
-  columns: readonly DataTableColumn<Row>[];
-  rows: readonly Row[];
-  rowKey(row: Row): string;
-  initialSort?: SortState;
-  resetKey?: string | number;
-}) {
+export function DataTable<Row, Key extends string = string>(
+  props: DataTableProps<Row, Key>,
+) {
   const { columns, rowKey, initialSort, resetKey } = props;
   const sorts = useMemo(() => sortsOf(columns), [columns]);
   const view = useTableView(props.rows, sorts, { initialSort, resetKey });

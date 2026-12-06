@@ -24,6 +24,7 @@ import {
   usePagedList,
   useTableView,
   type DataTableColumn,
+  type DataTableProps,
   type PagerProps,
   type SortState,
   type TableSorts,
@@ -258,6 +259,31 @@ describe("DataTable", () => {
     expect(text(html)).toBe("ToolDue atOpen");
     expect(html).not.toContain("<td");
     expect(html).not.toContain("<nav");
+  });
+
+  // Naming the column keys makes the compiler check initialSort against them.
+  it("starts sorted by one of its named column keys", () => {
+    type Key = "tag" | "due";
+    const named: DataTableColumn<Tool, Key>[] = [
+      { key: "tag", header: "Tool", cell: (tool) => tool.tag, sort: SORTS.tag },
+      {
+        key: "due",
+        header: "Due at",
+        cell: (tool) => tool.dueHours,
+        numeric: true,
+        sort: SORTS.due,
+      },
+    ];
+    const props = {
+      label: "Tools",
+      columns: named,
+      rows: TOOLS,
+      rowKey: (tool) => tool.tag,
+      initialSort: { key: "due", direction: "desc" },
+    } satisfies DataTableProps<Tool, Key>;
+    const html = render(h(DataTable<Tool, Key>, props));
+    expect(html).toContain('aria-sort="descending" class="dt-th dt-num"');
+    expect(cells(html)[0]).toBe("T-12");
   });
 });
 
