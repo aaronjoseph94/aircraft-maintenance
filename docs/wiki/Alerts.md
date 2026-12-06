@@ -17,17 +17,19 @@ soon: 100-hour inspection" for N206DF, with 8.8 hours remaining. Alex chose
 
 ## What raises an alert
 
-| Alert                                                                        | Who gets it                                                                | Urgent |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------ |
-| Inspection, AD or component limit due soon                                   | Members who can read the aircraft                                          |        |
-| Inspection or AD overdue, component past its limit                           | Members who can read the aircraft                                          | Yes    |
-| Aircraft grounded                                                            | Members who can read the aircraft                                          | Yes    |
-| AD to review                                                                 | Members who can read the aircraft                                          |        |
-| FAA documents to review                                                      | Members who can read the aircraft                                          |        |
-| Your own certificate, medical or IA renewal: expiring in 30 days, or expired | You                                                                        |        |
-| Expiring date coming due                                                     | Program dates: program administrators; system dates: system administrators |        |
-| Expiring date passed                                                         | Same                                                                       | Yes    |
-| One member's open problem reports reach half their limit                     | The program's administrators                                               | Yes    |
+| Alert                                                                          | Who gets it                                                                            | Urgent |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------ |
+| Inspection, AD or component limit due soon                                     | Members who can read the aircraft                                                      |        |
+| Inspection or AD overdue, component past its limit                             | Members who can read the aircraft                                                      | Yes    |
+| Aircraft grounded                                                              | Members who can read the aircraft                                                      | Yes    |
+| AD to review                                                                   | Members who can read the aircraft                                                      |        |
+| FAA documents to review                                                        | Members who can read the aircraft                                                      |        |
+| Your own certificate, medical or IA renewal: expiring in 30 days, or expired   | You                                                                                    |        |
+| Expiring date coming due                                                       | Program dates: program administrators; system dates: system administrators             |        |
+| Expiring date passed                                                           | Same                                                                                   | Yes    |
+| One member's open problem reports reach half their limit                       | The program's administrators                                                           | Yes    |
+| A stock item at or below its minimum (once per fall; it clears when restocked) | The program's administrators                                                           |        |
+| A grounding overridden to log a flight (shown for 7 days)                      | The program's administrators and maintenance on the aircraft, not the one who overrode |        |
 
 ## Use the Alerts page
 
