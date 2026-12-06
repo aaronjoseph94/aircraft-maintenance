@@ -171,7 +171,12 @@ describe("lists", () => {
     // Alex has no groups; Other Program's only group is in another program.
     expect(html).not.toContain("Alex Morgan");
     expect(html).not.toContain("Other Program");
-    expect(html.match(/>Disabled</g)).toHaveLength(1);
+    // Disabled accounts can still be listed; never as active members (#53).
+    expect(
+      [...html.matchAll(/adm-badge"><span[^>]*><\/span>([^<]+)</g)].map(
+        (m) => m[1],
+      ),
+    ).toEqual(["Active", "Active", "Disabled"]);
     expect(html.match(/class="adm-count">\d+</g)).toEqual([
       'class="adm-count">03<',
       'class="adm-count">03<',
@@ -181,11 +186,24 @@ describe("lists", () => {
 
   it("summarizes administrator, owner and other groups", () => {
     const html = render();
-    expect(html).toContain(
-      "Flight Program administrator · All program aircraft",
-    );
-    expect(html).toContain("Aircraft owner (read-only portal) · 1 aircraft");
-    expect(html).toContain("read, flight, discrepancy · 3 aircraft");
+    expect(html).toContain("<dd>Everything in this Flight Program</dd>");
+    expect(html).toContain("<dd>All program aircraft</dd>");
+    expect(html).toMatch(/Aircraft owner<\/span>/);
+    expect(html).toMatch(/<dd>1 aircraft: N\w+<\/dd>/);
+    expect(html).toContain("<dd>read, flight, discrepancy</dd>");
+    expect(html).toMatch(/<dd>3 aircraft: N\w+, N\w+, N\w+<\/dd>/);
+    // Dee, the administrators' only member, is disabled.
+    expect(html).toContain("1 permission group is unused");
+  });
+
+  it("offers the filters that can match a program's members", () => {
+    const html = render();
+    expect(html).toContain('aria-label="Search users"');
+    expect(
+      [
+        ...html.matchAll(/aria-pressed="\w+"[^>]*>(?:<[^>]*>)*(\w[\w ]*)</g),
+      ].map((m) => m[1]),
+    ).toEqual(["All", "Active", "Disabled"]);
   });
 
   it("disables every change offline and labels the local demo", () => {
@@ -193,7 +211,10 @@ describe("lists", () => {
     const html = render();
     expect(html).toContain("Administration requires a connection.");
     expect(html).toContain("Local demo.");
-    expect(html).not.toMatch(/<button(?![^>]*disabled)[^>]*>/);
+    // Only the filters and the sort buttons, which change nothing, stay on.
+    const live = html.match(/<button(?![^>]*disabled)[^>]*>/g) ?? [];
+    expect(live.length).toBeGreaterThan(0);
+    for (const button of live) expect(button).toMatch(/aria-pressed|dt-sort/);
   });
 });
 

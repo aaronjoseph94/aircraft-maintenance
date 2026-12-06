@@ -1,28 +1,30 @@
 /**
- * Responsibility: The Flight Program administration screen (its users,
- *   permission groups and aircraft, and the forms that change them), plus the
- *   member avatar, list column header and CSV export card other screens
- *   reuse.
+ * Responsibility: The Administration screen for a Flight Program
+ *   administrator (what needs attention, the program's users, permission
+ *   groups and aircraft access, and the forms that change them), plus the
+ *   CSV export card Settings reuses.
  * Layer: UI. React components; the server enforces every permission shown.
  * Dependencies: react, @tanstack/react-router, @phosphor-icons/react,
- *   src/data/store.ts, src/domain (model, programs, groupAircraft,
- *   accountRules), ./CertificateApprovals, ./DeleteGroupButton,
- *   ./PermissionGroupForm, ./Fleet, ./ui,
- *   ./design, src/styles/screens/admin.css (and settings.css for the CSV
- *   export card, which only Settings shows).
+ *   src/data/store.ts, src/domain (model, programs, accountRules),
+ *   ./AdminOverview, ./AdminPeople, ./AdminGroupCards, ./AdminAircraftAccess,
+ *   ./CertificateApprovals, ./PermissionGroupForm, ./Fleet, ./ui, ./design,
+ *   src/styles/screens/admin.css (and settings.css for the CSV export card,
+ *   which only Settings shows).
  */
+import { AdminOverview } from "./AdminOverview";
+import { AircraftAccessTable } from "./AdminAircraftAccess";
+import { GroupCards } from "./AdminGroupCards";
+import { PeopleTable, PeopleToolbar, usePeopleView } from "./AdminPeople";
 import { CertificateApprovals } from "./CertificateApprovals";
-import { DeleteGroupButton } from "./DeleteGroupButton";
 import { Link } from "@tanstack/react-router";
 import { GroupForm, OwnAdministrationWarning } from "./PermissionGroupForm";
 import { AircraftForm } from "./Fleet";
 import type { Group, Member, Aircraft, Snapshot } from "../domain/model";
+import type { PeopleFilter } from "../domain/adminOverview";
 import { useId, useState, type ReactNode } from "react";
 import {
-  AirplaneTilt,
   Buildings,
   DownloadSimple,
-  FolderLock,
   GearSix,
   Info,
   PencilSimple,
@@ -33,7 +35,6 @@ import {
 import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
 import { activeProgram } from "../domain/programs";
-import { groupAircraftLabel } from "../domain/groupAircraft";
 import {
   ACCOUNT_NAME_MAX_LENGTH,
   endsOwnAdministration,
@@ -42,61 +43,14 @@ import {
   isProgramMember,
 } from "../domain/accountRules";
 import { AsyncForm, Field, Modal, value } from "./ui";
-import { IconTile, NoticeBar, PageHeader, StatusPill } from "./design";
+import { NoticeBar, PageHeader } from "./design";
 import "../styles/screens/admin.css";
 
-/**
- * A member's initials (at most two) in a circle, filled blue for an
- * administrator. Decorative: the name always renders beside it.
- *
- * @param props.admin - Whether the member is a system administrator.
- */
-export function MemberAvatar({
-  name,
-  admin = false,
-}: {
-  name: string;
-  admin?: boolean;
-}) {
-  return (
-    <span
-      className={"adm-avatar" + (admin ? " adm-avatar-admin" : "")}
-      aria-hidden="true"
-    >
-      {name
-        .split(" ")
-        .map((p) => p[0])
-        .slice(0, 2)
-        .join("")}
-    </span>
-  );
-}
+export { MemberAvatar } from "./AdminPeople";
 
-/**
- * The small uppercase column header of a users or aircraft list card, shown
- * on wide screens only. Decorative: each row already says what it holds.
- *
- * @param props.lead - Heads the name column.
- * @param props.status - Heads the status pill column.
- * @param props.actions - Heads the row buttons, at the right.
- */
-export function ListHead({
-  lead,
-  status,
-  actions,
-}: {
-  lead: string;
-  status?: string;
-  actions?: string;
-}) {
-  return (
-    <div className="adm-row-head" aria-hidden="true">
-      <span>{lead}</span>
-      {status && <span className="adm-badge">{status}</span>}
-      {actions && <span className="adm-head-actions">{actions}</span>}
-    </div>
-  );
-}
+// Every member here is in a program group, so "No group" would stay empty;
+// system administrators are told apart by their status instead.
+const PEOPLE_FILTERS: PeopleFilter[] = ["all", "active", "disabled"];
 
 /**
  * A card with an h3 title, optional text, and one download button per CSV
@@ -149,10 +103,10 @@ export function CsvExportCard({
 }
 
 /**
- * The active Flight Program's administration screen: its users, permission
- * groups and aircraft, with forms to add a user, add an existing account,
- * edit a member's program access, and add or edit a group or an aircraft.
- * Every change needs a connection.
+ * The active Flight Program's administration screen: what needs attention,
+ * then its users, permission groups and aircraft access, with forms to add a
+ * user, add an existing account, edit a member's program access, and add or
+ * edit a group or an aircraft. Every change needs a connection.
  *
  * @returns The screen. Saving calls `backend.createProgramUser`,
  *   `updateProgramAccess` or `addExistingProgramUser`, which the server audits;
@@ -167,6 +121,10 @@ export function ProgramUsers() {
     <div className="adm-page">
       <AdministrationHeader {...props} />
       <ConnectionNotices enabled={enabled} demo={demo} />
+      <AdminOverview
+        members={props.roster.members}
+        groups={props.roster.groups}
+      />
       <CertificateApprovals />
       <UsersSection {...props} />
       <GroupsSection {...props} />
@@ -215,7 +173,7 @@ function AdministrationHeader({ roster, enabled, dialogs }: ScreenProps) {
     <PageHeader
       title="Administration"
       eyebrow={roster.program?.name ?? "Flight Program"}
-      description="Manage users, permission groups and aircraft access within this Flight Program."
+      description="Who can do what in this program."
       actions={
         <>
           <Link className="button adm-secondary" to="/settings" hash="program">
@@ -227,7 +185,7 @@ function AdministrationHeader({ roster, enabled, dialogs }: ScreenProps) {
             disabled={!enabled}
             onClick={() => dialogs.setOpen(true)}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
             Add user
           </button>
         </>
@@ -252,8 +210,7 @@ function ConnectionNotices({
       )}
       {demo && (
         <NoticeBar tone="warn" icon={Info} className="rise">
-          <strong>Local demo.</strong> Changes stay in this browser. Demo users
-          cannot sign in.
+          <strong>Local demo.</strong> Browser-only; demo users cannot sign in.
         </NoticeBar>
       )}
     </>
@@ -261,12 +218,49 @@ function ConnectionNotices({
 }
 
 function UsersSection({ roster, enabled, dialogs }: ScreenProps) {
-  const { members, groups } = roster;
+  const people = usePeopleView(roster.members, roster.groups);
+  const action = <AddExistingButton enabled={enabled} dialogs={dialogs} />;
+  return (
+    <AdminSection
+      title="Users"
+      count={roster.members.length}
+      action={action}
+      intro="Everyone with access here, via their permission groups."
+    >
+      {dialogs.notice && (
+        <NoticeBar tone="blue" icon={Info} role="status">
+          {dialogs.notice}
+        </NoticeBar>
+      )}
+      {roster.members.length > 0 && (
+        <>
+          <PeopleToolbar view={people} filters={PEOPLE_FILTERS} />
+          <PeopleTable
+            view={people}
+            actions={(m) => (
+              <EditButton
+                enabled={enabled}
+                onClick={() => dialogs.setEditing(m)}
+              >
+                Edit program access
+              </EditButton>
+            )}
+          />
+        </>
+      )}
+    </AdminSection>
+  );
+}
+
+function AddExistingButton({
+  enabled,
+  dialogs,
+}: Pick<ScreenProps, "enabled" | "dialogs">) {
   const addExisting = () => {
     dialogs.setNotice("");
     dialogs.setExisting(true);
   };
-  const action = (
+  return (
     <button
       className="button small adm-button"
       disabled={!enabled}
@@ -275,70 +269,6 @@ function UsersSection({ roster, enabled, dialogs }: ScreenProps) {
       <UserPlus size={16} aria-hidden="true" />
       Add existing user
     </button>
-  );
-  return (
-    <AdminSection title="Users" count={members.length} action={action}>
-      {dialogs.notice && (
-        <NoticeBar tone="blue" icon={Info} role="status">
-          {dialogs.notice}
-        </NoticeBar>
-      )}
-      {members.length > 0 && (
-        <div className="adm-list">
-          <ListHead lead="User" status="Status" actions="Actions" />
-          {members.map((m) => (
-            <MemberRow key={m.id} member={m} groups={groups}>
-              <EditButton
-                enabled={enabled}
-                onClick={() => dialogs.setEditing(m)}
-              >
-                Edit program access
-              </EditButton>
-            </MemberRow>
-          ))}
-        </div>
-      )}
-    </AdminSection>
-  );
-}
-
-function MemberRow({
-  member: m,
-  groups,
-  children,
-}: {
-  member: Member;
-  groups: Group[];
-  children: ReactNode;
-}) {
-  const memberGroups = groups
-    .filter((g) => m.groupIds.includes(g.id))
-    .map((g) => g.name)
-    .join(", ");
-  return (
-    <div className="adm-row list-row">
-      <div className="adm-lead">
-        <MemberAvatar name={m.name} admin={m.isAdmin} />
-        <div className="adm-text">
-          <strong className="adm-name">{m.name}</strong>
-          <span className="adm-sub" title={`${m.email} · ${memberGroups}`}>
-            <span>{m.email}</span>
-            <span className="adm-sep" aria-hidden="true">
-              {" · "}
-            </span>
-            <span>{memberGroups}</span>
-          </span>
-        </div>
-      </div>
-      {/* Disabled accounts can still be listed (historical pilots); never
-       * present them as active members (#53). */}
-      {!m.active && (
-        <StatusPill dot={false} tone="neutral" className="adm-badge">
-          Disabled
-        </StatusPill>
-      )}
-      <div className="adm-actions">{children}</div>
-    </div>
   );
 }
 
@@ -354,53 +284,19 @@ function GroupsSection({ roster, enabled, dialogs }: ScreenProps) {
       title="Permission groups"
       count={groups.length}
       action={action}
+      intro="Each grants permissions on some or all aircraft; access adds up across groups."
     >
       {groups.length > 0 && (
-        <div className="adm-groups">
-          {groups.map((g) => (
-            <article className="adm-group list-row" key={g.id}>
-              <div className="adm-group-head">
-                <IconTile icon={FolderLock} size="md" />
-                <strong className="adm-group-name">{g.name}</strong>
-              </div>
-              <p className="adm-group-meta">
-                {groupSummary(g, roster.aircraft)}
-              </p>
-              <GroupActions group={g} enabled={enabled} dialogs={dialogs} />
-            </article>
-          ))}
-        </div>
+        <GroupCards
+          groups={groups}
+          members={roster.members}
+          aircraft={roster.aircraft}
+          enabled={enabled}
+          onEdit={dialogs.setGroup}
+        />
       )}
     </AdminSection>
   );
-}
-
-function GroupActions({
-  group,
-  enabled,
-  dialogs,
-}: Omit<ScreenProps, "roster"> & { group: Group }) {
-  return (
-    <div className="adm-actions adm-group-actions">
-      <button
-        className="button small adm-button"
-        disabled={!enabled}
-        onClick={() => dialogs.setGroup(group)}
-      >
-        Edit group
-      </button>
-      <DeleteGroupButton group={group} />
-    </div>
-  );
-}
-
-function groupSummary(g: Group, programAircraft: Aircraft[]) {
-  if (g.programAdmin)
-    return "Flight Program administrator · All program aircraft";
-  const aircraft = groupAircraftLabel(g, programAircraft);
-  if (g.owner) return `Aircraft owner (read-only portal) · ${aircraft}`;
-  if (g.board) return `Board member (read-only board view) · ${aircraft}`;
-  return `${g.permissions.join(", ")} · ${aircraft}`;
 }
 
 function AircraftSection({ roster, enabled, dialogs }: ScreenProps) {
@@ -411,32 +307,26 @@ function AircraftSection({ roster, enabled, dialogs }: ScreenProps) {
     </AddButton>
   );
   return (
-    <AdminSection title="Aircraft" count={aircraft.length} action={action}>
+    <AdminSection
+      title="Aircraft"
+      count={aircraft.length}
+      action={action}
+      intro="Who can reach each aircraft. Edit a group or person to change it."
+    >
       {aircraft.length > 0 && (
-        <div className="adm-list">
-          <ListHead lead="Aircraft" actions="Actions" />
-          {aircraft.map((a) => (
-            <div className="adm-row list-row" key={a.uuid}>
-              <div className="adm-lead">
-                <IconTile icon={AirplaneTilt} tone="neutral" />
-                <div className="adm-text">
-                  <strong className="adm-name">{a.registration}</strong>
-                  <span className="adm-sub">
-                    {a.make} {a.model}
-                  </span>
-                </div>
-              </div>
-              <div className="adm-actions">
-                <EditButton
-                  enabled={enabled}
-                  onClick={() => dialogs.setAircraft(a)}
-                >
-                  Edit aircraft
-                </EditButton>
-              </div>
-            </div>
-          ))}
-        </div>
+        <AircraftAccessTable
+          aircraft={aircraft}
+          groups={roster.groups}
+          members={roster.members}
+          actions={(a) => (
+            <EditButton
+              enabled={enabled}
+              onClick={() => dialogs.setAircraft(a)}
+            >
+              Edit aircraft
+            </EditButton>
+          )}
+        />
       )}
     </AdminSection>
   );
@@ -477,8 +367,7 @@ function EditButton({ enabled, onClick, children }: ButtonProps) {
 function SettingsMovedNotice() {
   return (
     <NoticeBar icon={GearSix} className="adm-moved rise">
-      Program details, labor rate, expiring dates, Aircraft Spruce account and
-      exports: Settings → Flight Program.{" "}
+      Program settings and exports moved to Settings → Flight Program.{" "}
       <Link to="/settings" hash="program">
         Open Flight Program settings
       </Link>
@@ -490,11 +379,13 @@ function AdminSection({
   title,
   count,
   action,
+  intro,
   children,
 }: {
   title: string;
   count: number;
   action?: ReactNode;
+  intro: string;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -505,6 +396,7 @@ function AdminSection({
         <span className="adm-count">{String(count).padStart(2, "0")}</span>
         {action && <div className="adm-section-action">{action}</div>}
       </div>
+      <p className="adm-intro">{intro}</p>
       {children}
     </section>
   );
