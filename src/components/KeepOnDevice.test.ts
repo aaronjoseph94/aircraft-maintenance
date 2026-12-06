@@ -186,8 +186,9 @@ describe("keepOnDevice", () => {
     vi.stubGlobal("fetch", async () => new Response("pdf"));
     storage.keepManual.mockImplementation(async ({ download }) => {
       openManual.mockResolvedValueOnce("blob:demo-1");
-      await download(new AbortController().signal);
-      await download(new AbortController().signal);
+      const { signal } = new AbortController();
+      await (await download(signal)).arrayBuffer();
+      await (await download(signal)).arrayBuffer();
     });
     await keepOnDevice(manual);
     expect(revoke.mock.calls).toEqual([["blob:demo-1"]]);
@@ -233,10 +234,13 @@ describe("openManualFile", () => {
       fromDevice: false,
     });
     expect(fetched).toEqual(["https://files.example/m1"]);
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
     await expect(openManualFile("m1", { useDevice: false })).rejects.toThrow(
-      "Manual file is unavailable.",
+      "The manual could not be downloaded because the connection to the file server was lost.",
     );
+    vi.unstubAllGlobals();
   });
 
   it("refuses with no kept copy and no backend", async () => {

@@ -4,7 +4,7 @@
  * Layer: UI. Components over a zustand store; storage rules live in
  *   src/data/deviceManuals.ts.
  * Dependencies: react, zustand, @phosphor-icons/react, src/data/store.ts,
- *   src/data/backend.ts (types), src/data/deviceManuals.ts,
+ *   src/data/deviceManuals.ts, src/data/manualDownload.ts,
  *   src/data/pdfOffline.ts, src/domain/manuals.ts (types), ./design.tsx,
  *   ./ui.tsx, ./manuals.css.
  *
@@ -24,7 +24,6 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import type { Backend } from "../data/backend";
 import { useWorkspace } from "../data/store";
 import type { Manual } from "../domain/manuals";
 import {
@@ -40,6 +39,7 @@ import {
   requestPersistentStorage,
   type KeptManual,
 } from "../data/deviceManuals";
+import { downloadManualFile, streamManualFile } from "../data/manualDownload";
 import { warmPdfViewer } from "../data/pdfOffline";
 import { ListRow, NoticeBar, ProgressTrack, StatusPill } from "./design";
 import { errorText } from "./ui";
@@ -168,7 +168,10 @@ export async function keepOnDevice(manual: Manual) {
       snapshot,
       uuid: manual.uuid,
       signal: controller.signal,
-      download: (signal) => fetchManual(backend, manual.uuid, signal),
+      download: async (signal) =>
+        new Response(
+          streamManualFile(() => backend.openManual(manual.uuid), signal),
+        ),
       onProgress: throttleProgress(manual.uuid, controller),
     });
     void warmPdfViewer();
@@ -208,16 +211,22 @@ export async function removeFromDevice(manual: Manual) {
 /**
  * A URL for the manual's PDF: the copy kept on this device when there is a
  * readable one (no network, so it opens offline), otherwise the online file,
- * downloaded once. Either way an object URL, the caller's to revoke.
+ * downloaded once in parts. Either way an object URL, the caller's to revoke:
+ * a file link stops working after five minutes while the viewer's Open and
+ * Download buttons stay on screen.
  *
  * @param options.useDevice - False skips the kept copy.
+ * @param options.signal - Stops the online download.
  * @throws Error "Manual is not available." with no kept copy and no backend;
- *   "Manual file is unavailable." when the download fails; as
- *   Backend.openManual.
+ *   ManualDownloadError, with a message for the user, when the download
+ *   fails; the signal's reason when stopped; as Backend.openManual.
  */
 export async function openManualFile(
   uuid: string,
-  { useDevice = true }: { useDevice?: boolean } = {},
+  {
+    useDevice = true,
+    signal,
+  }: { useDevice?: boolean; signal?: AbortSignal } = {},
 ): Promise<{ url: string; fromDevice: boolean }> {
   const { namespace, snapshot, backend } = useWorkspace.getState();
   const kept =
@@ -226,18 +235,8 @@ export async function openManualFile(
       : undefined;
   if (kept) return { url: URL.createObjectURL(kept), fromDevice: true };
   if (!backend) throw new Error("Manual is not available.");
-  return { url: await downloadManual(backend, uuid), fromDevice: false };
-}
-
-// A live link stops working after five minutes while the viewer's Open and
-// Download buttons stay on screen, so one download serves them all, as a
-// kept copy does. The demo already hands back an object URL.
-async function downloadManual(backend: Backend, uuid: string) {
-  const url = await backend.openManual(uuid);
-  if (url.startsWith("blob:")) return url;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Manual file is unavailable.");
-  return URL.createObjectURL(await response.blob());
+  const file = await downloadManualFile(() => backend.openManual(uuid), signal);
+  return { url: URL.createObjectURL(file), fromDevice: false };
 }
 
 function DownloadProgress({
@@ -404,20 +403,6 @@ export function DeviceCopyNotice() {
       opening instead. This needs a connection.
     </NoticeBar>
   );
-}
-
-async function fetchManual(
-  backend: Backend,
-  uuid: string,
-  signal: AbortSignal,
-) {
-  const url = await backend.openManual(uuid);
-  try {
-    return await fetch(url, { signal });
-  } finally {
-    // The demo backend makes a blob URL for each open; free it once fetched.
-    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
-  }
 }
 
 function throttleProgress(uuid: string, controller: AbortController) {
