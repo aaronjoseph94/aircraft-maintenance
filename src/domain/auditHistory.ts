@@ -90,13 +90,21 @@ export const clampAuditPageSize = (n: number) =>
  * Names an action for History.
  *
  * @param action - The stored action, such as "flight.reviewed".
- * @returns Dots shown as " · " and underscores as spaces, first letter upper
- *   case: "Flight · reviewed".
+ * @returns The name in ACTION_NAMES, else dots shown as " · " and
+ *   underscores as spaces, first letter upper case: "Flight · reviewed".
  */
 export function auditActionLabel(action: string) {
+  const named = ACTION_NAMES[action];
+  if (named) return named;
   const text = action.replaceAll(".", " · ").replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+// The stored action stays as written (the log is append-only); only its
+// name changes, so the aircraft's history says what happened (ADR-0019).
+const ACTION_NAMES: Partial<Record<string, string>> = {
+  "flight.dispatch_override": "Grounding overridden",
+};
 
 /**
  * Titles a change-log row for History: its action, and for an account row the
