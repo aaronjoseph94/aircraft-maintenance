@@ -116,15 +116,20 @@ export const admit = internalMutation({
 
 /**
  * Adds one provider call's tokens and cost, at the settings' prices now, to
- * the person's ledger row for the month and program. Never stores text.
+ * the person's ledger row for the month and program. Never stores text. The
+ * call is metered even when the question must stop: it was made and billed.
  *
  * @param month - The cap month the call is counted in, YYYY-MM.
  * @param programUuid - The Flight Program the question was asked in.
  * @param userId - The person who asked.
  * @param inputTokens - Tokens read, as reported or estimated.
  * @param outputTokens - Tokens written, as reported or estimated.
- * @returns Whether the month has now reached its cap, and whether it has
- *   reached 80% of it, so the loop stops before another call.
+ * @param sealedKey - The sealed key the question was admitted with.
+ * @returns Whether the month has now reached its cap, whether it has reached
+ *   80% of it, and whether the question must stop: Ask AI has been switched
+ *   off, or the provider, the API address or the key is no longer the one the
+ *   question was admitted with. The loop makes no call after `stopped` or
+ *   `capReached`.
  */
 export const record = internalMutation({
   args: {
@@ -133,15 +138,18 @@ export const record = internalMutation({
     userId: v.string(),
     inputTokens: v.number(),
     outputTokens: v.number(),
+    sealedKey: v.string(),
   },
-  handler: async (ctx, args) => {
-    const { settings } = await readAssistant(ctx);
-    const costMicros = usageCostMicros(args, settings);
-    await addToLedger(ctx, { ...args, costMicros });
-    const spent = await monthSpendMicros(ctx, args.month);
+  handler: async (ctx, { sealedKey, ...call }) => {
+    const stored = await readAssistant(ctx);
+    const costMicros = usageCostMicros(call, stored.settings);
+    await addToLedger(ctx, { ...call, costMicros });
+    const spent = await monthSpendMicros(ctx, call.month);
+    const { monthlyCapUsd } = stored.settings;
     return {
-      capReached: capReached(settings.monthlyCapUsd, spent),
-      nearCap: capNearlyReached(settings.monthlyCapUsd, spent),
+      capReached: capReached(monthlyCapUsd, spent),
+      nearCap: capNearlyReached(monthlyCapUsd, spent),
+      stopped: !isStillAdmitted(stored, sealedKey),
     };
   },
 });
@@ -157,6 +165,16 @@ async function assertProgram(
 ) {
   const state = await checkContext(ctx, expected, user);
   return activeProgram(state) ?? "";
+}
+
+// A question may go on while Ask AI is on and holds the very key it was
+// admitted with, saved for the provider and root it still names.
+function isStillAdmitted(stored: StoredAssistant, sealedKey: string) {
+  return (
+    stored.settings.enabled &&
+    keyMatches(stored) &&
+    stored.row.key === sealedKey
+  );
 }
 
 // The key is sent only to the root it was saved for, and that root must still

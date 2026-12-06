@@ -641,6 +641,79 @@ describe("ask: the loop of model calls and tool rounds", () => {
   });
 });
 
+describe("ask: when Ask AI is changed during a question", () => {
+  beforeEach(() => switchOn());
+
+  // A tool-wanting first turn that makes `change` happen while the provider
+  // is still answering, then a second turn that must never be asked for.
+  function changeDuringFirstCall(change: () => Promise<void>) {
+    return stubModel([
+      { tools: [{ name: "list_aircraft" }], hold: change },
+      { text: "never reached" },
+    ]);
+  }
+
+  async function expectStoppedAfterOneCall(stub: Mock<typeof fetch>) {
+    await expectRefused(ask(), ASSISTANT_OFF_MESSAGE);
+    expect(stub).toHaveBeenCalledTimes(1);
+    expect(await ledger()).toMatchObject([{ calls: 1 }]);
+  }
+
+  it("stops before the next call once Ask AI is switched off", async () => {
+    const stub = changeDuringFirstCall(() =>
+      saveAssistantSettings(world, { enabled: false }),
+    );
+    await expectStoppedAfterOneCall(stub);
+  });
+
+  it("stops before the next call once the provider is changed", async () => {
+    const stub = changeDuringFirstCall(() =>
+      saveAssistantSettings(world, {
+        provider: "openai",
+        model: defaultAssistantModel("openai").id,
+        baseUrl: "",
+      }),
+    );
+    await expectStoppedAfterOneCall(stub);
+  });
+
+  it("stops before the next call once the API address is changed", async () => {
+    const stub = changeDuringFirstCall(() =>
+      saveAssistantSettings(world, { baseUrl: "https://api.other-llm.com/v1" }),
+    );
+    await expectStoppedAfterOneCall(stub);
+  });
+
+  it("stops before the next call once the key is replaced", async () => {
+    const stub = changeDuringFirstCall(() =>
+      saveAssistantKey(world, "a-different-synthetic-key-0002"),
+    );
+    await expectStoppedAfterOneCall(stub);
+  });
+
+  it("goes on when only another setting is changed", async () => {
+    stubModel([
+      {
+        tools: [{ name: "list_aircraft" }],
+        hold: () => saveAssistantSettings(world, { inputUsdPerMillion: 8 }),
+      },
+      { text: "done" },
+    ]);
+    expect((await ask()).answer).toBe("done");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps an answer that was finished when Ask AI was switched off", async () => {
+    stubModel([
+      {
+        text: "Done.",
+        hold: () => saveAssistantSettings(world, { enabled: false }),
+      },
+    ]);
+    expect((await ask()).answer).toBe("Done.");
+  });
+});
+
 describe("ask: what each answer says", () => {
   beforeEach(() => switchOn());
 

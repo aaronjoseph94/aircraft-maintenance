@@ -28,10 +28,12 @@ import {
   DEFAULT_ASSISTANT_SETTINGS,
   type AssistantSettings,
 } from "../src/domain/assistantSettings";
+import { defaultAssistantModel } from "../src/domain/assistantProviders";
 import type { Permission } from "../src/domain/model";
 import {
   ASK_KEY,
   SESSION_REFUSAL,
+  saveAssistantKey,
   saveAssistantSettings,
   switchAssistantOn,
 } from "../tests/fixtures/assistantWorld";
@@ -436,13 +438,14 @@ describe("the monthly cap", () => {
 });
 
 describe("metering a call", () => {
-  const call = (changes: Partial<Parameters<typeof record>[0]> = {}) =>
+  const call = async (changes: Partial<Parameters<typeof record>[0]> = {}) =>
     record({
       month: month(),
       programUuid: PROGRAM,
       userId: world.ids.pilot.userId,
       inputTokens: 1000,
       outputTokens: 100,
+      sealedKey: await savedKey(),
       ...changes,
     });
 
@@ -452,13 +455,26 @@ describe("metering a call", () => {
     userId: string;
     inputTokens: number;
     outputTokens: number;
+    sealedKey: string;
   }) {
     return world.t.mutation(internal.assistantUsage.record, args);
   }
 
+  // The sealed key a question was admitted with, as admit hands it out.
+  async function savedKey() {
+    const row = await world.t.run((ctx) =>
+      ctx.db.query("assistantSettings").unique(),
+    );
+    return row?.key ?? "";
+  }
+
   it("adds tokens and cost to the person's row for the month and program", async () => {
     await switchAssistantOn(world);
-    expect(await call()).toEqual({ capReached: false, nearCap: false });
+    expect(await call()).toEqual({
+      capReached: false,
+      nearCap: false,
+      stopped: false,
+    });
     expect(await ledger()).toMatchObject([
       {
         month: month(),
@@ -503,13 +519,66 @@ describe("metering a call", () => {
   it("reports the cap reached, and the warning from 80% of it", async () => {
     await switchAssistantOn(world, { monthlyCapUsd: 1 });
     await addSpend(MICROS_PER_DOLLAR * 0.8 - COST_1000_IN_100_OUT - 1);
-    expect(await call()).toEqual({ capReached: false, nearCap: false });
+    const open = { capReached: false, nearCap: false, stopped: false };
+    expect(await call()).toEqual(open);
     expect(await call({ inputTokens: 1, outputTokens: 0 })).toEqual({
-      capReached: false,
+      ...open,
       nearCap: true,
     });
     await addSpend(MICROS_PER_DOLLAR);
-    expect(await call()).toEqual({ capReached: true, nearCap: true });
+    expect(await call()).toEqual({
+      ...open,
+      capReached: true,
+      nearCap: true,
+    });
+  });
+
+  describe("reports that the question must stop", () => {
+    // Characterizes the contract the loop relies on: the call that has just
+    // ended is metered either way; only the next one is refused.
+    it("when Ask AI has been switched off", async () => {
+      await switchAssistantOn(world);
+      await saveAssistantSettings(world, { enabled: false });
+      expect(await call()).toMatchObject({ stopped: true });
+      expect(await ledger()).toMatchObject([{ calls: 1 }]);
+    });
+
+    it("when the provider has changed since the key was saved", async () => {
+      await switchAssistantOn(world);
+      await saveAssistantSettings(world, {
+        provider: "openai",
+        model: defaultAssistantModel("openai").id,
+      });
+      expect(await call()).toMatchObject({ stopped: true });
+    });
+
+    it("when the API address has changed since the key was saved", async () => {
+      await switchAssistantOn(world, {
+        provider: "other",
+        model: "m",
+        baseUrl: "https://api.example-llm.com/v1",
+      });
+      await saveAssistantSettings(world, {
+        baseUrl: "https://api.other-llm.com/v1",
+      });
+      expect(await call()).toMatchObject({ stopped: true });
+    });
+
+    it("when the key has been replaced since the question was admitted", async () => {
+      await switchAssistantOn(world);
+      const opened = await savedKey();
+      await saveAssistantKey(world, "a-different-synthetic-key-0002");
+      expect(await call({ sealedKey: opened })).toMatchObject({
+        stopped: true,
+      });
+      expect(await call()).toMatchObject({ stopped: false });
+    });
+
+    it("but not when another setting has changed", async () => {
+      await switchAssistantOn(world);
+      await saveAssistantSettings(world, { inputUsdPerMillion: 8 });
+      expect(await call()).toMatchObject({ stopped: false });
+    });
   });
 
   it("holds no question or answer text", async () => {

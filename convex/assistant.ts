@@ -15,7 +15,7 @@
  * is opened here, held in local variables, and handed to one adapter: it is
  * never returned, stored, logged or put in an error.
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { action, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
@@ -32,7 +32,10 @@ import { ASSISTANT_SECRET } from "./assistantStore";
 import type { Admission } from "./assistantUsage";
 import { openSecret } from "./secrets";
 import { ASSISTANT_PROVIDERS } from "../src/domain/assistantProviders";
-import type { AssistantAnswer } from "../src/domain/assistantSettings";
+import {
+  ASSISTANT_OFF_MESSAGE,
+  type AssistantAnswer,
+} from "../src/domain/assistantSettings";
 import { assistantToolSpecs } from "../src/domain/assistantTools";
 
 /** The most rounds of tool calls before the model must answer. */
@@ -55,6 +58,10 @@ const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
  * before the provider answers is not metered; one that answers with token
  * counts that cannot be believed is metered by an estimate that errs high.
  *
+ * Switching Ask AI off, or changing its provider, API address or key, stops a
+ * question before its next call, so one call made while the switch is flipped
+ * is the most that gets through. A question already answered is returned.
+ *
  * @param programUuid - The Flight Program the panel was opened in; none for
  *   a system administrator in the unassigned records.
  * @param question - The question, up to 2,000 characters.
@@ -62,8 +69,9 @@ const EMPTY_ANSWER = "Ask AI found no answer. Try asking another way.";
  *   reached 80% of its cap.
  * @throws {ConvexError} The refusals of `assistantUsage.admit`, in its order
  *   (session, program, "Ask a question of up to 2,000 characters.", not set up,
- *   API address, cap, rate limits); the provider failures of
- *   `providerFailure`; the opening errors of `openSecret`.
+ *   API address, cap, rate limits); ASSISTANT_OFF_MESSAGE again when Ask AI
+ *   is changed mid-question; the provider failures of `providerFailure`; the
+ *   opening errors of `openSecret`.
  */
 export const ask = action({
   args: { programUuid: v.optional(v.string()), question: v.string() },
@@ -134,6 +142,7 @@ async function runLoop(
     // no answer to give.
     if (round >= MAX_TOOL_ROUNDS)
       return { answer: turn.text || EMPTY_ANSWER, nearCap };
+    if (meter.stopped) throw new ConvexError(ASSISTANT_OFF_MESSAGE);
     if (meter.capReached) return { answer: CAP_REACHED_ANSWER, nearCap };
     conversation.addResults(await runTools(ctx, turn));
   }
@@ -146,6 +155,7 @@ function recordTurn(ctx: ActionCtx, admission: Admission, turn: AssistantTurn) {
     userId: admission.userId,
     inputTokens: turn.usage.inputTokens,
     outputTokens: turn.usage.outputTokens,
+    sealedKey: admission.sealedKey,
   });
 }
 
