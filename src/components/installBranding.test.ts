@@ -312,6 +312,20 @@ describe("the accent", () => {
     expect(accentOf(page)).toBe("navy");
   });
 
+  it("colours the browser bar with the band of the accent it paints", async () => {
+    const { applyInstallBranding, applyProfileBranding } =
+      await import("./installBranding");
+    const { page, browserBar } = pageWithBrowserBar({
+      navy: "#1e3a8a",
+      plum: "#a21caf",
+    });
+
+    applyInstallBranding({ ...BRANDING, accent: "navy" }, page);
+    expect(browserBar()).toBe("#1e3a8a");
+    applyProfileBranding(SKYLINE, page);
+    expect(browserBar()).toBe("#a21caf");
+  });
+
   it("still paints when storage is blocked", async () => {
     const { applyInstallBranding } = await import("./installBranding");
     localStorage.setItem = () => {
@@ -350,6 +364,29 @@ function pageWith(links: FakeLink[]): Document {
     },
   };
   return page as unknown as Document;
+}
+
+// A rendered page whose --browser-bar is the band of the accent on <html>,
+// with one theme-color meta.
+function pageWithBrowserBar(bands: Readonly<Record<string, string>>) {
+  const accent = { current: "" };
+  let content = "";
+  const meta = {
+    setAttribute: (_: string, value: string) => void (content = value),
+  };
+  const page = {
+    querySelectorAll: (selector: string) =>
+      selector === 'meta[name="theme-color"]' ? [meta] : [],
+    documentElement: {
+      setAttribute: (_: string, value: string) => void (accent.current = value),
+    },
+    defaultView: {
+      getComputedStyle: () => ({
+        getPropertyValue: () => bands[accent.current] ?? "",
+      }),
+    },
+  } as unknown as Document;
+  return { page, browserBar: () => content };
 }
 
 function accentOf(page: Document): string | null {
