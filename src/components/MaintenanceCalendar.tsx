@@ -20,7 +20,7 @@ import {
 } from "../domain/dueCalendar";
 import type { ForecastItem } from "../domain/forecast";
 import { localDate, type Snapshot } from "../domain/model";
-import { readableAircraft, readableForecast, statusTone } from "./Planning";
+import { forecastTone, readableAircraft, readableForecast } from "./Planning";
 import { OpsSelect } from "./OpsList";
 import { EmptyState, PageHeader, Toolbar, useBreakpoint } from "./design";
 import "./maintenanceCalendar.css";
@@ -266,7 +266,7 @@ function DueList({
 }
 
 function DueLink({ item, s }: { item: ForecastItem; s: Snapshot }) {
-  const tone = statusTone(item);
+  const tone = forecastTone(item);
   const overdue = !!item.projection?.overdue;
   const basis = item.projection?.basis;
   return (

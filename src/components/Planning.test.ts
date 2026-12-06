@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the status tones, the CSV's status words and zone
- *   notes, which forecast items the Planning screen lists, and the records
- *   date it counts from. Filters, printing and the download need a browser.
+ *   notes, which forecast items the Planning screen lists and its paging of
+ *   ten, and the records date it counts from. Filters, printing and the download need a browser.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Planning.tsx, src/data/demo.ts (demoSnapshot),
  *   src/domain/forecast.ts (ForecastItem, mocked forecast),
@@ -20,7 +20,12 @@ import {
   type RecordsSettings,
 } from "../domain/recordsSettings";
 import { MAX_RECORDS, withRecords } from "../../tests/fixtures/recordsSettings";
-import { forecastCsv, forecastCsvRows, Planning, statusTone } from "./Planning";
+import {
+  forecastCsv,
+  forecastCsvRows,
+  forecastTone,
+  Planning,
+} from "./Planning";
 
 const snapshot = demoSnapshot();
 const workspace = { snapshot };
@@ -57,17 +62,30 @@ const due = (days: number, overdue = false) => ({
   overdue,
 });
 
-describe("statusTone", () => {
-  it("marks overdue, past due and overdue projections as danger", () => {
-    expect(statusTone(item("a", { status: "overdue" }))).toBe("danger");
-    expect(statusTone(item("a", { status: "past due" }))).toBe("danger");
-    expect(statusTone(item("a", { projection: due(0, true) }))).toBe("danger");
+describe("forecastTone", () => {
+  const component = (status: string) =>
+    item("c", { kind: "component", status });
+  const ad = (status: string) => item("d", { kind: "ad", status });
+
+  it("marks overdue, past due, due now and overdue projections as danger", () => {
+    expect(forecastTone(item("a", { status: "overdue" }))).toBe("danger");
+    expect(forecastTone(component("Past due"))).toBe("danger");
+    expect(forecastTone(component("Due now"))).toBe("danger");
+    expect(forecastTone(ad("Overdue"))).toBe("danger");
+    expect(forecastTone(item("a", { projection: due(0, true) }))).toBe(
+      "danger",
+    );
   });
 
-  it("marks due soon and due now as warning, anything else neutral", () => {
-    expect(statusTone(item("a", { status: "due-soon" }))).toBe("warning");
-    expect(statusTone(item("a", { status: "Due now" }))).toBe("warning");
-    expect(statusTone(item("a"))).toBe("neutral");
+  it("marks due soon as warn, scheduled and unknown as neutral", () => {
+    expect(forecastTone(item("a", { status: "due-soon" }))).toBe("warn");
+    expect(forecastTone(component("Due soon"))).toBe("warn");
+    expect(forecastTone(item("a"))).toBe("neutral");
+    expect(forecastTone(component("Tracked"))).toBe("neutral");
+    expect(forecastTone(ad("Scheduled"))).toBe("neutral");
+    expect(forecastTone(item("a", { status: "unknown" }))).toBe("neutral");
+    expect(forecastTone(component("Set time baseline"))).toBe("neutral");
+    expect(forecastTone(ad("Due not set"))).toBe("neutral");
   });
 });
 
@@ -117,6 +135,22 @@ describe("Planning", () => {
     expect(html).not.toContain("Later");
     expect(html.indexOf("Insufficient data")).toBeLessThan(
       html.indexOf("Unknown"),
+    );
+  });
+
+  it("shows ten rows of a group at a time, with page buttons past ten", () => {
+    const titles = Array.from({ length: 11 }, (_, n) => `Unprojected ${n + 1}`);
+    items = titles.map((title) => item(title));
+    const html = render();
+    expect(html).toContain(`>${titles[9]}<`);
+    expect(html).not.toContain(`>${titles[10]}<`);
+    expect(html).toContain('aria-label="Insufficient data pages"');
+  });
+
+  it("titles a row's sub-line with its full text", () => {
+    items = [item("Annual", { detail: "AMM 05-20-00 inspection program" })];
+    expect(render()).toContain(
+      'title="N206DF · Inspection · AMM 05-20-00 inspection program"',
     );
   });
 
