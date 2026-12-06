@@ -7,9 +7,10 @@
  *   historyPages; partsRequestPdf on demand), src/domain (model, vendors,
  *   management, retention, components, addresses, programs, requiredParts,
  *   shelfLife, partsRequests, partsRequestRules, purchaseOrders (types),
- *   aircraftSpruce, costs/units, organization), ./Vendors, ./AircraftSpruce,
- *   ./SavedAddresses, ./PurchaseOrders, ./HistoryPager, ./NumberInput, ./ui,
- *   ./design, ./ShopList, ./useExportIdentity, CSS.
+ *   aircraftSpruce, costs/units, organization, optionLabels), ./Vendors,
+ *   ./AircraftSpruce, ./SavedAddresses, ./PurchaseOrders, ./HistoryPager,
+ *   ./NumberInput, ./ui, ./design, ./ShopList, ./DataTable,
+ *   ./useExportIdentity, CSS.
  *
  * The workspace keeps open requests and those changed in the window (H5,
  * ADR-0013); older ones load page by page, with their purchases.
@@ -27,7 +28,13 @@ import {
   SPRUCE_VENDOR_NAME,
   type SpruceProduct,
 } from "../domain/aircraftSpruce";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Fragment,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useWorkspace } from "../data/store";
 import {
@@ -41,6 +48,7 @@ import {
 } from "../data/historyPages";
 import { HistoryPager, windowSummary } from "./HistoryPager";
 import { historyWindowMonths } from "../domain/retention";
+import { optionLabel } from "../domain/optionLabels";
 import type { Backend } from "../data/backend";
 import { can, type Snapshot } from "../domain/model";
 import { programPermission } from "../domain/programs";
@@ -74,15 +82,23 @@ import {
   EmptyState,
   PageHeader,
   SearchField,
+  StatsStrip,
   StatusPill,
   Toolbar,
 } from "./design";
-import { ShopLead, ShopPill, ShopSelect, ShopTableCard } from "./ShopList";
+import { ShopLead, ShopSelect, ShopStat, ShopTableCard } from "./ShopList";
+import {
+  Pager,
+  SortableTh,
+  useTableView,
+  type TableSorts,
+  type ThSortProps,
+} from "./DataTable";
 import {
   Airplane,
   ArrowsLeftRight,
   Flag,
-  Funnel,
+  ListChecks,
   Package,
   Plus,
   Receipt,
@@ -95,13 +111,26 @@ const PRIORITIES: RequestDraft["priority"][] = [
   "P3 Stock",
 ];
 const REQUEST_TABLE_STYLE = { "--shop-table-min": "900px" } as CSSProperties;
-const SOURCE_OFFLINE =
-  "This request is for a record older than this device keeps. Reconnect to edit it.";
+const AOG_PRIORITY: RequestDraft["priority"] = "P1 AOG";
+const STOCK_NUMBER_COLUMNS = ["On hand", "Reserved", "Available"];
+// Statuses with nothing left to do; a recurring list is a template, not a
+// request someone is waiting on.
+const SETTLED_STATUSES: readonly string[] = [
+  "Recurring",
+  "Fulfilled",
+  "Cancelled",
+];
+// Stock is held, ordered or away at a shop: under way, not yet in hand.
+const UNDER_WAY_STATUSES: readonly string[] = [
+  "Reserved",
+  "On purchase order",
+  "Out for repair",
+  "Partially issued",
+];
+const SOURCE_OFFLINE = "Older than this device keeps. Reconnect to edit.";
 const SOURCE_LOADING = "Loading the record this request is for…";
-const SOURCE_UNAVAILABLE =
-  "The record this request is for is not available, so it cannot be edited here.";
-const ORDER_OFFLINE =
-  "This purchase order is older than this device keeps. Reconnect to open it.";
+const SOURCE_UNAVAILABLE = "Source record unavailable; can't edit here.";
+const ORDER_OFFLINE = "PO older than this device keeps. Reconnect to open.";
 const ORDER_LOADING = "Loading the purchase order…";
 const ORDER_UNAVAILABLE = "This purchase order is not available.";
 const NO_LOOKUP = {
@@ -210,7 +239,7 @@ export function PartsRequests() {
   return <RequestWorkspace page />;
 }
 
-// Moved to the domain; kept here for the importers of this screen.
+/** Lives in the domain; re-exported for the tests that import it from here. */
 export { requestPODraft };
 
 // The dialog is portalled to the body, and stops submit events there so a
@@ -282,17 +311,12 @@ function RequestList({
   return (
     <div className="parts-requests">
       {page && (
-        <PageHeader
-          eyebrow="MAINTENANCE"
-          title="Parts &"
-          accent="repair requests"
-          description="What mechanics need, what's been ordered, and what's out for repair. Request, reserve and issue parts, or track a component through repair and return."
-          actions={newRequest}
-        />
+        <RequestPageHead statuses={workspace.statuses} action={newRequest} />
       )}
       <RequestToolbar
         s={s}
         filters={filters}
+        statuses={workspace.statuses}
         end={page ? undefined : newRequest}
       />
       {workspace.error && (
@@ -305,6 +329,27 @@ function RequestList({
       {pager}
       <RequestDialogs workspace={workspace} source={source} />
     </div>
+  );
+}
+
+function RequestPageHead({
+  statuses,
+  action,
+}: {
+  statuses: RequestStates;
+  action: ReactNode;
+}) {
+  return (
+    <>
+      <PageHeader
+        eyebrow="MAINTENANCE"
+        title="Parts &"
+        accent="repair requests"
+        description="Request, reserve and issue parts; track repairs."
+        actions={action}
+      />
+      <RequestStats statuses={statuses} />
+    </>
   );
 }
 
@@ -338,6 +383,7 @@ function useRequestWorkspace(
     s,
     admin,
     all,
+    statuses: requestStates(s, all),
     rows: filteredRequests(s, all, filters),
     current: all.find((r) => r.uuid === view),
     writable,
@@ -391,19 +437,52 @@ function NewRequestButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <Plus size={18} weight="bold" aria-hidden="true" />
+      <Plus size={18} aria-hidden="true" />
       New request
     </button>
   );
 }
 
+// Each listed request's status and priority, for the counts above the list.
+type RequestStates = { status: string; priority: string }[];
+
+function requestStates(s: Snapshot, all: PartsRequest[]): RequestStates {
+  return all.map((r) => ({
+    status: requestStatus(s, r),
+    priority: r.priority,
+  }));
+}
+
+function RequestStats({ statuses }: { statuses: RequestStates }) {
+  const open = statuses.filter((x) => !SETTLED_STATUSES.includes(x.status));
+  const count = (status: string) =>
+    open.filter((x) => x.status === status).length;
+  const aog = open.filter((x) => x.priority === AOG_PRIORITY).length;
+  return (
+    <StatsStrip className="shop-stats">
+      <ShopStat label="Open requests" value={open.length} />
+      <ShopStat label="Requested" value={count("Requested")} />
+      <ShopStat label="On purchase order" value={count("On purchase order")} />
+      <ShopStat
+        label="Open P1 AOG"
+        value={aog}
+        tone={aog ? "danger" : undefined}
+      />
+    </StatsStrip>
+  );
+}
+
+// Open statuses are listed first, under their own heading, since open
+// requests are the ones to act on.
 function RequestToolbar({
   s,
   filters: f,
+  statuses,
   end,
 }: {
   s: Snapshot;
   filters: Filters;
+  statuses: RequestStates;
   end?: ReactNode;
 }) {
   return (
@@ -414,27 +493,7 @@ function RequestToolbar({
         value={f.search}
         onChange={f.setSearch}
       />
-      <ShopSelect
-        label="Aircraft"
-        icon={Airplane}
-        value={f.aircraft}
-        onChange={f.setAircraft}
-      >
-        <option value="">All aircraft</option>
-        {s.aircraft.map((a) => (
-          <option key={a.uuid} value={a.uuid}>
-            {a.registration}
-          </option>
-        ))}
-      </ShopSelect>
-      <RequestFilterSelects filters={f} />
-    </Toolbar>
-  );
-}
-
-function RequestFilterSelects({ filters: f }: { filters: Filters }) {
-  return (
-    <>
+      <RequestAircraftSelect s={s} filters={f} />
       <ShopSelect
         label="Priority"
         icon={Flag}
@@ -446,22 +505,77 @@ function RequestFilterSelects({ filters: f }: { filters: Filters }) {
           <option key={x}>{x}</option>
         ))}
       </ShopSelect>
-      <ShopSelect
-        label="Status"
-        icon={Funnel}
-        value={f.status}
-        onChange={f.setStatus}
-      >
-        <option value="">All statuses</option>
-        {REQUEST_STATUSES.map((x) => (
-          <option key={x}>{x}</option>
-        ))}
-      </ShopSelect>
-    </>
+      <RequestStatusSelect filters={f} statuses={statuses} />
+    </Toolbar>
   );
 }
 
+function RequestStatusSelect({
+  filters: f,
+  statuses,
+}: {
+  filters: Filters;
+  statuses: RequestStates;
+}) {
+  const option = (status: string) => {
+    const count = statuses.filter((x) => x.status === status).length;
+    return (
+      <option key={status} value={status}>
+        {withCount(status, count)}
+      </option>
+    );
+  };
+  const settled = (x: string) => SETTLED_STATUSES.includes(x);
+  return (
+    <ShopSelect
+      label="Status"
+      icon={ListChecks}
+      value={f.status}
+      onChange={f.setStatus}
+    >
+      <option value="">{withCount("All statuses", statuses.length)}</option>
+      <optgroup label="Open">
+        {REQUEST_STATUSES.filter((x) => !settled(x)).map(option)}
+      </optgroup>
+      <optgroup label="Closed or recurring">
+        {REQUEST_STATUSES.filter(settled).map(option)}
+      </optgroup>
+    </ShopSelect>
+  );
+}
+
+function RequestAircraftSelect({
+  s,
+  filters: f,
+}: {
+  s: Snapshot;
+  filters: Filters;
+}) {
+  return (
+    <ShopSelect
+      label="Aircraft"
+      icon={Airplane}
+      value={f.aircraft}
+      onChange={f.setAircraft}
+    >
+      <option value="">All aircraft</option>
+      {s.aircraft.map((a) => (
+        <option key={a.uuid} value={a.uuid}>
+          {a.registration}
+        </option>
+      ))}
+    </ShopSelect>
+  );
+}
+
+// Newest first until a column is sorted, ten requests a page. A ticked
+// request stays selected on another page: the button's count says how many.
 function RequestTable({ workspace: w }: { workspace: Workspace }) {
+  const sorts = useMemo(() => requestSorts(w.s), [w.s]);
+  const f = w.filters;
+  const view = useTableView(w.rows, sorts, {
+    resetKey: [f.search, f.status, f.priority, f.aircraft].join("\n"),
+  });
   return (
     <ShopTableCard
       label="Parts and repair requests"
@@ -476,21 +590,13 @@ function RequestTable({ workspace: w }: { workspace: Workspace }) {
         </>
       }
       actions={w.admin && <PurchaseSelectedButton workspace={w} />}
+      footer={<Pager {...view.pager} label="Request pages" />}
     >
       {w.rows.length ? (
         <table className="shop-table" style={REQUEST_TABLE_STYLE}>
-          <thead>
-            <tr>
-              {w.admin && <th>Select</th>}
-              <th>Request / aircraft</th>
-              <th>Parts / source</th>
-              <th>Priority / needed</th>
-              <th>Vendor / requester</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {w.rows.map((r) => (
+          <RequestTableHead admin={w.admin} th={view.th} />
+          <tbody key={view.motionKey} className="dt-body">
+            {view.rows.map((r) => (
               <RequestRow key={r.uuid} workspace={w} request={r} />
             ))}
           </tbody>
@@ -499,6 +605,38 @@ function RequestTable({ workspace: w }: { workspace: Workspace }) {
         <NoRequests any={w.all.length > 0} />
       )}
     </ShopTableCard>
+  );
+}
+
+type RequestSortKey = "number" | "priority" | "vendor" | "status";
+
+function requestSorts(s: Snapshot): TableSorts<PartsRequest, RequestSortKey> {
+  return {
+    number: { type: "text", value: (r) => r.number },
+    priority: { type: "text", value: (r) => r.priority },
+    vendor: { type: "text", value: (r) => r.vendor },
+    status: { type: "text", value: (r) => requestStatus(s, r) },
+  };
+}
+
+function RequestTableHead({
+  admin,
+  th,
+}: {
+  admin: boolean;
+  th: (key: RequestSortKey) => ThSortProps;
+}) {
+  return (
+    <thead>
+      <tr>
+        {admin && <th scope="col">Select</th>}
+        <SortableTh {...th("number")}>Request / aircraft</SortableTh>
+        <th scope="col">Parts / source</th>
+        <SortableTh {...th("priority")}>Priority / needed</SortableTh>
+        <SortableTh {...th("vendor")}>Vendor / requester</SortableTh>
+        <SortableTh {...th("status")}>Status</SortableTh>
+      </tr>
+    </thead>
   );
 }
 
@@ -531,7 +669,7 @@ function NoRequests({ any }: { any: boolean }) {
       >
         {any
           ? "Clear the search or filters to see every request."
-          : "Create a request here, or from an inspection, discrepancy, work order, job card or component."}
+          : "Create one here or from any maintenance record."}
       </EmptyState>
     </div>
   );
@@ -561,7 +699,7 @@ function RequestRow({
               {r.number}
             </button>
           }
-          sub={`${r.aircraftRegistration || "Stock"} · ${r.mode}`}
+          sub={`${r.aircraftRegistration || "Stock"} · ${optionLabel(r.mode)}`}
         />
       </td>
       <RequestPartsCell request={r} />
@@ -571,7 +709,9 @@ function RequestRow({
         <small>{r.engineer}</small>
       </td>
       <td data-label="Status">
-        <ShopPill tone={requestTone(state)}>{state}</ShopPill>
+        <StatusPill toneIcon tone={requestTone(state)}>
+          {state}
+        </StatusPill>
       </td>
     </tr>
   );
@@ -631,8 +771,10 @@ function RequestPartsCell({ request: r }: { request: PartsRequest }) {
 function RequestPriorityCell({ request: r }: { request: PartsRequest }) {
   return (
     <td data-label="Priority">
-      {r.priority === "P1 AOG" ? (
-        <ShopPill tone="danger">{r.priority}</ShopPill>
+      {r.priority === AOG_PRIORITY ? (
+        <StatusPill toneIcon tone="danger">
+          {r.priority}
+        </StatusPill>
       ) : (
         <StatusPill dot={false}>{r.priority}</StatusPill>
       )}
@@ -862,8 +1004,7 @@ function RecurringField({ editor }: { editor: Editor }) {
           disabled={!!draft.version}
           onChange={(e) => editor.patch({ recurring: e.target.checked })}
         />{" "}
-        Recurring — required each time this inspection/service/AD task is
-        performed
+        Recurring — needed every time this task is done
       </label>
       {draft.recurring && (
         <p>
@@ -874,9 +1015,8 @@ function RecurringField({ editor }: { editor: Editor }) {
               recurringRequestSource(s, draft.source) ?? draft.source,
             ).label
           }
-          . Follows its maintenance schedule. Each open work-order occurrence
-          gets a separate request. Reserve stock and order parts from that
-          occurrence.
+          . Each open work-order occurrence gets its own request; reserve and
+          order from there.
         </p>
       )}
     </section>
@@ -965,7 +1105,7 @@ function LocationField({ editor }: { editor: Editor }) {
       hint={
         inventory.locations.length
           ? undefined
-          : "Add an inventory location in this Flight Program to select it here."
+          : "Add an inventory location first."
       }
     >
       <select
@@ -1186,9 +1326,9 @@ function RepairWorkFields({ editor, line: l }: LineProps) {
             set({ service: e.target.value as RequestLine["service"] })
           }
         >
-          <option>repair</option>
-          <option>overhaul</option>
-          <option>inspection</option>
+          <option value="repair">Repair</option>
+          <option value="overhaul">Overhaul</option>
+          <option value="inspection">Inspection</option>
         </select>
       </Field>
       <Field label={`Quoted cost (${editor.draft.currency})`}>
@@ -1259,8 +1399,7 @@ function EditorFooter({ editor }: { editor: Editor }) {
       </Field>
       {!editor.inventory.locations.length && (
         <p className="notice">
-          An inventory administrator must create a delivery location before
-          purchasing or receiving.
+          An inventory administrator must add a delivery location first.
         </p>
       )}
     </>
@@ -1334,8 +1473,7 @@ function StockAvailability({
         {expired > 0 && ` · Expired: ${expired}`}
       </strong>
       <small className="block">
-        Alternates require explicit selection. Reserving holds stock; issuing
-        records its use.
+        Pick alternates explicitly. Reserve holds; issue uses.
       </small>
       <StockTable stock={stock} inventory={inventory} partNumber={partNumber} />
       {!stock.length && <p>No matching inventory stock.</p>}
@@ -1356,33 +1494,54 @@ function StockTable({
   partNumber: string;
 }) {
   return (
-    <table>
+    <table className="data-table">
       <thead>
         <tr>
-          <th>Part / condition</th>
-          <th>Location</th>
-          <th>On hand</th>
-          <th>Reserved</th>
-          <th>Available</th>
+          <th scope="col">Part / condition</th>
+          <th scope="col">Location</th>
+          {STOCK_NUMBER_COLUMNS.map((label) => (
+            <th scope="col" className="dt-num" key={label}>
+              {label}
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody>
         {stock.map((x) => (
-          <tr key={x.uuid}>
-            <td>
-              {x.partNumber}
-              {x.partNumber !== partNumber && " (alternate)"} · {x.condition}
-              {expiredForUse(x.expirationDate) &&
-                ` · Expired ${x.expirationDate}`}
-            </td>
-            <td>{locationName(inventory, x.locationUuid)}</td>
-            <td>{x.quantity}</td>
-            <td>{x.reservedQuantity ?? 0}</td>
-            <td>{usableQuantity(x)}</td>
-          </tr>
+          <StockRow
+            key={x.uuid}
+            stock={x}
+            inventory={inventory}
+            partNumber={partNumber}
+          />
         ))}
       </tbody>
     </table>
+  );
+}
+
+function StockRow({
+  stock: x,
+  inventory,
+  partNumber,
+}: {
+  stock: InventoryStock;
+  inventory: Inventory;
+  partNumber: string;
+}) {
+  return (
+    <tr>
+      <td>
+        {x.partNumber}
+        {x.partNumber !== partNumber && " (alternate)"} ·{" "}
+        {optionLabel(x.condition ?? "")}
+        {expiredForUse(x.expirationDate) && ` · Expired ${x.expirationDate}`}
+      </td>
+      <td>{withPathBreaks(locationName(inventory, x.locationUuid) ?? "")}</td>
+      <td className="dt-num">{x.quantity}</td>
+      <td className="dt-num">{x.reservedQuantity ?? 0}</td>
+      <td className="dt-num">{usableQuantity(x)}</td>
+    </tr>
   );
 }
 
@@ -1448,9 +1607,8 @@ function RequestSummary({
       </p>
       {r.recurring && (
         <p className="notice">
-          Recurring · {r.sourceLabel}. A separate request is created when this
-          work is added to a work order. Changes here apply to future
-          occurrences.
+          Recurring · {r.sourceLabel}. Each work order gets its own request;
+          edits apply to future ones.
         </p>
       )}
       {r.templateUuid && (
@@ -1480,7 +1638,7 @@ function RequestActions({
   const [docError, setDocError] = useState("");
   return (
     <>
-      <div className="management-actions">
+      <div className="management-actions request-actions">
         {!r.cancelled && mayMaintain(s, r.aircraftUuid) && (
           <button
             type="button"
@@ -1597,7 +1755,7 @@ function LineWork({
     );
   return (
     <p>
-      {l.service} · Defect: {l.defect}
+      {optionLabel(l.service)} · Defect: {l.defect}
       <br />
       Work requested: {l.workRequested}
     </p>
@@ -1628,8 +1786,8 @@ function PurchaseLink({
       >
         {a.number}
       </button>{" "}
-      · {a.phase} · Qty {a.quantity} · Received {a.received} · Expected{" "}
-      {a.expectedDate || "Not specified"}
+      · {optionLabel(a.phase)} · Qty {a.quantity} · Received {a.received} ·
+      Expected {a.expectedDate || "Not specified"}
       {a.purchasedDate &&
         ` · Purchased ${a.purchasedDate} by ${(s.members ?? []).find((m) => m.id === a.purchasedBy)?.name ?? a.purchasedBy}`}
     </p>
@@ -1664,8 +1822,8 @@ function CancelRequest({
           <input name="reason" required />
         </Field>
         <p>
-          Issued parts and purchasing history remain recorded. Outstanding PO
-          quantities must be cancelled first.
+          Issued parts and purchase history stay. Cancel open PO quantities
+          first.
         </p>
       </AsyncForm>
     </details>
@@ -1874,7 +2032,7 @@ function StockLotField({
         {f.stocks.map((x) => (
           <option key={x.uuid} value={x.uuid}>
             {x.partNumber} · {locationName(f.inventory, x.locationUuid)} ·{" "}
-            {x.condition} · {stockLotStatus(f, x)}
+            {optionLabel(x.condition ?? "")} · {stockLotStatus(f, x)}
           </option>
         ))}
       </select>
@@ -2132,9 +2290,8 @@ function OlderOrderRequests(props: {
   const months = historyWindowMonths("workOrders");
   return (
     <p className="muted">
-      {unmatched} {unmatched === 1 ? "request" : "requests"} raised on work
-      orders older than {months} months may also belong here; they show on the
-      Parts requests screen.
+      {unmatched} {unmatched === 1 ? "request" : "requests"} from work orders
+      over {months} months old may also apply; see Parts requests.
     </p>
   );
 }
@@ -2194,8 +2351,15 @@ function searchText(r: PartsRequest) {
   return `${r.number} ${r.vendor} ${r.engineer} ${r.aircraftRegistration} ${r.sourceLabel} ${lines.join(" ")}`;
 }
 
+// A zero count is left off, keeping the status options short.
+function withCount(label: string, count: number) {
+  return count ? `${label} (${count})` : label;
+}
+
+// Waiting on someone is caution; under way is blue; in hand is green.
 function requestTone(status: string) {
   if (status === "Requested") return "warn";
+  if (UNDER_WAY_STATUSES.includes(status)) return "blue";
   if (status === "Fulfilled" || status === "Received / awaiting issue")
     return "good";
   return "neutral";
@@ -2397,6 +2561,21 @@ async function addVendor(
 
 function locationName(inventory: Inventory, uuid: string) {
   return inventory.locations.find((l) => l.uuid === uuid)?.name;
+}
+
+// A location path ("Hangar 2/Parts/Shelf B") may wrap after each "/" before
+// the cell would have to break inside a word.
+function withPathBreaks(path: string) {
+  return path.split("/").map((segment, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {segment}
+    </Fragment>
+  ));
 }
 
 function reservationStocks(

@@ -528,6 +528,24 @@ describe("requests screen", () => {
     expect(change("Status", "Fulfilled")).toContain(
       "No requests match these filters",
     );
+    expect(numbers(change("Status", "Requested"))).toEqual([
+      "PR-00002",
+      "PR-00001",
+    ]);
+  });
+
+  it("sorts by request, priority, vendor and status, not parts", () => {
+    const html = render(h(PartsRequests));
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(4);
+  });
+
+  it("lists open statuses first in the Status select, with counts", () => {
+    const html = render(h(PartsRequests));
+    const label = (x: string) => html.indexOf(`>${x}</option>`);
+    expect(label("All statuses (1)")).toBeGreaterThan(-1);
+    expect(label("Requested (1)")).toBeGreaterThan(-1);
+    expect(label("Partially issued")).toBeLessThan(html.indexOf("Closed or"));
+    expect(label("Recurring")).toBeGreaterThan(html.indexOf("Closed or"));
   });
 
   it("selects only open occurrences with something to order", () => {
@@ -679,7 +697,12 @@ describe("request detail", () => {
     expect(open("PR-00001")).toContain(
       "Available: 3 · Shortage: 2 · Expired: 4",
     );
-    expect(render()).toContain("TIRE-B (alternate) · overhauled");
+    // A condition reads as a label; the part number beside it keeps its hyphen.
+    expect(render()).toContain("TIRE-B (alternate) · Overhauled");
+    expect(render()).toContain(
+      '<option value="tire-b">TIRE-B · Shop · Overhauled · Available 2</option>',
+    );
+    expect(render()).toContain("TIRE · Shop · As removed · Available 6");
   });
 
   it("reserves a lot, confirming an alternate part", async () => {

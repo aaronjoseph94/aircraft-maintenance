@@ -1,7 +1,8 @@
 /**
  * Responsibility: Pins parts and repair requests: an inspection's request
  *   reserving stock, ordering the shortage, receiving and issuing it; and a
- *   repair request's shipping documents, shipment and component return.
+ *   repair request's shipping documents, shipment and component return; and
+ *   the list's Status select.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, tests/fixtures (requiredParts,
  *   savedAddress), src/domain (model, requiredParts types).
@@ -152,6 +153,7 @@ test("inspection request reserves stock, orders the shortage, receives and issue
   await expect(
     page.getByRole("row").filter({ hasText: "PR-00001" }),
   ).toContainText("Fulfilled");
+  await expectStatusFilter(page, "PR-00001");
 });
 
 test("repair request produces shipping documents and returns the original component", async ({
@@ -261,6 +263,24 @@ test("repair request produces shipping documents and returns the original compon
     page.getByRole("row").filter({ hasText: "PR-00001" }),
   ).toContainText("Fulfilled");
 });
+
+// The Status select lists open statuses before settled ones, counts the
+// listed requests and hides a request whose status it does not pick.
+async function expectStatusFilter(page: Page, number: string) {
+  const status = page.getByRole("combobox", { name: "Status", exact: true });
+  const row = page.getByRole("row").filter({ hasText: number });
+  await expect(status.locator("option:checked")).toHaveText("All statuses (1)");
+  await expect(status.locator("optgroup")).toHaveText([
+    /^Requested.*Partially issued$/,
+    /^Recurring.*Fulfilled \(1\)Cancelled$/,
+  ]);
+  await status.selectOption("Requested");
+  await expect(row).toHaveCount(0);
+  await status.selectOption("Fulfilled");
+  await expect(row).toHaveCount(1);
+  await status.selectOption("");
+  await expect(row).toHaveCount(1);
+}
 
 /**
  * Replaces the management records and clears parts requests and purchase
