@@ -7,9 +7,10 @@
  * Dependencies: @playwright/test, tests/fixtures/browserClock.ts,
  *   tests/fixtures/textFit.ts, tests/fixtures/viewport.ts.
  *
- * The sidebar arrives at 1100 px of screen and takes about 260 px, and
- * larger text leaves about a sixth less room, so these blocks were narrowest
- * just above 1100 px: the due column was squeezed to a letter a line.
+ * A sidebar used to take about 260 px from 1100 px of screen, and larger
+ * text leaves about a sixth less room, so these blocks were narrowest just
+ * above 1100 px: the due column was squeezed to a letter a line. The top
+ * bar gave that room back; the widths still pin the old edge.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { pinBrowserClock } from "../fixtures/browserClock";
@@ -21,7 +22,7 @@ const HEIGHT = 900;
 const MIN_DUE_COLUMN = 200;
 // Narrower screens with larger text scroll the month inside its card.
 const MONTH_FITS_FROM = 900;
-// The tablet layout's edges, the sidebar's first widths and common laptops.
+// The top bar's compact edges, the old sidebar's first widths and laptops.
 const WIDTHS = [760, 900, 1024, 1100, 1140, 1200, 1280, 1366, 1440];
 // Text that must break only between words and stay inside its box. The
 // pinned clock puts a demo annual in the calendar's first month.

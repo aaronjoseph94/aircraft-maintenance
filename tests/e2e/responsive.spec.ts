@@ -243,8 +243,8 @@ async function injectLongWord(page: Page) {
   await expect(page.getByText(LONG_WORD).first()).toBeAttached();
 }
 
-// Waits for the transitions a resize starts (the sidebar giving way to the
-// rail or the tab bar) to end; endless decorative animations are ignored.
+// Waits for the transitions a resize starts (the top bar giving way to the
+// tab bar) to end; endless decorative animations are ignored.
 async function settle(page: Page) {
   await page.waitForFunction(() =>
     document
@@ -277,8 +277,8 @@ async function layoutProblems(page: Page): Promise<string[]> {
       }).length;
     const tabs = width <= phoneMax ? offscreen(".tabbar > *") : 0;
     if (tabs) found.push(`${tabs} bottom navigation items off-screen`);
-    const rail = width > phoneMax ? offscreen(".rail-more") : 0;
-    if (rail) found.push("All sections button off-screen");
+    const bar = width > phoneMax ? offscreen(".topbar :is(a, button)") : 0;
+    if (bar) found.push(`${bar} top bar controls off-screen`);
     return found;
 
     // The innermost element reaching past the window, to name in a failure.
