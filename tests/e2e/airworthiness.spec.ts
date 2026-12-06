@@ -1,6 +1,6 @@
 /**
- * Responsibility: Pins the AD register: the Word report import, recurring
- *   compliance and its PDF, one-time limits and corrections, the FAA key
+ * Responsibility: Pins the AD register: the Word report import, the sort
+ *   cycle and paging of a group, recurring compliance and its PDF, one-time limits and corrections, the FAA key
  *   settings and search prefill, and the applicability statuses.
  * Layer: Test. Playwright spec against the demo in a production build.
  * Dependencies: @playwright/test, node:fs, node:path, fflate,
@@ -99,6 +99,41 @@ test("records recurring compliance, persists it, exports a PDF, and flags due wo
   await page.goto("/");
   await expect(page.getByRole("link", { name: /AD 2026-01-01/ })).toBeVisible();
 });
+test("sorts a register group by column, then back to the records' order", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const dialog = await fillRecurringHoursAD(
+    page,
+    "2026-01-01",
+    "Inspect attachment fittings",
+  );
+  await saveAD(dialog);
+  await openFirstRegisterGroup(page);
+  const table = page.getByRole("table").first();
+  const directive = table.getByRole("columnheader", {
+    name: "Directive",
+    exact: true,
+  });
+  const numbers = table.getByRole("button", { name: /^View AD / });
+  const listed = async () =>
+    (await numbers.allTextContents()).map((text) => text.trim());
+  const recordsOrder = await listed();
+  expect(recordsOrder.length).toBeGreaterThan(1);
+  const ascending = [...recordsOrder].sort();
+  await expect(directive).toHaveAttribute("aria-sort", "none");
+
+  await directive.getByRole("button").click();
+  await expect(directive).toHaveAttribute("aria-sort", "ascending");
+  expect(await listed()).toEqual(ascending);
+  await directive.getByRole("button").click();
+  await expect(directive).toHaveAttribute("aria-sort", "descending");
+  expect(await listed()).toEqual([...ascending].reverse());
+  await directive.getByRole("button").click();
+  await expect(directive).toHaveAttribute("aria-sort", "none");
+  expect(await listed()).toEqual(recordsOrder);
+});
+
 test("flags a one-time limit left after compliance, clears it with a reason, and corrects compliance", async ({
   page,
 }) => {
@@ -406,7 +441,8 @@ async function editAD(page: Page, number: string) {
 /**
  * Imports a report of the sample's 51 ADs (29 on the airframe) into N206DF,
  * which already holds one of the demo's ADs, skipping the engine and
- * propeller sections, and checks the register keeps the 29 for review.
+ * propeller sections, and checks the register keeps the 29 for review, ten
+ * to a page.
  */
 async function importReport(page: Page, report: Report) {
   const registration = registrationIn(report.buffer);
@@ -431,12 +467,16 @@ async function importReport(page: Page, report: Report) {
     name: /^View AD /,
     includeHidden: true,
   });
-  await expect(register).toHaveCount(30);
+  // A group shows ten ADs a page; its counts cover all thirty.
+  await expect(register).toHaveCount(10);
   await page.reload();
-  await expect(register).toHaveCount(30);
+  await expect(register).toHaveCount(10);
   const group = page.locator(".ad-register-group").first();
   await expect(group.locator("summary")).toContainText("30 ADs");
   await expect(group.locator("summary")).toContainText("Needs review: 29");
+  await expect(group.locator(".dt-pager-range")).toHaveText(
+    "Showing 1–10 of 30",
+  );
   await expect(group.getByRole("table")).not.toBeVisible();
   await group.locator("summary").click();
   await expect(group.getByRole("table")).toBeVisible();

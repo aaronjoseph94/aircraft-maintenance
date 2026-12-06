@@ -102,7 +102,9 @@ import {
   StatTile,
   Toolbar,
   type IconType,
+  type PillTone,
 } from "./design";
+import { adStatusTone } from "./statusTone";
 import { OpsSelect } from "./OpsList";
 import { TermTip } from "./TermTip";
 
@@ -432,8 +434,7 @@ function ADHeader({ ad }: ADProps) {
       description={
         <>
           <TermTip term="faa" /> directives (<TermTip term="ad">ADs</TermTip>)
-          that apply to your aircraft, with applicability review, compliance
-          records and printable reports.
+          for your aircraft.
         </>
       }
       actions={
@@ -446,7 +447,7 @@ function ADHeader({ ad }: ADProps) {
             disabled={!ad.editable || ad.busy}
             onClick={() => ad.openDraft(blankAD(ad.aircraft))}
           >
-            <Plus size={18} weight="bold" aria-hidden="true" /> Add AD
+            <Plus size={18} aria-hidden="true" /> Add AD
           </button>
         </>
       }
@@ -518,7 +519,7 @@ function WordImportMenu({ ad }: ADProps) {
   return (
     <details className="ops-more">
       <summary className="button">
-        <DotsThree size={18} weight="bold" aria-hidden="true" />
+        <DotsThree size={18} aria-hidden="true" />
         Other import options
       </summary>
       <div className="ops-more-menu">
@@ -598,12 +599,36 @@ function ADStats({ ad }: ADProps) {
   const statuses = ad.rows.map((r) => adStatus(ad.state, r));
   const count = (status: string) => statuses.filter((x) => x === status).length;
   return (
-    <StatsStrip className="ops-stats">
+    <StatsStrip className="ops-stats mx-stats">
       <StatTile label="Tracked ADs" value={ad.rows.length} />
-      <StatTile label="ADs needing review" value={count("Needs review")} />
-      <StatTile label="ADs due soon" value={count("Due soon")} />
-      <StatTile label="Overdue ADs" value={count("Overdue")} />
+      <StatTile
+        label={
+          <DotLabel tone={adStatusTone("Needs review")}>
+            ADs needing review
+          </DotLabel>
+        }
+        value={count("Needs review")}
+      />
+      <StatTile
+        label={
+          <DotLabel tone={adStatusTone("Due soon")}>ADs due soon</DotLabel>
+        }
+        value={count("Due soon")}
+      />
+      <StatTile
+        label={<DotLabel tone={adStatusTone("Overdue")}>Overdue ADs</DotLabel>}
+        value={count("Overdue")}
+      />
     </StatsStrip>
+  );
+}
+
+function DotLabel({ tone, children }: { tone: PillTone; children: ReactNode }) {
+  return (
+    <>
+      <span className={"mx-stat-dot mx-tone-" + tone} aria-hidden="true" />
+      {children}
+    </>
   );
 }
 
@@ -1061,8 +1086,7 @@ function ImportSummary({ ad, preview }: ADProps & { preview: ADImport }) {
       </p>
       {preview.registration && preview.registration !== target && (
         <p role="alert">
-          Registration differs. Confirm that this report is appropriate for the
-          selected aircraft before importing.
+          Registration differs. Confirm the report fits this aircraft.
         </p>
       )}
       <p>
@@ -1105,9 +1129,7 @@ function ComponentAssignment({ ad, group }: ADProps & { group: string }) {
           <ComponentLabel component={c} />
         </label>
       ))}
-      {!ad.components.length && (
-        <p>Add the aircraft’s components first, then import this report.</p>
-      )}
+      {!ad.components.length && <p>Add the aircraft’s components first.</p>}
     </fieldset>
   );
 }
@@ -1151,7 +1173,7 @@ function confirmImport(ad: ADScreen, preview: ADImport) {
       entries: importEntries(preview, ad.assign),
     });
     ad.setPreview(null);
-  }, "AD report imported. Review applicability and enter required actions.");
+  }, "AD report imported. Review applicability and actions.");
 }
 
 // Airframe ADs import onto the aircraft (""); the others once for each
@@ -1674,15 +1696,33 @@ function WorkOrderSelect({
 
 function ChangeReasonField({ ad }: ADProps) {
   return (
-    <Field
+    <ReasonField
       label="Reason for change"
-      hint="Required to change an AD whose applicability is decided or that has compliance recorded. Recorded in Change history."
-    >
+      hint="Required once applicability or compliance is recorded. Logged in Change history."
+      value={ad.draftReason}
+      onChange={ad.setDraftReason}
+    />
+  );
+}
+
+function ReasonField({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (reason: string) => void;
+}) {
+  return (
+    <Field label={label} hint={hint}>
       <textarea
         required
         maxLength={REASON_MAX_LENGTH}
-        value={ad.draftReason}
-        onChange={(e) => ad.setDraftReason(e.target.value)}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
       />
     </Field>
   );
@@ -1713,14 +1753,11 @@ function ComplianceForm({
         <ComplianceIntro compliance={compliance} />
         <ComplianceFields ad={ad} compliance={compliance} />
         {compliance.corrects && (
-          <Field label="Reason for correction">
-            <textarea
-              required
-              maxLength={REASON_MAX_LENGTH}
-              value={compliance.reason ?? ""}
-              onChange={(e) => set({ ...compliance, reason: e.target.value })}
-            />
-          </Field>
+          <ReasonField
+            label="Reason for correction"
+            value={compliance.reason ?? ""}
+            onChange={(reason) => set({ ...compliance, reason })}
+          />
         )}
         <button className="button primary" disabled={ad.busy}>
           {compliance.corrects ? "Save correction" : "Save compliance"}
@@ -1862,16 +1899,11 @@ function ClearLimitForm({
         </p>
         <p>{staleInitialLimitNotice(record, stale)}</p>
         <ClearLimitHelp />
-        <Field label="Reason for change">
-          <textarea
-            required
-            maxLength={REASON_MAX_LENGTH}
-            value={clearing.reason}
-            onChange={(e) =>
-              ad.setClearing({ ...clearing, reason: e.target.value })
-            }
-          />
-        </Field>
+        <ReasonField
+          label="Reason for change"
+          value={clearing.reason}
+          onChange={(reason) => ad.setClearing({ ...clearing, reason })}
+        />
         <button className="button primary" disabled={ad.busy}>
           Clear initial limit
         </button>
@@ -1940,10 +1972,7 @@ function FaaMonitoring({
         {m.pending.length} new or changed candidate documents awaiting review.
       </p>
       {hidden > 0 && (
-        <p>
-          {hidden} unchanged documents already imported for this
-          aircraft/components are hidden.
-        </p>
+        <p>{hidden} unchanged, already imported documents hidden.</p>
       )}
       {m.candidates.map((c) => (
         <CandidateReview
@@ -2042,10 +2071,7 @@ function MonitorStatus({ monitor: m }: { monitor: FaaMonitor }) {
           : ""}
       </p>
       {coverageChanged && (
-        <p role="alert">
-          Aircraft equipment or search terms changed since the last successful
-          check. Run a new check.
-        </p>
+        <p role="alert">Equipment or search terms changed. Run a new check.</p>
       )}
       {saved.error && <p role="alert">{saved.error}</p>}
       {m.error && <p role="alert">{m.error}</p>}
