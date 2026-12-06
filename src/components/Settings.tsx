@@ -63,6 +63,7 @@ import { jobTimeText } from "../domain/recordsDay";
 import { recordsZoneOf } from "../domain/recordsSettings";
 import { deviceOffsetNote } from "../domain/recordsTimeZone";
 import {
+  ALERT_KINDS_SUMMARY,
   IMMEDIATE_EMAILS_PER_DAY,
   wantsAlertEmails,
   wantsUrgentAlertEmails,
@@ -79,6 +80,7 @@ import {
   parseCents,
 } from "../domain/costs";
 import { CENTS_PER_DOLLAR } from "../domain/costs/units";
+import { certificationsEffect } from "../domain/taskCards";
 import { emailKeyUnreadable } from "../domain/emailSettings";
 import {
   ABOUT_PATH,
@@ -164,6 +166,9 @@ const SECTION_KEYS = Object.keys(SECTION_META) as SectionKey[];
 // From just under the top bar and the list's 24px offset (--topbar-h 64px)
 // down to 40% of the window: the section crossing it is the one being read.
 const SECTION_SPY_BAND = "-88px 0px -60% 0px";
+
+const MS_PER_DAY = 86_400_000;
+const OFFLINE_DAYS = OFFLINE_WINDOW / MS_PER_DAY;
 
 type Program = NonNullable<Snapshot["programs"]>[number];
 
@@ -321,7 +326,7 @@ function AccountSection() {
       <AccountFacts s={s} />
       <Block
         title="Password"
-        description="Ask a system administrator to reset it."
+        description="You sign in with your email and password. Ask a system administrator to reset it."
       />
       <CertificationsBlock s={s} />
       <Block title="Help">
@@ -379,7 +384,7 @@ function CertificationsBlock({ s }: { s: Snapshot }) {
   return (
     <Block
       title="Certifications"
-      description="Printed on entries you sign, once approved."
+      description={`Printed on logbook entries you sign. ${certificationsEffect}`}
       side={
         <MyCertifications
           className="button small"
@@ -418,7 +423,7 @@ function AlertsSection({ email }: { email?: boolean }) {
     <Section id="alerts" index={1}>
       <Block
         title="Under the bell"
-        description="Due items, groundings and expiring dates."
+        description={ALERT_KINDS_SUMMARY}
         side={
           <Link to="/alerts" className="button small">
             Open Alerts
@@ -443,7 +448,10 @@ function AlertEmailBlock({ email }: { email?: boolean }) {
     ? `${jobTimeText("digest", zone)}, the records time zone`
     : jobTimeText("digest");
   return (
-    <Block title="Alert email">
+    <Block
+      title="Alert email"
+      description="Alerts always appear under the bell. Email can bring them to you too."
+    >
       <AlertEmailHint zone={zone} demo={demo} />
       {email === false ? (
         <p className="set-empty">
@@ -487,14 +495,14 @@ function AlertEmailSwitches({ digestTime }: { digestTime: string }) {
         <EmailSwitch
           name="emailAlerts"
           label="Email me a daily alert digest"
-          hint={`Every day at ${digestTime}.`}
+          hint={`New alerts for your Flight Program once a day at ${digestTime}.`}
           choice={digest}
           live={live}
         />
         <EmailSwitch
           name="urgentAlertEmails"
           label="Email me urgent alerts at once"
-          hint={`Up to ${IMMEDIATE_EMAILS_PER_DAY} a day, shared by all programs; the rest wait for the digest.`}
+          hint={`Urgent ones (a grounded aircraft, an overdue inspection or AD, a component past its limit, an expired date) as soon as they arise. Urgent emails stop at ${IMMEDIATE_EMAILS_PER_DAY} a day for the whole deployment, shared equally between its Flight Programs; past that they come in the next digest.`}
           choice={urgent}
           live={live}
         />
@@ -611,7 +619,7 @@ function ThemeBlock() {
   return (
     <Block
       title="Theme"
-      description="The top bar's sun and moon switch it too."
+      description="Match this device follows its light or dark setting as it changes. The top bar's sun and moon switch it too."
       side={
         <Segmented
           label="Theme"
@@ -633,15 +641,7 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
   return (
     <Block
       title="Offline data"
-      description={
-        <>
-          Works offline until{" "}
-          <strong>
-            {settingsDateTime(s.authenticatedAt + OFFLINE_WINDOW)}
-          </strong>
-          ; sign in online by then.
-        </>
-      }
+      description="Flights and discrepancies recorded without a connection wait on this device until they sync."
       side={
         <Link to="/sync" className="button small">
           Open Sync center
@@ -649,6 +649,12 @@ function OfflineDataBlock({ s, pending }: { s: Snapshot; pending: number }) {
         </Link>
       }
     >
+      <p className="set-hint">
+        Offline access on this device lasts until{" "}
+        <strong>{settingsDateTime(s.authenticatedAt + OFFLINE_WINDOW)}</strong>{" "}
+        ({OFFLINE_DAYS} days after you signed in). Sign in again online before
+        then to keep working offline.
+      </p>
       <div className="set-offline-row">
         <IconTile
           icon={pending ? ArrowsClockwise : CloudCheck}
@@ -847,7 +853,10 @@ function LaborRateSettings({ s }: { s: Snapshot }) {
     <section className="set-block" aria-labelledby="labor-rate-heading">
       <div className="set-block-text">
         <h3 id="labor-rate-heading">Default labor rate</h3>
-        <p className="set-hint">Existing entries keep their rate.</p>
+        <p className="set-hint">
+          Applied to labor that maintenance users record. Existing entries keep
+          the rate they were recorded with.
+        </p>
       </div>
       <div className="set-form">
         <AsyncForm

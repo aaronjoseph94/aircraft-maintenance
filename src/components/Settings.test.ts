@@ -536,7 +536,7 @@ describe("settings", () => {
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*Not set up/,
     );
-    expect(html).not.toContain("Every day at");
+    expect(html).not.toContain("once a day at");
     ui.states.clear();
     features = { email: async () => true };
     render();
@@ -544,15 +544,17 @@ describe("settings", () => {
     expect(ui.fields.has("emailAlerts")).toBe(true);
     // The demo seed carries no install profile.
     expect(html).toContain(
-      "Every day at about 08:00 in the records time zone.",
+      "New alerts for your Flight Program once a day at about 08:00 in the records time zone.",
     );
     expect(html).toContain(
-      "Up to 60 a day, shared by all programs; the rest wait for the digest.",
+      "Urgent emails stop at 60 a day for the whole deployment, shared equally between its Flight Programs;",
     );
     expect(html).toMatch(
       /Alert email \(Resend\)<\/span><span[^>]*>.*On<\/span>/,
     );
-    expect(html).toContain("Ask a system administrator to reset it.");
+    expect(html).toContain(
+      "You sign in with your email and password. Ask a system administrator to reset it.",
+    );
     expect(html).not.toMatch(/Google|Microsoft/);
   });
 
@@ -562,7 +564,7 @@ describe("settings", () => {
     ui.workspace.snapshot = withRecords(s, { timeZone: zoneView(zone) });
     const html = render(h(Settings));
     expect(html).toContain(
-      `Every day at about 08:00 ${zoneLabel(zone)}, the records time zone.`,
+      `once a day at about 08:00 ${zoneLabel(zone)}, the records time zone.`,
     );
     expect(html).toContain(`Emails judge dates in ${zoneLabel(zone)};`);
     expect(html).not.toContain("Alert emails run only on a live install.");
@@ -589,7 +591,7 @@ describe("settings", () => {
         year: "numeric",
       }),
     );
-    expect(html).toContain("; sign in online by then.");
+    expect(html).toContain("(7 days after you signed in)");
   });
 
   it("counts only this user's entries waiting to sync", () => {
