@@ -9,6 +9,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { localDateTime } from "../fixtures/localDateTime";
 import { SAMPLE_PHOTO_PATH as PHOTO } from "../fixtures/samplePhoto";
+import { openAccount, openScreen } from "../fixtures/shell";
 
 const HOME = "Your fleet, at a glance.";
 const HOUR_MS = 60 * 60 * 1000;
@@ -22,14 +23,18 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
     .getByRole("button", { name: "Favorite N206DF", exact: true })
     .click();
   await page.evaluate(() => localStorage.setItem("mr-theme", "dark"));
-  await page.getByRole("link", { name: "Flight log", exact: true }).click();
+  await openScreen(page, "Flight log");
   await context.setOffline(true);
   await logFlightWithPhoto(page);
   await expect(
     page.getByText("1 entry waiting to send · Offline"),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Sign out", exact: true })
+    .click();
   const warning = page.getByRole("dialog", {
     name: "1 entry and 1 photo haven't synced",
   });
@@ -42,7 +47,11 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
     page.getByText("1 entry waiting to send · Offline"),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (
+    await openAccount(page)
+  )
+    .getByRole("button", { name: "Sign out", exact: true })
+    .click();
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
     warning.getByRole("button", { name: "Delete and sign out" }).click(),
@@ -54,7 +63,7 @@ test("warns before deleting unsynced work, keeps it on Stay signed in, and delet
     favorites: false,
     theme: "dark",
   });
-  await page.getByRole("link", { name: /Sync center/ }).click();
+  await openScreen(page, "Sync center");
   await expect(
     page.getByRole("heading", { name: "0 pending entries" }),
   ).toBeVisible();
@@ -64,7 +73,9 @@ test("signs out at once when everything has synced", async ({ page }) => {
   await openDemo(page);
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
-    page.getByRole("button", { name: "Sign out", exact: true }).click(),
+    (await openAccount(page))
+      .getByRole("button", { name: "Sign out", exact: true })
+      .click(),
   ]);
   await expect(page.getByRole("heading", { name: HOME })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
