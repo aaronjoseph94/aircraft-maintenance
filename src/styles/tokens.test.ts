@@ -2,10 +2,11 @@
  * Responsibility: Pins the palette's promises in both themes: WCAG 2.2 AA
  *   contrast for each text, status, control and chart colour on the surfaces
  *   it is drawn on, white text and the focus ring on the header band, a dark
- *   value for every colour, no brown or cream anywhere, and a browser bar
- *   that matches the band.
- * Layer: Test. Vitest suite; reads the stylesheet and the page, never writes.
- * Dependencies: src/styles/tokens.css, index.html, node:fs, node:path.
+ *   value for every colour, no brown anywhere, no cream in the screen or
+ *   printed palettes, and a browser bar that matches the band.
+ * Layer: Test. Vitest suite; reads the stylesheets and the page, never writes.
+ * Dependencies: src/styles/tokens.css, src/components/planning.css (print
+ *   palette), index.html, node:fs, node:path.
  */
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -139,6 +140,14 @@ const THEMES: [name: string, palette: Palette][] = [
   ["light", light],
   ["dark", dark],
 ];
+// Paper takes the light palette with the Planning sheet's overrides.
+const print: Palette = new Map([
+  ...light,
+  ...blocksOf(
+    readFileSync(join(REPO_ROOT, "src/components/planning.css"), "utf8"),
+    /\.planning \{([^}]*)\}/g,
+  ),
+]);
 
 describe.each(THEMES)("the %s palette", (_name, palette) => {
   it("keeps text at 4.5:1 on the page, a card and an inset", () => {
@@ -186,14 +195,6 @@ describe.each(THEMES)("the %s palette", (_name, palette) => {
     });
     expect(brown).toEqual([]);
   });
-
-  it("has no cream or pale yellow", () => {
-    const cream = [...palette.keys()].filter((name) => {
-      const value = palette.get(name) ?? "";
-      return /^#[0-9a-f]{6}$/.test(value) && isCream(value);
-    });
-    expect(cream).toEqual([]);
-  });
 });
 
 describe("the light palette's graphics", () => {
@@ -234,6 +235,20 @@ describe("the dark palette's graphics", () => {
   });
 });
 
+it.each([...THEMES, ["print", print] as const])(
+  "the %s palette has no cream or pale yellow, translucent or not",
+  (_name, palette) => {
+    // A translucent colour is judged as drawn on the page.
+    const backdrop = paintedBg(palette);
+    const cream = [...palette]
+      .filter(([, value]) =>
+        colourLiterals(value).some((c) => isCream(toHex(over(c, backdrop)))),
+      )
+      .map(([name]) => name);
+    expect(cream).toEqual([]);
+  },
+);
+
 it("gives every colour a dark value, but the few that hold in both", () => {
   const lightOnly = [...light]
     .filter(([name, value]) => /#[0-9a-f]{6}/.test(value) && !darkOwn.has(name))
@@ -251,6 +266,20 @@ it("colours the browser bar as the header band in each theme", () => {
 function declarations(block: RegExp): Palette {
   const body = css.match(block)?.[1];
   if (!body) throw new Error(`tokens.css has no block matching ${block}.`);
+  return customProperties(body);
+}
+
+/**
+ * The custom properties of every block `blocks` (a global regex) matches in
+ * `sheet`, later blocks overriding earlier ones.
+ */
+function blocksOf(sheet: string, blocks: RegExp): Palette {
+  const bodies = [...sheet.matchAll(blocks)].map((m) => m[1]);
+  if (!bodies.length) throw new Error(`No block matches ${blocks}.`);
+  return new Map(bodies.flatMap((body) => [...customProperties(body)]));
+}
+
+function customProperties(body: string): Palette {
   return new Map(
     [...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [
       m[1],
@@ -287,6 +316,71 @@ function haloToken(palette: Palette): string {
 
 function channels(hex: string): number[] {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+/**
+ * Every colour written in a CSS value (#rgb to #rrggbbaa, rgb(), rgba(),
+ * hsl(), hsla()), as [red, green, blue, alpha] with channels 0 to 255.
+ */
+function colourLiterals(value: string): number[][] {
+  const literals = value.matchAll(
+    /#([0-9a-f]{3,8})\b|(rgba?|hsla?)\(([^)]*)\)/gi,
+  );
+  return [...literals].map(([, hex, fn, args]) =>
+    hex ? hexChannels(hex) : functionChannels(fn.toLowerCase(), args),
+  );
+}
+
+function hexChannels(hex: string): number[] {
+  const full =
+    hex.length <= 4 ? [...hex].map((digit) => digit + digit).join("") : hex;
+  const [red, green, blue, alpha = 255] = (full.match(/../g) ?? []).map(
+    (pair) => parseInt(pair, 16),
+  );
+  return [red, green, blue, alpha / 255];
+}
+
+// Both the comma and the space syntax: "rgba(245, 176, 20, 0.7)" and
+// "hsl(48 100% 90% / 0.5)".
+function functionChannels(fn: string, args: string): number[] {
+  const [a, b, c, alpha = "1"] = args.split(/[\s,/]+/).filter(Boolean);
+  const opacity = alpha.endsWith("%")
+    ? parseFloat(alpha) / 100
+    : parseFloat(alpha);
+  if (fn.startsWith("rgb"))
+    return [parseFloat(a), parseFloat(b), parseFloat(c), opacity];
+  return [...hslToRgb(parseFloat(a), parseFloat(b), parseFloat(c)), opacity];
+}
+
+// CSS Color 4's hsl-to-rgb, with saturation and lightness in percent.
+function hslToRgb(hue: number, saturation: number, light: number): number[] {
+  const s = saturation / 100;
+  const l = light / 100;
+  const at = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [0, 8, 4].map((n) => at(n) * 255);
+}
+
+// The page colour as [r, g, b]; paper writes it as #fff.
+function paintedBg(palette: Palette): number[] {
+  const value = palette.get("bg") ?? "";
+  const alias = value.match(/^var\(--([a-z0-9-]+)\)$/);
+  const opaque = alias ? colour(palette, alias[1]) : value;
+  return colourLiterals(opaque)[0].slice(0, 3);
+}
+
+// A translucent [r, g, b, a] composited over an opaque backdrop.
+function over([red, green, blue, alpha]: number[], backdrop: number[]) {
+  return [red, green, blue].map(
+    (c, i) => c * alpha + backdrop[i] * (1 - alpha),
+  );
+}
+
+function toHex(rgb: number[]): string {
+  const pairs = rgb.map((c) => Math.round(c).toString(16).padStart(2, "0"));
+  return `#${pairs.join("")}`;
 }
 
 // WCAG 2.2 relative luminance of an sRGB colour.
