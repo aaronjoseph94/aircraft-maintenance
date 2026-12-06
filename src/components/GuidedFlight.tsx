@@ -41,6 +41,7 @@ import {
 import {
   assertPlausibleStart,
   flightOptionalEntries,
+  flightStatusLabels,
   validateFlight,
 } from "../domain/flights";
 import { plannedFlightRules } from "../domain/flightSession";
@@ -515,8 +516,7 @@ function StartButton(props: { s: Snapshot; setup: Setup; drafts: Drafts }) {
         disabled={blocked}
         onClick={() => startDraft(props.s, props.setup, props.drafts)}
       >
-        <Play size={17} weight="bold" aria-hidden="true" /> Start guided
-        checklist
+        <Play size={17} aria-hidden="true" /> Start guided checklist
       </button>
     </div>
   );
@@ -545,9 +545,8 @@ function ActiveDraft(props: {
           Your active guided flight still uses{" "}
           {draft.checklist.document.payload.metadata.name ||
             "its original checklist"}{" "}
-          for {aircraft?.registration}. Use Pause flight and switch above to
-          start the selected checklist while keeping this flight’s readings and
-          checkmarks.
+          for {aircraft?.registration}. Pause flight and switch above to use the
+          selected one; readings and checkmarks are kept.
         </NoticeBar>
       )}
       <DraftStage {...view} s={s} state={{ available, done, recorded }} />
@@ -596,16 +595,16 @@ function DraftStage(
   if (!available)
     return (
       <NoticeBar tone="danger" icon={WarningCircle} className="flight-notice">
-        This aircraft or checklist is no longer available to you. Export or
-        discard the draft.
+        No longer available to you. Export or discard the draft.
       </NoticeBar>
     );
   if (done)
     return (
       <NoticeBar icon={Info} className="flight-notice">
         This flight is already{" "}
+        {/* Mid-sentence, so "Needs review" reads in lower case. */}
         {recorded
-          ? `recorded (${recorded.status})`
+          ? `recorded (${flightStatusLabels[recorded.status].toLowerCase()})`
           : "saved on this device awaiting sync"}
         . View Flight log or Sync center. It will not be submitted again.
       </NoticeBar>
@@ -632,8 +631,7 @@ function DraftSteps(props: DraftProps & { s: Snapshot }) {
           className="button primary"
           onClick={() => reviewFlight(s, draft, aircraft, d)}
         >
-          <ClipboardText size={17} weight="bold" aria-hidden="true" /> Review
-          flight log
+          <ClipboardText size={17} aria-hidden="true" /> Review flight log
         </button>
       </div>
     </>
@@ -714,8 +712,7 @@ function PreflightPanel(props: DraftProps & { s: Snapshot }) {
         </h3>
       </div>
       <p className="flight-note">
-        Compare these last recorded readings with the aircraft. If they differ,
-        resolve the flight log before confirming.
+        Compare with the aircraft. If they differ, fix the flight log first.
       </p>
       <OpeningReadings draft={draft} aircraft={aircraft} />
       {aircraft && <LastFlightNote s={props.s} aircraft={aircraft} />}
@@ -811,8 +808,7 @@ function EngineStartPanel(props: DraftProps) {
         <h3 className="flight-section-title">Engine start readings</h3>
       </div>
       <p className="flight-note">
-        Optional · Record start duration in seconds and maximum EGT in °C for
-        this start.
+        Optional · Start duration (s) and max EGT (°C).
       </p>
       <div className="flight-engines">
         {positions.map((engine) => (
@@ -879,8 +875,8 @@ function ShutdownPanel(props: DraftProps) {
         <h3 className="flight-section-title">Shutdown flight-log readings</h3>
       </div>
       <p className="flight-note">
-        Enter actual ending meter readings in hours. The aircraft’s primary
-        meter is {aircraft ? aircraftMeterLabels[aircraft.meter] : "Unknown"}.
+        Ending readings in hours. Primary meter:{" "}
+        {aircraft ? aircraftMeterLabels[aircraft.meter] : "Unknown"}.
       </p>
       <div className="flight-meters">
         {meters.map((m) => (
@@ -977,7 +973,7 @@ function ReviewDialog(props: {
           close();
           persistDraft(d, undefined);
           d.setMessage(
-            "Flight saved on this device. See Flight log and Sync center for its acceptance or review status.",
+            "Saved on this device. Status is in Flight log and Sync center.",
           );
         }}
       />
@@ -1058,7 +1054,7 @@ function pauseFlight(d: Drafts) {
     d.setSection("");
     d.setError("");
     d.setMessage(
-      "Flight paused. Its readings and checkmarks are saved in this browser. Select another aircraft or checklist below.",
+      "Paused and saved in this browser. Choose another flight below.",
     );
   } catch {
     d.setError(
