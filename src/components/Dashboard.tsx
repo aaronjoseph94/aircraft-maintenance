@@ -617,9 +617,11 @@ function outlookRowCount(fleet: Fleet) {
   return fleet.due.length ? items : items + 1;
 }
 
-// Every danger-tone row (overdue inspections, open discrepancies, expired
-// deferrals) comes first so page 1 holds it; within each tone the outlook
-// keeps its order: inspections most urgent first, discrepancies, parts plans.
+// Every urgent row (overdue inspections, open discrepancies, expired
+// deferrals) comes first so page 1 holds it, even an open report that does
+// not ground the aircraft and so reads in the warn tone. Within each group
+// the outlook keeps its order: inspections most urgent first, discrepancies,
+// parts plans.
 function outlookRows(s: Snapshot, fleet: Fleet, otherPlans: PartsPlan[]) {
   const rows = [
     ...inspectionRows(s, fleet),

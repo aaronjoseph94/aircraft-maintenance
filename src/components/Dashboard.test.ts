@@ -3,8 +3,9 @@
  *   one-line outlook summary, its component-limit and low-stock notice and
  *   card warning, its header facts and folded status reasons, the card count
  *   the grid sizes by, which card takes the hero layout, the page size the
- *   outlook shares with the AD card, a card without a meter reading, the
- *   readiness caveat, what pilot view leaves out, and who may log a flight.
+ *   outlook shares with the AD card, urgent rows and aircraft not OK to fly
+ *   first, a card without a meter reading, the readiness caveat, what pilot
+ *   view leaves out, and who may log a flight.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/Dashboard.tsx, src/data/demo.ts,
  *   src/domain (airworthiness, components, model, tableView),
@@ -376,6 +377,66 @@ describe("an aircraft without a meter reading", () => {
     const text = card();
     expect(text).toContain("i-calendar-unread overdue");
     expect(text).toContain("days overdue Due 1 Jan 2020");
+  });
+});
+
+describe("what comes first when a list runs long", () => {
+  // N182DF's copies are still being set up, which is OK to fly.
+  function fleetOf(count: number) {
+    const model = snapshot.aircraft.find((a) => a.uuid === "demo-182")!;
+    snapshot.aircraft = Array.from({ length: count }, (_, n) => ({
+      ...model,
+      uuid: `copy-${n + 1}`,
+      registration: `N${n + 101}CP`,
+    }));
+  }
+
+  it("moves an aircraft that is not OK to fly onto the first page", () => {
+    fleetOf(12);
+    snapshot.discrepancies = [
+      {
+        uuid: "stop",
+        aircraftUuid: "copy-11",
+        description: "STOP",
+        status: "open",
+        authorId: "demo-admin",
+        createdAt: 0,
+        grounding: true,
+      },
+    ];
+    expect(registrations()).toEqual([
+      "N111CP",
+      ...Array.from({ length: PAGE_SIZE - 1 }, (_, n) => `N${n + 101}CP`),
+    ]);
+  });
+
+  it("keeps the fleet order while the fleet fits one page", () => {
+    fleetOf(PAGE_SIZE);
+    snapshot.discrepancies = [
+      {
+        uuid: "stop",
+        aircraftUuid: "copy-10",
+        description: "STOP",
+        status: "open",
+        authorId: "demo-admin",
+        createdAt: 0,
+        grounding: true,
+      },
+    ];
+    expect(registrations()[0]).toBe("N101CP");
+  });
+
+  // The demo's open report on N208DF is listed after the inspections, yet
+  // sorts with the overdue one, ahead of the one only due soon.
+  it("lists urgent outlook rows first, each group in its own order", () => {
+    const { outlook } = render(
+      { reference: "OVERDUE", dueSeconds: 1600 * HOUR },
+      { reference: "SOON", dueSeconds: 1655 * HOUR },
+    );
+    const at = (text: string) => outlook.indexOf(text);
+    expect(at("OVERDUE")).toBeGreaterThan(-1);
+    expect(at("OVERDUE")).toBeLessThan(at("Left landing light"));
+    expect(at("Left landing light")).toBeLessThan(at("SOON"));
   });
 });
 
