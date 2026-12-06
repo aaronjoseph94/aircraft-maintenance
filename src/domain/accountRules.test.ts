@@ -1,7 +1,7 @@
 /**
  * Responsibility: Pins the account-administration rules: the groups a new
  *   member gets, the Observers fallback, the groups that replace a member's
- *   access, group saves and account details.
+ *   access, group saves, account details and the password-change refusals.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/domain/accountRules.ts, ./model (types), ./rejection.
  */
@@ -12,13 +12,17 @@ import {
   assertGrantsRead,
   assertKnownGroups,
   assertProgramGroups,
+  CURRENT_PASSWORD_WRONG,
+  DEMO_HAS_NO_PASSWORDS,
   EMAIL_MAX_LENGTH,
   grantsRead,
   isProgramMember,
   normalizeAccount,
   normalizeGroup,
   observersGroup,
+  PASSWORD_UNCHANGED,
   programGroupIds,
+  SIGN_IN_PAUSED,
   type GroupInput,
 } from "./accountRules";
 import type { Group } from "./model";
@@ -309,5 +313,22 @@ describe("normalizeAccount", () => {
       () => normalizeAccount(email, name),
       "A valid email and name are required.",
     );
+  });
+});
+
+describe("password-change refusals", () => {
+  // The server and the demo throw these; people read them word for word.
+  it("says each refusal in the words people are shown", () => {
+    expect([
+      CURRENT_PASSWORD_WRONG,
+      PASSWORD_UNCHANGED,
+      SIGN_IN_PAUSED,
+      DEMO_HAS_NO_PASSWORDS,
+    ]).toEqual([
+      "Current password is incorrect.",
+      "Choose a new password that differs from the current one.",
+      "Too many tries pauses sign-in for a while.",
+      "The local demo has no real accounts or passwords. Configure Convex to manage credentials.",
+    ]);
   });
 });
