@@ -101,7 +101,7 @@ export function auditActionLabel(action: string) {
 }
 
 // The stored action stays as written (the log is append-only); only its
-// name changes, so the aircraft's history says what happened (ADR-0019).
+// name changes, so the aircraft's history says what happened (ADR-0022).
 const ACTION_NAMES: Partial<Record<string, string>> = {
   "flight.dispatch_override": "Grounding overridden",
 };

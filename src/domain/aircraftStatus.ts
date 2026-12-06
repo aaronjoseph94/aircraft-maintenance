@@ -226,7 +226,7 @@ export interface DispatchOverride {
 
 /**
  * Tells whether the user may override the dispatch gate for an aircraft
- * (ADR-0019): a Flight Program or system administrator, or anyone with
+ * (ADR-0022): a Flight Program or system administrator, or anyone with
  * maintenance access to that aircraft in its program.
  *
  * @param s - Snapshot, for the user, the groups and the active program.

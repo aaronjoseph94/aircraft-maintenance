@@ -5,7 +5,7 @@
  * Dependencies: @phosphor-icons/react, src/domain/model.ts, ./design,
  *   ./recordDates.
  *
- * ADR-0019: the override is shown with the flight because it resolved
+ * ADR-0022: the override is shown with the flight because it resolved
  * nothing; the grounding items stay open on their own screens.
  */
 import { WarningCircle } from "@phosphor-icons/react";
