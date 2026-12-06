@@ -7,7 +7,7 @@
  * The shell picks desktop, tablet or phone in JavaScript, on matchMedia change
  * events Chromium sends at its next rendering step. setViewportSize returns
  * before that step, so layout read straight away can be the old shell at the
- * new width (a desktop sidebar at 760 px scrolls the page sideways).
+ * new width (a wide layout held at 760 px scrolls the page sideways).
  */
 import { expect, type Page } from "@playwright/test";
 import type { Breakpoint } from "../../src/components/design";
