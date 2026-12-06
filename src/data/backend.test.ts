@@ -4,8 +4,8 @@
  *   request ids included.
  * Layer: Test. Vitest suite over a recording fake client; never shipped.
  * Dependencies: src/data/backend.ts, src/data/store.ts, src/data/demo.ts,
- *   src/domain (checklists, organization: types; tracking), convex/react,
- *   convex/server.
+ *   src/domain (checklists, organization: types; assistantSettings, tracking),
+ *   convex/react, convex/server.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConvexReactClient } from "convex/react";
@@ -13,6 +13,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { convexBackend, type Backend } from "./backend";
 import type { ChecklistCommand } from "../domain/checklists";
 import type { Organization } from "../domain/organization";
+import { DEFAULT_ASSISTANT_SETTINGS } from "../domain/assistantSettings";
 import { DEFAULT_TRACKING_SETTINGS } from "../domain/tracking";
 import { useWorkspace } from "./store";
 import { demoSnapshot } from "./demo";
@@ -1162,6 +1163,34 @@ const CASES: Case[] = [
     kind: "mutation",
     name: "trackingSettings:saveSettings",
     args: { settings: DEFAULT_TRACKING_SETTINGS },
+  },
+  {
+    method: "askAssistant",
+    call: (b) => b.askAssistant("Which aircraft are due?"),
+    kind: "action",
+    name: "assistant:ask",
+    args: { question: "Which aircraft are due?", programUuid: ACTIVE_PROGRAM },
+  },
+  {
+    method: "assistantStatus",
+    call: (b) => b.assistantStatus(),
+    kind: "query",
+    name: "assistantSettings:status",
+    args: {},
+  },
+  {
+    method: "saveAssistantSettings",
+    call: (b) => b.saveAssistantSettings(DEFAULT_ASSISTANT_SETTINGS),
+    kind: "mutation",
+    name: "assistantSettings:saveSettings",
+    args: { settings: DEFAULT_ASSISTANT_SETTINGS },
+  },
+  {
+    method: "updateAssistantKey",
+    call: (b) => b.updateAssistantKey({ key: "key", version: 2 }),
+    kind: "action",
+    name: "assistantSettings:replaceKey",
+    args: { key: "key", version: 2 },
   },
 ];
 

@@ -119,6 +119,11 @@ import type {
   TrackingProvider,
   TrackingSettings,
 } from "../domain/trackingTypes";
+import type {
+  AssistantAnswer,
+  AssistantSettings,
+  AssistantStatus,
+} from "../domain/assistantSettings";
 
 /**
  * Every server read and write the screens make beyond the snapshot. Two
@@ -368,6 +373,41 @@ export interface Backend {
    * @param settings - With the version the form was loaded with.
    */
   saveTrackingSettings(settings: TrackingSettings): Promise<unknown>;
+  /**
+   * Asks Ask AI a question about the active Flight Program's records. The
+   * question and what the read-only record tools return go to the provider
+   * a system administrator chose; nothing is kept on the device. The demo
+   * cannot ask.
+   *
+   * @param question - Plain text, 1 to 2,000 characters.
+   * @returns The answer as text, or the reason there is none.
+   * @throws Error "Ask AI is not set up. A system administrator can switch it
+   *   on in Settings → System." while it is off or has no key; in the demo,
+   *   "Ask AI needs a connection and a provider key from a system
+   *   administrator. Search still works."
+   */
+  askAssistant(question: string): Promise<AssistantAnswer>;
+  /**
+   * What a system administrator sees in Settings → System → Ask AI: the
+   * settings, whether a key is saved, and this month's spend against the cap.
+   * The key itself is never returned.
+   */
+  assistantStatus(): Promise<AssistantStatus>;
+  /**
+   * System administrators: switches Ask AI on or off and sets the provider,
+   * model, monthly cap and prices. Writes an `assistant.settings.updated`
+   * row. The demo refuses.
+   *
+   * @param settings - With the version the form was loaded with.
+   */
+  saveAssistantSettings(settings: AssistantSettings): Promise<unknown>;
+  /**
+   * System administrators: saves the provider's API key, sealed. Writes an
+   * `assistant.key.updated` row without the key. The demo refuses.
+   *
+   * @param input - The key and the settings version.
+   */
+  updateAssistantKey(input: { key: string; version: number }): Promise<unknown>;
   /**
    * Applies an airworthiness directive command to the AD register; a
    * replayed request id changes nothing.
@@ -1170,6 +1210,7 @@ export function convexBackend(client: ConvexReactClient): Backend {
     ...bindAircraftCalls(client),
     ...bindProgramCalls(client),
     ...bindTrackingCalls(client),
+    ...bindAssistantCalls(client),
     ...bindAccountCalls(client),
     ...bindCredentialCalls(client),
     ...bindGroupCalls(client),
@@ -1430,6 +1471,18 @@ function bindTrackingCalls(client: ConvexReactClient) {
       client.action(api.trackingSettings.replaceKey, input),
     saveTrackingSettings: (settings) =>
       client.mutation(api.trackingSettings.saveSettings, { settings }),
+  } satisfies Partial<Backend>;
+}
+
+function bindAssistantCalls(client: ConvexReactClient) {
+  return {
+    askAssistant: (question) =>
+      client.action(api.assistant.ask, inProgram({ question })),
+    assistantStatus: () => client.query(api.assistantSettings.status, {}),
+    saveAssistantSettings: (settings) =>
+      client.mutation(api.assistantSettings.saveSettings, { settings }),
+    updateAssistantKey: (input) =>
+      client.action(api.assistantSettings.replaceKey, input),
   } satisfies Partial<Backend>;
 }
 

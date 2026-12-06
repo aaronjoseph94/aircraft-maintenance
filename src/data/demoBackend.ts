@@ -13,6 +13,11 @@ import {
   groupDeletionPlan,
   deletePermissionGroup,
 } from "../domain/groupDeletion";
+import { capMonth } from "../domain/assistantCap";
+import {
+  ASSISTANT_UNAVAILABLE_MESSAGE,
+  DEFAULT_ASSISTANT_SETTINGS,
+} from "../domain/assistantSettings";
 import { PRIVACY_TEMPLATE, TERMS_TEMPLATE } from "../domain/legalTemplates";
 import { LEGAL_PUBLISH_NEEDS_SERVER } from "../domain/legalTexts";
 import {
@@ -1319,6 +1324,24 @@ export function demoBackend(workspace: DemoWorkspace): Backend {
     },
     ...demoHistoryCalls(readFull),
     ...demoTrackingCalls(modify, readFull),
+    // Ask AI sends the question to an outside provider, which the demo never
+    // reaches, so a question is never typed into a demo and nothing is kept.
+    assistantStatus: async () => ({
+      settings: DEFAULT_ASSISTANT_SETTINGS,
+      configured: false,
+      spentUsd: 0,
+      nearCap: false,
+      month: capMonth(Date.now()),
+    }),
+    askAssistant: async () => {
+      throw Error(ASSISTANT_UNAVAILABLE_MESSAGE);
+    },
+    saveAssistantSettings: async () => {
+      throw Error("Connect to the live app to set up Ask AI.");
+    },
+    updateAssistantKey: async () => {
+      throw Error("Connect to the live app to set up Ask AI.");
+    },
     ...demoBrandingCalls(modify, readFull),
     // The demo log is small, so the whole period is always covered.
     auditSummary: async (period) => {
