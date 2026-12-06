@@ -112,6 +112,13 @@ case "$1" in
           printf '{"_id":"rl1","identifier":"pilot@example.org","attemptsLeft":5}\n' >"$src/authRateLimits/documents.jsonl"
           echo '{"type":"object","fake-schema-hint":"fake-session-schema-4c1d"}' >"$src/authSessions/generated_schema.jsonl"
           [[ "$mode" != no-verifiers ]] || rm -rf "$src/authVerifiers"
+          if [[ "$mode" == positions ]]; then
+            mkdir -p "$src/trackingPositions"
+            printf '%s\n' \
+              '{"_id":"tp1","aircraftUuid":"a1","checkedAt":1,"found":true,"position":{"latitude":38.9123,"longitude":-104.7456,"provider":"flightradar24","fake-fr24-marker":"fr24-position-7c2e"}}' \
+              '{"_id":"tp2","aircraftUuid":"a2","checkedAt":1,"found":true,"position":{"latitude":39.57,"longitude":-104.85,"provider":"flightaware"}}' \
+              >"$src/trackingPositions/documents.jsonl"
+          fi
         fi
         (cd "$src" && zip -qrX "$path" .)
         rm -rf "$src"
@@ -608,6 +615,35 @@ fresh_bucket plain-record-fails
 run_backup plain-record-fails BACKUP_AGE_PUBLIC_KEY= FAKE_RECORD=fail
 check "plain: recording fails after a good backup: exits non-zero and says so" \
   output_says "backup itself succeeded"
+
+echo "# cached Flightradar24 positions leave every copy (ADR-0021)"
+positions_in() { # positions_in <zip>: each cached row's id and provider
+  zip_entry "$1" trackingPositions/documents.jsonl |
+    jq -r '"\(._id) \(.position.provider // "none")"' | tr '\n' ' '
+}
+fresh_bucket positions-encrypted
+run_backup positions-encrypted FAKE_EXPORT=positions
+check "encrypted: exits 0 and says the positions were removed" output_says "Flightradar24 positions removed"
+daily_file="$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip\.age$')"
+age -d -i "$tmp/key.txt" "$daily_file" >"$tmp/positions-encrypted.zip"
+check "encrypted: the Flightradar24 row stays without its position, the other keeps its own" \
+  test "$(positions_in "$tmp/positions-encrypted.zip")" = "tp1 none tp2 flightaware "
+check "encrypted: no Flightradar24 data left in the copy" \
+  fails grep -qF fr24-position-7c2e <<<"$(unzip -p "$tmp/positions-encrypted.zip")"
+check "encrypted: the manifest describes the copy as stored" \
+  test "$(jq -r .plaintext.sha256 "${daily_file%.zip.age}.manifest.json")" = "$(sha_of "$tmp/positions-encrypted.zip")"
+fresh_bucket positions-plain
+run_backup positions-plain BACKUP_AGE_PUBLIC_KEY= FAKE_EXPORT=positions
+check "plain: exits 0" exited_ok
+plain_file="$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip$')"
+check "plain: the Flightradar24 row stays without its position, the other keeps its own" \
+  test "$(positions_in "$plain_file")" = "tp1 none tp2 flightaware "
+check "plain: sign-in tables are still emptied" sign_in_tables_empty "$plain_file"
+fresh_bucket positions-none
+run_backup positions-none
+check "without Flightradar24 positions the export is stored as it came" \
+  decrypts_to "$(bucket_dir)/$(objects | grep -E '^daily/.*\.zip\.age$')" "$state/last-export.zip"
+check "and nothing is said about them" fails output_says "Flightradar24"
 
 echo "# refusals before anything runs"
 fresh_bucket refusals

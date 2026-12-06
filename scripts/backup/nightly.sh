@@ -10,7 +10,8 @@
 
 # Steps:
 #   a. `npx convex export --include-file-storage`, checked: a valid ZIP that
-#      includes file storage and at least one user account;
+#      includes file storage and at least one user account, with any cached
+#      Flightradar24 positions cleared (ADR-0021);
 #   b. encrypted with age to BACKUP_AGE_PUBLIC_KEY when it is set; without it
 #      the ZIP is stored unencrypted, named .unencrypted.zip, with its sign-in
 #      tables emptied (ADR-0014);
@@ -294,6 +295,25 @@ empty_sign_in_tables() {
   echo "Sign-in records removed from the unencrypted copy: ${SIGN_IN_TABLES[*]}."
 }
 
+# Clears the position from each cached Flightradar24 row of trackingPositions
+# and keeps the row. An export with no such position is left byte for byte.
+drop_limited_positions() {
+  local entry=trackingPositions/documents.jsonl dir="$work/positions"
+  grep -qxF "$entry" "$work/entries.txt" || return 0
+  # Read whole, not piped to grep -q, which would fail unzip under pipefail.
+  [[ "$(unzip -p "$EXPORT_ZIP" "$entry")" == *'"flightradar24"'* ]] || return 0
+  mkdir -p "$dir/trackingPositions"
+  unzip -p "$EXPORT_ZIP" "$entry" |
+    jq -c 'if .position.provider == "flightradar24" then del(.position) else . end' >"$dir/$entry" ||
+    fail "Could not remove the Flightradar24 positions from the export."
+  (cd "$dir" && zip -qXD "$EXPORT_ZIP" "$entry") ||
+    fail "Could not remove the Flightradar24 positions from the export."
+  rm -rf -- "$dir"
+  unzip -tq "$EXPORT_ZIP" >/dev/null 2>&1 ||
+    fail "The export is not a valid ZIP file after removing the Flightradar24 positions."
+  echo "Flightradar24 positions removed from the copy: its terms keep them 30 days at most (ADR-0021)."
+}
+
 uploaded=()
 env_uploaded=false
 read -r year month day stamp iso < <(date -u '+%Y %m %d %Y%m%dT%H%M%SZ %Y-%m-%dT%H:%M:%SZ')
@@ -339,6 +359,9 @@ if [[ "$encrypted" == false ]]; then
   check_auth_tables
   empty_sign_in_tables
 fi
+# Copies are kept 90 days and monthly ones for good, longer than the 30 days
+# Flightradar24's terms allow its data; encrypted or not, none may hold it.
+drop_limited_positions
 
 # Document count per table: one JSON document per line of <table>/documents.jsonl
 # (components are under _components/<name>/). Uploaded files are not read.
