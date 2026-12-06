@@ -1470,7 +1470,7 @@ table.mx-table tbody tr:last-child td {
   color: var(--muted);
   text-wrap: pretty;
 }
-/* Rows stay on the card's white (Aaron's call): unread ones are marked by a
+/* Rows stay on the card's white (the owner's call): unread ones are marked by a
  * dot and a bolder title, and the hidden "Unread:" prefix says the same to a
  * screen reader. Read rows step back through weight rather than opacity, so
  * their text keeps 4.5:1 contrast in both themes. */
