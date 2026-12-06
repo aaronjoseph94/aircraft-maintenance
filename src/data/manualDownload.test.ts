@@ -151,16 +151,20 @@ describe("downloadManualFile", () => {
   });
 
   it("refuses a part that is not the one asked for, or arrives short", async () => {
-    stubFetch(
-      () =>
-        new Response("pdf", {
-          status: 206,
-          headers: { "Content-Range": "bytes 5-7/10" },
-        }),
-    );
+    let calls = 0;
+    stubFetch(() => {
+      calls += 1;
+      return new Response("pdf", {
+        status: 206,
+        headers: { "Content-Range": "bytes 5-7/10" },
+      });
+    });
     await expect(downloadManualFile(async () => LINK)).rejects.toThrow(
       BAD_REPLY,
     );
+    // Refused at the first part; without the start check the download's
+    // request bound would stop it only after one request per byte.
+    expect(calls).toBe(1);
     stubFetch(
       () =>
         new Response("pdf", {
@@ -170,6 +174,42 @@ describe("downloadManualFile", () => {
     );
     await expect(downloadManualFile(async () => LINK)).rejects.toThrow(
       BAD_REPLY,
+    );
+  });
+
+  it("refuses a whole-file answer after the first part", async () => {
+    stubFetch((call) =>
+      call === 0
+        ? new Response("pdf", {
+            status: 206,
+            headers: { "Content-Range": "bytes 0-2/6" },
+          })
+        : new Response("pdfpdf"),
+    );
+    await expect(downloadManualFile(async () => LINK)).rejects.toThrow(
+      BAD_REPLY,
+    );
+  });
+
+  it("says access ended when a fresh link is refused part-way", async () => {
+    const openLink = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce(LINK)
+      .mockRejectedValueOnce(
+        new Error("[CONVEX M(fileLinks:links)] Server Error"),
+      );
+    stubFetch((call) =>
+      call === 0
+        ? new Response("pdf", {
+            status: 206,
+            headers: { "Content-Range": "bytes 0-2/6" },
+          })
+        : new Response(null, { status: 403 }),
+    );
+    const refused = downloadManualFile(openLink);
+    await expect(refused).rejects.toBeInstanceOf(ManualDownloadError);
+    await expect(refused).rejects.toThrow(
+      "You no longer have access to this manual, so the download stopped.",
     );
   });
 

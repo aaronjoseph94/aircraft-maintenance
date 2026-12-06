@@ -29,6 +29,8 @@ const FILE_GONE =
   "This manual's file is no longer stored. Ask a Flight Program administrator to upload it again.";
 const BAD_REPLY =
   "The file server sent an unexpected reply, so the manual was not downloaded. Try again; if it keeps happening, tell a system administrator.";
+const ACCESS_ENDED =
+  "You no longer have access to this manual, so the download stopped.";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 
@@ -61,7 +63,10 @@ export type OpenManualLink = () => Promise<string>;
  *   manual could not be downloaded because the connection to the file server
  *   was lost…" for a network failure, "This manual's file is no longer
  *   stored…" for a 404, "The link to this manual expired…" for a 403 after a
- *   fresh link, and a message naming the HTTP status otherwise.
+ *   fresh link, "You no longer have access to this manual, so the download
+ *   stopped." when a fresh link is refused, "The file server sent an
+ *   unexpected reply…" for a wrong, short or surplus part, and a message
+ *   naming the HTTP status otherwise.
  */
 export function streamManualFile(
   openLink: OpenManualLink,
@@ -101,7 +106,11 @@ async function* readParts(openLink: OpenManualLink, signal?: AbortSignal) {
   try {
     let next = 0;
     let size = Infinity;
-    while (next < size) {
+    for (let parts = 0; next < size; parts++) {
+      // Every accepted part starts at `next` and holds at least one byte, so
+      // a file never takes more requests than it has bytes; this bound only
+      // stops a loop should that start check ever be broken.
+      if (parts > size) throw new ManualDownloadError(BAD_REPLY);
       const response = await fetchPart(openLink, link, next, signal);
       if (response.status === 200 && next === 0) {
         yield* readBody(response, signal);
@@ -132,9 +141,20 @@ async function fetchPart(
   const response = await requestPart(link.url, start, signal);
   if (response.status !== HTTP_FORBIDDEN || link.renewed) return response;
   await response.body?.cancel();
-  link.url = await openLink();
+  link.url = await renewLink(openLink, signal);
   link.renewed = true;
   return requestPart(link.url, start, signal);
+}
+
+// A renewal runs the reader's access check again (fileLinks.links), so a
+// refusal there means their access ended mid-download, not a lost connection.
+async function renewLink(openLink: OpenManualLink, signal?: AbortSignal) {
+  try {
+    return await openLink();
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason;
+    throw new ManualDownloadError(ACCESS_ENDED, { cause: error });
+  }
 }
 
 // A blob: URL is read whole: not every browser serves a range of one.
