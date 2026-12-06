@@ -7,7 +7,7 @@
  * Dependencies: react, react-dom, src/data/store.ts, src/domain
  *   (inspectionTemplates, programs, model, manuals, manualDiscovery,
  *   maintenanceCsv, taskCards), ./TaskCsvImport, ./InspectionTemplates,
- *   ./ManualDiscovery, ./Manuals, ./ui.
+ *   ./ManualDiscovery, ./Manuals, ./MoreMenu, ./ui.
  */
 import { TaskCsvImportButton } from "./TaskCsvImport";
 import { TemplateEditor } from "./InspectionTemplates";
@@ -54,6 +54,7 @@ import {
   downloadBlankCsv,
   value,
 } from "./ui";
+import { MENU_ITEM } from "./MoreMenu";
 
 const IMPORT_KINDS = Object.keys(importHeaders) as ImportKind[];
 // Rows of each table, and errors, shown at once.
@@ -63,7 +64,7 @@ const ERRORS_SHOWN = 100;
 const TITLE_INSTRUCTION_CHARS = 120;
 const TITLE_CHARS = 200;
 const SAVED =
-  "Saved. You can continue with the other rows; tasks become available after their parent is saved.";
+  "Saved. Continue with other rows; tasks unlock once their parent is saved.";
 
 type CandidateAction = "inspection" | "component" | "requirement";
 type Selection = { row: ManualCandidate; action: CandidateAction };
@@ -79,17 +80,25 @@ type TaskParent = {
  * dialog. Loading files creates nothing; each record is saved from its row.
  *
  * @param props.manual - The manual the CSV files were extracted from.
+ * @param props.menuItem - Render as an item of a MoreMenu rather than a
+ *   button.
  * @returns The button, disabled without a connection or maintenance access
  *   to the manual's aircraft, and the dialog.
  */
-export function MaintenanceCsvImportButton({ manual }: { manual: Manual }) {
+export function MaintenanceCsvImportButton({
+  manual,
+  menuItem = false,
+}: {
+  manual: Manual;
+  menuItem?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { snapshot: s, online, connected } = useWorkspace();
   return (
     <>
       <button
         type="button"
-        className="button"
+        {...(menuItem ? MENU_ITEM : { className: "button" })}
         disabled={
           !online || !connected || !can(s!, manual.aircraftUuid, "maintenance")
         }
@@ -201,9 +210,8 @@ function ImportIntro({ manual }: { manual: Manual }) {
         {manual.title} · {manual.revision}
       </h3>
       <p>
-        1. Download templates and AI instructions. 2. Load the completed files.
-        3. Review each row and choose a target before saving. Loading CSVs does
-        not create records. Unsaved rows remain here until this window closes.
+        1. Download templates and AI instructions. 2. Load the files. 3. Review
+        each row and pick a target. Nothing saves until you do.
       </p>
       <TaskCsvImportButton
         initialManual={manual.uuid}
@@ -303,9 +311,8 @@ function CsvFilesForm({ csv }: { csv: CsvState }) {
         ))}
       </div>
       <p className="muted">
-        UTF-8 CSV, up to 2 MiB / 2,000 records per file. You may load one or
-        several files together. A new preview replaces the previous unsaved
-        preview.
+        UTF-8 CSV, up to 2 MiB / 2,000 records each. A new preview replaces
+        unsaved rows.
       </p>
     </AsyncForm>
   );
@@ -718,8 +725,8 @@ function TaskFormNotices({
       <h3>Create job card template</h3>
       {orphan && (
         <p>
-          Save the parent inspection or component requirement first. Component
-          tasks require an installed component on an accessible aircraft.
+          Save the parent first. Component tasks need an installed component on
+          an aircraft you can access.
         </p>
       )}
       {duplicate && (
@@ -793,8 +800,7 @@ function TaskTextFields({ task }: { task: ImportedTask }) {
       </Field>
       <ManualLink reference={task.reference} />
       <p>
-        Saved as draft with an unsigned step and empty execution results. Set
-        any additional measurements, limits or signoff requirements in Task
+        Saved as an unsigned draft. Add measurements, limits or signoffs in Task
         cards.
       </p>
     </>
@@ -834,7 +840,7 @@ function orphanTaskErrors(batch: ImportBatch, s: Snapshot, manual: Manual) {
     .filter((t) => !parentPresent(batch, s, manual, t))
     .map(
       (t) =>
-        `Task ${t.id}: parent ${t.parentId} was not found. Include its parent CSV or first save that parent from this manual.`,
+        `Task ${t.id}: parent ${t.parentId} not found. Include or save its parent first.`,
     );
 }
 

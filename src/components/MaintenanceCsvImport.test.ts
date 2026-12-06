@@ -301,6 +301,17 @@ describe("maintenance CSV import", () => {
     expect(open()).toContain('aria-label="Import maintenance CSV"');
   });
 
+  it("renders as a menu item when the library's More menu holds it", () => {
+    const item = render(
+      h(MaintenanceCsvImportButton, { manual: MANUAL, menuItem: true }),
+    );
+    expect(item).toContain('role="menuitem"');
+    expect(item).toContain('class="more-menu-item"');
+    const plain = render(h(MaintenanceCsvImportButton, { manual: MANUAL }));
+    expect(plain).toContain('class="button"');
+    expect(plain).not.toContain("menuitem");
+  });
+
   it("downloads a header-only template per file and the instructions", async () => {
     open();
     click("Download tasks template");
@@ -351,7 +362,7 @@ describe("maintenance CSV import", () => {
     const html = render();
     expect(html).toContain("1 errors. No rows were loaded.");
     expect(html).toContain(
-      "Task t1: parent gone was not found. Include its parent CSV or first save that parent from this manual.",
+      "Task t1: parent gone not found. Include or save its parent first.",
     );
     expect(html).not.toContain("Ready for review");
   });
@@ -383,7 +394,7 @@ describe("maintenance CSV import", () => {
     });
     (ui.stubs.get("CandidateForm")!.onDone as () => void)();
     expect(render()).toContain(
-      "Saved. You can continue with the other rows; tasks become available after their parent is saved.",
+      "Saved. Continue with other rows; tasks unlock once their parent is saved.",
     );
     expect(render()).not.toContain("[CandidateForm]");
   });
