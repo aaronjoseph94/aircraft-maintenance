@@ -171,6 +171,16 @@ main {
   max-width: 1320px;
   padding: var(--page-pad-top) var(--page-pad-x) clamp(40px, 5vw, 64px);
 }
+/* The page header paints the band from the top of the page, so whatever
+ * comes before it (staging label, demo banner, notices, the workspace error)
+ * is lifted above the band, or the band would hide it. Moves to shell.css
+ * with the shell. */
+main > :is(.demo-banner, .notice, .error),
+main > :has(~ * .ds-page-header),
+main :has(~ .ds-page-header) {
+  position: relative;
+  z-index: 1;
+}
 
 /* Sidebar (≥1100px): white, grouped links, the active one tinted cobalt */
 .sidebar {
