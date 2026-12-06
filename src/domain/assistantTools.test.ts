@@ -283,6 +283,70 @@ describe("search_help", () => {
   });
 });
 
+describe("the records date", () => {
+  // The domain reads no clock: the viewer's date decides what is overdue, due
+  // soon and OK to fly, and the real date here is long past all three.
+  const DAY_BEFORE = "2026-10-29";
+  const DAY_AFTER = "2026-10-31";
+
+  // N206DF holds one inspection, due on the fleet's date, and nothing else.
+  function dueToday(today: string): AssistantViewer {
+    const { s, a } = dueFleet();
+    s.management = [];
+    s.airworthiness = [];
+    s.discrepancies = [];
+    s.inspections = [
+      {
+        uuid: "only",
+        aircraftUuid: a.uuid,
+        reference: "ONLY",
+        description: "due on the fleet's date",
+        dueDate: DUE_FLEET_TODAY,
+      },
+    ];
+    return { snapshot: s, today };
+  }
+
+  function dueRow(today: string) {
+    const due = output(dueToday(today), "list_due_items", {
+      registration: "N206DF",
+    });
+    return (due.items as { level: string; daysRemaining: number }[])[0];
+  }
+
+  it("counts the days to a due date from the viewer's date", () => {
+    expect(dueRow(DAY_BEFORE)).toMatchObject({
+      level: "due-soon",
+      daysRemaining: 1,
+    });
+    expect(dueRow(DUE_FLEET_TODAY)).toMatchObject({
+      level: "due-soon",
+      daysRemaining: 0,
+    });
+    expect(dueRow(DAY_AFTER)).toMatchObject({
+      level: "overdue",
+      daysRemaining: -1,
+    });
+  });
+
+  it("turns an aircraft from OK to fly to grounded when its due date passes", () => {
+    const verdict = (today: string) => {
+      const v = dueToday(today);
+      const status = output(v, "get_aircraft_status", {
+        registration: "N206DF",
+      });
+      const rows = output(v, "list_aircraft", {}).aircraft as {
+        registration: string;
+        okToFly: boolean;
+      }[];
+      const row = rows.find((r) => r.registration === "N206DF");
+      return [status.status === "Grounded", status.okToFly, row!.okToFly];
+    };
+    expect(verdict(DUE_FLEET_TODAY)).toEqual([false, true, true]);
+    expect(verdict(DAY_AFTER)).toEqual([true, false, false]);
+  });
+});
+
 describe("the reason and glossary limits", () => {
   const LIST_REASONS_MAX = 3;
   const STATUS_REASONS_MAX = 10;

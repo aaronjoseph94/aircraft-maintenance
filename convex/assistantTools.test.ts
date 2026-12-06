@@ -19,6 +19,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -26,8 +27,10 @@ import type { QueryCtx } from "./_generated/server";
 import {
   MAX_TOOL_CALLS_PER_ROUND,
   identityViewer,
+  runTool,
   sessionViewer,
   type ToolCallResult,
+  type ToolViewer,
 } from "./assistantTools";
 import { api } from "./_generated/api";
 import type { Identity } from "./operations";
@@ -41,7 +44,7 @@ import {
   type ProgramName,
   type ToolWorld,
 } from "../tests/fixtures/toolWorld";
-import { restoreWorld } from "../tests/fixtures/trackingWorld";
+import { PROGRAM, restoreWorld } from "../tests/fixtures/trackingWorld";
 
 type Role = keyof ToolWorld["ids"];
 
@@ -573,6 +576,98 @@ describe("the tools, over a world changed by the test", () => {
       await ctx.db.patch(groupId, { programAdmin: true });
     });
     expect(JSON.parse(await contentOf(world, "pilot", stock)).total).toBe(1);
+  });
+
+  describe("the records date", () => {
+    // 23:30 UTC on 6 Dec is already 7 Dec in Auckland and still 6 Dec in
+    // Honolulu; the QUIET aircraft's inspection falls due on the UTC date, so
+    // it is due soon in one zone and overdue in the other.
+    const INSTANT = "2026-12-06T23:30:00Z";
+    const UTC_DATE = "2026-12-06";
+    const AUCKLAND = { zone: "Pacific/Auckland", date: "2026-12-07" };
+    const HONOLULU = { zone: "Pacific/Honolulu", date: UTC_DATE };
+    const QUIET = "N208DF";
+
+    beforeEach(async () => {
+      vi.setSystemTime(new Date(INSTANT));
+      const [, sessionId] = world.ids.managerA.subject.split("|");
+      await world.t.run(async (ctx) => {
+        await ctx.db.patch(sessionId as Id<"authSessions">, {
+          expirationTime: Date.now() + DAY_MS,
+        });
+        await ctx.db.insert("inspections", {
+          uuid: "edge-inspection",
+          aircraftUuid: "demo-208",
+          programUuid: PROGRAM,
+          reference: "EDGE-INSP",
+          description: "due on the UTC date",
+          dueDate: UTC_DATE,
+        });
+      });
+    });
+
+    // Both ways an account reaches the tools, in one zone.
+    async function viewersIn(zone: string): Promise<ToolViewer[]> {
+      vi.stubEnv("RECORDS_TIME_ZONE", zone);
+      const session = await world.as("managerA").run((c) => sessionViewer(c));
+      const proven = await world.t.run(async (ctx) =>
+        identityViewer(ctx, await identityOf(ctx, world.ids.managerA.subject)),
+      );
+      return [session!, proven];
+    }
+
+    function judged(viewer: ToolViewer) {
+      const status = JSON.parse(
+        runTool(
+          viewer,
+          "get_aircraft_status",
+          JSON.stringify({ registration: QUIET }),
+        ),
+      );
+      return {
+        today: viewer.today,
+        okToFly: status.okToFly,
+        due: status.dueItems.items[0],
+      };
+    }
+
+    it("starts at an instant where Auckland's date is a day past UTC's", () => {
+      expect(new Date().toISOString().slice(0, UTC_DATE.length)).toBe(UTC_DATE);
+      expect(AUCKLAND.date).not.toBe(UTC_DATE);
+    });
+
+    it.each([AUCKLAND, HONOLULU])(
+      "gives a session and a proven account the date in $zone",
+      async ({ zone, date }) => {
+        for (const viewer of await viewersIn(zone))
+          expect(viewer.today).toBe(date);
+      },
+    );
+
+    it("judges a due date on the records date for a session and a proven account", async () => {
+      for (const viewer of await viewersIn(HONOLULU.zone))
+        expect(judged(viewer)).toMatchObject({
+          okToFly: true,
+          due: { level: "due-soon", daysRemaining: 0 },
+        });
+      for (const viewer of await viewersIn(AUCKLAND.zone))
+        expect(judged(viewer)).toMatchObject({
+          okToFly: false,
+          due: { level: "overdue", daysRemaining: -1 },
+        });
+    });
+
+    it("answers a round of calls on the records date, as a session", async () => {
+      vi.stubEnv("RECORDS_TIME_ZONE", AUCKLAND.zone);
+      const content = await contentOf(world, "managerA", {
+        name: "list_due_items",
+        input: { registration: QUIET },
+      });
+      expect(JSON.parse(content).items[0]).toMatchObject({
+        level: "overdue",
+        daysRemaining: -1,
+      });
+    });
   });
 
   describe("a result past its limits", () => {
