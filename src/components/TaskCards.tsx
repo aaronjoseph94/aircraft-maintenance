@@ -915,7 +915,9 @@ function LinkedCardsModal(props: {
             <LinkedCardItem key={t.uuid} view={view} card={t} />
           ))}
         </ul>
-        {!view.cards.length && <p>No job cards linked yet.</p>}
+        {!view.cards.length && (
+          <p className="job-card-empty">No job cards linked yet.</p>
+        )}
         <LinkedCardActions view={view} available={available} />
       </Modal>
     </div>,

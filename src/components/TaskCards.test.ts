@@ -5,8 +5,9 @@
  *   older than the workspace opens, who a list says signed a card, that
  *   the signoff buttons of a list and of the form stay clickable, say why
  *   a click cannot sign and judge a date a person entered by the device's
- *   date, that the form's button saves unsaved changes first, and how the
- *   form offers and sends "Keep this date". Saving from the form and
+ *   date, that the form's button saves unsaved changes first, how the
+ *   form offers and sends "Keep this date", and the spaced line a record
+ *   with no job cards shows. Saving from the form and
  *   uploads need a browser: tests/e2e/task-cards.spec.ts.
  * Layer: Test. Vitest suite; never shipped in the build.
  * Dependencies: src/components/TaskCards.tsx, src/data/demo.ts
@@ -344,6 +345,20 @@ it("lists and offers cards by the kind of linked record", () => {
   expect(order(workOrder.split("<form")[1])).toEqual(["TC-5"]);
   const closed = linked({ kind: "workOrder", uuid: CLOSED.uuid });
   expect(closed).toMatch(/disabled="">Create linked job card/);
+});
+
+it("says so, spaced from the buttons below, when a record links no job card", () => {
+  const linked = (uuid: string) =>
+    render(
+      LinkedTaskCards,
+      { aircraftUuid: "demo-206", link: { kind: "workOrder", uuid } },
+      [true, undefined, "number", false, [], false, ""],
+    );
+  workspace.snapshot = snapshot([TEMPLATE, COPY]);
+  expect(linked(CLOSED.uuid)).toContain(
+    '<p class="job-card-empty">No job cards linked yet.</p>',
+  );
+  expect(linked(OPEN.uuid)).not.toContain("No job cards linked yet.");
 });
 
 it("stops removing links at the first refusal and keeps the rest selected", async () => {
