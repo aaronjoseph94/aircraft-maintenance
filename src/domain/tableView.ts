@@ -14,7 +14,8 @@ export const PAGE_SIZE = 10;
 /** Stands for the hidden pages in a {@link pageNumbers} list. */
 export const PAGE_GAP = "gap";
 
-// Seven numbers fit a 360px phone beside Previous and Next without a gap.
+// With 44px touch targets, seven numbers beside Previous and Next already
+// wrap to two rows on a 360px phone, so no more are listed in full.
 const MAX_PAGES_LISTED_IN_FULL = 7;
 
 /** Which way a sorted column runs: "asc" puts the smallest, oldest or A first. */
@@ -92,7 +93,9 @@ export function sortRows<Row>(
  * @param home - The screen's own order: the sort it opens with, or null
  *   when it shows rows as the caller supplies them.
  * @returns Ascending for a newly chosen column, descending for the column
- *   sorted ascending, and `home` for the column sorted descending.
+ *   sorted ascending, and `home` for the column sorted descending. A
+ *   column the screen already shows descending goes to ascending instead,
+ *   so no click leaves the table as it was.
  */
 export function nextSort<Key extends string>(
   current: SortState<Key> | null,
@@ -100,7 +103,10 @@ export function nextSort<Key extends string>(
   home: SortState<Key> | null = null,
 ): SortState<Key> | null {
   if (current?.key !== key) return { key, direction: "asc" };
-  return current.direction === "asc" ? { key, direction: "desc" } : home;
+  if (current.direction === "asc") return { key, direction: "desc" };
+  const homeIsThisColumnDescending =
+    home?.key === key && home.direction === "desc";
+  return homeIsThisColumnDescending ? { key, direction: "asc" } : home;
 }
 
 /**

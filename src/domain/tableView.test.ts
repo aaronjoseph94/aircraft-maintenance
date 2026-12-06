@@ -143,6 +143,30 @@ describe("nextSort", () => {
     expect(flipped).toEqual({ key: "received", direction: "desc" });
     expect(nextSort(flipped, "received", home)).toEqual(home);
   });
+
+  it("reverses a column the screen opens sorted descending, then returns to it", () => {
+    const home: SortState = { key: "received", direction: "desc" };
+    const flipped = nextSort(home, "received", home);
+    expect(flipped).toEqual({ key: "received", direction: "asc" });
+    expect(nextSort(flipped, "received", home)).toEqual(home);
+  });
+
+  it("never answers a click with the sort it already has", () => {
+    const homes: (SortState | null)[] = [
+      null,
+      { key: "name", direction: "asc" },
+      { key: "name", direction: "desc" },
+      { key: "quantity", direction: "desc" },
+    ];
+    for (const home of homes) {
+      let current = home;
+      for (let click = 0; click < 5; click++) {
+        const next = nextSort(current, "name", home);
+        expect(next).not.toEqual(current);
+        current = next;
+      }
+    }
+  });
 });
 
 describe("paginate", () => {
