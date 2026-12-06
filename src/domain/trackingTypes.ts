@@ -153,10 +153,7 @@ export interface TrackingStatus {
   prices: Record<TrackingProvider, TrackingPrices>;
 }
 
-/**
- * A flight as an aircraft owner or board member may see it for tracking:
- * only what choosing a route needs.
- */
+/** What Show route needs of a logged flight to look its route up. */
 export interface TrackableFlight {
   uuid: string;
   aircraftUuid: string;
@@ -171,8 +168,6 @@ export interface TrackingSnapshot {
   status?: TrackingStatus;
   /** Cached positions of the aircraft the caller may track. */
   positions: TrackingPosition[];
-  /** Owner and board views only; other views read the snapshot's flights. */
-  flights?: TrackableFlight[];
 }
 
 /**
